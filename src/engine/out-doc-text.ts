@@ -1,4 +1,4 @@
-// Out doc text on its way to the pull request body and the status comment (ADR 0088): a text that
+// Out doc text on its way to the pull request body and the status comment: a text that
 // looks like a secret is left out, with a fixed line naming its step. Pure.
 
 import { findSecrets, type IsCommit } from '../formats/secrets.ts';

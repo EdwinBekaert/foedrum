@@ -1,8 +1,7 @@
-// A pre-existing finding as a Brewery issue once its batch's pull requests merged (ADR 0356): one
-// issue per finding a Taster raised and the step its findings route went back to left as there
-// before the change (ADR 0191), or a Taster's approval marked so (ADR 1434), each through the
-// ledger and found by its key before it is applied (ADR 0033), with the label that marks it and no
-// recipe.
+// A pre-existing finding as a Brewery issue once its batch's pull requests merged: one issue per
+// finding a Taster raised and the step its findings route went back to left as there before the
+// change, or a Taster's approval marked so, each through the ledger and found by its key before it
+// is applied, with the label that marks it and no recipe (docs/design/recipes/tasting.md).
 
 import { pullRequestOf } from '../schemas/events.ts';
 import { type Disposition, lensFirst, placeOf, type TastingFinding } from '../schemas/out-doc.ts';
@@ -20,7 +19,7 @@ import { knownCommits } from './pull-request.ts';
 import { code, longest, plainWithin } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
-/** The label of every issue a pre-existing finding opens (ADR 0356). */
+/** The label of every issue a pre-existing finding opens. */
 export const PRE_EXISTING = 'foedrum:pre-existing';
 
 /** The longest a Taster's or a brewer's words are in an issue's body. */
@@ -51,7 +50,7 @@ interface PreExisting {
   stepId: string;
   attempt: number;
   finding: TastingFinding;
-  /** The disposition that left it as pre-existing; none when only the Taster's mark did (ADR 1434). */
+  /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
   left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
   /** The step that left it as pre-existing. */
   by: string;
@@ -65,7 +64,7 @@ const merged = (batch: Batch): boolean => {
 };
 
 /**
- * Whether a revision of the status comment of `batchId` in the ledger showed its end (ADR 0345):
+ * Whether a revision of the status comment of `batchId` in the ledger showed its end:
  * one rendered after it ended, or before that record, which said nothing of it. Unlike
  * `endShown`, which a mark and its recovery clear, the ledger keeps it.
  */
@@ -79,9 +78,8 @@ const endShownIn = (state: State, batchId: string): boolean =>
 
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
- * with its disposition as the merge brief pairs them (ADR 0191), and those a Taster's approval
- * marked as there before the change, which sent no round and which no disposition answered
- * (ADR 1434), keyed by its step, its round and its place among the round's findings: none until
+ * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
+ * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Only the step's latest attempt is marked so: the leftovers of
  * the pull request and the merge brief list no other round's findings, and none is filed unlisted.
  */
@@ -159,7 +157,7 @@ export const preExistingIssueEffects = (options: PreExistingIssueEffectsOptions)
   // What each key `due` gave opens; the driver asks `due` before it applies a key.
   const issues = new Map<string, { title: string; body: string }>();
   return {
-    // A batch whose end its status comment showed, before this record too, opens none (ADR 0356).
+    // A batch whose end its status comment showed, before this record too, opens none.
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined || endShownIn(state, batchId)) return [];

@@ -1,6 +1,6 @@
-// The Brewery's recipe files as the engine's Recipes (ADR 0053), the shell: reads
-// `recipes/*.jsonc`, `brewers/*.md` and the lenses of `lenses/diff/` and `lenses/plan/` (ADR 0143)
-// from the Brewery's root, and the same folders of Foedrum's own `defaults/` (ADR 0098).
+// The Brewery's recipe files as the engine's Recipes, the shell: reads `recipes/*.jsonc`,
+// `brewers/*.md` and the lenses of `lenses/diff/` and `lenses/plan/` from the Brewery's root, and
+// the same folders of Foedrum's own `defaults/` (docs/design/recipes/configuration.md).
 // recipe-files.ts decides.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ function readFolder(root: string, folder: string, extension: string, prefix = ''
 
 /**
  * The lens files of `lenses/diff/` and `lenses/plan/`, and those directly in `lenses/`, which the
- * load refuses for their place (ADR 0143). A `lenses/` that cannot be read is listed alone.
+ * load refuses for their place. A `lenses/` that cannot be read is listed alone.
  */
 function readLenses(root: string, prefix = ''): BreweryFile[] {
   const stray = readFolder(root, 'lenses', '.md', prefix);
@@ -80,7 +80,7 @@ function readDefaultModels(defaults: string): { models?: BreweryFile } {
 
 /**
  * The recipe, brewer and lens files in their folders, by name, and those of `defaults`
- * (Foedrum's own) by their path in `defaults/`, with its `models.jsonc` (ADR 0153); a missing
+ * (Foedrum's own) by their path in `defaults/`, with its `models.jsonc`; a missing
  * folder or file has none. A file or folder that cannot be read is listed with the reason, so it
  * fails the load.
  */
@@ -104,9 +104,9 @@ export function breweryRecipes(root: string): Recipes {
 }
 
 /**
- * The Brewery's house-yeast rule files (ADR 0169): the `.md` files directly in `house-yeast/`, and
- * those in `house-yeast/<owner>/<name>/` for the repositories whose rules the Brewery keeps (ADR
- * 0018), by their path from the Brewery's root.
+ * The Brewery's house-yeast rule files: the `.md` files directly in `house-yeast/`, and those in
+ * `house-yeast/<owner>/<name>/` for the repositories whose rules the Brewery keeps, by their path
+ * from the Brewery's root.
  */
 export function readHouseYeast(root: string): BreweryFile[] {
   /** The folders directly in `folder` of `root`, by name; none when it cannot be listed. */
@@ -130,7 +130,7 @@ export function readHouseYeast(root: string): BreweryFile[] {
 
 /**
  * The Brewery's test maps, `test-maps/<owner>/<name>.jsonc`, for the repositories whose map it
- * keeps (ADR 0274), by their path from the Brewery's root.
+ * keeps, by their path from the Brewery's root.
  */
 export function readTestMaps(root: string): BreweryFile[] {
   let owners: string[];

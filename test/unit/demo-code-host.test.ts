@@ -12,6 +12,7 @@ import { githubCheckReader } from '../../src/github/checks.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -204,7 +205,7 @@ describe('the demo code host', () => {
     accept({ kind: 'route', batchId: '1-1', recipe: 'half', reason: 'label', source: 'label' });
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({
       kind: 'finish',
@@ -218,7 +219,7 @@ describe('the demo code host', () => {
     ] as const) {
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: effectKey.encode(key), result },
+        event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
       });
     }
     // One pass of the watch, run now rather than waited for between on tap and serve's stop.

@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
@@ -26,25 +27,22 @@ const open = 'https://github.com/acme/web/pull/1490';
 
 /** Order #136, split into #144 and #147 in acme/web; #144's one batch was cancelled. */
 const split: Event[] = [
-  { type: 'batch.ordered', batchId: '136-1', order: { issue: 136 }, routeBy },
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [
       { issue: 144, repo: 'acme/web' },
       { issue: 147, repo: 'acme/web' },
     ],
-    dependencies: [],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
-  {
-    type: 'batch.ordered',
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1' }),
+  eventBuilders['batch.ordered']({
     batchId: '144-1',
     order: { issue: 144 },
     parentBatchId: '136-1',
     routeBy,
-  },
-  { type: 'batch.cancelled', batchId: '144-1', by: 'ada', via: 'terminal', at: routeBy },
+  }),
+  eventBuilders['batch.cancelled']({ batchId: '144-1', at: routeBy }),
 ];
 
 describe('foedrum merged (ADR 1496)', () => {
@@ -206,13 +204,15 @@ describe('foedrum merged (ADR 1496)', () => {
 
   it("applies the closes on each order's batch when the sub-orders named are of two orders", async () => {
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '200-1',
-        subOrders: [{ issue: 201, repo: 'acme/web' }],
-        dependencies: [],
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '200-1', order: { issue: 200 }, routeBy }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '200-1',
+          subOrders: [{ issue: 201, repo: 'acme/web' }],
+        }),
+      );
     });
     assert.equal((await run(['merged', '144', '201', byHand])).exitCode, 0);
     assert.deepEqual(applied, ['136-1', '200-1']);
@@ -220,13 +220,15 @@ describe('foedrum merged (ADR 1496)', () => {
 
   it("names the issue's close and the order's status comment as what its effects wait on, for each batch", async () => {
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '200-1',
-        subOrders: [{ issue: 201, repo: 'acme/web' }],
-        dependencies: [],
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '200-1', order: { issue: 200 }, routeBy }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '200-1',
+          subOrders: [{ issue: 201, repo: 'acme/web' }],
+        }),
+      );
     });
     assert.equal((await run(['merged', '144', '201', byHand])).exitCode, 0);
     assert.deepEqual(named, [

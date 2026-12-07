@@ -1,4 +1,4 @@
-// What the ledger holds of an approved plan applied as Brewery sub-issues (ADR 0285): the keys of
+// What the ledger holds of an approved plan applied as Brewery sub-issues: the keys of
 // its effects, and the issues opened so far, which the plan comment and the status comment show.
 
 import { isDeepStrictEqual } from 'node:util';
@@ -9,7 +9,7 @@ import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
 
-/** Whether attempt `attempt` of `stepId` is a human gate's, which waits for a go, not a plan (ADR 0383). */
+/** Whether attempt `attempt` of `stepId` is a human gate's, which waits for a go, not a plan. */
 export const atGate = (
   batch: Batch,
   { stepId, attempt }: { stepId: string; attempt: number },
@@ -22,7 +22,7 @@ export const atGate = (
   );
 };
 
-/** `batch`'s approval when it signed off a plan; none for a human gate's go (ADR 0383). */
+/** `batch`'s approval when it signed off a plan; none for a human gate's go. */
 export const planApproval = (batch: Batch): Batch['approval'] =>
   batch.approval === undefined || atGate(batch, batch.approval) ? undefined : batch.approval;
 
@@ -57,13 +57,13 @@ export const linkKey = (batchId: string, id: string, on: string): BatchEffectKey
 
 /**
  * What a sub-order's `"testFirst": false` does, as its plan entry and its sub-issue say it after
- * "test-first off" (ADR 0371).
+ * "test-first off".
  */
 export const SKIPS_TEST_FIRST = "so its batch skips its recipe's test-first steps";
 
 /**
  * The plan an approval signed off: the out doc of the attempt it names, whose digest the guard
- * checked at approve (ADR 0281); undefined for a batch without an approval.
+ * checked at approve; undefined for a batch without an approval.
  */
 export const approvedPlan = (
   batch: Batch,

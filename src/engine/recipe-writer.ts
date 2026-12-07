@@ -1,4 +1,4 @@
-// The brewer whose step writes a pull request's How it works in a recipe (#1531).
+// The brewer whose step writes a pull request's How it works in a recipe.
 
 import { POLISHING, PULL_REQUEST } from '../schemas/out-doc.ts';
 import type { StepBrewers } from './recipe-files.ts';

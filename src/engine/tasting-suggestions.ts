@@ -1,24 +1,24 @@
-// What a Brewery could taste next (ADR 0419): the models its brewers ran on that no tasted entry
+// What a Brewery could taste next (docs/design/evaluation.md): the models its brewers ran on that no tasted entry
 // covers, and the steps a cheaper level might do for. A pure core: `foedrum doctor` shows one line
-// of it, `foedrum taste` (#1143) the whole list.
+// of it, `foedrum taste` the whole list.
 
 import type { Event } from '../schemas/events.ts';
 import { type Effort, ModelLevel, type TastedEntry } from '../schemas/models.ts';
 
-/** How far back the attempts read reach (ADR 0419). */
+/** How far back the attempts read reach. */
 export const TASTING_DAYS = 30;
 
-/** A brewer attempt that reported its model in claude's init event (ADR 0116). */
+/** A brewer attempt that reported its model in claude's init event. */
 export interface ModelUsed {
   recipe: string;
   stepId: string;
   /** The exact model id claude's init event named. */
   model: string;
-  /** Its step's deadline when it was scheduled: the attempt started before it (ADR 0419). */
+  /** Its step's deadline when it was scheduled: the attempt started before it. */
   deadlineAt: Date;
 }
 
-/** A brewer step as its recipe names it today (ADR 0397). */
+/** A brewer step as its recipe names it today. */
 export interface StepInUse {
   brewer: string;
   level: ModelLevel;
@@ -107,8 +107,7 @@ const below = (level: ModelLevel): ModelLevel | undefined => {
 };
 
 /**
- * An entry did no worse than its baseline: as many orders passed of as many measured, or more
- * (ADR 0419).
+ * An entry did no worse than its baseline: as many orders passed of as many measured, or more.
  */
 const noWorse = ({ passed, runs, baseline }: TastedEntry): boolean =>
   runs === baseline.runs && passed >= baseline.passed;
@@ -123,7 +122,7 @@ export const tastingSuggestions = (inputs: TastingInputs): TastingSuggestions =>
     const step = stepOf(recipe, stepId);
     if (step === undefined) continue;
     const { brewer, level, effort } = step;
-    // Any Flight of the brewer on that exact model covers it (ADR 0419).
+    // Any Flight of the brewer on that exact model covers it.
     if (!tasted.some((entry) => entry.brewer === brewer && entry.model === model)) {
       untasted.set(model, (untasted.get(model) ?? new Set()).add(brewer));
     }

@@ -20,11 +20,12 @@ import { invalidRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { Question } from '../../src/schemas/step-outcome.ts';
+import type { Question, StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
@@ -79,13 +80,7 @@ describe('foedrum: commands that change state', () => {
       issue({ kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId,
-          stepId: 'plan',
-          attempt: 1,
-        },
+        event: eventBuilders['step.started']({ batchId, stepId: 'plan' }),
       });
     }
     const plan1 = { stepId: 'plan', attempt: 1 } as const;
@@ -192,16 +187,7 @@ describe('foedrum: commands that change state', () => {
     const batchId = '27-1';
     issue({ kind: 'order', batchId, order: { issue: 27 } });
     issue({ kind: 'route', batchId, recipe: 'mash', reason: 'label', source: 'label' });
-    issue({
-      kind: 'record',
-      event: {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId,
-        stepId: 'plan',
-        attempt: 1,
-      },
-    });
+    issue({ kind: 'record', event: eventBuilders['step.started']({ batchId, stepId: 'plan' }) });
     issue({
       kind: 'finish',
       batchId,
@@ -364,13 +350,16 @@ describe('foedrum: commands that change state', () => {
       }),
     };
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '90-1', order: { issue: 90 }, routeBy: iso(60) });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '90-1',
-        subOrders: [{ issue: 91, repo: 'acme/app' }],
-        dependencies: [],
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: iso(60) }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '90-1',
+          subOrders: [{ issue: 91, repo: 'acme/app' }],
+          dependencies: [],
+        }),
+      );
     });
     // brew is a driver: it opens the store through serve's wiring, as serve does, and so is mash,
     // which brews to its question, and lauter, which brews its session; so is resume on a running
@@ -414,14 +403,10 @@ describe('foedrum: commands that change state', () => {
     // An attempt that starts without being scheduled: the fold refuses the log.
     const broken = openSqliteEventStore(':memory:');
     broken.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) });
-      tx.append({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        stepId: 'plan',
-        attempt: 1,
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+      );
+      tx.append(eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }));
     });
     const cases: [string[], EventStore, number][] = [
       [['retry', '23'], store, 1],
@@ -521,27 +506,33 @@ describe('foedrum: commands that change state', () => {
     it('schedules another attempt, recorded with who issued it and from where', async () => {
       assert.deepStrictEqual(await run(['retry', '22']), ok('#22 brewing: plan #2 scheduled\n'));
       assert.deepStrictEqual(appended(2), [
-        { type: 'batch.resumed', batchId: '22-1', by: 'ada', via: 'terminal', action: 'retry' },
-        {
-          type: 'step.scheduled',
+        eventBuilders['batch.resumed']({
+          batchId: '22-1',
+          by: 'ada',
+          via: 'terminal',
+          action: 'retry',
+        }),
+        eventBuilders['step.scheduled']({
           batchId: '22-1',
           stepId: 'plan',
           attempt: 2,
           deadlineAt: iso(60),
           retry: true,
-        },
+        }),
       ]);
     });
 
     it('records the surface and the user it is given', async () => {
       await run(['retry', '22'], { user: () => 'grace', surface: 'plugin' });
-      assert.deepStrictEqual(appended(2)[0], {
-        type: 'batch.resumed',
-        batchId: '22-1',
-        by: 'grace',
-        via: 'plugin',
-        action: 'retry',
-      });
+      assert.deepStrictEqual(
+        appended(2)[0],
+        eventBuilders['batch.resumed']({
+          batchId: '22-1',
+          by: 'grace',
+          via: 'plugin',
+          action: 'retry',
+        }),
+      );
     });
 
     it('refuses what decide refuses, appending nothing', async () => {
@@ -572,13 +563,12 @@ describe('foedrum: commands that change state', () => {
         ok('#23 cancelled: by ada via terminal\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        {
-          type: 'batch.cancelled',
+        eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '23-1',
           by: 'ada',
           via: 'terminal',
-        },
+        }),
       ]);
       assert.deepStrictEqual(
         await run(['cancel', '23']),
@@ -598,8 +588,7 @@ describe('foedrum: commands that change state', () => {
         ok('#27 on tap: plan approved by grace via plugin\n'),
       );
       assert.deepStrictEqual(appended(2), [
-        {
-          type: 'batch.approved',
+        eventBuilders['batch.approved']({
           batchId: '27-1',
           stepId: 'plan',
           attempt: 1,
@@ -607,8 +596,8 @@ describe('foedrum: commands that change state', () => {
           by: 'grace',
           via: 'plugin',
           at: t0.toISOString(),
-        },
-        { type: 'batch.on_tap', batchId: '27-1', pullRequests: [] },
+        }),
+        eventBuilders['batch.on_tap']({ batchId: '27-1', pullRequests: [] }),
       ]);
     });
 
@@ -680,9 +669,6 @@ describe('foedrum: commands that change state', () => {
   });
 
   describe('pause and continue (ADR 0202)', () => {
-    const paused = (fields: Record<string, unknown> = {}): Event =>
-      ({ type: 'order.paused', by: 'ada', via: 'terminal', ...fields }) as Event;
-
     it('pauses an order, recorded with who, from where and why', async () => {
       const result = await run(['pause', '#23', '--why', 'lunch']);
       assert.deepStrictEqual(
@@ -691,7 +677,14 @@ describe('foedrum: commands that change state', () => {
           '#23 paused: nothing new of it starts, and what runs ends at its next convenient point\n',
         ),
       );
-      assert.deepStrictEqual(appended(1), [paused({ order: { issue: 23 }, why: 'lunch' })]);
+      assert.deepStrictEqual(appended(1), [
+        eventBuilders['order.paused']({
+          order: { issue: 23 },
+          why: 'lunch',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      ]);
     });
 
     it('takes --by as a local time in the zone of the machine, recorded in UTC with that zone', async () => {
@@ -703,10 +696,12 @@ describe('foedrum: commands that change state', () => {
         ),
       );
       assert.deepStrictEqual(appended(1), [
-        paused({
+        eventBuilders['order.paused']({
           order: { issue: 23 },
           stopAt: '2026-10-15T15:30:00.000Z',
           zone: 'Europe/Brussels',
+          by: 'ada',
+          via: 'terminal',
         }),
       ]);
     });
@@ -720,7 +715,12 @@ describe('foedrum: commands that change state', () => {
         ),
       );
       assert.deepStrictEqual(appended(1), [
-        paused({ via: 'plugin', stopAt: iso(20), zone: 'Europe/Brussels' }),
+        eventBuilders['order.paused']({
+          by: 'ada',
+          via: 'plugin',
+          stopAt: iso(20),
+          zone: 'Europe/Brussels',
+        }),
       ]);
     });
 
@@ -754,7 +754,7 @@ describe('foedrum: commands that change state', () => {
         ok('#23 continues\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        { type: 'order.continued', order: { issue: 23 }, by: 'grace', via: 'terminal' },
+        eventBuilders['order.continued']({ order: { issue: 23 }, by: 'grace', via: 'terminal' }),
       ]);
       await run(['pause', '--all']);
       assert.deepStrictEqual(await run(['continue', '--all']), ok('The Brewery continues\n'));
@@ -1092,7 +1092,7 @@ describe('foedrum: commands that change state', () => {
       assert.match(result.stdout, /pausing another order frees one/);
       assert.deepStrictEqual(
         appended(3).filter((event) => event.type === 'order.continued'),
-        [{ type: 'order.continued', order: { issue: 28 }, by: 'ada', via: 'terminal' }],
+        [eventBuilders['order.continued']({ order: { issue: 28 }, by: 'ada', via: 'terminal' })],
       );
     });
 
@@ -1173,13 +1173,7 @@ describe('foedrum: commands that change state', () => {
       accept({ kind: 'route', batchId: '27-1', recipe: 'pint', reason: 'label', source: 'label' });
       accept({
         kind: 'record',
-        event: {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '23-1',
-          stepId: 'plan',
-          attempt: 2,
-        },
+        event: eventBuilders['step.started']({ batchId: '23-1', stepId: 'plan', attempt: 2 }),
       });
       accept({
         kind: 'finish',
@@ -1207,13 +1201,7 @@ describe('foedrum: commands that change state', () => {
       accept(
         {
           kind: 'record',
-          event: {
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '23-1',
-            stepId: 'plan',
-            attempt: 2,
-          },
+          event: eventBuilders['step.started']({ batchId: '23-1', stepId: 'plan', attempt: 2 }),
         },
         t0,
       );
@@ -1248,21 +1236,23 @@ describe('foedrum: commands that change state', () => {
     // Such a log opens every window with an open that has no scope.
     it('leaves out of replay a window a log of #543 closed and opened before the batch was ordered', async () => {
       store.withTransaction((tx) => {
-        tx.append({
-          type: 'usage.window_closed',
-          limit: 'Sonnet',
-          resets: '3:45pm',
-          reopensAt: '2026-10-18T14:50:00.000Z',
-          read: true,
-        });
-        tx.append({
-          type: 'usage.window_closed',
-          limit: 'session',
-          resets: '3:45pm',
-          reopensAt: '2026-10-18T14:50:00.000Z',
-          read: true,
-        });
-        tx.append({ type: 'usage.window_opened', at: '2026-10-18T14:50:00.000Z' });
+        tx.append(
+          eventBuilders['usage.window_closed']({
+            limit: 'Sonnet',
+            resets: '3:45pm',
+            reopensAt: '2026-10-18T14:50:00.000Z',
+            read: true,
+          }),
+        );
+        tx.append(
+          eventBuilders['usage.window_closed']({
+            limit: 'session',
+            resets: '3:45pm',
+            reopensAt: '2026-10-18T14:50:00.000Z',
+            read: true,
+          }),
+        );
+        tx.append(eventBuilders['usage.window_opened']({ at: '2026-10-18T14:50:00.000Z' }));
       });
       const later = new Date('2026-10-18T15:00:00.000Z');
       const log = createCommandLog({ store, recipes });
@@ -1294,14 +1284,13 @@ describe('foedrum: commands that change state', () => {
         ok('#23 stopped: #23 is Stuck at plan; foedrum retry continues it\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        {
-          type: 'batch.stuck',
+        eventBuilders['batch.stuck']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '23-1',
           reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'lunch' },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
           remindAt: iso(2 * 24 * 60),
-        },
+        }),
       ]);
     });
 
@@ -1353,12 +1342,11 @@ describe('foedrum: commands that change state', () => {
       for (const command of [
         {
           kind: 'record',
-          event: {
-            type: 'order.decomposed',
+          event: eventBuilders['order.decomposed']({
             batchId: '23-1',
             subOrders: [{ issue: 30, repo: 'acme/api' }],
             dependencies: [],
-          },
+          }),
         },
         { kind: 'order', batchId: '30-1', order: { issue: 30 }, parentBatchId: '23-1' },
         { kind: 'route', batchId: '30-1', recipe: 'pint', reason: 'label', source: 'label' },
@@ -1385,13 +1373,12 @@ describe('foedrum: commands that change state', () => {
         ok('#23 cancelled: by ada via plugin\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        {
-          type: 'batch.cancelled',
+        eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '23-1',
           by: 'ada',
           via: 'plugin',
-        },
+        }),
       ]);
     });
 
@@ -1457,17 +1444,19 @@ describe('foedrum: commands that change state', () => {
         await run(['answer', '21', 'sqlite', 'no, drop it']),
         ok('#21 brewing: plan #2 scheduled\n'),
       );
-      assert.deepStrictEqual(appended(3)[0], {
-        type: 'input.received',
-        batchId: '21-1',
-        stepId: 'plan',
-        by: 'ada',
-        via: 'terminal',
-        answers: [
-          { q: 'Which database should the cache use?', answer: 'sqlite' },
-          { q: 'Keep the old endpoint?', answer: 'no, drop it' },
-        ],
-      });
+      assert.deepStrictEqual(
+        appended(3)[0],
+        eventBuilders['input.received']({
+          batchId: '21-1',
+          stepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          answers: [
+            { q: 'Which database should the cache use?', answer: 'sqlite' },
+            { q: 'Keep the old endpoint?', answer: 'no, drop it' },
+          ],
+        }),
+      );
     });
 
     it('answers continue to a batch whose issue changed since its approval (ADR 0368)', async () => {
@@ -1498,13 +1487,15 @@ describe('foedrum: commands that change state', () => {
           }),
         );
       assert.equal((await run(['answer', 'app#31', 'continue'], { config })).exitCode, 0);
-      assert.deepStrictEqual(appended(3)[0], {
-        type: 'order.approved',
-        batchId,
-        upTo: '2026-11-10T11:00:00Z',
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        appended(3)[0],
+        eventBuilders['order.approved']({
+          batchId,
+          upTo: '2026-11-10T11:00:00Z',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
 
     it('answers stop to a batch whose push was refused, and refuses a second word (ADR 0418)', async () => {
@@ -1514,16 +1505,7 @@ describe('foedrum: commands that change state', () => {
       for (const command of [
         { kind: 'order', batchId, order: { issue: 27 } },
         { kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' },
-        {
-          kind: 'record',
-          event: {
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId,
-            stepId: 'plan',
-            attempt: 1,
-          },
-        },
+        { kind: 'record', event: eventBuilders['step.started']({ batchId, stepId: 'plan' }) },
         {
           kind: 'finish',
           batchId,
@@ -1551,13 +1533,15 @@ describe('foedrum: commands that change state', () => {
       );
       assert.equal(lastId(), before);
       assert.equal((await run(['answer', '27', 'stop'])).exitCode, 0);
-      assert.deepStrictEqual(appended(1)[0], {
-        type: 'batch.cancelled',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId,
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        appended(1)[0],
+        eventBuilders['batch.cancelled']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
 
     /** Batch `batchId` of issue 28, Stuck as push_refused at its plan step on the push of `tip`. */
@@ -1566,16 +1550,7 @@ describe('foedrum: commands that change state', () => {
       for (const command of [
         { kind: 'order', batchId, order: { issue: 28 } },
         { kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' },
-        {
-          kind: 'record',
-          event: {
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId,
-            stepId: 'plan',
-            attempt: 1,
-          },
-        },
+        { kind: 'record', event: eventBuilders['step.started']({ batchId, stepId: 'plan' }) },
         {
           kind: 'finish',
           batchId,
@@ -1603,15 +1578,17 @@ describe('foedrum: commands that change state', () => {
       refusedAt('28-1', tip);
       assert.equal((await run(['answer', '28', 'allow', 'a fake token', 'in a test'])).exitCode, 0);
       const [allowed, resumed] = appended(3);
-      assert.deepStrictEqual(allowed, {
-        type: 'push.allowed',
-        batchId: '28-1',
-        stepId: 'plan',
-        commit: tip,
-        why: 'a fake token in a test',
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        allowed,
+        eventBuilders['push.allowed']({
+          batchId: '28-1',
+          stepId: 'plan',
+          commit: tip,
+          why: 'a fake token in a test',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
       assert.equal(resumed?.type, 'batch.resumed');
     });
 
@@ -1706,13 +1683,7 @@ describe('foedrum: commands that change state', () => {
         const attempt = (stepId: string, number: number, ending: Ending) => {
           issue({
             kind: 'record',
-            event: {
-              type: 'step.started',
-              at: '2026-10-15T12:00:00.000Z',
-              batchId,
-              stepId,
-              attempt: number,
-            },
+            event: eventBuilders['step.started']({ batchId, stepId, attempt: number }),
           });
           issue({ kind: 'finish', batchId, stepId, attempt: number, ending });
         };
@@ -1741,14 +1712,13 @@ describe('foedrum: commands that change state', () => {
           ok('#31 brewing: implement #3 scheduled\n'),
         );
         assert.deepStrictEqual(scheduled(before), [
-          {
-            type: 'step.scheduled',
+          eventBuilders['step.scheduled']({
             batchId: '31-1',
             stepId: 'implement',
             attempt: 3,
             deadlineAt: iso(60),
             route: { from: 'taste', why: 'findings' },
-          },
+          }),
         ]);
       });
 
@@ -1847,17 +1817,20 @@ describe('foedrum: commands that change state', () => {
         ok('#22 brewing: analyze #1 scheduled\n'),
       );
       assert.deepStrictEqual(appended(3).slice(0, 2), [
-        {
-          type: 'batch.recipe_chosen',
+        recipeChosenBy.human({
           batchId: '22-1',
           recipe: 'stout',
           recipeType: 'brew',
           reason: 'the plan needs an analysis',
-          source: 'human',
           by: 'ada',
           via: 'terminal',
-        },
-        { type: 'batch.resumed', batchId: '22-1', by: 'ada', via: 'terminal', action: 'recipe' },
+        }),
+        eventBuilders['batch.resumed']({
+          batchId: '22-1',
+          by: 'ada',
+          via: 'terminal',
+          action: 'recipe',
+        }),
       ]);
     });
 
@@ -1873,16 +1846,17 @@ describe('foedrum: commands that change state', () => {
         await run(['recipe', '#22', 'stout', 'the plan needs an analysis']),
         ok('#22 brewing: analyze #1 scheduled\n'),
       );
-      assert.deepStrictEqual(appended(3)[0], {
-        type: 'batch.recipe_chosen',
-        batchId: '22-1',
-        recipe: 'stout',
-        recipeType: 'brew',
-        reason: 'the plan needs an analysis',
-        source: 'human',
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        appended(3)[0],
+        recipeChosenBy.human({
+          batchId: '22-1',
+          recipe: 'stout',
+          recipeType: 'brew',
+          reason: 'the plan needs an analysis',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
 
     it("applies the batch's effects once the choice is recorded, and says what they left (ADR 0355)", async () => {
@@ -2097,14 +2071,16 @@ describe('foedrum: commands that change state', () => {
         await run(['rewind', '22', 'plan', `acme/app=${SHA}`, `acme/lib=${'e'.repeat(40)}`]),
         ok('#22 brewing: plan #2 scheduled\n'),
       );
-      assert.deepStrictEqual(appended(2)[0], {
-        type: 'batch.rewound',
-        batchId: '22-1',
-        toStepId: 'plan',
-        by: 'ada',
-        via: 'terminal',
-        shas: { 'acme/app': SHA, 'acme/lib': 'e'.repeat(40) },
-      });
+      assert.deepStrictEqual(
+        appended(2)[0],
+        eventBuilders['batch.rewound']({
+          batchId: '22-1',
+          toStepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          shas: { 'acme/app': SHA, 'acme/lib': 'e'.repeat(40) },
+        }),
+      );
     });
 
     it('records --note on the rewind, as the person typed it (ADR 0470)', async () => {
@@ -2113,15 +2089,17 @@ describe('foedrum: commands that change state', () => {
         await run(['rewind', '22', 'plan', `acme/app=${SHA}`, '--note', note]),
         ok('#22 brewing: plan #2 scheduled\n'),
       );
-      assert.deepStrictEqual(appended(2)[0], {
-        type: 'batch.rewound',
-        batchId: '22-1',
-        toStepId: 'plan',
-        by: 'ada',
-        via: 'terminal',
-        shas: { 'acme/app': SHA },
-        note,
-      });
+      assert.deepStrictEqual(
+        appended(2)[0],
+        eventBuilders['batch.rewound']({
+          batchId: '22-1',
+          toStepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          shas: { 'acme/app': SHA },
+          note,
+        }),
+      );
     });
 
     it('takes --note before the commits too (ADR 0470)', async () => {
@@ -2136,15 +2114,17 @@ describe('foedrum: commands that change state', () => {
         ]),
         ok('#22 brewing: plan #2 scheduled\n'),
       );
-      assert.deepStrictEqual(appended(2)[0], {
-        type: 'batch.rewound',
-        batchId: '22-1',
-        toStepId: 'plan',
-        by: 'ada',
-        via: 'terminal',
-        shas: { 'acme/app': SHA },
-        note: 'start from the order again',
-      });
+      assert.deepStrictEqual(
+        appended(2)[0],
+        eventBuilders['batch.rewound']({
+          batchId: '22-1',
+          toStepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          shas: { 'acme/app': SHA },
+          note: 'start from the order again',
+        }),
+      );
     });
 
     it('refuses a blank --note as a command line error (ADR 0470)', async () => {
@@ -2198,14 +2178,16 @@ describe('foedrum: commands that change state', () => {
           ok('#22 brewing: plan #2 scheduled\n'),
         );
         assert.deepStrictEqual(asked, [[['acme/app', short]]]);
-        assert.deepStrictEqual(appended(2)[0], {
-          type: 'batch.rewound',
-          batchId: '22-1',
-          toStepId: 'plan',
-          by: 'ada',
-          via: 'terminal',
-          shas: { 'acme/app': full },
-        });
+        assert.deepStrictEqual(
+          appended(2)[0],
+          eventBuilders['batch.rewound']({
+            batchId: '22-1',
+            toStepId: 'plan',
+            by: 'ada',
+            via: 'terminal',
+            shas: { 'acme/app': full },
+          }),
+        );
       });
 
       it('records the shas of several repositories as resolved, each under its repository', async () => {
@@ -2268,15 +2250,14 @@ describe('foedrum: commands that change state', () => {
         ok(`#22 handed from cellar to ann; its effects wait until ${iso(3)}\n`),
       );
       assert.deepStrictEqual(appended(1), [
-        {
-          type: 'batch.taken_over',
+        eventBuilders['batch.taken_over']({
           batchId: '22-1',
           by: 'ada',
           via: 'terminal',
           from: 'cellar',
           to: 'ann',
           until: iso(3),
-        },
+        }),
       ]);
       assert.deepStrictEqual(leases(), [['22-1', 'ann']]);
     });
@@ -2360,15 +2341,10 @@ describe('foedrum stuck', () => {
     store.withTransaction((tx) => {
       for (const event of events) tx.append(event);
     });
-  const ordered = (issue: number): Event => ({
-    type: 'batch.ordered',
-    batchId: `${issue}-1`,
-    order: { issue },
-    routeBy: iso(60),
-  });
-
   it('says so when no batch is Stuck', async () => {
-    append(ordered(11));
+    append(
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+    );
     assert.deepStrictEqual(await run(['stuck']), {
       exitCode: 0,
       stdout: 'No Stuck batches.\n',
@@ -2378,25 +2354,21 @@ describe('foedrum stuck', () => {
 
   it('lists each Stuck batch with what it offers and the questions it asks', async () => {
     append(
-      ordered(11),
-      ordered(21),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+      eventBuilders['batch.ordered']({ batchId: '21-1', order: { issue: 21 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
         batchId: '21-1',
         reason: { kind: 'needs_input', stepId: 'plan', questions },
         options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt: iso(2880),
-      },
-      ordered(25),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['batch.ordered']({ batchId: '25-1', order: { issue: 25 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
         batchId: '25-1',
         reason: { kind: 'routing', deadlineAt: iso(60) },
         options: ['retry', 'recipe', 'cancel'],
         remindAt: iso(2880),
-      },
+      }),
     );
     const { exitCode, stdout, stderr } = await run(['stuck']);
     assert.deepStrictEqual([exitCode, stderr], [0, '']);
@@ -2437,23 +2409,19 @@ describe('foedrum stuck', () => {
   it('lists a batch waiting at a human gate, with its go to give by hand (ADR 0383)', async () => {
     const at = { batchId: '13-1', stepId: 'approval', attempt: 1 };
     append(
-      ordered(13),
-      { type: 'step.scheduled', ...at, deadlineAt: iso(60) },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.ordered']({ batchId: '13-1', order: { issue: 13 }, routeBy: iso(60) }),
+      eventBuilders['step.scheduled']({ ...at, deadlineAt: iso(60) }),
+      eventBuilders['step.started']({ ...at }),
+      eventBuilders['step.finished']({
         ...at,
         outcome: { kind: 'succeeded', output: { gate: 'human' } },
-      },
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['batch.stuck']({
         batchId: '13-1',
         reason: { kind: 'plan_review', stepId: 'approval', attempt: 1 },
         options: ['approve', 'retry', 'recipe', 'cancel'],
         remindAt: iso(2880),
-      },
+      }),
     );
     const { stdout } = await run(['stuck']);
     assert.ok(
@@ -2469,14 +2437,15 @@ describe('foedrum stuck', () => {
   });
 
   it('lists a batch whose plan is ready for review, with what to do next by hand (#658)', async () => {
-    append(ordered(12), {
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      reason: { kind: 'plan_review', stepId: 'plan', attempt: 2 },
-      options: ['retry', 'recipe', 'cancel'],
-      remindAt: iso(2880),
-    });
+    append(
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
+        batchId: '12-1',
+        reason: { kind: 'plan_review', stepId: 'plan', attempt: 2 },
+        options: ['retry', 'recipe', 'cancel'],
+        remindAt: iso(2880),
+      }),
+    );
     const { stdout } = await run(['stuck']);
     assert.ok(
       stdout.startsWith('1 Stuck batch\n\n12-1  #12  waiting for you: approve the plan\n'),
@@ -2494,17 +2463,13 @@ describe('foedrum stuck', () => {
     const commit = 'c0ffee'.repeat(6).concat('c0ff');
     const step = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
     append(
-      ordered(12),
-      { type: 'step.scheduled', ...step, deadlineAt: iso(60) },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: iso(60) }),
+      eventBuilders['step.scheduled']({ ...step, deadlineAt: iso(60) }),
+      eventBuilders['step.started']({
         ...step,
         worktree: { repo: 'acme/api', path: 'w', branch: 'b', commit },
-      },
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['batch.stuck']({
         batchId: '12-1',
         reason: {
           kind: 'blocked',
@@ -2519,11 +2484,9 @@ describe('foedrum stuck', () => {
         },
         options: ['retry', 'cancel'],
         remindAt: iso(2880),
-      },
-      ordered(13),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['batch.ordered']({ batchId: '13-1', order: { issue: 13 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
         batchId: '13-1',
         reason: {
           kind: 'blocked',
@@ -2534,7 +2497,7 @@ describe('foedrum stuck', () => {
         },
         options: ['retry', 'cancel'],
         remindAt: iso(2880),
-      },
+      }),
     );
     const { stdout } = await run(['stuck']);
     const lines = blockOf(stdout, '12-1');
@@ -2562,34 +2525,35 @@ describe('foedrum stuck', () => {
   it('lists the open findings of a findings route that ran out of rounds, and recommends stepping back (ADR 0192)', async () => {
     // Built at run time, so no scanner takes this file for one that holds a token.
     const token = ['ghp', 'A1b2'.repeat(9)].join('_');
-    append(ordered(11), {
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '11-1',
-      reason: {
-        kind: 'blocked',
-        stepId: 'correctness',
-        blockerKind: 'findings',
-        summary: 'the Taster asks for changes: no deadline',
-        roundsOut: {
-          rounds: 2,
-          open: [
-            {
-              file: 'src/poll.ts',
-              line: 3,
-              severity: 'major',
-              why: 'no\ndeadline',
-              introduced: true,
-            },
-            { severity: 'minor', why: 'x'.repeat(300), introduced: false },
-            { severity: 'blocker', why: `Token ${token}`, introduced: true },
-          ],
-          more: 4,
+    append(
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
+        batchId: '11-1',
+        reason: {
+          kind: 'blocked',
+          stepId: 'correctness',
+          blockerKind: 'findings',
+          summary: 'the Taster asks for changes: no deadline',
+          roundsOut: {
+            rounds: 2,
+            open: [
+              {
+                file: 'src/poll.ts',
+                line: 3,
+                severity: 'major',
+                why: 'no\ndeadline',
+                introduced: true,
+              },
+              { severity: 'minor', why: 'x'.repeat(300), introduced: false },
+              { severity: 'blocker', why: `Token ${token}`, introduced: true },
+            ],
+            more: 4,
+          },
         },
-      },
-      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-      remindAt: iso(2880),
-    });
+        options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: iso(2880),
+      }),
+    );
     const { exitCode, stdout, stderr } = await run(['stuck']);
     assert.deepStrictEqual([exitCode, stderr], [0, '']);
     assert.ok(
@@ -2613,33 +2577,34 @@ describe('foedrum stuck', () => {
   });
 
   it('numbers the open findings of a findings stop that offers answer, and says the line to type (ADR 0469)', async () => {
-    append(ordered(11), {
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '11-1',
-      reason: {
-        kind: 'blocked',
-        stepId: 'correctness',
-        blockerKind: 'findings',
-        summary: 'the Taster asks for changes: no deadline',
-        roundsOut: {
-          rounds: 2,
-          open: [
-            {
-              file: 'src/poll.ts',
-              line: 3,
-              severity: 'major',
-              why: 'no\ndeadline',
-              introduced: true,
-            },
-            { severity: 'minor', why: 'a long name', introduced: false },
-          ],
-          more: 0,
+    append(
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
+        batchId: '11-1',
+        reason: {
+          kind: 'blocked',
+          stepId: 'correctness',
+          blockerKind: 'findings',
+          summary: 'the Taster asks for changes: no deadline',
+          roundsOut: {
+            rounds: 2,
+            open: [
+              {
+                file: 'src/poll.ts',
+                line: 3,
+                severity: 'major',
+                why: 'no\ndeadline',
+                introduced: true,
+              },
+              { severity: 'minor', why: 'a long name', introduced: false },
+            ],
+            more: 0,
+          },
         },
-      },
-      options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-      remindAt: iso(2880),
-    });
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: iso(2880),
+      }),
+    );
     const { stdout } = await run(['stuck']);
     const lines = stdout.split('\n');
     const at11 = lines.indexOf('  still open after 2 rounds:');
@@ -2656,19 +2621,20 @@ describe('foedrum stuck', () => {
 
   // An event of a step with no findings route has no roundsOut.
   it('lists a findings blocker without rounds as it always did, with no step-back', async () => {
-    append(ordered(11), {
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '11-1',
-      reason: {
-        kind: 'blocked',
-        stepId: 'correctness',
-        blockerKind: 'findings',
-        summary: 'the Taster asks for changes: no deadline',
-      },
-      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-      remindAt: iso(2880),
-    });
+    append(
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
+        batchId: '11-1',
+        reason: {
+          kind: 'blocked',
+          stepId: 'correctness',
+          blockerKind: 'findings',
+          summary: 'the Taster asks for changes: no deadline',
+        },
+        options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: iso(2880),
+      }),
+    );
     const { exitCode, stdout, stderr } = await run(['stuck']);
     assert.deepStrictEqual([exitCode, stderr], [0, '']);
     assert.ok(
@@ -2734,37 +2700,16 @@ describe('foedrum brewers', () => {
   it("reports each brewer from the store's attempts, and appends nothing", async () => {
     store.withTransaction((tx) => {
       for (const event of [
-        { type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) },
-        {
-          type: 'batch.recipe_chosen',
-          batchId: '11-1',
-          recipe: 'pint',
-          reason: 'label',
-          source: 'label',
-        },
-        {
-          type: 'step.scheduled',
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+        recipeChosenBy.label({ batchId: '11-1', recipe: 'pint', reason: 'label' }),
+        eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: iso(60) }),
+        eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+        eventBuilders['step.finished']({
           batchId: '11-1',
           stepId: 'plan',
-          attempt: 1,
-          deadlineAt: iso(60),
-        },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '11-1',
-          stepId: 'plan',
-          attempt: 1,
-        },
-        {
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '11-1',
-          stepId: 'plan',
-          attempt: 1,
           outcome: { kind: 'succeeded', output: {} },
           usage: { inputTokens: 40, outputTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10 },
-        },
+        }),
       ] satisfies Event[])
         tx.append(event);
     });
@@ -2860,34 +2805,17 @@ describe('foedrum lenses (ADR 0221)', () => {
   it("reports each lens from the store's rounds, and appends nothing", async () => {
     store.withTransaction((tx) => {
       for (const event of [
-        { type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) },
-        {
-          type: 'batch.recipe_chosen',
-          batchId: '11-1',
-          recipe: 'pint',
-          reason: 'label',
-          source: 'label',
-        },
-        {
-          type: 'step.scheduled',
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+        recipeChosenBy.label({ batchId: '11-1', recipe: 'pint', reason: 'label' }),
+        eventBuilders['step.scheduled']({
           batchId: '11-1',
           stepId: 'correctness',
-          attempt: 1,
           deadlineAt: iso(60),
-        },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
+        }),
+        eventBuilders['step.started']({ batchId: '11-1', stepId: 'correctness' }),
+        eventBuilders['step.finished']({
           batchId: '11-1',
           stepId: 'correctness',
-          attempt: 1,
-        },
-        {
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '11-1',
-          stepId: 'correctness',
-          attempt: 1,
           outcome: {
             kind: 'failed',
             retryable: false,
@@ -2906,7 +2834,7 @@ describe('foedrum lenses (ADR 0221)', () => {
             ],
             more: 0,
           },
-        },
+        }),
       ] satisfies Event[])
         tx.append(event);
     });
@@ -2935,53 +2863,41 @@ describe('foedrum lenses (ADR 0221)', () => {
   });
 
   it('splits each lens by the model its attempts recorded, after the report, and appends nothing (#847)', async () => {
-    const finished = (attempt: number, model: string): Event[] => [
-      {
-        type: 'step.scheduled',
-        batchId: '11-1',
-        stepId: 'correctness',
-        attempt,
-        deadlineAt: iso(60),
+    // Each attempt approves with no findings, at the same usage, under its own model.
+    const step = { batchId: '11-1', stepId: 'correctness' };
+    const approved: StepOutcome = {
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'tasted',
+        assumptions: [],
+        verdict: 'approve',
+        findings: [],
       },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        stepId: 'correctness',
-        attempt,
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        stepId: 'correctness',
-        attempt,
-        outcome: {
-          kind: 'succeeded',
-          output: {
-            status: 'done',
-            summary: 'tasted',
-            assumptions: [],
-            verdict: 'approve',
-            findings: [],
-          },
-        },
-        usage: { inputTokens: 4, outputTokens: 3, cacheReadTokens: 2, cacheWriteTokens: 1 },
-        claude: { version: '2.1.0', model },
-      },
-    ];
+    };
+    const usage = { inputTokens: 4, outputTokens: 3, cacheReadTokens: 2, cacheWriteTokens: 1 };
     store.withTransaction((tx) => {
       for (const event of [
-        { type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) },
-        {
-          type: 'batch.recipe_chosen',
-          batchId: '11-1',
-          recipe: 'pint',
-          reason: 'label',
-          source: 'label',
-        },
-        ...finished(1, 'claude-opus-5-5'),
-        ...finished(2, 'claude-sonnet-5-5'),
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+        recipeChosenBy.label({ batchId: '11-1', recipe: 'pint', reason: 'label' }),
+        eventBuilders['step.scheduled']({ ...step, attempt: 1, deadlineAt: iso(60) }),
+        eventBuilders['step.started']({ ...step, attempt: 1 }),
+        eventBuilders['step.finished']({
+          ...step,
+          attempt: 1,
+          outcome: approved,
+          usage,
+          claude: { version: '2.1.0', model: 'claude-opus-5-5' },
+        }),
+        eventBuilders['step.scheduled']({ ...step, attempt: 2, deadlineAt: iso(60) }),
+        eventBuilders['step.started']({ ...step, attempt: 2 }),
+        eventBuilders['step.finished']({
+          ...step,
+          attempt: 2,
+          outcome: approved,
+          usage,
+          claude: { version: '2.1.0', model: 'claude-sonnet-5-5' },
+        }),
       ] satisfies Event[])
         tx.append(event);
     });
@@ -3064,7 +2980,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     const release = (batchId: string) => {
       for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         const key = effectKey.encode({ batchId, effect });
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: null } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: null }) });
       }
     };
     // 21-1 was cancelled and 22-1 brews; web-7 was cancelled and its claim released, web-8 was
@@ -3134,12 +3050,14 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
 
   it('pauses and continues a target issue by its alias, and refuses an alias foedrum.jsonc lacks (ADR 0202)', async () => {
     assert.equal((await run(['pause', 'web#9'])).exitCode, 0);
-    assert.deepStrictEqual(last(), {
-      type: 'order.paused',
-      order: { issue: 9, repo: 'acme/web' },
-      by: 'ada',
-      via: 'terminal',
-    });
+    assert.deepStrictEqual(
+      last(),
+      eventBuilders['order.paused']({
+        order: { issue: 9, repo: 'acme/web' },
+        by: 'ada',
+        via: 'terminal',
+      }),
+    );
     assert.deepStrictEqual(await run(['continue', 'web#9']), ok('web#9 continues\n'));
     const before = lastId();
     assert.deepStrictEqual(await run(['pause', 'nope#9']), {
@@ -3153,15 +3071,17 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
   describe('a target-repository issue', () => {
     it('claims it again and orders it as <alias>-<n>-<k>, recorded with who and from where', async () => {
       assert.deepStrictEqual(await run(['order', 'web#7']), ok(`web#7 ${ordered}\n`));
-      assert.deepStrictEqual(last(), {
-        type: 'batch.ordered',
-        batchId: 'web-7-2',
-        order: { issue: 7, repo: 'acme/web' },
-        routeBy: iso(60),
-        at: t0.toISOString(),
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        last(),
+        eventBuilders['batch.ordered']({
+          batchId: 'web-7-2',
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy: iso(60),
+          at: t0.toISOString(),
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
       assert.deepStrictEqual(JSON.parse(github.refs.get('acme/web#7') ?? 'null'), {
         brewery: 'acme/brewery',
         issue: 7,
@@ -3326,15 +3246,17 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     for (const issue of ['#21', '21']) {
       it(`orders ${issue} again as <n>-<k>, without reading foedrum.jsonc or claiming`, async () => {
         assert.deepStrictEqual(await run(['order', issue], noConfig), ok(`#21 ${ordered}\n`));
-        assert.deepStrictEqual(last(), {
-          type: 'batch.ordered',
-          batchId: '21-2',
-          order: { issue: 21 },
-          routeBy: iso(60),
-          at: t0.toISOString(),
-          by: 'ada',
-          via: 'terminal',
-        });
+        assert.deepStrictEqual(
+          last(),
+          eventBuilders['batch.ordered']({
+            batchId: '21-2',
+            order: { issue: 21 },
+            routeBy: iso(60),
+            at: t0.toISOString(),
+            by: 'ada',
+            via: 'terminal',
+          }),
+        );
       });
     }
 
@@ -3359,11 +3281,10 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       log.issue(
         {
           kind: 'record',
-          event: {
-            type: 'effect.applied',
+          event: eventBuilders['effect.applied']({
             key: effectKey.encode({ batchId: 'web-7', effect }),
             result,
-          },
+          }),
         },
         t0,
       );
@@ -3376,15 +3297,17 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     it('orders the claimed issue again, as its alias form does', async () => {
       orderedAs40();
       assert.deepStrictEqual(await run(['order', '#40']), ok(`web#7 ${ordered}\n`));
-      assert.deepStrictEqual(last(), {
-        type: 'batch.ordered',
-        batchId: 'web-7-2',
-        order: { issue: 7, repo: 'acme/web' },
-        routeBy: iso(60),
-        at: t0.toISOString(),
-        by: 'ada',
-        via: 'terminal',
-      });
+      assert.deepStrictEqual(
+        last(),
+        eventBuilders['batch.ordered']({
+          batchId: 'web-7-2',
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy: iso(60),
+          at: t0.toISOString(),
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
   });
 
@@ -3393,16 +3316,6 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       config: () => assert.fail('a Brewery issue needs no foedrum.jsonc'),
       claims: () => assert.fail('a Brewery issue is never claimed'),
     };
-    const chosen = (batchId: string, recipe: string): Event => ({
-      type: 'batch.recipe_chosen',
-      batchId,
-      recipe,
-      recipeType: 'brew',
-      reason: 'the plan has one sub-order',
-      source: 'human',
-      by: 'ada',
-      via: 'terminal',
-    });
     const events = (from: number): Event[] => store.eventsAfter(from).map(({ event }) => event);
 
     it('orders an ended issue again with the recipe, from its first step', async () => {
@@ -3412,16 +3325,28 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
         ok('ordered #21\n#21 brewing: analyze #1 scheduled\n'),
       );
       const [ordering, choice] = events(before);
-      assert.deepStrictEqual(ordering, {
-        type: 'batch.ordered',
-        batchId: '21-2',
-        order: { issue: 21 },
-        routeBy: iso(60),
-        at: t0.toISOString(),
-        by: 'ada',
-        via: 'terminal',
-      });
-      assert.deepStrictEqual(choice, chosen('21-2', 'stout'));
+      assert.deepStrictEqual(
+        ordering,
+        eventBuilders['batch.ordered']({
+          batchId: '21-2',
+          order: { issue: 21 },
+          routeBy: iso(60),
+          at: t0.toISOString(),
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
+      assert.deepStrictEqual(
+        choice,
+        recipeChosenBy.human({
+          batchId: '21-2',
+          recipe: 'stout',
+          recipeType: 'brew',
+          reason: 'the plan has one sub-order',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
 
     it('refuses an issue on tap with an open pull request, ordering nothing, and orders it with the recipe once that ended', async () => {
@@ -3433,10 +3358,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       issue({ kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' });
       for (const stepId of ['plan', 'implement']) {
         const step = { batchId: '31-1', stepId, attempt: 1 } as const;
-        issue({
-          kind: 'record',
-          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
-        });
+        issue({ kind: 'record', event: eventBuilders['step.started'](step) });
         issue({ kind: 'finish', ...step, ending: { kind: 'succeeded', output: {} } });
       }
       assert.equal(log.state().batches.get('31-1')?.lane.kind, 'on_tap');
@@ -3447,19 +3369,30 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       assert.equal(open.exitCode, 1);
       assert.match(open.stderr, /is on tap with a pull request with no recorded end/);
       assert.equal(log.state().batches.has('31-2'), false);
-      const event = {
-        type: 'pull_request.ended',
-        batchId: '31-1',
-        pullRequest,
-        state: 'closed',
-      } as const;
-      issue({ kind: 'record', event });
+      issue({
+        kind: 'record',
+        event: eventBuilders['pull_request.ended']({
+          batchId: '31-1',
+          pullRequest,
+          state: 'closed',
+        }),
+      });
       const before = lastId();
       assert.deepStrictEqual(
         await run(['recipe', '#31', 'stout', 'the plan has one sub-order'], noConfig),
         ok('ordered #31\n#31 brewing: analyze #1 scheduled\n'),
       );
-      assert.deepStrictEqual(events(before)[1], chosen('31-2', 'stout'));
+      assert.deepStrictEqual(
+        events(before)[1],
+        recipeChosenBy.human({
+          batchId: '31-2',
+          recipe: 'stout',
+          recipeType: 'brew',
+          reason: 'the plan has one sub-order',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     });
 
     it('says it ordered the issue when the recipe is then refused, as when the intake routed it first', async () => {

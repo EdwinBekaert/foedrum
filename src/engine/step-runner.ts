@@ -1,4 +1,4 @@
-// The one runner a driver starts attempts on (ADR 0069): an attempt of a check step goes to the
+// The one runner a driver starts attempts on: an attempt of a check step goes to the
 // check runner, which runs the repository's commands, and every other attempt to the brewer
 // runner. The driver stays the same for both.
 
@@ -13,7 +13,7 @@ export interface StepRunnerOptions {
   isCheck: (ref: AttemptRef) => boolean;
   /**
    * Why `ref` may not run, blocking it on the environment, or undefined when it may; a promise of
-   * it when the answer needs a read, which the attempt waits for (ADR 0297).
+   * it when the answer needs a read, which the attempt waits for.
    */
   refuse?: (ref: AttemptRef) => string | undefined | Promise<string | undefined>;
 }

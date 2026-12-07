@@ -14,6 +14,7 @@ import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.t
 import type { Event } from '../../src/schemas/events.ts';
 import { PolishingOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 
 // A Brewery with no files of its own: only Foedrum's defaults load.
@@ -108,15 +109,13 @@ describe("the Taster's polish input (ADR 1510)", () => {
   const polished = () => {
     const ref = { batchId: '30-1', stepId: 'polish', attempt: 1 };
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '30-1',
         order: { issue: 30 },
         routeBy: '2026-12-06T13:00:00.000Z',
-      },
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-12-06T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-12-06T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-12-06T12:00:00.000Z',
         ...ref,
         worktree: {
@@ -125,16 +124,15 @@ describe("the Taster's polish input (ADR 1510)", () => {
           branch: 'foedrum/30-1/polish/1',
           commit: 'c'.repeat(40),
         },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-12-06T12:30:00.000Z',
         ...ref,
         outcome: {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Polished', assumptions: [] },
         },
-      },
+      }),
     ];
     return fold(events).batches.get('30-1') ?? assert.fail('no batch 30-1');
   };
@@ -181,39 +179,34 @@ describe("the polish's change input (ADR 1510)", () => {
       commit,
     });
     const step = (stepId: string, attempt: number, commit: string): Event[] => [
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '40-1',
         stepId,
         attempt,
         deadlineAt: '2026-12-06T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-12-06T12:00:00.000Z',
         batchId: '40-1',
         stepId,
         attempt,
         worktree: worktree(`${stepId}-${attempt}`, commit),
-      },
+      }),
     ];
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '40-1',
         order: { issue: 40 },
         routeBy: '2026-12-06T13:00:00.000Z',
-      },
-      {
-        type: 'batch.recipe_chosen',
+      }),
+      recipeChosenBy.label({
         batchId: '40-1',
         recipe: 'dry-hop',
         reason: 'label',
         source: 'label',
-      },
+      }),
       ...step('map', 1, start),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-12-06T12:05:00.000Z',
         batchId: '40-1',
         stepId: 'map',
@@ -222,11 +215,10 @@ describe("the polish's change input (ADR 1510)", () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Mapped', assumptions: [] },
         },
-      },
+      }),
       // The first polish committed and a review sent the batch back: the second starts at its tip.
       ...step('polish', 1, start),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-12-06T12:20:00.000Z',
         batchId: '40-1',
         stepId: 'polish',
@@ -235,7 +227,7 @@ describe("the polish's change input (ADR 1510)", () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Moved', assumptions: [] },
         },
-      },
+      }),
       ...step('polish', 2, 'd'.repeat(40)).map((event) =>
         event.type === 'step.started'
           ? {

@@ -21,6 +21,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import { messageOf } from '../../src/platform/errors.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -160,7 +161,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
   };
   /** Records the start of `ref` as a driver before this one would have. */
   const startedBefore = (ref: AttemptRef): void => {
-    const event = { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } as const;
+    const event = eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref });
     assert.equal(intake.issue({ kind: 'record', event }, now).kind, 'accepted');
   };
 

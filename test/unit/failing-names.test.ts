@@ -14,6 +14,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import { type Event, type GravityReading, MOST_FAILING_TESTS } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const batchId = '12-1';
 const at = '2026-10-15T12:00:00.000Z';
@@ -230,11 +231,10 @@ describe("namedTestsRead: the tests the Gauger named against a passing run's rep
   >['output'];
   const gauged = (output: Output, recipe = 'pale') =>
     fold([
-      { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
-      { type: 'batch.recipe_chosen', batchId, recipe, reason: 'l', source: 'label' },
-      { type: 'step.scheduled', batchId, stepId: 'gauge', attempt: 1, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+      recipeChosenBy.label({ batchId, recipe, reason: 'l', source: 'label' }),
+      eventBuilders['step.scheduled']({ batchId, stepId: 'gauge', attempt: 1, deadlineAt }),
+      eventBuilders['step.started']({
         at,
         batchId,
         stepId: 'gauge',
@@ -245,15 +245,14 @@ describe("namedTestsRead: the tests the Gauger named against a passing run's rep
           branch: 'foedrum/12-1/gauge/1',
           commit: 'a'.repeat(40),
         },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at,
         batchId,
         stepId: 'gauge',
         attempt: 1,
         outcome: { kind: 'succeeded', output },
-      },
+      }),
     ] satisfies Event[]).batches.get(batchId) ?? assert.fail();
   const named = { tests: ['bills a month'], regressionTests: ['bills a day'] };
   const passing = (): AttemptEnd => ({

@@ -1,4 +1,4 @@
-// What a person reads first of a ready pull request, and how long a careful read takes (ADR 0422):
+// What a person reads first of a ready pull request, and how long a careful read takes:
 // the files the Tasters' findings point at most, then the largest changes, and an effort from 1 to
 // 5 by the change's lines, all from what the push recorded, never a model's say.
 
@@ -14,7 +14,7 @@ export interface ChangedFile {
 
 /** How many files the line names. */
 const MOST_NAMED = 3;
-/** The most changed lines of each review effort below 5, the maintainer's to tune (ADR 0422). */
+/** The most changed lines of each review effort below 5, the maintainer's to tune. */
 const REVIEW_EFFORT_CUTS = [50, 200, 400, 1_000];
 
 /** Paths in code-unit order, the same on every machine. */
@@ -45,7 +45,7 @@ const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? ''
 /**
  * The merge brief's read-first line from the push's `size` and the files of the Tasters'
  * `findings`, each once per finding, which count only for a file the push recorded: a finding's
- * file is a model's words, which only the brief's Findings heading shows (ADR 0225).
+ * file is a model's words, which only the brief's Findings heading shows.
  */
 export const readFirstLine = (
   size: ChangeSize,

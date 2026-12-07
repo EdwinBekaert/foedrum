@@ -35,6 +35,7 @@ import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import { Disposition, OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -57,9 +58,8 @@ const mapped = (batchId: string): Event[] => {
   const ref = { batchId, stepId: 'map', attempt: 1 };
   const path = join('/work', 'map-1');
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', worktree: path },
@@ -69,16 +69,15 @@ const mapped = (batchId: string): Event[] => {
         branch: `foedrum/${batchId}/map/1`,
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Mapped', assumptions: [] },
       },
-    },
+    }),
   ];
 };
 
@@ -515,12 +514,11 @@ describe('the default Nip', () => {
     const found = brewers.find('nip', 'correctness') ?? assert.fail('nip has no correctness');
     const steps = recipes.find('nip')?.steps ?? [];
     const batch = fold([
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '31-1',
         order: { issue: 31 },
         routeBy: '2026-12-06T13:00:00.000Z',
-      },
+      }),
     ]).batches.get('31-1');
     assert.ok(batch !== undefined);
     const names = inputsOf(
@@ -907,13 +905,14 @@ describe('the default Nip', () => {
       assert.deepEqual(scheduled(log.accept({ kind: 'retry', ...person })), [
         'design-conformance#1',
       ]);
-      log.add({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: 'b1',
-        stepId: 'design-conformance',
-        attempt: 1,
-      });
+      log.add(
+        eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          stepId: 'design-conformance',
+          attempt: 1,
+        }),
+      );
       assert.deepEqual(scheduled(log.accept(finish('design-conformance'))), [
         'open-pull-request#1',
       ]);
@@ -942,13 +941,14 @@ describe('the default Nip', () => {
       assert.deepEqual(scheduled(log.accept({ kind: 'retry', ...person })), [
         'design-conformance#1',
       ]);
-      log.add({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: 'b1',
-        stepId: 'design-conformance',
-        attempt: 1,
-      });
+      log.add(
+        eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          stepId: 'design-conformance',
+          attempt: 1,
+        }),
+      );
       assert.deepEqual(scheduled(log.accept(finish('design-conformance'))), ['implement#2']);
     });
 
@@ -1717,23 +1717,15 @@ describe('the default Gauger', () => {
 
     const ref = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-10-21T13:00:00.000Z',
-      },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'nip',
-        reason: 'label',
-        source: 'label',
-      },
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
       ...mapped('12-1'),
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', 'gauge-1') },
@@ -1743,7 +1735,7 @@ describe('the default Gauger', () => {
           branch: 'foedrum/12-1/gauge/1',
           commit: 'c'.repeat(40),
         },
-      },
+      }),
     ];
     const plans = createAttemptPlans({
       state: () => fold(events),
@@ -1990,42 +1982,37 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
   };
   // Batch 7-1 planned the order, and 12-1 brews its entry api, ordered from it.
   const parent: Event[] = [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '7-1',
       order: { issue: 7 },
       routeBy: '2026-10-21T13:00:00.000Z',
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: '7-1',
       stepId: 'plan',
       attempt: 1,
       deadlineAt: '2026-10-21T13:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt: 1,
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt: 1,
       outcome: { kind: 'succeeded', output: plan },
-    },
+    }),
   ];
   const eventsOf = (stepId: string, subOrder: boolean): Event[] => {
     const ref = { batchId: '12-1', stepId, attempt: 1 };
     const path = join('/work', `${stepId}-1`);
     return [
       ...parent,
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-10-21T13:00:00.000Z',
@@ -2035,29 +2022,21 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
               plan: { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'api' },
             }
           : {}),
-      },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'nip',
-        reason: 'label',
-        source: 'label',
-      },
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
       // The Cellarman's batch skipped the Gauger, so its prompt holds no tests input.
       ...(stepId === 'implement'
         ? [
-            {
-              type: 'step.skipped',
+            eventBuilders['step.skipped']({
               batchId: '12-1',
               stepId: 'gauge',
               when: 'recipe.testFirst',
-            } satisfies Event,
+            }),
           ]
         : []),
       ...mapped('12-1'),
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
@@ -2067,7 +2046,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
           branch: `foedrum/12-1/${stepId}/1`,
           commit: 'c'.repeat(40),
         },
-      },
+      }),
     ];
   };
   const defaults = () => valid(loadRecipes(noFiles)).brewers;
@@ -2162,45 +2141,35 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
     const ref = { batchId: '12-1', stepId, attempt: 1 };
     const path = join('/work', `${stepId}-1`);
     return [
-      { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy },
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 11, repo: 'acme/lib' },
           { issue: 12, repo: 'acme/api' },
         ],
         dependencies: [{ subOrder: 12, blockedBy: 11, kind: 'release' }],
-      },
-      { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-      {
-        type: 'batch.ordered',
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+      eventBuilders['batch.ordered']({
         batchId: '11-1',
         order: { issue: 11 },
         parentBatchId: '1-1',
         routeBy,
-      },
-      { type: 'batch.on_tap', batchId: '11-1', pullRequests: [lib] },
-      { type: 'pull_request.ended', batchId: '11-1', pullRequest: lib, state: 'merged' },
-      { type: 'release.observed', repo: 'acme/lib', package: 'lib', version: 'lib@1.4.0' },
-      {
-        type: 'batch.ordered',
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '11-1', pullRequests: [lib] }),
+      eventBuilders['pull_request.ended']({ batchId: '11-1', pullRequest: lib, state: 'merged' }),
+      eventBuilders['release.observed']({ repo: 'acme/lib', package: 'lib', version: 'lib@1.4.0' }),
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         parentBatchId: '1-1',
         routeBy,
-      },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'nip',
-        reason: 'label',
-        source: 'label',
-      },
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
       ...mapped('12-1'),
-      { type: 'step.scheduled', ...ref, deadlineAt: routeBy },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: routeBy }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
@@ -2210,7 +2179,7 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
           branch: `foedrum/12-1/${stepId}/1`,
           commit: 'c'.repeat(40),
         },
-      },
+      }),
     ];
   };
   const brewers = () => valid(loadRecipes(noFiles)).brewers;

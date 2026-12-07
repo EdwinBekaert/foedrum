@@ -1,10 +1,8 @@
-// The close of a Brewery issue whose work merged (ADR 0296): a target repository's pull request
-// names no Brewery issue, so no `Closes` line closes it on the merge; the engine does, through the
-// ledger, once every pull request of the issue's batch merged. What is due comes from the recorded
-// events alone (`pull_request.ended`); each effect is found by its key before it is applied
-// (ADR 0033). A claimed batch's Brewery issue closes with its claim's release (ADR 0144). A split
-// order's issue closes once every sub-order its latest breakdown keeps merged (ADR 0293). A rack
-// batch's issue closes once rack ran to its end, with no pull request (ADR 0387).
+// The close of a Brewery issue whose work merged: a target repository's pull request names no
+// Brewery issue, so no `Closes` line closes it on the merge; the engine does, through the ledger,
+// once every pull request of the issue's batch merged. What is due comes from the recorded events
+// alone (`pull_request.ended`); each effect is found by its key before it is applied. A claimed
+// batch's Brewery issue closes with its claim's release instead (claim-effects.ts).
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -21,7 +19,7 @@ export interface BreweryClosesOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
-  /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person" (ADR 0509). */
+  /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person". */
   login: string | undefined;
 }
 
@@ -57,14 +55,14 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   if (batch.repo !== undefined) return undefined;
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined || !latestOf(state, batch, issue)) return undefined;
-  // A split order's batch opened no pull request: its sub-orders' are its work (ADR 0293).
+  // A split order's batch opened no pull request: its sub-orders' are its work.
   if (batch.decomposed === true) {
     const end = orderEnd(subOrderRows(state, batch.issue));
     if (batch.lane.kind !== 'on_tap' || end?.kind !== 'done') return undefined;
     const names = namesOf(end.pullRequests).join(', ');
     return { issue, body: `Every sub-order merged: ${names}. Foedrum closes this order.` };
   }
-  // Rack ran to its end, with no pull request: its issue is closed, so the next opens (ADR 0387).
+  // Rack ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
   if (batch.recipe?.name === 'rack' && lane.kind === 'on_tap' && lane.pullRequests.length === 0) {
     return { issue, body: 'Rack ran; Foedrum closes this cleanup.' };
@@ -76,8 +74,8 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
 
 /**
  * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
- * latest batch (ADR 1496): each one's Brewery issue, with a comment that names the pull request and
- * who recorded it: the login gh uses, never the terminal's user name the event keeps (ADR 0509). On
+ * latest batch: each one's Brewery issue, with a comment that names the pull request and who
+ * recorded it: the login gh uses, never the terminal's user name the event keeps. On
  * that batch only, so a later breakdown never writes them again.
  */
 const mergedByHandCloses = (
@@ -99,7 +97,7 @@ const mergedByHandCloses = (
 
 /**
  * Whether the close of `batch`'s Brewery issue, or of a sub-order merged by hand it carries, is due
- * and not all applied (ADR 0336, ADR 1496): rack keeps the batch until it is.
+ * and not all applied: rack keeps the batch until it is.
  */
 export const closeStillDue = (state: State, batch: Batch): boolean => {
   const applied = (effect: string) =>
@@ -131,7 +129,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       if (state === 'gone') return { result: 'gone' };
       const id = await marks.findComment(brewery, issue, effectMarker(key), signal);
       if (id !== undefined) return { result: commentId(id) };
-      // Closed already, as a Closes line closed it before ADR 0296: nothing is said again.
+      // Closed already, whoever closed it: nothing is said again.
       return state === 'closed' ? { result: 'closed' } : undefined;
     },
     apply: async (key, signal) => {

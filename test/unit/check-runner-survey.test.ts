@@ -14,6 +14,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap } from '../../src/schemas/test-map.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-31T12:30:00.000Z';
 const now = new Date('2026-10-31T12:00:00.000Z');
@@ -30,17 +31,14 @@ const attempt = (
   outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
   route?: { from: string; why: 'failed' },
 ): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId,
     attempt: number,
     deadlineAt,
     ...(route === undefined ? {} : { route }),
-  },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId,
     attempt: number,
@@ -50,15 +48,8 @@ const attempt = (
       branch: `foedrum/12-1/${stepId}/${number}`,
       commit,
     },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId,
-    attempt: number,
-    outcome,
-  },
+  }),
+  eventBuilders['step.finished']({ batchId: '12-1', stepId, attempt: number, outcome }),
 ];
 
 const proposed = { status: 'done', summary: 'Proposed the test map', map: 'new' };
@@ -70,16 +61,19 @@ const disagreed = {
 } as const;
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', reason: 'l' }),
 ];
 
 /** The survey-check's attempt `number`, started at the survey's tip. */
 const checking = (number: number): Event[] => [
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: number, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.scheduled']({
+    batchId: '12-1',
+    stepId: 'survey-check',
+    attempt: number,
+    deadlineAt,
+  }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'survey-check',
     attempt: number,
@@ -89,7 +83,7 @@ const checking = (number: number): Event[] => [
       branch: `foedrum/12-1/survey-check/${number}`,
       commit: tip,
     },
-  },
+  }),
 ];
 
 /** The first round: the survey proposed a map, and its check runs. */

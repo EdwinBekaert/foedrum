@@ -1,5 +1,5 @@
-// The steps a person's skip went past that did not pass (ADR 0345), which the pull request's body and
-// the status comment say by these words, as the merge brief does (ADR 0225).
+// The steps a person's skip went past that did not pass, which the pull request's body and the
+// status comment say by these words, as the merge brief does.
 
 import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
 
@@ -40,7 +40,7 @@ export const endedText = (attempt: Attempt): string => {
   }
 };
 
-/** Whether `attempt` is one a blocking step ended by its findings (ADR 0161). */
+/** Whether `attempt` is one a blocking step ended by its findings. */
 export const blockedByFindings = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'finished' && onFindings(attempt.outcome);
 

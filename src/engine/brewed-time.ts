@@ -1,4 +1,4 @@
-// The time a batch has brewed (ADR 1210): the live line of `foedrum serve` and `foedrum brew` and the
+// The time a batch has brewed: the live line of `foedrum serve` and `foedrum brew` and the
 // board of `foedrum status --watch` lead each batch with it.
 
 import type { Batch } from './fold.ts';

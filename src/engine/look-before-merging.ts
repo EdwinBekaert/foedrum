@@ -1,4 +1,4 @@
-// What a person should look at before merging (ADR 0384): the changes of a kind they should always
+// What a person should look at before merging: the changes of a kind they should always
 // see, found once at the push by fixed checks on the change's files and manifests, never by a
 // model, and shown as one line of the merge brief. It informs only: nothing reads it to block.
 
@@ -113,7 +113,7 @@ const filesOf = (files: readonly string[]) =>
 
 /**
  * What the change's `files`, from `since` to `commit`, holds that a person should look at before
- * merging: the dependencies of each manifest a reader of the system map reads (ADR 0317), compared
+ * merging: the dependencies of each manifest a reader of the system map reads, compared
  * at both ends; each lock file, CI file and file in a `migrations` folder by its path. Nothing when
  * none of them is there.
  */
@@ -202,7 +202,7 @@ const dependencyText = ({
 
 /**
  * The merge brief's line of what to look at before merging, from what the latest push recorded:
- * each kind with its files, the sensitive paths (ADR 0201) last and without a file the line already
+ * each kind with its files, the sensitive paths last and without a file the line already
  * names for another kind; nothing when the push recorded none.
  */
 export const lookLine = ({

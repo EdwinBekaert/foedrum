@@ -19,6 +19,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, doctorHere, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { flagValue, ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -114,12 +115,7 @@ describe('foedrum status and replay on store files', () => {
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      }),
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })),
     );
     writer.close();
     const db = new DatabaseSync(store);
@@ -146,12 +142,7 @@ describe('foedrum status and replay on store files', () => {
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      }),
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })),
     );
     writer.close();
     const { exitCode, stdout, stderr } = await foedrum('cancel', '12');
@@ -161,13 +152,16 @@ describe('foedrum status and replay on store files', () => {
     const reader = openSqliteEventStore(store, { readOnly: true });
     const recorded = reader.eventsAfter(1)[0]?.event;
     assert.equal(recorded?.type, 'batch.cancelled');
-    const { at, ...cancelled } = recorded?.type === 'batch.cancelled' ? recorded : { at: '' };
-    assert.deepEqual(cancelled, {
-      type: 'batch.cancelled',
-      batchId: '12-1',
-      by: userInfo().username,
-      via: 'terminal',
-    });
+    const at = recorded?.type === 'batch.cancelled' ? recorded.at : '';
+    assert.deepEqual(
+      recorded,
+      eventBuilders['batch.cancelled']({
+        batchId: '12-1',
+        by: userInfo().username,
+        via: 'terminal',
+        at,
+      }),
+    );
     // Stamped by the command's own clock, the wall clock: only a lower bound reads it.
     assert.ok(Date.parse(at) >= before, at);
     reader.close();
@@ -178,12 +172,7 @@ describe('foedrum status and replay on store files', () => {
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      }),
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })),
     );
     writer.close();
     // A name no machine's account has, as npm run demo gives its own user.
@@ -198,13 +187,11 @@ describe('foedrum status and replay on store files', () => {
     const reader = openSqliteEventStore(store, { readOnly: true });
     const recorded = reader.eventsAfter(1)[0]?.event;
     assert.equal(recorded?.type, 'batch.cancelled');
-    const { at, ...cancelled } = recorded?.type === 'batch.cancelled' ? recorded : { at: '' };
-    assert.deepEqual(cancelled, {
-      type: 'batch.cancelled',
-      batchId: '12-1',
-      by: user,
-      via: 'terminal',
-    });
+    const at = recorded?.type === 'batch.cancelled' ? recorded.at : '';
+    assert.deepEqual(
+      recorded,
+      eventBuilders['batch.cancelled']({ batchId: '12-1', by: user, via: 'terminal', at }),
+    );
     // Stamped by the command's own clock, the wall clock: only a lower bound reads it.
     assert.ok(Date.parse(at) >= before, at);
     reader.close();
@@ -262,12 +249,7 @@ describe('foedrum status --watch through cliFromCheckout (ADR 0188)', () => {
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      });
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }));
       // A serve that is running: the board starts with no line about serve.
       tx.putServeSeen(new Date());
     });
@@ -332,32 +314,22 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
     // 12-1 brews pale and got Stuck at its roaster step.
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      });
-      tx.append({
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'pale',
-        reason: 'label recipe:pale',
-        source: 'label',
-      });
-      tx.append({
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        reason: {
-          kind: 'attempts_exhausted',
-          stepId: 'roaster',
-          attempts: 2,
-          lastReason: 'tests fail',
-        },
-        options: ['retry', 'cancel'],
-        remindAt: '2026-12-31T00:00:00.000Z',
-      });
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }));
+      tx.append(
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label recipe:pale' }),
+      );
+      tx.append(
+        eventBuilders['batch.stuck']({
+          batchId: '12-1',
+          reason: {
+            kind: 'attempts_exhausted',
+            stepId: 'roaster',
+            attempts: 2,
+            lastReason: 'tests fail',
+          },
+          options: ['retry', 'cancel'],
+        }),
+      );
     });
     writer.close();
   });
@@ -445,25 +417,16 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) => {
       const batchId = 'web-7';
-      tx.append({
-        type: 'batch.ordered',
-        batchId,
-        order: { issue: 7, repo: 'acme/web' },
-        routeBy: '2026-10-15T13:00:00.000Z',
-      });
-      tx.append({
-        type: 'batch.cancelled',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId,
-        by: 'ann',
-        via: 'comment',
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId,
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy: '2026-10-15T13:00:00.000Z',
+        }),
+      );
+      tx.append(eventBuilders['batch.cancelled']({ batchId, by: 'ann', via: 'comment' }));
       for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
-        tx.append({
-          type: 'effect.applied',
-          key: effectKey.encode({ batchId, effect }),
-          result: null,
-        });
+        tx.append(eventBuilders['effect.applied']({ key: effectKey.encode({ batchId, effect }) }));
       }
     });
     writer.close();

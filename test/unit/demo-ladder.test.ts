@@ -42,6 +42,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { PullRequestOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const libManifest = `${JSON.stringify({ name: PACKAGE, version: VERSION })}\n`;
@@ -317,67 +318,61 @@ describe("the ladder's Brewery", () => {
 
 describe('ladderLifeEnd', () => {
   const routeBy = '2026-11-02T10:00:00.000Z';
-  const ordered = (batchId: string, parentBatchId?: string): object => ({
-    type: 'batch.ordered',
-    batchId,
-    order: { issue: Number(batchId.split('-')[0]) },
-    ...(parentBatchId === undefined ? {} : { parentBatchId }),
-    routeBy,
-  });
-  const onTap = (batchId: string): object => ({
-    type: 'batch.on_tap',
-    batchId,
-    pullRequests: [`https://github.com/${LIB}/pull/${batchId.length}`],
-  });
-  const stuck = (batchId: string): object => ({
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId,
-    reason: {
-      kind: 'attempts_exhausted',
-      stepId: 'implement',
-      attempts: 2,
-      lastReason: 'no commit',
-    },
-    options: ['retry'],
-  });
+  const ordered = (batchId: string, parentBatchId?: string): Event =>
+    eventBuilders['batch.ordered']({
+      batchId,
+      order: { issue: Number(batchId.split('-')[0]) },
+      ...(parentBatchId === undefined ? {} : { parentBatchId }),
+      routeBy,
+    });
+  const onTap = (batchId: string): Event =>
+    eventBuilders['batch.on_tap']({
+      batchId,
+      pullRequests: [`https://github.com/${LIB}/pull/${batchId.length}`],
+    });
+  const stuck = (batchId: string): Event =>
+    eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId,
+      reason: {
+        kind: 'attempts_exhausted',
+        stepId: 'implement',
+        attempts: 2,
+        lastReason: 'no commit',
+      },
+      options: ['retry'],
+    });
   /** The planned batch Stuck with its plan ready for review. */
-  const reviewing = {
-    type: 'batch.stuck',
+  const reviewing = eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: PLANNED,
     reason: { kind: 'plan_review', stepId: 'plan', attempt: 1 },
     options: ['approve'],
-  };
-  const applied = (batchId: string, effect: string): object => ({
-    type: 'effect.applied',
-    key: JSON.stringify([batchId, effect]),
-    result: null,
   });
-  const of = (life: Parameters<typeof ladderLifeEnd>[0], ...events: object[]) =>
+  const applied = (batchId: string, effect: string): Event =>
+    eventBuilders['effect.applied']({ key: JSON.stringify([batchId, effect]), result: null });
+  const of = (life: Parameters<typeof ladderLifeEnd>[0], ...events: Event[]) =>
     ladderLifeEnd(
       life,
-      events.map((event) => ({ event: event as Event })),
+      events.map((event) => ({ event })),
     ).kind;
 
   it('says the number of a batch that fails a life: regression test (ADR 0334)', () => {
-    const ordered = {
-      type: 'batch.ordered',
+    const ordered = eventBuilders['batch.ordered']({
       batchId: '2-1',
       order: { issue: 2 },
       routeBy: '2026-10-17T13:00:00.000Z',
-    };
-    const cancelled = {
-      type: 'batch.cancelled',
+    });
+    const cancelled = eventBuilders['batch.cancelled']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       by: 'ann',
       via: 'terminal',
-    };
+    });
     assert.deepStrictEqual(
       ladderLifeEnd(
         'lib',
-        [ordered, cancelled].map((event) => ({ event: event as Event })),
+        [ordered, cancelled].map((event) => ({ event })),
       ),
       { kind: 'failed', line: 'demo: #2 was cancelled' },
     );
@@ -422,13 +417,11 @@ describe('ladderLifeEnd', () => {
   it('fails a life at once when a sub-order is Stuck or cancelled', () => {
     const planned = [ordered(PLANNED), onTap(PLANNED), ordered('2-1', PLANNED)];
     assert.equal(of('lib', ...planned, stuck('2-1')), 'failed');
-    const cancelled = {
-      type: 'batch.cancelled',
+    const cancelled = eventBuilders['batch.cancelled']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       by: 'ann',
-      via: 'cli',
-    };
+    });
     assert.equal(of('web', ...planned, cancelled), 'failed');
   });
 

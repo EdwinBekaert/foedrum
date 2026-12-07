@@ -1,4 +1,4 @@
-// The Brewery issue that is the order of a claimed target-repository issue (ADR 0144). The driver
+// The Brewery issue that is the order of a claimed target-repository issue. The driver
 // opens it as an effect of the batch, so its number is what the ledger recorded for that effect;
 // a batch that orders the issue again has the Brewery issue an earlier batch of it opened. Pure:
 // everything here is read from the folded state.
@@ -30,7 +30,7 @@ const ownOrder = (state: State, batchId: string, earlier: number | undefined) =>
   openedBy(state, batchId) ??
   (foundGone(state, batchId, orderEffects.reopen) ? undefined : earlier);
 
-// The batch is cancelled and the ledger records `effect` of its release (ADR 0466).
+// The batch is cancelled and the ledger records `effect` of its release.
 const cancelledAfter = (state: State, batchId: string, effect: string): boolean =>
   state.batches.get(batchId)?.lane.kind === 'cancelled' &&
   state.effects.has(effectKey.encode({ batchId, effect }));
@@ -83,7 +83,7 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
  * Whether a claimed batch that has not ended has no Brewery issue recorded yet: the issue it opens
  * carries the target issue's recipe label from its opening, and the open effect stays due until the
  * ledger records it, so until then the intake cannot tell it from an order of the Brewery's own,
- * whatever lane the batch is in (ADR 1381).
+ * whatever lane the batch is in.
  */
 export const claimOpening = (state: State): boolean => {
   for (const batch of state.batches.values()) {
@@ -96,7 +96,7 @@ export const claimOpening = (state: State): boolean => {
 /**
  * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
  * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
- * Brewery issue's number (ADR 0545).
+ * Brewery issue's number.
  */
 export const orderRefOf = (state: State, issue: number): OrderRef => {
   const claimed = claimOfOrder(state, issue);
@@ -105,7 +105,7 @@ export const orderRefOf = (state: State, issue: number): OrderRef => {
 
 /**
  * The Brewery issue the sub-orders of `order` are kept under: a Brewery order's own number, a
- * claimed order's Brewery issue while it is alive (ADR 0545).
+ * claimed order's Brewery issue while it is alive.
  */
 export const breweryNumberOf = (state: State, order: OrderRef): number | undefined =>
   order.repo === undefined ? order.issue : liveOrderOf(state, order);
@@ -113,14 +113,14 @@ export const breweryNumberOf = (state: State, order: OrderRef): number | undefin
 /**
  * The Brewery issue that routes a batch and shows its status comment and lane label: a Brewery
  * issue's batch's own, and a claimed batch's order once the ledger records it, never the target
- * issue's number (ADR 0155, ADR 0156).
+ * issue's number.
  */
 export const breweryIssueOf = (state: State, batch: Batch): number | undefined =>
   batch.repo === undefined ? batch.issue : claimOrderOf(state, batch.id).issue;
 
 /**
  * The claimed target issue the Brewery sub-order `batch` brews is part of, or undefined: a sub-order
- * of a Brewery order, or a claimed batch, is part of none (ADR 0545).
+ * of a Brewery order, or a claimed batch, is part of none.
  */
 export const partOfClaimed = (
   state: State,
@@ -133,8 +133,8 @@ export const partOfClaimed = (
 
 /**
  * The claimed issue a pull request of `batch` in `at` may name as the one it is part of: none where
- * a reader of that pull request could not read the claimed issue's repository (ADR 0545, which
- * names a sibling by the same rule, ADR 0300).
+ * a reader of that pull request could not read the claimed issue's repository, the rule a sibling
+ * is named by.
  */
 export const partOfNamed = (
   state: State,
@@ -171,7 +171,7 @@ export const latestBatch = (
 /**
  * The Brewery issue that is the order of the target issue `order` while it is alive: known to the
  * latest batch of the issue, not found deleted and not closed by a cancel, read from the fold with
- * no call to GitHub (ADR 0329, ADR 0466).
+ * no call to GitHub.
  */
 export const liveOrderOf = (state: State, { issue, repo }: OrderRef): number | undefined => {
   const latest = latestBatch(state.batches.values(), issue, repo);
@@ -187,7 +187,7 @@ export interface NamedWork {
 }
 
 /**
- * The one reading of a number a command takes (ADR 0329). `<n>` is the Brewery issue's own latest
+ * The one reading of a number a command takes. `<n>` is the Brewery issue's own latest
  * batch, or the latest claimed batch whose order it is, with that claimed issue as its order.
  * `<alias>#<n>` is the target issue until its Brewery issue is open, then refused for `command`
  * with the number to use, and the target issue once more after a person deleted that Brewery issue.
@@ -219,7 +219,7 @@ export const namedWork = (
 };
 
 /**
- * The one reading of a batch id a command takes (ADR 0450): no command takes one, so it is refused
+ * The one reading of a batch id a command takes: no command takes one, so it is refused
  * for `command` with the number to use, `<alias>#<n>` until the Brewery issue is open.
  */
 export const namedBatchId = (
@@ -247,15 +247,15 @@ export const claimedName = (batch: Batch): string =>
 
 /**
  * Whether the batch is cancelled and its claim ref is released, the last effect of its release.
- * A cancel released before ADR 0466 owes neither the intake label nor the Brewery issue's close:
- * a later batch may hold that Brewery issue by now, and the release does not come back for it.
+ * Such a cancel owes nothing more, even an intake label or a close its ledger never recorded: a
+ * later batch may hold that Brewery issue by now.
  */
 export const cancelReleased = (state: State, batchId: string): boolean =>
   cancelledAfter(state, batchId, releaseRef);
 
 /**
  * Where the claim of `batch`, a batch of `repo`'s issue, stands by the effects its release is due
- * to apply now, from the folded state (ADR 0105): `released` only once every one is recorded.
+ * to apply now, from the folded state: `released` only once every one is recorded.
  */
 export const dueStandingOf = (
   state: State,
@@ -281,8 +281,8 @@ export const dueStandingOf = (
 };
 
 /**
- * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105):
- * a cancel whose claim ref is released stands released whatever else it is due (ADR 0466).
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state: a cancel
+ * whose claim ref is released stands released whatever else it is due.
  */
 export const claimStandingOf = (
   state: State,
@@ -292,22 +292,22 @@ export const claimStandingOf = (
   cancelReleased(state, batch.id) ? 'released' : dueStandingOf(state, batch, repo);
 
 /**
- * How a line that offers a command names a batch's work (ADR 0329): the bare number of its Brewery
- * issue, which every shell passes as it is, or its target issue's `<alias>#<n>` until that is open.
- * An older batch of the issue goes by it too: a number means the latest, and no command names a
- * batch id (ADR 0450).
+ * How a line that offers a command names a batch's work: the bare number of its Brewery issue,
+ * which every shell passes as it is, or its target issue's `<alias>#<n>` until that is open. An
+ * older batch of the issue goes by it too: a number means the latest, and no command names a
+ * batch id.
  */
 export const calledAs = (state: State, batch: Batch): string =>
   String(breweryIssueOf(state, batch) ?? claimedName(batch));
 
-/** How a line says a batch's work (ADR 0334): `#<n>` or `<alias>#<n>`, as `calledAs` reads it. */
+/** How a line says a batch's work: `#<n>` or `<alias>#<n>`, as `calledAs` reads it. */
 export const saidAs = (state: State, batch: Batch): string => {
   const called = calledAs(state, batch);
   return /^\d+$/.test(called) ? `#${called}` : called;
 };
 
 /**
- * How a refusal says an order a person named (ADR 0334): `#<n>`, its Brewery issue's while that is
+ * How a refusal says an order a person named: `#<n>`, its Brewery issue's while that is
  * alive, or `<owner>/<name>#<n>` for a target issue with none.
  */
 export const orderSaid = (state: State, order: OrderRef): string => {
