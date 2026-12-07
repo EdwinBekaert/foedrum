@@ -18,6 +18,7 @@ import { parseDiff } from '../../src/formats/unified-diff.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const start = 'a'.repeat(40);
@@ -89,23 +90,12 @@ const batchOf = ({
 } = {}) =>
   foldedBatch(
     fold([
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-12-06T12:30:00.000Z',
-      },
-      ...(recipe
-        ? [
-            {
-              type: 'batch.recipe_chosen' as const,
-              batchId: '12-1',
-              recipe: 'pale',
-              reason: 'l',
-              source: 'label' as const,
-            },
-          ]
-        : []),
+      }),
+      ...(recipe ? [recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' })] : []),
       ...worktreeAttempt('gauge', 1, start, {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Gauged', tests },

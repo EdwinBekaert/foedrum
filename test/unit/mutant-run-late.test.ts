@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { mutantEdit } from '../helpers/mutant-edit.ts';
 
 const t0 = '2026-11-03T12:00:00.000Z';
@@ -32,27 +33,30 @@ const worktree = (stepId: string, commit: string) => ({
 });
 
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l' }),
+  eventBuilders['step.scheduled']({
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 1,
+    deadlineAt,
+  }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     at: t0,
     worktree: worktree('implement', base),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     at: t0,
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', ...ref, at: t0, worktree: worktree('brett', head) },
+  }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({ ...ref, at: t0, worktree: worktree('brett', head) }),
 ];
 
 const code = 'export const add = (a, b) => a + b;\n';

@@ -11,6 +11,7 @@ import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { brettMap } from '../helpers/brett-mutated.ts';
 import { attemptAt, DEADLINE_AT, ran } from '../helpers/brett-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const base = 'a'.repeat(40);
 const first = 'c'.repeat(40);
@@ -26,8 +27,8 @@ const record = (file: string, line: number): MutantRecord => ({
 });
 
 const events = (mutants: MutantRecord[]): Event[] => [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE_AT },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE_AT }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' }),
   ...ran('implement', 1, succeeded, { commit: base }),
   ...ran('brett', 1, succeeded, { commit: first, mutants }),
   ...ran(
