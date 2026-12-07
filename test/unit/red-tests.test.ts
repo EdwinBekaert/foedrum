@@ -13,6 +13,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const batchId = '12-1';
 const at = '2026-10-15T12:00:00.000Z';
@@ -61,37 +62,34 @@ const diffOf = (...paths: string[]): string =>
 
 /** The batch: its red step started at `start` and ended at `tip`, unless `tipped` is false. */
 const eventsOf = ({ repo = 'acme/api', tipped = true, more = [] as Event[] } = {}): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId, stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'l' }),
+  eventBuilders['step.scheduled']({ batchId, stepId: 'gauge', attempt: 1, deadlineAt }),
+  eventBuilders['step.started']({
     at,
     batchId,
     stepId: 'gauge',
     attempt: 1,
     worktree: { repo, path: join('/work', 'g'), branch: 'foedrum/12-1/gauge/1', commit: start },
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at,
     batchId,
     stepId: 'gauge',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
     ...(tipped ? { tip } : {}),
-  },
+  }),
   ...more,
 ];
 
 /** The green step, and the merge of the base that made `merge` of `merged` before it. */
 const mergeEvents = (): Event[] => [
-  { type: 'step.scheduled', batchId, stepId: 'green', attempt: 1, deadlineAt },
-  {
-    type: 'effect.applied',
+  eventBuilders['step.scheduled']({ batchId, stepId: 'green', attempt: 1, deadlineAt }),
+  eventBuilders['effect.applied']({
     key: effectKey.encode(baseMergeKey({ batchId, stepId: 'green', attempt: 1 })),
     result: { base: merged, merged: merge },
-  },
+  }),
 ];
 
 const setup = ({

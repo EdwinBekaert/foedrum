@@ -17,6 +17,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-30T09:00:00.000Z');
@@ -91,7 +92,7 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** Batch `batchId` On tap with the pull request `url`, its push at `head`. */
   const onTap = (batchId: string, url: string, head: string, repo?: string): void => {
@@ -101,7 +102,7 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
     const ref = { batchId, stepId: 'implement', attempt: 1 };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: null } });
     push(batchId, head);
@@ -212,7 +213,11 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
       web.branches.set(branchOf('web-13'), 'e'.repeat(40));
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-14', pullRequest: c, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-14',
+          pullRequest: c,
+          state: 'merged',
+        }),
       });
       await pass([web.repository, other.repository]);
       assert.deepStrictEqual([...web.merges, ...other.merges], []);
@@ -228,15 +233,14 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
       onTap('web-13', b, hb);
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-13',
           pullRequest: b,
           branch: 'main',
           tip: 'f'.repeat(40),
           head: hb,
           branchMoved: 'e'.repeat(40),
-        },
+        }),
       });
       const { repository, merges } = fakeRepository({ ab: clean });
       await pass([repository]);
@@ -261,14 +265,13 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
     it('records only the side a killed pass left out, and refuses a pair of heads twice', async () => {
       onTap('web-12', a, ha);
       onTap('web-13', b, hb);
-      const side = {
-        type: 'pull_request.pair_checked',
+      const side = eventBuilders['pull_request.pair_checked']({
         batchId: 'web-12',
         pullRequest: a,
         head: ha,
         other: b,
         otherHead: hb,
-      } as const;
+      });
       assert.equal(record(side).kind, 'accepted');
       assert.equal(record(side).kind, 'refused');
       const { repository, merges } = fakeRepository({ ab: clean });
@@ -361,11 +364,14 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
       const raced: BaseCheckRepository = {
         ...repository,
         mergeTree: async (one, two, signal) => {
-          const side = { type: 'pull_request.pair_checked', batchId: 'web-12' } as const;
-          assert.equal(
-            record({ ...side, pullRequest: a, head: ha, other: b, otherHead: hb }).kind,
-            'accepted',
-          );
+          const side = eventBuilders['pull_request.pair_checked']({
+            batchId: 'web-12',
+            pullRequest: a,
+            head: ha,
+            other: b,
+            otherHead: hb,
+          });
+          assert.equal(record(side).kind, 'accepted');
           return repository.mergeTree(one, two, signal);
         },
       };
@@ -397,15 +403,14 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
   });
 
   describe('where it shows', () => {
-    const conflicted = {
-      type: 'pull_request.pair_checked',
+    const conflicted = eventBuilders['pull_request.pair_checked']({
       batchId: 'web-12',
       pullRequest: a,
       head: ha,
       other: b,
       otherHead: hb,
       conflicts: ['src/app.ts', 'README.md'],
-    } as const;
+    });
     /** The pass's two records of 12 and 13: conflicting by default. */
     const paired = (files?: string[]): void => {
       const found = files === undefined ? {} : { conflicts: files };
@@ -424,13 +429,12 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
     const finished = (batchId: string, url: string, head: string): void =>
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.checks_finished',
+        event: eventBuilders['pull_request.checks_finished']({
           batchId,
           pullRequest: url,
           head,
           checks: [{ name: 'ci/build', kind: 'check_run', conclusion: 'success' }],
-        },
+        }),
       });
     const statusText = async (batchId: string): Promise<string> => {
       const bodies: string[] = [];
@@ -504,7 +508,11 @@ describe('the check of open pull requests against each other (ADR 0230)', () => 
       push('web-13', hb2, 2);
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-14', pullRequest: c, state: 'closed' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-14',
+          pullRequest: c,
+          state: 'closed',
+        }),
       });
       assert.doesNotMatch(await statusText('web-12'), /conflicts with the open pull request/);
     });
