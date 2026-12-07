@@ -17,6 +17,7 @@ import {
   WaitCondition,
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -40,103 +41,89 @@ const without = (value: object, key: string): unknown =>
 
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows.
 const valid: Record<Event['type'], Event> = {
-  'batch.ordered': {
-    type: 'batch.ordered',
+  'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
     routeBy: '2026-12-31T00:00:00.000Z',
     parentBatchId: 'b1',
-  },
-  'batch.recipe_chosen': {
-    type: 'batch.recipe_chosen',
+  }),
+  'batch.recipe_chosen': recipeChosenBy.label({
     batchId: 'b1',
     recipe: 'pint',
     reason: 'label size:pint',
     source: 'label',
-  },
-  'step.scheduled': {
-    type: 'step.scheduled',
+  }),
+  'step.scheduled': eventBuilders['step.scheduled']({
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
     deadlineAt: '2026-10-15T12:00:00Z',
-  },
-  'step.skipped': {
-    type: 'step.skipped',
+  }),
+  'step.skipped': eventBuilders['step.skipped']({
     batchId: 'b1',
     stepId: 'gauge',
     when: 'recipe.testFirst',
-  },
-  'step.started': {
-    type: 'step.started',
+  }),
+  'step.started': eventBuilders['step.started']({
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
     at: '2026-11-19T09:00:30.000Z',
     session,
-  },
-  'step.finished': {
-    type: 'step.finished',
+  }),
+  'step.finished': eventBuilders['step.finished']({
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
     at: '2026-11-19T09:05:00.000Z',
     outcome: { kind: 'succeeded', output: null },
     usage: { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 400 },
-  },
-  'input.received': {
-    type: 'input.received',
+  }),
+  'input.received': eventBuilders['input.received']({
     batchId: 'b1',
     stepId: 'brew',
     by: 'octocat',
     via: 'comment',
     answers: [{ q: 'Keep the v1 endpoint?', answer: 'keep' }],
-  },
-  'batch.stuck': {
-    type: 'batch.stuck',
+  }),
+  'batch.stuck': eventBuilders['batch.stuck']({
     batchId: 'b1',
     reason: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     options: ['answer', 'skip', 'cancel'],
     remindAt: '2026-10-17T10:00:00Z',
     at: '2026-10-16T10:00:00.000Z',
-  },
-  'batch.resumed': {
-    type: 'batch.resumed',
+  }),
+  'batch.resumed': eventBuilders['batch.resumed']({
     batchId: 'b1',
     by: 'octocat',
     via: 'plugin',
     action: 'answer',
-  },
-  'order.decomposed': {
-    type: 'order.decomposed',
+  }),
+  'order.decomposed': eventBuilders['order.decomposed']({
     batchId: 'b1',
     subOrders: [
       { issue: 101, repo: 'acme/lib-core' },
       { issue: 103, repo: 'acme/api' },
     ],
     dependencies: [{ subOrder: 103, blockedBy: 101, kind: 'release' }],
-  },
-  'batch.waiting': {
-    type: 'batch.waiting',
+  }),
+  'batch.waiting': eventBuilders['batch.waiting']({
     batchId: 'b3',
     on: { kind: 'release', repo: 'acme/lib-core', package: 'lib-core', minVersion: '2.4.0' },
     remindAt: '2026-10-17T12:00:00Z',
-  },
-  'bottle.opened': {
-    type: 'bottle.opened',
+  }),
+  'bottle.opened': eventBuilders['bottle.opened']({
     bottleId: 'A',
     repo: 'acme/lib-core',
     subOrders: [101, 102],
     pullRequest,
-  },
-  'release.observed': {
-    type: 'release.observed',
+  }),
+  'release.observed': eventBuilders['release.observed']({
     repo: 'acme/lib-core',
     package: 'lib-core',
     version: '2.4.0',
-  },
-  'system.mapped': {
-    type: 'system.mapped',
+  }),
+  'system.mapped': eventBuilders['system.mapped']({
     repo: 'acme/web',
     commit: 'a'.repeat(40),
     entry: {
@@ -151,18 +138,16 @@ const valid: Record<Event['type'], Event> = {
       modules: ['web'],
       unreadable: [{ path: 'tools/package.json', reason: 'it is not a JSON object' }],
     },
-  },
-  'batch.rewound': {
-    type: 'batch.rewound',
+  }),
+  'batch.rewound': eventBuilders['batch.rewound']({
     batchId: 'b1',
     toStepId: 'gauge',
     by: 'octocat',
     via: 'plugin',
     shas: { 'acme/lib-core': sha },
-  },
-  'batch.on_tap': { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] },
-  'batch.approved': {
-    type: 'batch.approved',
+  }),
+  'batch.on_tap': eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [pullRequest] }),
+  'batch.approved': eventBuilders['batch.approved']({
     batchId: 'b1',
     stepId: 'plan',
     attempt: 2,
@@ -170,86 +155,75 @@ const valid: Record<Event['type'], Event> = {
     by: 'octocat',
     via: 'plugin',
     at: '2026-10-15T12:00:00.000Z',
-  },
-  'batch.cancelled': {
-    type: 'batch.cancelled',
+  }),
+  'batch.cancelled': eventBuilders['batch.cancelled']({
     batchId: 'b1',
     by: 'octocat',
     via: 'comment',
     at: '2026-10-16T10:00:00.000Z',
-  },
-  'order.approved': {
-    type: 'order.approved',
+  }),
+  'order.approved': eventBuilders['order.approved']({
     batchId: 'b1',
     upTo: '2026-11-10T11:00:00Z',
     by: 'octocat',
     via: 'terminal',
-  },
-  'push.allowed': {
-    type: 'push.allowed',
+  }),
+  'push.allowed': eventBuilders['push.allowed']({
     batchId: 'b1',
     stepId: 'open-pull-request',
     commit: 'c'.repeat(40),
     why: 'a fake token built in a test fixture',
     by: 'octocat',
     via: 'terminal',
-  },
-  'batch.failing': {
-    type: 'batch.failing',
+  }),
+  'batch.failing': eventBuilders['batch.failing']({
     batchId: 'b1',
     pass: 'supervisor',
     summary: 'The recipe could not be read',
     since: '2026-10-15T12:00:00.000Z',
-  },
-  'batch.recovered': { type: 'batch.recovered', batchId: 'b1' },
-  'batch.taken_over': {
-    type: 'batch.taken_over',
+  }),
+  'batch.recovered': eventBuilders['batch.recovered']({ batchId: 'b1' }),
+  'batch.taken_over': eventBuilders['batch.taken_over']({
     batchId: 'b1',
     by: 'octocat',
     via: 'terminal',
     from: 'cellar',
     to: 'session-7',
     until: '2026-10-15T12:05:00.000Z',
-  },
-  'pull_request.ended': {
-    type: 'pull_request.ended',
+  }),
+  'pull_request.ended': eventBuilders['pull_request.ended']({
     batchId: 'app-7',
     pullRequest,
     state: 'merged',
-  },
-  'pull_request.base_checked': {
-    type: 'pull_request.base_checked',
+  }),
+  'pull_request.base_checked': eventBuilders['pull_request.base_checked']({
     batchId: 'app-7',
     pullRequest,
     branch: 'main',
     tip: 'c'.repeat(40),
     conflicts: ['src/app.ts'],
-  },
-  'pull_request.base_check_slot': {
-    type: 'pull_request.base_check_slot',
+  }),
+  'pull_request.base_check_slot': eventBuilders['pull_request.base_check_slot']({
     batchId: 'app-7',
     pullRequest,
     phase: 'waits',
     deadlineAt: '2026-10-26T09:55:00.000Z',
-  },
-  'pull_request.pair_checked': {
-    type: 'pull_request.pair_checked',
+  }),
+  'pull_request.pair_checked': eventBuilders['pull_request.pair_checked']({
     batchId: 'app-7',
     pullRequest,
     head: sha,
     other: 'https://github.com/acme/lib-core/pull/8',
     otherHead: 'b'.repeat(40),
     conflicts: ['src/app.ts'],
-  },
-  'pull_request.checks_pending': {
-    type: 'pull_request.checks_pending',
+  }),
+  'pull_request.checks_pending': eventBuilders['pull_request.checks_pending']({
     batchId: 'app-7',
     pullRequest,
     head: sha,
     since: '2026-10-26T09:00:00.000Z',
-  },
-  'pull_request.checks_finished': {
-    type: 'pull_request.checks_finished',
+  }),
+  'pull_request.checks_finished': eventBuilders['pull_request.checks_finished']({
     batchId: 'app-7',
     pullRequest,
     head: sha,
@@ -263,9 +237,8 @@ const valid: Record<Event['type'], Event> = {
       { name: 'ci/coverage', kind: 'status', conclusion: 'success' },
     ],
     more: 3,
-  },
-  'pull_request.reviews_read': {
-    type: 'pull_request.reviews_read',
+  }),
+  'pull_request.reviews_read': eventBuilders['pull_request.reviews_read']({
     batchId: 'app-7',
     pullRequest,
     reviews: [
@@ -277,55 +250,49 @@ const valid: Record<Event['type'], Event> = {
         comments: [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
       },
     ],
-  },
-  'pull_request.checks_rerun': {
-    type: 'pull_request.checks_rerun',
+  }),
+  'pull_request.checks_rerun': eventBuilders['pull_request.checks_rerun']({
     batchId: 'app-7',
     pullRequest,
     head: sha,
-  },
-  'effect.applied': {
-    type: 'effect.applied',
+  }),
+  'effect.applied': eventBuilders['effect.applied']({
     key: '["b1","brew",1,"pull_request"]',
     result: { number: 7 },
-  },
-  'order.paused': {
-    type: 'order.paused',
+  }),
+  'order.paused': eventBuilders['order.paused']({
     order: { issue: 12 },
     by: 'ada',
     via: 'terminal',
     why: 'end of the day',
     stopAt: '2026-12-31T16:30:00.000Z',
     zone: 'Europe/Brussels',
-  },
-  'order.continued': { type: 'order.continued', by: 'ada', via: 'plugin' },
+  }),
+  'order.continued': eventBuilders['order.continued']({ by: 'ada', via: 'plugin' }),
   'sub_order.merged': subOrderMerged(144, 'https://github.com/acme/web/pull/1489', '136-1'),
   'sub_order.dropped': subOrderDropped(148, 'measured again first', '136-1'),
   'wind_down.started': windDownStarted(),
   'wind_down.ended': windDownEnded(),
-  'order.ranked': {
-    type: 'order.ranked',
+  'order.ranked': eventBuilders['order.ranked']({
     order: { issue: 7, repo: 'acme/web' },
     place: { kind: 'position', position: 2, arrival: '2026-12-30T09:00:00.000Z', tie: 0.5 },
     by: 'ada',
     via: 'terminal',
     why: 'the release needs it',
-  },
-  'step.rescheduled': {
-    type: 'step.rescheduled',
+  }),
+  'step.rescheduled': eventBuilders['step.rescheduled']({
     batchId: 'b1',
     stepId: 'plan',
     attempt: 2,
     deadlineAt: '2026-12-31T17:30:00.000Z',
-  },
-  'usage.window_closed': {
-    type: 'usage.window_closed',
+  }),
+  'usage.window_closed': eventBuilders['usage.window_closed']({
     limit: 'weekly',
     resets: 'Mon 12:00am',
     reopensAt: '2027-01-03T23:05:00.000Z',
     read: true,
-  },
-  'usage.window_opened': { type: 'usage.window_opened', at: '2027-01-03T23:05:00.000Z' },
+  }),
+  'usage.window_opened': eventBuilders['usage.window_opened']({ at: '2027-01-03T23:05:00.000Z' }),
 };
 
 const accepts = (
@@ -343,15 +310,15 @@ const rejects = (
   assert.equal(schema.safeParse(value).success, false);
 };
 
-const threeSubOrders = {
-  type: 'order.decomposed',
+// Each use sets its own dependencies.
+const threeSubOrders = eventBuilders['order.decomposed']({
   batchId: 'b1',
   subOrders: [
     { issue: 101, repo: 'acme/lib-core' },
     { issue: 102, repo: 'acme/lib-core' },
     { issue: 103, repo: 'acme/api' },
   ],
-};
+});
 
 describe('Event', () => {
   for (const [type, event] of Object.entries(valid)) {
@@ -359,14 +326,13 @@ describe('Event', () => {
   }
 
   it("holds a release's page to https without credentials and its notes to 4000 characters (ADR 0291): regression test", () => {
-    const release = {
-      type: 'release.observed',
+    const release = eventBuilders['release.observed']({
       repo: 'acme/lib',
       package: 'lib',
       version: 'v1.4.0',
       url: 'https://github.com/acme/lib/releases/tag/v1.4.0',
       notes: 'n'.repeat(4000),
-    };
+    });
     accepts(Event, release);
     rejects(Event, { ...release, notes: 'n'.repeat(4001) });
     rejects(Event, { ...release, url: 'http://github.com/acme/lib/releases/tag/v1.4.0' });
@@ -374,8 +340,7 @@ describe('Event', () => {
   });
 
   describe('batch.recipe_chosen records the recipe the Innkeeper suggested (ADR 0449)', () => {
-    const answered = {
-      type: 'batch.recipe_chosen',
+    const answered = recipeChosenBy.human({
       batchId: 'b1',
       recipe: 'deep-brew',
       reason: 'the answer at innkeep: deep-brew, not the suggested nip',
@@ -383,7 +348,7 @@ describe('Event', () => {
       by: 'ann',
       via: 'terminal',
       askedBy: 'innkeep',
-    };
+    });
 
     it('accepts the suggestion on a human choice the answer made', () => {
       accepts(Event, { ...answered, suggested: 'nip' });
@@ -406,36 +371,44 @@ describe('Event', () => {
   });
 
   it('accepts optional fields left out', () => {
-    accepts(Event, {
-      type: 'batch.ordered',
-      batchId: 'b1',
-      order: { issue: 100 },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    });
-    accepts(Event, {
-      type: 'step.started',
-      batchId: 'b1',
-      stepId: 'gauge',
-      attempt: 1,
-      at: '2026-11-19T09:00:30.000Z',
-    });
-    accepts(Event, {
-      type: 'step.finished',
-      batchId: 'b1',
-      stepId: 'brew',
-      attempt: 2,
-      at: '2026-11-19T09:05:00.000Z',
-      outcome: { kind: 'cancelled' },
-    });
+    accepts(
+      Event,
+      eventBuilders['batch.ordered']({
+        batchId: 'b1',
+        order: { issue: 100 },
+        routeBy: '2026-12-31T00:00:00.000Z',
+      }),
+    );
+    accepts(
+      Event,
+      eventBuilders['step.started']({
+        batchId: 'b1',
+        stepId: 'gauge',
+        attempt: 1,
+        at: '2026-11-19T09:00:30.000Z',
+      }),
+    );
+    accepts(
+      Event,
+      eventBuilders['step.finished']({
+        batchId: 'b1',
+        stepId: 'brew',
+        attempt: 2,
+        at: '2026-11-19T09:05:00.000Z',
+        outcome: { kind: 'cancelled' },
+      }),
+    );
   });
 
   it('accepts an order of a claimed issue in a target repository (ADR 0043)', () => {
-    accepts(Event, {
-      type: 'batch.ordered',
-      batchId: 'app-7',
-      order: { issue: 7, repo: 'acme/app' },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    });
+    accepts(
+      Event,
+      eventBuilders['batch.ordered']({
+        batchId: 'app-7',
+        order: { issue: 7, repo: 'acme/app' },
+        routeBy: '2026-12-31T00:00:00.000Z',
+      }),
+    );
   });
 
   it('accepts a batch on tap without a pull request, as a recipe of brewer steps ends (ADR 0059)', () => {
@@ -688,7 +661,7 @@ describe('Event', () => {
     ['an order without an issue number', { ...valid['batch.ordered'], order: {} }],
     [
       'an order without a routing deadline',
-      { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 } },
+      without(eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }), 'routeBy'),
     ],
     ['a repository without an owner', { ...valid['release.observed'], repo: 'lib-core' }],
     ['a pull request that is not a URL', { ...valid['bottle.opened'], pullRequest: '#7' }],
@@ -773,57 +746,63 @@ describe('Event', () => {
     ['batch.rewound without where it came from', without(valid['batch.rewound'], 'via')],
     [
       'a human recipe choice without where it came from',
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'nip',
-        reason: 'small',
-        source: 'human',
-        by: 'octocat',
-      },
+      without(
+        recipeChosenBy.human({
+          batchId: 'b1',
+          recipe: 'nip',
+          reason: 'small',
+          source: 'human',
+          by: 'octocat',
+        }),
+        'via',
+      ),
     ],
     [
       'a human recipe choice without who issued it',
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'nip',
-        reason: 'small',
-        source: 'human',
-        via: 'terminal',
-      },
+      without(
+        recipeChosenBy.human({
+          batchId: 'b1',
+          recipe: 'nip',
+          reason: 'small',
+          source: 'human',
+          via: 'terminal',
+        }),
+        'by',
+      ),
     ],
     [
       'a human recipe choice with a blank issuer',
-      {
-        type: 'batch.recipe_chosen',
+      recipeChosenBy.human({
         batchId: 'b1',
         recipe: 'nip',
         reason: 'small',
         source: 'human',
         by: ' ',
         via: 'terminal',
-      },
+      }),
     ],
+    // The router's choice takes no issuer and no surface, so its builder cannot set them.
     [
       'a recipe choice by the router with an issuer',
       {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'nip',
-        reason: 'small',
-        source: 'router',
+        ...recipeChosenBy.router({
+          batchId: 'b1',
+          recipe: 'nip',
+          reason: 'small',
+          source: 'router',
+        }),
         by: 'octocat',
       },
     ],
     [
       'a recipe choice by the router with a surface',
       {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'nip',
-        reason: 'small',
-        source: 'router',
+        ...recipeChosenBy.router({
+          batchId: 'b1',
+          recipe: 'nip',
+          reason: 'small',
+          source: 'router',
+        }),
         via: 'plugin',
       },
     ],
@@ -835,10 +814,7 @@ describe('Event', () => {
       ),
     ],
     ['a stuck option listed twice', { ...valid['batch.stuck'], options: ['retry', 'retry'] }],
-    [
-      'effect.applied without a result',
-      { type: 'effect.applied', key: '["b1","brew",1,"pull_request"]' },
-    ],
+    ['effect.applied without a result', without(valid['effect.applied'], 'result')],
     ...[
       'b1/brew/1/pr',
       '["b1","brew",1]',
@@ -896,15 +872,14 @@ describe('Event', () => {
   }
 
   it('accepts a human recipe choice with where it came from', () => {
-    const chosen = {
-      type: 'batch.recipe_chosen',
+    const chosen = recipeChosenBy.human({
       batchId: 'b1',
       recipe: 'nip',
       reason: 'small',
       source: 'human',
       by: 'octocat',
       via: 'terminal',
-    };
+    });
     assert.equal(Event.safeParse(chosen).success, true);
   });
 
@@ -1123,12 +1098,11 @@ describe("step.finished's receipt from before ADR 0181", () => {
   });
 
   it('replays without its cost', () => {
-    const ordered: Event = {
-      type: 'batch.ordered',
+    const ordered: Event = eventBuilders['batch.ordered']({
       batchId: 'b1',
       order: { issue: 7 },
       routeBy: '2026-12-31T00:00:00.000Z',
-    };
+    });
     const batch = fold([ordered]).batches.get('b1');
     assert.ok(batch);
     const text = formatReplay(batch, [{ id: 1, event: Event.parse(old) }]);
@@ -1144,13 +1118,12 @@ describe('WorktreeRef', () => {
     branch: 'foedrum/b1/plan/1',
     commit: 'a'.repeat(40),
   };
-  const started = {
-    type: 'step.started',
+  const started = eventBuilders['step.started']({
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
     at: '2026-11-19T09:00:30.000Z',
-  };
+  });
 
   it('is accepted in step.started', () => accepts(Event, { ...started, worktree }));
   it('rejects an unknown field', () =>
