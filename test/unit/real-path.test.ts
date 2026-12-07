@@ -1,6 +1,6 @@
 // realPath on the real file system: links and junctions are made with node:fs, so no process
-// starts (docs/design/testing/unit.md). Short names need PowerShell to find them, so they are in
-// test/integration/read-guard.test.ts.
+// starts (docs/design/testing/unit.md). Short names need PowerShell to find them, so no test
+// resolves a real one (ADR 1595).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
