@@ -18,6 +18,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -32,19 +33,12 @@ const BASE = 'a'.repeat(40);
 const FIRST = 'c'.repeat(40);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'nip',
-    reason: 'a small change',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'a small change' }),
 ];
 
 /** The Cellarman, the Finer and green, then the four Tasters of which only acceptance found something. */

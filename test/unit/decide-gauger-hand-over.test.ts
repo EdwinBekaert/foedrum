@@ -26,6 +26,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import {
   checksFinished,
   firstHead,
@@ -49,19 +50,12 @@ const SECOND = 'd'.repeat(40);
 const THIRD = 'e'.repeat(40);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'deep-brew',
-    reason: 'a shared path',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
 ];
 
 /** An attempt that ran and succeeded on `tip`, as a step of the batch's path before its end. */
@@ -272,8 +266,7 @@ describe("the Gauger's success goes back along the route of the round it was han
   const tasteBlocked = (attempt: number): Event[] => [
     scheduledAttempt('taste', attempt),
     startedAttempt('taste', attempt, SECOND),
-    {
-      type: 'step.finished',
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...roundRef('taste', attempt),
       outcome: { kind: 'failed', retryable: false, reason: tasteReason },
@@ -281,7 +274,7 @@ describe("the Gauger's success goes back along the route of the round it was han
         kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
         more: 0,
       },
-    },
+    }),
   ];
 
   /** One pass of the Cellarman, the Finer, green and Brett, the Cellarman's under `route`. */
@@ -403,7 +396,7 @@ describe("the Gauger's success goes back along the route of the round it was han
     ...done('taste', 1, SECOND),
     scheduledAttempt(OPEN, 1),
     ...openedStep('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     checksFinished('b1', firstHead),
     ...refused(2, pullRequestRoute),
     ...gaugerRound(2),
