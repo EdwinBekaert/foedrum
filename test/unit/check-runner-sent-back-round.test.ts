@@ -13,6 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const redTree = '/work/acme.api/attempts/12-1/red/1';
 const testTap = `${redTree}/test.tap`;
@@ -258,6 +259,106 @@ const setup = ({
 const refusal =
   'the red proof of step gauge failed: no test fails, so none shows the behaviour missing';
 const failedWith = (reason: string) => ({ kind: 'failed', retryable: false, reason });
+
+/** A round that rewrote a line the first round added to the test file the batch itself added. */
+const ownEditDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -2 +2 @@',
+  '-  assert.equal(add(1, 2), 3);',
+  "+  assert.equal(add(1, 2), 3, 'sums');",
+  '',
+].join('\n');
+
+/** A round that also changed a line of code, which no test area holds. */
+const codeDiff = [
+  'diff --git a/src/add.mjs b/src/add.mjs',
+  '--- a/src/add.mjs',
+  '+++ b/src/add.mjs',
+  '@@ -1 +1 @@',
+  '-export const add = (a, b) => a - b;',
+  '+export const add = (a, b) => a + b;',
+  '',
+].join('\n');
+
+describe('the red proof of the round a rewind with a note scheduled (ADR 1639)', () => {
+  const note = 'Rewrite these tests on eventBuilders';
+  /** The first round, a rewind to the Gauger, and the round it scheduled: the run's only success. */
+  const afterRewind = (rewind = rewoundTo('gauge', note)): Event[] => [
+    ...ordered,
+    ...firstRound,
+    rewind,
+    ...attemptStartedAt('gauge', 2, roundStart),
+    ...redStarted,
+  ];
+  const proven = {
+    kind: 'succeeded',
+    output: { shownBy: ['adds two numbers'] },
+  };
+
+  it("proves a round that only rewrote an older test by passing, naming the earlier run's red tests", async () => {
+    const end = await setup({ events: afterRewind() });
+    assert.deepEqual(end.ending, proven);
+  });
+
+  it("proves a round that rewrote a line the first round added to the batch's own test file, as a rewrite must", async () => {
+    const end = await setup({
+      events: afterRewind(),
+      roundAnswer: answer(ownEditDiff),
+      tap: tapAt(1, 'adds two numbers', 'test/add.test.mjs'),
+    });
+    assert.deepEqual(end.ending, proven);
+  });
+
+  it("proves a round that edited an older test's declaration, keeping its name", async () => {
+    const end = await setup({
+      events: afterRewind(),
+      tap: placedInRound,
+      roundAnswer: answer(declarationDiff),
+    });
+    assert.deepEqual(end.ending, proven);
+  });
+
+  it('refuses a round that added a test: regression test', async () => {
+    const end = await setup({ events: afterRewind(), tap: placedInRound });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that also changed code: regression test', async () => {
+    const end = await setup({
+      events: afterRewind(),
+      roundAnswer: answer(roundDiff + codeDiff),
+      atBase: answer('README.md\0test/old.test.mjs\0src/add.mjs\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that changed a test file neither the base holds nor the batch added: regression test', async () => {
+    const end = await setup({ events: afterRewind(), atBase: answer('README.md\0') });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round a rewind with no note scheduled: regression test', async () => {
+    const end = await setup({ events: afterRewind(rewoundTo('gauge')) });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses the round when no round succeeded before the rewind: regression test', async () => {
+    const end = await setup({
+      events: [
+        ...ordered,
+        ...attemptOf('gauge', 1, {}, { kind: 'failed', retryable: false, reason: 'no commit' }),
+        rewoundTo('gauge', note),
+        ...attemptStartedAt('gauge', 2, baseCommit, {
+          output: { tests: ['adds two numbers'], regressionTests: [] },
+        }),
+        ...redStarted,
+      ],
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+});
 
 describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', () => {
   it("proves a round that only updated an older test by passing, naming the first round's red tests", async () => {
