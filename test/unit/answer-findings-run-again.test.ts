@@ -16,6 +16,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, longName, noDeadline } from '../helpers/findings-stop.ts';
 
@@ -51,25 +52,20 @@ const batchOf = (events: readonly Event[]) => {
   return batch;
 };
 const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
-const started = (stepId: string, attempt: number): Event => ({
-  type: 'step.started',
-  at,
-  ...ref(stepId, attempt),
-});
+const started = (stepId: string, attempt: number) =>
+  eventBuilders['step.started']({ at, ...ref(stepId, attempt) });
 const finished = (
   stepId: string,
   attempt: number,
   outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
-): Event => ({ type: 'step.finished', at, ...ref(stepId, attempt), outcome });
+) => eventBuilders['step.finished']({ at, ...ref(stepId, attempt), outcome });
 
 describe('a recipe choice after a mixed answer keeps what a rewind keeps (ADR 0491)', () => {
-  const choice: Event = {
-    type: 'batch.recipe_chosen',
+  const choice = recipeChosenBy.label({
     batchId: 'b1',
     recipe: 'stout',
     reason: 'a person chose',
-    source: 'label',
-  };
+  });
 
   it('shows the Taster the finding a person ignored as ignored in the run after it', () => {
     const batch = batchOf([...fixRound(), choice]);
@@ -95,14 +91,13 @@ describe('a recipe choice after a mixed answer keeps what a rewind keeps (ADR 04
 });
 
 describe('a rewind after a mixed answer (ADR 0469, regression tests)', () => {
-  const rewound: Event = {
-    type: 'batch.rewound',
+  const rewound = eventBuilders['batch.rewound']({
     batchId: 'b1',
     toStepId: 'implement',
     by: 'octocat',
     via: 'terminal',
     shas: { 'acme/api': 'a'.repeat(40) },
-  };
+  });
 
   it('keeps the findings a person ignored', () => {
     assert.deepStrictEqual(batchOf([...fixRound(), rewound]).ignored, [
@@ -187,19 +182,18 @@ describe('the note of a fix answer (ADR 0469, ADR 0481, regression tests)', () =
       ...fixRound(),
       started('implement', 3),
       finished('implement', 3, { kind: 'succeeded', output: null }),
-      { type: 'step.scheduled', ...ref('taste', 3), deadlineAt: at },
+      eventBuilders['step.scheduled']({ ...ref('taste', 3), deadlineAt: at }),
       started('taste', 3),
       finished('taste', 3, {
         kind: 'failed',
         retryable: false,
         reason: 'blocked (findings): the Taster asks for changes',
       }),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         ...ref('implement', 4),
         deadlineAt: at,
         route: { from: 'taste', why: 'findings' },
-      },
+      }),
     ]);
     assert.equal(rewindNoteOf(batch, ref('implement', 4)), undefined);
   });

@@ -3,6 +3,7 @@
 
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from './events.ts';
 
 /** The branch an attempt of `stepId` works on: the one its worktree is made on. */
 export const attemptBranch = (stepId: string, attempt: number, batchId = '12-1'): string =>
@@ -25,9 +26,8 @@ export const worktreeAttempt = (
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({
       ...ref,
       at,
       worktree: {
@@ -36,7 +36,7 @@ export const worktreeAttempt = (
         branch: attemptBranch(stepId, attempt),
         commit,
       },
-    },
-    ...(outcome === undefined ? [] : [{ type: 'step.finished', ...ref, at, outcome } as const]),
+    }),
+    ...(outcome === undefined ? [] : [eventBuilders['step.finished']({ ...ref, at, outcome })]),
   ];
 };

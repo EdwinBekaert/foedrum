@@ -9,6 +9,7 @@ import type { Context, Ending } from '../../src/engine/decide.ts';
 import { fold, inFixRound } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   accepted,
   at,
@@ -29,7 +30,7 @@ const started = (events: readonly Event[], stepId: string) => {
   const scheduled = scheduledBy(events).findLast((event) => event.stepId === stepId);
   assert.ok(scheduled !== undefined, `${stepId} is scheduled`);
   const { attempt } = scheduled;
-  const start: Event = { type: 'step.started', at, batchId, stepId, attempt };
+  const start = eventBuilders['step.started']({ at, batchId, stepId, attempt });
   return { attempt, start };
 };
 /** `events` with the attempt of `stepId` they scheduled last started and then ended as `ending`. */
@@ -159,14 +160,13 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
     for (const mark of marks) {
       const events: Event[] = [
         ...answered(),
-        {
-          type: 'step.scheduled',
+        eventBuilders['step.scheduled']({
           batchId,
           stepId: 'implement',
           attempt: 3,
           deadlineAt: at,
           ...mark,
-        },
+        }),
       ];
       const { fixing } = batchOf(events);
       const label = JSON.stringify(mark);
