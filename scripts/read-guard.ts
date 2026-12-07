@@ -206,6 +206,30 @@ export const readGuard = async (
   return PASS;
 };
 
+/** What the entry reads of the machine: the checkout comes from `env.CLAUDE_PROJECT_DIR`. */
+export interface ReadGuardMachine {
+  env: NodeJS.ProcessEnv;
+  platform: NodeJS.Platform;
+  /** The home folder and the resolver, loaded only for a tool the guard checks. */
+  load: () => Promise<{ homedir: string; realPath: (path: string) => string }>;
+}
+
+/** This process's machine. */
+export const readGuardMachine = (): ReadGuardMachine => {
+  throw new Error('not implemented');
+};
+
+/** The entry: when run as the hook, guards the input and writes stderr and the exit code. */
+export const runReadGuardWhenMain = async (
+  _isMain: boolean,
+  _readInput: () => Promise<string>,
+  _machine: ReadGuardMachine,
+  _write: (text: string) => unknown,
+  _exit: { exitCode?: number | string | null | undefined },
+): Promise<void> => {
+  throw new Error('not implemented');
+};
+
 const readStdin = async (): Promise<string> => {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
