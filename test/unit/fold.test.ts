@@ -14,6 +14,7 @@ import {
   type Step,
 } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -26,25 +27,22 @@ const question = {
   recommended: 'keep',
   whyBlocking: 'Removing it breaks the mobile app',
 };
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered: Event = eventBuilders['batch.ordered']({
   batchId: 'b1',
   order: { issue: 100 },
   routeBy: '2026-12-31T00:00:00.000Z',
-};
-const targetOrdered: Event = {
-  type: 'batch.ordered',
+});
+const targetOrdered: Event = eventBuilders['batch.ordered']({
   batchId: 'app-100',
   order: { issue: 100, repo: 'acme/app' },
   routeBy: '2026-12-31T00:00:00.000Z',
-};
-const scheduled: Event = {
-  type: 'step.scheduled',
+});
+const scheduled: Event = eventBuilders['step.scheduled']({
   batchId: 'b1',
   stepId: 'plan',
   attempt: 1,
   deadlineAt,
-};
+});
 // When the first attempt's events happened.
 const startedAt = '2026-10-15T09:00:30.000Z';
 const finishedAt = '2026-10-15T09:05:00.000Z';
@@ -58,15 +56,14 @@ const batch = (state: State, id = 'b1'): Batch => {
 describe('fold', () => {
   it('refuses an open of the usage window when it is not closed, and opens a closed one (ADR 0206)', () => {
     const at = '2026-10-26T14:50:00.000Z';
-    const opened = { type: 'usage.window_opened', at } as const;
+    const opened = eventBuilders['usage.window_opened']({ at });
     assert.throws(() => fold([opened]), /the usage window is not closed/);
-    const closed = {
-      type: 'usage.window_closed',
+    const closed = eventBuilders['usage.window_closed']({
       limit: 'session',
       resets: '3:45pm',
       reopensAt: at,
       read: true,
-    } as const;
+    });
     assert.deepStrictEqual(fold([closed, opened]).usageWindows, {});
     assert.deepStrictEqual(fold([closed]).usageWindows, {
       all: { limit: 'session', resets: '3:45pm', reopensAt: at, read: true },
@@ -76,44 +73,39 @@ describe('fold', () => {
   // A log with no scope on its events: each event's limit names its scope.
   it('folds a log of one usage window by each limit into its scope, and its open opens every one', () => {
     const at = '2026-10-26T14:50:00.000Z';
-    const closed = (limit: 'session' | 'weekly' | 'Opus' | 'Sonnet') =>
-      ({
-        type: 'usage.window_closed',
-        limit,
-        resets: '3:45pm',
-        reopensAt: at,
-        read: true,
-      }) as const;
+    const reset = { resets: '3:45pm', reopensAt: at, read: true };
+    const closedOpus = eventBuilders['usage.window_closed']({ limit: 'Opus', ...reset });
+    const closedWeekly = eventBuilders['usage.window_closed']({ limit: 'weekly', ...reset });
+    const closedSonnet = eventBuilders['usage.window_closed']({ limit: 'Sonnet', ...reset });
+    const closedSession = eventBuilders['usage.window_closed']({ limit: 'session', ...reset });
     const window = (limit: string) => ({ limit, resets: '3:45pm', reopensAt: at, read: true });
-    assert.deepStrictEqual(
-      fold([closed('Opus'), closed('weekly'), closed('Sonnet')]).usageWindows,
-      {
-        Opus: window('Opus'),
-        all: window('weekly'),
-        Sonnet: window('Sonnet'),
-      },
-    );
-    const opened = { type: 'usage.window_opened', at } as const;
-    assert.deepStrictEqual(fold([closed('Opus'), closed('session'), opened]).usageWindows, {});
+    assert.deepStrictEqual(fold([closedOpus, closedWeekly, closedSonnet]).usageWindows, {
+      Opus: window('Opus'),
+      all: window('weekly'),
+      Sonnet: window('Sonnet'),
+    });
+    const opened = eventBuilders['usage.window_opened']({ at });
+    assert.deepStrictEqual(fold([closedOpus, closedSession, opened]).usageWindows, {});
   });
 
   it("opens only the window of an open's scope, and refuses a scope that is not closed (ADR 0215)", () => {
     const at = '2026-10-26T14:50:00.000Z';
-    const closed = {
-      type: 'usage.window_closed',
-      limit: 'Opus',
-      resets: '3:45pm',
-      reopensAt: at,
-      read: true,
-    } as const;
-    const session = { ...closed, limit: 'session' } as const;
-    const opened = (scope: 'all' | 'Opus' | 'Sonnet') =>
-      ({ type: 'usage.window_opened', at, scope }) as const;
-    assert.deepStrictEqual(fold([closed, session, opened('Opus')]).usageWindows, {
-      all: { limit: 'session', resets: '3:45pm', reopensAt: at, read: true },
-    });
-    assert.throws(() => fold([closed, opened('Sonnet')]), /the Sonnet usage window is not closed/);
-    assert.throws(() => fold([closed, opened('all')]), /the usage window is not closed/);
+    const reset = { resets: '3:45pm', reopensAt: at, read: true };
+    const closed = eventBuilders['usage.window_closed']({ limit: 'Opus', ...reset });
+    const session = eventBuilders['usage.window_closed']({ limit: 'session', ...reset });
+    assert.deepStrictEqual(
+      fold([closed, session, eventBuilders['usage.window_opened']({ at, scope: 'Opus' })])
+        .usageWindows,
+      { all: { limit: 'session', resets: '3:45pm', reopensAt: at, read: true } },
+    );
+    assert.throws(
+      () => fold([closed, eventBuilders['usage.window_opened']({ at, scope: 'Sonnet' })]),
+      /the Sonnet usage window is not closed/,
+    );
+    assert.throws(
+      () => fold([closed, eventBuilders['usage.window_opened']({ at, scope: 'all' })]),
+      /the usage window is not closed/,
+    );
   });
 
   it('starts from the empty state', () => {
@@ -158,22 +150,20 @@ describe('fold', () => {
   it('puts a batch Stuck on routing back in Ordered when a retry gives it a routing deadline', () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' },
         options: ['retry', 'recipe', 'cancel'],
         remindAt: '2027-01-02T00:00:00.000Z',
-      },
-      {
-        type: 'batch.resumed',
+      }),
+      eventBuilders['batch.resumed']({
         batchId: 'b1',
         by: 'octocat',
         via: 'plugin',
         action: 'retry',
         routeBy: '2027-01-01T01:00:00.000Z',
-      },
+      }),
     ]);
     assert.deepStrictEqual(batch(state).lane, {
       kind: 'ordered',
@@ -184,19 +174,17 @@ describe('fold', () => {
   it('keeps every batch of an issue, and the parent batch of a sub-order', () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: 101 },
         routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: 'b1',
-      },
-      {
-        type: 'batch.ordered',
+      }),
+      eventBuilders['batch.ordered']({
         batchId: 'b3',
         order: { issue: 100 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
+      }),
     ]);
     assert.equal(batch(state, 'b2').parentBatchId, 'b1');
     assert.deepStrictEqual(state.orders.get(100)?.batchIds, ['b1', 'b3']);
@@ -206,13 +194,7 @@ describe('fold', () => {
   it('records a label choice with its source and no issuer', () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'pint',
-        reason: 'label size:pint',
-        source: 'label',
-      },
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'label size:pint' }),
     ]);
     assert.deepStrictEqual(batch(state).recipe, {
       name: 'pint',
@@ -224,22 +206,14 @@ describe('fold', () => {
   it('records the chosen recipe and who chose it, and a later choice replaces it', () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'nip',
-        reason: 'small',
-        source: 'router',
-      },
-      {
-        type: 'batch.recipe_chosen',
+      recipeChosenBy.router({ batchId: 'b1', recipe: 'nip', reason: 'small' }),
+      recipeChosenBy.human({
         batchId: 'b1',
         recipe: 'pint',
         reason: 'size',
-        source: 'human',
         by: 'octocat',
         via: 'plugin',
-      },
+      }),
     ]);
     assert.deepStrictEqual(batch(state).recipe, {
       name: 'pint',
@@ -253,17 +227,15 @@ describe('fold', () => {
   it("keeps the recipe the Innkeeper suggested beside the step that asked, on the batch's recipe (ADR 0449)", () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.recipe_chosen',
+      recipeChosenBy.human({
         batchId: 'b1',
         recipe: 'pint',
         reason: 'the answer at innkeep: pint, not the suggested nip',
-        source: 'human',
         by: 'octocat',
         via: 'terminal',
         askedBy: 'innkeep',
         suggested: 'nip',
-      } as Event,
+      }),
     ]);
     assert.deepStrictEqual(batch(state).recipe, {
       name: 'pint',
@@ -284,12 +256,23 @@ describe('fold', () => {
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
     const states = [
       fold([ordered, scheduled]),
-      fold([ordered, scheduled, { type: 'step.started', ...base, at: startedAt, session }]),
       fold([
         ordered,
         scheduled,
-        { type: 'step.started', ...base, at: startedAt, session },
-        { type: 'step.finished', ...base, at: finishedAt, outcome, usage, claude, receipt },
+        eventBuilders['step.started']({ ...base, at: startedAt, session }),
+      ]),
+      fold([
+        ordered,
+        scheduled,
+        eventBuilders['step.started']({ ...base, at: startedAt, session }),
+        eventBuilders['step.finished']({
+          ...base,
+          at: finishedAt,
+          outcome,
+          usage,
+          claude,
+          receipt,
+        }),
       ]),
     ];
     assert.deepStrictEqual(
@@ -326,13 +309,13 @@ describe('fold', () => {
     const started = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base, at: startedAt, worktree },
+      eventBuilders['step.started']({ ...base, at: startedAt, worktree }),
     ]);
     const ended = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base, at: startedAt, worktree },
-      { type: 'step.finished', ...base, at: finishedAt, outcome },
+      eventBuilders['step.started']({ ...base, at: startedAt, worktree }),
+      eventBuilders['step.finished']({ ...base, at: finishedAt, outcome }),
     ]);
     assert.deepStrictEqual(batch(started).steps.get('plan')?.attempts.get(1), {
       phase: 'started',
@@ -359,12 +342,12 @@ describe('fold', () => {
     const routed: Event = { ...scheduled, route };
     const states = [
       fold([ordered, routed]),
-      fold([ordered, routed, { type: 'step.started', ...base, at: startedAt }]),
+      fold([ordered, routed, eventBuilders['step.started']({ ...base, at: startedAt })]),
       fold([
         ordered,
         routed,
-        { type: 'step.started', ...base, at: startedAt },
-        { type: 'step.finished', ...base, at: finishedAt, outcome },
+        eventBuilders['step.started']({ ...base, at: startedAt }),
+        eventBuilders['step.finished']({ ...base, at: finishedAt, outcome }),
       ]),
     ];
     assert.deepStrictEqual(
@@ -383,8 +366,8 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base, at: startedAt },
-      { type: 'step.finished', ...base, at: finishedAt, outcome },
+      eventBuilders['step.started']({ ...base, at: startedAt }),
+      eventBuilders['step.finished']({ ...base, at: finishedAt, outcome }),
     ]);
     assert.deepStrictEqual(batch(state).steps.get('plan')?.attempts.get(1), {
       phase: 'finished',
@@ -406,10 +389,10 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...first, at: startedAt },
-      { type: 'step.finished', ...first, at: finishedAt, outcome },
+      eventBuilders['step.started']({ ...first, at: startedAt }),
+      eventBuilders['step.finished']({ ...first, at: finishedAt, outcome }),
       { ...scheduled, attempt: 2, retry: true },
-      { type: 'step.started', ...second, at: later },
+      eventBuilders['step.started']({ ...second, at: later }),
     ]);
     const attempts = batch(state).steps.get('plan')?.attempts;
     const [one, two] = [attempts?.get(1), attempts?.get(2)];
@@ -425,23 +408,21 @@ describe('fold', () => {
     const stuckAt = '2026-10-15T09:20:00.000Z';
     const cancelledAt = '2026-10-15T10:00:00.000Z';
     const reason = { kind: 'deadline_passed', stepId: 'plan', deadlineAt } as const;
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck: Event = eventBuilders['batch.stuck']({
       batchId: 'b1',
       reason,
       options: ['retry', 'cancel'],
       remindAt: '2026-10-16T09:20:00.000Z',
       at: stuckAt,
-    };
-    const running = [ordered, scheduled, { type: 'step.started', ...base, at: startedAt } as const];
+    });
+    const running = [ordered, scheduled, eventBuilders['step.started']({ ...base, at: startedAt })];
     assert.equal(batch(fold([...running, stuck])).stoppedAt, stuckAt);
-    const cancelled: Event = {
-      type: 'batch.cancelled',
+    const cancelled: Event = eventBuilders['batch.cancelled']({
       batchId: 'b1',
       by: 'octocat',
       via: 'terminal',
       at: cancelledAt,
-    };
+    });
     assert.equal(batch(fold([...running, stuck, cancelled])).stoppedAt, cancelledAt);
     assert.equal(batch(fold(running)).stoppedAt, undefined);
   });
@@ -466,8 +447,13 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base, at: startedAt },
-      { type: 'step.finished', ...base, at: finishedAt, outcome, readings: [...readings] },
+      eventBuilders['step.started']({ ...base, at: startedAt }),
+      eventBuilders['step.finished']({
+        ...base,
+        at: finishedAt,
+        outcome,
+        readings: [...readings],
+      }),
     ]);
     assert.deepStrictEqual(batch(state).steps.get('plan')?.attempts.get(1), {
       phase: 'finished',
@@ -490,14 +476,13 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      {
-        type: 'input.received',
+      eventBuilders['input.received']({
         batchId: 'b1',
         stepId: 'plan',
         by: 'octocat',
         via: 'plugin',
         answers,
-      },
+      }),
     ]);
     assert.deepStrictEqual(batch(state).steps.get('plan')?.inputs, [
       { by: 'octocat', via: 'plugin', answers, attempt: 1 },
@@ -509,14 +494,13 @@ describe('fold', () => {
     const on = { kind: 'merge', pullRequest } as const;
     const lanes = (events: Event[]) => batch(fold([ordered, scheduled, ...events])).lane;
 
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck: Event = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason,
       options: ['answer'],
       remindAt: deadlineAt,
-    };
+    });
     assert.deepStrictEqual(lanes([stuck]), {
       kind: 'stuck',
       reason,
@@ -526,27 +510,31 @@ describe('fold', () => {
     assert.deepStrictEqual(
       lanes([
         stuck,
-        { type: 'batch.resumed', batchId: 'b1', by: 'octocat', via: 'comment', action: 'answer' },
+        eventBuilders['batch.resumed']({
+          batchId: 'b1',
+          by: 'octocat',
+          via: 'comment',
+          action: 'answer',
+        }),
       ]),
       { kind: 'brewing' },
     );
     assert.deepStrictEqual(
-      lanes([{ type: 'batch.waiting', batchId: 'b1', on, remindAt: deadlineAt }]),
+      lanes([eventBuilders['batch.waiting']({ batchId: 'b1', on, remindAt: deadlineAt })]),
       { kind: 'conditioning', on, remindAt: deadlineAt },
     );
     assert.deepStrictEqual(
-      lanes([{ type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] }]),
+      lanes([eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [pullRequest] })]),
       { kind: 'on_tap', pullRequests: [pullRequest] },
     );
     assert.deepStrictEqual(
       lanes([
-        {
-          type: 'batch.cancelled',
+        eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           by: 'octocat',
           via: 'dashboard',
-        },
+        }),
       ]),
       { kind: 'cancelled', by: 'octocat', via: 'dashboard' },
     );
@@ -554,16 +542,27 @@ describe('fold', () => {
 
   it('keeps the reminder of a Stuck batch, and a later one replaces it (ADR 0025)', () => {
     const reason: StuckReason = { kind: 'waiting_for_session', stepId: 'plan' };
-    const stuck = (remindAt: string): Event => ({
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: 'b1',
-      reason,
-      options: ['cancel'],
-      remindAt,
-    });
     const later = '2026-10-17T10:00:00.000Z';
-    const lane = batch(fold([ordered, scheduled, stuck(deadlineAt), stuck(later)])).lane;
+    const lane = batch(
+      fold([
+        ordered,
+        scheduled,
+        eventBuilders['batch.stuck']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          reason,
+          options: ['cancel'],
+          remindAt: deadlineAt,
+        }),
+        eventBuilders['batch.stuck']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          reason,
+          options: ['cancel'],
+          remindAt: later,
+        }),
+      ]),
+    ).lane;
     assert.equal(lane.kind === 'stuck' && lane.remindAt, later);
   });
 
@@ -571,30 +570,26 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      {
-        type: 'batch.recipe_chosen',
+      recipeChosenBy.human({
         batchId: 'b1',
         recipe: 'nip',
         reason: 'x',
-        source: 'human',
         by: 'octocat',
         via: 'comment',
-      },
-      {
-        type: 'batch.rewound',
+      }),
+      eventBuilders['batch.rewound']({
         batchId: 'b1',
         toStepId: 'plan',
         by: 'hubot',
         via: 'dashboard',
         shas: {},
-      },
-      {
-        type: 'batch.cancelled',
+      }),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         by: 'monalisa',
         via: 'terminal',
-      },
+      }),
     ]);
     const { recipe, rewinds, lane } = batch(state);
     assert.deepStrictEqual(
@@ -621,15 +616,14 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'waiting_for_session', stepId: 'plan' },
         options: ['rewind'],
         remindAt: deadlineAt,
-      },
-      { type: 'batch.rewound', batchId: 'b1', ...rewind },
+      }),
+      eventBuilders['batch.rewound']({ batchId: 'b1', ...rewind }),
     ]);
     assert.deepStrictEqual(batch(state).rewinds, [rewind]);
     assert.deepStrictEqual(batch(state).lane, { kind: 'brewing' });
@@ -646,15 +640,14 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'waiting_for_session', stepId: 'plan' },
         options: ['rewind'],
         remindAt: deadlineAt,
-      },
-      { type: 'batch.rewound', batchId: 'b1', ...rewind } as Event,
+      }),
+      eventBuilders['batch.rewound']({ batchId: 'b1', ...rewind }),
     ]);
     assert.deepStrictEqual(batch(state).rewinds, [rewind]);
   });
@@ -663,15 +656,14 @@ describe('fold', () => {
     const dependencies = [{ subOrder: 102, blockedBy: 101, kind: 'release' }] as const;
     const state = fold([
       ordered,
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders: [
           { issue: 101, repo: 'acme/lib-core' },
           { issue: 102, repo: 'acme/api' },
         ],
         dependencies: [...dependencies],
-      },
+      }),
     ]);
     assert.deepStrictEqual(state.orders.get(100), {
       issue: 100,
@@ -689,19 +681,21 @@ describe('fold', () => {
   });
 
   it('replaces an earlier breakdown, and cancels the sub-orders it leaves out', () => {
-    const decomposed = (subOrders: { issue: number; repo: string }[]): Event => ({
-      type: 'order.decomposed',
-      batchId: 'b1',
-      subOrders,
-      dependencies: [],
-    });
     const state = fold([
       ordered,
-      decomposed([
-        { issue: 101, repo: 'acme/lib-core' },
-        { issue: 102, repo: 'acme/api' },
-      ]),
-      decomposed([{ issue: 102, repo: 'acme/web' }]),
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders: [
+          { issue: 101, repo: 'acme/lib-core' },
+          { issue: 102, repo: 'acme/api' },
+        ],
+        dependencies: [],
+      }),
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders: [{ issue: 102, repo: 'acme/web' }],
+        dependencies: [],
+      }),
     ]);
     assert.deepStrictEqual(state.orders.get(100)?.subOrders, [102]);
     assert.deepStrictEqual(
@@ -714,29 +708,34 @@ describe('fold', () => {
   });
 
   it('keeps the batches of a cancelled sub-order, and a later breakdown can list it again', () => {
-    const decomposed = (issues: number[]): Event => ({
-      type: 'order.decomposed',
+    const both: Event = eventBuilders['order.decomposed']({
       batchId: 'b1',
-      subOrders: issues.map((issue) => ({ issue, repo: 'acme/api' })),
+      subOrders: [
+        { issue: 101, repo: 'acme/api' },
+        { issue: 102, repo: 'acme/api' },
+      ],
       dependencies: [],
     });
     const cancelled = fold([
       ordered,
-      decomposed([101, 102]),
-      {
-        type: 'batch.ordered',
+      both,
+      eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: 101 },
         routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: 'b1',
-      },
-      decomposed([102]),
+      }),
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders: [{ issue: 102, repo: 'acme/api' }],
+        dependencies: [],
+      }),
     ]);
     const subOrder = { issue: 101, repo: 'acme/api', order: 100, batchIds: ['b2'] };
     assert.deepStrictEqual(cancelled.subOrders.get(101), { ...subOrder, cancelled: true });
     assert.deepStrictEqual(cancelled.orders.get(100)?.subOrders, [102]);
 
-    const listedAgain = fold([decomposed([101, 102])], cancelled);
+    const listedAgain = fold([both], cancelled);
     assert.deepStrictEqual(listedAgain.subOrders.get(101), { ...subOrder, cancelled: false });
     assert.deepStrictEqual(listedAgain.orders.get(100)?.subOrders, [101, 102]);
   });
@@ -744,19 +743,17 @@ describe('fold', () => {
   it('lists the batches of a sub-order on the sub-order, not as an order', () => {
     const state = fold([
       ordered,
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders: [{ issue: 101, repo: 'acme/api' }],
         dependencies: [],
-      },
-      {
-        type: 'batch.ordered',
+      }),
+      eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: 101 },
         routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: 'b1',
-      },
+      }),
     ]);
     assert.deepStrictEqual([...state.orders.keys()], [100]);
     assert.deepStrictEqual(state.subOrders.get(101), {
@@ -769,23 +766,24 @@ describe('fold', () => {
   });
 
   it('keeps the batches of a sub-order that a new breakdown keeps', () => {
-    const decomposed = (repo: string): Event => ({
-      type: 'order.decomposed',
-      batchId: 'b1',
-      subOrders: [{ issue: 101, repo }],
-      dependencies: [],
-    });
     const state = fold([
       ordered,
-      decomposed('acme/api'),
-      {
-        type: 'batch.ordered',
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders: [{ issue: 101, repo: 'acme/api' }],
+        dependencies: [],
+      }),
+      eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: 101 },
         routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: 'b1',
-      },
-      decomposed('acme/web'),
+      }),
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders: [{ issue: 101, repo: 'acme/web' }],
+        dependencies: [],
+      }),
     ]);
     assert.deepStrictEqual(state.subOrders.get(101), {
       issue: 101,
@@ -805,7 +803,11 @@ describe('fold', () => {
     const dependencies = [{ subOrder: 102, blockedBy: 101, kind: 'code' }] as const;
     const state = fold([
       ordered,
-      { type: 'order.decomposed', batchId: 'b1', subOrders, dependencies: [...dependencies] },
+      eventBuilders['order.decomposed']({
+        batchId: 'b1',
+        subOrders,
+        dependencies: [...dependencies],
+      }),
     ]);
     assert.deepStrictEqual(state.orders.get(100)?.subOrders, [101, 102, 103]);
     assert.deepStrictEqual(state.orders.get(100)?.dependencies, dependencies);
@@ -818,24 +820,21 @@ describe('fold', () => {
   it('keeps the sub-orders of other orders when one order is decomposed again', () => {
     const state = fold([
       ordered,
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: 200 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: 'b2',
         subOrders: [{ issue: 201, repo: 'acme/web' }],
         dependencies: [],
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders: [{ issue: 101, repo: 'acme/api' }],
         dependencies: [],
-      },
+      }),
     ]);
     assert.equal(state.subOrders.get(201)?.order, 200);
     assert.deepStrictEqual(state.orders.get(200)?.subOrders, [201]);
@@ -848,18 +847,16 @@ describe('fold', () => {
     ];
     const state = fold([
       ordered,
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders,
         dependencies: [{ subOrder: 102, blockedBy: 101, kind: 'release' }],
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders,
         dependencies: [{ subOrder: 101, blockedBy: 102, kind: 'code' }],
-      },
+      }),
     ]);
     assert.deepStrictEqual(state.orders.get(100)?.dependencies, [
       { subOrder: 101, blockedBy: 102, kind: 'code' },
@@ -867,21 +864,20 @@ describe('fold', () => {
   });
 
   it("records each answer with the step's latest attempt, the one that asked: regression test (#656)", () => {
-    const input = (answer: string): Event => ({
-      type: 'input.received',
-      batchId: 'b1',
-      stepId: 'plan',
-      by: 'octocat',
-      via: 'plugin',
-      answers: [{ q: question.q, answer }],
-    });
+    const answerer = { batchId: 'b1', stepId: 'plan', by: 'octocat', via: 'plugin' } as const;
     const state = fold([
       ordered,
       scheduled,
-      input('keep'),
+      eventBuilders['input.received']({
+        ...answerer,
+        answers: [{ q: question.q, answer: 'keep' }],
+      }),
       { ...scheduled, attempt: 2 },
       { ...scheduled, attempt: 3 },
-      input('remove'),
+      eventBuilders['input.received']({
+        ...answerer,
+        answers: [{ q: question.q, answer: 'remove' }],
+      }),
     ]);
     assert.deepStrictEqual(
       batch(state)
@@ -892,38 +888,25 @@ describe('fold', () => {
   });
 
   it('keeps every input, rewind and release in order', () => {
-    const input = (answer: string): Event => ({
-      type: 'input.received',
-      batchId: 'b1',
-      stepId: 'plan',
-      by: 'octocat',
-      via: 'plugin',
-      answers: [{ q: question.q, answer }],
-    });
-    const rewound = (by: string): Event => ({
-      type: 'batch.rewound',
-      batchId: 'b1',
-      toStepId: 'plan',
-      by,
-      via: 'plugin',
-      shas: {},
-    });
-    const release = (version: string): Event => ({
-      type: 'release.observed',
-      repo: 'acme/lib-core',
-      package: 'lib-core',
-      version,
-    });
+    const answerer = { batchId: 'b1', stepId: 'plan', by: 'octocat', via: 'plugin' } as const;
+    const rewind = { batchId: 'b1', toStepId: 'plan', via: 'plugin', shas: {} } as const;
+    const libCore = { repo: 'acme/lib-core', package: 'lib-core' };
     const state = fold([
       ordered,
       scheduled,
-      input('keep'),
+      eventBuilders['input.received']({
+        ...answerer,
+        answers: [{ q: question.q, answer: 'keep' }],
+      }),
       { ...scheduled, attempt: 2 },
-      input('remove'),
-      rewound('octocat'),
-      rewound('hubot'),
-      release('2.4.0'),
-      release('2.5.0'),
+      eventBuilders['input.received']({
+        ...answerer,
+        answers: [{ q: question.q, answer: 'remove' }],
+      }),
+      eventBuilders['batch.rewound']({ ...rewind, by: 'octocat' }),
+      eventBuilders['batch.rewound']({ ...rewind, by: 'hubot' }),
+      eventBuilders['release.observed']({ ...libCore, version: '2.4.0' }),
+      eventBuilders['release.observed']({ ...libCore, version: '2.5.0' }),
     ]);
     const step = batch(state).steps.get('plan');
     assert.deepStrictEqual(
@@ -944,11 +927,11 @@ describe('fold', () => {
     const bottle = { bottleId: 'k1', repo: 'acme/api', subOrders: [101, 102], pullRequest };
     const release = { repo: 'acme/lib-core', package: 'lib-core', version: '2.4.0' };
     const state = fold([
-      { type: 'bottle.opened', ...bottle },
-      { type: 'release.observed', ...release },
+      eventBuilders['bottle.opened'](bottle),
+      eventBuilders['release.observed'](release),
       ordered,
       scheduled,
-      { type: 'effect.applied', key: prKey, result: { number: 7 } },
+      eventBuilders['effect.applied']({ key: prKey, result: { number: 7 } }),
     ]);
     assert.deepStrictEqual(
       state.bottles,
@@ -960,7 +943,7 @@ describe('fold', () => {
 
   it('records an effect of a batch it ordered (ADR 0043)', () => {
     const labelKey = effectKey.encode({ batchId: 'b1', effect: 'claim.label' });
-    const state = fold([ordered, { type: 'effect.applied', key: labelKey, result: null }]);
+    const state = fold([ordered, eventBuilders['effect.applied']({ key: labelKey, result: null })]);
     assert.deepStrictEqual(state.effects, new Map([[labelKey, null]]));
   });
 
@@ -982,13 +965,11 @@ describe('fold', () => {
   describe("the breakdown of a claimed order, under its Brewery issue's number", () => {
     // Batch app-100 brews acme/app#100, whose order is the Brewery issue 200; b1 brews the Brewery
     // issue 100, the number of the target issue.
-    const opened: Event = {
-      type: 'effect.applied',
+    const opened: Event = eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'app-100', effect: 'order.issue' }),
       result: 200,
-    };
-    const claimedSplit: Extract<Event, { type: 'order.decomposed' }> = {
-      type: 'order.decomposed',
+    });
+    const claimedSplit = eventBuilders['order.decomposed']({
       batchId: 'app-100',
       subOrders: [
         { issue: 201, repo: 'acme/app', entry: 'api' },
@@ -996,13 +977,12 @@ describe('fold', () => {
       ],
       dependencies: [{ subOrder: 202, blockedBy: 201, kind: 'code' }],
       plan: { stepId: 'plan', attempt: 1 },
-    };
-    const breweryOrderSplit: Event = {
-      type: 'order.decomposed',
+    });
+    const breweryOrderSplit: Event = eventBuilders['order.decomposed']({
       batchId: 'b1',
       subOrders: [{ issue: 101, repo: 'acme/api' }],
       dependencies: [],
-    };
+    });
 
     it('keys the order and its sub-orders by the Brewery issue the batch opened', () => {
       const state = fold([targetOrdered, opened, claimedSplit]);
@@ -1036,12 +1016,11 @@ describe('fold', () => {
     });
 
     it("replaces the claimed order's latest breakdown with a later one, and cancels what it leaves out (ADR 0014)", () => {
-      const again: Event = {
-        type: 'order.decomposed',
+      const again: Event = eventBuilders['order.decomposed']({
         batchId: 'app-100',
         subOrders: [{ issue: 201, repo: 'acme/app', entry: 'api' }],
         dependencies: [],
-      };
+      });
       const state = fold([targetOrdered, opened, claimedSplit, again]);
       assert.deepStrictEqual(state.orders.get(200)?.subOrders, [201]);
       assert.equal(state.subOrders.get(201)?.cancelled, false);
@@ -1049,12 +1028,11 @@ describe('fold', () => {
     });
 
     it('refuses a sub-order that already belongs to another order, claimed or not', () => {
-      const other: Event = {
-        type: 'order.decomposed',
+      const other: Event = eventBuilders['order.decomposed']({
         batchId: 'b1',
         subOrders: [{ issue: 201, repo: 'acme/api' }],
         dependencies: [],
-      };
+      });
       assert.throws(() => fold([targetOrdered, opened, claimedSplit, ordered, other]), {
         name: 'InvalidLogError',
         message: /sub-order 201 already belongs to order 200/,
@@ -1062,13 +1040,12 @@ describe('fold', () => {
     });
 
     it('refuses to decompose a sub-order of a claimed order, as one level of breakdown is all there is (ADR 0013)', () => {
-      const sub: Event = {
-        type: 'batch.ordered',
+      const sub: Event = eventBuilders['batch.ordered']({
         batchId: 'app-201',
         order: { issue: 201 },
         routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: 'app-100',
-      };
+      });
       assert.throws(
         () =>
           fold([
@@ -1076,12 +1053,11 @@ describe('fold', () => {
             opened,
             claimedSplit,
             sub,
-            {
-              type: 'order.decomposed',
+            eventBuilders['order.decomposed']({
               batchId: 'app-201',
               subOrders: [{ issue: 300, repo: 'acme/app' }],
               dependencies: [],
-            },
+            }),
           ]),
         { name: 'InvalidLogError', message: /batch app-201 brews sub-order 201/ },
       );
@@ -1092,9 +1068,13 @@ describe('fold', () => {
     const other = 'https://github.com/acme/api/pull/8';
     const state = fold([
       ordered,
-      { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest, other] },
-      { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
-      { type: 'pull_request.ended', batchId: 'b1', pullRequest: other, state: 'closed' },
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [pullRequest, other] }),
+      eventBuilders['pull_request.ended']({ batchId: 'b1', pullRequest, state: 'merged' }),
+      eventBuilders['pull_request.ended']({
+        batchId: 'b1',
+        pullRequest: other,
+        state: 'closed',
+      }),
     ]);
     assert.deepStrictEqual(batch(state).pullRequestEnds, {
       [pullRequest]: 'merged',
@@ -1115,28 +1095,25 @@ describe('fold', () => {
       outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
       withWorktree = true,
     ): Event[] => [
-      { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt, deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt,
         ...(withWorktree ? { worktree: worktree(stepId, attempt) } : {}),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt,
         outcome,
-      },
+      }),
     ];
     const succeeded = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck: Event = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: {
@@ -1147,15 +1124,14 @@ describe('fold', () => {
       },
       options: ['rewind'],
       remindAt: deadlineAt,
-    };
-    const rewound: Event = {
-      type: 'batch.rewound',
+    });
+    const rewound: Event = eventBuilders['batch.rewound']({
       batchId: 'b1',
       toStepId: 'plan',
       by: 'octocat',
       via: 'terminal',
       shas: { 'acme/app': 'd'.repeat(40) },
-    };
+    });
 
     it('is the latest attempt that succeeded with a worktree, in the order the finishes came', () => {
       // A failure, and a success without a worktree, leave it at the base.
@@ -1195,51 +1171,51 @@ describe('fold', () => {
       const id = '0f8fad5b-d9cb-469f-a165-708677289500';
       const own = worktree('plan', 1);
       const resumed: Event[] = [
-        {
-          type: 'step.scheduled',
+        eventBuilders['step.scheduled']({
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
           deadlineAt,
           retry: true,
-        },
-        {
-          type: 'step.started',
+        }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
           session: { id, resumes: id, worktree: own.path },
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
           outcome: succeeded,
-        },
+        }),
       ];
       const state = fold([
         ordered,
-        { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: 1, deadlineAt },
-        {
-          type: 'step.started',
+        eventBuilders['step.scheduled']({
+          batchId: 'b1',
+          stepId: 'plan',
+          attempt: 1,
+          deadlineAt,
+        }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
           session: { id, worktree: own.path },
           worktree: own,
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
           outcome: failed,
-        },
+        }),
         ...resumed,
       ]);
       assert.deepStrictEqual(batch(state).taskTree, {
@@ -1260,9 +1236,8 @@ describe('fold', () => {
       outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
       repo = 'acme/app',
     ): Event[] => [
-      { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt, deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
@@ -1273,15 +1248,14 @@ describe('fold', () => {
           branch: `foedrum/b1/${stepId}/${attempt}`,
           commit,
         },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt,
         outcome,
-      },
+      }),
     ];
     const succeeded = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
@@ -1331,8 +1305,13 @@ describe('fold', () => {
 
   it('keeps the attempts of a batch in the order they started, across its steps (#406)', () => {
     const run = (stepId: string, attempt: number): Event[] => [
-      { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId, attempt },
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt, deadlineAt }),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId,
+        attempt,
+      }),
     ];
     assert.equal(batch(fold([ordered, scheduled])).path, undefined);
     const state = fold([ordered, ...run('gauge', 1), ...run('red', 1), ...run('gauge', 2)]);
@@ -1353,14 +1332,13 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      {
-        type: 'step.started',
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
         worktree,
-      },
+      }),
     ]);
     assert.deepStrictEqual(batch(state).path, [{ stepId: 'plan', attempt: 1 }]);
   });
@@ -1372,24 +1350,26 @@ describe('fold', () => {
 });
 
 describe('fold: skipped steps (ADR 0064)', () => {
-  const chosen = (recipe: string): Event => ({
-    type: 'batch.recipe_chosen',
+  const chosenNip: Event = recipeChosenBy.label({
     batchId: 'b1',
-    recipe,
+    recipe: 'nip',
     reason: 'feature label',
-    source: 'label',
   });
-  const skipped = (stepId: string): Event => ({
-    type: 'step.skipped',
+  const skippedGauge: Event = eventBuilders['step.skipped']({
     batchId: 'b1',
-    stepId,
+    stepId: 'gauge',
     when: 'recipe.testFirst',
   });
   const isSkipped = (events: Event[], stepId: string): boolean =>
     batch(fold(events)).skipped?.has(stepId) ?? false;
 
   it('keeps the skipped steps, and brews the batch on', () => {
-    const state = fold([ordered, chosen('nip'), skipped('gauge'), skipped('red')]);
+    const state = fold([
+      ordered,
+      chosenNip,
+      skippedGauge,
+      eventBuilders['step.skipped']({ batchId: 'b1', stepId: 'red', when: 'recipe.testFirst' }),
+    ]);
     assert.deepStrictEqual(batch(state).skipped, new Set(['gauge', 'red']));
     assert.deepStrictEqual(batch(state).lane, { kind: 'brewing' });
     assert.equal(batch(state).steps.size, 0);
@@ -1397,37 +1377,48 @@ describe('fold: skipped steps (ADR 0064)', () => {
 
   it('takes a step out once it is scheduled', () => {
     const gauge: Event = { ...scheduled, stepId: 'gauge' };
-    assert.equal(isSkipped([ordered, chosen('nip'), skipped('gauge'), gauge], 'gauge'), false);
-    assert.equal(isSkipped([ordered, chosen('nip'), skipped('gauge'), scheduled], 'gauge'), true);
+    assert.equal(isSkipped([ordered, chosenNip, skippedGauge, gauge], 'gauge'), false);
+    assert.equal(isSkipped([ordered, chosenNip, skippedGauge, scheduled], 'gauge'), true);
   });
 
   it('forgets the skips when a new recipe is chosen', () => {
-    const events = [ordered, chosen('nip'), skipped('gauge'), chosen('pint')];
+    const events = [
+      ordered,
+      chosenNip,
+      skippedGauge,
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+    ];
     assert.equal(isSkipped(events, 'gauge'), false);
   });
 
   it('refuses a skip of a batch that was never ordered', () => {
-    assert.throws(() => fold([skipped('gauge')]), /batch b1 was never ordered/);
+    assert.throws(() => fold([skippedGauge]), /batch b1 was never ordered/);
   });
 });
 
 describe('fold: a batch taken over (ADR 0124)', () => {
-  const takenOver = (from: string, to: string, until: string): Event => ({
-    type: 'batch.taken_over',
+  const toSession: Event = eventBuilders['batch.taken_over']({
     batchId: 'b1',
     by: 'ada',
     via: 'terminal',
-    from,
-    to,
-    until,
+    from: 'cellar',
+    to: 'session-7',
+    until: '2026-10-15T12:05:00.000Z',
   });
 
   it('keeps its latest handover and leaves its lane as it was', () => {
     const state = fold([
       ordered,
       scheduled,
-      takenOver('cellar', 'session-7', '2026-10-15T12:05:00.000Z'),
-      takenOver('session-7', 'cellar', '2026-10-15T12:09:00.000Z'),
+      toSession,
+      eventBuilders['batch.taken_over']({
+        batchId: 'b1',
+        by: 'ada',
+        via: 'terminal',
+        from: 'session-7',
+        to: 'cellar',
+        until: '2026-10-15T12:09:00.000Z',
+      }),
     ]);
     const { lane, takeover } = batch(state);
     assert.deepStrictEqual(lane, batch(fold([ordered, scheduled])).lane);
@@ -1441,29 +1432,59 @@ describe('fold: a batch taken over (ADR 0124)', () => {
   });
 
   it('refuses a handover of a batch that was never ordered', () => {
-    assert.throws(
-      () => fold([takenOver('cellar', 'session-7', '2026-10-15T12:05:00.000Z')]),
-      /batch b1 was never ordered/,
-    );
+    assert.throws(() => fold([toSession]), /batch b1 was never ordered/);
   });
 });
 
 describe('fold of an inconsistent log', () => {
-  const started: Event = {
-    type: 'step.started',
+  const started: Event = eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
-  };
-  const finished: Event = {
-    type: 'step.finished',
+  });
+  const finished: Event = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
     outcome: { kind: 'cancelled' },
-  };
+  });
+  const b2Ordered: Event = eventBuilders['batch.ordered']({
+    batchId: 'b2',
+    order: { issue: 200 },
+    routeBy: '2026-12-31T00:00:00.000Z',
+  });
+  const answered: Event = eventBuilders['input.received']({
+    batchId: 'b1',
+    stepId: 'plan',
+    by: 'octocat',
+    via: 'plugin',
+    answers: [{ q: 'Why?', answer: 'Because' }],
+  });
+  const rewound: Event = eventBuilders['batch.rewound']({
+    batchId: 'b1',
+    toStepId: 'plan',
+    by: 'octocat',
+    via: 'plugin',
+    shas: {},
+  });
+  const split: Event = eventBuilders['order.decomposed']({
+    batchId: 'b1',
+    subOrders: [{ issue: 101, repo: 'acme/api' }],
+    dependencies: [],
+  });
+  const bottle: Event = eventBuilders['bottle.opened']({
+    bottleId: 'k1',
+    repo: 'acme/api',
+    subOrders: [101],
+    pullRequest,
+  });
+  const merged: Event = eventBuilders['pull_request.ended']({
+    batchId: 'b1',
+    pullRequest,
+    state: 'merged',
+  });
   const cases: [string, Event[], RegExp][] = [
     ['an event for a batch that was never ordered', [scheduled], /batch b1 was never ordered/],
     ['a batch ordered twice', [ordered, ordered], /batch b1 was already ordered/],
@@ -1496,93 +1517,55 @@ describe('fold of an inconsistent log', () => {
     ],
     [
       'input for a step that never ran',
-      [
-        ordered,
-        {
-          type: 'input.received',
-          batchId: 'b1',
-          stepId: 'plan',
-          by: 'octocat',
-          via: 'plugin',
-          answers: [{ q: 'Why?', answer: 'Because' }],
-        },
-      ],
+      [ordered, answered],
       /step plan of batch b1 was never scheduled/,
     ],
     [
       'a rewind to a step that never ran',
-      [
-        ordered,
-        {
-          type: 'batch.rewound',
-          batchId: 'b1',
-          toStepId: 'plan',
-          by: 'octocat',
-          via: 'plugin',
-          shas: {},
-        },
-      ],
+      [ordered, rewound],
       /step plan of batch b1 was never scheduled/,
     ],
     [
       'a sub-order that already belongs to another order',
       [
         ordered,
-        {
-          type: 'batch.ordered',
-          batchId: 'b2',
-          order: { issue: 200 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        },
-        {
-          type: 'order.decomposed',
-          batchId: 'b1',
-          subOrders: [{ issue: 101, repo: 'acme/api' }],
-          dependencies: [],
-        },
-        {
-          type: 'order.decomposed',
+        b2Ordered,
+        split,
+        eventBuilders['order.decomposed']({
           batchId: 'b2',
           subOrders: [{ issue: 101, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       ],
       /sub-order 101 already belongs to order 100/,
     ],
-    [
-      'a bottle opened twice',
-      [
-        { type: 'bottle.opened', bottleId: 'k1', repo: 'acme/api', subOrders: [101], pullRequest },
-        { type: 'bottle.opened', bottleId: 'k1', repo: 'acme/api', subOrders: [101], pullRequest },
-      ],
-      /bottle k1 was already opened/,
-    ],
+    ['a bottle opened twice', [bottle, bottle], /bottle k1 was already opened/],
     [
       'an effect applied twice',
       [
         ordered,
         scheduled,
-        { type: 'effect.applied', key: prKey, result: { number: 7 } },
-        { type: 'effect.applied', key: prKey, result: { number: 8 } },
+        eventBuilders['effect.applied']({ key: prKey, result: { number: 7 } }),
+        eventBuilders['effect.applied']({ key: prKey, result: { number: 8 } }),
       ],
       /effect \["b1","plan",1,"pr"\] was already applied/,
     ],
     [
       'an effect of a batch that was never ordered',
-      [{ type: 'effect.applied', key: prKey, result: { number: 7 } }],
+      [eventBuilders['effect.applied']({ key: prKey, result: { number: 7 } })],
       /batch b1 was never ordered/,
     ],
     [
       'an effect of a batch, of a batch that was never ordered',
-      [ordered, { type: 'effect.applied', key: '["b9","claim.label"]', result: null }],
+      [ordered, eventBuilders['effect.applied']({ key: '["b9","claim.label"]', result: null })],
       /batch b9 was never ordered/,
     ],
     [
       'an effect of a batch applied twice',
       [
         ordered,
-        { type: 'effect.applied', key: '["b1","claim.label"]', result: null },
-        { type: 'effect.applied', key: '["b1","claim.label"]', result: null },
+        eventBuilders['effect.applied']({ key: '["b1","claim.label"]', result: null }),
+        eventBuilders['effect.applied']({ key: '["b1","claim.label"]', result: null }),
       ],
       /effect \["b1","claim.label"\] was already applied/,
     ],
@@ -1591,11 +1574,10 @@ describe('fold of an inconsistent log', () => {
       [
         ordered,
         scheduled,
-        {
-          type: 'effect.applied',
+        eventBuilders['effect.applied']({
           key: effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 2, effect: 'pr' }),
           result: { number: 7 },
-        },
+        }),
       ],
       /attempt plan#2 of batch b1 was never scheduled/,
     ],
@@ -1603,25 +1585,18 @@ describe('fold of an inconsistent log', () => {
       'a breakdown of a sub-order',
       [
         ordered,
-        {
-          type: 'order.decomposed',
-          batchId: 'b1',
-          subOrders: [{ issue: 101, repo: 'acme/api' }],
-          dependencies: [],
-        },
-        {
-          type: 'batch.ordered',
+        split,
+        eventBuilders['batch.ordered']({
           batchId: 'b2',
           order: { issue: 101 },
           routeBy: '2026-12-31T00:00:00.000Z',
           parentBatchId: 'b1',
-        },
-        {
-          type: 'order.decomposed',
+        }),
+        eventBuilders['order.decomposed']({
           batchId: 'b2',
           subOrders: [{ issue: 300, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       ],
       /batch b2 brews sub-order 101; only an order can be decomposed/,
     ],
@@ -1629,18 +1604,12 @@ describe('fold of an inconsistent log', () => {
       'an order listed as a sub-order of another order',
       [
         ordered,
-        {
-          type: 'batch.ordered',
-          batchId: 'b2',
-          order: { issue: 200 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        },
-        {
-          type: 'order.decomposed',
+        b2Ordered,
+        eventBuilders['order.decomposed']({
           batchId: 'b1',
           subOrders: [{ issue: 200, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       ],
       /issue 200 is an order, so it cannot be a sub-order/,
     ],
@@ -1648,12 +1617,11 @@ describe('fold of an inconsistent log', () => {
       'an order listed as its own sub-order',
       [
         ordered,
-        {
-          type: 'order.decomposed',
+        eventBuilders['order.decomposed']({
           batchId: 'b1',
           subOrders: [{ issue: 100, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       ],
       /issue 100 is an order, so it cannot be a sub-order/,
     ],
@@ -1666,12 +1634,11 @@ describe('fold of an inconsistent log', () => {
       'a target-repository issue decomposed',
       [
         targetOrdered,
-        {
-          type: 'order.decomposed',
+        eventBuilders['order.decomposed']({
           batchId: 'app-100',
           subOrders: [{ issue: 101, repo: 'acme/app' }],
           dependencies: [],
-        },
+        }),
       ],
       /batch app-100 brews issue 100 of acme\/app; only a Brewery order can be decomposed/,
     ],
@@ -1679,8 +1646,8 @@ describe('fold of an inconsistent log', () => {
       'the end of a pull request recorded twice',
       [
         ordered,
-        { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
-        { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'closed' },
+        merged,
+        eventBuilders['pull_request.ended']({ batchId: 'b1', pullRequest, state: 'closed' }),
       ],
       /pull request https:\/\/github.com\/acme\/api\/pull\/7 of batch b1 already ended/,
     ],
@@ -1716,62 +1683,39 @@ describe('fold of an inconsistent log', () => {
   });
 
   const batchEvents: Event[] = [
-    {
-      type: 'batch.recipe_chosen',
-      batchId: 'b1',
-      recipe: 'nip',
-      reason: 'small',
-      source: 'router',
-    },
+    recipeChosenBy.router({ batchId: 'b1', recipe: 'nip', reason: 'small' }),
     scheduled,
     started,
     finished,
-    {
-      type: 'input.received',
-      batchId: 'b1',
-      stepId: 'plan',
-      by: 'octocat',
-      via: 'plugin',
-      answers: [{ q: 'Why?', answer: 'Because' }],
-    },
-    {
-      type: 'batch.stuck',
+    answered,
+    eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'waiting_for_session', stepId: 'plan' },
       options: ['cancel'],
       remindAt: deadlineAt,
-    },
-    { type: 'batch.resumed', batchId: 'b1', by: 'octocat', via: 'plugin', action: 'retry' },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['batch.resumed']({
       batchId: 'b1',
-      subOrders: [{ issue: 101, repo: 'acme/api' }],
-      dependencies: [],
-    },
-    {
-      type: 'batch.waiting',
+      by: 'octocat',
+      via: 'plugin',
+      action: 'retry',
+    }),
+    split,
+    eventBuilders['batch.waiting']({
       batchId: 'b1',
       on: { kind: 'merge', pullRequest },
       remindAt: deadlineAt,
-    },
-    {
-      type: 'batch.rewound',
-      batchId: 'b1',
-      toStepId: 'plan',
-      by: 'octocat',
-      via: 'plugin',
-      shas: {},
-    },
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] },
-    {
-      type: 'batch.cancelled',
+    }),
+    rewound,
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [pullRequest] }),
+    eventBuilders['batch.cancelled']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       by: 'octocat',
       via: 'plugin',
-    },
-    { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
+    }),
+    merged,
   ];
   for (const event of batchEvents) {
     it(`throws on ${event.type} for a batch that was never ordered`, () => {

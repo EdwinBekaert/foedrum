@@ -30,6 +30,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -232,7 +233,7 @@ describe('createIntake', () => {
     for (const { key } of due) {
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: effectKey.encode(key), result: null },
+        event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result: null }),
       });
     }
   };
@@ -319,7 +320,7 @@ describe('createIntake', () => {
     accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 12 },
+      event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 12 }),
     });
     accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
     released('web-7', web, 7, 12);
@@ -658,7 +659,7 @@ describe('createIntake', () => {
       const ref = { batchId: 'web-7', stepId: 'plan', attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       accept({ kind: 'finish', ...ref, ending: succeeded });
     };
@@ -709,7 +710,7 @@ describe('createIntake', () => {
       const ref = { batchId: '1-1', stepId: 'plan', attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       accept({ kind: 'finish', ...ref, ending: succeeded });
       const { tracker } = fakeTracker({ [web]: [], [api]: [] }, { [pullRequest]: 'merged' });
@@ -752,14 +753,13 @@ describe('createIntake', () => {
         ...openedOnTap('1-1', 'half', firstHead, pullRequest),
         checksFinished('1-1', firstHead, undefined, pullRequest),
         ...(sentBack === undefined ? [] : [sentBack]),
-        {
-          type: 'batch.stuck',
+        eventBuilders['batch.stuck']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: now.toISOString() },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
           remindAt: now.toISOString(),
-        },
+        }),
       ]);
       log = createCommandLog({ store, recipes });
       const { tracker } = fakeTracker({ [web]: [], [api]: [] }, { [pullRequest]: 'closed' });
@@ -777,7 +777,7 @@ describe('createIntake', () => {
       ] as const) {
         accept({
           kind: 'record',
-          event: { type: 'effect.applied', key: effectKey.encode(key), result },
+          event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
         });
       }
       const calls: string[] = [];
@@ -859,7 +859,7 @@ describe('createIntake', () => {
       ] as const) {
         accept({
           kind: 'record',
-          event: { type: 'effect.applied', key: effectKey.encode(key), result },
+          event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
         });
       }
       const calls: string[] = [];
@@ -986,13 +986,14 @@ describe('createIntake', () => {
 
     it('the intake does not order a Brewery issue on tap again: regression test (ADR 0339)', async () => {
       store.withTransaction((tx) => {
-        tx.append({
-          type: 'batch.ordered',
-          batchId: '5-1',
-          order: { issue: 5 },
-          routeBy: '2026-10-16T10:00:00.000Z',
-        });
-        tx.append({ type: 'batch.on_tap', batchId: '5-1', pullRequests: [pullRequest] });
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: '5-1',
+            order: { issue: 5 },
+            routeBy: '2026-10-16T10:00:00.000Z',
+          }),
+        );
+        tx.append(eventBuilders['batch.on_tap']({ batchId: '5-1', pullRequests: [pullRequest] }));
       });
       const { tracker } = fakeTracker(
         { [brewery]: [labelled(5), labelled(6)], [web]: [], [api]: [] },
@@ -1006,7 +1007,7 @@ describe('createIntake', () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 12 },
+        event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 12 }),
       });
       const { tracker } = fakeTracker({
         [brewery]: [labelled(12), labelled(13)],
@@ -1167,7 +1168,10 @@ describe('createIntake', () => {
     const opened = (batchId: string, order: number): void =>
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: order },
+        event: eventBuilders['effect.applied']({
+          key: `["${batchId}","order.issue"]`,
+          result: order,
+        }),
       });
 
     it("routes a claimed batch by its Brewery issue's recipe label, never its target issue's (ADR 0156)", async () => {
@@ -1667,12 +1671,11 @@ describe('createIntake', () => {
       accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [{ issue: 2, repo: web }],
           dependencies: [],
-        },
+        }),
       });
       const { tracker } = fakeTracker({ [brewery]: [labelled(2)], [web]: [], [api]: [] });
       await breweryIntake(tracker).poll();
@@ -1727,7 +1730,7 @@ describe('freeCapacity', () => {
       const ref = { batchId: '4-1', stepId: 'plan', attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       accept({ kind: 'finish', ...ref, ending: succeeded });
       accept({ kind: 'route', batchId: '5-1', recipe: 'half', reason: 'label', source: 'label' });

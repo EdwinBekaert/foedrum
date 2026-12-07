@@ -16,6 +16,7 @@ import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -53,7 +54,7 @@ describe('combineEffects: one source that cannot be read', () => {
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending: succeeded });
     assert.equal(log.state().batches.get(batchId)?.lane.kind, 'on_tap');
@@ -74,12 +75,12 @@ describe('combineEffects: one source that cannot be read', () => {
     },
     ...more,
   });
-  const merge = (batchId: string): RecordedEvent => ({
-    type: 'pull_request.ended',
-    batchId,
-    pullRequest: 'https://github.com/acme/api/pull/7',
-    state: 'merged',
-  });
+  const merge = (batchId: string): RecordedEvent =>
+    eventBuilders['pull_request.ended']({
+      batchId,
+      pullRequest: 'https://github.com/acme/api/pull/7',
+      state: 'merged',
+    });
   /** Has a due that throws while `broken`, and records a merge when asked. */
   const unreadable = source('plan', {
     due: (_state, batchId) => {
@@ -224,7 +225,7 @@ describe('combineEffects: one source that cannot be read', () => {
     accept({ kind: 'route', batchId, recipe: 'acting', reason: 'label', source: 'label' });
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     // An end that needs no pull request in the ledger: this test is about when it is recorded.
     const ending: Ending = { kind: 'failed', retryable: false, reason: 'nothing to push' };

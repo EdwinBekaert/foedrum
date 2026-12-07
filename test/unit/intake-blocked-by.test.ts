@@ -17,6 +17,7 @@ import {
 } from '../../src/engine/intake.ts';
 import type { Blocker, Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -302,12 +303,11 @@ describe('an issue blocked by an open issue on GitHub (ADR 0433)', () => {
       });
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [{ issue: 10, repo: web }],
           dependencies: [],
-        },
+        }),
       });
       // The pull request of its blocker merged, which will close the blocker's issue: not yet.
       listed[brewery] = [
