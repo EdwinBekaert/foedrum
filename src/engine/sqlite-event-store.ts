@@ -497,7 +497,9 @@ export const openSqliteEventStore = (
       putSlowLoop: (loop) => {
         ensureLive();
         const endedAt = timeOf(loop.at, 'Slow loop at');
-        putSlowLoop.run(endedAt, loop.ms, JSON.stringify(loop.slowest));
+        // Parts are timed on the wall clock, which can step back; the read refuses a negative time.
+        const slowest = loop.slowest.map((part) => ({ ...part, ms: Math.max(0, part.ms) }));
+        putSlowLoop.run(endedAt, loop.ms, JSON.stringify(slowest));
       },
       recordEffect: (key, result) => {
         ensureLive();

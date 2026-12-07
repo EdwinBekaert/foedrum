@@ -613,6 +613,12 @@ describe('SqliteEventStore in memory', () => {
       assert.deepEqual(store.slowLoop(), later);
     });
 
+    it('keeps a part timed below zero, as when the wall clock stepped back, as 0 ms', () => {
+      const stepped = { ...slow, slowest: [{ part: 'rack poll' as const, ms: -1_500 }] };
+      store.withTransaction((tx) => tx.putSlowLoop(stepped));
+      assert.deepEqual(store.slowLoop()?.slowest, [{ part: 'rack poll', ms: 0 }]);
+    });
+
     it('rolls a loop back with its transaction', () => {
       assert.throws(
         () =>
