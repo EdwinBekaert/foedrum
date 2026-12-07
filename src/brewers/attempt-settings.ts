@@ -4,7 +4,12 @@
 
 import { writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { AttemptSettings, alwaysDenied, scopedRule } from '../schemas/attempt-settings.ts';
+import {
+  AgentSettings,
+  AttemptSettings,
+  alwaysDenied,
+  scopedRule,
+} from '../schemas/attempt-settings.ts';
 import { z } from '../schemas/zod.ts';
 
 export interface AttemptPermissions {
@@ -95,9 +100,9 @@ const toolchainReads = ({ HOME = '', PATH = '' }: Toolchain): string[] => {
  */
 const npmConfigsIn = (folder: string): string[] => [`${folder}/**/npmrc`, `${folder}/**/.npmrc`];
 
-/** The settings as the schema reads them; throws with every problem when it does not. */
-const valid = (settings: unknown): AttemptSettings => {
-  const result = AttemptSettings.safeParse(settings);
+/** `settings` as `schema` reads them; throws with every problem when it does not. */
+const valid = <T extends z.ZodType>(schema: T, settings: unknown): z.infer<T> => {
+  const result = schema.safeParse(settings);
   if (result.success) return result.data;
   throw new Error(`The attempt settings are not valid:\n${z.prettifyError(result.error)}`);
 };
@@ -112,9 +117,14 @@ export function attemptSettings({
   sandbox,
   toolchain = {},
   agentKeys = [],
+  agentSettings = {},
 }: AttemptPermissions): AttemptSettings {
   const allowRead = toolchainReads(toolchain);
-  return valid({
+  // Parsed apart, so an agent's key never takes the place of one the runner writes.
+  const login = valid(AgentSettings, agentSettings);
+  const hidden = [...new Set([...agentKeys, ...Object.keys(login.env ?? {})])];
+  return valid(AttemptSettings, {
+    ...login,
     permissions: {
       allow: [...new Set(allow.map(scopedRule))],
       deny: [...new Set([...deny, ...alwaysDenied(allow)])],
@@ -125,8 +135,9 @@ export function attemptSettings({
     attribution: { commit: '', pr: '', sessionUrl: false },
     // By default a sandbox that cannot start lets commands run unsandboxed, and it runs every
     // sandboxed command whatever the allow rules say. It names no login file, and hides by name the
-    // agent keys claude's environment holds, which a sandboxed command inherits. The block also
-    // takes a toolchain under the home, whose folders `allowRead` re-opens.
+    // agent keys claude's environment holds and the variables the agent's settings set, which a
+    // sandboxed command inherits. The block also takes a toolchain under the home, whose folders
+    // `allowRead` re-opens.
     ...(sandbox
       ? {
           sandbox: {
@@ -134,11 +145,11 @@ export function attemptSettings({
             failIfUnavailable: true,
             allowUnsandboxedCommands: false,
             autoAllowBashIfSandboxed: false,
-            ...(agentKeys.length > 0
+            ...(hidden.length > 0
               ? {
                   credentials: {
                     files: [],
-                    envVars: agentKeys.map((name) => ({ name, mode: 'deny' as const })),
+                    envVars: hidden.map((name) => ({ name, mode: 'deny' as const })),
                   },
                 }
               : {}),
@@ -153,5 +164,5 @@ export function attemptSettings({
 
 /** Writes the settings as JSON once they pass the schema; throws, writing nothing, otherwise. */
 export function writeAttemptSettings(file: string, settings: AttemptSettings): void {
-  writeFileSync(file, `${JSON.stringify(valid(settings), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(valid(AttemptSettings, settings), null, 2)}\n`);
 }

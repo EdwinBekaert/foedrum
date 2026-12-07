@@ -2,6 +2,7 @@
 // (ADR 0046). claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
+import { isRunnerEnvName } from './brewer.ts';
 import {
   BrewerAllowedTool,
   BrewerDeniedTool,
@@ -98,8 +99,34 @@ const ScopedAllowedTool = BrewerAllowedTool.superRefine((rule, ctx) => {
   });
 });
 
+/**
+ * The login an agent adds to an attempt's settings, as the Brewery wrote it (ADR 1597). Its `env`
+ * names no variable the runner forces on a brewer or a push could carry, which claude would apply
+ * over the brewer's minimal environment; the `ANTHROPIC_*` login variables pass, the model does not.
+ */
+export const AgentSettings = z.strictObject({
+  apiKeyHelper: z.string().min(1).optional(),
+  env: z
+    .record(z.string(), z.string())
+    .superRefine((env, context) => {
+      for (const name of Object.keys(env)) {
+        const login = /^anthropic_/i.test(name) && !/^anthropic_model$/i.test(name);
+        if (isRunnerEnvName(name) && !login) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'Reserved: the brewer runner sets this variable, or it is a GitHub token',
+          });
+        }
+      }
+    })
+    .optional(),
+});
+export type AgentSettings = z.infer<typeof AgentSettings>;
+
 export const AttemptSettings = z
   .strictObject({
+    ...AgentSettings.shape,
     permissions: z.strictObject({
       allow: z.array(ScopedAllowedTool),
       deny: z.array(BrewerDeniedTool),
@@ -110,7 +137,8 @@ export const AttemptSettings = z
     // Only where the isolation level relies on Claude Code's sandbox: it must run, or nothing does,
     // and the allow rules decide for sandboxed commands too. It names no login place: the sandbox
     // keeps the person's logins from a brewer's commands; it hides only the agent keys the driver
-    // passes to claude, which a sandboxed command would inherit, by name.
+    // passes to claude and the variables the agent's `env` sets, which a sandboxed command would
+    // inherit, by name.
     sandbox: z
       .strictObject({
         enabled: z.literal(true),

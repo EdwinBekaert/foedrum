@@ -36,6 +36,11 @@
       "minimum": 1,
       "maximum": 20
     },
+    "agent": {
+      "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)",
+      "type": "string",
+      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+    },
     "openOrders": {
       "description": "How many orders may be in progress at once: a new order waits while that many are open; default 3 (ADR 0217)",
       "type": "integer",

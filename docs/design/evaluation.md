@@ -175,7 +175,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   - it writes `pull-request.md` beside `report.md`, and prints the pull request's title and description;
   - a person or a session opens the pull request and adds its link to the entry.
 
-  Moving a level's model in `claude.models` is the person's choice, made by hand in that pull request.
+  Moving a level's model in `claude_sub`'s `models` is the person's choice, made by hand in that pull request.
   A dry run of either Flight writes no entry and ends with exit 0.
   None is written either, and the report ends with exit 1, for:
   - a candidate as it ships;

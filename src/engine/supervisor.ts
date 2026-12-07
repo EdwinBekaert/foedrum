@@ -82,8 +82,6 @@ export interface TickPlan {
   commands: BatchCommand[];
   /** Every expired lease but those of lost attempts it leaves to the next tick. */
   releaseLeases: string[];
-  /** A closed usage window's reopen is due, before the batches' commands. */
-  reopen?: true;
   /** The batches whose reading threw, each once: they get no command this tick. */
   failed?: { batchId: string; error: unknown }[];
 }
@@ -159,15 +157,9 @@ export const planTick = (input: TickInput): TickPlan => {
   for (const batch of state.batches.values()) {
     reading(batch.id, () => fixCommand(state, batch, recipes));
   }
-  // A window is every batch's: whichever supervisor ticks first reopens it, and each reopens at
-  // its own reset.
-  const reopen = Object.values(state.usageWindows).some(
-    (window) => Date.parse(window.reopensAt) <= now.getTime(),
-  );
   return {
     commands: [...commands.values()],
     releaseLeases: expiredLeases.map((lease) => lease.attemptKey).filter((key) => !kept.has(key)),
-    ...(reopen ? { reopen: true as const } : {}),
     ...(failed.size === 0
       ? {}
       : { failed: [...failed].map(([batchId, error]) => ({ batchId, error })) }),
@@ -210,11 +202,9 @@ function dueCommand(
   switch (lane.kind) {
     case 'brewing': {
       // An attempt that has not started is held, its deadline with it, while its order is paused or
-      // waits for a slot, and while any usage window is closed.
+      // waits for a slot.
       const held =
-        pauseOf(state, batch) !== undefined ||
-        waitsForOpenSlot(state, batch, openOrders) ||
-        Object.keys(state.usageWindows).length > 0;
+        pauseOf(state, batch) !== undefined || waitsForOpenSlot(state, batch, openOrders);
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
       // when its driver dies.
       const recipe = batch.recipe && recipes.find(batch.recipe.name);

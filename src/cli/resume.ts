@@ -471,6 +471,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         'worktree' in target && own !== undefined ? own.repository.tools : [],
         setup.sandbox,
         setup.brewerEnv.base,
+        setup.models,
       );
       const settingsFile = settingsFileOf(setup.workRoot, ref);
       shell.writeSettings(settingsFile, attemptSettings(permissions));

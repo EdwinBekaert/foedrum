@@ -28,7 +28,6 @@ import {
   type Surface,
   type UnreportedTests,
   type Usage,
-  UsageScope,
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
@@ -72,7 +71,6 @@ import {
   runningAttempt,
   type State,
   type Step,
-  type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
@@ -102,7 +100,6 @@ import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
-import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -178,7 +175,7 @@ export type Ending =
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
        */
       ofGauger?: readonly number[];
-      /** The usage window claude said ran out, on an end blocked on the environment. */
+      /** The usage window claude said ran out, on an end blocked on the environment (ADR 1597). */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
@@ -256,11 +253,6 @@ export type EngineCommand =
       wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt. */
       paused?: true;
-      /**
-       * When the usage window its `usageLimit` names reopens, as the driver read the reset, and
-       * whether it could.
-       */
-      reopensAt?: Reopen;
     }
   /** The supervisor found the attempt past its deadline (invariant I5). */
   | { kind: 'expire'; batchId: string; stepId: string; attempt: number }
@@ -299,8 +291,6 @@ export type EngineCommand =
   | { kind: 'await_session'; batchId: string; stepId: string; attempt: number }
   /** A claimed order's issue changed since its approval, before `attempt` read it. */
   | ({ kind: 'order_changed'; batchId: string; stepId: string; attempt: number } & OrderChanges)
-  /** The supervisor found the closed usage window's reopen due. */
-  | { kind: 'reopen' }
   /**
    * A driver first takes the batch with an attempt scheduled and not started: that attempt's
    * deadline, set when it was scheduled, may have run out while no driver ran.
@@ -767,9 +757,6 @@ function run(draft: Draft, command: Command): Event[] {
     case 'end-wind-down':
       draft.push({ type: 'wind_down.ended' });
       break;
-    case 'reopen':
-      reopen(draft);
-      break;
     case 'take':
       rescheduleWaiting(draft, command.batchId);
       break;
@@ -891,7 +878,6 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     handover,
     wroteOutDoc,
     paused,
-    reopensAt,
   } = command;
   // The cancelled end of an attempt a person's stop abandoned is recorded, and the batch stays
   // Stuck: its retry resumes the session and spends no attempt.
@@ -912,7 +898,6 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         }
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
-  const limited = usageLimitOf(draft, command);
   // The findings the end names as the Gauger's, of those `step.finished` keeps.
   const ofGauger =
     ending.kind === 'blocked'
@@ -948,7 +933,6 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
-    ...(limited === undefined ? {} : { usageLimited: true }),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger.
     ...(ending.kind === 'blocked' && ending.findings !== undefined
@@ -960,13 +944,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         }
       : {}),
   });
-  // The window is the subscription's, whatever becomes of this step. An end refused because its
-  // batch left brewing closes nothing: the next brewer meets the limit and closes it.
-  if (limited !== undefined && reopensAt !== undefined) close(draft, limited, reopensAt);
   if (recipe === undefined || leftRecipe(draft, recipe, batchId, stepId)) return;
-  // A pause is a person's choice and a usage limit the subscription's wait, no failure: the step
-  // runs again whatever attempts it has left, after the reopen for a usage limit.
-  if (stopped || limited !== undefined) {
+  // A pause is a person's choice, no failure: the step runs again whatever attempts it has left.
+  if (stopped) {
     schedule(draft, batchId, stepId, { retry: true });
     return;
   }
@@ -1431,14 +1411,6 @@ function expire(draft: Draft, command: Extract<Command, { kind: 'expire' }>): vo
   // Its wait is the pause's, not the step's: continue gives it a new deadline.
   if (current.phase === 'scheduled' && pauseOf(draft.state, batch) !== undefined) {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} waits for its batch's pause`);
-  }
-  // Its wait is the usage window's, which gives it a new deadline as it reopens. The state does
-  // not know its family: any closed window holds it.
-  const [window] = windowsByReopen(draft.state);
-  if (current.phase === 'scheduled' && window !== undefined) {
-    throw new Refusal(
-      `${attemptName(batch, stepId, attempt)} waits for the usage window, which reopens at ${window.reopensAt}`,
-    );
   }
   if (draft.context.now.getTime() < Date.parse(current.deadlineAt)) {
     throw new Refusal(
@@ -2415,7 +2387,7 @@ function lift(draft: Draft, command: Extract<Command, { kind: 'continue' }>): vo
 /**
  * Gives each scheduled attempt of `batchId` that has not started a new deadline from its step, as
  * if just scheduled, when the batch is brewing and no pause holds it: when a person continues it,
- * a usage window reopens, or a driver first takes it (ADR 0435).
+ * or a driver first takes it (ADR 0435).
  */
 function rescheduleWaiting(draft: Draft, batchId: string): void {
   const batch = draft.batch(batchId);
@@ -2475,9 +2447,9 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped, those a
- * usage limit ended, those a Stuck abandoned before they started, and those a person's stop
- * abandoned, whether their end was recorded or not, and those lost because their driver stopped,
- * and the resume of one of those that claude could not set up (ADR 0529).
+ * Stuck abandoned before they started, and those a person's stop abandoned, whether their end was
+ * recorded or not, and those lost because their driver stopped, and the resume of one of those that
+ * claude could not set up (ADR 0529).
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -2488,7 +2460,6 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
       attempt.stopped !== true &&
       (attempt.phase === 'finished'
         ? attempt.paused !== true &&
-          attempt.usageLimited !== true &&
           !lostToStoppedDriver(attempt.outcome) &&
           !unresumedAfterDriverStop(step, attempt)
         : attempt.phase !== 'scheduled' || attempt.abandoned !== true),
@@ -2497,67 +2468,3 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
   const counted: Step = { ...step, attempts: new Map(attempts) };
   return { ...batch, steps: new Map(batch.steps).set(stepId, counted) };
 }
-
-/**
- * The usage limit a finish names, checked: only on an end blocked on the environment,
- * and with the reopen the driver read from its reset.
- */
-function usageLimitOf(
-  draft: Draft,
-  command: Extract<Command, { kind: 'finish' }>,
-): UsageLimit | undefined {
-  const { batchId, stepId, attempt, ending, reopensAt } = command;
-  if (ending.kind !== 'blocked' || ending.usageLimit === undefined) return undefined;
-  const name = attemptName(draft.batch(batchId), stepId, attempt);
-  if (ending.blockerKind !== 'environment') {
-    throw new Refusal(`${name} ended at a usage limit but is not blocked on the environment`);
-  }
-  if (reopensAt === undefined) {
-    throw new Refusal(`${name} ended at a usage limit without the instant its window reopens`);
-  }
-  return ending.usageLimit;
-}
-
-/**
- * Closes the usage window of the limit's scope (docs/design/engine/usage-window.md), or keeps it
- * closed until the
- * later of its reopen and this one: each window reopens at the latest reset claude named for it.
- */
-function close(draft: Draft, { limit, resets }: UsageLimit, reopensAt: Reopen) {
-  const current = draft.state.usageWindows[scopeOf(limit)];
-  if (current !== undefined && Date.parse(current.reopensAt) >= reopensAt.at.getTime()) return;
-  draft.push({
-    type: 'usage.window_closed',
-    limit,
-    resets,
-    reopensAt: reopensAt.at.toISOString(),
-    read: reopensAt.read,
-  });
-}
-
-/**
- * Opens each usage window whose reopen has come: then each scheduled attempt
- * that has not started, in a batch no pause holds, gets a new deadline from its step, as on
- * continue, also while another window stays closed, since an attempt it held may start now.
- */
-function reopen(draft: Draft): void {
-  const windows = draft.state.usageWindows;
-  const [first] = windowsByReopen(draft.state);
-  if (first === undefined) throw new Refusal('the usage window is open');
-  const now = draft.context.now;
-  if (now.getTime() < Date.parse(first.reopensAt)) {
-    throw new Refusal(`the usage window reopens at ${first.reopensAt}`);
-  }
-  for (const scope of UsageScope.options) {
-    const window = windows[scope];
-    if (window === undefined || now.getTime() < Date.parse(window.reopensAt)) continue;
-    draft.push({ type: 'usage.window_opened', at: now.toISOString(), scope });
-  }
-  for (const batchId of draft.state.batches.keys()) rescheduleWaiting(draft, batchId);
-}
-
-/** The closed usage windows, the first to reopen first. */
-const windowsByReopen = (state: State): UsageWindow[] =>
-  Object.values(state.usageWindows).sort(
-    (a, b) => Date.parse(a.reopensAt) - Date.parse(b.reopensAt),
-  );

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { onFindings } from '../../src/engine/fold.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
-import { Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
+import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
 import { lensOfFinding, TastingFinding } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { z } from '../../src/schemas/zod.ts';
@@ -53,7 +53,7 @@ export const modelsFileOf = (model: string): Record<string, string> =>
   ModelLevel.safeParse(model).success
     ? {}
     : {
-        'models.jsonc': `${JSON.stringify({ claude: { models: { [MEASURED]: model } } }, null, 2)}\n`,
+        'models.jsonc': `${JSON.stringify({ [DEFAULT_AGENT]: { kind: 'claude', models: { [MEASURED]: model } } }, null, 2)}\n`,
       };
 
 /** `--model`, a level or a model id, and `--effort`, checked; throws on either. */

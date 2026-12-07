@@ -51,9 +51,6 @@ export const batchOf = (event: Event): string | undefined => {
     // A wind-down holds the whole Brewery's intake.
     case 'wind_down.started':
     case 'wind_down.ended':
-    // The usage window holds every batch's brewers.
-    case 'usage.window_closed':
-    case 'usage.window_opened':
       return undefined;
     case 'batch.approved':
     case 'batch.ordered':

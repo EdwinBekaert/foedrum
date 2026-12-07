@@ -200,10 +200,6 @@ function rule(state: State, event: Event): string | undefined {
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
-    // The fold refuses an open of a window that is not closed.
-    case 'usage.window_closed':
-    case 'usage.window_opened':
-      return undefined;
     // A continue answers the question of a batch whose issue changed.
     case 'order.approved':
       return lanes(state, event, ['stuck']);

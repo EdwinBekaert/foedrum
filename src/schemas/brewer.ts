@@ -44,6 +44,10 @@ const reservedEnv =
 // The GitHub tokens, in any case: a push could carry one, and Foedrum never holds one.
 const gitHubToken = /^(?:gh|github)(?:_enterprise)?_token$/i;
 
+/** Whether the runner forces `name` on a brewer or a push could carry it: no agent may set it. */
+export const isRunnerEnvName = (name: string): boolean =>
+  reservedEnv.test(name) || gitHubToken.test(name);
+
 const EnvName = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Must be letters, digits and "_", not starting with a digit')

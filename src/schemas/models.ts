@@ -1,6 +1,7 @@
 // models.jsonc: what a recipe step's model level and effort run as on each agent
 // (docs/design/recipes/configuration.md).
 
+import { AgentSettings } from './attempt-settings.ts';
 import { PathSafeId } from './ids.ts';
 import { z } from './zod.ts';
 
@@ -80,8 +81,22 @@ export interface Agent {
   tasted: TastedEntry[];
 }
 
-/** The `claude` agent's translations: a model per level and a Claude Code effort per effort. */
-const ClaudeBlock = z.strictObject({
+/** The agent every brewer step runs on when foedrum.jsonc names none. */
+export const DEFAULT_AGENT = 'claude_sub';
+
+/** The agents of a merged models.jsonc, by name. */
+export type Agents = Readonly<Record<string, Agent>>;
+
+/** The agent `name` of `agents`; own names only, since "constructor" is a property of every object. */
+export const agentOf = (agents: Agents, name: string): Agent | undefined =>
+  Object.hasOwn(agents, name) ? agents[name] : undefined;
+
+/** One agent of models.jsonc: the kind it is, its login and its translations. */
+const AgentBlock = z.strictObject({
+  kind: z.literal('claude').describe('What the agent is: claude is the only kind for now'),
+  settings: AgentSettings.optional().describe(
+    'Settings added to every attempt’s own, as written: the agent’s login, kept by the engineer',
+  ),
   models: z
     .partialRecord(ModelLevel, ModelId)
     .default({})
@@ -104,11 +119,22 @@ const ClaudeBlock = z.strictObject({
     .describe('The latest Flight of each brewer, recipe, level and effort (ADR 0416)'),
 });
 
-/** A models.jsonc: Foedrum's own, or a Brewery's that merges over it entry by entry. */
-export const ModelsConfig = z.strictObject({
-  $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
-  claude: ClaudeBlock.default({ models: {}, efforts: {}, tasted: [] }).describe(
-    "What Foedrum's levels and efforts are for the claude agent (ADR 0397)",
-  ),
-});
+/** A models.jsonc: Foedrum's own, or a Brewery's that merges over it agent by agent. */
+export const ModelsConfig = z
+  .object({
+    $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
+  })
+  .catchall(AgentBlock.describe('An agent: its kind, its login settings and its levels (ADR 1597)'))
+  .superRefine((models, context) => {
+    for (const name of Object.keys(models)) {
+      const named = PathSafeId.safeParse(name);
+      if (name !== '$schema' && !named.success) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `Agent name: ${named.error.message}`,
+        });
+      }
+    }
+  });
 export type ModelsConfig = z.infer<typeof ModelsConfig>;
