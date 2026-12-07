@@ -14,6 +14,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux, ran, windows } from '../helpers/doctor-facts.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -102,181 +103,161 @@ const D2 = '2026-10-15T12:00:00.000Z';
 const REMIND = '2026-10-17T09:00:00.000Z';
 const SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
-const ordered = (issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId: `${issue}-1`,
-  order: { issue },
-  routeBy: '2026-12-31T00:00:00.000Z',
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-});
-
-const stuck = (
-  issue: number,
-  reason: Extract<Event, { type: 'batch.stuck' }>['reason'],
-): Event => ({
-  type: 'batch.stuck',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId: `${issue}-1`,
-  reason,
-  options: ['retry', 'cancel'],
-  remindAt: REMIND,
-});
-
-const waiting = (issue: number, on: Extract<Event, { type: 'batch.waiting' }>['on']): Event => ({
-  type: 'batch.waiting',
-  batchId: `${issue}-1`,
-  on,
-  remindAt: REMIND,
-});
+// The events below take the builders' defaults: an order is routed by 2026-12-31 00:00 UTC, and
+// an attempt is the first, started and finished at 2026-10-15 12:00 UTC.
+const succeeded: StepOutcome = { kind: 'succeeded', output: {} };
 
 // A batch in every lane, with every reason a batch waits or is Stuck. Store ids are positions + 1.
 const brewery: Event[] = [
-  ordered(11),
+  eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
   // 12-1: brewing, after a failed and a succeeded plan; ids 2 to 12.
-  ordered(12),
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'feature',
-    reason: 'label recipe:feature',
-    source: 'label',
-  },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'feature', reason: 'label recipe:feature' }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'plan', deadlineAt: D1 }),
+  eventBuilders['step.started']({ batchId: '12-1', stepId: 'plan' }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'plan',
-    attempt: 1,
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'plan',
-    attempt: 1,
     outcome: { kind: 'failed', retryable: true, reason: 'the out doc is missing' },
-  },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'plan', attempt: 2, deadlineAt: D1 },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'plan', attempt: 2, deadlineAt: D1 }),
+  eventBuilders['step.started']({ batchId: '12-1', stepId: 'plan', attempt: 2 }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'plan',
     attempt: 2,
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'plan',
-    attempt: 2,
-    outcome: { kind: 'succeeded', output: {} },
-  },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt: D2 },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'implement',
-    attempt: 1,
-  },
-  {
-    type: 'effect.applied',
+    outcome: succeeded,
+  }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'implement', deadlineAt: D2 }),
+  eventBuilders['step.started']({ batchId: '12-1', stepId: 'implement' }),
+  eventBuilders['effect.applied']({
     key: JSON.stringify(['12-1', 'implement', 1, 'push']),
     result: { commit: SHA },
-  },
-  ordered(13),
-  waiting(13, { kind: 'release', repo: 'acme/lib', package: '@acme/lib', minVersion: '2.4.0' }),
+  }),
+  eventBuilders['batch.ordered']({ batchId: '13-1', order: { issue: 13 } }),
+  eventBuilders['batch.waiting']({
+    batchId: '13-1',
+    on: { kind: 'release', repo: 'acme/lib', package: '@acme/lib', minVersion: '2.4.0' },
+    remindAt: REMIND,
+  }),
   // 14-1: a sub-order batch rewound after its deadline passed; ids 15 to 19.
-  ordered(14, '12-1'),
-  {
-    type: 'batch.recipe_chosen',
+  eventBuilders['batch.ordered']({ batchId: '14-1', order: { issue: 14 }, parentBatchId: '12-1' }),
+  recipeChosenBy.human({
     batchId: '14-1',
     recipe: 'bugfix',
     reason: 'a smaller fix will do',
-    source: 'human',
     by: 'alice',
     via: 'terminal',
-  },
-  { type: 'step.scheduled', batchId: '14-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.scheduled']({ batchId: '14-1', stepId: 'plan', deadlineAt: D1 }),
+  eventBuilders['batch.stuck']({
     batchId: '14-1',
     reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: D1 },
     options: ['retry', 'rewind', 'cancel'],
     remindAt: REMIND,
-  },
-  {
-    type: 'batch.rewound',
+  }),
+  eventBuilders['batch.rewound']({
     batchId: '14-1',
     toStepId: 'plan',
     by: 'alice',
     via: 'plugin',
     shas: { 'acme/app': SHA },
-  },
-  ordered(15),
-  stuck(15, {
-    kind: 'needs_input',
-    stepId: 'plan',
-    questions: [
-      {
-        q: 'Which database?',
-        options: ['sqlite', 'postgres'],
-        recommended: 'sqlite',
-        whyBlocking: 'The schema depends on it',
-      },
-    ],
   }),
-  ordered(16),
-  { type: 'batch.on_tap', batchId: '16-1', pullRequests: ['https://github.com/acme/app/pull/7'] },
-  ordered(17),
-  {
-    type: 'batch.cancelled',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '17-1',
-    by: 'bob',
-    via: 'comment',
-  },
-  ordered(18),
-  waiting(18, { kind: 'merge', pullRequest: 'https://github.com/acme/app/pull/8' }),
-  ordered(19),
-  waiting(19, { kind: 'sibling', batchId: '13-1' }),
-  ordered(20),
-  stuck(20, {
-    kind: 'blocked',
-    stepId: 'review',
-    blockerKind: 'environment',
-    summary: 'denied Bash(curl)',
+  eventBuilders['batch.ordered']({ batchId: '15-1', order: { issue: 15 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '15-1',
+    reason: {
+      kind: 'needs_input',
+      stepId: 'plan',
+      questions: [
+        {
+          q: 'Which database?',
+          options: ['sqlite', 'postgres'],
+          recommended: 'sqlite',
+          whyBlocking: 'The schema depends on it',
+        },
+      ],
+    },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
   }),
-  ordered(21),
-  stuck(21, { kind: 'attempts_exhausted', stepId: 'test', attempts: 3, lastReason: 'tests fail' }),
-  ordered(22),
-  stuck(22, { kind: 'waiting_for_session', stepId: 'analyze' }),
-  ordered(23),
-  stuck(23, {
-    kind: 'stalled',
-    stepId: 'implement',
-    lastProgressAt: '2026-10-15T11:00:00.000Z',
-    turnsWithoutProgress: 12,
+  eventBuilders['batch.ordered']({ batchId: '16-1', order: { issue: 16 } }),
+  eventBuilders['batch.on_tap']({
+    batchId: '16-1',
+    pullRequests: ['https://github.com/acme/app/pull/7'],
   }),
-  ordered(24),
-  stuck(24, { kind: 'deadline_passed', stepId: 'plan', deadlineAt: D1 }),
-  ordered(25),
-  stuck(25, { kind: 'routing', deadlineAt: D1 }),
+  eventBuilders['batch.ordered']({ batchId: '17-1', order: { issue: 17 } }),
+  eventBuilders['batch.cancelled']({ batchId: '17-1', by: 'bob', via: 'comment' }),
+  eventBuilders['batch.ordered']({ batchId: '18-1', order: { issue: 18 } }),
+  eventBuilders['batch.waiting']({
+    batchId: '18-1',
+    on: { kind: 'merge', pullRequest: 'https://github.com/acme/app/pull/8' },
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '19-1', order: { issue: 19 } }),
+  eventBuilders['batch.waiting']({
+    batchId: '19-1',
+    on: { kind: 'sibling', batchId: '13-1' },
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '20-1', order: { issue: 20 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '20-1',
+    reason: {
+      kind: 'blocked',
+      stepId: 'review',
+      blockerKind: 'environment',
+      summary: 'denied Bash(curl)',
+    },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '21-1', order: { issue: 21 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '21-1',
+    reason: { kind: 'attempts_exhausted', stepId: 'test', attempts: 3, lastReason: 'tests fail' },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '22-1', order: { issue: 22 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '22-1',
+    reason: { kind: 'waiting_for_session', stepId: 'analyze' },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '23-1', order: { issue: 23 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '23-1',
+    reason: {
+      kind: 'stalled',
+      stepId: 'implement',
+      lastProgressAt: '2026-10-15T11:00:00.000Z',
+      turnsWithoutProgress: 12,
+    },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '24-1', order: { issue: 24 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '24-1',
+    reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: D1 },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
+  eventBuilders['batch.ordered']({ batchId: '25-1', order: { issue: 25 } }),
+  eventBuilders['batch.stuck']({
+    batchId: '25-1',
+    reason: { kind: 'routing', deadlineAt: D1 },
+    options: ['retry', 'cancel'],
+    remindAt: REMIND,
+  }),
 ];
 
 // The fold refuses it: an attempt that was never scheduled starts.
 const invalidLog: Event[] = [
-  ordered(11),
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '11-1',
-    stepId: 'plan',
-    attempt: 1,
-  },
+  eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+  eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
 ];
 
 describe('foedrum: the command line', () => {
@@ -420,7 +401,8 @@ describe('foedrum: the command line', () => {
       inputs.push(input);
       return { exitCode: 3, stdout: '', stderr: '' };
     };
-    const openStore = () => storeWith([ordered(12)]);
+    const openStore = () =>
+      storeWith([eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })]);
     assert.equal((await run(['resume', '12'], { resume, openStore })).exitCode, 3);
     assert.equal((await run(['resume', '12', 'plan#2'], { resume, openStore })).exitCode, 3);
     assert.deepEqual(inputs, [
@@ -587,28 +569,24 @@ describe('foedrum status', () => {
   it('escapes control characters in what brewers wrote, so they cannot drive the terminal', async () => {
     // An OSC 52 clipboard write and a cursor move, in a model-written summary and reason.
     const events: Event[] = [
-      ordered(11),
-      { type: 'step.scheduled', batchId: '11-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+      eventBuilders['step.finished']({
         batchId: '11-1',
         stepId: 'plan',
-        attempt: 1,
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        stepId: 'plan',
-        attempt: 1,
         outcome: { kind: 'failed', retryable: false, reason: 'red\u001b[1A\u001b[2Kgreen' },
-      },
-      stuck(11, {
-        kind: 'blocked',
-        stepId: 'plan',
-        blockerKind: 'findings',
-        summary: 'copy\u001b]52;c;aGk=\u0007\u009b done',
+      }),
+      eventBuilders['batch.stuck']({
+        batchId: '11-1',
+        reason: {
+          kind: 'blocked',
+          stepId: 'plan',
+          blockerKind: 'findings',
+          summary: 'copy\u001b]52;c;aGk=\u0007\u009b done',
+        },
+        options: ['retry', 'cancel'],
+        remindAt: REMIND,
       }),
     ];
     const status = await run(['status'], { openStore: () => storeWith(events) });
@@ -626,7 +604,8 @@ describe('foedrum status', () => {
 
   it('counts one batch as one', async () => {
     const result = await run(['status'], {
-      openStore: () => storeWith([ordered(11)]),
+      openStore: () =>
+        storeWith([eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } })]),
       config: roomy,
     });
     assert.equal(
@@ -636,41 +615,33 @@ describe('foedrum status', () => {
   });
 
   // The Brewery issue that is the order of a claimed issue.
-  const opened: Event = {
-    type: 'effect.applied',
-    key: '["app-11","order.issue"]',
-    result: 200,
-  };
+  const opened = eventBuilders['effect.applied']({ key: '["app-11","order.issue"]', result: 200 });
 
   it('names a claimed target-repository issue by its alias until its Brewery issue is opened (ADR 0144)', async () => {
-    const target: Event = {
-      type: 'batch.ordered',
+    const own = eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } });
+    const target = eventBuilders['batch.ordered']({
       batchId: 'app-11',
       order: { issue: 11, repo: 'acme/app' },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    };
-    const result = await run(['status'], { openStore: () => storeWith([ordered(11), target]) });
+    });
+    const result = await run(['status'], { openStore: () => storeWith([own, target]) });
     assert.match(result.stdout, /^ +11-1 +#11 +queued/m);
     assert.match(result.stdout, /^ +app-11 +app#11 +queued/m);
     const after = await run(['status'], {
-      openStore: () => storeWith([ordered(11), target, opened]),
+      openStore: () => storeWith([own, target, opened]),
     });
     assert.match(after.stdout, /^ +app-11 +#200 \(app#11\) +queued/m);
   });
 
   it('names both issues of a claimed issue in stuck, and its repository in replay (ADR 0144)', async () => {
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
-        batchId: 'app-11',
-        order: { issue: 11, repo: 'acme/app' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
+      eventBuilders['batch.ordered']({ batchId: 'app-11', order: { issue: 11, repo: 'acme/app' } }),
       opened,
-      {
-        ...stuck(11, { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' }),
+      eventBuilders['batch.stuck']({
         batchId: 'app-11',
-      } as Event,
+        reason: { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' },
+        options: ['retry', 'cancel'],
+        remindAt: REMIND,
+      }),
     ];
     const listed = await run(['stuck'], { openStore: () => storeWith(events) });
     assert.match(listed.stdout, /app-11 +#200 \(app#11\) /);
@@ -683,8 +654,13 @@ describe('foedrum status', () => {
     const summary =
       'claude hit its weekly limit, which resets Mon 12:00am: retry the step after that';
     const events: Event[] = [
-      ordered(11),
-      stuck(11, { kind: 'blocked', stepId: 'brew', blockerKind: 'environment', summary }),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['batch.stuck']({
+        batchId: '11-1',
+        reason: { kind: 'blocked', stepId: 'brew', blockerKind: 'environment', summary },
+        options: ['retry', 'cancel'],
+        remindAt: REMIND,
+      }),
     ];
     const listed = await run(['stuck'], { openStore: () => storeWith(events) });
     assert.match(listed.stdout, /blocked at brew \(environment\): claude hit its weekly limit/);
@@ -722,37 +698,21 @@ describe('foedrum status', () => {
     const TIP = 'c'.repeat(40);
     // 11-1 brewed a commit and was cancelled before its pull request; 12-1 is still ordered.
     const cancelledWithCommits: Event[] = [
-      ordered(11),
-      ordered(12),
-      { type: 'step.scheduled', batchId: '11-1', stepId: 'brew', attempt: 1, deadlineAt: D1 },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'brew', deadlineAt: D1 }),
+      eventBuilders['step.started']({
         batchId: '11-1',
         stepId: 'brew',
-        attempt: 1,
         worktree: {
           repo: 'acme/app',
           path: '/work/acme.app/attempts/11-1/brew/1',
           branch: 'foedrum/11-1/brew/1',
           commit: START,
         },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        stepId: 'brew',
-        attempt: 1,
-        outcome: { kind: 'succeeded', output: {} },
-      },
-      {
-        type: 'batch.cancelled',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '11-1',
-        by: 'ann',
-        via: 'terminal',
-      },
+      }),
+      eventBuilders['step.finished']({ batchId: '11-1', stepId: 'brew', outcome: succeeded }),
+      eventBuilders['batch.cancelled']({ batchId: '11-1', by: 'ann', via: 'terminal' }),
     ];
 
     it("lists them after the batches, from the claims and git's readings", async () => {
@@ -798,7 +758,10 @@ describe('foedrum status', () => {
       assert.doesNotMatch(gone.stdout, /kept/);
       assert.equal(gone.stdout.endsWith('2026-12-31 00:00 UTC\n'), true);
       // The default context fails any read of the kept branches.
-      const none = await run(['status'], { openStore: () => storeWith([ordered(11)]) });
+      const none = await run(['status'], {
+        openStore: () =>
+          storeWith([eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } })]),
+      });
       assert.equal(none.exitCode, 0, none.stderr);
     });
   });
@@ -816,7 +779,11 @@ describe('foedrum status', () => {
   });
 
   it('shows a batch an interactive driver leases as such, but not the Cellar or a lease that ended (ADR 0123)', async () => {
-    const store = storeWith([ordered(11), ordered(12), ordered(13)]);
+    const store = storeWith(
+      [11, 12, 13].map((issue) =>
+        eventBuilders['batch.ordered']({ batchId: `${issue}-1`, order: { issue } }),
+      ),
+    );
     const expiresAt = new Date(new Date(D1).getTime() + 60_000);
     store.withTransaction((tx) => {
       tx.putBatchLease({ batchId: '11-1', owner: 'session-abc', expiresAt });
@@ -830,75 +797,131 @@ describe('foedrum status', () => {
 });
 
 describe('foedrum status <order> (ADR 0295)', () => {
-  // A choice of one of Foedrum's default recipes, with the type it records.
-  const chosen = (batchId: string, recipe: string): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId,
-    recipe,
-    recipeType: ['mash', 'mash-in', 'deep-mash'].includes(recipe) ? 'mash' : 'brew',
-    reason: `label recipe:${recipe}`,
-    source: 'label',
+  // The usage an attempt's step.finished reports.
+  const tokens = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+    inputTokens: input,
+    outputTokens: output,
+    cacheReadTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
   });
-  // One attempt of `stepId`, finished with `usage` (none when it reported none).
-  const attempt = (
-    batchId: string,
-    stepId: string,
-    n: number,
-    usage?: [number, number, number, number],
-  ): Event[] => [
-    { type: 'step.scheduled', batchId, stepId, attempt: n, deadlineAt: D1 },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n },
-    {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId,
-      stepId,
-      attempt: n,
-      outcome: { kind: 'succeeded', output: {} },
-      ...(usage === undefined
-        ? {}
-        : {
-            usage: {
-              inputTokens: usage[0],
-              outputTokens: usage[1],
-              cacheReadTokens: usage[2],
-              cacheWriteTokens: usage[3],
-            },
-          }),
-    },
-  ];
-  const subOrder = (issue: number, plan?: Extract<Event, { type: 'batch.ordered' }>['plan']) =>
-    ({ ...ordered(issue, '11-1'), ...(plan === undefined ? {} : { plan }) }) as Event;
 
   // Order #11 mashed: the Innkeeper's mash-in, then mash's plan and a lens step, its plan applied
-  // as sub-orders #21 and #22; #30, another order, brews beside it.
+  // as sub-orders #21 and #22; #30, another order, brews beside it. Each attempt is scheduled,
+  // started and finished; a choice of a default recipe records its type.
   const mashed: Event[] = [
-    ordered(11),
-    ordered(30),
-    chosen('11-1', 'mash-in'),
-    ...attempt('11-1', 'ask', 1, [100, 20, 1000, 0]),
-    chosen('30-1', 'nip'),
-    ...attempt('30-1', 'build', 1, [9000, 9000, 9000, 9000]),
-    chosen('11-1', 'mash'),
-    ...attempt('11-1', 'plan', 1, [200, 40, 2000, 300]),
-    ...attempt('11-1', 'sizing', 1, [10, 5, 0, 0]),
-    {
-      type: 'order.decomposed',
+    eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+    eventBuilders['batch.ordered']({ batchId: '30-1', order: { issue: 30 } }),
+    recipeChosenBy.label({
+      batchId: '11-1',
+      recipe: 'mash-in',
+      recipeType: 'mash',
+      reason: 'label recipe:mash-in',
+    }),
+    eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'ask', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '11-1', stepId: 'ask' }),
+    eventBuilders['step.finished']({
+      batchId: '11-1',
+      stepId: 'ask',
+      outcome: succeeded,
+      usage: tokens(100, 20, 1000, 0),
+    }),
+    recipeChosenBy.label({
+      batchId: '30-1',
+      recipe: 'nip',
+      recipeType: 'brew',
+      reason: 'label recipe:nip',
+    }),
+    eventBuilders['step.scheduled']({ batchId: '30-1', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '30-1', stepId: 'build' }),
+    eventBuilders['step.finished']({
+      batchId: '30-1',
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(9000, 9000, 9000, 9000),
+    }),
+    recipeChosenBy.label({
+      batchId: '11-1',
+      recipe: 'mash',
+      recipeType: 'mash',
+      reason: 'label recipe:mash',
+    }),
+    eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+    eventBuilders['step.finished']({
+      batchId: '11-1',
+      stepId: 'plan',
+      outcome: succeeded,
+      usage: tokens(200, 40, 2000, 300),
+    }),
+    eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'sizing', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '11-1', stepId: 'sizing' }),
+    eventBuilders['step.finished']({
+      batchId: '11-1',
+      stepId: 'sizing',
+      outcome: succeeded,
+      usage: tokens(10, 5, 0, 0),
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '11-1',
       subOrders: [
         { issue: 21, repo: 'acme/app', entry: 'api' },
         { issue: 22, repo: 'acme/app', entry: 'ui' },
       ],
       dependencies: [],
-    },
-    subOrder(22),
-    subOrder(21, { batchId: '11-1', stepId: 'plan', attempt: 1, entry: 'api' }),
-    chosen('21-1', 'nip'),
-    chosen('22-1', 'nip'),
-    ...attempt('22-1', 'build', 1, [3000, 600, 10000, 500]),
-    ...attempt('21-1', 'build', 1, [1000, 200, 5000, 100]),
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: '22-1',
+      order: { issue: 22 },
+      parentBatchId: '11-1',
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: '21-1',
+      order: { issue: 21 },
+      parentBatchId: '11-1',
+      plan: { batchId: '11-1', stepId: 'plan', attempt: 1, entry: 'api' },
+    }),
+    recipeChosenBy.label({
+      batchId: '21-1',
+      recipe: 'nip',
+      recipeType: 'brew',
+      reason: 'label recipe:nip',
+    }),
+    recipeChosenBy.label({
+      batchId: '22-1',
+      recipe: 'nip',
+      recipeType: 'brew',
+      reason: 'label recipe:nip',
+    }),
+    eventBuilders['step.scheduled']({ batchId: '22-1', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '22-1', stepId: 'build' }),
+    eventBuilders['step.finished']({
+      batchId: '22-1',
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(3000, 600, 10000, 500),
+    }),
+    eventBuilders['step.scheduled']({ batchId: '21-1', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '21-1', stepId: 'build' }),
+    eventBuilders['step.finished']({
+      batchId: '21-1',
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(1000, 200, 5000, 100),
+    }),
     // A retry that reported no usage counts as none.
-    ...attempt('21-1', 'build', 2),
+    eventBuilders['step.scheduled']({
+      batchId: '21-1',
+      stepId: 'build',
+      attempt: 2,
+      deadlineAt: D1,
+    }),
+    eventBuilders['step.started']({ batchId: '21-1', stepId: 'build', attempt: 2 }),
+    eventBuilders['step.finished']({
+      batchId: '21-1',
+      stepId: 'build',
+      attempt: 2,
+      outcome: succeeded,
+    }),
   ];
 
   it("status of a mashed order sums its planning attempts apart from its sub-orders' brewing", async () => {
@@ -921,9 +944,21 @@ describe('foedrum status <order> (ADR 0295)', () => {
 
   it('status of an order brewed straight by nip shows brewing only', async () => {
     const straight: Event[] = [
-      ordered(30),
-      chosen('30-1', 'nip'),
-      ...attempt('30-1', 'build', 1, [1000, 200, 3000, 0]),
+      eventBuilders['batch.ordered']({ batchId: '30-1', order: { issue: 30 } }),
+      recipeChosenBy.label({
+        batchId: '30-1',
+        recipe: 'nip',
+        recipeType: 'brew',
+        reason: 'label recipe:nip',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '30-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '30-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '30-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(1000, 200, 3000, 0),
+      }),
     ];
     const result = await run(['status', '#30'], {
       openStore: () => storeWith(straight),
@@ -948,16 +983,25 @@ describe('foedrum status <order> (ADR 0295)', () => {
     // app-11 brews acme/app#11, whose order is the Brewery issue #200; 11-1 is the
     // Brewery's own #11, which neither form names.
     const claimed: Event[] = [
-      ordered(11),
-      ...attempt('11-1', 'build', 1, [7, 7, 7, 7]),
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(7, 7, 7, 7),
+      }),
+      eventBuilders['batch.ordered']({ batchId: 'app-11', order: { issue: 11, repo: 'acme/app' } }),
+      eventBuilders['effect.applied']({ key: '["app-11","order.issue"]', result: 200 }),
+      eventBuilders['step.scheduled']({ batchId: 'app-11', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: 'app-11', stepId: 'build' }),
+      eventBuilders['step.finished']({
         batchId: 'app-11',
-        order: { issue: 11, repo: 'acme/app' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      { type: 'effect.applied', key: '["app-11","order.issue"]', result: 200 },
-      ...attempt('app-11', 'build', 1, [50, 5, 0, 0]),
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(50, 5, 0, 0),
+      }),
     ];
     const config = () =>
       BreweryConfig.parse(
@@ -976,11 +1020,35 @@ describe('foedrum status <order> (ADR 0295)', () => {
   it('status of a batch routed from mash-in to nip counts mash-in as planning and nip as brewing', async () => {
     // The batch's recipe is nip by the time status reads it; its ask attempt was mash-in's.
     const routed: Event[] = [
-      ordered(11),
-      chosen('11-1', 'mash-in'),
-      ...attempt('11-1', 'ask', 1, [100, 20, 1000, 0]),
-      chosen('11-1', 'nip'),
-      ...attempt('11-1', 'build', 1, [1000, 200, 5000, 100]),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'mash-in',
+        recipeType: 'mash',
+        reason: 'label recipe:mash-in',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'ask', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'ask' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'ask',
+        outcome: succeeded,
+        usage: tokens(100, 20, 1000, 0),
+      }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'nip',
+        recipeType: 'brew',
+        reason: 'label recipe:nip',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(1000, 200, 5000, 100),
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(routed) });
     assert.match(
@@ -989,24 +1057,38 @@ describe('foedrum status <order> (ADR 0295)', () => {
     );
   });
 
-  // A choice that recorded its recipe's type.
-  const typed = (batchId: string, recipe: string, recipeType: 'mash' | 'brew'): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId,
-    recipe,
-    recipeType,
-    reason: `label recipe:${recipe}`,
-    source: 'label',
-  });
-
   it("status counts a Brewery's own recipe of type mash, under a new name, as planning (ADR 0365)", async () => {
     // wort plans under a name no list knows; the batch then brews with nip.
     const planned: Event[] = [
-      ordered(11),
-      typed('11-1', 'wort', 'mash'),
-      ...attempt('11-1', 'plan', 1, [100, 20, 1000, 0]),
-      typed('11-1', 'nip', 'brew'),
-      ...attempt('11-1', 'build', 1, [1000, 200, 5000, 100]),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'wort',
+        recipeType: 'mash',
+        reason: 'label recipe:wort',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'plan',
+        outcome: succeeded,
+        usage: tokens(100, 20, 1000, 0),
+      }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'nip',
+        recipeType: 'brew',
+        reason: 'label recipe:nip',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(1000, 200, 5000, 100),
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(planned) });
     assert.match(
@@ -1017,9 +1099,21 @@ describe('foedrum status <order> (ADR 0295)', () => {
 
   it('status counts a recipe its choice recorded as of type brew as brewing, though it is named mash (ADR 0365)', async () => {
     const built: Event[] = [
-      ordered(11),
-      typed('11-1', 'mash', 'brew'),
-      ...attempt('11-1', 'build', 1, [1000, 200, 5000, 100]),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'mash',
+        recipeType: 'brew',
+        reason: 'label recipe:mash',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(1000, 200, 5000, 100),
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(built) });
     assert.match(
@@ -1030,17 +1124,22 @@ describe('foedrum status <order> (ADR 0295)', () => {
 
   it('status counts an attempt whose choice recorded no type as brewing, though it is named mash (ADR 0372): regression test', async () => {
     // A choice with no recipeType, which the schema still admits: status reads no name instead.
-    const untyped: Event = {
-      type: 'batch.recipe_chosen',
+    const untyped = recipeChosenBy.label({
       batchId: '11-1',
       recipe: 'mash',
       reason: 'label recipe:mash',
-      source: 'label',
-    };
+    });
     const events: Event[] = [
-      ordered(11),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
       untyped,
-      ...attempt('11-1', 'plan', 1, [1000, 200, 5000, 100]),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'plan',
+        outcome: succeeded,
+        usage: tokens(1000, 200, 5000, 100),
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(events) });
     assert.match(
@@ -1052,9 +1151,21 @@ describe('foedrum status <order> (ADR 0295)', () => {
   it("status counts an attempt with no recipe of its own by its batch's recorded type (ADR 0365): regression test", async () => {
     // The attempt was scheduled before any choice, so only its batch's type, mash, says it planned.
     const unrouted: Event[] = [
-      ordered(11),
-      ...attempt('11-1', 'plan', 1, [100, 20, 1000, 0]),
-      typed('11-1', 'wort', 'mash'),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'plan', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+      eventBuilders['step.finished']({
+        batchId: '11-1',
+        stepId: 'plan',
+        outcome: succeeded,
+        usage: tokens(100, 20, 1000, 0),
+      }),
+      recipeChosenBy.label({
+        batchId: '11-1',
+        recipe: 'wort',
+        recipeType: 'mash',
+        reason: 'label recipe:wort',
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(unrouted) });
     assert.match(
@@ -1069,24 +1180,43 @@ describe('foedrum status <order> (ADR 0295)', () => {
       breweryConfig({ repositories: { 'acme/app': repositoryConfig({ alias: 'app' }) } }),
     );
   const beside: Event[] = [
-    ordered(11),
-    ...attempt('11-1', 'build', 1, [7, 7, 7, 7]),
-    {
-      type: 'order.decomposed',
+    eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+    eventBuilders['step.scheduled']({ batchId: '11-1', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '11-1', stepId: 'build' }),
+    eventBuilders['step.finished']({
+      batchId: '11-1',
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(7, 7, 7, 7),
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '11-1',
       subOrders: [{ issue: 21, repo: 'acme/app' }],
       dependencies: [],
-    },
-    subOrder(21),
-    ...attempt('21-1', 'build', 1, [3, 3, 3, 3]),
-    {
-      type: 'batch.ordered',
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: '21-1',
+      order: { issue: 21 },
+      parentBatchId: '11-1',
+    }),
+    eventBuilders['step.scheduled']({ batchId: '21-1', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: '21-1', stepId: 'build' }),
+    eventBuilders['step.finished']({
+      batchId: '21-1',
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(3, 3, 3, 3),
+    }),
+    eventBuilders['batch.ordered']({ batchId: 'app-11', order: { issue: 11, repo: 'acme/app' } }),
+    eventBuilders['effect.applied']({ key: '["app-11","order.issue"]', result: 200 }),
+    eventBuilders['step.scheduled']({ batchId: 'app-11', stepId: 'build', deadlineAt: D1 }),
+    eventBuilders['step.started']({ batchId: 'app-11', stepId: 'build' }),
+    eventBuilders['step.finished']({
       batchId: 'app-11',
-      order: { issue: 11, repo: 'acme/app' },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    },
-    { type: 'effect.applied', key: '["app-11","order.issue"]', result: 200 },
-    ...attempt('app-11', 'build', 1, [50, 5, 0, 0]),
+      stepId: 'build',
+      outcome: succeeded,
+      usage: tokens(50, 5, 0, 0),
+    }),
   ];
 
   it('status of a Brewery order leaves out a target issue with the same number', async () => {
@@ -1122,23 +1252,30 @@ describe('foedrum status <order> (ADR 0295)', () => {
   it("status of a claimed order leaves out its claimed issue's batches of another Brewery issue", async () => {
     // app-11's Brewery issue #200 was found gone at its release, so app-11-2 opened #250.
     const twice: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({ batchId: 'app-11', order: { issue: 11, repo: 'acme/app' } }),
+      eventBuilders['effect.applied']({ key: '["app-11","order.issue"]', result: 200 }),
+      eventBuilders['step.scheduled']({ batchId: 'app-11', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: 'app-11', stepId: 'build' }),
+      eventBuilders['step.finished']({
         batchId: 'app-11',
-        order: { issue: 11, repo: 'acme/app' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      { type: 'effect.applied', key: '["app-11","order.issue"]', result: 200 },
-      ...attempt('app-11', 'build', 1, [50, 5, 0, 0]),
-      { type: 'effect.applied', key: '["app-11","release.order"]', result: 'gone' },
-      {
-        type: 'batch.ordered',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(50, 5, 0, 0),
+      }),
+      eventBuilders['effect.applied']({ key: '["app-11","release.order"]', result: 'gone' }),
+      eventBuilders['batch.ordered']({
         batchId: 'app-11-2',
         order: { issue: 11, repo: 'acme/app' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      { type: 'effect.applied', key: '["app-11-2","order.issue"]', result: 250 },
-      ...attempt('app-11-2', 'build', 1, [9000, 0, 0, 0]),
+      }),
+      eventBuilders['effect.applied']({ key: '["app-11-2","order.issue"]', result: 250 }),
+      eventBuilders['step.scheduled']({ batchId: 'app-11-2', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: 'app-11-2', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: 'app-11-2',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(9000, 0, 0, 0),
+      }),
     ];
     const result = await run(['status', '200'], {
       openStore: () => storeWith(twice),
@@ -1155,20 +1292,24 @@ describe('foedrum status <order> (ADR 0295)', () => {
 
   it("status of a target issue leaves out another repository's issue with its number", async () => {
     const twoRepos: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({ batchId: 'web-11', order: { issue: 11, repo: 'acme/web' } }),
+      eventBuilders['step.scheduled']({ batchId: 'web-11', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: 'web-11', stepId: 'build' }),
+      eventBuilders['step.finished']({
         batchId: 'web-11',
-        order: { issue: 11, repo: 'acme/web' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      ...attempt('web-11', 'build', 1, [9000, 0, 0, 0]),
-      {
-        type: 'batch.ordered',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(9000, 0, 0, 0),
+      }),
+      eventBuilders['batch.ordered']({ batchId: 'app-11', order: { issue: 11, repo: 'acme/app' } }),
+      eventBuilders['step.scheduled']({ batchId: 'app-11', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: 'app-11', stepId: 'build' }),
+      eventBuilders['step.finished']({
         batchId: 'app-11',
-        order: { issue: 11, repo: 'acme/app' },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      ...attempt('app-11', 'build', 1, [50, 5, 0, 0]),
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(50, 5, 0, 0),
+      }),
     ];
     const result = await run(['status', 'app#11'], {
       openStore: () => storeWith(twoRepos),
@@ -1184,7 +1325,9 @@ describe('foedrum status <order> (ADR 0295)', () => {
   });
 
   it('status of an order shows the interactive driver that leases one of its batches', async () => {
-    const store = storeWith([ordered(11)]);
+    const store = storeWith([
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+    ]);
     const expiresAt = new Date(new Date(D1).getTime() + 60_000);
     store.withTransaction((tx) => {
       tx.putBatchLease({ batchId: '11-1', owner: 'session-abc', expiresAt });
@@ -1204,26 +1347,46 @@ describe('foedrum status <order> (ADR 0295)', () => {
   it('status of an order counts the sub-orders a later breakdown cancelled', async () => {
     // #21 brewed, then a new breakdown of #11 left it out: its tokens were still spent.
     const replanned: Event[] = [
-      ordered(11),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['order.decomposed']({
         batchId: '11-1',
         subOrders: [
           { issue: 21, repo: 'acme/app' },
           { issue: 22, repo: 'acme/app' },
         ],
         dependencies: [],
-      },
-      subOrder(21),
-      ...attempt('21-1', 'build', 1, [20000, 0, 0, 0]),
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '21-1',
+        order: { issue: 21 },
+        parentBatchId: '11-1',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '21-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '21-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '21-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(20000, 0, 0, 0),
+      }),
+      eventBuilders['order.decomposed']({
         batchId: '11-1',
         subOrders: [{ issue: 22, repo: 'acme/app' }],
         dependencies: [],
-      },
-      subOrder(22),
-      ...attempt('22-1', 'build', 1, [300, 0, 0, 0]),
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '22-1',
+        order: { issue: 22 },
+        parentBatchId: '11-1',
+      }),
+      eventBuilders['step.scheduled']({ batchId: '22-1', stepId: 'build', deadlineAt: D1 }),
+      eventBuilders['step.started']({ batchId: '22-1', stepId: 'build' }),
+      eventBuilders['step.finished']({
+        batchId: '22-1',
+        stepId: 'build',
+        outcome: succeeded,
+        usage: tokens(300, 0, 0, 0),
+      }),
     ];
     const result = await run(['status', '11'], { openStore: () => storeWith(replanned) });
     assert.equal(result.stderr, '');
@@ -1369,11 +1532,6 @@ describe('foedrum replay', () => {
 
   it('shows an attempt that needs input and one that was cancelled', async () => {
     const step = { batchId: '11-1', stepId: 'plan' };
-    const finished = (attempt: number, outcome: StepOutcome): Event[] => [
-      { type: 'step.scheduled', ...step, attempt, deadlineAt: D1 },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt },
-      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...step, attempt, outcome },
-    ];
     const question = {
       q: 'Which?',
       options: ['a', 'b'],
@@ -1381,9 +1539,17 @@ describe('foedrum replay', () => {
       whyBlocking: 'It matters',
     };
     const events = [
-      ordered(11),
-      ...finished(1, { kind: 'needs_input', questions: [question] }),
-      ...finished(2, { kind: 'cancelled' }),
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['step.scheduled']({ ...step, attempt: 1, deadlineAt: D1 }),
+      eventBuilders['step.started']({ ...step, attempt: 1 }),
+      eventBuilders['step.finished']({
+        ...step,
+        attempt: 1,
+        outcome: { kind: 'needs_input', questions: [question] },
+      }),
+      eventBuilders['step.scheduled']({ ...step, attempt: 2, deadlineAt: D1 }),
+      eventBuilders['step.started']({ ...step, attempt: 2 }),
+      eventBuilders['step.finished']({ ...step, attempt: 2, outcome: { kind: 'cancelled' } }),
     ];
     const { stdout } = await run(['replay', '11'], { openStore: () => storeWith(events) });
     assert.ok(

@@ -1,17 +1,17 @@
-// What a batch's check steps read (ADR 0069): for the merge brief, a check step's latest success
-// (ADR 0225), and for a brewer that asks for `checks`, the checks that ran on the commit its
-// attempt starts at (ADR 0308).
+// What a batch's check steps read: for the merge brief, a check step's latest success, and for a
+// brewer that asks for `checks`, the checks that ran on the commit its attempt starts at
+// (docs/design/checks/check-steps.md).
 
 import type { GravityReading } from '../schemas/events.ts';
 import { startMergeOf } from './base-merge.ts';
 import { type Attempt, attemptBefore, type Batch, latestAttempt, type State } from './fold.ts';
 import { checkOf, readingText } from './status-comment.ts';
 
-/** `readings` with the repository's setup left out (ADR 0163): the run's, not the change's. */
+/** `readings` with the repository's setup left out: the run's, not the change's. */
 const ofTheChange = (readings: readonly GravityReading[]): readonly GravityReading[] =>
   readings.filter((reading) => reading.result === 'skipped' || reading.setup !== true);
 
-/** The readings of a check step's latest success, its repository's setup left out (ADR 0163). */
+/** The readings of a check step's latest success, its repository's setup left out. */
 export const checkReadings = (
   batch: Batch,
   stepId: string,
@@ -25,7 +25,7 @@ export const checkReadings = (
 
 /**
  * The commit the finished attempt `latest` of `stepId` checked: a check step commits nothing of its
- * own, so it is the merge of the base it made at its start (ADR 0164), else the one its worktree
+ * own, so it is the merge of the base it made at its start, else the one its worktree
  * started at.
  */
 const checkedCommit = (
@@ -37,7 +37,7 @@ const checkedCommit = (
   startMergeOf(state, { batchId: batch.id, stepId, attempt: latest.attempt })?.merged ??
   latest.worktree?.commit;
 
-/** Whether the latest attempt of the step `stepId` succeeded on `commit` (ADR 0514). */
+/** Whether the latest attempt of the step `stepId` succeeded on `commit`. */
 export const passedOn = (state: State, batch: Batch, stepId: string, commit: string): boolean => {
   const step = batch.steps.get(stepId);
   const latest = step && latestAttempt(step);
@@ -51,7 +51,7 @@ export const passedOn = (state: State, batch: Batch, stepId: string, commit: str
 /**
  * The tree the attempt just before attempt `attempt` of the check step `stepId` passed: the commit
  * it checked. Undefined when that attempt did not succeed, or was scheduled under another recipe,
- * whose step may not have run the tests (ADR 1477).
+ * whose step may not have run the tests.
  */
 export const passedTreeBefore = (
   state: State,
@@ -72,7 +72,7 @@ export interface ChecksInput {
   text: string;
 }
 
-/** How one check ended, in the words of the status comment (ADR 0304: failing tests named). */
+/** How one check ended, in the words of the status comment, its failing tests named. */
 const endedText = (reading: GravityReading): string => {
   if (reading.result === 'skipped') {
     return `${checkOf(reading)} was not run: the repository does not have it`;
@@ -82,11 +82,11 @@ const endedText = (reading: GravityReading): string => {
 };
 
 /**
- * The `checks` input of an attempt of `batch` that starts at `commit` (ADR 0308): each step whose
+ * The `checks` input of an attempt of `batch` that starts at `commit`: each step whose
  * latest attempt finished on that same commit, with how each of its checks ended, its setup left
  * out. A check step commits nothing of its own, so the commit it checked is the merge of the base
- * it made at its start (ADR 0164), else the one its worktree started at. Undefined when none did,
- * or the attempt has no commit of its own (a Brewery order's, ADR 0301).
+ * it made at its start, else the one its worktree started at. Undefined when none did, or the
+ * attempt has no commit of its own (a Brewery order's).
  */
 export const checksInput = (
   state: State,

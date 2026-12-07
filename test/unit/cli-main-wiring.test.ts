@@ -14,6 +14,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -68,36 +69,26 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     const writer = openSqliteEventStore(store);
     const attempt = { batchId: '12-1', stepId: 'roaster', attempt: 1 };
     writer.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      });
-      tx.append({
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'pale',
-        reason: 'label recipe:pale',
-        source: 'label',
-      });
+      tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }));
+      tx.append(
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label recipe:pale' }),
+      );
       if (ran) {
-        tx.append({ type: 'step.scheduled', ...attempt, deadlineAt: '2026-12-31T00:00:00.000Z' });
-        tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...attempt });
+        tx.append(eventBuilders['step.scheduled'](attempt));
+        tx.append(eventBuilders['step.started'](attempt));
       }
-      tx.append({
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        reason: {
-          kind: 'attempts_exhausted',
-          stepId: 'roaster',
-          attempts: 2,
-          lastReason: 'tests fail',
-        },
-        options,
-        remindAt: '2026-12-31T00:00:00.000Z',
-      });
+      tx.append(
+        eventBuilders['batch.stuck']({
+          batchId: '12-1',
+          reason: {
+            kind: 'attempts_exhausted',
+            stepId: 'roaster',
+            attempts: 2,
+            lastReason: 'tests fail',
+          },
+          options,
+        }),
+      );
     });
     writer.close();
   };
@@ -224,16 +215,9 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) => {
       for (const event of [
-        {
-          type: 'batch.ordered',
-          batchId: '11-1',
-          order: { issue: 11 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        },
-        { type: 'step.scheduled', ...step, deadlineAt: '2026-12-31T00:00:00.000Z' },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+        eventBuilders['step.scheduled'](step),
+        eventBuilders['step.started']({
           ...step,
           worktree: {
             repo: 'acme/web',
@@ -241,21 +225,10 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
             branch: 'foedrum/11-1/brew/1',
             commit: 'a'.repeat(40),
           },
-        },
-        {
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          ...step,
-          outcome: { kind: 'succeeded', output: {} },
-        },
-        {
-          type: 'batch.cancelled',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '11-1',
-          by: 'ann',
-          via: 'terminal',
-        },
-      ] as const) {
+        }),
+        eventBuilders['step.finished']({ ...step, outcome: { kind: 'succeeded', output: {} } }),
+        eventBuilders['batch.cancelled']({ batchId: '11-1', by: 'ann' }),
+      ]) {
         tx.append(event);
       }
     });
@@ -286,16 +259,9 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) => {
       for (const event of [
-        {
-          type: 'batch.ordered',
-          batchId: '11-1',
-          order: { issue: 11 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        },
-        { type: 'step.scheduled', ...step, deadlineAt: '2026-12-31T00:00:00.000Z' },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+        eventBuilders['step.scheduled'](step),
+        eventBuilders['step.started']({
           ...step,
           worktree: {
             repo: 'acme/web',
@@ -303,21 +269,10 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
             branch,
             commit: start,
           },
-        },
-        {
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          ...step,
-          outcome: { kind: 'succeeded', output: {} },
-        },
-        {
-          type: 'batch.cancelled',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '11-1',
-          by: 'ann',
-          via: 'terminal',
-        },
-      ] as const) {
+        }),
+        eventBuilders['step.finished']({ ...step, outcome: { kind: 'succeeded', output: {} } }),
+        eventBuilders['batch.cancelled']({ batchId: '11-1', by: 'ann' }),
+      ]) {
         tx.append(event);
       }
     });

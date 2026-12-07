@@ -1,6 +1,7 @@
-// An attempt's receipt as a person reads it (ADR 0172): one line per attempt where a batch is
-// shown, a line beside it for each part of the engine's own work in the attempt, and a batch's
-// total (ADR 0436). Never a cost: claude reports list prices, not what a user pays (ADR 0181).
+// An attempt's receipt as a person reads it: one line per attempt where a batch is shown, a line
+// beside it for each part of the engine's own work in the attempt, and a batch's total. Never a
+// cost: claude reports list prices, not what a user pays
+// (docs/design/recipes/how-a-brewer-runs.md).
 
 import type { Receipt, Usage } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -62,7 +63,7 @@ export function receiptParts(
   ];
 }
 
-/** A line of the engine's own work in an attempt (ADR 0436), with the time it took. */
+/** A line of the engine's own work in an attempt, with the time it took. */
 export type EngineLine =
   | { kind: 'setup' | 'checks'; stepId: string; attempt: number; durationMs: number }
   | { kind: 'mutants'; stepId: string; attempt: number; count: number; durationMs: number };
@@ -105,7 +106,7 @@ const engineLines = (
 };
 
 /**
- * The lines of `batch`'s receipts in the order its attempts ran (ADR 0172, ADR 0436): each
+ * The lines of `batch`'s receipts in the order its attempts ran: each
  * attempt's setup, then its model session, then its checks and Brett's mutant runs.
  */
 export function receiptLinesOf(batch: Batch): ReceiptLine[] {
@@ -159,7 +160,7 @@ const running = (batch: Batch): boolean =>
 
 /**
  * The latest time an attempt of `batch` started or ended at, or the batch last went Stuck or was
- * cancelled, which ends an attempt that never finishes, as its events said (ADR 0436).
+ * cancelled, which ends an attempt that never finishes, as its events said.
  */
 const lastTime = (batch: Batch): number | undefined => {
   const times = [...batch.steps.values()].flatMap((step) =>
@@ -200,7 +201,7 @@ const tokensIn = (usages: readonly Usage[]): number =>
 const attemptsIn = (lines: readonly ReceiptLine[]): number =>
   new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
 
-/** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
+/** What the pull request's one-line "How this was brewed" counts of a batch. */
 export interface Brewed {
   /** The attempts with a receipt line, as `totalParts` counts them. */
   attempts: number;
@@ -210,7 +211,7 @@ export interface Brewed {
   tokens?: number;
 }
 
-/** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
+/** What `batch` took, for the pull request's one line; none when no attempt has a receipt line. */
 export function brewedOf(batch: Batch): Brewed | undefined {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return undefined;
@@ -226,7 +227,7 @@ export function brewedOf(batch: Batch): Brewed | undefined {
   };
 }
 
-/** `3 attempts, 4m 5s of brewers' time, 1.23k tokens`: what `brewed` counts, for the one line (ADR 0451). */
+/** `3 attempts, 4m 5s of brewers' time, 1.23k tokens`: what `brewed` counts, for the one line. */
 export const brewedText = ({ attempts, brewersMs, tokens: used }: Brewed): string =>
   [
     counted(attempts, 'attempt'),
@@ -235,7 +236,7 @@ export const brewedText = ({ attempts, brewersMs, tokens: used }: Brewed): strin
   ].join(', ');
 
 /**
- * The parts of `batch`'s total over its receipt lines (ADR 0436): its attempts; its wall time split
+ * The parts of `batch`'s total over its receipt lines: its attempts; its wall time split
  * into the brewers' sessions and the engine's own work, the rest being waiting (for a slot, CI or
  * a person); its turns; its tokens by kind; and its denials. None when no attempt has a line, and
  * a part with nothing to show is left out. `short` leaves the splits out, for a narrow column.

@@ -12,6 +12,7 @@ import { storePath } from '../../src/cli/serve-config.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const fakeRunner = () => {
@@ -137,28 +138,26 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
       const ref = { batchId: 'b1', stepId: 'brew', attempt: 1 };
       try {
         store.withTransaction((tx) => {
-          tx.append({
-            type: 'batch.ordered',
-            batchId: 'b1',
-            order: { issue: 1 },
-            routeBy: '2026-12-31T00:00:00.000Z',
-          });
-          tx.append({
-            type: 'batch.recipe_chosen',
-            batchId: 'b1',
-            recipe: 'nip',
-            reason: 'label',
-            source: 'label',
-          });
-          tx.append({ type: 'step.scheduled', ...ref, deadlineAt: '2026-11-29T12:00:00.000Z' });
-          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref });
-          tx.append({
-            type: 'step.finished',
-            at: '2026-10-15T12:00:00.000Z',
-            ...ref,
-            outcome: { kind: 'succeeded', output: null },
-            claude: { version: '2.1.301', model: 'claude-opus-5-6' },
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({
+              batchId: 'b1',
+              order: { issue: 1 },
+              routeBy: '2026-12-31T00:00:00.000Z',
+            }),
+          );
+          tx.append(recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }));
+          tx.append(
+            eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-11-29T12:00:00.000Z' }),
+          );
+          tx.append(eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }));
+          tx.append(
+            eventBuilders['step.finished']({
+              at: '2026-10-15T12:00:00.000Z',
+              ...ref,
+              outcome: { kind: 'succeeded', output: null },
+              claude: { version: '2.1.301', model: 'claude-opus-5-6' },
+            }),
+          );
         });
       } finally {
         // Closed before the folder goes: Windows cannot delete an open file.

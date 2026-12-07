@@ -1,12 +1,7 @@
-// The openPullRequest action as the driver runs it (ADR 0071): two effects of the batch in the
-// ledger, the push of its task tree to the bottle branch and then the pull request on the code
-// host, each found by its key before it is applied (ADR 0033), so a kill between them never
-// pushes twice or opens two pull requests (I4). The attempt ends once both are recorded. A later
-// round of the pull request, after a failure on it sent the batch back, pushes again under a key of
-// its own onto the round before, and opens nothing (ADR 0219); once that push went, it renders the
-// body again, unless someone edited it (ADR 0227). A first push onto a branch an ended batch's name
-// left goes over it by lease, and one a pull request holds, or the remote refuses, stops the batch
-// (ADR 0507).
+// The openPullRequest action as the driver runs it: the push of the task tree to the bottle branch,
+// then the pull request, each a ledger effect found by its key before it is applied, so a kill
+// between them never pushes twice or opens two pull requests (I4). The push and body rules are in
+// docs/design/recipes/open-pull-request.md.
 
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
 import type { IsCommit } from '../formats/secrets.ts';
@@ -57,7 +52,7 @@ export interface PullRequestRequest {
   base: string;
   title: string;
   body: string;
-  /** Opened as a draft (ADR 0167); ready for review when absent. */
+  /** Opened as a draft; ready for review when absent. */
   draft?: boolean;
 }
 
@@ -75,7 +70,7 @@ export interface PullRequestHost {
    * Every pull request in `repo` whose head is its branch `head` and that the Brewery's own
    * identity opened, open or closed, newest first: keys and branch names are predictable, so a
    * pull request anyone else opened never counts. With `anyAuthor`, those of any author count: a
-   * branch is held by whoever opened a pull request from it (ADR 0507).
+   * branch is held by whoever opened a pull request from it.
    */
   find(
     repo: string,
@@ -85,13 +80,13 @@ export interface PullRequestHost {
   ): Promise<readonly FoundPullRequest[]>;
   /** Opens the pull request; its URL. */
   open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<string>;
-  /** The body of the pull request at `url`, empty when it has none (ADR 0227). */
+  /** The body of the pull request at `url`, empty when it has none. */
   body(url: string, signal?: AbortSignal): Promise<string>;
-  /** Replaces the body of the pull request at `url`, and nothing else of it (ADR 0227). */
+  /** Replaces the body of the pull request at `url`, and nothing else of it. */
   update(url: string, body: string, signal?: AbortSignal): Promise<void>;
 }
 
-/** What a push answers: nothing when it went, or the reason the remote refused it (ADR 0507). */
+/** What a push answers: nothing when it went, or the reason the remote refused it. */
 // biome-ignore lint/suspicious/noConfusingVoidType: a push that went answers nothing, and its fakes return no value
 export type PushAnswer = void | { rejected: string };
 
@@ -103,7 +98,7 @@ export interface BranchPush {
   isAncestor(commit: string, of: string, signal?: AbortSignal): Promise<boolean>;
   /**
    * The commit the remote's branch `base` points at now, fetched into the clone's objects without
-   * reading the clone's configuration (ADR 0090); throws when the remote has no such branch.
+   * reading the clone's configuration; throws when the remote has no such branch.
    */
   baseTip(base: string, signal?: AbortSignal): Promise<string>;
   /** The commit the remote's branch `branch` points at, or `undefined` when it has no such branch. */
@@ -127,22 +122,22 @@ export interface BranchPush {
   ): Promise<PushAnswer>;
   /**
    * What the commits from `base` to `commit` (both full shas) would publish that looks like a
-   * secret, or that the scan cannot read: nothing when they may go (ADR 0079).
+   * secret, or that the scan cannot read: nothing when they may go.
    */
   secretScan(base: string, commit: string, signal?: AbortSignal): Promise<ScanFinding[]>;
   /**
    * Every path the diff from `since` to `commit` (both full shas) names: added, altered, deleted,
-   * and a rename at both paths (ADR 0201).
+   * and a rename at both paths.
    */
   touchedFiles(since: string, commit: string, signal?: AbortSignal): Promise<string[]>;
   /**
    * Every path the diff from `since` to `commit` (both full shas) names, as `touchedFiles` does,
-   * with the lines it adds and deletes there; none for a binary file (ADR 0422).
+   * with the lines it adds and deletes there; none for a binary file.
    */
   changedLines(since: string, commit: string, signal?: AbortSignal): Promise<ChangedFile[]>;
   /**
    * The text of the file at `path` in `commit` (a full sha), as committed: `undefined` when the
-   * commit has no such file, or why it cannot be read, such as one too large (ADR 0384).
+   * commit has no such file, or why it cannot be read, such as one too large.
    */
   fileAt(commit: string, path: string, signal?: AbortSignal): Promise<FileAt>;
 }
@@ -153,23 +148,23 @@ export interface PullRequestRepository {
   /** The branch the pull request goes into, as the remote names it (`main`). */
   base: string;
   push: BranchPush;
-  /** The path globs whose files the pull request names when its change touches them (ADR 0201). */
+  /** The path globs whose files the pull request names when its change touches them. */
   sensitivePaths?: readonly string[];
   /**
    * The modules the batch's test map adds with `coverage: none`, from where its change starts to
-   * `commit`, read when the change touches the map (ADR 0274).
+   * `commit`, read when the change touches the map.
    */
   unmeasured?: (since: string, commit: string, signal?: AbortSignal) => Promise<string[]>;
 }
 
 export interface PullRequestActionsOptions {
-  /** The Brewery, `owner/name`: its pushed branches carry it (ADR 0043). */
+  /** The Brewery, `owner/name`: its pushed branches carry it. */
   brewery: string;
   repositories: readonly PullRequestRepository[];
   host: PullRequestHost;
   /** The title of the order's issue, read as the effect applies. */
   orderTitle: (order: OrderIssue, signal?: AbortSignal) => Promise<string>;
-  /** Which target repositories a sibling section may name in a public pull request (ADR 0300). */
+  /** Which target repositories a sibling section may name in a public pull request. */
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
@@ -180,21 +175,21 @@ export interface PullRequestActionsOptions {
   writerOf?: (recipe: string) => string | undefined;
 }
 
-/** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
+/** What the pull request's body is rendered from, read when the effect applies. */
 interface BodyFrom {
   order: OrderIssue;
-  /** The claimed target issue a sub-order of its order is part of (ADR 0545). */
+  /** The claimed target issue a sub-order of its order is part of. */
   partOf?: PullRequestTextInput['partOf'];
   reports: readonly StepReport[];
   isCommit: IsCommit;
   recipe?: string;
-  /** What the batch took, for the one line of how it was brewed (ADR 0451). */
+  /** What the batch took, for the one line of how it was brewed. */
   brewed?: Brewed;
-  /** The effect that writes it, which its marker names (ADR 0227). */
+  /** The effect that writes it, which its marker names. */
   key: BatchEffectKey;
-  /** The section that names the order's other pull requests, for a sub-order's (ADR 0292). */
+  /** The section that names the order's other pull requests, for a sub-order's. */
   siblings?: string;
-  /** Why the approved plan turned test-first off, and what the batch skipped for it (ADR 0371). */
+  /** Why the approved plan turned test-first off, and what the batch skipped for it. */
   testFirstOff?: PullRequestTextInput['testFirstOff'];
 }
 
@@ -208,32 +203,31 @@ type ActionEffect =
       base: string;
       branch: string;
       /**
-       * Where the batch's change starts, and the globs its files are matched against (ADR 0201);
-       * its files are also checked for what to look at before merging (ADR 0384), and sized for
-       * the merge brief's read-first line (ADR 0422).
+       * Where the batch's change starts, and the globs its files are matched against; its files
+       * are also checked for what to look at before merging, and sized for the merge brief.
        */
       change?: {
         /** Where the batch started: the change starts here when no merge of the base is on the line. */
         start: string;
-        /** The base the latest merge on the line to `commit` brought in (ADR 0164, ADR 0452). */
+        /** The base the latest merge on the line to `commit` brought in. */
         merged: (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
         paths: readonly string[];
         unmeasured?: PullRequestRepository['unmeasured'];
       };
-      /** A later round's: the commit the round before pushed, where it expects the branch (ADR 0219). */
+      /** A later round's: the commit the round before pushed, where it expects the branch. */
       previous?: string;
-      /** The commit a person allowed (ADR 0420): pushed without a scan, and only that commit. */
+      /** The commit a person allowed: pushed without a scan, and only that commit. */
       allowed?: string;
     }
   | {
       kind: 'open';
       repo: string;
       request: Omit<PullRequestRequest, 'title' | 'body' | 'draft'>;
-      /** The commit the batch pushed, when the ledger recorded it: its closed pull request is its own (ADR 0507). */
+      /** The commit the batch pushed, when the ledger recorded it: its closed pull request is its own. */
       pushed?: string;
       from: BodyFrom;
     }
-  /** A later round's body, rendered again on the pull request at `url` (ADR 0227). */
+  /** A later round's body, rendered again on the pull request at `url`. */
   | { kind: 'body'; url: string; from: BodyFrom };
 
 /** Where the action pushes from and opens into, or why it cannot run. */
@@ -242,11 +236,11 @@ type Plan =
       kind: 'run';
       repository: PullRequestRepository;
       revision: string;
-      /** The round of the pull request this push is (ADR 0219). */
+      /** The round of the pull request this push is. */
       round: number;
-      /** The push's key: the round's, or its push after an allowance (ADR 0420). */
+      /** The push's key: the round's, or its push after an allowance. */
       key: BatchEffectKey;
-      /** The commit a person allowed, which this push sends without a scan (ADR 0420). */
+      /** The commit a person allowed, which this push sends without a scan. */
       allowed?: string;
       /** A later round's: the commit the round before pushed, where it expects the branch. */
       previous?: string;
@@ -255,8 +249,8 @@ type Plan =
     }
   | { kind: 'fail'; reason: string }
   /**
-   * The push stopped, and the batch waits on a human: the secret scan refused it, with what it found
-   * (ADR 0079, ADR 0418); or the branch is another's, or the remote refused the push (ADR 0507).
+   * The push stopped, and the batch waits on a human: the secret scan refused it, with what it
+   * found; or the branch is another's, or the remote refused the push.
    */
   | { kind: 'blocked'; summary: string; refused?: PushRefusal; rejected?: true };
 
@@ -276,12 +270,12 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
   ].join('; ')}`;
 };
 
-// A first push found the branch another's (ADR 0507): whose it is, and the line to type. The batch
-// cannot push again over it, so once it is gone a new batch of the order pushes.
+// A first push found the branch another's: whose it is, and the line to type. The batch cannot push
+// again over it, so once it is gone a new batch of the order pushes.
 const heldText = (batchId: string, branch: string, pullRequest: string): string =>
   `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", cancel this batch and order the issue again`;
 
-// The remote refused a push, and said why (ADR 0507); a retry pushes it once more (ADR 0543).
+// The remote refused a push, and said why; a retry pushes it once more.
 const rejectedText = (batchId: string, branch: string, reason: string): string =>
   `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed (ADR 0507): ${reason}`;
 
@@ -297,7 +291,7 @@ const pullRequestUrl = (url: string): string => {
 
 /**
  * The key of the push of `round`: the push after an allowance once the round's push of the commit a
- * person allowed was refused, with that commit; the round's own otherwise (ADR 0420).
+ * person allowed was refused, with that commit; the round's own otherwise.
  */
 const pushOfRound = (
   state: State,
@@ -327,9 +321,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           reason: `batch ${batchId} has no commits to open a pull request with: no attempt that succeeded made a worktree`,
         };
       }
-      // The base is never the start here: the task tree has moved (ADR 0066).
+      // The base is never the start here: the task tree has moved.
       const revision = taskTreeStart(batch, { repo: repository.repo, base: repository.base });
-      // One push per round of the pull request (ADR 0219).
       const round = pullRequestRound(batch);
       const { key: first, allowed } = pushOfRound(state, batch, round);
       const again = retriedPush(state, batchId, round);
@@ -342,14 +335,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           reason: `the ledger holds a push of batch ${batchId} that is not one the engine records`,
         };
       }
-      // A person's retry of a push the remote refused pushes once more, under a key of its own
-      // (ADR 0543).
+      // A person's retry of a push the remote refused pushes once more, under a key of its own.
       const retries = batch.pushRetries ?? 0;
       const retried =
         pushed?.data?.rejected !== undefined && retries > retriesPushed(state, batchId, round);
       const key = retried ? againPushKey(batchId, round, retries) : latest;
       const why = retried ? undefined : pushed?.data;
-      // Recorded for good: a rewind after it does not scan again (ADR 0079).
+      // Recorded for good: a rewind after it does not scan again.
       if (why?.refused !== undefined) {
         return {
           kind: 'blocked',
@@ -389,7 +381,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(allowed === undefined ? {} : { allowed }),
       };
       if (round === 1) return run;
-      // A later round pushes on top of the round before, to the same pull request (ADR 0219).
+      // A later round pushes on top of the round before, to the same pull request.
       const before = PushResult.safeParse(recordedPushes(state, batchId)[round - 2]);
       if (!before.success) {
         return {
@@ -418,7 +410,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const writer = recipe === undefined ? undefined : writerOf?.(recipe);
     return pullRequestText({
       title: await orderTitle(order, signal),
-      // Only a claimed target issue: a Brewery issue is private (ADR 0296).
+      // Only a claimed target issue: a Brewery issue is private.
       ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
       ...(partOf === undefined ? {} : { partOf }),
       reports,
@@ -437,14 +429,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     switch (effect.kind) {
       case 'push': {
         const { repo, push, revision, base, branch, change, previous, allowed } = effect;
-        // The files of the change that match a sensitive path, what to look at before merging
-        // (ADR 0384) and how large the change is (ADR 0422), read once for commits that go.
+        // The files of the change that match a sensitive path, what to look at before merging and
+        // how large the change is, read once for commits that go.
         const touched = async (commit: string, signal?: AbortSignal) => {
           if (change === undefined) return {};
           const { paths, unmeasured } = change;
           const since = (await change.merged(commit, signal)) ?? change.start;
           const changed = await push.touchedFiles(since, commit, signal);
-          // How large the change is, for the merge brief's read-first line (ADR 0422).
           const size = sizeOf(await push.changedLines(since, commit, signal));
           const look = await lookOf(changed, since, commit, (at, path) =>
             push.fileAt(at, path, signal),
@@ -472,7 +463,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         // The commit to push, and whether the base holds all of it: a pull request with no commits,
         // which the code host refuses, is recorded as nothing to push instead. The base as the
         // remote has it now, not the clone's origin/<base>, which may not have been fetched since
-        // the base moved (ADR 0090); the scan reads from the same commit.
+        // the base moved; the scan reads from the same commit.
         const resolve = async (signal?: AbortSignal) => {
           const commit = await push.commit(revision, signal);
           const from = await push.baseTip(base, signal);
@@ -486,9 +477,9 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           };
           return { result, base: from };
         };
-        // What a branch the batch's name found on the remote means for the first push (ADR 0507): a
-        // tip in the batch's history is its own, to push onto; any other tip is an ended batch's, to
-        // push over, unless a pull request holds it: an open one, or the newest ended at another tip.
+        // What a branch the batch's name found on the remote means for the first push: a tip in the
+        // batch's history is its own, to push onto; any other tip is an ended batch's, to push
+        // over, unless a pull request holds it: an open one, or the newest ended at another tip.
         const leftOnBranch = async (
           commit: string,
           signal?: AbortSignal,
@@ -511,21 +502,19 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
             if (tip !== result.commit) return undefined;
             return { result: { ...result, ...(await touched(result.commit, signal)) } };
           },
-          // Nothing leaves the machine before the scan of every commit it would carry (ADR 0079).
+          // Nothing leaves the machine before the scan of every commit it would carry.
           apply: async (_key, signal): Promise<PushResult> => {
             const { result, base: start } = await resolve(signal);
             if (result.empty === true) return result;
             // A later round pushes only onto the round before: a branch someone else pushed to,
-            // or deleted, is left alone, and the pull request with it (ADR 0219).
+            // or deleted, is left alone, and the pull request with it.
             if (previous !== undefined) {
               const tip = await push.remoteTip(branch, signal);
               if (tip === undefined) return { ...result, gone: true };
               if (tip !== previous) return { ...result, moved: tip };
             }
-            // The first push onto a branch an earlier batch of the name left (ADR 0507).
             const left = previous === undefined ? await leftOnBranch(result.commit, signal) : {};
             if (left.held !== undefined) return { ...result, held: left.held };
-            // Any other commit than the one a person allowed is scanned (ADR 0420).
             if (result.commit !== allowed) {
               const found = await push.secretScan(start, result.commit, signal);
               if (found.length > 0) return { ...result, refused: found.slice(0, MAX_REFUSED) };
@@ -548,7 +537,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const { repo, request, pushed, from } = effect;
         return {
           // An open pull request, or one that ended at the commit this batch pushed: a closed one of
-          // an ended batch of the same branch name is never this batch's own (ADR 0507).
+          // an ended batch of the same branch name is never this batch's own.
           find: async (_key, signal) => {
             const listed = await host.find(repo, request.head, signal);
             const found = listed.find(({ open, commit }) => open || commit === pushed);
@@ -572,7 +561,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
               : undefined;
           },
           // Only a body Foedrum wrote is rendered again: a person's edit stays theirs. The title
-          // and the draft state are never sent (ADR 0227).
+          // and the draft state are never sent.
           apply: async (_key, signal): Promise<BodyResult> => {
             const owner = bodyOwner(batchId, await host.body(url, signal));
             if (owner.kind === 'left') return { left: owner.left };
@@ -606,7 +595,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         batch.repo === undefined
           ? { issue: batch.issue }
           : { issue: batch.issue, repo: batch.repo };
-      // The change starts where a diff Taster's does (ADR 0161, ADR 0164); none before a start.
+      // The change starts where a diff Taster's does; none before a start.
       const start = batch.starts?.[repo.toLowerCase()]?.commit;
       const paths = repository.sensitivePaths ?? [];
       effects.set(effectKey.encode(pushed), {
@@ -621,7 +610,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           : {
               change: {
                 start,
-                // The base merged on the line to the pushed commit, which is only known then (ADR 0452).
+                // The base merged on the line to the pushed commit, which is only known then.
                 merged: (commit: string, signal?: AbortSignal) =>
                   mergedBaseOnLine(state, batchId, {
                     head: commit,
@@ -649,7 +638,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         key,
         ...(siblings === undefined ? {} : { siblings }),
         // Only a batch that skipped a step for it: one that ran them before the plan could turn
-        // them off says nothing of it (ADR 0371).
+        // them off says nothing of it.
         ...(batch.testFirstOff === undefined ||
         batch.plan === undefined ||
         batch.skipped === undefined

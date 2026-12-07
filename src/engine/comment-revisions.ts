@@ -1,6 +1,6 @@
 // The comments Foedrum keeps on a Brewery issue as revisions in the ledger, `[batchId,
-// "<prefix>.<n>"]`, each found by its marker on the Brewery's own comment before it is applied
-// (ADR 0033, ADR 0072): the status comment's and the plan comment's (ADR 0233).
+// "<prefix>.<n>"]`, each found by its marker on the Brewery's own comment before it is applied:
+// the status comment's and the plan comment's.
 
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -38,7 +38,7 @@ export interface DueRevision {
   digest: string;
   /** The revision the comment shows now; absent before its first. */
   previous?: StatusRevision;
-  /** A status comment's: whether it was rendered while its batch had not ended (ADR 0345). */
+  /** A status comment's: whether it was rendered while its batch had not ended. */
   open?: boolean;
 }
 

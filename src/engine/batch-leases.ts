@@ -1,4 +1,4 @@
-// One driver per batch at a time (ADR 0019): the driver that drives a batch holds its lease and
+// One driver per batch at a time (docs/design/engine/leases.md): the driver that drives a batch holds its lease and
 // renews it as its heartbeat. Another driver skips a batch whose lease is alive; an expired lease
 // frees it. The driver renews it, never the brewer runner, so a lease stops when its driver does,
 // even while an orphaned brewer process runs on.
@@ -44,7 +44,7 @@ export const releaseBatch = (tx: EventStoreTransaction, batchId: string, owner: 
 /** How long a batch's or an attempt's lease lasts between renewals by default: 5 minutes. */
 export const defaultLeaseMs = 5 * 60_000;
 
-/** A person's handover of a batch to the driver `owner` (ADR 0124). */
+/** A person's handover of a batch to the driver `owner`. */
 export interface TakeoverRequest {
   batchId: string;
   /** The driver it hands the batch to. */
@@ -54,13 +54,13 @@ export interface TakeoverRequest {
   now: Date;
   /** How long the new owner's lease lasts from `now`. */
   leaseMs: number;
-  /** The step whose session the new owner resumes: the old one stops its run (ADR 0127). */
+  /** The step whose session the new owner resumes: the old one stops its run. */
   resumes?: string;
 }
 
 /**
- * Hands `batchId` from the driver whose live lease holds it to `owner`, and records the handover
- * (ADR 0124): the lease is read, and given, in the transaction that appends.
+ * Hands `batchId` from the driver whose live lease holds it to `owner`, and records the handover:
+ * the lease is read, and given, in the transaction that appends.
  */
 export const takeOver = (log: CommandLog, request: TakeoverRequest): Decision => {
   const { batchId, owner, by, via, now, leaseMs, resumes } = request;

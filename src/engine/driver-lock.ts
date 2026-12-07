@@ -1,13 +1,14 @@
-// One Brewery per work root, and one process per driver (ADR 0037). The work root records the
-// Brewery it belongs to, and every driver of that Brewery (the Cellar, each interactive session)
-// holds a lock of its own there, which the operating system releases when its process dies.
+// One Brewery per work root, and one process per driver (docs/design/engine/drivers.md). The work
+// root records the Brewery it belongs to, and every driver of that Brewery (the Cellar, each
+// interactive session) holds a lock of its own there, which the operating system releases when
+// its process dies.
 //
 // On macOS and Linux the lock is an fcntl lock, which belongs to the process, not to the file
 // handle: closing any handle to the file drops every lock the process holds on it. So nothing in
 // Foedrum may open drivers/*.lock except lockDriver and driverRuns, and both only through
 // takeFileLock, whose SQLite connection keeps the lock of the process when another connection of it
-// closes (ADR 0429, amending ADR 0037); any other open and close in the same process, even a read,
-// would free the lock while the driver still runs.
+// closes; any other open and close in the same process, even a read, would free the lock while the
+// driver still runs.
 
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,7 +48,7 @@ export interface DriverLockOptions {
    * Windows may free the lock of a process that died a little late.
    */
   waitMs?: number;
-  /** The cap on check steps the driver runs with, recorded for `foedrum status` (ADR 1399); none when it has none. */
+  /** The cap on check steps the driver runs with, recorded for `foedrum status`; none when it has none. */
   checkConcurrency?: number;
 }
 
@@ -126,7 +127,7 @@ const holderOf = (path: string): DriverHolder | undefined => {
 /**
  * Whether a driver of any owner holds its lock in the work root now: the Cellar, or an interactive
  * session. It takes no lock for longer than its own look, and waits for none. Given an `owner`,
- * whether that owner's driver holds its lock (ADR 0472).
+ * whether that owner's driver holds its lock.
  */
 export const driverRuns = (workRoot: string, owner?: string): boolean => {
   let names: string[];
@@ -136,7 +137,7 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
     if (errorCode(error) === 'ENOENT') return false;
     throw error;
   }
-  // The lock files go through takeFileLock, as the header says (ADR 0429): a lock it takes is let
+  // The lock files go through takeFileLock, as the header says: a lock it takes is let
   // go at once.
   return names
     .filter((name) => (owner === undefined ? name.endsWith('.lock') : name === `${owner}.lock`))
@@ -148,7 +149,7 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
 };
 
 /**
- * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock (ADR 1399);
+ * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock;
  * none when it does not run, set none, or its holder file is missing or broken. A file that cannot
  * be read for another reason throws: it is no file of no cap.
  */
@@ -196,7 +197,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const lock = takeFileLock(path, waitMs);
   if (lock === undefined) throw new DriverRunningError(owner, path, holderOf(holderPath));
   // Written under the lock, for the message a refused driver shows and the cap `foedrum status`
-  // names (ADR 1399); no driver decides by it. When it cannot be written, the lock goes too: no
+  // names; no driver decides by it. When it cannot be written, the lock goes too: no
   // handle would be left to release it.
   const holder: DriverHolder = {
     pid,
@@ -221,7 +222,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       held = false;
       // The lock first: a holder file a scanner keeps busy must not keep the lock taken. A process
       // that takes the lock in between has written its own holder file by now or will overwrite
-      // ours: the file goes only while it is still this driver's (ADR 1399), so a restarted serve
+      // ours: the file goes only while it is still this driver's, so a restarted serve
       // keeps the cap it recorded.
       lock.release();
       try {

@@ -1,6 +1,6 @@
-// Rack, the cleanup recipe's actions (ADR 0383): archive the finished batches, delete old archive
-// folders and old temporary files. The engine runs them itself, through the ledger, as it runs the
-// openPullRequest action (ADR 0071); no brewer, no model.
+// Rack, the cleanup recipe's actions: archive the finished batches, delete old archive folders and
+// old temporary files. The engine runs them itself, through the ledger, as it runs the
+// openPullRequest action; no brewer, no model (docs/design/recipes/defaults.md).
 
 import { AttemptEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -55,7 +55,7 @@ export interface RackActionsOptions {
 }
 
 const DAY_MS = 86_400_000;
-/** How many groups, or how long since the last, before the read ones are forgotten (ADR 0383). */
+/** How many groups, or how long since the last, before the read ones are forgotten. */
 const CHUNK = 25;
 const CHUNK_MS = 20_000;
 
@@ -112,7 +112,7 @@ const lastDeadline = (batch: Batch): number =>
  * The batches that go together, in the state's order: every batch of an issue, and a split order
  * with its sub-orders'. Only a group whose batches are all finished is listed, and only once its
  * newest attempt's deadline is `TASTING_DAYS` days old, so the tasting suggestions read that many
- * days of attempts (ADR 0419).
+ * days of attempts.
  */
 export const finishedGroups = (state: State, now: Date): Batch[][] => {
   const root = new Map<string, string>();

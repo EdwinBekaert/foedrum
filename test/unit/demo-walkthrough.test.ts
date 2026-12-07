@@ -21,6 +21,7 @@ import { formatReplay } from '../../src/cli/replay.ts';
 import type { StoredEvent } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 describe('the walkthrough steps', () => {
   it('go from the diagnosis to the mash, in the order a batch lives them, with the lenses, brew, resume and replay after on tap', () => {
@@ -193,14 +194,9 @@ describe('commentMarkdown', () => {
 
 describe('lostAttemptLine', () => {
   const ref = { batchId: '1-1', stepId: 'brew' };
-  const started = (attempt: number) => ({
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    ...ref,
-    attempt,
-  });
-  const lost = {
-    type: 'step.finished',
+  const started = (attempt: number) =>
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, attempt });
+  const lost = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...ref,
     attempt: 1,
@@ -209,9 +205,8 @@ describe('lostAttemptLine', () => {
       retryable: true,
       reason: 'the attempt was lost: its lease expired',
     },
-  };
-  const of = (...events: object[]) =>
-    lostAttemptLine(events.map((event) => ({ event: event as Event })));
+  });
+  const of = (...events: Event[]) => lostAttemptLine(events.map((event) => ({ event })));
 
   it('says which attempt was lost, why, and which one brews it again', () => {
     assert.equal(
@@ -232,7 +227,10 @@ describe('lostAttemptLine', () => {
   });
 
   it('says nothing of an attempt that failed some other way', () => {
-    const failed = { ...lost, outcome: { kind: 'failed', retryable: true, reason: 'no commit' } };
+    const failed = eventBuilders['step.finished']({
+      ...lost,
+      outcome: { kind: 'failed', retryable: true, reason: 'no commit' },
+    });
     assert.equal(of(started(1), failed, started(2)), undefined);
   });
 });
@@ -379,14 +377,13 @@ describe('replayLines (#662)', () => {
     const events: StoredEvent[] = [
       {
         id: 1,
-        event: {
-          type: 'batch.ordered',
+        event: eventBuilders['batch.ordered']({
           batchId: '1-1',
           order: { issue: 1 },
           routeBy: '2026-10-30T10:00:00.000Z',
-        },
+        }),
       },
-      { id: 2, event: { type: 'batch.on_tap', batchId: '1-1', pullRequests: [url] } },
+      { id: 2, event: eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [url] }) },
     ];
     const lines = replayLines(formatReplay(batch, events), '1-1');
     assert.ok(

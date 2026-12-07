@@ -1,5 +1,5 @@
-// Where a new attempt's worktree starts (ADR 0066): at the batch's task tree, the commits of the
-// steps before it, or for the step a red proof proves, at its own latest success (ADR 0358). Pure;
+// Where a new attempt's worktree starts: at the batch's task tree, the commits of the steps before
+// it, or for the step a red proof proves, at its own latest success. Pure;
 // the worktree manager resolves the revision after its fetch.
 
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
@@ -28,7 +28,7 @@ export const taskTreeStart = (
           `the task tree of batch ${batch.id} is in ${taskTree.repo}, not ${repository.repo}`,
         );
       }
-      // Built from the attempt, never the recorded branch (ADR 0037).
+      // Built from the attempt, never the recorded branch.
       const { stepId, attempt } = taskTree;
       return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt })}`;
     }
@@ -48,7 +48,7 @@ export const taskTreeStart = (
 
 /**
  * Whether attempt `attempt` of `stepId` ran in the batch's current run: an attempt before the
- * latest rewind or recipe choice belongs to the run before it (ADR 0357).
+ * latest rewind or recipe choice belongs to the run before it.
  */
 export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boolean => {
   const at = batch.path?.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
@@ -56,10 +56,10 @@ export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boo
 };
 
 /**
- * The revision a new attempt at `stepId` of `batch` starts at (ADR 0358): for the step a red proof
+ * The revision a new attempt at `stepId` of `batch` starts at: for the step a red proof
  * proves (`proven`), once it succeeded in the batch's current run and while no open pull request
  * sent the batch back, where its latest success ended, so its new commits come before the code;
- * else the task tree (ADR 0066).
+ * else the task tree.
  */
 export const attemptStart = (
   batch: Batch,
@@ -80,6 +80,6 @@ export const attemptStart = (
   if (ran === undefined || !current || !sameRepo(ran.worktree.repo, repository.repo)) {
     return taskTreeStart(batch, repository);
   }
-  // Built from the attempt, never the recorded branch (ADR 0037).
+  // Built from the attempt, never the recorded branch.
   return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt })}`;
 };

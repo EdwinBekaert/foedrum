@@ -15,6 +15,7 @@ import { type Claimant, claimLabel } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -95,14 +96,14 @@ describe('claimEffects', () => {
     const ref = { batchId: 'web-7', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started'](ref),
     });
     issue({ kind: 'finish', ...ref, ending: succeeded });
   };
   const ended = (pullRequest: string, state: 'merged' | 'closed'): void =>
     issue({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state },
+      event: eventBuilders['pull_request.ended']({ batchId: 'web-7', pullRequest, state }),
     });
   const marks = () => github.issue(repo, 7);
   const ledger = (effect: string) => store.findEffect({ batchId: 'web-7', effect });
@@ -785,43 +786,44 @@ describe('the claim of an order split into sub-orders (ADR 0144, ADR 0466)', () 
   const releases = ['release.label', 'release.comment', 'release.order', 'release.ref'];
   /** Batch web-7 brews acme/web#7, whose order is the Brewery issue 40, split into #41 and #42. */
   const split: Event[] = [
-    { type: 'batch.ordered', batchId: 'web-7', order: { issue: 7, repo }, routeBy },
-    {
-      type: 'effect.applied',
+    eventBuilders['batch.ordered']({ batchId: 'web-7', order: { issue: 7, repo }, routeBy }),
+    eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
       result: 40,
-    },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['order.decomposed']({
       batchId: 'web-7',
       subOrders: [
         { issue: 41, repo: 'acme/api' },
         { issue: 42, repo: 'acme/api' },
       ],
-      dependencies: [],
-    },
-    { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: 'web-7' }),
   ];
-  const sub = (issue: number, ...rest: Event[]): Event[] => [
-    {
-      type: 'batch.ordered',
-      batchId: `${issue}-1`,
-      order: { issue },
-      routeBy,
-      parentBatchId: 'web-7',
-    },
-    ...rest,
-  ];
-  const opened = (issue: number, n: number): Event => ({
-    type: 'batch.on_tap',
-    batchId: `${issue}-1`,
-    pullRequests: [pull(n)],
+  // Sub-order #41's batch, ordered, its pull request 5 open and merged; #42's, with pull request 6.
+  const ordered41 = eventBuilders['batch.ordered']({
+    batchId: '41-1',
+    order: { issue: 41 },
+    routeBy,
+    parentBatchId: 'web-7',
   });
-  const ended = (issue: number, n: number, state: 'merged' | 'closed'): Event => ({
-    type: 'pull_request.ended',
-    batchId: `${issue}-1`,
-    pullRequest: pull(n),
-    state,
+  const opened41 = eventBuilders['batch.on_tap']({ batchId: '41-1', pullRequests: [pull(5)] });
+  const merged41 = eventBuilders['pull_request.ended']({
+    batchId: '41-1',
+    pullRequest: pull(5),
+    state: 'merged',
+  });
+  const ordered42 = eventBuilders['batch.ordered']({
+    batchId: '42-1',
+    order: { issue: 42 },
+    routeBy,
+    parentBatchId: 'web-7',
+  });
+  const opened42 = eventBuilders['batch.on_tap']({ batchId: '42-1', pullRequests: [pull(6)] });
+  const merged42 = eventBuilders['pull_request.ended']({
+    batchId: '42-1',
+    pullRequest: pull(6),
+    state: 'merged',
   });
   const due = (...events: Event[]): string[] => {
     const github = fakeGitHub();
@@ -837,11 +839,11 @@ describe('the claim of an order split into sub-orders (ADR 0144, ADR 0466)', () 
   it('keeps the claim while its sub-orders have not all merged: marks due, no release', () => {
     for (const events of [
       [],
-      sub(41),
+      [ordered41],
       // One merged, the other not ordered yet.
-      sub(41, opened(41, 5), ended(41, 5, 'merged')),
-      [...sub(41, opened(41, 5)), ...sub(42)],
-      [...sub(41, opened(41, 5), ended(41, 5, 'merged')), ...sub(42, opened(42, 6))],
+      [ordered41, opened41, merged41],
+      [ordered41, opened41, ordered42],
+      [ordered41, opened41, merged41, ordered42, opened42],
     ]) {
       const effects = due(...events);
       assert.ok(effects.includes('claim.label'), effects.join(', '));
@@ -853,10 +855,7 @@ describe('the claim of an order split into sub-orders (ADR 0144, ADR 0466)', () 
   });
 
   it('releases the claim once every sub-order merged, and closes the Brewery issue with it', () => {
-    const effects = due(
-      ...sub(41, opened(41, 5), ended(41, 5, 'merged')),
-      ...sub(42, opened(42, 6), ended(42, 6, 'merged')),
-    );
+    const effects = due(ordered41, opened41, merged41, ordered42, opened42, merged42);
     assert.deepStrictEqual(
       effects.filter((effect) => releases.includes(effect)),
       releases,
