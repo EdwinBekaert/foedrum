@@ -113,10 +113,14 @@ export const splitMerged = (state: State, batch: Batch): boolean | undefined => 
   );
 };
 
+/** The sub-orders among `rows` a person dropped (ADR 1570). */
+export const droppedOf = (rows: readonly SubOrderRow[]): number[] =>
+  rows.filter(({ state }) => state === 'dropped').map(({ subOrder }) => subOrder);
+
 /** Whether every sub-order of the breakdown of `batch` was dropped: nothing of it merged (ADR 1570). */
 export const splitDropped = (state: State, batch: Batch): boolean => {
   const rows = batchRows(state, batch);
-  return rows.length > 0 && rows.every(({ state: where }) => where === 'dropped');
+  return rows.length > 0 && droppedOf(rows).length === rows.length;
 };
 
 /**
@@ -129,8 +133,8 @@ export const orderEnd = (rows: readonly SubOrderRow[]): OrderEnd | undefined => 
   const pullRequests = rows.flatMap(({ state, pullRequest }) =>
     state === 'merged' && pullRequest !== undefined ? [pullRequest] : [],
   );
-  const dropped = rows.filter(({ state }) => state === 'dropped').length;
-  if (pullRequests.length + dropped === rows.length) return { kind: 'done', pullRequests };
+  if (pullRequests.length + droppedOf(rows).length === rows.length)
+    return { kind: 'done', pullRequests };
   return {
     kind: 'open',
     left: rows.flatMap(({ subOrder, left }) =>

@@ -4,7 +4,7 @@
 // state's.
 
 import { type Batch, runningAttempt } from './fold.ts';
-import { orderEnd, type SubOrderRow } from './order-end.ts';
+import { droppedOf, orderEnd, type SubOrderRow } from './order-end.ts';
 import { atGate, planApproval } from './plan-applied.ts';
 
 /** What a batch waits for a person to do. */
@@ -91,9 +91,7 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
         return { kind: 'done', how: { kind: 'no_pull_request' } };
       }
       const end = orderEnd(rows);
-      const dropped = rows
-        .filter(({ state }) => state === 'dropped')
-        .map(({ subOrder }) => subOrder);
+      const dropped = droppedOf(rows);
       if (end?.kind === 'done') {
         const how: DoneHow =
           dropped.length === 0 ? { kind: 'sub_orders' } : { kind: 'sub_orders', dropped };

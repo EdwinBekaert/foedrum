@@ -13,7 +13,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
-import { orderEnd, subOrderRows } from './order-end.ts';
+import { droppedOf, orderEnd, subOrderRows } from './order-end.ts';
 import { answerer } from './pull-request.ts';
 import { plain } from './status-comment.ts';
 
@@ -62,9 +62,8 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
     const rows = subOrderRows(state, batch.issue);
     const end = orderEnd(rows);
     if (batch.lane.kind !== 'on_tap' || end?.kind !== 'done') return undefined;
-    const dropped = rows
-      .filter(({ state: where }) => where === 'dropped')
-      .map(({ subOrder }) => `#${subOrder}`)
+    const dropped = droppedOf(rows)
+      .map((subOrder) => `#${subOrder}`)
       .join(', ');
     if (end.pullRequests.length === 0) {
       return {
