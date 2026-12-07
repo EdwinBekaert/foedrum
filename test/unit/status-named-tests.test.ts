@@ -7,6 +7,7 @@ import type { Batch } from '../../src/engine/fold.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, UnreportedTests } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-11-06T12:30:00.000Z';
 const missing: UnreportedTests = { tests: ['adds through the real tool'], more: 0 };
@@ -14,8 +15,8 @@ const allHeld: UnreportedTests = { tests: [], more: 0 };
 const LINE = 'Not proven: the test run reports no test named: adds through the real tool';
 
 const ordered = (batchId: string): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue: 7 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 7 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'l' }),
 ];
 
 /** One attempt of a step, from its schedule to its end; `unreported` as its run read. */
@@ -27,15 +28,14 @@ const attempt = (
 ): Event[] => {
   const ref = { batchId, stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...(unreported === undefined ? {} : { unreported }),
-    },
+    }),
   ];
 };
 
