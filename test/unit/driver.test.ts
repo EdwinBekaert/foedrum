@@ -43,6 +43,7 @@ import type { ModelFamily } from '../../src/engine/usage-window.ts';
 import type { Event, UsageLimitName } from '../../src/schemas/events.ts';
 import type { KeptFile } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -2054,6 +2055,178 @@ describe('openDriver', () => {
           fake.calls.join(', '),
         );
         assert.equal(ledgerOfRound(driver), undefined);
+      });
+    });
+
+    describe("the Gauger's round the tests guard's hand-over sent starts with a base merge when the round it was handed over from did (#1626)", () => {
+      const ref = (stepId: string, attempt = 1): AttemptRef => ({ batchId: 'b1', stepId, attempt });
+      const pathOf = (stepId: string, attempt: number) =>
+        join('work', 'acme.app', 'attempts', 'b1', stepId, String(attempt));
+      const mergeCall = (stepId: string, attempt: number) =>
+        `merge ${BASE} into ${pathOf(stepId, attempt)}: Merge main before ${stepId}, kept`;
+      // A test-first Nip: the Gauger proven by the red proof, the Cellarman after it, green merging
+      // the base last, a failed red proof going back to the Gauger, a failed green to the Cellarman.
+      const gauged = {
+        recipes: fakeRecipes({
+          nip: fakeRecipe({
+            steps: ['gauge', 'red', 'implement', 'green', 'open'],
+            actions: { open: 'openPullRequest' },
+            merges: ['green'],
+            proven: 'gauge',
+            routes: { red: { failed: 'gauge' }, green: { failed: 'implement' } },
+            maxRounds: 1,
+            pullRequests: [],
+          }),
+        }),
+      };
+      const failedCheck = {
+        kind: 'failed',
+        retryable: false,
+        reason: 'the check "test" failed',
+      } as const;
+      const refused = {
+        kind: 'failed',
+        retryable: true,
+        reason: guardRefusedOutcome.reason,
+      } as const;
+      const merged: WorktreeMerged = { kind: 'merged', commit: MERGED };
+      const left: KeptFile[] = [{ path: 'a.ts', status: 'both modified' }];
+      /** The results of the merges in turn, the last again and again. */
+      const sequence = (...results: WorktreeMerged[]) => {
+        let next = 0;
+        return (): WorktreeMerged => {
+          const result = results[Math.min(next++, results.length - 1)];
+          if (result === undefined) throw new Error('no merge result');
+          return result;
+        };
+      };
+      /** Nip's batch with its first attempt, the Gauger's, running. */
+      const brewing = async (fake: ReturnType<typeof fakeMerge>) => {
+        const hand = handRunner();
+        // Ordered through this recipe's own intake: its first step is the Gauger's.
+        const gaugedIntake = createCommandLog({ store, recipes: gauged.recipes });
+        gaugedIntake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
+        const route = { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label' } as const;
+        gaugedIntake.issue({ ...route, source: 'label' }, now);
+        const driver = await open({
+          runner: hand.runner,
+          worktrees: [
+            { repo: 'acme/app', base: 'origin/main', manager: fakeWorktrees(), merge: fake.merge },
+          ],
+          ...gauged,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(hand.started, [ref('gauge')]);
+        return { driver, hand };
+      };
+      type Brewing = Awaited<ReturnType<typeof brewing>>;
+      /** Ends each of `ends`, a step and its ending, and drives the batch after each. */
+      const run = async (
+        { driver, hand }: Brewing,
+        fake: ReturnType<typeof fakeMerge>,
+        ...ends: [AttemptRef, Ending?][]
+      ): Promise<void> => {
+        for (const [attempt, ending] of ends) {
+          hand.end(attempt, ending);
+          // The next round starts at the task tree, which holds none of the merge before it.
+          fake.move(FAKE_COMMIT);
+          await driver.drive();
+        }
+      };
+      const ledgerOfGauge = (driver: Driver, attempt: number) =>
+        driver.state().effects.get(effectKey.encode(baseMergeKey(ref('gauge', attempt))));
+      /** Green's failed check sent the Cellarman's round 2 back, which the tests guard refused. */
+      const refusedAfterGreen = async (fake: ReturnType<typeof fakeMerge>) => {
+        const batch = await brewing(fake);
+        await run(
+          batch,
+          fake,
+          [ref('gauge')],
+          [ref('red')],
+          [ref('implement')],
+          [ref('green'), failedCheck],
+          [ref('implement', 2), refused],
+        );
+        return batch;
+      };
+      const started = (hand: Brewing['hand']) =>
+        hand.started.map((each) => attemptKey.encode(each));
+      const startedAfterGreen = [
+        ref('gauge'),
+        ref('red'),
+        ref('implement'),
+        ref('green'),
+        ref('implement', 2),
+        ref('gauge', 2),
+      ].map((each) => attemptKey.encode(each));
+
+      it("merges the base into the worktree of the Gauger's round, as the Cellarman's round before it did", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await refusedAfterGreen(fake);
+        assert.deepStrictEqual(started(hand), startedAfterGreen);
+        assert.ok(fake.calls.includes(mergeCall('gauge', 2)), fake.calls.join(', '));
+        assert.deepStrictEqual(ledgerOfGauge(driver, 2), { base: BASE, merged: MERGED });
+      });
+
+      it('keeps a conflict that merge makes in progress for the Gauger, never aborting it', async () => {
+        // Green's merge, the Cellarman's round after it, then the Gauger's round.
+        const fake = fakeMerge(sequence(merged, merged, { kind: 'kept', files: left }));
+        const { driver, hand } = await refusedAfterGreen(fake);
+        assert.deepStrictEqual(started(hand), startedAfterGreen);
+        assert.deepStrictEqual(ledgerOfGauge(driver, 2), {
+          base: BASE,
+          kept: { files: left, more: 0 },
+        });
+        const mergeAt = fake.calls.indexOf(mergeCall('gauge', 2));
+        assert.ok(mergeAt >= 0, fake.calls.join(', '));
+        assert.ok(!fake.calls.slice(mergeAt).includes('abort'), fake.calls.join(', '));
+      });
+
+      it("merges the base again at the start of a retry of the Gauger's round", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await refusedAfterGreen(fake);
+        const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
+        await run(batch, fake, [ref('gauge', 2), crashed]);
+        assert.deepStrictEqual(started(batch.hand), [
+          ...startedAfterGreen,
+          attemptKey.encode(ref('gauge', 3)),
+        ]);
+        assert.ok(fake.calls.includes(mergeCall('gauge', 3)), fake.calls.join(', '));
+        assert.deepStrictEqual(ledgerOfGauge(batch.driver, 3), { base: BASE, merged: MERGED });
+      });
+
+      it("starts the Gauger's round a failed red proof sent back at the task tree, with no merge: regression test", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await brewing(fake);
+        await run(batch, fake, [ref('gauge')], [ref('red'), failedCheck]);
+        assert.deepStrictEqual(started(batch.hand), [
+          ...['gauge', 'red'].map((stepId) => attemptKey.encode(ref(stepId))),
+          attemptKey.encode(ref('gauge', 2)),
+        ]);
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfGauge(batch.driver, 2), undefined);
+      });
+
+      it("starts the Gauger's round the guard's refusal of a first attempt sent at the task tree, with no merge: regression test", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await brewing(fake);
+        await run(batch, fake, [ref('gauge')], [ref('red')], [ref('implement'), refused]);
+        assert.deepStrictEqual(
+          started(batch.hand),
+          ['gauge', 'red', 'implement']
+            .map((stepId) => attemptKey.encode(ref(stepId)))
+            .concat(attemptKey.encode(ref('gauge', 2))),
+        );
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfGauge(batch.driver, 2), undefined);
       });
     });
 
