@@ -261,13 +261,6 @@ const overrides: OverrideTable = {
     attempt: 2,
     deadlineAt: '2031-01-02T03:04:05.000Z',
   },
-  'usage.window_closed': {
-    limit: 'Opus',
-    resets: 'Tue 3:00am',
-    reopensAt: '2031-01-02T03:04:05.000Z',
-    read: false,
-  },
-  'usage.window_opened': { at: '2031-01-02T03:04:05.000Z', scope: 'Sonnet' },
 };
 const overridesOf: Readonly<Record<string, object>> = overrides;
 

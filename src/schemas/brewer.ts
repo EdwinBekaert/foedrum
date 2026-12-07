@@ -12,7 +12,7 @@ const Identifier = z.string().regex(/^[a-z][A-Za-z0-9]*$/, 'Must be a camelCase 
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|step:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|step:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -20,7 +20,7 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "earlier-sections", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "earlier-sections", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
       const [, step, file, lens] = source.exec(from) ?? [];
@@ -43,6 +43,10 @@ const reservedEnv =
 
 // The GitHub tokens, in any case: a push could carry one, and Foedrum never holds one.
 const gitHubToken = /^(?:gh|github)(?:_enterprise)?_token$/i;
+
+/** Whether the runner forces `name` on a brewer or a push could carry it: no agent may set it. */
+export const isRunnerEnvName = (name: string): boolean =>
+  reservedEnv.test(name) || gitHubToken.test(name);
 
 const EnvName = z
   .string()

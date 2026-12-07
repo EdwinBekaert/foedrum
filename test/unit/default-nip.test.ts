@@ -1703,6 +1703,28 @@ describe('the default Gauger', () => {
     );
   });
 
+  it('asks for the older test files the change reaches as the input olderTests (#1612)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const input = found.brewer.inputs.find(({ name }) => name === 'olderTests');
+    assert.equal(input?.from, 'older-tests');
+  });
+
+  it('raises the version of the default Gauger, whose prompt and inputs changed (#1612)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    assert.ok(found.brewer.version > 22, String(found.brewer.version));
+  });
+
+  it('reads each file of {olderTests} and says in its out doc why a listed file stays as it is (#1612)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
+    assert.match(step, /\{olderTests\}/);
+    assert.match(step, /read each (listed )?file/);
+    assert.match(step, /out doc[^\n]*why a listed file stays as it is/);
+  });
+
   it("holds the test-design lens's checklist in its prompt, as an input, not a copy", async () => {
     const found = gauger();
     assert.ok(found !== undefined, 'nip has no gauge step');

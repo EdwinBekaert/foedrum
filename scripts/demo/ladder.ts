@@ -170,7 +170,10 @@ export const ladderBreweryFiles = (): Record<string, string> => ({
     },
   }),
   'models.jsonc': json({
-    claude: { models: { standard: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' } },
+    claude_sub: {
+      kind: 'claude',
+      models: { standard: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
+    },
   }),
   '.gitignore': '.foedrum/\n',
   [`recipes/${LADDER_RECIPE}.jsonc`]: ladderRecipeText(),

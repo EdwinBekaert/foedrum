@@ -1,6 +1,8 @@
-// What Foedrum's model levels and efforts are for each agent (ADR 0153, ADR 0397).
+// What Foedrum's model levels and efforts are for each agent (ADR 0153, ADR 0397, ADR 1597).
+// claude_sub is `claude -p` as the runner calls it, on the engineer's own login.
 {
-  "claude": {
+  "claude_sub": {
+    "kind": "claude",
     "models": {
       "light": "haiku",
       "standard": "sonnet",

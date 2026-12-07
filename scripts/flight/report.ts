@@ -7,7 +7,13 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { checkedInput, parseJsonc } from '../../src/formats/jsonc.ts';
-import { ModelId, ModelsConfig, type TastedEntry, tastedKey } from '../../src/schemas/models.ts';
+import {
+  DEFAULT_AGENT,
+  ModelId,
+  ModelsConfig,
+  type TastedEntry,
+  tastedKey,
+} from '../../src/schemas/models.ts';
 import { escapeCell, runsOfSetup } from '../tasting-compare/core.ts';
 import {
   type Args,
@@ -348,18 +354,20 @@ const withTasted = (
   entry: TastedEntry,
 ): { text: string; replaced?: TastedEntry } => {
   const config = ModelsConfig.parse(parseJsonc(modelsText));
+  const agent = Object.hasOwn(config, DEFAULT_AGENT) ? config[DEFAULT_AGENT] : undefined;
+  if (agent === undefined) throw new Error(`defaults/models.jsonc has no agent ${DEFAULT_AGENT}`);
   const key = tastedKey(entry);
-  const replaced = config.claude.tasted.find((each) => tastedKey(each) === key);
+  const replaced = agent.tasted.find((each) => tastedKey(each) === key);
   const tasted =
     replaced === undefined
-      ? [...config.claude.tasted, entry]
-      : config.claude.tasted.map((each) => (each === replaced ? entry : each));
+      ? [...agent.tasted, entry]
+      : agent.tasted.map((each) => (each === replaced ? entry : each));
   const header = [];
   for (const line of checkedInput(modelsText).split(/\r?\n/)) {
     if (!line.trimStart().startsWith('//')) break;
     header.push(`${line}\n`);
   }
-  const written = ModelsConfig.parse({ ...config, claude: { ...config.claude, tasted } });
+  const written = ModelsConfig.parse({ ...config, [DEFAULT_AGENT]: { ...agent, tasted } });
   return {
     text: `${header.join('')}${JSON.stringify(written, null, 2)}\n`,
     ...(replaced === undefined ? {} : { replaced }),

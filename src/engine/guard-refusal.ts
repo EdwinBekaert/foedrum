@@ -1,6 +1,7 @@
 // Where an attempt the tests guard refused goes: to the step whose tests it kept, once in each
 // pass, instead of trying again until the batch is Stuck (docs/design/checks/red-proof.md).
 
+import type { ScheduleRoute } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
 import { routeRounds } from './recipe-files.ts';
@@ -63,14 +64,28 @@ export function handOnOf(
  * hand-over, and for a refused first attempt, which goes on in recipe order.
  */
 export function handedBackOf(batch: Batch, stepId: string, attempt: number): string | undefined {
+  return refusedRoundOf(batch, stepId, attempt)?.step;
+}
+
+/**
+ * The refused round attempt `attempt` of `stepId` was handed over from: its step and the route that
+ * sent it, when the tests guard refused the step's latest attempt, which had a route.
+ */
+export function refusedRoundOf(
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): { step: string; route: ScheduleRoute } | undefined {
   const step = batch.steps.get(stepId);
   const sent = step === undefined ? undefined : roundRouteOf(step, attempt);
   if (sent?.why !== 'failed') return undefined;
   const refused = batch.steps.get(sent.from);
   const latest = refused === undefined ? undefined : latestAttempt(refused);
   if (refused === undefined || latest?.phase !== 'finished') return undefined;
-  const guarded = refusedByGuard(latest.outcome);
-  return guarded && roundRouteOf(refused, latest.attempt) !== undefined ? sent.from : undefined;
+  const route = roundRouteOf(refused, latest.attempt);
+  return refusedByGuard(latest.outcome) && route !== undefined
+    ? { step: sent.from, route }
+    : undefined;
 }
 
 /**

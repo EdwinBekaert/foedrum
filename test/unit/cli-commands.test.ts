@@ -1129,9 +1129,11 @@ describe('foedrum: commands that change state', () => {
     });
   });
 
-  describe('the usage window (ADR 0206)', () => {
-    /** 23-1's plan hits claude's session limit; the window reopens at 14:50 UTC. */
-    const hitLimit = (): void => {
+  describe('a usage limit (ADR 1597)', () => {
+    const summary =
+      'claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step';
+    /** 23-1's plan hits claude's session limit. */
+    const limitHit = (): void => {
       const decision = createCommandLog({ store, recipes }).issue(
         {
           kind: 'finish',
@@ -1141,143 +1143,80 @@ describe('foedrum: commands that change state', () => {
           ending: {
             kind: 'blocked',
             blockerKind: 'environment',
-            summary: 'claude hit its session limit, which resets 3:45pm',
+            summary,
             usageLimit: { limit: 'session', resets: '3:45pm' },
           },
-          reopensAt: { at: new Date('2026-10-18T14:50:00.000Z'), read: true },
         },
         t0,
       );
       assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
     };
 
-    it('shows a closed usage window above the board in status', async () => {
-      hitLimit();
-      // Room for every order, so no limit holds above the board.
-      const config = () =>
-        ({
-          ...BreweryConfig.parse(
-            breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
-          ),
-          openOrders: 20,
-        }) as BreweryConfig;
+    it('leaves the batch Stuck on the environment with what the engineer does, in stuck and status', async () => {
+      limitHit();
+      const stuck = (await run(['stuck'])).stdout;
       assert.match(
-        (await run(['status'], { config })).stdout,
-        /^Usage window closed: claude hit its session limit, which resets 3:45pm; brewers wait until 14:50 UTC, 18 October\n\n6 batches\n/,
+        partsOf(blockOf(stuck, '23-1')).happened ?? '',
+        new RegExp(
+          `blocked at plan \\(environment\\): ${summary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+        ),
       );
+      const config = () =>
+        BreweryConfig.parse(
+          breweryConfig({
+            brewery: 'acme/brewery',
+            users: ['ada'],
+            repositories: {},
+            openOrders: 20,
+          }),
+        );
+      assert.doesNotMatch((await run(['status'], { config })).stdout, /Usage window/);
     });
 
-    it('leaves out of replay the window events from before the last reopen before the batch was ordered', async () => {
-      hitLimit();
-      const later = new Date('2026-10-18T15:00:00.000Z');
-      const log = createCommandLog({ store, recipes });
-      const accept = (command: Parameters<typeof log.issue>[0]) =>
-        assert.equal(log.issue(command, later).kind, 'accepted', JSON.stringify(command));
-      accept({ kind: 'reopen' });
-      accept({ kind: 'order', batchId: '27-1', order: { issue: 27 } });
-      accept({ kind: 'route', batchId: '27-1', recipe: 'pint', reason: 'label', source: 'label' });
-      accept({
-        kind: 'record',
-        event: eventBuilders['step.started']({ batchId: '23-1', stepId: 'plan', attempt: 2 }),
-      });
-      accept({
-        kind: 'finish',
-        batchId: '23-1',
-        stepId: 'plan',
-        attempt: 2,
-        ending: {
-          kind: 'blocked',
-          blockerKind: 'environment',
-          summary: 'claude hit its weekly limit, which resets Mon 12:00am',
-          usageLimit: { limit: 'weekly', resets: 'Mon 12:00am' },
-        },
-        reopensAt: { at: new Date('2026-10-19T23:05:00.000Z'), read: true },
-      });
-      const replay = (await run(['replay', '27'])).stdout;
-      assert.match(replay, /usage\.window_closed +\{"limit":"weekly"/);
-      assert.doesNotMatch(replay, /"limit":"session"|usage\.window_opened/);
+    it('records no usage window event for it: nothing holds the other brewers', async () => {
+      const before = lastId();
+      limitHit();
+      const types = store
+        .eventsAfter(before)
+        .map(({ event }) => event.type)
+        .sort();
+      assert.deepStrictEqual(types, ['batch.stuck', 'step.finished']);
     });
 
-    it('lists in replay a family window still closed at the last reopen before the batch was ordered (ADR 0215)', async () => {
-      hitLimit();
-      const log = createCommandLog({ store, recipes });
-      const accept = (command: Parameters<typeof log.issue>[0], at: Date) =>
-        assert.equal(log.issue(command, at).kind, 'accepted', JSON.stringify(command));
-      accept(
-        {
-          kind: 'record',
-          event: eventBuilders['step.started']({ batchId: '23-1', stepId: 'plan', attempt: 2 }),
-        },
-        t0,
-      );
-      accept(
+    it('records the same two events for a spend limit, which no window ever followed: regression test', async () => {
+      const before = lastId();
+      const decision = createCommandLog({ store, recipes }).issue(
         {
           kind: 'finish',
           batchId: '23-1',
           stepId: 'plan',
-          attempt: 2,
+          attempt: 1,
           ending: {
             kind: 'blocked',
             blockerKind: 'environment',
-            summary: 'claude hit its Sonnet limit, which resets 5:45pm',
-            usageLimit: { limit: 'Sonnet', resets: '5:45pm' },
+            summary:
+              "claude hit its org's monthly spend limit: no request goes through until the limit is raised, then retry the step",
           },
-          reopensAt: { at: new Date('2026-10-18T16:50:00.000Z'), read: true },
         },
         t0,
       );
-      // The window of every brewer reopens; the Sonnet window stays closed.
-      const later = new Date('2026-10-18T15:00:00.000Z');
-      accept({ kind: 'reopen' }, later);
-      accept({ kind: 'order', batchId: '27-1', order: { issue: 27 } }, later);
-      const replay = (await run(['replay', '27'])).stdout;
-      assert.match(replay, /usage\.window_closed +\{"limit":"Sonnet"/);
-      assert.match(
-        replay,
-        /usage\.window_opened +\{"at":"2026-10-18T15:00:00\.000Z","scope":"all"\}/,
-      );
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      const types = store
+        .eventsAfter(before)
+        .map(({ event }) => event.type)
+        .sort();
+      assert.deepStrictEqual(types, ['batch.stuck', 'step.finished']);
     });
 
-    // Such a log opens every window with an open that has no scope.
-    it('leaves out of replay a window a log of #543 closed and opened before the batch was ordered', async () => {
-      store.withTransaction((tx) => {
-        tx.append(
-          eventBuilders['usage.window_closed']({
-            limit: 'Sonnet',
-            resets: '3:45pm',
-            reopensAt: '2026-10-18T14:50:00.000Z',
-            read: true,
-          }),
-        );
-        tx.append(
-          eventBuilders['usage.window_closed']({
-            limit: 'session',
-            resets: '3:45pm',
-            reopensAt: '2026-10-18T14:50:00.000Z',
-            read: true,
-          }),
-        );
-        tx.append(eventBuilders['usage.window_opened']({ at: '2026-10-18T14:50:00.000Z' }));
-      });
-      const later = new Date('2026-10-18T15:00:00.000Z');
-      const log = createCommandLog({ store, recipes });
-      const ordered = log.issue({ kind: 'order', batchId: '27-1', order: { issue: 27 } }, later);
-      assert.equal(ordered.kind, 'accepted');
-      const replay = await run(['replay', '27']);
-      assert.equal(replay.exitCode, 0);
-      assert.match(
-        replay.stdout,
-        /^Batch 27-1, issue #27\n[\s\S]* batch\.ordered +\{"order":\{"issue":27\}/,
-      );
-      assert.doesNotMatch(replay.stdout, /usage\.window/);
-    });
-
-    it('lists the window events in replay beside the batch events', async () => {
-      hitLimit();
-      const replay = (await run(['replay', '23'])).stdout;
-      assert.match(
-        replay,
-        /usage\.window_closed +\{"limit":"session","resets":"3:45pm","reopensAt":"2026-10-18T14:50:00\.000Z","read":true\}/,
+    it('lets a person retry the Stuck step at once, with no reopen to wait for', async () => {
+      limitHit();
+      assert.equal((await run(['retry', '23'])).exitCode, 0);
+      assert.equal(
+        store
+          .eventsAfter(0)
+          .filter(({ event }) => event.type === 'step.scheduled' && event.batchId === '23-1')
+          .length,
+        2,
       );
     });
   });

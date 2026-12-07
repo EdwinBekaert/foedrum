@@ -39,10 +39,10 @@ import { fold, type State } from '../../src/engine/fold.ts';
 import { openOrders } from '../../src/engine/limits.ts';
 import { GATE_OUTPUT } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { ModelFamily } from '../../src/engine/usage-window.ts';
-import type { Event, UsageLimitName } from '../../src/schemas/events.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import type { KeptFile } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -327,39 +327,6 @@ describe('openDriver', () => {
       });
       await driver.drive();
       assert.deepStrictEqual(brewer.started, [green('b2')]);
-    });
-
-    it('waits behind no Brett step a closed usage window holds, even one past its deadline', async () => {
-      const brewer = handRunner();
-      order('b3');
-      const driver = await open({
-        runner: brewer.runner,
-        checkConcurrency: 1,
-        zone: () => 'UTC',
-        brews: (ref) => ref.stepId !== 'green',
-        takesCheckSlot: (ref) => ref.batchId === 'b2' && ref.stepId === 'plan',
-      });
-      await driver.drive();
-      brewer.end(plan('b3'), {
-        kind: 'blocked',
-        blockerKind: 'environment',
-        summary: 'claude hit its session limit, which resets 3:45pm',
-        usageLimit: { limit: 'session', resets: '3:45pm' },
-      });
-      await driver.tick();
-      assert.ok(driver.state().usageWindows.all, 'the window is closed');
-      // b2's Brett step waits for the window, and its deadline passes while it does.
-      order('b2', 'half');
-      await driver.tick();
-      now = at(100);
-      await driver.tick();
-      checks('b1');
-      await driver.tick();
-      assert.deepStrictEqual(brewer.started, [plan('b3'), green('b1')]);
-      assert.equal(
-        driver.state().batches.get('b2')?.steps.get('plan')?.attempts.get(1)?.phase,
-        'scheduled',
-      );
     });
 
     it('moves the deadline of a check once, so a start that keeps failing still runs out', async () => {
@@ -2054,6 +2021,178 @@ describe('openDriver', () => {
           fake.calls.join(', '),
         );
         assert.equal(ledgerOfRound(driver), undefined);
+      });
+    });
+
+    describe("the Gauger's round the tests guard's hand-over sent starts with a base merge when the round it was handed over from did (#1626)", () => {
+      const ref = (stepId: string, attempt = 1): AttemptRef => ({ batchId: 'b1', stepId, attempt });
+      const pathOf = (stepId: string, attempt: number) =>
+        join('work', 'acme.app', 'attempts', 'b1', stepId, String(attempt));
+      const mergeCall = (stepId: string, attempt: number) =>
+        `merge ${BASE} into ${pathOf(stepId, attempt)}: Merge main before ${stepId}, kept`;
+      // A test-first Nip: the Gauger proven by the red proof, the Cellarman after it, green merging
+      // the base last, a failed red proof going back to the Gauger, a failed green to the Cellarman.
+      const gauged = {
+        recipes: fakeRecipes({
+          nip: fakeRecipe({
+            steps: ['gauge', 'red', 'implement', 'green', 'open'],
+            actions: { open: 'openPullRequest' },
+            merges: ['green'],
+            proven: 'gauge',
+            routes: { red: { failed: 'gauge' }, green: { failed: 'implement' } },
+            maxRounds: 1,
+            pullRequests: [],
+          }),
+        }),
+      };
+      const failedCheck = {
+        kind: 'failed',
+        retryable: false,
+        reason: 'the check "test" failed',
+      } as const;
+      const refused = {
+        kind: 'failed',
+        retryable: true,
+        reason: guardRefusedOutcome.reason,
+      } as const;
+      const merged: WorktreeMerged = { kind: 'merged', commit: MERGED };
+      const left: KeptFile[] = [{ path: 'a.ts', status: 'both modified' }];
+      /** The results of the merges in turn, the last again and again. */
+      const sequence = (...results: WorktreeMerged[]) => {
+        let next = 0;
+        return (): WorktreeMerged => {
+          const result = results[Math.min(next++, results.length - 1)];
+          if (result === undefined) throw new Error('no merge result');
+          return result;
+        };
+      };
+      /** Nip's batch with its first attempt, the Gauger's, running. */
+      const brewing = async (fake: ReturnType<typeof fakeMerge>) => {
+        const hand = handRunner();
+        // Ordered through this recipe's own intake: its first step is the Gauger's.
+        const gaugedIntake = createCommandLog({ store, recipes: gauged.recipes });
+        gaugedIntake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
+        const route = { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label' } as const;
+        gaugedIntake.issue({ ...route, source: 'label' }, now);
+        const driver = await open({
+          runner: hand.runner,
+          worktrees: [
+            { repo: 'acme/app', base: 'origin/main', manager: fakeWorktrees(), merge: fake.merge },
+          ],
+          ...gauged,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(hand.started, [ref('gauge')]);
+        return { driver, hand };
+      };
+      type Brewing = Awaited<ReturnType<typeof brewing>>;
+      /** Ends each of `ends`, a step and its ending, and drives the batch after each. */
+      const run = async (
+        { driver, hand }: Brewing,
+        fake: ReturnType<typeof fakeMerge>,
+        ...ends: [AttemptRef, Ending?][]
+      ): Promise<void> => {
+        for (const [attempt, ending] of ends) {
+          hand.end(attempt, ending);
+          // The next round starts at the task tree, which holds none of the merge before it.
+          fake.move(FAKE_COMMIT);
+          await driver.drive();
+        }
+      };
+      const ledgerOfGauge = (driver: Driver, attempt: number) =>
+        driver.state().effects.get(effectKey.encode(baseMergeKey(ref('gauge', attempt))));
+      /** Green's failed check sent the Cellarman's round 2 back, which the tests guard refused. */
+      const refusedAfterGreen = async (fake: ReturnType<typeof fakeMerge>) => {
+        const batch = await brewing(fake);
+        await run(
+          batch,
+          fake,
+          [ref('gauge')],
+          [ref('red')],
+          [ref('implement')],
+          [ref('green'), failedCheck],
+          [ref('implement', 2), refused],
+        );
+        return batch;
+      };
+      const started = (hand: Brewing['hand']) =>
+        hand.started.map((each) => attemptKey.encode(each));
+      const startedAfterGreen = [
+        ref('gauge'),
+        ref('red'),
+        ref('implement'),
+        ref('green'),
+        ref('implement', 2),
+        ref('gauge', 2),
+      ].map((each) => attemptKey.encode(each));
+
+      it("merges the base into the worktree of the Gauger's round, as the Cellarman's round before it did", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await refusedAfterGreen(fake);
+        assert.deepStrictEqual(started(hand), startedAfterGreen);
+        assert.ok(fake.calls.includes(mergeCall('gauge', 2)), fake.calls.join(', '));
+        assert.deepStrictEqual(ledgerOfGauge(driver, 2), { base: BASE, merged: MERGED });
+      });
+
+      it('keeps a conflict that merge makes in progress for the Gauger, never aborting it', async () => {
+        // Green's merge, the Cellarman's round after it, then the Gauger's round.
+        const fake = fakeMerge(sequence(merged, merged, { kind: 'kept', files: left }));
+        const { driver, hand } = await refusedAfterGreen(fake);
+        assert.deepStrictEqual(started(hand), startedAfterGreen);
+        assert.deepStrictEqual(ledgerOfGauge(driver, 2), {
+          base: BASE,
+          kept: { files: left, more: 0 },
+        });
+        const mergeAt = fake.calls.indexOf(mergeCall('gauge', 2));
+        assert.ok(mergeAt >= 0, fake.calls.join(', '));
+        assert.ok(!fake.calls.slice(mergeAt).includes('abort'), fake.calls.join(', '));
+      });
+
+      it("merges the base again at the start of a retry of the Gauger's round", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await refusedAfterGreen(fake);
+        const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
+        await run(batch, fake, [ref('gauge', 2), crashed]);
+        assert.deepStrictEqual(started(batch.hand), [
+          ...startedAfterGreen,
+          attemptKey.encode(ref('gauge', 3)),
+        ]);
+        assert.ok(fake.calls.includes(mergeCall('gauge', 3)), fake.calls.join(', '));
+        assert.deepStrictEqual(ledgerOfGauge(batch.driver, 3), { base: BASE, merged: MERGED });
+      });
+
+      it("starts the Gauger's round a failed red proof sent back at the task tree, with no merge: regression test", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await brewing(fake);
+        await run(batch, fake, [ref('gauge')], [ref('red'), failedCheck]);
+        assert.deepStrictEqual(started(batch.hand), [
+          ...['gauge', 'red'].map((stepId) => attemptKey.encode(ref(stepId))),
+          attemptKey.encode(ref('gauge', 2)),
+        ]);
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfGauge(batch.driver, 2), undefined);
+      });
+
+      it("starts the Gauger's round the guard's refusal of a first attempt sent at the task tree, with no merge: regression test", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const batch = await brewing(fake);
+        await run(batch, fake, [ref('gauge')], [ref('red')], [ref('implement'), refused]);
+        assert.deepStrictEqual(
+          started(batch.hand),
+          ['gauge', 'red', 'implement']
+            .map((stepId) => attemptKey.encode(ref(stepId)))
+            .concat(attemptKey.encode(ref('gauge', 2))),
+        );
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfGauge(batch.driver, 2), undefined);
       });
     });
 
@@ -4857,12 +4996,12 @@ describe('openDriver', () => {
       });
     });
 
-    it('starts an action while the usage window is closed, and no brewer (ADR 0206)', async () => {
+    it('starts an action while another batch is Stuck on a usage limit (ADR 1597)', async () => {
       const brewer = handRunner();
       const { actions, applied } = fakeActions();
       orderAle('b1');
       order('b2');
-      const driver = await open({ runner: brewer.runner, actions, zone: () => 'UTC' });
+      const driver = await open({ runner: brewer.runner, actions });
       await driver.drive();
       brewer.end(plan('b2'), {
         kind: 'blocked',
@@ -4871,7 +5010,7 @@ describe('openDriver', () => {
         usageLimit: { limit: 'session', resets: '3:45pm' },
       });
       await driver.tick();
-      assert.ok(driver.state().usageWindows.all, 'the window is closed');
+      assert.equal(driver.state().batches.get('b2')?.lane.kind, 'stuck');
       brewer.end(plan('b1'));
       await driver.tick();
       assert.deepStrictEqual(applied, [push, pullRequest]);
@@ -5492,217 +5631,129 @@ describe('openDriver', () => {
     });
   });
 
-  describe('the usage window (ADR 0206)', () => {
-    const limited: Ending = {
+  describe('a usage limit makes the batch Stuck for the engineer (ADR 1597)', () => {
+    const limitedBy = (
+      limit: 'session' | 'weekly' | 'Opus' | 'Sonnet',
+      resets = '3:45pm',
+    ): Ending => ({
       kind: 'blocked',
       blockerKind: 'environment',
-      summary: 'claude hit its session limit, which resets 3:45pm',
-      usageLimit: { limit: 'session', resets: '3:45pm' },
+      summary: `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`,
+      usageLimit: { limit, resets },
+    });
+    const limited = limitedBy('session');
+    const stuckAt = (driver: Driver, batchId: string) => {
+      const lane = driver.state().batches.get(batchId)?.lane;
+      return lane?.kind === 'stuck' ? lane.reason : undefined;
     };
-    // 3:45pm in UTC at t0, plus the margin.
-    const reopen = new Date('2026-10-15T15:50:00.000Z');
 
-    it('reads the reset in the zone it was given', async () => {
+    it('leaves the batch Stuck on the environment with the ending’s summary, at the step that hit it', async () => {
       const { runner, end } = handRunner();
       order('b1');
-      const driver = await open({ runner, zone: () => 'Europe/Brussels' });
+      const driver = await open({ runner });
       await driver.drive();
       end(plan('b1'), limited);
       await driver.tick();
-      // 15:45 in Brussels on 15 October, in summer time, plus the margin.
-      assert.equal(driver.state().usageWindows.all?.reopensAt, '2026-10-15T13:50:00.000Z');
-    });
-
-    it('closes the window at the reset read in its zone, and starts no brewer until it reopens', async () => {
-      const { runner, started, end } = handRunner();
-      order('b1');
-      const driver = await open({ runner, zone: () => 'UTC' });
-      await driver.drive();
-      end(plan('b1'), limited);
-      await driver.tick();
-      // Ordered once the window is closed: a pass starts what is due before it records the ends.
-      order('b2');
-      assert.deepStrictEqual(driver.state().usageWindows.all, {
-        limit: 'session',
-        resets: '3:45pm',
-        reopensAt: reopen.toISOString(),
-        read: true,
+      assert.deepStrictEqual(stuckAt(driver, 'b1'), {
+        kind: 'blocked',
+        stepId: 'plan',
+        blockerKind: 'environment',
+        summary: limited.kind === 'blocked' ? limited.summary : '',
       });
-      now = new Date(reopen.getTime() - 1);
-      await driver.tick();
-      assert.deepStrictEqual(started, [plan('b1')]);
-      now = reopen;
-      await driver.tick();
-      assert.deepStrictEqual(driver.state().usageWindows, {});
-      assert.deepStrictEqual(started, [plan('b1'), plan('b1', 2), plan('b2')]);
     });
 
-    it('starts an attempt that runs no brewer while the window is closed, such as a check', async () => {
+    it('starts no attempt of the step again by itself, whenever the window reopens', async () => {
       const { runner, started, end } = handRunner();
       order('b1');
-      const driver = await open({
-        runner,
-        zone: () => 'UTC',
-        brews: (ref) => ref.batchId !== 'b2',
+      const driver = await open({ runner });
+      await driver.drive();
+      end(plan('b1'), limited);
+      await driver.tick();
+      // Past the reset claude named, and past a day: nothing starts the step again but a person.
+      for (const later of [at(61), at(24 * 60), at(7 * 24 * 60)]) {
+        now = later;
+        await driver.tick();
+      }
+      assert.deepStrictEqual(started, [plan('b1')]);
+      assert.equal(stuckAt(driver, 'b1')?.kind, 'blocked');
+    });
+
+    for (const limit of ['session', 'weekly', 'Opus', 'Sonnet'] as const) {
+      it(`holds no other batch's brewer at a ${limit} limit, whatever its model: it starts at once`, async () => {
+        const { runner, started, end } = handRunner();
+        order('b1');
+        const driver = await open({ runner });
+        await driver.drive();
+        end(plan('b1'), limitedBy(limit));
+        await driver.tick();
+        order('b2');
+        await driver.tick();
+        assert.equal(stuckAt(driver, 'b1')?.kind, 'blocked');
+        assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
       });
-      await driver.drive();
-      end(plan('b1'), limited);
-      await driver.tick();
-      assert.ok(driver.state().usageWindows.all, 'the window is closed');
-      order('b2');
-      await driver.tick();
-      assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
-    });
+    }
 
-    it('starts a held attempt of a paused order only once the window is open and the pause lifted', async () => {
+    it('starts the step again at a person’s retry, with no reopen to wait for', async () => {
       const { runner, started, end } = handRunner();
       order('b1');
-      const driver = await open({ runner, zone: () => 'UTC' });
+      const driver = await open({ runner });
       await driver.drive();
       end(plan('b1'), limited);
       await driver.tick();
-      const who = { by: 'ada', via: 'terminal' } as const;
-      assert.equal(
-        intake.issue({ kind: 'pause', order: { issue: 1 }, ...who }, now).kind,
-        'accepted',
-      );
-      now = reopen;
-      await driver.tick();
-      assert.deepStrictEqual(started, [plan('b1')]);
-      assert.equal(
-        intake.issue({ kind: 'continue', order: { issue: 1 }, ...who }, now).kind,
-        'accepted',
-      );
-      await driver.tick();
+      const retry = { kind: 'retry', batchId: 'b1', by: 'octocat', via: 'terminal' } as const;
+      assert.equal(intake.issue(retry, now).kind, 'accepted');
+      await driver.drive();
       assert.deepStrictEqual(started, [plan('b1'), plan('b1', 2)]);
+      assert.equal(driver.state().batches.get('b1')?.lane.kind, 'brewing');
     });
 
-    it('starts nothing held after a restart while the window is closed, and goes on at its reopen', async () => {
+    it('keeps the batch Stuck after a restart, and starts no brewer for it', async () => {
       const first = handRunner();
       order('b1');
-      const driver = await open({ runner: first.runner, zone: () => 'UTC' });
+      const driver = await open({ runner: first.runner });
       await driver.drive();
       first.end(plan('b1'), limited);
       await driver.tick();
       driver.close();
       drivers.splice(drivers.indexOf(driver), 1);
       const second = handRunner();
-      const again = await open({ runner: second.runner, zone: () => 'UTC' });
+      const again = await open({ runner: second.runner });
+      now = at(24 * 60);
       await again.tick();
       assert.deepStrictEqual(second.started, []);
-      now = reopen;
-      await again.tick();
-      assert.deepStrictEqual(second.started, [plan('b1', 2)]);
+      assert.equal(stuckAt(again, 'b1')?.kind, 'blocked');
     });
 
-    describe('a window per family (ADR 0215)', () => {
-      const limitedBy = (limit: UsageLimitName, resets = '3:45pm'): Ending => ({
+    it('starts an attempt that runs no brewer, such as a check, beside a Stuck batch: regression test', async () => {
+      const { runner, started, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner, brews: (ref) => ref.batchId !== 'b2' });
+      await driver.drive();
+      end(plan('b1'), limited);
+      await driver.tick();
+      order('b2');
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
+    });
+
+    it('leaves a spend limit as it was, Stuck on the environment with no other batch held: regression test', async () => {
+      const { runner, started, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      await driver.drive();
+      const summary =
+        "claude hit its org's monthly spend limit: no request goes through until the limit is raised, then retry the step";
+      end(plan('b1'), { kind: 'blocked', blockerKind: 'environment', summary });
+      await driver.tick();
+      order('b2');
+      await driver.tick();
+      assert.deepStrictEqual(stuckAt(driver, 'b1'), {
         kind: 'blocked',
+        stepId: 'plan',
         blockerKind: 'environment',
-        summary: `claude hit its ${limit} limit, which resets ${resets}`,
-        usageLimit: { limit, resets },
+        summary,
       });
-      // b1 runs on Opus, b2 on Sonnet, b3 on a model whose family cannot be told.
-      const families: Record<string, ModelFamily> = { b1: 'Opus', b2: 'Sonnet' };
-      const family = ({ batchId }: AttemptRef) => families[batchId];
-      // 5:45pm in UTC at t0, plus the margin.
-      const later = new Date('2026-10-15T17:50:00.000Z');
-
-      it('holds the Opus brewers at an Opus limit, and starts a Sonnet brewer', async () => {
-        const { runner, started, end } = handRunner();
-        order('b1');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b1'), limitedBy('Opus'));
-        await driver.tick();
-        order('b2');
-        order('b3');
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
-        assert.deepStrictEqual(Object.keys(driver.state().usageWindows), ['Opus']);
-      });
-
-      it('holds the Sonnet brewers at a Sonnet limit, and starts an Opus brewer', async () => {
-        const { runner, started, end } = handRunner();
-        order('b2');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b2'), limitedBy('Sonnet'));
-        await driver.tick();
-        order('b1');
-        order('b3');
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b2'), plan('b1')]);
-      });
-
-      it('holds every brewer at a session limit', async () => {
-        const { runner, started, end } = handRunner();
-        order('b3');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b3'), limitedBy('session'));
-        await driver.tick();
-        order('b1');
-        order('b2');
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b3')]);
-      });
-
-      it('holds every brewer at a weekly limit while the Opus window is closed, until each reopens', async () => {
-        const { runner, started, end } = handRunner();
-        order('b1');
-        order('b2');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b1'), limitedBy('Opus'));
-        end(plan('b2'), limitedBy('weekly', '5:45pm'));
-        await driver.tick();
-        now = reopen;
-        await driver.tick();
-        assert.deepStrictEqual(Object.keys(driver.state().usageWindows), ['all']);
-        assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
-        now = later;
-        await driver.tick();
-        assert.deepStrictEqual(driver.state().usageWindows, {});
-        assert.deepStrictEqual(started, [plan('b1'), plan('b2'), plan('b1', 2), plan('b2', 2)]);
-      });
-
-      it('reopens each family at its own reset, the other staying closed', async () => {
-        const { runner, started, end } = handRunner();
-        order('b1');
-        order('b2');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b1'), limitedBy('Opus'));
-        end(plan('b2'), limitedBy('Sonnet', '5:45pm'));
-        await driver.tick();
-        now = reopen;
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b1'), plan('b2'), plan('b1', 2)]);
-        assert.deepStrictEqual(Object.keys(driver.state().usageWindows), ['Sonnet']);
-        now = later;
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b1'), plan('b2'), plan('b1', 2), plan('b2', 2)]);
-      });
-
-      it('holds a brewer whose family cannot be told at an Opus limit, also without a family given', async () => {
-        const { runner, started, end } = handRunner();
-        order('b1');
-        const driver = await open({ runner, zone: () => 'UTC', family });
-        await driver.drive();
-        end(plan('b1'), limitedBy('Opus'));
-        await driver.tick();
-        order('b3');
-        await driver.tick();
-        assert.deepStrictEqual(started, [plan('b1')]);
-        driver.close();
-        drivers.splice(drivers.indexOf(driver), 1);
-        const second = handRunner();
-        order('b2');
-        const again = await open({ runner: second.runner, zone: () => 'UTC' });
-        await again.tick();
-        assert.deepStrictEqual(second.started, []);
-      });
+      assert.deepStrictEqual(started, [plan('b1'), plan('b2')]);
     });
   });
 });

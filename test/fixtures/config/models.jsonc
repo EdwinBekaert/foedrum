@@ -1,12 +1,20 @@
-// What each level and effort is for claude.
+// What each level and effort is for each agent (ADR 1597).
 {
   "$schema": "../../../schemas/models.json",
-  "claude": {
+  "claude_sub": {
+    "kind": "claude",
     "models": {
       "light": "haiku",
       "standard": "claude-sonnet-5-5",
       "strong": "claude-opus-5-5[1m]"
     },
     "efforts": { "small": "low", "moderate": "medium", "larger": "high", "full": "max" }
+  },
+  "claude_api": {
+    "kind": "claude",
+    // Added to the settings of every attempt, as written.
+    "settings": { "apiKeyHelper": "/home/ann/bin/anthropic-key-helper" },
+    "models": { "standard": "claude-sonnet-5-5" },
+    "efforts": { "moderate": "medium" }
   }
 }

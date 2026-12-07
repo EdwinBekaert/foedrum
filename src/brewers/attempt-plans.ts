@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type RepositoryChecks, testChangedLine } from '../checks/gravity.ts';
+import { mapPaths } from '../checks/older-tests.ts';
 import { redTestFiles } from '../checks/red-tests.ts';
 import { checksEnv, setupRunOf } from '../checks/setup.ts';
 import { stepTests } from '../checks/step-commits.ts';
@@ -27,7 +28,7 @@ import {
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
-import { planEntryText } from '../engine/plan-comment.ts';
+import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
 import { MAX_INPUT_BYTES, type StepBrewer, type StepBrewers } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
@@ -49,7 +50,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { ModelsConfig } from '../schemas/models.ts';
+import type { Agent } from '../schemas/models.ts';
 import {
   FINING,
   GAUGE,
@@ -125,7 +126,8 @@ export interface AttemptPlansOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
-  models: ModelsConfig;
+  /** The agent every brewer step runs on, read once when serve starts (ADR 1597). */
+  models: Agent;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */
   repoTools: (repo: string) => readonly string[];
   /** A repository's setup (`foedrum.jsonc`), run before every attempt's brewer. */
@@ -158,6 +160,15 @@ export interface AttemptPlansOptions {
   mapUnread?: (repo: string, reason: string) => void;
   /** A repository's test map at a commit, whose module names the map lists. */
   testMapAt?: ReadTestMapAt;
+  /**
+   * The test files of `repo` at the commit `base` that a change to the paths `touched` reaches, for
+   * a brewer that asks for them (`from: "older-tests"`).
+   */
+  olderTestsAt?: (
+    repo: string,
+    base: string,
+    touched: readonly string[],
+  ) => Promise<readonly string[]>;
   /**
    * Fetches a repository's clone through its worktree manager, when a plan's check finds no ref of
    * its base there.
@@ -914,14 +925,46 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     // A step's lenses together share one folder.
     const diffLens = stepLenses[0]?.startsWith('diff/') === true;
     const inputs: PromptInput[] = [];
+    let mapDoc: string | undefined;
     for (const input of [
       ...planned,
       ...(planLens ? planLensInputs(batch, stepBrewer, repositories, found.choices) : []),
     ]) {
       const text = await textOf(batch, input);
       inputs.push({ name: input.name, source: input.source, text });
+      if (input.source.kind === 'out-doc' && input.source.step === 'map') mapDoc = text;
       if (input.read.kind === 'order') {
         inputs.push(...(await orderCommentsFor(input.name, batch, { body: text })));
+      }
+    }
+    // The base's test files the map's paths, or a sub-order's plan entry's, reach, read at the base
+    // `{testChanged}` starts from; left out when none does.
+    const olderTests = found.brewer.inputs.find(({ from }) => from === 'older-tests');
+    if (
+      olderTests !== undefined &&
+      options.olderTestsAt !== undefined &&
+      own !== undefined &&
+      start !== undefined
+    ) {
+      const touched =
+        mapDoc !== undefined
+          ? mapPaths(mapDoc)
+          : batch.plan === undefined
+            ? undefined
+            : planEntryPaths(state(), batch.plan);
+      const files =
+        touched === undefined ? [] : await options.olderTestsAt(own.repo, start, touched);
+      if (files.length > 0) {
+        inputs.push({
+          name: olderTests.name,
+          source: {
+            kind: 'older-tests',
+            repo: own.repo,
+            base: start,
+            reaches: mapDoc !== undefined ? 'map' : 'plan-entry',
+          },
+          text: files.join('\n'),
+        });
       }
     }
     // A Finer simplifies the change, and Brett mutates it, so each reads it as a Taster of a diff

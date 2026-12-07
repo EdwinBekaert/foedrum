@@ -11,7 +11,7 @@ import { planEntryText } from '../../src/engine/plan-comment.ts';
 import { pathInside } from '../../src/platform/paths.ts';
 import { ClaudeToolResult, ClaudeToolUse } from '../../src/schemas/claude-stream.ts';
 import type { Event, GravityReading, Usage } from '../../src/schemas/events.ts';
-import { Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
+import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
 import { planOf } from '../../src/schemas/plan.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { FakeApiComment } from '../../test/helpers/fake-github-api.ts';
@@ -1340,7 +1340,9 @@ export const brewerBreweryFiles = (
   names: { brewery: string; target: string; user: string },
 ): Record<string, string> => ({
   [`recipes/${REAL_BREWER_RECIPE}.jsonc`]: brewerRecipeText(settings),
-  'models.jsonc': json({ claude: { models: { [MEASURED]: settings.model } } }),
+  'models.jsonc': json({
+    [DEFAULT_AGENT]: { kind: 'claude', models: { [MEASURED]: settings.model } },
+  }),
   'foedrum.jsonc': json({
     brewery: names.brewery,
     users: [names.user],

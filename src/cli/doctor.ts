@@ -26,6 +26,7 @@ import {
 import { pastaResolverGap, setupStack } from '../platform/check-sandbox.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
+import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { oneLine } from './brew.ts';
 import { columns } from './columns.ts';
@@ -173,6 +174,8 @@ export interface Diagnosis {
   setupNetwork?: string;
   /** Where brewers' model traffic goes, when ANTHROPIC_BASE_URL is set; never a problem. */
   modelTraffic?: string;
+  /** The agent every brewer step runs on, when foedrum.jsonc reads; never a problem. */
+  agent?: string;
   /** How this machine is kept awake while an attempt runs; never a problem. */
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
@@ -854,9 +857,11 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...stackProblems(facts),
   ];
   const setupNetwork = setupNetworkLine(facts);
-  const tasting = tastingLine(facts, recipes.steps);
-  const modelTraffic = modelTrafficLine(facts.modelBaseUrl);
   const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
+  // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default.
+  const agent = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
+  const tasting = tastingLine(facts, recipes.steps, agent);
+  const modelTraffic = modelTrafficLine(facts.modelBaseUrl);
   const testGates = read?.valid
     ? Object.entries(read.value.repositories).map(
         ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
@@ -881,6 +886,11 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
+    ...(read?.valid
+      ? {
+          agent: `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`,
+        }
+      : {}),
     isolation,
     advice,
     problems,
@@ -920,11 +930,12 @@ const denylistLine = (denylist: DenylistFact): string => {
 
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged
- * tasted list; none when doctor read no event log or the recipes do not load.
+ * tasted list of the agent `agent`; none when doctor read no event log or the recipes do not load.
  */
 const tastingLine = (
   facts: DoctorFacts,
   steps: ((recipe: string, stepId: string) => StepInUse | undefined) | undefined,
+  agent: string,
 ): string | undefined => {
   const { tasting } = facts;
   if (tasting === undefined || steps === undefined) return undefined;
@@ -938,12 +949,13 @@ const tastingLine = (
     return `Tasting: models.jsonc cannot be read (${oneLine(printable(facts.modelsUnreadable))}).`;
   }
   const problems: string[] = [];
-  const models = mergedModels(facts.models, facts.brewery?.defaults?.models, problems);
-  if (models === undefined) return `Tasting: ${oneLine(printable(problems.join('; ')))}`;
+  const agents = mergedModels(facts.models, facts.brewery?.defaults?.models, problems);
+  if (agents === undefined) return `Tasting: ${oneLine(printable(problems.join('; ')))}`;
   const { untasted, cheaper } = tastingSuggestions({
     attempts: tasting.used,
     stepOf: steps,
-    tasted: models.claude.tasted,
+    // An agent no models.jsonc defines is a required problem of its own: nothing is tasted on it.
+    tasted: agentOf(agents, agent)?.tasted ?? [],
     now: tasting.at,
   });
   if (untasted.length === 0 && cheaper.length === 0) {
@@ -1007,6 +1019,7 @@ export const formatDiagnosis = ({
   tools,
   setupNetwork,
   modelTraffic,
+  agent,
   isolation,
   advice,
   problems,
@@ -1035,6 +1048,7 @@ export const formatDiagnosis = ({
     '',
     ...(setupNetwork === undefined ? [] : [setupNetwork]),
     ...(modelTraffic === undefined ? [] : [modelTraffic]),
+    ...(agent === undefined ? [] : [agent]),
     `Isolation: ${isolation.level} (${isolation.why})`,
     ...advice.map((line) => `  ${line}`),
     ...(defaults === undefined

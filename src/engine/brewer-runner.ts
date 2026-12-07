@@ -365,10 +365,10 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // claude refuses every request until the window resets: another attempt now would be refused
-  // too, so the engine holds the brewers until the reset claude named.
+  // too, so the engineer decides, as for a spend limit (ADR 1597).
   if (facts.usageLimit !== undefined) {
     const { limit, resets } = facts.usageLimit;
-    const summary = `claude hit its ${limit} limit, which resets ${resets}`;
+    const summary = `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`;
     return { kind: 'blocked', blockerKind: 'environment', summary, usageLimit: facts.usageLimit };
   }
   // Nothing resets by itself: no request goes through until a human acts.

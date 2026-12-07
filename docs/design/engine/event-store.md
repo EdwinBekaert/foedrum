@@ -12,5 +12,5 @@ The `EventStore` interface (`src/engine/event-store.ts`) hides the storage; its 
   `batch.ordered` sets the routing deadline, and so does `batch.resumed` when a retry sends the batch back to Ordered ([ADR 0032](../../adr/0032-routing-deadline-for-ordered-batches.md)); `step.scheduled` sets its step's deadline and ends a routing deadline or a Conditioning or Stuck reminder; `batch.waiting` sets the reminder in place of a routing deadline; `batch.stuck` replaces every deadline of the batch with its reminder ([ADR 0025](../../adr/0025-batch-lifecycle-stuck-reminders-and-rewind.md)); `step.finished` clears its own attempt's deadline; `batch.on_tap` and `batch.cancelled` clear every deadline of the batch.
 
 Events are validated against the zod schemas when appended and when read.
-All writes go through `withTransaction` (`BEGIN IMMEDIATE`; rolled back on any throw; not nestable), in WAL mode with a busy timeout.
+All writes go through `withTransaction` (`BEGIN IMMEDIATE`; rolled back on any throw; not nestable), in WAL mode with a busy timeout, and a command folds the log before its transaction, so the lock is held for the tail only ([ADR 1623](../../adr/1623-no-command-holds-the-write-lock-while-it-folds-and-serve-waits-out-a-busy-database.md)).
 The store reads no clock: callers pass `now`.

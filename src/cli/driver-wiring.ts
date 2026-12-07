@@ -6,6 +6,7 @@
 import { dirname, join } from 'node:path';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
+import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
@@ -447,6 +448,8 @@ export const wireDriver = async (
         say(`the system map of ${event.repo} was not recorded: ${decision.reason}`);
     },
     testMapAt: mapAt,
+    // The Gauger is told which older test files its change reaches.
+    olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt }),
     mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
     // A brewer that asks for house yeast gets the rules that match its change.
     houseYeast: {
@@ -477,7 +480,7 @@ export const wireDriver = async (
   // What the batch's recipe schedules next, a check or a red proof, is the batch's.
   const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
-  const attempts = attemptBrewers({ state, brewers: setup.brewers, models: setup.models });
+  const attempts = attemptBrewers({ state, brewers: setup.brewers });
   // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
   // change the test map only.
   const surveying = surveyed({
@@ -611,8 +614,6 @@ export const wireDriver = async (
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: attempts.reads,
-    // The family of the model the brewer's step runs on says which closed usage window holds it.
-    family: attempts.family,
     // A retry continues the session of a brewer that resumes, but an interactive step's: its
     // session opens anew, with the whole prompt. An answer continues it for every brewer, with no
     // say of this.

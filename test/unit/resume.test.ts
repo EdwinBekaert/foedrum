@@ -317,6 +317,16 @@ describe('foedrum resume (ADR 0126)', () => {
     ]);
   });
 
+  it('writes the settings again with the extra settings of the agent in use, as the batch runner does (ADR 1597)', async () => {
+    const helper = '/home/ann/bin/anthropic-key-helper';
+    const agent = { ...setup.models, settings: { apiKeyHelper: helper } };
+    const withHelper = { ...setup, models: agent };
+    await resume(undefined, { setup: async () => ({ kind: 'ready', setup: withHelper }) });
+    const written = settings[0]?.settings as { apiKeyHelper?: string; permissions?: unknown };
+    assert.equal(written.apiKeyHelper, helper);
+    assert.ok(written.permissions, 'the runner’s own permissions stay');
+  });
+
   it("writes the settings again with the toolchain folders of serve's PATH", async () => {
     const base = {
       PATH: '/home/brewer/.nvm/versions/node/v24.15.0/bin:/bin',
@@ -1038,10 +1048,7 @@ describe('foedrum resume (ADR 0126)', () => {
     });
 
     it("opens an attempt at the effort a Brewery's models.jsonc translates its brewer's to (ADR 0397)", async () => {
-      const models = {
-        ...setup.models,
-        claude: { ...setup.models.claude, efforts: { ...CLAUDE_EFFORTS, small: 'max' as const } },
-      };
+      const models = { ...setup.models, efforts: { ...CLAUDE_EFFORTS, small: 'max' as const } };
       const result = await resumeOf('12-1', 'innkeep', {
         setup: async () =>
           ({ kind: 'ready', setup: { ...setup, brewers: mash.brewers, models } }) as const,
