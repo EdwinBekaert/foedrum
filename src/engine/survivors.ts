@@ -1,5 +1,5 @@
 // Brett's confirmed survivors as the status comment, the pull request and the merge brief list
-// them, and as a blocking Brett step's findings (ADR 0319): each on one line, with its edit as a
+// them, and as a blocking Brett step's findings: each on one line, with its edit as a
 // one-line diff, and a count of the other verdicts.
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
@@ -10,18 +10,18 @@ export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
 
 /**
- * The mutants no test covers, in Brett's order (ADR 0489): they never ran, so they are no survivors
+ * The mutants no test covers, in Brett's order: they never ran, so they are no survivors
  * and block nothing, and the reports list them beside the survivors.
  */
 export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
 
-/** The most unjudged mutants of a Brett step the status comment and the merge brief name (ADR 0531). */
+/** The most unjudged mutants of a Brett step the status comment and the merge brief name. */
 const MOST_UNJUDGED = 10;
 
 /**
  * The mutants left unjudged, each as `not judged: file:line original → replacement: why`, at most
- * `MOST_UNJUDGED` and then a count of the rest (ADR 0531): they never block, but a reader sees each.
+ * `MOST_UNJUDGED` and then a count of the rest: they never block, but a reader sees each.
  */
 export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] => {
   const all = mutants.flatMap((mutant) =>
@@ -39,7 +39,7 @@ export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told)
 export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
 
 /**
- * The sentence naming the test files Brett named that no run used (ADR 0489), as the engine wrote
+ * The sentence naming the test files Brett named that no run used, as the engine wrote
  * it at the end of the step's summary; none when the output has no summary or it holds no such
  * sentence. The last one counts, as the engine appends its own after Brett's text.
  */
@@ -53,7 +53,7 @@ export const leftOutOf = (output: unknown): string | undefined => {
 
 type Told = (text: string) => string;
 
-/** A survivor's edit as a one-line diff, and the bug it plants; a record from before ADR 0319 has no edit. */
+/** A survivor's edit as a one-line diff, and the bug it plants; an older record carries no edit. */
 const plantedText = (
   { original, replacement, description }: MutantRecord,
   told: Told = (text) => text,
@@ -63,12 +63,12 @@ const plantedText = (
     told(description),
   ].join(': ');
 
-/** How a verdict a later round kept is marked, with the round that decided it (ADR 0441). */
+/** How a verdict a later round kept is marked, with the round that decided it. */
 export const keptText = (keptFrom: number): string => `kept from round ${keptFrom}`;
 
 /**
  * A survivor where it is, its edit and the bug it plants, each text told by `told`; a kept one
- * with the round that decided it (ADR 0441).
+ * with the round that decided it.
  */
 export const survivorText = (survivor: MutantRecord, told: Told = (text) => text): string =>
   `${told(survivor.file)}:${survivor.line}: ${plantedText(survivor, told)}${
@@ -86,7 +86,7 @@ const verdictWords: Readonly<Record<MutantVerdict['kind'], string>> = {
 
 /**
  * How many mutants there were, and had each verdict, those none had left out, and how many of
- * them a later round kept, by the round that decided each (ADR 0441):
+ * them a later round kept, by the round that decided each:
  * `3 mutants: 1 survived, 2 killed (2 kept from round 1)`.
  */
 const mutantCounts = (mutants: readonly MutantRecord[]): string => {
@@ -118,7 +118,7 @@ export const mutantLines = (mutants: readonly MutantRecord[], told: Told): strin
       ];
 
 /**
- * A survivor as a blocking Brett step's finding (ADR 0319): on a line the change added, so
+ * A survivor as a blocking Brett step's finding: on a line the change added, so
  * introduced, and major, as a gap in the change's tests holds a blocking step up.
  */
 export const survivorFinding = (survivor: MutantRecord): TastingFinding => ({

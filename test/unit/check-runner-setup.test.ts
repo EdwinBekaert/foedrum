@@ -11,6 +11,7 @@ import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const ref = { batchId: '12-1', stepId: 'green', attempt: 1 };
@@ -19,11 +20,10 @@ const deadlineAt = '2026-10-17T12:30:00.000Z';
 const env = { base: { PATH: '/usr/bin' }, forced: { npm_config_ignore_scripts: 'true' } };
 
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     ...ref,
     at: now.toISOString(),
     worktree: {
@@ -32,7 +32,7 @@ const events: Event[] = [
       branch: 'foedrum/12-1/green/1',
       commit: 'c'.repeat(40),
     },
-  },
+  }),
 ];
 
 type Call = { file: string; options: ExecOptions };

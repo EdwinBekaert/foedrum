@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { checkSlots, runningChecks, waitsForSlot } from '../../src/engine/check-slots.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const green = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
@@ -29,13 +30,7 @@ describe('check slots', () => {
     const slots = checkSlots(checkRecipes, 2) ?? assert.fail('a cap of 2');
     const state = fold([
       ...stepBatch('b1', { deadlineAt: at(30), startedAt: at(0) }),
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'planned',
-        reason: 'label',
-        source: 'label',
-      },
+      recipeChosenBy.label({ recipe: 'planned', reason: 'label' }),
     ]);
     assert.equal(runningChecks(state, slots), 1);
   });
@@ -64,7 +59,7 @@ describe('check slots', () => {
     const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1');
     const state = fold([
       ...stepBatch('b1', { deadlineAt: at(30) }),
-      { type: 'order.paused', order: { issue: 1 }, by: 'ann', via: 'terminal' },
+      eventBuilders['order.paused']({ order: { issue: 1 }, by: 'ann' }),
       ...stepBatch('b2', { deadlineAt: at(45) }),
     ]);
     assert.equal(waitsForSlot(state, slots, green('b2')), false);

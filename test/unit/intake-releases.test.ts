@@ -18,6 +18,7 @@ import type { LatestRelease, ReleaseReader } from '../../src/engine/releases.ts'
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type Event, MAX_RELEASE_NOTES_LENGTH } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -33,24 +34,7 @@ const pr = (n: number): string => `https://github.com/acme/lib-core/pull/${n}`;
 const v1: LatestRelease = { version: 'v1.0.0', published: '2026-10-26T11:00:00.000Z' };
 const v2: LatestRelease = { version: 'v2.0.0', published: '2026-10-26T11:30:00.000Z' };
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  routeBy,
-});
-const onTap = (batchId: string, ...pullRequests: string[]): Event => ({
-  type: 'batch.on_tap',
-  batchId,
-  pullRequests,
-});
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
+const orderedOne = eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy });
 /**
  * Order #1, decomposed into `subOrders` ([issue, repository]) with `blocks` ([sub-order, blocked
  * by, kind]), its batch On tap so it holds no slot.
@@ -59,14 +43,23 @@ const decomposed = (
   subOrders: readonly (readonly [number, string])[],
   blocks: readonly [number, number, 'code' | 'release'][],
 ): Event[] => [
-  ordered('1-1', 1),
-  {
-    type: 'order.decomposed',
+  orderedOne,
+  eventBuilders['order.decomposed']({
     batchId: '1-1',
     subOrders: subOrders.map(([issue, repo]) => ({ issue, repo })),
     dependencies: blocks.map(([subOrder, blockedBy, kind]) => ({ subOrder, blockedBy, kind })),
-  },
-  onTap('1-1'),
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+];
+/** Sub-order #`issue`'s batch `batchId`, ordered under #1's and On tap with `pullRequest`. */
+const onTapWith = (batchId: string, issue: number, pullRequest: string): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order: { issue }, parentBatchId: '1-1', routeBy }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
+];
+/** The same, its pull request merged. */
+const mergedWith = (batchId: string, issue: number, pullRequest: string): Event[] => [
+  ...onTapWith(batchId, issue, pullRequest),
+  eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
 ];
 /** #3 waits for a release of #2's repository, `acme/lib-core`; #2's pull request merged. */
 const waiting: Event[] = [
@@ -77,9 +70,7 @@ const waiting: Event[] = [
     ],
     [[3, 2, 'release']],
   ),
-  ordered('2-1', 2, '1-1'),
-  onTap('2-1', pr(5)),
-  ended('2-1', pr(5), 'merged'),
+  ...mergedWith('2-1', 2, pr(5)),
 ];
 
 const issue = (number: number): TargetIssue => ({
@@ -293,9 +284,7 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
         ],
         [[3, 2, 'release']],
       ),
-      ordered('2-1', 2, '1-1'),
-      onTap('2-1', pr(5)),
-      ended('2-1', pr(5), 'merged'),
+      ...mergedWith('2-1', 2, pr(5)),
     );
     const { reader, asked } = fakeReader({ 'Acme/Lib-Core': v1 }, { [v1.version]: [pr(5)] });
     await poll(reader);
@@ -342,11 +331,14 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
         ],
         [[3, 2, 'release']],
       ),
-      ordered('2-1', 2, '1-1'),
-      onTap('2-1', pr(5)),
+      ...onTapWith('2-1', 2, pr(5)),
       // Recorded before the merge: it does not count, and the next one is needed.
-      { type: 'release.observed', repo: 'Acme/Lib-Core', package: 'lib-core', version: 'v1.0.0' },
-      ended('2-1', pr(5), 'merged'),
+      eventBuilders['release.observed']({
+        repo: 'Acme/Lib-Core',
+        package: 'lib-core',
+        version: 'v1.0.0',
+      }),
+      eventBuilders['pull_request.ended']({ batchId: '2-1', pullRequest: pr(5), state: 'merged' }),
     );
     const { reader, asked } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
     await poll(reader);
@@ -369,12 +361,8 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
           [5, 4, 'release'],
         ],
       ),
-      ordered('2-1', 2, '1-1'),
-      onTap('2-1', pr(5)),
-      ended('2-1', pr(5), 'merged'),
-      ordered('4-1', 4, '1-1'),
-      onTap('4-1', pr(8)),
-      ended('4-1', pr(8), 'merged'),
+      ...mergedWith('2-1', 2, pr(5)),
+      ...mergedWith('4-1', 4, pr(8)),
     );
     const { reader, latest } = fakeReader(
       { [lib]: v1 },
@@ -391,12 +379,7 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
   });
 
   it("records a release that holds one of a blocker's merged pull requests (review of #578)", async () => {
-    recorded(
-      ...waiting,
-      ordered('2-2', 2, '1-1'),
-      onTap('2-2', pr(6)),
-      ended('2-2', pr(6), 'merged'),
-    );
+    recorded(...waiting, ...mergedWith('2-2', 2, pr(6)));
     // It holds the first merge of #2, not the second.
     const { reader, asked } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
     await poll(reader);
@@ -412,12 +395,13 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
       holds: async () => {
         // Another driver records the same release while this pass reads.
         store.withTransaction((tx) => {
-          tx.append({
-            type: 'release.observed',
-            repo: lib,
-            package: 'lib-core',
-            version: 'v1.0.0',
-          });
+          tx.append(
+            eventBuilders['release.observed']({
+              repo: lib,
+              package: 'lib-core',
+              version: 'v1.0.0',
+            }),
+          );
         });
         return true;
       },
@@ -451,23 +435,28 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
         ],
         [[3, 2, 'release']],
       ),
-      ordered('2-1', 2, '1-1'),
-      onTap('2-1', pr(5)),
+      ...onTapWith('2-1', 2, pr(5)),
     ];
     const cases: Event[][] = [
-      [ordered('1-1', 1)],
-      [...code, ordered('2-1', 2, '1-1'), onTap('2-1', pr(5)), ended('2-1', pr(5), 'merged')],
+      [orderedOne],
+      [...code, ...mergedWith('2-1', 2, pr(5))],
       blocked,
-      [...blocked, ended('2-1', pr(5), 'closed')],
+      [
+        ...blocked,
+        eventBuilders['pull_request.ended']({
+          batchId: '2-1',
+          pullRequest: pr(5),
+          state: 'closed',
+        }),
+      ],
       [
         ...waiting,
-        {
-          type: 'batch.cancelled',
+        eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           by: 'ada',
           via: 'terminal',
-        },
+        }),
       ],
     ];
     for (const events of cases) {
@@ -481,7 +470,11 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
   });
 
   it('records the release of a paused order, and under pause --all, without ordering', async () => {
-    const paused: Event = { type: 'order.paused', order: { issue: 1 }, by: 'ada', via: 'terminal' };
+    const paused = eventBuilders['order.paused']({
+      order: { issue: 1 },
+      by: 'ada',
+      via: 'terminal',
+    });
     recorded(...waiting, paused);
     const { reader } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
     await poll(reader);
@@ -490,7 +483,7 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
 
     store.close();
     store = openSqliteEventStore(':memory:');
-    recorded(...waiting, { type: 'order.paused', by: 'ada', via: 'terminal' });
+    recorded(...waiting, eventBuilders['order.paused']({ by: 'ada', via: 'terminal' }));
     await poll(reader);
     assert.deepStrictEqual(releases(), [`${lib} lib-core v1.0.0`]);
     assert.ok(!started());
@@ -528,12 +521,8 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
           [5, 4, 'release'],
         ],
       ),
-      ordered('2-1', 2, '1-1'),
-      onTap('2-1', pr(5)),
-      ended('2-1', pr(5), 'merged'),
-      ordered('4-1', 4, '1-1'),
-      onTap('4-1', pr(8)),
-      ended('4-1', pr(8), 'merged'),
+      ...mergedWith('2-1', 2, pr(5)),
+      ...mergedWith('4-1', 4, pr(8)),
     );
     const { reader, latest } = fakeReader(
       { [lib]: new Error('GitHub answered 502'), [web]: v1 },

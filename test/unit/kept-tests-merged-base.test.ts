@@ -11,6 +11,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { orderedEvents } from '../helpers/rewind-events.ts';
 
@@ -37,17 +38,15 @@ const moduleMap: MapRead = {
   },
 };
 
-/** Main's merge into the batch's line, recorded for the Cellarman's attempt before the Taster's. */
-const merged: Event = {
-  type: 'effect.applied',
-  key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'implement', attempt: 1 })),
-  result: { base: mainBase, merged: mergeCommit },
-};
 const events: Event[] = [
   ...orderedEvents,
   ...attemptStartedAt('gauge', 1, batchStart),
   ...attemptStartedAt('implement', 1, tipOf(1)),
-  merged,
+  // Main's merge into the batch's line, recorded for the Cellarman's attempt before the Taster's.
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'implement', attempt: 1 })),
+    result: { base: mainBase, merged: mergeCommit },
+  }),
   ...attemptStartedAt('taste', 1, tasterStart),
 ];
 

@@ -1,5 +1,5 @@
-// Where an attempt the tests guard refused goes (ADR 0528, amending ADR 0358): to the step whose
-// tests it kept, once in each pass, instead of trying again until the batch is Stuck.
+// Where an attempt the tests guard refused goes: to the step whose tests it kept, once in each
+// pass, instead of trying again until the batch is Stuck (docs/design/checks/red-proof.md).
 
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
@@ -20,7 +20,7 @@ export const provenStepOf = (recipe: Recipe): string | undefined =>
 /**
  * The step the findings of `stepId` that name the Gauger's tests go back to: the proven step, when
  * `stepId` is a lone step whose findings route goes to another step, so no group settles it and the
- * route does not already go there (ADR 0528).
+ * route does not already go there.
  */
 export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
   const goto = recipe.routesTo(stepId, 'findings');
@@ -33,8 +33,8 @@ export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
 /**
  * Where the code round goes once attempt `attempt` of `stepId`, the Gauger, succeeds, and from which
  * step's findings: the Taster whose route sent it, when some of that Taster's findings were not the
- * Gauger's, so they go on along the Taster's own findings route (ADR 0528). None for a round a
- * person's answer sent, which hands its own findings on (ADR 0506), and for a round the step's own
+ * Gauger's, so they go on along the Taster's own findings route. None for a round a person's
+ * answer sent, which hands its own findings on, and for a round the step's own
  * route sent.
  */
 export function handOnOf(
@@ -59,7 +59,7 @@ export function handOnOf(
 /**
  * The step the Gauger's success goes back to once attempt `attempt` of `stepId` succeeds: the step
  * whose attempt the tests guard refused and whose hand-over sent this round, when the refused round
- * had a route, so it goes on along that route (ADR 0552). None for a round that was not a
+ * had a route, so it goes on along that route. None for a round that was not a
  * hand-over, and for a refused first attempt, which goes on in recipe order.
  */
 export function handedBackOf(batch: Batch, stepId: string, attempt: number): string | undefined {
@@ -89,7 +89,7 @@ export function gaugerInRecipe(
 /**
  * The step an attempt of `stepId` that failed with `reason` goes to along a failed route: the
  * proven step, when the tests guard refused the attempt and the pass has not handed it over yet. A
- * second refusal in the same pass is none, so the step's attempts run out as before (ADR 0528).
+ * second refusal in the same pass is none, so the step's attempts run out as any failure's do.
  */
 export function handOverOf(
   recipe: Recipe,

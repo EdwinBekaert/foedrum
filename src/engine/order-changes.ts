@@ -1,4 +1,4 @@
-// What changed on a claimed issue after someone in `users` approved it (ADR 0368): its title, its
+// What changed on a claimed issue after someone in `users` approved it: its title, its
 // body or a comment, after the latest adding of its intake label, or after the engineer's latest
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
 // starts, and asks the engineer when anything did; it never goes on by itself.
@@ -63,9 +63,9 @@ export interface OrderCheckOptions {
   activity: (repo: string, issue: number, signal?: AbortSignal) => Promise<OrderActivity>;
   /** The Brewery's `users`, who approve. */
   users: readonly string[];
-  /** The Brewery's login, whose marked comments are Foedrum's own (ADR 0333). */
+  /** The Brewery's login, whose marked comments are Foedrum's own. */
   login: string;
-  /** The intake filter of a target repository, whose labels approve its issues (ADR 0359). */
+  /** The intake filter of a target repository, whose labels approve its issues. */
   filterOf: (repo: string) => IntakeFilter | undefined;
 }
 
@@ -131,7 +131,7 @@ export interface Approval {
 /**
  * Whether `approval` approved a change made at `at`: one before the second of a label or an order,
  * or one up to and with what a continue showed; none when there is no approval. Every other change
- * is one the order check asks about (ADR 0368).
+ * is one the order check asks about.
  */
 export const approves = (approval: Approval | undefined, at: string): boolean =>
   approval !== undefined &&
@@ -141,7 +141,7 @@ export const approves = (approval: Approval | undefined, at: string): boolean =>
 /**
  * The changes of `activity` since `approval`, or every one when it is undefined: each change of the
  * title, each edit of the body, and each comment made or changed, by anyone but Foedrum, whose
- * comments are its login's that end in an effect marker (ADR 0333). The first few by time, how
+ * comments are its login's that end in an effect marker. The first few by time, how
  * many more, and the latest one's time; undefined when there is none.
  */
 export const changesSince = (
@@ -178,9 +178,9 @@ export const changesSince = (
 
 /**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
- * brewer's or an action's (ADR 0368): it reads the issue's activity and gives what changed since
- * its approval. A Brewery order is never checked: no label approves it, and the Brewery is its
- * users' own repository (ADR 0359).
+ * brewer's or an action's: it reads the issue's activity and gives what changed since its
+ * approval. A Brewery order is never checked: no label approves it, and the Brewery is its users'
+ * own repository.
  */
 export const createOrderCheck =
   ({ activity, users, login, filterOf }: OrderCheckOptions): OrderCheck =>

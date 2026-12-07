@@ -1,12 +1,22 @@
 // The read guard's decisions on the hook input, with the path resolver injected, for both path
-// styles on every platform. Real links, junctions and short names are in test/unit/real-path.test.ts
-// and test/integration/read-guard.test.ts.
+// styles on every platform, and its entry on a machine the test gives it; this machine's resolver
+// is checked on one real link here, the rest of real links and junctions in
+// test/unit/real-path.test.ts. What only the operating system shows, a real short name and bash or
+// claude running the hook, no test runs (ADR 1595).
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
-import { type GuardDeps, readGuard } from '../../scripts/read-guard.ts';
+import { after, describe, it } from 'node:test';
+import {
+  type GuardDeps,
+  type ReadGuardMachine,
+  readGuard,
+  readGuardMachine,
+  runReadGuardWhenMain,
+} from '../../scripts/read-guard.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 
@@ -338,6 +348,30 @@ describe('readGuard: Windows paths', () => {
       ...win,
       links: { 'D:\\repo\\junction': 'C:\\Users\\u\\.config\\gh' },
     }));
+
+  it('blocks a junction inside that leads out on the same drive, and says where it leads', () =>
+    blocks(
+      winInput('Read', { file_path: 'D:\\repo\\home\\.config\\gh\\hosts.yml' }),
+      /"D:\\\\repo\\\\home\\\\.config\\\\gh\\\\hosts.yml" resolves to "D:\\\\Users\\\\u\\\\.config\\\\gh\\\\hosts.yml", outside the checkout/,
+      { ...win, links: { 'D:\\repo\\home': 'D:\\Users\\u' } },
+    ));
+
+  // A short (8.3) name is a second spelling of a long one, which only the resolver expands.
+  it('blocks a short name that leads outside, and says where it leads', () =>
+    blocks(
+      winInput('Read', { file_path: 'D:\\PROGRA~1\\x.txt' }),
+      /"D:\\\\PROGRA~1\\\\x.txt" resolves to "D:\\\\Program Files\\\\x.txt", outside the checkout/,
+      { ...win, links: { 'D:\\PROGRA~1': 'D:\\Program Files' } },
+    ));
+
+  it('allows a short name of a folder inside the checkout, resolved', async () => {
+    const { exitCode, stderr, calls } = await guard(
+      winInput('Read', { file_path: 'D:\\repo\\AFOLDE~1\\a.txt' }),
+      { ...win, links: { 'D:\\repo\\AFOLDE~1': 'D:\\repo\\a folder with a long name' } },
+    );
+    assert.deepEqual({ exitCode, stderr }, { exitCode: 0, stderr: '' });
+    assert.deepEqual(calls, ['D:\\repo', 'D:\\repo\\AFOLDE~1\\a.txt']);
+  });
 });
 
 describe('readGuard: what it cannot check', () => {
@@ -402,5 +436,168 @@ describe('the read-only agents', () => {
       const frontmatter = text.split('\n---\n')[0] ?? '';
       assert.ok(frontmatter.includes(READ_GUARD_HOOK), `${name} frontmatter:\n${frontmatter}`);
     }
+  });
+});
+
+// The hook's entry (ADR 1595): the checkout from CLAUDE_PROJECT_DIR, the machine's resolver, and the
+// exit code and stderr it hands back, on a machine the test gives it.
+describe('runReadGuardWhenMain', () => {
+  const machine = (
+    env: NodeJS.ProcessEnv,
+    links: Record<string, string> = {},
+  ): ReadGuardMachine => ({
+    env,
+    platform: 'linux',
+    load: async () => ({ homedir: '/home/u', realPath: fakeRealPath(links, []) }),
+  });
+  const run = async (input: string, at: ReadGuardMachine, isMain = true) => {
+    const written: string[] = [];
+    const exit: { exitCode?: number | string | null | undefined } = {};
+    await runReadGuardWhenMain(
+      isMain,
+      async () => input,
+      at,
+      (text) => written.push(text),
+      exit,
+    );
+    return { written, exitCode: exit.exitCode };
+  };
+  const inCheckout = { CLAUDE_PROJECT_DIR: '/repo' };
+
+  it('lets a read inside the checkout through with exit 0, writing nothing', async () => {
+    assert.deepEqual(
+      await run(hookInput('Read', { file_path: '/repo/a.ts' }), machine(inCheckout)),
+      {
+        written: [],
+        exitCode: 0,
+      },
+    );
+  });
+
+  it('blocks a read outside the checkout with exit 2 and one line', async () => {
+    const { written, exitCode } = await run(
+      hookInput('Read', { file_path: '/home/u/.config/gh/hosts.yml' }),
+      machine(inCheckout),
+    );
+    assert.equal(exitCode, 2);
+    assert.equal(written.length, 1);
+    assert.match(
+      written[0] ?? '',
+      /^Read is blocked: .* is outside the checkout \(\/repo\)[^\n]*\n$/,
+    );
+  });
+
+  it('blocks with exit 2 when CLAUDE_PROJECT_DIR is not set', async () => {
+    const { written, exitCode } = await run(
+      hookInput('Read', { file_path: '/repo/a.ts' }),
+      machine({}),
+    );
+    assert.equal(exitCode, 2);
+    assert.match(written.join(''), /CLAUDE_PROJECT_DIR is not set/);
+  });
+
+  it("resolves with the machine's resolver: a link inside that leads out is blocked", async () => {
+    const { exitCode, written } = await run(
+      hookInput('Read', { file_path: '/repo/link/hosts.yml' }),
+      machine(inCheckout, { '/repo/link': '/home/u/.config/gh' }),
+    );
+    assert.equal(exitCode, 2);
+    assert.match(written.join(''), /resolves to/);
+  });
+
+  // A machine whose platform is not the host's on any leg: /repo is a path without a drive on
+  // Windows, D:\repo is relative elsewhere.
+  it("reads paths in the machine's platform, not the host's", async () => {
+    const posix = process.platform !== 'win32';
+    const at: ReadGuardMachine = {
+      env: { CLAUDE_PROJECT_DIR: posix ? 'D:\\repo' : '/repo' },
+      platform: posix ? 'win32' : 'linux',
+      load: async () => ({ homedir: posix ? 'C:\\Users\\u' : '/home/u', realPath: (path) => path }),
+    };
+    const file_path = posix ? 'D:\\repo\\a.ts' : '/repo/a.ts';
+    assert.deepEqual(
+      await run(hookInput('Read', { file_path }, posix ? 'D:\\repo' : '/repo'), at),
+      {
+        written: [],
+        exitCode: 0,
+      },
+    );
+  });
+
+  it('loads nothing for a tool it does not guard', async () => {
+    const at: ReadGuardMachine = {
+      env: inCheckout,
+      platform: 'linux',
+      load: async () => assert.fail('loaded for Bash'),
+    };
+    assert.deepEqual(await run(hookInput('Bash', { command: 'ls' }), at), {
+      written: [],
+      exitCode: 0,
+    });
+  });
+
+  // The one call no test can run, since an imported module is not the hook: pinned as text, so a
+  // call that passed another exit or no import.meta.main fails here.
+  it("is the module's one call at its end, with import.meta.main, stdin, stderr and process", () => {
+    const text = readFileSync(join(root, 'scripts', 'read-guard.ts'), 'utf8').replace(
+      /\r\n/g,
+      '\n',
+    );
+    assert.ok(
+      text.endsWith(
+        '\nawait runReadGuardWhenMain(\n  import.meta.main,\n  readStdin,\n  readGuardMachine(),\n  process.stderr.write.bind(process.stderr),\n  process,\n);\n',
+      ),
+      text.slice(-300),
+    );
+    assert.equal(text.match(/runReadGuardWhenMain\(/g)?.length, 1);
+  });
+
+  it('does nothing when it is not run as the hook', async () => {
+    let read = false;
+    const exit: { exitCode?: number | string | null | undefined } = {};
+    const written: string[] = [];
+    await runReadGuardWhenMain(
+      false,
+      async () => {
+        read = true;
+        return hookInput('Read', { file_path: '/etc/passwd' });
+      },
+      machine(inCheckout),
+      (text) => written.push(text),
+      exit,
+    );
+    assert.deepEqual(
+      { read, written, exitCode: exit.exitCode },
+      { read: false, written: [], exitCode: undefined },
+    );
+  });
+});
+
+describe('readGuardMachine', () => {
+  const dirs: TempDir[] = [];
+  after(() => {
+    for (const dir of dirs) dir.remove();
+  });
+
+  it("is this process's environment and platform, and its home folder", async () => {
+    const machine = readGuardMachine();
+    assert.equal(machine.env, process.env);
+    assert.equal(machine.platform, process.platform);
+    assert.equal((await machine.load()).homedir, homedir());
+  });
+
+  // A junction on Windows, which needs no privilege; a directory link elsewhere, made with node:fs.
+  it('resolves with the real resolver: a link to its target, the rest appended', async () => {
+    const dir = makeTempDir('read-guard-machine');
+    dirs.push(dir);
+    const target = join(dir.path, 'target');
+    mkdirSync(target);
+    const link = join(dir.path, 'link');
+    symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    const { realPath } = await readGuardMachine().load();
+    assert.equal(
+      realPath(join(link, 'missing.txt')),
+      join(realpathSync.native(target), 'missing.txt'),
+    );
   });
 });

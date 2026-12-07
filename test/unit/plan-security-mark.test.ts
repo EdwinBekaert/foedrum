@@ -14,6 +14,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter, readOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc, planOf } from '../../src/schemas/plan.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 
 const at = '2026-11-05T10:00:00.000Z';
@@ -42,25 +43,22 @@ const done = (...subOrders: unknown[]) => ({
 
 /** Batch 7-1 planned the order with `plan`, and a person approved it. */
 const planned = (plan: unknown): Event[] => [
-  { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: at },
-  { type: 'step.scheduled', batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 }, routeBy: at }),
+  eventBuilders['step.scheduled']({ batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
     outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(plan)) },
-  },
-  {
-    type: 'batch.approved',
+  }),
+  eventBuilders['batch.approved']({
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
@@ -68,7 +66,7 @@ const planned = (plan: unknown): Event[] => [
     by: 'ann',
     via: 'terminal',
     at,
-  },
+  }),
 ];
 
 const origin = { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'writer' };
@@ -91,24 +89,16 @@ const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
   const path = join('/work', `${stepId}-1`);
   const events: Event[] = [
     ...planned(plan),
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: at,
       parentBatchId: '7-1',
       plan: origin,
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '12-1',
-      recipe: 'nip',
-      reason: 'label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', ...ref, deadlineAt: at },
-    {
-      type: 'step.started',
+    }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: path },
@@ -118,7 +108,7 @@ const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
         branch: `foedrum/12-1/${stepId}/1`,
         commit: 'c'.repeat(40),
       },
-    },
+    }),
   ];
   const plans = createAttemptPlans({
     state: () => fold(events),

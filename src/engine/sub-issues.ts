@@ -1,4 +1,4 @@
-// The Brewery's own issues as an order's sub-orders (#590): opened with their labels, linked under
+// The Brewery's own issues as an order's sub-orders: opened with their labels, linked under
 // their order as sub-issues and to each other as "blocked by", the way GitHub records them
 // (docs/design/intake/trackers.md). The target issues' `TargetTracker` stays read-only.
 

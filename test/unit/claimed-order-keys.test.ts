@@ -25,42 +25,48 @@ import {
   claimedRecipes,
   issueAccepted,
 } from '../helpers/claimed-order-approval.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 
 const web = CLAIMED_REPO;
 const routeBy = '2026-10-26T13:00:00.000Z';
-const at = '2026-10-15T12:00:00.000Z';
 const pr = (n: number): string => `https://github.com/acme/web/pull/${n}`;
 
 // Batch web-3 brews acme/web#3, whose order is the Brewery issue 20, split into 21 and 22.
-const claimedOrdered: Event = {
-  type: 'batch.ordered',
+const claimedOrdered: Event = eventBuilders['batch.ordered']({
   batchId: 'web-3',
   order: { issue: 3, repo: web },
   routeBy,
-};
+});
 const orderOpened = claimedOrderOpened;
-const split = (...issues: number[]): Event => ({
-  type: 'order.decomposed',
+const split = eventBuilders['order.decomposed']({
   batchId: 'web-3',
-  subOrders: issues.map((issue) => ({ issue, repo: web })),
-  dependencies: [],
+  subOrders: [
+    { issue: 21, repo: web },
+    { issue: 22, repo: web },
+  ],
 });
-const onTap = (batchId: string, ...pullRequests: string[]): Event => ({
-  type: 'batch.on_tap',
-  batchId,
-  pullRequests,
-});
-const subOrdered = (issue: number): Event => ({
-  type: 'batch.ordered',
-  batchId: `${issue}-1`,
-  order: { issue },
+const splitOnTap = eventBuilders['batch.on_tap']({ batchId: 'web-3' });
+const subOrdered21 = eventBuilders['batch.ordered']({
+  batchId: '21-1',
+  order: { issue: 21 },
   parentBatchId: 'web-3',
   routeBy,
 });
-const merged = (issue: number, n: number): Event[] => [
-  onTap(`${issue}-1`, pr(n)),
-  { type: 'pull_request.ended', batchId: `${issue}-1`, pullRequest: pr(n), state: 'merged' },
+const subOrdered22 = eventBuilders['batch.ordered']({
+  batchId: '22-1',
+  order: { issue: 22 },
+  parentBatchId: 'web-3',
+  routeBy,
+});
+// Sub-order 21's pull request 5 and sub-order 22's pull request 6, each opened and merged.
+const merged21: Event[] = [
+  eventBuilders['batch.on_tap']({ batchId: '21-1', pullRequests: [pr(5)] }),
+  eventBuilders['pull_request.ended']({ batchId: '21-1', pullRequest: pr(5), state: 'merged' }),
+];
+const merged22: Event[] = [
+  eventBuilders['batch.on_tap']({ batchId: '22-1', pullRequests: [pr(6)] }),
+  eventBuilders['pull_request.ended']({ batchId: '22-1', pullRequest: pr(6), state: 'merged' }),
 ];
 const batchOf = (state: State, id: string) =>
   state.batches.get(id) ?? assert.fail(`no batch ${id}`);
@@ -94,17 +100,17 @@ describe("a sub-order's pull request is part of a claimed issue (ADR 0545)", () 
   const state = fold([
     claimedOrdered,
     orderOpened,
-    split(21),
-    subOrdered(21),
-    { type: 'batch.ordered', batchId: 'web-21', order: { issue: 21, repo: web }, routeBy },
-    { type: 'batch.ordered', batchId: '5-1', order: { issue: 5 }, routeBy },
-    {
-      type: 'order.decomposed',
-      batchId: '5-1',
-      subOrders: [{ issue: 6, repo: web }],
-      dependencies: [],
-    },
-    { type: 'batch.ordered', batchId: '6-1', order: { issue: 6 }, parentBatchId: '5-1', routeBy },
+    eventBuilders['order.decomposed']({ batchId: 'web-3', subOrders: [{ issue: 21, repo: web }] }),
+    subOrdered21,
+    eventBuilders['batch.ordered']({ batchId: 'web-21', order: { issue: 21, repo: web }, routeBy }),
+    eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 }, routeBy }),
+    eventBuilders['order.decomposed']({ batchId: '5-1', subOrders: [{ issue: 6, repo: web }] }),
+    eventBuilders['batch.ordered']({
+      batchId: '6-1',
+      order: { issue: 6 },
+      parentBatchId: '5-1',
+      routeBy,
+    }),
   ]);
 
   it('names the claimed issue of the order a sub-order belongs to', () => {
@@ -125,13 +131,8 @@ describe('the sub-orders left of a claimed order (ADR 0545)', () => {
 
   it('are none while its Brewery issue is not open, though its target number is a Brewery order', () => {
     const state = fold([
-      { type: 'batch.ordered', batchId: '3-1', order: { issue: 3 }, routeBy },
-      {
-        type: 'order.decomposed',
-        batchId: '3-1',
-        subOrders: [{ issue: 4, repo: web }],
-        dependencies: [],
-      },
+      eventBuilders['batch.ordered']({ batchId: '3-1', order: { issue: 3 }, routeBy }),
+      eventBuilders['order.decomposed']({ batchId: '3-1', subOrders: [{ issue: 4, repo: web }] }),
       claimedOrdered,
     ]);
     assert.equal(hasSubOrdersLeft(state, { issue: 3 }), true);
@@ -139,21 +140,15 @@ describe('the sub-orders left of a claimed order (ADR 0545)', () => {
   });
 
   it('are the ones of its breakdown with no batch yet', () => {
-    const base = [claimedOrdered, orderOpened, split(21, 22)];
+    const base = [claimedOrdered, orderOpened, split];
     assert.equal(hasSubOrdersLeft(fold(base), order), true);
-    assert.equal(hasSubOrdersLeft(fold([...base, subOrdered(21)]), order), true);
-    assert.equal(hasSubOrdersLeft(fold([...base, subOrdered(21), subOrdered(22)]), order), false);
+    assert.equal(hasSubOrdersLeft(fold([...base, subOrdered21]), order), true);
+    assert.equal(hasSubOrdersLeft(fold([...base, subOrdered21, subOrdered22]), order), false);
   });
 });
 
 describe("a claimed order's split batch holds its claim (ADR 0545)", () => {
-  const base: Event[] = [
-    claimedOrdered,
-    orderOpened,
-    split(21, 22),
-    onTap('web-3'),
-    subOrdered(21),
-  ];
+  const base: Event[] = [claimedOrdered, orderOpened, split, splitOnTap, subOrdered21];
   const standing = (events: Event[]) => {
     const state = fold(events);
     return claimStandingOf(state, batchOf(state, 'web-3'), web);
@@ -161,65 +156,70 @@ describe("a claimed order's split batch holds its claim (ADR 0545)", () => {
 
   it('is held until every sub-order has a merged pull request, then released by its effects', () => {
     assert.equal(standing(base), 'held');
-    assert.equal(standing([...base, ...merged(21, 5)]), 'held');
-    const both = [...base, ...merged(21, 5), subOrdered(22), ...merged(22, 6)];
+    assert.equal(standing([...base, ...merged21]), 'held');
+    const both = [...base, ...merged21, subOrdered22, ...merged22];
     assert.equal(standing(both), 'releasing');
     const applied = ['release.label', 'release.comment', 'release.order', 'release.ref'].map(
-      (effect): Event => ({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: 'web-3', effect }),
-        result: null,
-      }),
+      (effect) =>
+        eventBuilders['effect.applied']({ key: effectKey.encode({ batchId: 'web-3', effect }) }),
     );
     assert.equal(standing([...both, ...applied]), 'released');
   });
 
   it('has merged nothing while the breakdown lists no sub-order, and is no split without one', () => {
-    const empty = fold([claimedOrdered, orderOpened, split(), onTap('web-3')]);
+    const empty = fold([
+      claimedOrdered,
+      orderOpened,
+      eventBuilders['order.decomposed']({ batchId: 'web-3', subOrders: [] }),
+      splitOnTap,
+    ]);
     assert.equal(splitMerged(empty, batchOf(empty, 'web-3')), false);
-    const whole = fold([claimedOrdered, orderOpened, onTap('web-3', pr(1))]);
+    const whole = fold([
+      claimedOrdered,
+      orderOpened,
+      eventBuilders['batch.on_tap']({ batchId: 'web-3', pullRequests: [pr(1)] }),
+    ]);
     assert.equal(splitMerged(whole, batchOf(whole, 'web-3')), undefined);
   });
 });
 
 describe("a claimed order's sub-orders follow its pause and its stop (ADR 0545)", () => {
-  const base: Event[] = [claimedOrdered, orderOpened, split(21, 22), onTap('web-3')];
+  const base: Event[] = [claimedOrdered, orderOpened, split, splitOnTap];
   const ready = (...events: Event[]) =>
     readySubOrders(fold([...base, ...events])).map((s) => s.issue);
-  const paused = (order: { issue: number; repo?: string }): Event => ({
-    type: 'order.paused',
-    order,
-    by: 'ada',
-    via: 'terminal',
-  });
-  const stuck = (batchId: string, kind: 'stopped' | 'routing'): Event => ({
-    type: 'batch.stuck',
-    at,
-    batchId,
-    reason:
-      kind === 'stopped'
-        ? { kind, stepId: 'plan', by: 'ada', via: 'terminal' }
-        : { kind, deadlineAt: routeBy },
-    options: ['retry'],
-    remindAt: routeBy,
-  });
 
   it("holds them under a pause of its target issue, never under one of its Brewery issue's number", () => {
     assert.deepStrictEqual(ready(), [21, 22]);
-    assert.deepStrictEqual(ready(paused({ issue: 3, repo: web })), []);
-    assert.deepStrictEqual(ready(paused({ issue: 20 })), [21, 22]);
+    assert.deepStrictEqual(
+      ready(eventBuilders['order.paused']({ order: { issue: 3, repo: web } })),
+      [],
+    );
+    assert.deepStrictEqual(
+      ready(eventBuilders['order.paused']({ order: { issue: 20 } })),
+      [21, 22],
+    );
   });
 
   it('holds them while a batch of one of them is stopped, not while it is Stuck for another reason', () => {
-    assert.deepStrictEqual(ready(subOrdered(21), stuck('21-1', 'stopped')), []);
-    assert.deepStrictEqual(ready(subOrdered(21), stuck('21-1', 'routing')), [22]);
+    const stopped = eventBuilders['batch.stuck']({
+      batchId: '21-1',
+      reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' },
+      remindAt: routeBy,
+    });
+    const routing = eventBuilders['batch.stuck']({
+      batchId: '21-1',
+      reason: { kind: 'routing', deadlineAt: routeBy },
+      remindAt: routeBy,
+    });
+    assert.deepStrictEqual(ready(subOrdered21, stopped), []);
+    assert.deepStrictEqual(ready(subOrdered21, routing), [22]);
   });
 
   it("names the claimed issue as the order of a sub-order's batch, and its own for a Brewery order", () => {
     const state = fold([
       ...base,
-      subOrdered(21),
-      { type: 'batch.ordered', batchId: '5-1', order: { issue: 5 }, routeBy },
+      subOrdered21,
+      eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 }, routeBy }),
     ]);
     assert.equal(orderKey(orderOfBatch(state, batchOf(state, '21-1'))), `${web}#3`);
     assert.equal(orderKey(orderOfBatch(state, batchOf(state, '5-1'))), '#5');
@@ -227,23 +227,12 @@ describe("a claimed order's sub-orders follow its pause and its stop (ADR 0545)"
 });
 
 describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
-  const base: Event[] = [claimedOrdered, orderOpened, split(21, 22), onTap('web-3')];
-  const brewing = (issue: number): Event[] => [
-    subOrdered(issue),
-    {
-      type: 'batch.recipe_chosen',
-      batchId: `${issue}-1`,
-      recipe: 'nip',
-      reason: 'label',
-      source: 'label',
-    },
-    {
-      type: 'step.scheduled',
-      batchId: `${issue}-1`,
-      stepId: 'plan',
-      attempt: 1,
-      deadlineAt: routeBy,
-    },
+  const base: Event[] = [claimedOrdered, orderOpened, split, splitOnTap];
+  // Sub-order 21's batch, routed to nip and its plan scheduled.
+  const brewing21: Event[] = [
+    subOrdered21,
+    recipeChosenBy.label({ batchId: '21-1', reason: 'label' }),
+    eventBuilders['step.scheduled']({ batchId: '21-1', stepId: 'plan', deadlineAt: routeBy }),
   ];
   const listed = (number: number): TargetIssue => ({
     number,
@@ -259,11 +248,11 @@ describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
 
   it('is one, whether a sub-order brews or is still to start', () => {
     assert.deepStrictEqual([...openOrders(fold(base)).keys()], [`${web}#3`]);
-    assert.deepStrictEqual([...openOrders(fold([...base, ...brewing(21)])).keys()], [`${web}#3`]);
+    assert.deepStrictEqual([...openOrders(fold([...base, ...brewing21])).keys()], [`${web}#3`]);
   });
 
   it("holds a claimed order's sub-order at its recipe's concurrency, as any sub-order", () => {
-    const state = fold([...base, ...brewing(21)]);
+    const state = fold([...base, ...brewing21]);
     const limits = { openOrders: 5, recipe: (name: string) => (name === 'nip' ? 1 : undefined) };
     const tally = startTally(state, [listed(21), listed(22)], limits);
     const entry = {
@@ -283,13 +272,7 @@ describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
 
 describe("the batches of a claimed order's Brewery issue (ADR 0545)", () => {
   it('are its own and its sub-orders, as for a Brewery order', () => {
-    const state = fold([
-      claimedOrdered,
-      orderOpened,
-      split(21, 22),
-      onTap('web-3'),
-      subOrdered(21),
-    ]);
+    const state = fold([claimedOrdered, orderOpened, split, splitOnTap, subOrdered21]);
     assert.deepStrictEqual(
       orderBatches(state, { issue: 20 }).map(({ id }) => id),
       ['web-3', '21-1'],

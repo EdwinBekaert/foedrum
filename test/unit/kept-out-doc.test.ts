@@ -5,29 +5,28 @@ import { describe, it } from 'node:test';
 import { keptOutDocOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const at = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
 
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 12 },
   routeBy: deadlineAt,
-};
+});
 
 const ran = (attempt: number, kind: 'succeeded' | 'failed'): Event[] => [
-  { type: 'step.scheduled', ...at(attempt), deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at(attempt) },
-  {
-    type: 'step.finished',
+  eventBuilders['step.scheduled']({ ...at(attempt), deadlineAt }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at(attempt) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at(attempt),
     outcome:
       kind === 'succeeded'
         ? { kind, output: null }
         : { kind, reason: 'the brewer failed', retryable: true },
-  },
+  }),
 ];
 
 const batchOf = (events: Event[]) => {

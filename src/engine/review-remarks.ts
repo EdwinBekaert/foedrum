@@ -1,4 +1,4 @@
-// The remarks of the reviews that sent a batch back (ADR 0432): each review's body and each line
+// The remarks of the reviews that sent a batch back: each review's body and each line
 // comment is a finding its round's brewer gives a disposition, at the remark's place. The route
 // input asks for them, the runner settles a done with no commit by them, the next round's Tasters
 // read them, and Foedrum replies on the pull request with them. Pure: read from the folded batch.
@@ -31,8 +31,8 @@ export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
   ]);
 
 /**
- * The reviews a pull request route names, then the `joined` ones its round's attempts took on (ADR
- * 0534), as recorded, and the ids none records.
+ * The reviews a pull request route names, then the `joined` ones its round's attempts took on, as
+ * recorded, and the ids none records.
  */
 export const reviewsOfRoute = (
   batch: Batch,
@@ -64,8 +64,8 @@ export interface ReviewAnswer {
  * The dispositions at a file that the findings rounds of the path `after` a review round gave, up to
  * the next round sent back from the pull request, the newest round first so the last answer to a
  * remark is the one found first: a Taster's finding contested a disposition, and the round that
- * answered it again changed it (ADR 0508). A disposition with no file is the change as a whole's,
- * never a remark's, except in a round that took reviews on (ADR 0534): its last no-file dispositions,
+ * answered it again changed it. A disposition with no file is the change as a whole's, never a
+ * remark's, except in a round that took reviews on: its last no-file dispositions,
  * as many as the bodies of those reviews, are their answers, in order, returned by the review's id.
  */
 const laterDispositions = (
@@ -107,7 +107,7 @@ const laterDispositions = (
 /**
  * The review rounds of `batch` whose brewer succeeded, in the order they started: each remark with
  * its last disposition of the run, from a later findings round when it answered the remark again,
- * else the first at its place not already taken, or none, which reads as open (ADR 0508).
+ * else the first at its place not already taken, or none, which reads as open.
  */
 export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
   const path = batch.path ?? [];

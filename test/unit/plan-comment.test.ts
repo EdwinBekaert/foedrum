@@ -24,6 +24,7 @@ import { code, planNextStep, type StatusComments } from '../../src/engine/status
 import type { Event } from '../../src/schemas/events.ts';
 import type { PlannedSubOrder, PlanReport } from '../../src/schemas/plan.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -794,15 +795,13 @@ describe('planEntryText (ADR 0290)', () => {
     JSON.parse(JSON.stringify({ status: 'done', summary: 'A plan', assumptions: [], ...plan }));
   // Batch 7-1 planned twice: its second attempt's plan is the one approved, the first's differs.
   const attemptOf = (attempt: number, plan: PlanReport): Event[] => [
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: '7-1',
       stepId: 'plan',
       attempt,
       deadlineAt: '2026-10-31T10:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
@@ -813,30 +812,22 @@ describe('planEntryText (ADR 0290)', () => {
         branch: `foedrum/7-1/plan/${attempt}`,
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt,
       outcome: { kind: 'succeeded', output: output(plan) },
-    },
+    }),
   ];
   const events = (plan: PlanReport): Event[] => [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '7-1',
       order: { issue: 7 },
       routeBy: '2026-10-31T10:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '7-1',
-      recipe: 'mash',
-      reason: 'label',
-      source: 'label',
-    },
+    }),
+    recipeChosenBy.label({ batchId: '7-1', recipe: 'mash', reason: 'label' }),
     ...attemptOf(1, { subOrders: [subOrder('ui', { doneWhen: 'an older plan' })] }),
     ...attemptOf(2, plan),
   ];
@@ -971,7 +962,7 @@ describe('planEffects (ADR 0233)', () => {
     const ref = { batchId, stepId, attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending });
   };
@@ -1071,13 +1062,12 @@ describe('planEffects (ADR 0233)', () => {
     const question = { q: 'Two?', options: ['one', 'two'], recommended: 'two', whyBlocking: 'cut' };
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '7-1',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
     issue({
       kind: 'finish',
@@ -1171,11 +1161,10 @@ describe('planEffects (ADR 0233)', () => {
   const olderText = (n: number, batchId: string): void =>
     issue({
       kind: 'record',
-      event: {
-        type: 'effect.applied',
+      event: eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId, effect: `plan.${n}` }),
         result: { comment: 1, digest: digest('older') },
-      },
+      }),
     });
 
   it("makes no revision due for an earlier batch's plan when the plan comment's text changes and a later batch of the order has a plan (#825)", async () => {
@@ -1314,14 +1303,14 @@ describe('planEffects (ADR 0233)', () => {
     const first = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...first }),
     });
     const lost: Ending = { kind: 'failed', retryable: true, reason: 'the session ended' };
     issue({ kind: 'finish', ...first, ending: lost });
     const retried = { ...first, attempt: 2 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...retried },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...retried }),
     });
     issue({ kind: 'finish', ...retried, ending: planned(three) });
     await driver.applyEffects();
@@ -1334,9 +1323,8 @@ describe('reviewNotes (ADR 0318)', () => {
   const deadlineAt = '2026-10-31T10:00:00.000Z';
   /** One attempt of `stepId` that succeeded with `output`. */
   const ran = (stepId: string, attempt: number, output: object): Event[] => [
-    { type: 'step.scheduled', batchId: '7-1', stepId, attempt, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ batchId: '7-1', stepId, attempt, deadlineAt }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId,
@@ -1347,15 +1335,14 @@ describe('reviewNotes (ADR 0318)', () => {
         branch: `foedrum/7-1/${stepId}/${attempt}`,
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId,
       attempt,
       outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
-    },
+    }),
   ];
   const plan = { status: 'done', summary: 'A plan', assumptions: [], subOrders: [subOrder('api')] };
   /** A Taster's approval with one finding about `api`. */
@@ -1368,14 +1355,12 @@ describe('reviewNotes (ADR 0318)', () => {
 
   it("lists each step's latest round after the latest plan, in the order the steps ran, and none before it: regression test", () => {
     const batch = fold([
-      { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: deadlineAt },
-      {
-        type: 'batch.recipe_chosen',
+      eventBuilders['batch.ordered']({
         batchId: '7-1',
-        recipe: 'mash',
-        reason: 'label',
-        source: 'label',
-      },
+        order: { issue: 7 },
+        routeBy: deadlineAt,
+      }),
+      recipeChosenBy.label({ batchId: '7-1', recipe: 'mash', reason: 'label' }),
       ...ran('plan', 1, plan),
       ...ran('naive', 1, approves('reviewed the first plan')),
       ...ran('plan', 2, plan),
@@ -1398,14 +1383,12 @@ describe('reviewNotes (ADR 0318)', () => {
 
   it('gives no notes, not none yet, when a step reviewed the latest plan and found nothing: regression test', () => {
     const batch = fold([
-      { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: deadlineAt },
-      {
-        type: 'batch.recipe_chosen',
+      eventBuilders['batch.ordered']({
         batchId: '7-1',
-        recipe: 'mash',
-        reason: 'label',
-        source: 'label',
-      },
+        order: { issue: 7 },
+        routeBy: deadlineAt,
+      }),
+      recipeChosenBy.label({ batchId: '7-1', recipe: 'mash', reason: 'label' }),
       ...ran('plan', 1, plan),
       ...ran('naive', 1, { ...approves('unused'), findings: [] }),
     ]).batches.get('7-1');

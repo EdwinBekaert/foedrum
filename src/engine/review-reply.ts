@@ -1,4 +1,4 @@
-// The reply Foedrum posts on a pull request once a review round is done (#1177, ADR 0432): each
+// The reply Foedrum posts on a pull request once a review round is done: each
 // remark of the reviews that sent the batch back, with the disposition its brewer gave it and why.
 // One comment through the ledger per round, `[batch, step, attempt, "reply"]`.
 
@@ -32,7 +32,7 @@ interface DueReply {
 }
 
 /**
- * A brewer's `text` as one inert line (ADR 0088): a word that looks like a secret is left out, the
+ * A brewer's `text` as one inert line: a word that looks like a secret is left out, the
  * rest is shown, so a why that quotes a token still says what it means; nothing that GitHub acts
  * on, no marker, mention or closing keyword.
  */

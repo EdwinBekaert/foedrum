@@ -1,8 +1,7 @@
-// The reviews of an open pull request that send its batch back (ADR 0382, ADR 0432): each intake
-// pass reads the reviews of the pull request a batch on tap follows, or brews a round for (ADR
-// 0534), and records those of someone in the Brewery's `users`, its own login included, that were
-// submitted with "Comment", or ask for changes as the person's latest review that approves, asks
-// for changes or was dismissed, and have not sent the batch back yet, with their comments. A
+// The reviews of an open pull request that send its batch back: each intake pass reads the reviews
+// of the pull request a batch on tap follows, or brews a round for, and records those of someone in
+// the Brewery's `users`, its own login included, that were submitted with "Comment" or ask for
+// changes, and have not sent the batch back yet (docs/design/intake/open-pull-requests.md). A
 // pending review, which holds the person's line comments until they submit it, and a review by
 // anyone else are never recorded.
 
@@ -41,9 +40,9 @@ export interface ReviewReadOptions {
   log: CommandLog;
   reader: PullRequestReviewReader;
   clock: () => Date;
-  /** The Brewery's `users`: only their reviews count (ADR 0359, ADR 0382). */
+  /** The Brewery's `users`: only their reviews count. */
   users: readonly string[];
-  /** The Brewery's own login, whose review counts as any login's in `users` does (ADR 0432). */
+  /** The Brewery's own login, whose review counts as any login's in `users` does. */
   self: string;
   /** What it could not do: reviews it could not read, a refused record. */
   failed: (what: string, error: unknown) => void;
@@ -56,7 +55,7 @@ const STANDING = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
  * The reviews of `reviews` that send the batch back, oldest first: of each person in `users`,
  * compared ignoring case, every review submitted with "Comment", and their latest review that
  * approves, asks for changes or was dismissed, when it asks for changes, as GitHub tells where a
- * reviewer stands. Submitting is the person's "done": a pending review is none of them (ADR 0432).
+ * reviewer stands. Submitting is the person's "done": a pending review is none of them.
  */
 export const askingReviews = (
   reviews: readonly ReadReview[],
@@ -94,7 +93,7 @@ export const askedOf = (
 
 /**
  * Whether `reviews` and `more` say nothing new against `latest`, the batch's latest record of a
- * pull request's reviews that ask for changes (ADR 0382): with no record, when they name none.
+ * pull request's reviews that ask for changes: with no record, when they name none.
  */
 export const sameReviews = (
   latest: { reviews: readonly { id: number }[]; more?: number } | undefined,
@@ -109,7 +108,7 @@ export const sameReviews = (
 
 /**
  * One pass: reads the reviews of the open pull request of every batch on tap that follows one, or
- * brewing a round for one (ADR 0534), and records those that ask for changes when they changed,
+ * brewing a round for one, and records those that ask for changes when they changed,
  * with the comments of each review it did not record before.
  */
 export const recordReviews = async (
@@ -119,7 +118,7 @@ export const recordReviews = async (
   const { log, reader, clock, users, failed } = options;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
+    // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
     const open =

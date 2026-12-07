@@ -9,31 +9,33 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Visibility } from '../../src/engine/sibling-pull-requests.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const routeBy = '2026-10-26T13:00:00.000Z';
 const claimed = 'acme/billing';
 const at = 'acme/lib';
 // Batch billing-3 brews acme/billing#3, whose order is the Brewery issue 20, split into #21 of acme/lib.
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: 'billing-3', order: { issue: 3, repo: claimed }, routeBy },
-  {
-    type: 'effect.applied',
+  eventBuilders['batch.ordered']({
+    batchId: 'billing-3',
+    order: { issue: 3, repo: claimed },
+    routeBy,
+  }),
+  eventBuilders['effect.applied']({
     key: effectKey.encode({ batchId: 'billing-3', effect: 'order.issue' }),
     result: 20,
-  },
-  {
-    type: 'order.decomposed',
+  }),
+  eventBuilders['order.decomposed']({
     batchId: 'billing-3',
     subOrders: [{ issue: 21, repo: at }],
     dependencies: [],
-  },
-  {
-    type: 'batch.ordered',
+  }),
+  eventBuilders['batch.ordered']({
     batchId: '21-1',
     order: { issue: 21 },
     parentBatchId: 'billing-3',
     routeBy,
-  },
+  }),
 ];
 const state = fold(events);
 const subOrder = state.batches.get('21-1') ?? assert.fail('no batch 21-1');
@@ -62,7 +64,9 @@ describe("a sub-order's pull request names its claimed issue by who reads it (AD
   });
 
   it('names none for a batch that is part of no claimed issue, whoever reads it', () => {
-    const own = fold([{ type: 'batch.ordered', batchId: '5-1', order: { issue: 5 }, routeBy }]);
+    const own = fold([
+      eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 }, routeBy }),
+    ]);
     const batch = own.batches.get('5-1') ?? assert.fail('no batch 5-1');
     assert.equal(
       partOfNamed(own, batch, at, () => 'public'),

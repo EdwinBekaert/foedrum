@@ -22,6 +22,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -76,11 +77,12 @@ const brew = async (scripts: Record<string, Behaviour[]>): Promise<Batch> => {
     assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
     // The ledger has the pull request the fake runner's action opened.
     store.withTransaction((tx) => {
-      tx.append({
-        type: 'effect.applied',
-        key: effectKey.encode(pullRequestKey('b1')),
-        result: 'https://github.com/acme/brewery/pull/2',
-      });
+      tx.append(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(pullRequestKey('b1')),
+          result: 'https://github.com/acme/brewery/pull/2',
+        }),
+      );
     });
     assert.ok(
       brewing.command({
@@ -156,36 +158,26 @@ describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
       commit,
     });
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-10-24T13:00:00.000Z',
-      },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'amber',
-        reason: 'label',
-        source: 'label',
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'label', source: 'label' }),
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
         deadlineAt: '2026-10-24T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
         worktree: worktree('implement-1', start),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
@@ -194,15 +186,14 @@ describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Done', assumptions: [] },
         },
-      },
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-24T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-24T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', 'fine-1') },
         worktree: worktree('fine-1', 'b'.repeat(40)),
-      },
+      }),
     ];
     const git: Git = async (_cwd, args) => ({
       code: 0,

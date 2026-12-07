@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptBranch, worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
@@ -25,12 +26,11 @@ const deadlineAt = '2026-10-17T12:30:00.000Z';
 const env = { base: { PATH: '/usr/bin' }, forced: { npm_config_ignore_scripts: 'true' } };
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', ...ref, deadlineAt },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
 ];
-const started: Event = {
-  type: 'step.started',
+const started: Event = eventBuilders['step.started']({
   ...ref,
   at: now.toISOString(),
   worktree: {
@@ -39,7 +39,7 @@ const started: Event = {
     branch: 'foedrum/12-1/green/1',
     commit: 'c'.repeat(40),
   },
-};
+});
 
 const repository: RepositoryChecks = {
   build: null,
@@ -238,13 +238,11 @@ describe('createCheckRunner', () => {
     const gauge = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
     const events: Event[] = [
       ...ordered.slice(0, 2),
-      { type: 'step.scheduled', ...gauge, deadlineAt },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...gauge, deadlineAt }),
+      eventBuilders['step.started']({
         ...gauge,
         worktree: { repo: 'acme/api', path: 'g', branch: 'foedrum/12-1/gauge/1', commit: start },
-      },
+      }),
       ...ordered.slice(2),
       started,
     ];
@@ -332,11 +330,10 @@ describe('createCheckRunner', () => {
       const events: Event[] = [
         ...gaugeDone,
         ...green(1, checkedByFirst, passed),
-        {
-          type: 'effect.applied',
+        eventBuilders['effect.applied']({
           key: effectKey.encode(baseMergeKey(greenAt(1))),
           result: mergedByFirst,
-        },
+        }),
         ...green(2, checkedByLater),
       ];
       assert.deepEqual(await ranBy(2, events, [mergedByFirst.merged]), since(mergedByFirst.merged));
@@ -348,11 +345,10 @@ describe('createCheckRunner', () => {
         ...gaugeDone,
         ...green(1, checkedByFirst, passed),
         ...green(2, checkedByLater),
-        {
-          type: 'effect.applied',
+        eventBuilders['effect.applied']({
           key: effectKey.encode(baseMergeKey(greenAt(2))),
           result: mergedByLater,
-        },
+        }),
       ];
       // Main's files count in the change: the merge the running green made sits after the tree.
       assert.deepEqual(
@@ -574,7 +570,7 @@ describe('createCheckRunner', () => {
 
   it('is blocked by its environment, running nothing, when the attempt has no worktree', async () => {
     const { calls, runner } = setup({
-      events: [...ordered, { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref }],
+      events: [...ordered, eventBuilders['step.started'](ref)],
     });
     const end = await runner.start({ ref, limits }).ended;
     assert.deepEqual(calls, []);
@@ -603,7 +599,7 @@ describe('createCheckRunner', () => {
     const { calls, runner } = setup({
       events: [
         ...ordered,
-        { type: 'step.scheduled', ...other, deadlineAt },
+        eventBuilders['step.scheduled']({ ...other, deadlineAt }),
         { ...started, stepId: 'brew' } as Event,
       ],
     });

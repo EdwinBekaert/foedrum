@@ -11,6 +11,7 @@ import { batchRows, orderEnd, splitMerged, subOrderRows } from '../../src/engine
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { subOrderPullRequests } from '../../src/engine/sibling-pull-requests.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const web = 'acme/web';
 const routeBy = '2026-10-26T13:00:00.000Z';
@@ -25,19 +26,27 @@ const brewed = (
   touches: [touches],
 });
 const split = (...subOrders: ReturnType<typeof brewed>[]): Event[] => [
-  { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy },
-  { type: 'order.decomposed', batchId: '1-1', subOrders, dependencies: [] },
-  { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
+  eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+  eventBuilders['order.decomposed']({ batchId: '1-1', subOrders, dependencies: [] }),
+  eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
 ];
 const mergedSubOrder = (issue: number): Event[] => [
-  { type: 'batch.ordered', batchId: `${issue}-1`, order: { issue }, parentBatchId: '1-1', routeBy },
-  {
-    type: 'effect.applied',
+  eventBuilders['batch.ordered']({
+    batchId: `${issue}-1`,
+    order: { issue },
+    parentBatchId: '1-1',
+    routeBy,
+  }),
+  eventBuilders['effect.applied']({
     key: effectKey.encode(pullRequestKey(`${issue}-1`)),
     result: pr,
-  },
-  { type: 'batch.on_tap', batchId: `${issue}-1`, pullRequests: [pr] },
-  { type: 'pull_request.ended', batchId: `${issue}-1`, pullRequest: pr, state: 'merged' },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: `${issue}-1`, pullRequests: [pr] }),
+  eventBuilders['pull_request.ended']({
+    batchId: `${issue}-1`,
+    pullRequest: pr,
+    state: 'merged',
+  }),
 ];
 const batchOf = (state: State, id: string): Batch =>
   state.batches.get(id) ?? assert.fail(`no batch ${id}`);

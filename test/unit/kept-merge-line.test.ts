@@ -8,27 +8,26 @@ import { baseMergeKey, type MergeLine, mergedBaseOnLine } from '../../src/engine
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-12-31T00:00:00.000Z';
 const ref = { batchId: 'b1', stepId: 'implement', attempt: 1 };
 const base = 'e'.repeat(40);
 const head = '1'.repeat(40);
 const concluded: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'nip', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-  {
-    type: 'effect.applied',
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label', source: 'label' }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+  eventBuilders['effect.applied']({
     key: effectKey.encode(baseMergeKey(ref)),
     result: { base, kept: { files: [{ path: 'a.ts', status: 'both modified' }], more: 0 } },
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...ref,
     outcome: { kind: 'succeeded', output: null },
-  },
+  }),
 ];
 
 describe('mergedBaseOnLine of a kept merge (ADR 0452)', () => {

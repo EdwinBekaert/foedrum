@@ -1,5 +1,5 @@
 // Path globs matched against paths as git names them, relative to the repository with `/` between
-// folders (ADR 0201, ADR 0274).
+// folders.
 
 import { posix } from 'node:path';
 
@@ -12,7 +12,7 @@ const undotted = (path: string): string =>
     .join('/');
 
 /**
- * Whether `glob` matches `file` (ADR 0201), a wildcard also matching a name that starts with a dot,
+ * Whether `glob` matches `file`, a wildcard also matching a name that starts with a dot,
  * which `posix.matchesGlob` alone never does: `src/auth/**` covers `src/auth/.env`. A dot the glob
  * writes still matches only a dot, also inside braces or a class (`{.env,.npmrc}`), which the plain
  * match reads.
