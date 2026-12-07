@@ -210,6 +210,19 @@ describe('jobObjectCommand', () => {
     assert.ok(check < text.indexOf('$k::'));
   });
 
+  // Windows ends whatever is in the job when its last handle closes, and nothing may leave it.
+  it("hands PowerShell a script that makes a kill-on-close job, puts the program in it before it runs, and gives it the caller's block", () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    // KILL_ON_JOB_CLOSE (0x2000) and DIE_ON_UNHANDLED_EXCEPTION (0x400), and no BREAKAWAY_OK.
+    assert.match(text, /\[BitConverter\]::GetBytes\(0x2400\)\.CopyTo\(\$limits, 16\)/);
+    assert.match(text, /\$k::SetInformationJobObject\(\$job, 9, \$limits, /);
+    assert.match(text, /\$block = \[Text\.Encoding\]::Unicode\.GetBytes\(\$environment\)/);
+    assert.match(text, /\$k::CreateProcessW\(\$file, .*, \[int\]\$flags, \$block, \$cwd, /);
+    const assigned = text.indexOf('$k::AssignProcessToJobObject($job, $process)');
+    assert.ok(assigned > 0);
+    assert.ok(assigned < text.indexOf('$k::ResumeThread($thread)'));
+  });
+
   // A program created suspended and in no job would hold the output open: the helper ends it.
   it('hands PowerShell a script that ends a program it could not put in the job or let run, before it says so', () => {
     const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
