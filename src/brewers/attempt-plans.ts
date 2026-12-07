@@ -159,6 +159,15 @@ export interface AttemptPlansOptions {
   /** A repository's test map at a commit, whose module names the map lists. */
   testMapAt?: ReadTestMapAt;
   /**
+   * The test files of `repo` at the commit `base` that a change to the paths `touched` reaches, for
+   * a brewer that asks for them (`from: "older-tests"`).
+   */
+  olderTestsAt?: (
+    repo: string,
+    base: string,
+    touched: readonly string[],
+  ) => Promise<readonly string[]>;
+  /**
    * Fetches a repository's clone through its worktree manager, when a plan's check finds no ref of
    * its base there.
    */

@@ -3591,6 +3591,238 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
   });
 });
 
+describe('the older test files the change reaches, for the Gauger (#1612)', () => {
+  const deadlineAt = '2026-10-17T13:00:00.000Z';
+  const batchStart = 'a'.repeat(40);
+  const treeOf = (stepId: string, attempt: number) => join('/work', `${stepId}-${attempt}`);
+  /** The default brewers, with the recipe pale's steps `steps` and no red proof. */
+  const brewersOf = (...steps: unknown[]) => {
+    const loadedRecipes = loadRecipes({
+      ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [...steps, { action: 'openPullRequest' }], { testFirst: false }),
+        },
+      ],
+    });
+    assert.ok(loadedRecipes.valid, loadedRecipes.valid ? '' : loadedRecipes.problems.join('\n'));
+    return loadedRecipes.brewers;
+  };
+  const mapped = brewersOf(brewerStep('map', 'maltster-map'), brewerStep('brew', 'gauger'));
+  /** The Maltster's attempt `attempt`, which started at `commit` and succeeded. */
+  const mapBrewed = (attempt: number, commit: string): Event[] => {
+    const at = { ...ref, stepId: 'map', attempt };
+    return [
+      eventBuilders['step.scheduled']({ ...at, deadlineAt }),
+      eventBuilders['step.started']({
+        ...at,
+        session: { id: sessionId, worktree: treeOf('map', attempt) },
+        worktree: {
+          repo: 'acme/api',
+          path: treeOf('map', attempt),
+          branch: `foedrum/12-1/map/${attempt}`,
+          commit,
+        },
+      }),
+      eventBuilders['step.finished']({ ...at, outcome: { kind: 'succeeded', output: null } }),
+    ];
+  };
+  const mapDoc = (...lines: string[]): OutDocRead => ({
+    kind: 'text',
+    text: [
+      '---',
+      '{"status":"done","summary":"Mapped","assumptions":[]}',
+      '---',
+      ...lines,
+      'done',
+    ].join('\n'),
+  });
+  const firstMap: Record<string, OutDocRead> = {
+    [join(treeOf('map', 1), 'map.md')]: mapDoc(
+      '## Code',
+      '- src/api.ts:10-20 — the handler the order changes',
+      '- src/cli.ts — the flag',
+      '## Tests',
+      '- test/unit/api.test.ts:3 — pins the handler',
+    ),
+  };
+  const events = [...ordered, ...mapBrewed(1, batchStart), started];
+  /** An `olderTestsAt` that names `found` and records what it was asked. */
+  const reading = (found: readonly string[]) => {
+    const asked: { repo: string; base: string; touched: readonly string[] }[] = [];
+    return {
+      asked,
+      olderTestsAt: async (repo: string, base: string, touched: readonly string[]) => {
+        asked.push({ repo, base, touched });
+        return found;
+      },
+    };
+  };
+  const listed = ['test/unit/api.test.ts', 'test/unit/cli.test.ts'];
+
+  it("the Gauger's input lists the older test files the code map's paths reach, one per line", async () => {
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(events, firstMap, undefined, mapped, { olderTestsAt });
+    const { prompt } = await plans.plan(start);
+    assert.match(
+      prompt,
+      /<untrusted-input-([0-9a-f]+) source="the older test files of acme\/api at commit a{40}, which the code map reaches" name="olderTests">\ntest\/unit\/api\.test\.ts\ntest\/unit\/cli\.test\.ts\n<\/untrusted-input-\1>/,
+    );
+    assert.deepEqual(asked, [
+      {
+        repo: 'acme/api',
+        base: batchStart,
+        touched: ['src/api.ts', 'src/cli.ts', 'test/unit/api.test.ts'],
+      },
+    ]);
+  });
+
+  it('after a base merge, the list is read at the base the batch merged, as testChanged is', async () => {
+    const merge: Event = eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'map', attempt: 1 })),
+      result: { base: 'b'.repeat(40), merged: 'd'.repeat(40) },
+    });
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(
+      [...ordered, ...mapBrewed(1, batchStart), merge, started],
+      firstMap,
+      undefined,
+      mapped,
+      {
+        olderTestsAt,
+        // The merge is on the line to the attempt's start, which git says.
+        git: async () => ({ code: 0, stdout: '', stderr: '' }),
+      },
+    );
+    const { prompt } = await plans.plan(start);
+    assert.match(prompt, /older test files of acme\/api at commit b{40}, which the code map/);
+    assert.deepEqual(
+      asked.map(({ base }) => base),
+      ['b'.repeat(40)],
+    );
+  });
+
+  it("a later round of the Gauger rebuilds the list from the latest map's paths", async () => {
+    const files: Record<string, OutDocRead> = {
+      ...firstMap,
+      [join(treeOf('map', 2), 'map.md')]: mapDoc('- src/newer.ts:1-9 — where the order now lands'),
+    };
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(
+      [...ordered, ...mapBrewed(1, batchStart), ...mapBrewed(2, batchStart), started],
+      files,
+      undefined,
+      mapped,
+      { olderTestsAt },
+    );
+    await plans.plan(start);
+    assert.deepEqual(
+      asked.map(({ touched }) => touched),
+      [['src/newer.ts']],
+    );
+  });
+
+  it('gives no input when no older test file is reached, and the Gauger still gets its order', async () => {
+    const { asked, olderTestsAt } = reading([]);
+    const { plans } = setup(events, firstMap, undefined, mapped, { olderTestsAt });
+    const { prompt } = await plans.plan(start);
+    // The list was asked for, and it came back empty.
+    assert.equal(asked.length, 1);
+    assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
+    assert.doesNotMatch(prompt, /name="olderTests"/);
+  });
+
+  it('a sub-order whose recipe has no map reads the paths its plan entry touches', async () => {
+    const plan = {
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [
+        {
+          id: 'api',
+          title: 'Build the API',
+          repo: 'acme/api',
+          size: { lines: 200, mechanism: 'one handler' },
+          doneWhen: 'GET /api answers 200',
+          touches: [{ path: 'src/api.ts' }, { path: 'src/routes.ts' }],
+          recipe: 'pale',
+          why: 'a test can pin it',
+          ready: true,
+        },
+      ],
+    };
+    const parent: Event[] = [
+      eventBuilders['batch.ordered']({
+        batchId: '7-1',
+        order: { issue: 7 },
+        routeBy: deadlineAt,
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+        deadlineAt,
+      }),
+      eventBuilders['step.started']({
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+        worktree: {
+          repo: 'acme/brewery',
+          path: join('/work', 'plan-1'),
+          branch: 'foedrum/7-1/plan/1',
+          commit: 'd'.repeat(40),
+        },
+      }),
+      eventBuilders['step.finished']({
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: plan },
+      }),
+    ];
+    const subOrder: Event[] = [
+      ...parent,
+      ...ordered.map((event) =>
+        event.type === 'batch.ordered'
+          ? {
+              ...event,
+              parentBatchId: '7-1',
+              plan: { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'api' },
+            }
+          : event,
+      ),
+      started,
+    ];
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(subOrder, {}, undefined, brewedBy('gauger'), { olderTestsAt });
+    const { prompt } = await plans.plan(start);
+    assert.deepEqual(asked, [
+      { repo: 'acme/api', base: 'c'.repeat(40), touched: ['src/api.ts', 'src/routes.ts'] },
+    ]);
+    assert.match(prompt, /name="olderTests">\ntest\/unit\/api\.test\.ts\n/);
+  });
+
+  it('a Gauger of a batch with no map and no plan entry gets no list, and none is read: regression test', async () => {
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(undefined, {}, undefined, brewedBy('gauger'), { olderTestsAt });
+    const { prompt } = await plans.plan(start);
+    assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
+    assert.doesNotMatch(prompt, /name="olderTests"/);
+    assert.deepEqual(asked, []);
+  });
+
+  it('a brewer that does not ask for the list never reads it: regression test', async () => {
+    const { asked, olderTestsAt } = reading(listed);
+    const { plans } = setup(events, firstMap, undefined, brewedBy('cellarman'), { olderTestsAt });
+    const { prompt } = await plans.plan(start);
+    assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
+    assert.doesNotMatch(prompt, /name="olderTests"/);
+    assert.deepEqual(asked, []);
+  });
+});
+
 describe("the tree a Taster's findings are checked against (ADR 0421)", () => {
   const tasting = loadRecipes({
     ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
