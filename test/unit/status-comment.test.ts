@@ -4188,6 +4188,37 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
     assert.doesNotMatch(render(split, done), /Next:/);
   });
 
+  it("a split order's Next line names no dropped sub-order among those that brew (ADR 1570)", () => {
+    const split = batch({ lane: { kind: 'on_tap', pullRequests: [] }, approval });
+    const rows: SubOrderRow[] = [
+      { subOrder: 16, repo: 'alice/web', state: 'dropped' },
+      {
+        subOrder: 15,
+        repo: 'alice/lib',
+        pullRequest: other,
+        state: 'open',
+        now: { kind: 'waiting', for: { kind: 'merge', pullRequests: [other] } },
+      },
+    ];
+    assert.equal(
+      nextOf(render(split, rows)),
+      'Next: nothing to do; the sub-orders brew (#15), and each pull request comes to you to merge.',
+    );
+  });
+
+  it("a split order's Next line keeps the order of the sub-orders that brew around a dropped one (ADR 1570)", () => {
+    const split = batch({ lane: { kind: 'on_tap', pullRequests: [] }, approval });
+    const rows: SubOrderRow[] = [
+      { subOrder: 17, repo: 'alice/web', state: 'none', now: { kind: 'running' } },
+      { subOrder: 16, repo: 'alice/web', state: 'dropped' },
+      { subOrder: 15, repo: 'alice/lib', state: 'none', now: { kind: 'running' } },
+    ];
+    assert.equal(
+      nextOf(render(split, rows)),
+      'Next: nothing to do; the sub-orders brew (#17, #15), and each pull request comes to you to merge.',
+    );
+  });
+
   it("a question's status comment ends with Next: answer it", () => {
     const question = (q: string) => ({
       q,

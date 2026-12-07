@@ -941,7 +941,10 @@ const nextLines = (
       `Next: see to what keeps the order open (${issueNumbers(end.left.map(({ subOrder }) => subOrder))}).`,
     ];
   }
-  const numbers = rows.length > 0 ? rows.map(({ subOrder }) => subOrder) : (subIssues ?? []);
+  const numbers =
+    rows.length > 0
+      ? rows.filter(({ state }) => state !== 'dropped').map(({ subOrder }) => subOrder)
+      : (subIssues ?? []);
   const named = numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
   return [
     `Next: nothing to do; the sub-orders brew${named}, and each pull request comes to you to merge.`,
