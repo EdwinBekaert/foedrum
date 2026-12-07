@@ -25,6 +25,7 @@ import type { GravityReading } from '../../src/schemas/events.ts';
 import { MAX_UNCHECKED_LENGTH } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -84,7 +85,7 @@ describe('createMergedChecks', () => {
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** `batchId` on tap with the pull request its ledger opened and the commit its push recorded. */
   const onTap = (batchId: string, recipe: string, url: string, repo = 'acme/web', issue = 7) => {
@@ -94,7 +95,7 @@ describe('createMergedChecks', () => {
       const ref = { batchId, stepId, attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       accept({ kind: 'finish', ...ref, ending: succeeded });
     }
@@ -118,14 +119,13 @@ describe('createMergedChecks', () => {
   const conflictAt = (batchId: string, pullRequest: string, tip: string) =>
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId,
         pullRequest,
         branch: 'main',
         tip,
         conflicts: ['src/a.ts'],
-      },
+      }),
     });
   const checks = (run: (due: MergedCheckDue, signal: AbortSignal) => Promise<MergedCheckEnd>) =>
     createMergedChecks({
@@ -284,18 +284,21 @@ describe('createMergedChecks', () => {
     merged.due(due('web-8', web2, tip1));
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: web, state: 'merged' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest: web,
+        state: 'merged',
+      }),
     });
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId: 'web-8',
         pullRequest: web2,
         branch: 'main',
         tip: tip1,
         conflicts: ['src/a.ts'],
-      },
+      }),
     });
     merged.poll(live);
     await merged.settled();
@@ -351,14 +354,13 @@ describe('createMergedChecks', () => {
     conflictAt('web-7', web, tip2);
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId: 'web-8',
         pullRequest: web2,
         branch: 'main',
         tip: tip2,
         branchMoved: 'f'.repeat(40),
-      },
+      }),
     });
     // A run starts within the poll, or not at all.
     merged.poll(live);
@@ -422,7 +424,11 @@ describe('createMergedChecks', () => {
     // web-7 merges: main moves to tip2.
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: web, state: 'merged' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest: web,
+        state: 'merged',
+      }),
     });
     state.tip = tip2;
     await pass();

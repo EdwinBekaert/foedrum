@@ -22,6 +22,7 @@ import {
   succeededAttempt,
   succeededWithOutput,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { stepLimits } from '../helpers/step-limits.ts';
 
@@ -31,19 +32,12 @@ const FIRST = 'c'.repeat(40);
 const GAUGER = 'e'.repeat(40);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'deep-brew',
-    reason: 'a shared path',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
 ];
 
 /** The Gauger's first round, which committed TESTS, its red proof and the Taster of its tests. */

@@ -20,6 +20,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event, ScheduleRoute, WorktreeRef } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const batchId = '12-1';
 const at = '2026-10-15T12:00:00.000Z';
@@ -73,8 +74,8 @@ describe('withStale: the test map a check step found stale, recorded on its end'
 // The batch's survey step and the check step that reads its map, as the fold keeps them.
 const batchOf = (...more: Event[]) =>
   fold([
-    { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'l', source: 'label' },
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'l', source: 'label' }),
     ...more,
   ]).batches.get(batchId) ?? assert.fail();
 
@@ -86,19 +87,18 @@ const attemptOf = (
   attempt: number,
   { route, outcome }: { route?: ScheduleRoute; outcome?: Outcome } = {},
 ): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId,
     stepId,
     attempt,
     deadlineAt,
     ...(route === undefined ? {} : { route }),
-  },
+  }),
   ...(outcome === undefined
     ? []
     : [
-        { type: 'step.started', at, batchId, stepId, attempt, worktree } satisfies Event,
-        { type: 'step.finished', at, batchId, stepId, attempt, outcome } satisfies Event,
+        eventBuilders['step.started']({ at, batchId, stepId, attempt, worktree }),
+        eventBuilders['step.finished']({ at, batchId, stepId, attempt, outcome }),
       ]),
 ];
 
