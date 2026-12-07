@@ -152,4 +152,16 @@ describe('runServe over a busy database (#1623)', () => {
     assert.equal(await runServe(f.setup, f.shell()), 1);
     assert.equal(f.lines.at(-1), 'foedrum serve: disk image is malformed');
   });
+
+  it('stops with exit code 0 when it is stopped while its write is still busy', async () => {
+    wrapWrites(() => ({
+      putServeSeen: () => {
+        throw busy();
+      },
+    }));
+    const shell = f.shell({ wait: async () => f.controller.abort() });
+    assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));
+    assert.equal(busyLines().length, 1, f.lines.join('\n'));
+    assert.equal(f.lines.at(-1), 'foedrum serve: stopped');
+  });
 });

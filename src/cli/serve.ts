@@ -29,7 +29,7 @@ import { githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
-import { messageOf } from '../platform/errors.ts';
+import { messageOf, sqliteErrorCode } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -147,6 +147,9 @@ export interface ServeShell {
 
 /** The interval between the ticks of the commands that run the driver, serve's own. */
 export const INTERVAL_MS = 5000;
+
+/** SQLite's result code when another connection holds the write lock. */
+const SQLITE_BUSY = 5;
 
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
@@ -319,6 +322,21 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
+  // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
+  // says so once, waits a pass and goes again, never ends serve (ADR 1623).
+  const whenFree = async (write: () => void): Promise<void> => {
+    for (let said = false; ; said = true) {
+      try {
+        return write();
+      } catch (error) {
+        if (sqliteErrorCode(error) !== SQLITE_BUSY) throw error;
+        if (!said) say('the database is busy, another command holds its write lock; trying again');
+        await wait(intervalMs, signal);
+        // A stop ends the retry: the write is lost, and the next serve finds it undone.
+        if (signal.aborted) return;
+      }
+    }
+  };
   // The cleanup lines of a tick wait for the tick's lasting lines, so a cleanup follows the work it
   // cleans: the driver cleans a batch that ended inside the tick.
   const cleanups: string[] = [];
@@ -555,7 +573,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
-      store.withTransaction((tx) => tx.putServeSeen(clock()));
+      await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
       const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));
@@ -571,7 +589,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       const slow = slowLoopOf({ at: clock(), ms: clock().getTime() - loopFrom, parts });
       if (slow !== undefined) {
         say(slowLoopLine(slow));
-        store.withTransaction((tx) => tx.putSlowLoop(slow));
+        await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
       }
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews.
@@ -593,7 +611,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await polling;
     // Its end comes after the pass underway settled: that pass still found the wind-down in force
     // and claimed, ordered and routed nothing.
-    if (windDownOver) log.issue({ kind: 'end-wind-down' }, clock());
+    if (windDownOver) await whenFree(() => void log.issue({ kind: 'end-wind-down' }, clock()));
     say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
   } catch (error) {
