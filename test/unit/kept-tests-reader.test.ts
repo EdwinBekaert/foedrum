@@ -10,6 +10,7 @@ import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { orderedEvents } from '../helpers/rewind-events.ts';
 
@@ -156,11 +157,10 @@ describe('keptTestsReader (ADR 0528)', () => {
   it('is undefined for an attempt number the step has none of, and one scheduled but not started', async () => {
     const { read } = setup();
     assert.equal(await read({ ...ref, attempt: 2 }), undefined);
-    const scheduled: Event = {
-      type: 'step.scheduled',
+    const scheduled = eventBuilders['step.scheduled']({
       ...ref,
       deadlineAt: '2026-10-18T12:30:00.000Z',
-    };
+    });
     const waiting = setup({
       of: [...orderedEvents, ...attemptStartedAt('gauge', 1, base), scheduled],
     });

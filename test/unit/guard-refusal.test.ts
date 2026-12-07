@@ -23,6 +23,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe } from '../helpers/fake-recipes.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
@@ -31,13 +32,12 @@ const deepBrew = loaded.recipes.find('deep-brew');
 assert.ok(deepBrew !== undefined);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'deep-brew', reason: 'x', source: 'label' },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'x', source: 'label' }),
 ];
 const TIP = 'c'.repeat(40);
 
@@ -179,23 +179,25 @@ describe("the route input of a Gauger round a Taster's findings sent back (ADR 0
     why: `the check at ${file} cannot fail`,
     introduced: true,
   });
-  const tasted = (ofGauger?: readonly number[]): Event => ({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    ...roundRef('taste', 1),
-    outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Changes asked for' },
-    findings: {
-      kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
-      more: 0,
-      ...(ofGauger === undefined ? {} : { ofGauger: [...ofGauger] }),
-    },
-  });
   const routeOfRound = (ofGauger?: readonly number[]) => {
     const batch = batchOf([
       ...done('gauge', 1),
       scheduledAttempt('taste', 1),
       startedAttempt('taste', 1, TIP),
-      tasted(ofGauger),
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...roundRef('taste', 1),
+        outcome: {
+          kind: 'failed',
+          retryable: false,
+          reason: 'blocked (findings): Changes asked for',
+        },
+        findings: {
+          kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
+          more: 0,
+          ...(ofGauger === undefined ? {} : { ofGauger: [...ofGauger] }),
+        },
+      }),
       scheduledAttempt('gauge', 2, { from: 'taste', why: 'findings' }),
     ]);
     return routeOf(batch, roundRef('gauge', 2), () => undefined);

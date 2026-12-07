@@ -13,6 +13,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const TIP = 'c'.repeat(40);
 const tasteRoute: ScheduleRoute = { from: 'taste', why: 'findings' };
@@ -21,19 +22,17 @@ const handOver: ScheduleRoute = { from: 'implement', why: 'failed' };
 /** The batch of `events`, after the order and its recipe choice. */
 const batchOf = (events: Event[]) => {
   const state = fold([
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'b1',
       order: { issue: 100 },
       routeBy: '2026-12-31T00:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
+    }),
+    recipeChosenBy.label({
       batchId: 'b1',
       recipe: 'deep-brew',
       reason: 'a shared path',
       source: 'label',
-    },
+    }),
     ...events,
   ]);
   const batch = state.batches.get('b1');
