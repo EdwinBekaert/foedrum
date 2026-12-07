@@ -472,8 +472,7 @@ export const formatStatus = (
   slots?: CheckSlots,
 ): string => {
   const batches = [...state.batches.values()];
-  // Above the board: each holds every batch's brewers, or those of its family, then each limit
-  // that holds what the intake starts.
+  // Above the board: a wind-down, then each limit that holds what the intake starts.
   const winding = windDownLine(state, openOrders);
   const lines = [...(winding === undefined ? [] : [winding]), ...held];
   const window = lines.length === 0 ? [] : [...lines, ''];
