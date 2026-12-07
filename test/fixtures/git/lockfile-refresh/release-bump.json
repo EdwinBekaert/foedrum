@@ -1,0 +1,285 @@
+{
+  "commits": {
+    "start": "af3af611d183f23c9495dd6088cb12bc760c8ffb",
+    "bumped": "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+    "refreshed": "6a9a8f8b07ad1ae4ced16d7db378c2f543e40698"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "merge-base",
+        "--is-ancestor",
+        "af3af611d183f23c9495dd6088cb12bc760c8ffb",
+        "refs/heads/foedrum/12-1/implement/1"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "rev-list",
+        "--count",
+        "af3af611d183f23c9495dd6088cb12bc760c8ffb..refs/heads/foedrum/12-1/implement/1"
+      ],
+      "code": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "refs/heads/foedrum/12-1/implement/1^{commit}"
+      ],
+      "code": 0,
+      "stdout": "7e6084087b8ee5a537d3d96649245131c7a7c1a3\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--end-of-options",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+        "^af3af611d183f23c9495dd6088cb12bc760c8ffb"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--encoding=UTF-8",
+        "--format=%x00%H%n%B",
+        "--end-of-options",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+        "^af3af611d183f23c9495dd6088cb12bc760c8ffb"
+      ],
+      "code": 0,
+      "stdout": "\u00007e6084087b8ee5a537d3d96649245131c7a7c1a3\nBump greet to 1.2.0\n\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--no-decorate",
+        "--no-mailmap",
+        "--no-color",
+        "--no-abbrev-commit",
+        "--encoding=none",
+        "--format=raw",
+        "--end-of-options",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+        "^af3af611d183f23c9495dd6088cb12bc760c8ffb"
+      ],
+      "code": 0,
+      "stdout": "commit 7e6084087b8ee5a537d3d96649245131c7a7c1a3\ntree 37820b55bc0e0605e1dbf335fa5753fab0791d59\nparent af3af611d183f23c9495dd6088cb12bc760c8ffb\nauthor Test <t@example.com> 1796644800 +0000\ncommitter Test <t@example.com> 1796644800 +0000\n\n    Bump greet to 1.2.0\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--format=%x00%H",
+        "--patch",
+        "--no-merges",
+        "--unified=0",
+        "--inter-hunk-context=0",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--submodule=short",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--end-of-options",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+        "^af3af611d183f23c9495dd6088cb12bc760c8ffb"
+      ],
+      "code": 0,
+      "stdout": "\u00007e6084087b8ee5a537d3d96649245131c7a7c1a3\n\ndiff --git a/package.json b/package.json\nindex 5ec81f6..f0b0f58 100644\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-{ \"dependencies\": { \"greet\": \"1.1.0\" } }\n+{ \"dependencies\": { \"greet\": \"1.2.0\" } }\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-renames",
+        "--diff-filter=d",
+        "af3af611d183f23c9495dd6088cb12bc760c8ffb",
+        "refs/heads/foedrum/12-1/implement/1"
+      ],
+      "code": 0,
+      "stdout": "package.json\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["rev-parse", "--verify", "refs/heads/foedrum/12-1/implement/1^{commit}"],
+      "code": 0,
+      "stdout": "7e6084087b8ee5a537d3d96649245131c7a7c1a3\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-object-format"],
+      "code": 0,
+      "stdout": "/work/clone/.git\nsha1\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "init",
+        "--bare",
+        "--quiet",
+        "--template=",
+        "--object-format=sha1"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.git/HEAD": "ref: refs/heads/master\n"
+      }
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags", "refs/remotes"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--end-of-options",
+        "/work/root/one.tree",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.tree/.git": "gitdir: /work/root/one.git/worktrees/one.tree\n",
+        "/work/root/one.tree/package-lock.json": "{ \"greet\": \"1.1.0\" }\n",
+        "/work/root/one.tree/package.json": "{ \"dependencies\": { \"greet\": \"1.2.0\" } }\n"
+      }
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "read-tree",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "ls-files", "-s", "--", "package-lock.json"],
+      "code": 0,
+      "stdout": "100644 57b5973d77715a1b0c51af79d917e2989fcc705c 0\tpackage-lock.json\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root/one.tree",
+      "args": [
+        "--git-dir=/work/root/one.git/worktrees/one.tree",
+        "--work-tree=/work/root/one.tree",
+        "hash-object",
+        "-w",
+        "--path=package-lock.json",
+        "--",
+        "package-lock.json"
+      ],
+      "code": 0,
+      "stdout": "ab0cb53093ecb4a1c2d9e66fb93cadc9f33fd017\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "100644,ab0cb53093ecb4a1c2d9e66fb93cadc9f33fd017,package-lock.json"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "write-tree"],
+      "code": 0,
+      "stdout": "0dfeba7d2c33f42c100063eead48fb1d2b149706\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "commit-tree",
+        "0dfeba7d2c33f42c100063eead48fb1d2b149706",
+        "-p",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
+        "-m",
+        "Refresh the lockfiles after the release bump (ADR 0412)"
+      ],
+      "code": 0,
+      "stdout": "6a9a8f8b07ad1ae4ced16d7db378c2f543e40698\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "update-ref",
+        "refs/heads/foedrum/12-1/implement/1",
+        "6a9a8f8b07ad1ae4ced16d7db378c2f543e40698",
+        "7e6084087b8ee5a537d3d96649245131c7a7c1a3"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

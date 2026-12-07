@@ -4,13 +4,14 @@
 // brewer's attempt ended succeeded with commits, and one that cannot be refreshed blocks it.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   type ClaudeAttemptPlan,
   type ClaudeRunnerDeps,
   claudeBrewerRunnerWith,
+  realRunnerDeps,
 } from '../../src/brewers/claude-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { CARGO_REFRESH, NPM_REFRESH } from '../../src/checks/lockfile.ts';
@@ -19,9 +20,11 @@ import type { ExecOptions, ExecResult, StreamResult } from '../../src/platform/p
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { PathsChanged } from '../../src/workspace/attempt-commits-git.ts';
 import type { OwnRemote } from '../../src/workspace/clone-git.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import type { BranchCommit } from '../../src/workspace/merge-tree-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 const nextFolder = suiteFolders('claude-runner-lockfile');
 const success = readFileSync(
@@ -365,5 +368,98 @@ describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 041
     const end = await runner.start(attempt).ended;
     assert.equal(end.ending.kind, 'succeeded');
     assert.deepStrictEqual([refreshed, opened], [[], []]);
+  });
+});
+
+// The same refresh through the real runner's own git dependencies (realRunnerDeps): the changed
+// paths and the scratch tree of the attempt's branch, on git's answers recorded once in
+// test/fixtures/git/lockfile-refresh/ (ADR 1614). Only claude's stream, the attempt's files and
+// npm are fakes.
+describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (ADR 1614)", () => {
+  it("commits the refreshed lockfile on the brewer's bump through the runner's own scratch tree", async () => {
+    const recorded = gitOnRecording('lockfile-refresh/release-bump', nextFolder());
+    const { start: since = '', bumped = '', refreshed = '' } = recorded.commits;
+    const root = recorded.path('/work/root');
+    const branch = 'foedrum/12-1/implement/1';
+    const ran: { command: string; options: ExecOptions | undefined }[] = [];
+    const npm = async (command: string, _args: readonly string[], options?: ExecOptions) => {
+      ran.push({ command, options });
+      writeFileSync(join(options?.cwd ?? '', 'package-lock.json'), '{ "greet": "1.2.0" }\n');
+      const result: ExecResult = { exitCode: 0, stdout: '', stderr: '', output: '' };
+      return result;
+    };
+    const recordedPlan = plan({
+      commits: { clone: recorded.path('/work/clone'), branch },
+      refresh: {
+        ...refresh,
+        own: { url: recorded.path('/work/nowhere.git'), root, id: () => 'one' },
+      },
+    });
+    // A replay answers by arguments, whatever the files hold or the environment says: what the
+    // file held when git was asked to hash it, and who commit-tree commits as, are read here.
+    const hashed: string[] = [];
+    const authors: (string | undefined)[] = [];
+    const git: Git = async (cwd, args, gitOptions) => {
+      const file = args.at(-1);
+      if (args.includes('hash-object') && file !== undefined) {
+        hashed.push(readFileSync(join(cwd, file), 'utf8'));
+      }
+      if (args.includes('commit-tree')) authors.push(gitOptions?.env?.GIT_AUTHOR_NAME);
+      return recorded.git(cwd, args, gitOptions);
+    };
+    const runner = claudeBrewerRunnerWith({
+      ...realRunnerDeps(
+        { claude: '/opt/claude/bin/claude', plan: async () => recordedPlan, setup: npm },
+        git,
+      ),
+      stream: async (_file, _args, streamOptions) => {
+        for (const line of success) streamOptions.onLine(line);
+        return clean;
+      },
+      files: {
+        writeSettings: () => {},
+        writeSystemPrompt: () => {},
+        readOutDoc: () => ({
+          kind: 'text',
+          text: outDoc({ status: 'done', summary: 'Bumped greet' }),
+        }),
+        clearOutDoc: () => {},
+        restoreOutDoc: () => {},
+        copyOutDoc: () => {},
+      },
+      now: () => new Date('2026-11-17T12:00:00.000Z'),
+      wait: async () => {},
+    });
+    const end = await runner.start({ ...attempt, limits: { ...limits, commitsSince: since } })
+      .ended;
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    // npm once, in the scratch tree's folder of the lockfile, refreshing only the lockfile and
+    // running no install script.
+    assert.deepEqual(
+      ran.map(({ command, options }) => [command, options?.cwd]),
+      [['npm install --package-lock-only --ignore-scripts', join(root, 'one.tree')]],
+    );
+    assert.deepStrictEqual(end.readings, [{ ...reading, lockfile: 'package-lock.json' }]);
+    // The lockfile git hashed into the commit is the one npm wrote in the scratch tree.
+    assert.deepEqual(hashed, ['{ "greet": "1.2.0" }\n']);
+    const sent = recorded.sent();
+    // Foedrum's commit on the brewer's bump, and the branch moved from the bump to it.
+    assert.deepEqual(authors, ['Foedrum']);
+    const committed = sent.find((call) => call.includes('commit-tree')) ?? [];
+    assert.deepEqual(committed.slice(committed.indexOf('-p'), committed.indexOf('-p') + 2), [
+      '-p',
+      bumped,
+    ]);
+    assert.deepEqual(sent.at(-1), [
+      '/work/clone',
+      'update-ref',
+      `refs/heads/${branch}`,
+      refreshed,
+      bumped,
+    ]);
+    // Every call answered, every recorded call made, and the scratch tree gone.
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
+    assert.deepEqual(readdirSync(root), []);
   });
 });
