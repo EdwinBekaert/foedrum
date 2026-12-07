@@ -89,7 +89,7 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the four guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the five guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
@@ -104,7 +104,23 @@ describe('checkSteps', () => {
         label: 'node scripts/check-house-yeast-rules.ts',
         args: ['scripts/check-house-yeast-rules.ts'],
       },
+      {
+        label: 'node scripts/check-sentence-lines.ts',
+        args: ['scripts/check-sentence-lines.ts'],
+      },
     ]);
+  });
+
+  it('keeps the sentence lines check in the push gate, which runs no tests (#1403)', () => {
+    assert.deepEqual(
+      checkSteps(npmCli, { kind: 'none' }).filter(({ label }) => /sentence-lines/.test(label)),
+      [
+        {
+          label: 'node scripts/check-sentence-lines.ts',
+          args: ['scripts/check-sentence-lines.ts'],
+        },
+      ],
+    );
   });
 
   it('keeps the session rule files check in the push gate, which runs no tests (#1380)', () => {
@@ -135,7 +151,7 @@ const testRun = [
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers|check-house-yeast-rules/.test(
+      !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
         label,
       ),
   );
@@ -210,6 +226,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
+        'node scripts/check-sentence-lines.ts',
       ],
     );
   });
@@ -224,6 +241,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
+        'node scripts/check-sentence-lines.ts',
       ],
     );
   });
