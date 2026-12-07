@@ -2556,7 +2556,7 @@ function close(draft: Draft, { limit, resets }: UsageLimit, reopensAt: Reopen) {
 }
 
 /** The latest batch of sub-order `issue`'s order, which a person's record of it goes under and rack archives it with. */
-function orderBatchOf(state: State, issue: number): string {
+export function orderBatchOf(state: State, issue: number): string {
   const order = state.subOrders.get(issue)?.order;
   const batchId = order === undefined ? undefined : state.orders.get(order)?.batchIds.at(-1);
   // The fold gives every sub-order an order with a batch: none would be a broken state.
