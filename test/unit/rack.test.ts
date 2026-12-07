@@ -13,6 +13,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { batchOf } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TemporaryFilesIo } from '../../src/workspace/old-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -34,18 +35,22 @@ const recipes = fakeRecipes({
 });
 
 const ordered = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId,
     order: { issue },
     routeBy: '2026-12-31T00:00:00.000Z',
     ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  },
-  { type: 'batch.recipe_chosen', batchId, recipe: 'rack', reason: 'label', source: 'label' },
+  }),
+  recipeChosenBy.label({ batchId, recipe: 'rack', reason: 'label' }),
 ];
 const at = (batchId: string, stepId: string): Event[] => [
-  { type: 'step.scheduled', batchId, stepId, attempt: 1, deadlineAt: '2026-11-12T13:00:00.000Z' },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: 1 },
+  eventBuilders['step.scheduled']({
+    batchId,
+    stepId,
+    attempt: 1,
+    deadlineAt: '2026-11-12T13:00:00.000Z',
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: 1 }),
 ];
 /**
  * A batch on tap with no pull request: a rack batch, finished once its issue is closed, whose close
@@ -53,9 +58,9 @@ const at = (batchId: string, stepId: string): Event[] => [
  */
 const onTap = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
   ...ordered(batchId, issue, parentBatchId),
-  { type: 'batch.on_tap', batchId, pullRequests: [] },
-  { type: 'effect.applied', key: JSON.stringify([batchId, 'close.comment']), result: 1 },
-  { type: 'effect.applied', key: JSON.stringify([batchId, 'close.issue']), result: null },
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [] }),
+  eventBuilders['effect.applied']({ key: JSON.stringify([batchId, 'close.comment']), result: 1 }),
+  eventBuilders['effect.applied']({ key: JSON.stringify([batchId, 'close.issue']), result: null }),
 ];
 const brewing = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
   ...ordered(batchId, issue, parentBatchId),
@@ -68,44 +73,38 @@ const ranOnTap = (batchId: string, issue: number, ago: number): Event[] => {
   const before = ordered(batchId, issue);
   return [
     ...before,
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
-    },
+    }),
     ...onTap(batchId, issue).slice(before.length),
   ];
 };
 const pullRequest = 'https://github.com/acme/api/pull/3';
-/** The status comment's revision that shows a batch ended. */
-const shown = (batchId: string): Event => ({
-  type: 'effect.applied',
-  key: JSON.stringify([batchId, 'status.1']),
-  result: { comment: 1, digest: '0123456789abcdef' },
-});
-const applied = (batchId: string, effect: string): Event => ({
-  type: 'effect.applied',
-  key: JSON.stringify([batchId, effect]),
-  result: null,
-});
+/** The result of the status comment's revision that shows a batch ended, under `status.1`. */
+const shownResult = { comment: 1, digest: '0123456789abcdef' };
 const cancelled = (batchId: string, issue: number, repo?: string): Event[] => [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId,
     order: repo === undefined ? { issue } : { issue, repo },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId, by: 'ada', via: 'terminal' },
+  }),
+  eventBuilders['batch.cancelled']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId,
+    by: 'ada',
+    via: 'terminal',
+  }),
 ];
 /** A batch on tap with one pull request, merged when `merged`. */
 const opened = (batchId: string, issue: number, merged: boolean): Event[] => [
   ...ordered(batchId, issue),
-  { type: 'batch.on_tap', batchId, pullRequests: [pullRequest] },
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
   ...(merged
-    ? [{ type: 'pull_request.ended', batchId, pullRequest, state: 'merged' } satisfies Event]
+    ? [eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' })]
     : []),
 ];
 /** The release effects of the claimed, cancelled batch `batchId` of acme/api#`issue`, applied. */
@@ -120,7 +119,7 @@ const released = (batchId: string, issue: number): Event[] =>
     },
     { brewery: 'acme/api', login: '' },
     () => 'open',
-  ).map(({ key }) => ({ type: 'effect.applied', key: effectKey.encode(key), result: null }));
+  ).map(({ key }) => eventBuilders['effect.applied']({ key: effectKey.encode(key), result: null }));
 
 /** The rack batch that runs `stepId`, issue 20. */
 const racking = (stepId: string): Event[] => [...ordered('20-1', 20), ...at('20-1', stepId)];
@@ -255,14 +254,13 @@ describe('rack (ADR 0383)', () => {
       const ref = { batchId: '6-1', stepId: 'archive', attempt: n };
       const deadlineAt = new Date(now.getTime() - ago).toISOString();
       return [
-        { type: 'step.scheduled', ...ref, deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-        {
-          type: 'step.finished',
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...ref,
           outcome: { kind: 'succeeded', output: null },
-        },
+        }),
       ];
     };
     const before = ordered('6-1', 6);
@@ -284,19 +282,18 @@ describe('rack (ADR 0383)', () => {
   });
 
   it('rack archives a split order only with all its sub-orders', async () => {
-    const decomposed: Event = {
-      type: 'order.decomposed',
+    const decomposed = eventBuilders['order.decomposed']({
       batchId: '10-1',
       subOrders: [
         { issue: 11, repo: 'acme/api' },
         { issue: 12, repo: 'acme/api' },
       ],
       dependencies: [],
-    };
+    });
     const order = [
       ...ordered('10-1', 10),
       decomposed,
-      { type: 'batch.on_tap', batchId: '10-1', pullRequests: [] } satisfies Event,
+      eventBuilders['batch.on_tap']({ batchId: '10-1', pullRequests: [] }),
     ];
     const waiting = await run(
       'archive',
@@ -329,19 +326,40 @@ describe('rack (ADR 0383)', () => {
       ...cancelled('2-1', 2),
       // Merged and shown, its issue's close still due.
       ...opened('3-1', 3, true),
-      shown('3-1'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['3-1', 'status.1']),
+        result: shownResult,
+      }),
       // Claimed and cancelled, its claim not released.
       ...cancelled('acme-4', 4, 'acme/api'),
-      shown('acme-4'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['acme-4', 'status.1']),
+        result: shownResult,
+      }),
       // The same three with what each lacked: these go.
       ...opened('5-1', 5, true),
-      shown('5-1'),
-      applied('5-1', 'close.comment'),
-      applied('5-1', 'close.issue'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['5-1', 'status.1']),
+        result: shownResult,
+      }),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['5-1', 'close.comment']),
+        result: null,
+      }),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['5-1', 'close.issue']),
+        result: null,
+      }),
       ...cancelled('6-1', 6),
-      shown('6-1'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['6-1', 'status.1']),
+        result: shownResult,
+      }),
       ...cancelled('acme-7', 7, 'acme/api'),
-      shown('acme-7'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['acme-7', 'status.1']),
+        result: shownResult,
+      }),
       ...released('acme-7', 7),
     ];
     const ran = await run('archive', events, [1, 2, 3, 4, 5, 6, 7]);
@@ -359,7 +377,10 @@ describe('rack (ADR 0383)', () => {
       ...cancelled('acme-9', 9, 'acme/api'),
       // A claimed batch whose target issue is open stays; a deleted issue counts as closed.
       ...cancelled('acme-10', 10, 'acme/api'),
-      shown('acme-10'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['acme-10', 'status.1']),
+        result: shownResult,
+      }),
       ...released('acme-10', 10),
       ...onTap('11-1', 11),
     ];
@@ -374,7 +395,10 @@ describe('rack (ADR 0383)', () => {
     const events = [
       ...onTap('10-1', 10),
       ...cancelled('acme-10', 10, 'acme/api'),
-      shown('acme-10'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['acme-10', 'status.1']),
+        result: shownResult,
+      }),
       ...released('acme-10', 10),
     ];
     const ran = await run('archive', events, [10], { states: { 'acme/api#10': 'open' } });
@@ -396,7 +420,7 @@ describe('rack (ADR 0383)', () => {
     const actions = withRack(both, fake('open'), fake('rack'));
     const state = fold([
       ...ordered('1-1', 1),
-      { type: 'batch.recipe_chosen', batchId: '1-1', recipe: 'ale', reason: 'l', source: 'label' },
+      recipeChosenBy.label({ batchId: '1-1', recipe: 'ale', reason: 'l' }),
       ...at('1-1', 'open'),
       ...ordered('2-1', 2),
       ...at('2-1', 'archive'),

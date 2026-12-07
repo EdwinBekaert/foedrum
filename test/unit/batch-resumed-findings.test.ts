@@ -6,18 +6,18 @@ import { describe, it } from 'node:test';
 import { admit } from '../../src/engine/admit.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 
 /** An answer to the open findings of a findings stop, as the decider records it. */
-const answer: Extract<Event, { type: 'batch.resumed' }> = {
-  type: 'batch.resumed',
+const answer = eventBuilders['batch.resumed']({
   batchId: 'b1',
   by: 'octocat',
   via: 'comment',
   action: 'answer',
   findings: { fix: [1], ignore: [2] },
   note: 'Start with the poll',
-};
+});
 const otherActions = ['retry', 'skip', 'recipe', 'lauter'] as const;
 
 describe('the answer to the open findings in batch.resumed (regression tests)', () => {
@@ -74,13 +74,12 @@ describe('the findings and the note of batch.resumed (ADR 0491)', () => {
 });
 
 describe('the guard before append for a retry of a findings stop (ADR 0491)', () => {
-  const retry = {
-    type: 'batch.resumed',
+  const retry = eventBuilders['batch.resumed']({
     batchId: 'b1',
     by: 'octocat',
     via: 'comment',
     action: 'retry',
-  } as const;
+  });
 
   it('refuses the findings of a retry at the findings', () => {
     const decision = admit(fold(findingsStopEvents()), [{ ...retry, findings: answer.findings }]);

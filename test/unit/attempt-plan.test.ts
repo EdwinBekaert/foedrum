@@ -33,6 +33,7 @@ import { Effort, ModelLevel, type ModelsConfig } from '../../src/schemas/models.
 import { OutDocFrontmatter, readOutDoc } from '../../src/schemas/out-doc.ts';
 import { BrewerAllowedTool } from '../../src/schemas/primitives.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 
@@ -73,37 +74,27 @@ const worktreeOf = (name: string) => ({
 // Batch 12-1: the maltster failed once, then wrote its out doc in its second worktree; the
 // brewmaster's first attempt has started in a worktree of its own.
 const events: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-10-17T13:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'pale',
-    reason: 'label',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
   ...[1, 2].flatMap((attempt): Event[] => [
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'malt',
       attempt,
       deadlineAt: '2026-10-17T13:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'malt',
       attempt,
       worktree: worktreeOf(`malt-${attempt}`),
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'malt',
@@ -112,23 +103,21 @@ const events: Event[] = [
         attempt === 1
           ? { kind: 'failed', retryable: true, reason: 'crashed' }
           : { kind: 'succeeded', output: { status: 'done', summary: 'Malted', assumptions: [] } },
-    },
+    }),
   ]),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'brew',
     attempt: 1,
     deadlineAt: '2026-10-17T13:00:00.000Z',
-  },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'brew',
     attempt: 1,
     worktree: worktreeOf('brew-1'),
-  },
+  }),
 ];
 const batch = () => {
   const found = fold(events).batches.get('12-1');
@@ -693,21 +682,19 @@ describe("changeStart: where a Taster's change starts (ADR 0161)", () => {
   it('is the commit the batch started at in the repository, in any case of its name', () => {
     const started = fold([
       ...events.slice(0, 2),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'malt',
         attempt: 1,
         deadlineAt: '2026-10-17T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 1,
         worktree: { ...worktreeOf('malt-1'), repo: 'Acme/API' },
-      },
+      }),
     ]).batches.get('12-1');
     assert.ok(started !== undefined);
     assert.equal(changeStart(started, 'acme/api'), sha);
@@ -876,29 +863,26 @@ describe('inputsOf', () => {
     };
     const planned: Event[] = [
       ...events,
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'plan',
         attempt: 1,
         deadlineAt: '2026-10-17T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'plan',
         attempt: 1,
         worktree: worktreeOf('plan-1'),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'plan',
         attempt: 1,
         outcome: { kind: 'succeeded', output: plan },
-      },
+      }),
     ];
     const found = fold(planned).batches.get('12-1');
     assert.ok(found !== undefined);
@@ -950,19 +934,17 @@ describe('inputsOf', () => {
     const plan2 = { batchId: '12-1', stepId: 'plan', attempt: 2 };
     const planned: Event[] = [
       ...events,
-      { type: 'step.scheduled', ...plan2, deadlineAt: '2026-10-17T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...plan2, deadlineAt: '2026-10-17T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...plan2,
         worktree: worktreeOf('plan-2'),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...plan2,
         outcome: { kind: 'succeeded', output: plan },
-      },
+      }),
     ];
     const found = fold(planned).batches.get('12-1');
     assert.ok(found !== undefined);
@@ -1138,23 +1120,20 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
   it('reads the latest attempt that succeeded, after a later one succeeded too', () => {
     const again: Event[] = [
       ...events,
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
         deadlineAt: '2026-10-17T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
         worktree: worktreeOf('malt-3'),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
@@ -1163,7 +1142,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Malted again', assumptions: [] },
         },
-      },
+      }),
     ];
     const [input] = inputsOf(malt, batchOf(again), stepBrewer, join('/work', 'brew-1'));
     assert.deepEqual(input?.read, {
@@ -1177,25 +1156,22 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
     const id = '0f8fad5b-d9cb-469f-a165-708677289500';
     const resumed: Event[] = [
       ...events,
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
         deadlineAt: '2026-10-17T13:00:00.000Z',
         retry: true,
-      },
+      }),
       // No worktree of its own: it ran in malt#2's.
-      {
-        type: 'step.started',
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
         session: { id, resumes: id, worktree: join('/work', 'malt-2') },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
@@ -1204,7 +1180,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Malted on', assumptions: [] },
         },
-      },
+      }),
     ];
     const [input] = inputsOf(malt, batchOf(resumed), stepBrewer, join('/work', 'brew-1'));
     assert.deepEqual(input?.read, {
@@ -1337,22 +1313,19 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
 
 describe('answersOf (ADR 0006, ADR 0118)', () => {
   const rounds: Event[] = [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'b1',
       order: { issue: 1 },
       routeBy: '2026-10-22T13:00:00.000Z',
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: 'b1',
       stepId: 'plan',
       attempt: 1,
       deadlineAt: '2026-10-22T13:00:00.000Z',
-    },
-    ...['first', 'second', 'third'].map(
-      (round): Event => ({
-        type: 'input.received',
+    }),
+    ...['first', 'second', 'third'].map((round) =>
+      eventBuilders['input.received']({
         batchId: 'b1',
         stepId: 'plan',
         by: 'ada',
@@ -1952,11 +1925,15 @@ describe('scanRetryOf: why a retry after the secret scan runs (ADR 0187)', () =>
     "the attempt's commits hold what looks like a secret, or what the scan cannot read (ADR 0187): commit 0123456789ab, GitHub token in test/keys.test.ts";
   const batchOf = (outcome: StepOutcome, retry = true) => {
     const events: Event[] = [
-      { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
-      { type: 'step.scheduled', ...first, deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
-      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...first, outcome },
-      { type: 'step.scheduled', ...second, deadlineAt, ...(retry ? { retry: true } : {}) },
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+      eventBuilders['step.scheduled']({ ...first, deadlineAt }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...first }),
+      eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...first, outcome }),
+      eventBuilders['step.scheduled']({
+        ...second,
+        deadlineAt,
+        ...(retry ? { retry: true as const } : {}),
+      }),
     ];
     const batch = fold(events).batches.get('b1');
     assert.ok(batch !== undefined);
@@ -1998,11 +1975,15 @@ describe('retryInputOf: why a retry after a failed attempt runs (ADR 0248)', () 
   const second = { ...first, attempt: 2 };
   const batchOf = (outcome: StepOutcome, retry = true) => {
     const events: Event[] = [
-      { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
-      { type: 'step.scheduled', ...first, deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
-      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...first, outcome },
-      { type: 'step.scheduled', ...second, deadlineAt, ...(retry ? { retry: true } : {}) },
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+      eventBuilders['step.scheduled']({ ...first, deadlineAt }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...first }),
+      eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...first, outcome }),
+      eventBuilders['step.scheduled']({
+        ...second,
+        deadlineAt,
+        ...(retry ? { retry: true as const } : {}),
+      }),
     ];
     const batch = fold(events).batches.get('b1');
     assert.ok(batch !== undefined);

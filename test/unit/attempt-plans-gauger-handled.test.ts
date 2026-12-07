@@ -13,6 +13,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { roundRef } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -26,20 +27,18 @@ const worktree = (stepId: string, attempt: number) => ({
 });
 
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'pale', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', ...roundRef('brew', 1), deadlineAt },
-  { type: 'step.started', at, ...roundRef('brew', 1), worktree: worktree('brew', 1) },
-  {
-    type: 'step.finished',
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'pale', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...roundRef('brew', 1), deadlineAt }),
+  eventBuilders['step.started']({ at, ...roundRef('brew', 1), worktree: worktree('brew', 1) }),
+  eventBuilders['step.finished']({
     at,
     ...roundRef('brew', 1),
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...roundRef('taste', 1), deadlineAt },
-  { type: 'step.started', at, ...roundRef('taste', 1), worktree: worktree('taste', 1) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.scheduled']({ ...roundRef('taste', 1), deadlineAt }),
+  eventBuilders['step.started']({ at, ...roundRef('taste', 1), worktree: worktree('taste', 1) }),
+  eventBuilders['step.finished']({
     at,
     ...roundRef('taste', 1),
     outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Too bitter' },
@@ -63,20 +62,18 @@ const events: Event[] = [
       more: 0,
       ofGauger: [1],
     },
-  },
-  {
-    type: 'step.scheduled',
+  }),
+  eventBuilders['step.scheduled']({
     ...roundRef('brew', 2),
     deadlineAt,
     route: { from: 'taste', why: 'findings' },
-  },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.started']({
     at,
     ...roundRef('brew', 2),
     session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: worktree('brew', 2).path },
     worktree: worktree('brew', 2),
-  },
+  }),
 ];
 
 /** The prompt of brew#2 when `brew` is a brewer with `guards`. */
