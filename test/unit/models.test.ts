@@ -154,6 +154,16 @@ describe('ModelsConfig', () => {
       );
     });
 
+    it('an env name the runner forces or sets on a brewer, such as the auto-updater switch or the temp folder, naming the name (ADR 1597)', () => {
+      for (const name of ['DISABLE_AUTOUPDATER', 'TEMP', 'tmpdir', 'LOCALAPPDATA', 'WINDIR']) {
+        assert.equal(
+          failsAt({ claude_api: { kind: 'claude', settings: { env: { [name]: 'x' } } } }),
+          `claude_api.settings.env.${name}`,
+          name,
+        );
+      }
+    });
+
     it('settings that are no object, and a login of the wrong type, naming the field', () => {
       for (const settings of ['helper', ['apiKeyHelper'], null, 3]) {
         assert.equal(

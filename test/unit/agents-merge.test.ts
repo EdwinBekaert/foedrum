@@ -55,6 +55,34 @@ describe('the settings of an agent Foedrum defines and the Brewery defines again
   });
 });
 
+describe('a Brewery agent whose env names a variable the runner sets (ADR 1597)', () => {
+  it('is refused at start, with the models.jsonc line, even over a default that sets none', () => {
+    const base = serveInputs();
+    const models = agentsFile({
+      claude_api: { settings: { env: { DISABLE_AUTOUPDATER: '0' } } },
+    });
+    const result = serveSetup({
+      ...base,
+      files: {
+        ...base.files,
+        config: config({ agent: 'claude_api' }),
+        models,
+        brewery: {
+          ...base.files.brewery,
+          defaults: {
+            brewers: [],
+            models: { path: 'defaults/models.jsonc', text: agentsFile({ claude_api: mapped }) },
+          },
+        },
+      },
+    });
+    assert.equal(result.kind, 'refused');
+    const problems = result.kind === 'refused' ? result.problems : [];
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? '', /^models\.jsonc: .*DISABLE_AUTOUPDATER/s);
+  });
+});
+
 describe('a models.jsonc with a $schema key (ADR 1597)', () => {
   it('names no agent by it, in the Brewery’s file or in Foedrum’s', () => {
     const withSchema = (agents: string) =>
