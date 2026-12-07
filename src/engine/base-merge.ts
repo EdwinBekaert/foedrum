@@ -16,6 +16,7 @@ import type { Ending } from './decide.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type Attempt, type Batch, roundRouteOf, type State, type Step } from './fold.ts';
+import { refusedRoundOf } from './guard-refusal.ts';
 import type { BranchPush } from './pull-request-actions.ts';
 import { ranIn } from './session-resume.ts';
 
@@ -140,7 +141,8 @@ export const baseMergeTarget = (
  * route whose cause is a failing check on the pull request's merged tree or its conflict with the
  * base, or a `failed` route, whatever its cause: a check step's conflict with the base or its
  * failed check, whose round starts on the merge so that a failure only the merge causes fails there
- * too; of it or of the attempt it retries or answers; never a review's, which names no base.
+ * too; of it or of the attempt it retries or answers; never a review's, which names no base. The
+ * Gauger's round the tests guard's hand-over sent has the route of the refused round it came from.
  */
 export const mergeRouteOf = (
   batch: Batch,
@@ -148,7 +150,9 @@ export const mergeRouteOf = (
 ): Extract<ScheduleRoute, { why: 'pull_request' | 'failed' }> | undefined => {
   const step = batch.steps.get(ref.stepId);
   // A retry, or an answer that starts fresh, starts as the attempt before it did.
-  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  const route =
+    refusedRoundOf(batch, ref.stepId, ref.attempt)?.route ??
+    (step === undefined ? undefined : roundRouteOf(step, ref.attempt));
   if (route?.why === 'failed') return route;
   if (route?.why !== 'pull_request') return undefined;
   return route.cause === 'merged_check' || route.cause === 'conflict' ? route : undefined;
