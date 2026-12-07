@@ -1,4 +1,4 @@
-// The wind-down's events and commands (#1239), with the defaults the schemas accept: a test names
+// The wind-down's events and commands, with the defaults the schemas accept: a test names
 // only the field it cares about.
 
 import type { Command } from '../../src/engine/decide.ts';

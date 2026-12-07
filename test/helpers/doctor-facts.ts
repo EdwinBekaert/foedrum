@@ -19,7 +19,7 @@ const linuxTools: Record<ToolName, ToolRun | undefined> = {
   claude: ran('/home/brewer/.local/bin/claude', '2.1.301 (Claude Code)\n'),
   bwrap: ran('/usr/bin/bwrap', 'bubblewrap 0.9.0\n'),
   socat: ran('/usr/bin/socat', 'socat by Gerhard Rieger\nsocat version 1.7.4.4 on Jan  1 2024\n'),
-  // A Linux setup's network stack, as Ubuntu 24.04's slirp4netns prints its version (ADR 0218).
+  // A Linux setup's network stack, as Ubuntu 24.04's slirp4netns prints its version.
   pasta: undefined,
   slirp4netns: ran(
     '/usr/bin/slirp4netns',
@@ -29,7 +29,7 @@ const linuxTools: Record<ToolName, ToolRun | undefined> = {
 
 /**
  * gh logged in to `host` and set up as git's credential helper there (`gh auth setup-git`), as
- * gh 2.102.0 and git 2.56.0 print it; `helper` is gh's path in the helper (ADR 0073).
+ * gh 2.102.0 and git 2.56.0 print it; `helper` is gh's path in the helper.
  */
 export const loggedIn = (host = 'github.com', helper = '/usr/bin/gh'): GitHubFacts => ({
   host,

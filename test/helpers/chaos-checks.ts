@@ -1,4 +1,5 @@
-// The checks every chaos run must pass (#15, ADR 0033), for the chaos tests to share.
+// The checks every chaos run must pass, for the chaos tests to share. Why each holds:
+// docs/design/testing/chaos.md.
 
 import assert from 'node:assert/strict';
 import { check } from '../../src/engine/admit.ts';
@@ -16,7 +17,7 @@ import { running } from './simulation.ts';
 
 /**
  * The batches whose live lease a driver that is down holds: no other driver acts on them until
- * that lease expired (ADR 0044).
+ * that lease expired.
  */
 const heldByTheDown = ({ engine }: ChaosRun): Set<string> => {
   const idle = new Set(engine.idle());
@@ -32,8 +33,7 @@ const heldByTheDown = ({ engine }: ChaosRun): Set<string> => {
 /**
  * Every batch's pending deadline is ahead: its running attempts', its routing deadline or its
  * reminder. Except a batch a driver that is down holds, and one taken over in this move: the
- * supervisor of the driver it went to may have skipped it before, and acts at its next tick
- * (ADR 0124).
+ * supervisor of the driver it went to may have skipped it before, and acts at its next tick.
  */
 export const nothingOverdue = (run: ChaosRun): void => {
   const { engine } = run;
@@ -61,7 +61,7 @@ export const nothingOverdue = (run: ChaosRun): void => {
           `batch ${batch.id} is ${lane.kind} past its reminder, ${lane.remindAt}`,
         );
         break;
-      // An Ordered batch waits to be routed by its routing deadline (ADR 0032), so one whose
+      // An Ordered batch waits to be routed by its routing deadline, so one whose
       // routing a kill lost gets Stuck instead of sitting silently.
       case 'ordered':
         assert.ok(
@@ -82,12 +82,10 @@ export const nothingOverdue = (run: ChaosRun): void => {
 
 /**
  * Nothing waits for a driver that is gone: every scheduled attempt is started and every effect due
- * is in the ledger, except in a batch a driver that is down holds. Once that lease expired, the
- * other driver takes the batch over (ADR 0044). And except in a batch a terminal command changed
- * in this move: one that came after the drivers' last drive waits for their next (ADR 0044). And
- * except an attempt whose step still has a live lease of an attempt the log shows over, or had one
- * of another driver than the batch's as this tick began (ADR 0186). And except
- * the effects of a batch taken over, until the lease the takeover took has run out (ADR 0124).
+ * is in the ledger. Except in a batch a driver that is down holds, which the other takes over once
+ * that lease expired; in a batch a terminal command changed after the drivers' last drive in this
+ * move, which waits for their next; for a step whose live lease is of an attempt that is over; and
+ * for the effects of a batch taken over, until the lease the takeover took has run out.
  */
 export const nothingLeftWaiting = (run: ChaosRun): void => {
   const { engine } = run;
@@ -97,7 +95,7 @@ export const nothingLeftWaiting = (run: ChaosRun): void => {
   }
   const state = engine.state();
   // Steps with a live lease of an attempt the log shows over: one Stuck abandoned may hold it until
-  // its run ends or the lease expires, and the next attempt of the step waits for that (I2, #150);
+  // its run ends or the lease expires, and the next attempt of the step waits for that (I2);
   // its deadline still runs (nothingOverdue). A lease of an attempt not over does not count: no
   // later attempt of its step is scheduled while it runs.
   const holders = new Map(
@@ -118,7 +116,7 @@ export const nothingLeftWaiting = (run: ChaosRun): void => {
         const batch = state.batches.get(ref.batchId);
         const attempt = batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
         // Or the scheduled attempt's own, in a batch taken over from the driver that leased it
-        // to start it (ADR 0124); a lease its batch's holder left behind still counts.
+        // to start it; a lease its batch's holder left behind still counts.
         const handedOver =
           attempt?.phase === 'scheduled' &&
           batch?.takeover !== undefined &&
@@ -128,7 +126,7 @@ export const nothingLeftWaiting = (run: ChaosRun): void => {
       .map(({ ref }) => `${ref.batchId} ${ref.stepId}`),
   );
   // Or one that was live as this tick began, of a driver that does not hold the batch: it let the
-  // lease go after the holder drove, and the holder starts the attempt at its next tick (ADR 0186).
+  // lease go after the holder drove, and the holder starts the attempt at its next tick.
   // For this tick only: the check runs after ticks, and the next tick's leases no longer have it.
   for (const { attemptKey: key, owner } of engine.leasedAtTick()) {
     const ref = attemptKey.decode(key);
@@ -152,7 +150,7 @@ export const nothingLeftWaiting = (run: ChaosRun): void => {
       );
     }
   }
-  // Effects of a batch taken over wait for the lease the takeover took (ADR 0124).
+  // Effects of a batch taken over wait for the lease the takeover took.
   const now = engine.now().getTime();
   const handedOver = (batchId: string): boolean => {
     const until = state.batches.get(batchId)?.takeover?.until;
@@ -171,7 +169,7 @@ const guarded = new WeakMap<ChaosEngine, { state: State; lastId: number }>();
 /**
  * The log holds: every committed event is one the guard accepts after the events before it, as
  * when it was decided. Two writers that decided on what they read before their transaction would
- * append events the guard refuses (ADR 0044).
+ * append events the guard refuses.
  */
 export const theLogHolds = ({ engine }: ChaosRun): void => {
   const seen = guarded.get(engine) ?? { state: emptyState, lastId: 0 };

@@ -1,4 +1,4 @@
-// A fake checkout for the shell of scripts/affected-tests.ts (ADR 0021): git answers each command by
+// A fake checkout for the shell of scripts/affected-tests.ts: git answers each command by
 // its arguments and the file reads come from a map.
 
 import assert from 'node:assert/strict';

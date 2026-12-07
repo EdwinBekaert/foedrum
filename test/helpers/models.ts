@@ -1,4 +1,4 @@
-// The merged models.jsonc a test's attempts resolve their brewers through (ADR 0153, ADR 0397).
+// The merged models.jsonc a test's attempts resolve their brewers through.
 
 import type { ModelLevel, ModelsConfig } from '../../src/schemas/models.ts';
 

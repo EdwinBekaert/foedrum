@@ -36,7 +36,7 @@ export const writerFile = (
   }),
 });
 
-/** Guidance for a test recipe: every recipe offered as a choice carries some (ADR 0375). */
+/** Guidance for a test recipe: every recipe offered as a choice carries some. */
 export const testGuidance = {
   chooseWhen: 'An order a test brews',
   notWhen: 'An order no test brews',
@@ -45,7 +45,7 @@ export const testGuidance = {
 
 /**
  * `steps` with a model level and an effort on every brewer step that names neither, its own kept,
- * in a parallel group too: every brewer step names both (ADR 0397).
+ * in a parallel group too: every brewer step names both.
  */
 export const withStepLevels = (steps: readonly unknown[]): unknown[] =>
   steps.map((step) => {

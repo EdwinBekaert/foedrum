@@ -1,4 +1,4 @@
-// Fake label events for a fake `TargetTracker` (ADR 0359): each label of a listed issue added by
+// Fake label events for a fake `TargetTracker`: each label of a listed issue added by
 // whoever opened it, so a test about something else needs no events of its own.
 
 import type { TargetTracker } from '../../src/engine/intake.ts';

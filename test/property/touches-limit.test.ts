@@ -1,4 +1,4 @@
-// The touches limit (#566) over generated breakdowns, through the intake's own pass: never two
+// The touches limit over generated breakdowns, through the intake's own pass: never two
 // Ordered or Brewing batches whose `touches` overlap unless both were before the pass, and every
 // ready sub-order that fits the free capacity and overlaps no Ordered or Brewing batch starts. A
 // sub-order whose issue has no recipe label stays Ordered, as one whose route is held does. The oracle takes the

@@ -1,4 +1,4 @@
-// The events of a batch whose Brett step ran again after a Taster's round (ADR 0441), as the tests of
+// The events of a batch whose Brett step ran again after a Taster's round, as the tests of
 // the round's reading build them: an attempt's ref and worktree, and an attempt that ran.
 
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
