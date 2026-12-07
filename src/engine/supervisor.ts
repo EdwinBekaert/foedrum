@@ -159,8 +159,7 @@ export const planTick = (input: TickInput): TickPlan => {
     const lost = batch && running(batch).find((attempt) => isSame(attempt, ref));
     if (lost?.phase !== 'started') continue;
     const loses = commands.get(lost.batchId)?.kind === 'lose';
-    const atStart = input.expiredAtStart?.(lease) === true;
-    if (failed.has(lost.batchId) || (loses && !atStart)) {
+    if (failed.has(lost.batchId) || (loses && !lostAtStart.has(key))) {
       kept.add(key);
       continue;
     }
