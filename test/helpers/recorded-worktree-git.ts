@@ -2,8 +2,8 @@
 // test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
 // cleanup/ for the cleanup scripts, state-branch/ for the state branch's shell, commit-reads/ for
 // the shells that read a commit in the clone, lockfile-refresh/ for the claude runner's lockfile
-// refresh, each with a README that says how), for its tests on git's own output without a process
-// (ADR 0021, ADR 1456, ADR 1460, ADR 1470, ADR 1472, ADR 1614).
+// refresh, each with a README that says how and the record that decided it), for its tests on
+// git's own output without a process (ADR 0021).
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
