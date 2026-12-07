@@ -200,6 +200,12 @@ describe('jobObjectCommand', () => {
     assert.deepEqual(cmdlets, []);
   });
 
+  // Windows reports a crash as an exit code above 2^31: the helper passes the program's on whole.
+  it('hands PowerShell a script that exits with the exit code the program ended with', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.match(text, /\$k::GetExitCodeProcess\(\$process, \[ref\]\$code\)\nexit \$code$/);
+  });
+
   // Constrained Language Mode forbids the .NET calls that make the job: the helper refuses first.
   it('hands PowerShell a script that refuses another language mode before its inputs and its first kernel32 call', () => {
     const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
