@@ -395,14 +395,16 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
         own: { url: recorded.path('/work/nowhere.git'), root, id: () => 'one' },
       },
     });
-    // A replay answers hash-object by its arguments, whatever the file holds: what the file held
-    // when git was asked to hash it is read here.
+    // A replay answers by arguments, whatever the files hold or the environment says: what the
+    // file held when git was asked to hash it, and who commit-tree commits as, are read here.
     const hashed: string[] = [];
+    const authors: (string | undefined)[] = [];
     const git: Git = async (cwd, args, gitOptions) => {
       const file = args.at(-1);
       if (args.includes('hash-object') && file !== undefined) {
         hashed.push(readFileSync(join(cwd, file), 'utf8'));
       }
+      if (args.includes('commit-tree')) authors.push(gitOptions?.env?.GIT_AUTHOR_NAME);
       return recorded.git(cwd, args, gitOptions);
     };
     const runner = claudeBrewerRunnerWith({
@@ -431,17 +433,18 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
     const end = await runner.start({ ...attempt, limits: { ...limits, commitsSince: since } })
       .ended;
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
-    // npm once, in the scratch tree's folder of the lockfile, with no install scripts.
+    // npm once, in the scratch tree's folder of the lockfile, refreshing only the lockfile and
+    // running no install script.
     assert.deepEqual(
       ran.map(({ command, options }) => [command, options?.cwd]),
-      [[NPM_REFRESH, join(root, 'one.tree')]],
+      [['npm install --package-lock-only --ignore-scripts', join(root, 'one.tree')]],
     );
-    assert.equal(ran[0]?.options?.env?.npm_config_ignore_scripts, 'true');
     assert.deepStrictEqual(end.readings, [{ ...reading, lockfile: 'package-lock.json' }]);
     // The lockfile git hashed into the commit is the one npm wrote in the scratch tree.
     assert.deepEqual(hashed, ['{ "greet": "1.2.0" }\n']);
     const sent = recorded.sent();
     // Foedrum's commit on the brewer's bump, and the branch moved from the bump to it.
+    assert.deepEqual(authors, ['Foedrum']);
     const committed = sent.find((call) => call.includes('commit-tree')) ?? [];
     assert.deepEqual(committed.slice(committed.indexOf('-p'), committed.indexOf('-p') + 2), [
       '-p',
