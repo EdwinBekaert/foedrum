@@ -919,14 +919,18 @@ describe('SessionRef', () => {
 });
 
 describe("step.finished's claude (ADR 0116)", () => {
-  const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+  const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
   const finished = (value: unknown) => ({ ...valid['step.finished'], claude: value });
 
-  it('accepts the version and the model claude reported, or neither', () => {
+  it('accepts the version, the model and the login source claude reported, or none of them', () => {
     accepts(Event, finished(claude));
     accepts(Event, valid['step.finished']);
   });
-  for (const field of ['version', 'model'] as const) {
+  for (const apiKeySource of ['apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {
+    it(`accepts the login source ${apiKeySource}`, () =>
+      accepts(Event, finished({ ...claude, apiKeySource })));
+  }
+  for (const field of ['version', 'model', 'apiKeySource'] as const) {
     it(`rejects claude without its ${field}, or with an empty one`, () => {
       rejects(Event, finished(without(claude, field)));
       rejects(Event, finished({ ...claude, [field]: '' }));

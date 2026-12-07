@@ -9,7 +9,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders } from './events.ts';
 
 export const deadlineAt = '2026-10-22T13:00:00.000Z';
-export const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+export const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
 export const id = (n: number) => `0f8fad5b-d9cb-469f-a165-70867728950${n}`;
 export const plan = (attempt: number) => ({ batchId: 'b1', stepId: 'plan', attempt });
 export const worktree = (attempt: number) => ({

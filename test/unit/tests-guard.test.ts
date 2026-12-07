@@ -250,7 +250,7 @@ describe('guardTests (ADR 0078)', () => {
   });
 
   it('reads the worktree and branch a resumed attempt ran in, for its own and the proven step (#327, ADR 0117)', async () => {
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
     const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
     const session = (stepId: string) => ({
       id: `${stepId}-session`,
@@ -1010,7 +1010,7 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+        claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
       }),
       eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
       eventBuilders['step.started']({

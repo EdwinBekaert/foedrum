@@ -489,7 +489,7 @@ describe('foedrum resume (ADR 0126)', () => {
 
     it('hands over a retry waiting to continue the session of the attempt before it', async () => {
       const log = createCommandLog({ store, recipes });
-      const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+      const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
       const ending = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
       const finish = { kind: 'finish', batchId: '23-1', stepId: 'plan', attempt: 1 } as const;
       assert.equal(log.issue({ ...finish, ending, claude }, t0).kind, 'accepted');

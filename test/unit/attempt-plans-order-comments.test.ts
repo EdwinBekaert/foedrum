@@ -409,7 +409,7 @@ describe('the order input holds the comments', () => {
 });
 
 describe('a resumed session hears the comments made since (ADR 0338)', () => {
-  const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
+  const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
   const failed: StepOutcome = { kind: 'failed', retryable: true, reason: 'it stopped' };
   const heard = (id: number, repo = 'acme/brewery', issue = 12) => ({ repo, issue, id });
   /** Attempt `n` of step brew of `batchId`, and when an attempt of it ended. */
@@ -1159,7 +1159,7 @@ describe("a label-approved order's comments are those made before its approval (
   });
 
   it("a resumed session is not told that a stranger's approved comment is a maintainer's", async () => {
-    const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
+    const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
     const events = [
       ...claimed,
       eventBuilders['step.finished']({
@@ -1199,7 +1199,7 @@ describe("a label-approved order's comments are those made before its approval (
   });
 
   it('a resumed session is told only the comments the approval approved', async () => {
-    const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
+    const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
     const events = [
       ...claimed,
       eventBuilders['step.finished']({

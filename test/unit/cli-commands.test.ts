@@ -2831,7 +2831,7 @@ describe('foedrum lenses (ADR 0221)', () => {
           attempt: 1,
           outcome: approved,
           usage,
-          claude: { version: '2.1.0', model: 'claude-opus-5-5' },
+          claude: { version: '2.1.0', model: 'claude-opus-5-5', apiKeySource: 'none' },
         }),
         eventBuilders['step.scheduled']({ ...step, attempt: 2, deadlineAt: iso(60) }),
         eventBuilders['step.started']({ ...step, attempt: 2 }),
@@ -2840,7 +2840,7 @@ describe('foedrum lenses (ADR 0221)', () => {
           attempt: 2,
           outcome: approved,
           usage,
-          claude: { version: '2.1.0', model: 'claude-sonnet-5-5' },
+          claude: { version: '2.1.0', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
         }),
       ] satisfies Event[])
         tx.append(event);

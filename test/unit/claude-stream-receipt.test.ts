@@ -158,6 +158,7 @@ const init = JSON.stringify({
   slash_commands: [],
   skills: [],
   claude_code_version: '2.1.301',
+  apiKeySource: 'none',
 });
 const asked: StreamAsk = {
   sessionId: session(1),

@@ -23,16 +23,26 @@ const mismatch = (event: unknown, of: AskedSession = asked): string => {
 };
 
 describe('checkInit', () => {
-  it('records the session, the full model id and the CLI version of a session that matches', () => {
+  it('records the session, the full model id, the CLI version and the login of a session that matches', () => {
     assert.deepEqual(checkInit(init, asked), {
       kind: 'matches',
       session: {
         sessionId: '00000000-0000-4000-8000-000000000032',
         model: 'claude-haiku-5-5',
         claudeVersion: '2.1.301',
+        apiKeySource: 'none',
       },
     });
   });
+
+  // The source tells which login the run used; whether it fits the agent is for the report to show.
+  for (const apiKeySource of ['apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {
+    it(`records the login source ${apiKeySource} of a session that matches`, () => {
+      const check = checkInit({ ...init, apiKeySource }, asked);
+      assert.equal(check.kind, 'matches');
+      assert.equal(check.kind === 'matches' ? check.session.apiKeySource : undefined, apiKeySource);
+    });
+  }
 
   it('matches the captured inits of ADR 0042 with the tools each case asked for', () => {
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as {
@@ -115,6 +125,8 @@ describe('checkInit', () => {
       { type: 'result', subtype: 'error_during_execution' },
       Object.fromEntries(Object.entries(init).filter(([key]) => key !== 'tools')),
       { ...init, permissionMode: 7 },
+      Object.fromEntries(Object.entries(init).filter(([key]) => key !== 'apiKeySource')),
+      { ...init, apiKeySource: 7 },
     ]) {
       assert.match(mismatch(event), /init/, JSON.stringify(event)?.slice(0, 60));
     }

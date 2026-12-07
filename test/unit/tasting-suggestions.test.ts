@@ -18,6 +18,7 @@ const used = (over: Partial<ModelUsed> = {}): ModelUsed => ({
   recipe: 'nip',
   stepId: 'brew',
   model: 'claude-opus-5-6',
+  apiKeySource: 'none',
   deadlineAt: daysAgo(1),
   ...over,
 });
@@ -193,10 +194,14 @@ describe('modelsUsed', () => {
   const ref = (batchId: string, stepId: string, attempt: number) => ({ batchId, stepId, attempt });
   const at = '2026-10-15T12:00:00.000Z';
   const succeeded = { kind: 'succeeded', output: null } as const;
-  /** What claude's init event said of an attempt that ran on `model`. */
-  const ranOn = (model: string) => ({ version: '2.1.301', model });
+  /** What claude's init event said of an attempt that ran on `model`, on the login `apiKeySource`. */
+  const ranOn = (model: string, apiKeySource = 'none') => ({
+    version: '2.1.301',
+    model,
+    apiKeySource,
+  });
 
-  it('reads each attempt’s model with the recipe and deadline it was scheduled under', () => {
+  it('reads each attempt’s model and login source with the recipe and deadline it was scheduled under', () => {
     const events: Event[] = [
       recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
       recipeChosenBy.label({ batchId: 'b2', recipe: 'stout', reason: 'label' }),
@@ -223,13 +228,13 @@ describe('modelsUsed', () => {
         at,
         ...ref('b2', 'brew', 1),
         outcome: succeeded,
-        claude: ranOn('claude-sonnet-5-6'),
+        claude: ranOn('claude-sonnet-5-6', 'apiKeyHelper'),
       }),
       eventBuilders['step.finished']({
         at,
         ...ref('b1', 'brew', 2),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-7'),
+        claude: ranOn('claude-opus-5-7', '/login managed key'),
       }),
     ];
     assert.deepEqual(modelsUsed(events), [
@@ -237,18 +242,21 @@ describe('modelsUsed', () => {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-6',
+        apiKeySource: 'none',
         deadlineAt: new Date('2026-11-20T10:00:00.000Z'),
       },
       {
         recipe: 'stout',
         stepId: 'brew',
         model: 'claude-sonnet-5-6',
+        apiKeySource: 'apiKeyHelper',
         deadlineAt: new Date('2026-11-21T10:00:00.000Z'),
       },
       {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-7',
+        apiKeySource: '/login managed key',
         deadlineAt: new Date('2026-11-22T10:00:00.000Z'),
       },
     ]);

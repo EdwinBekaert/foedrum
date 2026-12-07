@@ -34,6 +34,7 @@ const init = {
   skills: [],
   slash_commands: ['compact'],
   claude_code_version: '2.1.0',
+  apiKeySource: 'none',
 };
 
 describe('ClaudeInit', () => {
@@ -56,6 +57,7 @@ describe('ClaudeInit', () => {
       ['mcp_servers', 0, 'name'],
     ],
     ['a session id that is no string', { ...init, session_id: 7 }, ['session_id']],
+    ['an api key source that is no string', { ...init, apiKeySource: 7 }, ['apiKeySource']],
     ...(
       [
         'session_id',
@@ -66,6 +68,7 @@ describe('ClaudeInit', () => {
         'skills',
         'slash_commands',
         'claude_code_version',
+        'apiKeySource',
       ] as const
     ).map((key): Refused => [`a missing ${key}`, without(init, key), [key]]),
   ]);

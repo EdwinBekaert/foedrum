@@ -494,7 +494,12 @@ describe('claudeBrewerRunner', () => {
       },
       usage: { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 },
       receipt: cleanReceipt,
-      session: { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' },
+      session: {
+        sessionId: session(1),
+        model: 'claude-haiku-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      },
       // Its text as read, for the state branch.
       outDoc: done,
     });
@@ -502,6 +507,15 @@ describe('claudeBrewerRunner', () => {
       read.map((r) => r.file),
       [resolve('/work/tree', 'plan.md')],
     );
+  });
+
+  it('ends with the login source claude named in its init, whatever it is', async () => {
+    const [first = '', ...rest] = fixture('success.jsonl');
+    const named = JSON.stringify({ ...JSON.parse(first), apiKeySource: 'apiKeyHelper' });
+    const { runner } = setup({ lines: [named, ...rest], result: exited(0) });
+    const end = await runner.start(attempt).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.equal(end.session?.apiKeySource, 'apiKeyHelper');
   });
 
   it('ends with the house-yeast rules its plan gave the brewer, however it ends (ADR 0169)', async () => {
@@ -605,7 +619,12 @@ describe('claudeBrewerRunner', () => {
         ending: { kind: 'cancelled' },
         usage: { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 },
         receipt: cleanReceipt,
-        session: { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' },
+        session: {
+          sessionId: session(1),
+          model: 'claude-haiku-5-5',
+          claudeVersion: '2.1.301',
+          apiKeySource: 'none',
+        },
       });
     });
 

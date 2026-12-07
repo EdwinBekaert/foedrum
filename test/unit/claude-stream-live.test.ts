@@ -23,6 +23,7 @@ const init = (): string =>
     slash_commands: [],
     skills: [],
     claude_code_version: '2.1.301',
+    apiKeySource: 'none',
   });
 const assistant = (id: string, content: unknown[], more: Record<string, unknown> = {}): string =>
   JSON.stringify({

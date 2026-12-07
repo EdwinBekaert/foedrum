@@ -28,7 +28,7 @@ import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-23T12:00:00.000Z');
 const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
+const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
 
 describe('runResumeRunning (ADR 0127)', () => {
   let dir: TempDir;
