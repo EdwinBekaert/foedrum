@@ -64,6 +64,21 @@ describe('mapPaths: the paths of the Maltster’s map', () => {
     ].join('\n');
     assert.deepEqual(mapPaths(map), []);
   });
+
+  it('names no path for a plain word before the dash, as in a bullet that opens with a label', () => {
+    const map = [
+      '- Choice — parse this text, or have the Maltster write a list',
+      'Note — the guard stays as it is',
+      '- `Security` — what the order lets in',
+      '- web/src/api.ts:1 — a real place',
+    ].join('\n');
+    assert.deepEqual(mapPaths(map), ['web/src/api.ts']);
+  });
+
+  it('reads a path that has a dot but no folder, and one with a folder but no dot', () => {
+    const map = ['- package.json — the manifest', '- scripts/Makefile — the build'].join('\n');
+    assert.deepEqual(mapPaths(map), ['package.json', 'scripts/Makefile']);
+  });
 });
 
 describe('importedPaths: the repository paths a test file imports', () => {
