@@ -2,7 +2,7 @@
 // installed `claude` against the fake Messages API (no login, no tokens), a real clone whose
 // attempt branch holds the brewer's bump, and a process runner that stands in for npm. The
 // runner's own scratch tree commits the refreshed lockfile on that branch. Opt-in: it runs only
-// with FOEDRUM_REAL_CLAUDE=1.
+// with FOEDRUM_REAL_CLAUDE=1 (ADR 0057).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

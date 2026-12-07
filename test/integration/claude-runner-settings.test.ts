@@ -1,8 +1,8 @@
-// The runner's attempt settings and init check against the installed `claude`: the settings file
-// `writeAttemptSettings` writes, with its deny rules, and the session `checkInit` expects. A fake
-// Messages API stands in for the model, whose one tool call runs a `node -e` command through Bash,
-// so the test needs no login and spends no tokens. Opt-in: it runs only with
-// FOEDRUM_REAL_CLAUDE=1.
+// The runner's attempt settings and init check against the installed `claude` (ADR 0042, ADR
+// 0046): the settings file `writeAttemptSettings` writes, with its deny rules, and the session
+// `checkInit` expects. A fake Messages API stands in for the model, whose one tool call runs a
+// `node -e` command through Bash, so the test needs no login and spends no tokens. Opt-in: it
+// runs only with FOEDRUM_REAL_CLAUDE=1 (ADR 0057).
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -130,7 +130,7 @@ describe('claude with the runner settings', { skip: real.kind === 'skip' && real
     };
   };
 
-  // The init check: what claude reports is what the runner asked.
+  // The init check of ADR 0046: what claude reports is what the runner asked.
   it('sets up the session the runner asked for, as its init event shows', async () => {
     const outcome = await run({ allow: ['Read'], deny: [], sandbox: false });
     const check = checkInit(outcome.init, {
@@ -140,7 +140,7 @@ describe('claude with the runner settings', { skip: real.kind === 'skip' && real
     assert.equal(check.kind, 'matches', JSON.stringify(check));
   });
 
-  // The contract: claude reads the file the runner writes, deny rules included.
+  // ADR 0042's contract test: claude reads the file the runner writes, deny rules included.
   it('applies a deny rule of the settings file the runner wrote', async () => {
     const outcome = await run({
       allow: ['Read', 'Bash(node *)'],
@@ -151,7 +151,7 @@ describe('claude with the runner settings', { skip: real.kind === 'skip' && real
     assert.deepEqual(outcome.printed, []);
   });
 
-  // A deny rule matches the command as written, so a push with git's options
+  // #167, ADR 0062: a deny rule matches the command as written, so a push with git's options
   // before the subcommand is denied only because no allow rule the runner writes reaches it.
   const pushes = [
     'git -C . push',

@@ -55,7 +55,7 @@ describe('npm run demo -- ladder', () => {
     result = await execProcess(process.execPath, [demo, 'ladder', '--in', scratch, '--no-pause'], {
       cwd: root,
       env: { ...env, GIT_CONFIG_GLOBAL: noIdentity, GIT_CONFIG_NOSYSTEM: '1' },
-      // Only a guard against a hang: four lives of the Cellar, and the plan's, its three
+      // Only a guard against a hang (ADR 0075): four lives of the Cellar, and the plan's, its three
       // Tasters' and the two Cellarmen's attempts.
       timeoutMs: 10 * hangGuardMs,
     });
@@ -109,7 +109,8 @@ describe('npm run demo -- ladder', () => {
       closing[0]?.body ?? '',
       new RegExp(`^Every sub-order merged: ${LIB}#${lib?.number}, ${WEB}#${web?.number}\\. `),
     );
-    // Both merges recorded before the order's close; each sub-issue closes on its own merge.
+    // Both merges recorded before the order's close; each sub-issue closes on its own merge
+    // (ADR 0296).
     const store = openSqliteEventStore(join(scratch, 'brewery', '.foedrum', 'index.db'));
     let types: string[];
     try {

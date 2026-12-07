@@ -82,12 +82,12 @@ export const startFakeGitHubOverGh = async (configDir: string, route: Route) => 
   const login = await execProcess(
     'gh',
     ['auth', 'login', '--hostname', FAKE_HOST, '--with-token', '--insecure-storage'],
-    // The configuration is named in the call itself, as check-test-layers requires.
+    // The configuration is named in the call itself, as check-test-layers requires (ADR 0086).
     {
       cwd: configDir,
       env: { ...env, GH_CONFIG_DIR: configDir },
       stdin: SYNTHETIC_LOGIN,
-      // Only a guard against a hang, never a limit on how long gh may take.
+      // Only a guard against a hang, never a limit on how long gh may take (ADR 0075).
       timeoutMs: hangGuardMs,
     },
   );

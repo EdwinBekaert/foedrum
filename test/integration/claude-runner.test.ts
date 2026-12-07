@@ -1,6 +1,6 @@
-// The real brewer runner against the installed `claude` (ADR 0047): a fake Messages API
+// The real brewer runner against the installed `claude` (#11, ADR 0047): a fake Messages API
 // stands in for the model, so the test needs no login and spends no tokens. Its "model" makes
-// one tool call, then answers. Opt-in: it runs only with FOEDRUM_REAL_CLAUDE=1.
+// one tool call, then answers. Opt-in: it runs only with FOEDRUM_REAL_CLAUDE=1 (ADR 0057).
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
