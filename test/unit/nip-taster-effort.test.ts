@@ -15,7 +15,7 @@ import {
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { ModelsConfig } from '../../src/schemas/models.ts';
+import type { Agent } from '../../src/schemas/models.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
@@ -82,7 +82,7 @@ const eventsOf = (recipe: string, stepId: string): Event[] => {
   ];
 };
 
-const MODELS: ModelsConfig = claudeModels({
+const MODELS: Agent = claudeModels({
   standard: 'claude-sonnet-5-5',
   strong: 'claude-opus-5-5',
 });
@@ -199,10 +199,7 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
   });
 
   it("a Brewery's models.jsonc that maps larger to xhigh starts a larger step at --effort xhigh (ADR 0397)", async () => {
-    const models: ModelsConfig = {
-      ...MODELS,
-      claude: { ...MODELS.claude, efforts: { ...CLAUDE_EFFORTS, larger: 'xhigh' } },
-    };
+    const models: Agent = { ...MODELS, efforts: { ...CLAUDE_EFFORTS, larger: 'xhigh' } };
     assert.equal((await planOf('correctness', { models })).call.effort, 'xhigh');
     assert.equal((await planOf('design-conformance', { models })).call.effort, 'medium');
   });

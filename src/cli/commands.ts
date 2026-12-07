@@ -51,7 +51,6 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import { scopeOf } from '../engine/usage-window.ts';
 import { worktreeClaims } from '../engine/worktree-claims.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -88,7 +87,7 @@ import {
   TakeoverCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
-import type { Event, OpenFinding, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
+import type { Event, OpenFinding, OrderRef, Surface } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -977,30 +976,12 @@ export const commands: readonly RegisteredCommand[] = [
         // And the ranks of its order, which it had in the intake's queue.
         const ranked = (event: Event): boolean =>
           event.type === 'order.ranked' && orderKey(event.order) === order;
-        // And the usage windows, which hold the brewers of every batch, since every one was last
-        // open before the batch was ordered.
-        const windowed = (event: Event): boolean =>
-          event.type === 'usage.window_closed' || event.type === 'usage.window_opened';
-        const closed = new Set<UsageScope>();
-        let opened = 0;
-        for (const { id: at, event } of events) {
-          if (at >= ordered) break;
-          if (event.type === 'usage.window_closed') closed.add(scopeOf(event.limit));
-          if (event.type !== 'usage.window_opened') continue;
-          // An opened window without a scope opens every closed one.
-          if (event.scope === undefined) closed.clear();
-          else closed.delete(event.scope);
-          if (closed.size === 0) opened = at;
-        }
         return done(
           formatReplay(
             batch,
             events.filter(
               ({ id: at, event }) =>
-                batchOf(event) === id ||
-                (at > lifted && held(event)) ||
-                ranked(event) ||
-                (at > opened && windowed(event)),
+                batchOf(event) === id || (at > lifted && held(event)) || ranked(event),
             ),
             pauseOf(state, batch),
             calledAs(state, batch),

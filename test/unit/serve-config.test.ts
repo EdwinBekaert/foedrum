@@ -18,6 +18,7 @@ import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import type { ModelLevel } from '../../src/schemas/models.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { agentsFile } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   brewer as cellarman,
@@ -70,7 +71,9 @@ describe('serveSetup', () => {
       base: { PATH: '/usr/bin', HOME: home },
       forced: brewerForcedEnv(),
     });
-    assert.deepStrictEqual(setup.models.claude, {
+    assert.equal(setup.agent, 'claude_sub');
+    assert.deepStrictEqual(setup.models, {
+      kind: 'claude',
       models: { light: 'claude-haiku-5-5' },
       efforts: { small: 'low' },
       tasted: [],
@@ -285,7 +288,7 @@ describe('serveSetup', () => {
           ...inputs().files,
           config: '{ "repositories": 1 }',
           local: '{ "workRoot": "relative" }',
-          models: '{ "claude": { "models": { "Light": "x" } } }',
+          models: '{ "claude_sub": { "kind": "claude", "models": { "Light": "x" } } }',
         },
       }),
     );
@@ -308,8 +311,8 @@ describe('serveSetup', () => {
     assert.deepStrictEqual(
       refused(inputs({ files: { ...inputs().files, models: models('strong') } })),
       [
-        'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
-        'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
+        'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the level "light", which the agent "claude_sub" in models.jsonc has no model for',
+        'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the level "light", which the agent "claude_sub" in models.jsonc has no model for',
       ],
     );
   });
@@ -446,7 +449,10 @@ describe("setupFileProblems: the Brewery's own files, as foedrum recipe and foed
   it('refuses a models.jsonc that does not pass, with its line', () => {
     const problems = setupFileProblems(
       inputs({
-        files: { ...inputs().files, models: '{ "claude": { "models": { "Light": "x" } } }' },
+        files: {
+          ...inputs().files,
+          models: '{ "claude_sub": { "kind": "claude", "models": { "Light": "x" } } }',
+        },
       }),
     );
     assert.equal(problems.length, 1);
@@ -457,8 +463,8 @@ describe("setupFileProblems: the Brewery's own files, as foedrum recipe and foed
     assert.deepStrictEqual(
       setupFileProblems(inputs({ files: { ...inputs().files, models: models('strong') } })),
       [
-        'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
-        'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
+        'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the level "light", which the agent "claude_sub" in models.jsonc has no model for',
+        'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the level "light", which the agent "claude_sub" in models.jsonc has no model for',
       ],
     );
   });
@@ -611,16 +617,11 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
     });
   const defaultModels = (
     claude: Record<string, unknown> = { models: { standard: 'sonnet' } },
-    brewers?: Record<string, string>,
   ): BreweryFile => ({
     path: 'defaults/models.jsonc',
-    text: JSON.stringify({
-      claude: { efforts: { small: 'low' }, ...claude },
-      ...(brewers === undefined ? {} : { brewers }),
-    }),
+    text: agentsFile({ claude_sub: { efforts: { small: 'low' }, ...claude } }),
   });
-  const own = (models: Record<string, string>, brewers?: Record<string, string>) =>
-    JSON.stringify({ claude: { models }, ...(brewers === undefined ? {} : { brewers }) });
+  const own = (models: Record<string, string>) => agentsFile({ claude_sub: { models } });
 
   /** serve's inputs for a Brewery with the default Gauger, `own` as its models.jsonc. */
   const withGauger = (
@@ -652,7 +653,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
   it('is ready without models.jsonc, and the Gauger resolves the default standard: sonnet', () => {
     const setup = ready(withGauger(undefined));
     assert.equal(gaugerModel(setup), 'sonnet');
-    assert.deepStrictEqual(setup.models.claude.models, { standard: 'sonnet' });
+    assert.deepStrictEqual(setup.models.models, { standard: 'sonnet' });
   });
 
   it('lets a Brewery entry replace the default of its level and keeps every other default level', () => {
@@ -662,7 +663,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
       }),
     );
     assert.equal(gaugerModel(setup), 'claude-sonnet-5-5');
-    assert.deepStrictEqual(setup.models.claude.models, {
+    assert.deepStrictEqual(setup.models.models, {
       standard: 'claude-sonnet-5-5',
       strong: 'opus',
     });
@@ -671,7 +672,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
   it('keeps the default standard for a Brewery that maps only another level, and resolves that level too', () => {
     const setup = ready(withGauger(own({ strong: 'claude-opus-5-5' })));
     assert.equal(gaugerModel(setup), 'sonnet');
-    assert.deepStrictEqual(setup.models.claude.models, {
+    assert.deepStrictEqual(setup.models.models, {
       standard: 'sonnet',
       strong: 'claude-opus-5-5',
     });
@@ -682,7 +683,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
 
   it('refuses a step whose level neither the default nor the Brewery maps, by its recipe file', () => {
     const line =
-      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which models.jsonc has no claude model for';
+      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for';
     assert.deepStrictEqual(refused(withGauger(undefined, { model: 'strong' })), [line]);
     assert.deepStrictEqual(
       refused(withGauger(own({ light: 'claude-haiku-5-5' }), { model: 'strong' })),
@@ -692,7 +693,10 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
 
   it('needs no models.jsonc, but refuses one that does not pass the schema or does not read, with its line', () => {
     ready(withGauger(undefined));
-    for (const text of ['{ "claude": { "models": { "Light": "x" } } }', '{']) {
+    for (const text of [
+      '{ "claude_sub": { "kind": "claude", "models": { "Light": "x" } } }',
+      '{',
+    ]) {
       const problems = refused(withGauger(text));
       assert.equal(problems.length, 1, problems.join('\n'));
       assert.match(problems[0] ?? '', /^models\.jsonc: /);
@@ -705,7 +709,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
       { path: 'defaults/models.jsonc', text: '{' },
       {
         path: 'defaults/models.jsonc',
-        text: '{ "claude": { "models": { "Standard": "sonnet" } } }',
+        text: '{ "claude_sub": { "kind": "claude", "models": { "Standard": "sonnet" } } }',
       },
       { path: 'defaults/models.jsonc', unreadable: 'EACCES' },
     ];
@@ -733,6 +737,178 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
       problems.some((problem) => problem.startsWith('models.jsonc: ')),
       problems.join('\n'),
     );
+  });
+});
+
+// foedrum.jsonc names the agent every brewer step runs on; models.jsonc holds each agent's own
+// levels, efforts, tasted list and extra settings, merged over Foedrum's defaults of the same name.
+describe('serveSetup: the agent the Brewery names (ADR 1597)', () => {
+  /** The level and effort the recipes of the helper Brewery name, mapped as an agent must map them. */
+  const mapped = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const tasted = {
+    brewer: 'cellarman',
+    recipe: 'stout',
+    level: 'light',
+    effort: 'small',
+    model: 'claude-haiku-5-5',
+    passed: 9,
+    runs: 10,
+    baseline: { passed: 8, runs: 10, model: 'claude-sonnet-5-5' },
+    tokensPerOrder: 1000,
+    tokensPerOrderSplit: { output: 100, cacheRead: 700, cacheWrite: 100, input: 100 },
+    date: '2026-11-20',
+  };
+  const helper = '/home/ann/bin/anthropic-key-helper';
+  /** serve's inputs for a Brewery that names `agent` (none when undefined) over `own` and Foedrum's `defaults`. */
+  const named = (agent: string | undefined, own: string | undefined, defaults?: string) =>
+    inputs({
+      files: {
+        ...inputs().files,
+        config: config(agent === undefined ? {} : { agent }),
+        models: own,
+        brewery: {
+          ...inputs().files.brewery,
+          ...(defaults === undefined
+            ? {}
+            : {
+                defaults: {
+                  brewers: [],
+                  models: { path: 'defaults/models.jsonc', text: defaults },
+                },
+              }),
+        },
+      },
+    });
+  const both = agentsFile({
+    claude_sub: { ...mapped, tasted: [tasted] },
+    claude_api: {
+      settings: { apiKeyHelper: helper },
+      models: { light: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
+      efforts: { small: 'max' },
+    },
+  });
+
+  it('takes the agent foedrum.jsonc names, with its own levels, efforts, tasted list and settings', () => {
+    const setup = ready(named('claude_api', both));
+    assert.equal(setup.agent, 'claude_api');
+    assert.deepStrictEqual(setup.models, {
+      kind: 'claude',
+      settings: { apiKeyHelper: helper },
+      models: { light: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
+      efforts: { small: 'max' },
+      tasted: [],
+    });
+  });
+
+  it('takes claude_sub when foedrum.jsonc names none, and its settings only when it names some', () => {
+    const setup = ready(named(undefined, both));
+    assert.equal(setup.agent, 'claude_sub');
+    assert.deepStrictEqual(setup.models, { kind: 'claude', ...mapped, tasted: [tasted] });
+    assert.equal('settings' in setup.models, false);
+  });
+
+  it('keeps every agent a full copy: an agent of the Brewery’s own inherits no level or effort from claude_sub', () => {
+    const own = agentsFile({
+      claude_sub: mapped,
+      claude_api: { models: { light: 'claude-sonnet-5-5' } },
+    });
+    const problems = refused(named('claude_api', own));
+    assert.deepStrictEqual(problems, [
+      'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the effort "small", which the agent "claude_api" in models.jsonc has no effort for',
+      'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the effort "small", which the agent "claude_api" in models.jsonc has no effort for',
+    ]);
+    assert.equal(ready(named('claude_sub', own)).agent, 'claude_sub');
+  });
+
+  it('checks each step’s level and effort against the named agent’s maps, not another’s', () => {
+    const own = agentsFile({
+      claude_sub: mapped,
+      claude_api: { models: { strong: 'claude-opus-5-5' }, efforts: { larger: 'high' } },
+    });
+    const problems = refused(named('claude_api', own));
+    assert.equal(problems.length, 4, problems.join('\n'));
+    assert.ok(
+      problems.every((problem) =>
+        problem.includes('the agent "claude_api" in models.jsonc has no'),
+      ),
+      problems.join('\n'),
+    );
+  });
+
+  it('refuses an agent models.jsonc does not define, naming it and the agents it does define', () => {
+    const problems = refused(named('claude_api', agentsFile({ claude_sub: mapped })));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0] ?? '', /^foedrum\.jsonc: .*"claude_api"/);
+    assert.match(problems[0] ?? '', /models\.jsonc defines claude_sub\b/);
+    const two = refused(named('nope', both));
+    assert.match(two[0] ?? '', /^foedrum\.jsonc: .*"nope"/);
+    assert.match(two[0] ?? '', /models\.jsonc defines claude_api, claude_sub\b/);
+  });
+
+  it('refuses an agent no models.jsonc and no default defines, as setupFileProblems does', () => {
+    const files = named('claude_api', undefined);
+    assert.equal(refused(files).length, 1);
+    assert.deepStrictEqual(setupFileProblems(files), refused(files));
+  });
+
+  it('accepts the default agent of a Brewery with no models.jsonc, whose recipes the default maps', () => {
+    const defaults = agentsFile({ claude_sub: mapped });
+    assert.equal(ready(named(undefined, undefined, defaults)).agent, 'claude_sub');
+    assert.equal(ready(named('claude_sub', undefined, defaults)).agent, 'claude_sub');
+  });
+
+  describe('merged over Foedrum’s defaults of the same name', () => {
+    const defaults = agentsFile({
+      claude_sub: {
+        models: { light: 'claude-haiku-5-5', strong: 'opus' },
+        efforts: { small: 'low' },
+      },
+      claude_api: {
+        models: { light: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
+        efforts: { small: 'max', larger: 'high' },
+        tasted: [tasted],
+      },
+    });
+
+    it('puts the Brewery’s entries of the named agent over the default entries of that agent only', () => {
+      const own = agentsFile({
+        claude_api: { models: { strong: 'claude-opus-5-6' }, efforts: { larger: 'xhigh' } },
+        claude_sub: { models: { light: 'claude-haiku-5-6' } },
+      });
+      const setup = ready(named('claude_api', own, defaults));
+      assert.deepStrictEqual(setup.models, {
+        kind: 'claude',
+        models: { light: 'claude-sonnet-5-5', strong: 'claude-opus-5-6' },
+        efforts: { small: 'max', larger: 'xhigh' },
+        tasted: [tasted],
+      });
+      assert.deepStrictEqual(ready(named('claude_sub', own, defaults)).models.models, {
+        light: 'claude-haiku-5-6',
+        strong: 'opus',
+      });
+    });
+
+    it('takes the settings of the Brewery’s agent block, and leaves a default agent’s settings alone', () => {
+      const own = agentsFile({ claude_api: { settings: { apiKeyHelper: helper } } });
+      assert.deepStrictEqual(ready(named('claude_api', own, defaults)).models.settings, {
+        apiKeyHelper: helper,
+      });
+      assert.equal('settings' in ready(named('claude_sub', own, defaults)).models, false);
+    });
+
+    it('takes an agent only the Brewery defines whole, with no default level or effort under it', () => {
+      const own = agentsFile({ claude_local: mapped });
+      const setup = ready(named('claude_local', own, defaults));
+      assert.equal(setup.agent, 'claude_local');
+      assert.deepStrictEqual(setup.models, { kind: 'claude', ...mapped, tasted: [] });
+    });
+
+    it('is ready with the default agent of Foedrum alone, a Brewery’s other agents unread by it', () => {
+      const own = agentsFile({ claude_local: { models: { standard: 'sonnet' } } });
+      const setup = ready(named(undefined, own, agentsFile({ claude_sub: mapped })));
+      assert.equal(setup.agent, 'claude_sub');
+      assert.deepStrictEqual(setup.models.models, mapped.models);
+    });
   });
 });
 

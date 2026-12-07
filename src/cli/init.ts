@@ -71,9 +71,9 @@ const IGNORED = '.foedrum/';
 /** A name Windows keeps for a device, before any dot: no folder can have it (CON, NUL, COM1, …). */
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 /** No levels or efforts of its own: every one is Foedrum's default. */
-const MODELS = `// What a model level or an effort runs as, over Foedrum's defaults (ADR 0153, ADR 0397),
-// such as { "claude": { "efforts": { "larger": "xhigh" } } }.
-{ "claude": {} }
+const MODELS = `// What a model level or an effort runs as on an agent, over Foedrum's defaults (ADR 0153, ADR 1597),
+// such as { "claude_sub": { "kind": "claude", "efforts": { "larger": "xhigh" } } }.
+{ "claude_sub": { "kind": "claude" } }
 `;
 
 /** Standard input ended before an answer: init stops where it is. */

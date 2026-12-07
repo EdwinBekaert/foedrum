@@ -627,6 +627,28 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal((parsed.data as { checkConcurrency?: number }).checkConcurrency, undefined);
   });
 
+  it('takes the name of the agent every brewer step runs on, and leaves it out when the file does (ADR 1597)', () => {
+    for (const agent of ['claude_sub', 'claude_api', 'a']) {
+      const parsed = BreweryConfig.safeParse(config({}, { agent }));
+      assert.equal(parsed.success, true, agent);
+      assert.equal((parsed.data as { agent?: string }).agent, agent);
+    }
+    const parsed = BreweryConfig.safeParse(config({}));
+    assert.equal(parsed.success, true);
+    assert.equal((parsed.data as { agent?: string }).agent, undefined);
+  });
+
+  it('refuses an agent that is no name a models.jsonc key can be, naming the field (ADR 1597)', () => {
+    for (const agent of ['', 'Claude_API', 'claude api', '../claude', 3, null]) {
+      const parsed = BreweryConfig.safeParse(config({}, { agent }));
+      assert.deepEqual(
+        parsed.error?.issues.map(({ path }) => path),
+        [['agent']],
+        String(agent),
+      );
+    }
+  });
+
   it('polls every 30 seconds at most and every hour at least', () => {
     for (const pollEvery of ['30s', '60s', '5m', '1h', '3600s']) {
       assert.equal(accepted(config({}, { pollEvery })), true, pollEvery);

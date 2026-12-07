@@ -1,5 +1,4 @@
-// A wall clock in an IANA time zone: what `pause --by` and a usage window's reset read a local
-// time with.
+// A wall clock in an IANA time zone: what `pause --by` reads a local time with.
 
 /** The wall-clock fields of `instant` in `zone`, as a UTC time in milliseconds. */
 export const wallClock = (instant: number, zone: string): number => {

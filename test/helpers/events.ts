@@ -304,15 +304,6 @@ export const eventBuilders: EventBuilders = {
     deadlineAt: later,
     ...overrides,
   }),
-  'usage.window_closed': (overrides) => ({
-    type: 'usage.window_closed',
-    limit: 'session',
-    resets: '3am',
-    reopensAt: later,
-    read: true,
-    ...overrides,
-  }),
-  'usage.window_opened': (overrides) => ({ type: 'usage.window_opened', at, ...overrides }),
 };
 
 /** `batch.recipe_chosen` by its source: a label's and the router's take no `by` or `via`, a human's does. */

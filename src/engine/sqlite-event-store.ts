@@ -397,8 +397,6 @@ export const openSqliteEventStore = (
       case 'wind_down.started':
       case 'wind_down.ended':
       case 'order.ranked':
-      case 'usage.window_closed':
-      case 'usage.window_opened':
       case 'order.approved':
       case 'push.allowed':
       case 'sub_order.merged':

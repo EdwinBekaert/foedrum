@@ -49,7 +49,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { ModelsConfig } from '../schemas/models.ts';
+import type { Agent } from '../schemas/models.ts';
 import {
   FINING,
   GAUGE,
@@ -125,7 +125,8 @@ export interface AttemptPlansOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
-  models: ModelsConfig;
+  /** The agent every brewer step runs on, read once when serve starts (ADR 1597). */
+  models: Agent;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */
   repoTools: (repo: string) => readonly string[];
   /** A repository's setup (`foedrum.jsonc`), run before every attempt's brewer. */

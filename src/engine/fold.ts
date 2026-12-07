@@ -29,8 +29,6 @@ import type {
   Surface,
   UnreportedTests,
   Usage,
-  UsageLimitName,
-  UsageScope,
   WaitCondition,
   WorktreeRef,
 } from '../schemas/events.ts';
@@ -45,7 +43,6 @@ import type { AttemptRef } from './attempt-key.ts';
 import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
-import { scopeOf } from './usage-window.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -184,8 +181,6 @@ export type Attempt =
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
-      /** Ended as claude hit a usage limit: it counts against no retry. */
-      usageLimited?: true;
       /** A routed Taster's findings, whatever its verdict. */
       findings?: RecordedFindings;
       /** A check step's: the test map it found stale without failing for it. */
@@ -831,20 +826,6 @@ export interface Release {
   seq: number;
 }
 
-/**
- * A closed usage window (docs/design/engine/usage-window.md): which limit claude hit, its reset as claude wrote it, and when
- * the window reopens, which is an hour on when the reset could not be `read`.
- */
-export interface UsageWindow {
-  limit: UsageLimitName;
-  resets: string;
-  reopensAt: string;
-  read: boolean;
-}
-
-/** The usage windows closed now, by the scope whose brewers each holds. */
-export type UsageWindows = Readonly<Partial<Record<UsageScope, UsageWindow>>>;
-
 /** A person's pause of an order or of the whole Brewery. */
 export interface Pause {
   by: string;
@@ -903,8 +884,6 @@ export interface State {
   windDown?: WindDown;
   /** The ranks in force, by `orderKey`. */
   ranks: ReadonlyMap<string, Rank>;
-  /** The usage windows closed now, by scope: no brewer attempt they hold starts. */
-  usageWindows: UsageWindows;
   /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
 }
@@ -919,7 +898,6 @@ export const emptyState: State = {
   effects: new Map(),
   pauses: { orders: new Map() },
   ranks: new Map(),
-  usageWindows: {},
   systemMap: new Map(),
 };
 
@@ -1257,7 +1235,6 @@ function apply(state: State, event: Event): State {
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
-          ...(event.usageLimited === undefined ? {} : { usageLimited: event.usageLimited }),
           ...(event.findings === undefined ? {} : { findings: event.findings }),
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
@@ -1715,28 +1692,6 @@ function apply(state: State, event: Event): State {
           }),
         };
       });
-    }
-    case 'usage.window_closed': {
-      // A later limit replaces the window of its scope: decide keeps the later reopen. The limit
-      // names the scope, also in an older log whose event has no scope of its own.
-      const { limit, resets, reopensAt, read } = event;
-      const window = { limit, resets, reopensAt, read };
-      return { ...state, usageWindows: { ...state.usageWindows, [scopeOf(limit)]: window } };
-    }
-    case 'usage.window_opened': {
-      const { scope } = event;
-      // Without a scope, as an older log writes it, every closed window opened.
-      if (scope === undefined) {
-        if (Object.keys(state.usageWindows).length === 0) {
-          throw reject('the usage window is not closed');
-        }
-        return { ...state, usageWindows: {} };
-      }
-      if (state.usageWindows[scope] === undefined) {
-        throw reject(`the ${scope === 'all' ? '' : `${scope} `}usage window is not closed`);
-      }
-      const { [scope]: _opened, ...closed } = state.usageWindows;
-      return { ...state, usageWindows: closed };
     }
     case 'effect.applied': {
       // Invariant I4: an effect is keyed by a batch or an attempt of the log, and

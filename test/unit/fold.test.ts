@@ -54,60 +54,6 @@ const batch = (state: State, id = 'b1'): Batch => {
 };
 
 describe('fold', () => {
-  it('refuses an open of the usage window when it is not closed, and opens a closed one (ADR 0206)', () => {
-    const at = '2026-10-26T14:50:00.000Z';
-    const opened = eventBuilders['usage.window_opened']({ at });
-    assert.throws(() => fold([opened]), /the usage window is not closed/);
-    const closed = eventBuilders['usage.window_closed']({
-      limit: 'session',
-      resets: '3:45pm',
-      reopensAt: at,
-      read: true,
-    });
-    assert.deepStrictEqual(fold([closed, opened]).usageWindows, {});
-    assert.deepStrictEqual(fold([closed]).usageWindows, {
-      all: { limit: 'session', resets: '3:45pm', reopensAt: at, read: true },
-    });
-  });
-
-  // A log with no scope on its events: each event's limit names its scope.
-  it('folds a log of one usage window by each limit into its scope, and its open opens every one', () => {
-    const at = '2026-10-26T14:50:00.000Z';
-    const reset = { resets: '3:45pm', reopensAt: at, read: true };
-    const closedOpus = eventBuilders['usage.window_closed']({ limit: 'Opus', ...reset });
-    const closedWeekly = eventBuilders['usage.window_closed']({ limit: 'weekly', ...reset });
-    const closedSonnet = eventBuilders['usage.window_closed']({ limit: 'Sonnet', ...reset });
-    const closedSession = eventBuilders['usage.window_closed']({ limit: 'session', ...reset });
-    const window = (limit: string) => ({ limit, resets: '3:45pm', reopensAt: at, read: true });
-    assert.deepStrictEqual(fold([closedOpus, closedWeekly, closedSonnet]).usageWindows, {
-      Opus: window('Opus'),
-      all: window('weekly'),
-      Sonnet: window('Sonnet'),
-    });
-    const opened = eventBuilders['usage.window_opened']({ at });
-    assert.deepStrictEqual(fold([closedOpus, closedSession, opened]).usageWindows, {});
-  });
-
-  it("opens only the window of an open's scope, and refuses a scope that is not closed (ADR 0215)", () => {
-    const at = '2026-10-26T14:50:00.000Z';
-    const reset = { resets: '3:45pm', reopensAt: at, read: true };
-    const closed = eventBuilders['usage.window_closed']({ limit: 'Opus', ...reset });
-    const session = eventBuilders['usage.window_closed']({ limit: 'session', ...reset });
-    assert.deepStrictEqual(
-      fold([closed, session, eventBuilders['usage.window_opened']({ at, scope: 'Opus' })])
-        .usageWindows,
-      { all: { limit: 'session', resets: '3:45pm', reopensAt: at, read: true } },
-    );
-    assert.throws(
-      () => fold([closed, eventBuilders['usage.window_opened']({ at, scope: 'Sonnet' })]),
-      /the Sonnet usage window is not closed/,
-    );
-    assert.throws(
-      () => fold([closed, eventBuilders['usage.window_opened']({ at, scope: 'all' })]),
-      /the usage window is not closed/,
-    );
-  });
-
   it('starts from the empty state', () => {
     const empty = {
       orders: new Map(),
@@ -119,7 +65,6 @@ describe('fold', () => {
       effects: new Map(),
       pauses: { orders: new Map() },
       ranks: new Map(),
-      usageWindows: {},
       systemMap: new Map(),
     };
     assert.deepStrictEqual(fold([]), empty);

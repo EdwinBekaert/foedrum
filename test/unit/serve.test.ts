@@ -22,10 +22,9 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { DriverRunningError } from '../../src/engine/driver-lock.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
-import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import {
   type FakeApiReview,
@@ -35,6 +34,7 @@ import {
 } from '../helpers/fake-github-api.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { agentsFile } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -715,99 +715,49 @@ describe('runServe', () => {
     );
   });
 
-  describe('a usage window per family (review of #555, ADR 0215)', () => {
-    /** Serves the Brewery with `models` for its models.jsonc, the Opus window closed all day. */
-    const servedWhileOpusClosed = async (models: string) => {
-      const result = serveSetup(
-        serveInputs({
-          files: { ...serveInputs().files, local: local({ workRoot: f.dir.path }), models },
-        }),
-      );
-      f.setup = result.kind === 'ready' ? result.setup : assert.fail();
-      f.store.withTransaction((tx) =>
-        tx.append(
-          eventBuilders['usage.window_closed']({
-            limit: 'Opus',
-            resets: '11:55pm',
-            reopensAt: '2026-10-18T00:00:00.000Z',
-            read: true,
-          }),
-        ),
-      );
-      assert.equal(await runServe(f.setup, shell()), 0);
-    };
-
-    it('holds the cellarman on Opus', async () => {
-      await servedWhileOpusClosed(
-        JSON.stringify({
-          claude: { models: { light: 'claude-opus-5-5' }, efforts: { small: 'low' } },
-        }),
-      );
-      assert.deepStrictEqual(f.plans, []);
+  describe('the agent the Brewery names (ADR 1597)', () => {
+    const helper = '/home/ann/bin/anthropic-key-helper';
+    // Each agent maps the recipe's level and effort to words of its own.
+    const agents = agentsFile({
+      claude_sub: { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } },
+      claude_api: {
+        settings: { apiKeyHelper: helper },
+        models: { light: 'claude-sonnet-5-5' },
+        efforts: { small: 'max' },
+      },
     });
-
-    it('starts an attempt by the family of the recipe it was scheduled under, after its batch moved to an Opus one (ADR 0310, regression test)', async () => {
-      // Recipe imperial brews the same step with a brewer on Opus.
-      const files = serveInputs().files;
+    /** Serves the Brewery whose foedrum.jsonc names `agent`, none when it names none. */
+    const servedOn = async (agent?: string) => {
       const result = serveSetup(
         serveInputs({
           files: {
-            ...files,
+            ...serveInputs().files,
+            config: config(agent === undefined ? {} : { agent }),
             local: local({ workRoot: f.dir.path }),
-            models: JSON.stringify({
-              claude: {
-                models: { light: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
-                efforts: { small: 'low' },
-              },
-            }),
-            brewery: {
-              recipes: [
-                ...files.brewery.recipes,
-                {
-                  path: 'recipes/imperial.jsonc',
-                  text: recipe.replace('"stout"', '"imperial"').replace('"cellarman"', '"deepman"'),
-                },
-              ],
-              brewers: [
-                ...files.brewery.brewers,
-                {
-                  path: 'brewers/deepman.md',
-                  text: brewer
-                    .replace('"name": "cellarman"', '"name": "deepman"')
-                    .replace('"model": "light"', '"model": "strong"'),
-                },
-              ],
-            },
+            models: agents,
           },
         }),
       );
       f.setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
-      // brew#1 was scheduled under stout when the batch was routed; a person moves it to imperial
-      // before it starts.
-      f.store.withTransaction((tx) => {
-        for (const event of [
-          recipeChosenBy.human({
-            batchId: '12-1',
-            recipe: 'imperial',
-            reason: 'a stronger brew',
-            by: 'ann',
-            via: 'terminal',
-          }),
-          eventBuilders['usage.window_closed']({
-            limit: 'Opus',
-            resets: '11:55pm',
-            reopensAt: '2026-10-18T00:00:00.000Z',
-            read: true,
-          }),
-        ] satisfies Event[]) {
-          tx.append(event);
-        }
-      });
       assert.equal(await runServe(f.setup, shell()), 0, f.lines.join(String.fromCodePoint(0x0a)));
+    };
+
+    it('runs every brewer step on the agent foedrum.jsonc names: its model, its effort and its extra settings', async () => {
+      await servedOn('claude_api');
       assert.deepStrictEqual(
-        f.plans.map(({ call }) => call.model),
-        ['claude-sonnet-5-5'],
+        f.plans.map(({ call }) => [call.model, call.effort]),
+        [['claude-sonnet-5-5', 'max']],
       );
+      assert.deepStrictEqual(f.plans[0]?.permissions.agentSettings, { apiKeyHelper: helper });
+    });
+
+    it('runs on claude_sub when foedrum.jsonc names no agent, with no extra settings of its own', async () => {
+      await servedOn();
+      assert.deepStrictEqual(
+        f.plans.map(({ call }) => [call.model, call.effort]),
+        [['claude-haiku-5-5', 'low']],
+      );
+      assert.equal('agentSettings' in (f.plans[0]?.permissions ?? {}), false);
     });
   });
 

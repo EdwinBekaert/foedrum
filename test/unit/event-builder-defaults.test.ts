@@ -6,7 +6,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 // The latest of the shared test clocks (`t0` of test/helpers/brew-fixture.ts).
 const latestClock = '2026-10-22T12:00:00.000Z';
 
-const dueFields = ['routeBy', 'deadlineAt', 'remindAt', 'until', 'reopensAt'];
+const dueFields = ['routeBy', 'deadlineAt', 'remindAt', 'until'];
 
 /** The values of the fields that name a moment something falls due, wherever they sit in `value`. */
 const dueMoments = (value: unknown): string[] => {
@@ -17,7 +17,7 @@ const dueMoments = (value: unknown): string[] => {
 };
 
 describe('event builders: defaults', () => {
-  it('leaves every deadline, reminder and reopening of a default event after the test clocks', () => {
+  it('leaves every deadline and reminder of a default event after the test clocks', () => {
     const withMoments: string[] = [];
     for (const [type, builder] of Object.entries(eventBuilders)) {
       const moments = dueMoments(builder());
@@ -32,7 +32,6 @@ describe('event builders: defaults', () => {
       'pull_request.base_check_slot',
       'step.rescheduled',
       'step.scheduled',
-      'usage.window_closed',
     ]);
   });
 });

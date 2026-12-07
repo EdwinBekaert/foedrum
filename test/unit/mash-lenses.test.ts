@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { modelOf } from '../../src/brewers/attempt-plan.ts';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
-import { attemptBrewers } from '../../src/cli/attempt-brewers.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -344,24 +343,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.equal(models.get('coverage#1'), 'opus');
     assert.equal(models.get('sizing#1'), 'sonnet');
     assert.equal(models.get('naive-reader#1'), 'sonnet');
-  });
-
-  it('a usage window holds a plan lens step by the family of the model its step names', async () => {
-    const script = {
-      plan: [planned],
-      coverage: [approves],
-      sizing: [approves],
-      'naive-reader': [approves],
-    };
-    assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    const brewers = attemptBrewers({
-      state: () => log().state(),
-      brewers: setup.brewers,
-      models: setup.models,
-    });
-    const family = (stepId: string) => brewers.family({ batchId: '12-1', stepId, attempt: 1 });
-    assert.equal(family('coverage'), 'Opus');
-    assert.equal(family('sizing'), 'Sonnet');
   });
 
   it("gives each plan lens's Taster the recipes a sub-order may name", async () => {
@@ -722,7 +703,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.ok(result.kind === 'refused', result.kind);
     assert.ok(
       result.problems.includes(
-        'recipes/kettle.jsonc: step "naive" of the brewer "taster" names the level "strong", which models.jsonc has no claude model for',
+        'recipes/kettle.jsonc: step "naive" of the brewer "taster" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
       ),
       result.problems.join('\n'),
     );
@@ -752,7 +733,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.ok(result.kind === 'refused', result.kind);
     assert.ok(
       result.problems.includes(
-        'recipes/kettle.jsonc: step "plan" of the brewer "cellarman" names the level "strong", which models.jsonc has no claude model for',
+        'recipes/kettle.jsonc: step "plan" of the brewer "cellarman" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
       ),
       result.problems.join('\n'),
     );

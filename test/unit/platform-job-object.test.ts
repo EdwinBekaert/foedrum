@@ -260,6 +260,15 @@ describe('windowsEnvironmentBlock', () => {
     assert.equal(windowsEnvironmentBlock({ A: '1', B: undefined }), 'A=1\0\0');
   });
 
+  // A brewer's forced git settings are empty values (credential.helper, core.askPass,
+  // http.cookieFile): dropped, the user's would come back.
+  it('keeps a variable whose value is empty', () => {
+    assert.equal(
+      windowsEnvironmentBlock({ GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' }),
+      'GIT_CONFIG_KEY_0=credential.helper\0GIT_CONFIG_VALUE_0=\0\0',
+    );
+  });
+
   // As node's spawn does on Windows, where names differ only in case: the first in sorted order.
   it('keeps one of the names that differ only in case, the first in sorted order', () => {
     assert.equal(windowsEnvironmentBlock({ Path: 'b', PATH: 'a' }), 'PATH=a\0\0');

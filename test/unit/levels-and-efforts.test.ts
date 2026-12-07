@@ -15,6 +15,7 @@ import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { ModelsConfig } from '../../src/schemas/models.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { brewerText, testGuidance } from '../helpers/brewery-files.ts';
+import { agentsFile } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 
@@ -128,9 +129,10 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     for (const [step, effort] of strong) assert.equal(effort, 'moderate', step);
   });
 
-  it('the default claude block maps extreme to the fable family, and no default brewer or step names extreme', () => {
+  it('the default claude_sub agent maps extreme to the fable family, and no default brewer or step names extreme', () => {
     const setup = ready(defaultsBrewery(undefined));
-    assert.equal(setup.models.claude.models.extreme, 'fable');
+    assert.equal(setup.agent, 'claude_sub');
+    assert.equal(setup.models.models.extreme, 'fable');
     for (const [step] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
       assert.notEqual(setup.brewers.find(recipeName, stepId)?.brewer.model, 'extreme', step);
@@ -138,7 +140,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
   });
 
   it("a Brewery's models.jsonc that maps larger to xhigh passes --effort xhigh to every larger step and changes nothing else", () => {
-    const own = JSON.stringify({ claude: { efforts: { larger: 'xhigh' } } });
+    const own = agentsFile({ claude_sub: { efforts: { larger: 'xhigh' } } });
     const setup = ready(defaultsBrewery(own));
     for (const [step, , model, effort] of DEFAULT_STEPS) {
       const moved = effort === 'high' ? 'xhigh' : effort;
@@ -153,7 +155,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     ];
     const problems = refused(gaugerBrewery({}, steps));
     assert.deepEqual(problems, [
-      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the effort "full", which models.jsonc has no claude effort for',
+      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the effort "full", which the agent "claude_sub" in models.jsonc has no effort for',
     ]);
   });
 
@@ -164,8 +166,8 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     ];
     const problems = refused(gaugerBrewery({ models: { standard: 'sonnet' } }, steps));
     assert.deepEqual(problems, [
-      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which models.jsonc has no claude model for',
-      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the effort "full", which models.jsonc has no claude effort for',
+      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
+      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the effort "full", which the agent "claude_sub" in models.jsonc has no effort for',
     ]);
   });
 
@@ -176,7 +178,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     ];
     const problems = refused(gaugerBrewery({ models: { light: 'haiku' } }, steps));
     assert.deepEqual(problems, [
-      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which models.jsonc has no claude model for',
+      'recipes/stout.jsonc: step "brew" of the brewer "gauger" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
     ]);
   });
 
@@ -281,45 +283,55 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     }
   });
 
-  it("models.jsonc holds a claude block of models by level and efforts by Foedrum's effort, each a Claude Code word, and no brewers swap (ADR 0397)", () => {
+  it("models.jsonc holds an agent of models by level and efforts by Foedrum's effort, each a Claude Code word, and no brewers swap (ADR 0397, ADR 1597)", () => {
     const accepted = (value: unknown) => ModelsConfig.safeParse(value).success;
+    const kind = 'claude';
     assert.equal(
       accepted({
-        claude: {
+        claude_sub: {
+          kind,
           models: { light: 'haiku', standard: 'claude-sonnet-5-5', strong: 'opus' },
           efforts: { small: 'low', moderate: 'medium', larger: 'high', full: 'max' },
         },
       }),
       true,
     );
-    assert.equal(accepted({ claude: { efforts: { larger: 'xhigh' } } }), true);
-    assert.equal(accepted({ models: { builder: 'sonnet' } }), false, 'an alias outside claude');
-    assert.equal(accepted({ claude: { models: { builder: 'sonnet' } } }), false, 'an alias');
+    assert.equal(accepted({ claude_sub: { kind, efforts: { larger: 'xhigh' } } }), true);
+    assert.equal(accepted({ models: { builder: 'sonnet' } }), false, 'an alias outside an agent');
     assert.equal(
-      accepted({ claude: { efforts: { high: 'high' } } }),
+      accepted({ claude_sub: { kind, models: { builder: 'sonnet' } } }),
+      false,
+      'an alias',
+    );
+    assert.equal(
+      accepted({ claude_sub: { kind, efforts: { high: 'high' } } }),
       false,
       'a Claude word as key',
     );
-    assert.equal(accepted({ claude: { efforts: { larger: 'hard' } } }), false, 'an unknown word');
     assert.equal(
-      accepted({ claude: { models: { strong: 'opus' } }, brewers: { taster: 'strong' } }),
+      accepted({ claude_sub: { kind, efforts: { larger: 'hard' } } }),
+      false,
+      'an unknown word',
+    );
+    assert.equal(
+      accepted({ claude_sub: { kind, models: { strong: 'opus' } }, brewers: { taster: 'strong' } }),
       false,
       'a brewers swap',
     );
   });
 });
 
-/** Recipe stout's steps, `steps`, brewed by the default Gauger, over defaults with `claude` on top. */
-function gaugerBrewery(claude: Record<string, unknown>, steps: readonly unknown[]): ServeInputs {
+/** Recipe stout's steps, `steps`, brewed by the default Gauger, over defaults with `agent` on top. */
+function gaugerBrewery(agent: Record<string, unknown>, steps: readonly unknown[]): ServeInputs {
   const text = cellarman.replace('"name": "cellarman"', '"name": "gauger"');
   const stout = JSON.stringify({ ...JSON.parse(recipe), steps });
   const defaults: BreweryFile = {
     path: 'defaults/models.jsonc',
-    text: JSON.stringify({
-      claude: {
+    text: agentsFile({
+      claude_sub: {
         models: { light: 'haiku', standard: 'sonnet', strong: 'opus' },
         efforts: { small: 'low', moderate: 'medium' },
-        ...claude,
+        ...agent,
       },
     }),
   };

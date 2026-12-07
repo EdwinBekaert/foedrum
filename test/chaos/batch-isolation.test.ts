@@ -19,7 +19,7 @@ import { running } from '../helpers/simulation.ts';
 
 const t0 = new Date('2026-11-06T16:00:00.000Z');
 const who = { by: 'ada', via: 'terminal' } as const;
-const sites = ['recipe', 'family', 'limits', 'effects'] as const;
+const sites = ['recipe', 'brews', 'limits', 'effects'] as const;
 type Site = (typeof sites)[number];
 const boom = (site: Site): Error => new Error(`${site} threw`);
 
@@ -79,9 +79,9 @@ const run = async (seed: number): Promise<void> => {
     t0,
     recipes,
     driver: {
-      family: ({ batchId }: AttemptRef) => {
-        throwAt(batchId, 'family');
-        return undefined;
+      brews: ({ batchId }: AttemptRef) => {
+        throwAt(batchId, 'brews');
+        return true;
       },
       limits: ({ batchId }: AttemptRef) => {
         throwAt(batchId, 'limits');

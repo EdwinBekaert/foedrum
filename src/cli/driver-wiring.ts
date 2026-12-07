@@ -477,7 +477,7 @@ export const wireDriver = async (
   // What the batch's recipe schedules next, a check or a red proof, is the batch's.
   const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
-  const attempts = attemptBrewers({ state, brewers: setup.brewers, models: setup.models });
+  const attempts = attemptBrewers({ state, brewers: setup.brewers });
   // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
   // change the test map only.
   const surveying = surveyed({
@@ -611,8 +611,6 @@ export const wireDriver = async (
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: attempts.reads,
-    // The family of the model the brewer's step runs on says which closed usage window holds it.
-    family: attempts.family,
     // A retry continues the session of a brewer that resumes, but an interactive step's: its
     // session opens anew, with the whole prompt. An answer continues it for every brewer, with no
     // say of this.
