@@ -262,6 +262,8 @@ export interface DriverOptions {
   report?: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, before it starts, for a live line to name. */
   doing?: (what: Doing) => void;
+  /** Told how long each drive of a batch took, in milliseconds on the driver's clock. */
+  drove?: (batchId: string, ms: number) => void;
 }
 
 export interface Driver {
@@ -479,6 +481,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     routingMs = defaultRoutingMs,
     report: reportTo = () => {},
     doing: doingTo = () => {},
+    drove = () => {},
   } = options;
   // A report that throws must not stop the driver.
   const report = (notice: DriverNotice): void => {
@@ -1370,11 +1373,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       });
       for (const batch of log.state().batches.values()) {
         if (setAside.has(batch.id)) continue;
+        const began = clock().getTime();
         try {
           if (await driveBatch(batch, leases, refused)) moved = true;
         } catch (error) {
           failed('drive', batch.id, error);
         }
+        drove(batch.id, clock().getTime() - began);
       }
       // Let the runs that ended settle their promises.
       await new Promise((resolve) => setImmediate(resolve));

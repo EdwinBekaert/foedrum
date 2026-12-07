@@ -7,28 +7,22 @@ import { passedTreeBefore } from '../../src/engine/check-readings.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const passed = { kind: 'succeeded', output: null } as const;
 const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
 const first = 'c'.repeat(40);
-const recipeChosen = (recipe: string): Event => ({
-  type: 'batch.recipe_chosen',
-  batchId: '12-1',
-  recipe,
-  reason: 'l',
-  source: 'label',
-});
+const pale = recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' });
 
 /** What attempt 2 of `green` reads of the attempt before it, over `events` of batch 12-1. */
 const treeBefore = (...events: Event[]): string | undefined => {
   const state = fold([
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-12-06T12:30:00.000Z',
-    },
+    }),
     ...events,
   ]);
   const batch = state.batches.get('12-1') ?? assert.fail('no batch');
@@ -39,7 +33,7 @@ describe('passedTreeBefore', () => {
   it('is the commit the attempt before started at, when it succeeded under the same recipe', () => {
     assert.equal(
       treeBefore(
-        recipeChosen('pale'),
+        pale,
         ...worktreeAttempt('green', 1, first, passed),
         ...worktreeAttempt('green', 2, 'd'.repeat(40)),
       ),
@@ -52,9 +46,9 @@ describe('passedTreeBefore', () => {
     const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt: 1 }));
     assert.equal(
       treeBefore(
-        recipeChosen('pale'),
+        pale,
         ...worktreeAttempt('green', 1, first, passed),
-        { type: 'effect.applied', key, result },
+        eventBuilders['effect.applied']({ key, result }),
         ...worktreeAttempt('green', 2, 'd'.repeat(40)),
       ),
       result.merged,
@@ -64,7 +58,7 @@ describe('passedTreeBefore', () => {
   it('is none when the attempt before failed', () => {
     assert.equal(
       treeBefore(
-        recipeChosen('pale'),
+        pale,
         ...worktreeAttempt('green', 1, first, failed),
         ...worktreeAttempt('green', 2, 'd'.repeat(40)),
       ),
@@ -75,9 +69,9 @@ describe('passedTreeBefore', () => {
   it('is none when the attempt before was scheduled under another recipe', () => {
     assert.equal(
       treeBefore(
-        recipeChosen('pale'),
+        pale,
         ...worktreeAttempt('green', 1, first, passed),
-        recipeChosen('deep'),
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'deep', reason: 'l' }),
         ...worktreeAttempt('green', 2, 'd'.repeat(40)),
       ),
       undefined,
@@ -85,9 +79,6 @@ describe('passedTreeBefore', () => {
   });
 
   it('is none for a first attempt', () => {
-    assert.equal(
-      treeBefore(recipeChosen('pale'), ...worktreeAttempt('green', 2, 'd'.repeat(40))),
-      undefined,
-    );
+    assert.equal(treeBefore(pale, ...worktreeAttempt('green', 2, 'd'.repeat(40))), undefined);
   });
 });

@@ -8,6 +8,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -58,20 +59,17 @@ const loaded = loadRecipes({
 assert.ok(loaded.valid, JSON.stringify(loaded));
 
 const ref = { batchId: '12-1', stepId: 'brew', attempt: 1 };
-const chosen = (recipe: string): Event => ({
-  type: 'batch.recipe_chosen',
-  batchId: '12-1',
-  recipe,
-  reason: 'label',
-  source: 'label',
-});
-const ordered: Event = {
-  type: 'batch.ordered',
+const chosen = (recipe: string) =>
+  recipeChosenBy.label({ batchId: '12-1', recipe, reason: 'label' });
+const ordered = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 12 },
   routeBy: '2026-10-17T13:00:00.000Z',
-};
-const scheduled: Event = { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-17T13:00:00.000Z' };
+});
+const scheduled = eventBuilders['step.scheduled']({
+  ...ref,
+  deadlineAt: '2026-10-17T13:00:00.000Z',
+});
 
 const lookups = (events: readonly Event[]) => {
   const state = fold(events);

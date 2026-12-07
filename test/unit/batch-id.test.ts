@@ -3,14 +3,10 @@ import { describe, it } from 'node:test';
 import { aliasOf, nextBatchId, targetBatchId } from '../../src/engine/batch-id.ts';
 import { emptyState, fold } from '../../src/engine/fold.ts';
 import { PathSafeId } from '../../src/schemas/ids.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const ordered = (batchId: string, issue: number) =>
-  ({
-    type: 'batch.ordered',
-    batchId,
-    order: { issue },
-    routeBy: '2026-12-31T00:00:00.000Z',
-  }) as const;
+  eventBuilders['batch.ordered']({ batchId, order: { issue } });
 
 describe('nextBatchId', () => {
   it('numbers the first batch of an issue 1', () => {
@@ -43,7 +39,7 @@ describe('nextBatchId', () => {
 
 describe('targetBatchId (ADR 0043)', () => {
   const target = (batchId: string, issue: number) =>
-    ({ ...ordered(batchId, issue), order: { issue, repo: 'acme/web' } }) as const;
+    eventBuilders['batch.ordered']({ batchId, order: { issue, repo: 'acme/web' } });
 
   it('is <alias>-<issue> for the first batch of a target-repository issue', () => {
     assert.equal(targetBatchId(emptyState, 'web', 7), 'web-7');

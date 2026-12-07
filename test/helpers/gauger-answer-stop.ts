@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from './events.ts';
 import { fakeRecipe, fakeRecipes, hour } from './fake-recipes.ts';
 import { findingsStopEvents } from './findings-stop.ts';
 
@@ -106,7 +107,7 @@ export const stopWithGaugerSkipped = (): Event[] => {
   return [
     ordered,
     chosen,
-    { type: 'step.skipped', batchId: 'b1', stepId: 'gauge', when: 'recipe.gauge' },
+    eventBuilders['step.skipped']({ stepId: 'gauge', when: 'recipe.gauge' }),
     ...rest,
   ];
 };
@@ -126,9 +127,8 @@ export const stopAfterGauger = ({
   return [
     ordered,
     chosen,
-    { type: 'step.scheduled', ...ref, deadlineAt: at },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    eventBuilders['step.started']({
       at,
       ...ref,
       worktree: {
@@ -137,8 +137,13 @@ export const stopAfterGauger = ({
         branch: `foedrum/${batchId}/gauge/1`,
         commit: from,
       },
-    },
-    { type: 'step.finished', at, ...ref, outcome: { kind: 'succeeded', output: null }, tip },
+    }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      tip,
+    }),
     ...rest,
   ];
 };

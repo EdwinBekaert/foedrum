@@ -8,6 +8,7 @@ import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 export const T0 = '2026-11-03T12:00:00.000Z';
 export const CLONE = join('/work', 'acme.api', 'clone.git');
@@ -27,27 +28,23 @@ const worktree = (stepId: string, commit: string) => ({
 
 /** Batch 12-1 with its implement attempt succeeded and its Brett attempt started. */
 export const brettEvents: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l' }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'implement', deadlineAt }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'implement',
-    attempt: 1,
     at: T0,
     worktree: worktree('implement', BASE),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'implement',
-    attempt: 1,
     at: T0,
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...BRETT, deadlineAt },
-  { type: 'step.started', ...BRETT, at: T0, worktree: worktree('brett', HEAD) },
+  }),
+  eventBuilders['step.scheduled']({ ...BRETT, deadlineAt }),
+  eventBuilders['step.started']({ ...BRETT, at: T0, worktree: worktree('brett', HEAD) }),
 ];
 
 /** The one line of code of the batch's change, and the diff that adds it. */

@@ -27,6 +27,7 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { AttemptWorktrees, CleanReport } from '../../src/workspace/attempt-worktrees-git.ts';
+import { eventBuilders } from './events.ts';
 import { fakeLock } from './fake-lock.ts';
 
 export interface BrewingOptions {
@@ -133,10 +134,7 @@ export const createBrewing = (options: BrewingOptions) => {
 
   /** Records the start of an attempt under its lease; false when it cannot start. */
   const startAttempt = (ref: AttemptRef, key: string): boolean =>
-    command(
-      { kind: 'record', event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } },
-      (tx) => lease(tx, key),
-    );
+    command({ kind: 'record', event: eventBuilders['step.started'](ref) }, (tx) => lease(tx, key));
 
   /**
    * Starts the scheduled attempts, finishes the ended ones and cleans the worktrees of batches that

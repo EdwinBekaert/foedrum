@@ -3,6 +3,7 @@
 // (docs/design/intake/open-pull-requests.md).
 
 import type { Event, GravityReading, HeadCheck } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 export const OPEN = 'open-pull-request';
 export const fixPullRequest = 'https://github.com/acme/api/pull/12';
@@ -42,15 +43,14 @@ export const baseChecked = (
   found: Record<string, unknown> = { failed: mergedFailure },
   pullRequest = fixPullRequest,
 ): Event =>
-  ({
-    type: 'pull_request.base_checked',
+  eventBuilders['pull_request.base_checked']({
     batchId,
     pullRequest,
     branch: 'main',
     tip,
     ...(head === undefined ? {} : { head }),
-    ...found,
-  }) as Event;
+    ...(found as Partial<Extract<Event, { type: 'pull_request.base_checked' }>>),
+  });
 
 /**
  * The record that the check of the merged tree of `pullRequest` waits for a check slot, or holds
@@ -62,7 +62,7 @@ export const slotRecord = (
   deadlineAt: string,
   pullRequest = fixPullRequest,
 ): Event =>
-  ({ type: 'pull_request.base_check_slot', batchId, pullRequest, phase, deadlineAt }) as Event;
+  eventBuilders['pull_request.base_check_slot']({ batchId, pullRequest, phase, deadlineAt });
 
 /** The push key of `round`: `push` for the first, `push.<n>` after. */
 export const pushKeyText = (batchId: string, round = 1): string =>
@@ -76,16 +76,16 @@ export const pushed = (
   commit: string,
   round = 1,
   more: Record<string, unknown> = {},
-): Event => ({
-  type: 'effect.applied',
-  key: pushKeyText(batchId, round),
-  result: { branch: branchOf(batchId), commit, from: `refs/heads/${commit}`, ...more },
-});
+): Event =>
+  eventBuilders['effect.applied']({
+    key: pushKeyText(batchId, round),
+    result: { branch: branchOf(batchId), commit, from: `refs/heads/${commit}`, ...more },
+  });
 
 /** The order of batch `batchId` (issue `issue`) and the choice of `recipe` for it. */
 export const orderedWith = (batchId: string, recipe: string, issue = 100): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue }, routeBy: '2026-12-31T00:00:00.000Z' },
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId, order: { issue } }),
+  recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
 ];
 
 /** The schedule of attempt `attempt` of `stepId`, along `route` when it has one. */
@@ -94,14 +94,14 @@ export const scheduled = (
   stepId: string,
   attempt: number,
   route?: Extract<Event, { type: 'step.scheduled' }>['route'],
-): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId,
-  attempt,
-  deadlineAt: '2026-10-15T14:00:00.000Z',
-  ...(route === undefined ? {} : { route }),
-});
+): Event =>
+  eventBuilders['step.scheduled']({
+    batchId,
+    stepId,
+    attempt,
+    deadlineAt: '2026-10-15T14:00:00.000Z',
+    ...(route === undefined ? {} : { route }),
+  });
 
 /** The start and the success of attempt `attempt` of `stepId`, started in `worktree` when it has one. */
 export const step = (
@@ -111,22 +111,18 @@ export const step = (
   output: unknown = null,
   worktree?: Extract<Event, { type: 'step.started' }>['worktree'],
 ): Event[] => [
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.started']({
     batchId,
     stepId,
     attempt,
     ...(worktree === undefined ? {} : { worktree }),
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.finished']({
     batchId,
     stepId,
     attempt,
     outcome: { kind: 'succeeded', output: output as null },
-  },
+  }),
 ];
 
 /**
@@ -139,32 +135,25 @@ export const openedOnTap = (
   head = firstHead,
   pullRequest = fixPullRequest,
 ): Event[] => [
-  {
-    type: 'batch.ordered',
-    batchId,
-    order: { issue: 100 },
-    routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
-  {
-    type: 'step.scheduled',
+  ...orderedWith(batchId, recipe),
+  eventBuilders['step.scheduled']({
     batchId,
     stepId: 'plan',
-    attempt: 1,
     deadlineAt: '2026-10-15T11:00:00.000Z',
-  },
+  }),
   ...step(batchId, 'plan', 1),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId,
     stepId: OPEN,
-    attempt: 1,
     deadlineAt: '2026-10-15T11:00:00.000Z',
-  },
+  }),
   pushed(batchId, head),
-  { type: 'effect.applied', key: JSON.stringify([batchId, 'pull_request']), result: pullRequest },
+  eventBuilders['effect.applied']({
+    key: JSON.stringify([batchId, 'pull_request']),
+    result: pullRequest,
+  }),
   ...step(batchId, OPEN, 1, { pullRequest }),
-  { type: 'batch.on_tap', batchId, pullRequests: [pullRequest] },
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
 ];
 
 /** The record that every check on `head` finished, with `checks`. */
@@ -173,26 +162,22 @@ export const checksFinished = (
   head: string,
   checks: readonly HeadCheck[] = [failedCheck, passedCheck],
   pullRequest = fixPullRequest,
-): Event => ({
-  type: 'pull_request.checks_finished',
-  batchId,
-  pullRequest,
-  head,
-  checks: [...checks],
-});
+): Event =>
+  eventBuilders['pull_request.checks_finished']({
+    batchId,
+    pullRequest,
+    head,
+    checks: [...checks],
+  });
 
 /** The record that a check on `head` still runs. */
-export const checksPending = (
-  batchId: string,
-  head: string,
-  pullRequest = fixPullRequest,
-): Event => ({
-  type: 'pull_request.checks_pending',
-  batchId,
-  pullRequest,
-  head,
-  since: '2026-10-15T10:00:00.000Z',
-});
+export const checksPending = (batchId: string, head: string, pullRequest = fixPullRequest): Event =>
+  eventBuilders['pull_request.checks_pending']({
+    batchId,
+    pullRequest,
+    head,
+    since: '2026-10-15T10:00:00.000Z',
+  });
 
 /**
  * A fix round of batch `batchId` sent back from `head`: `plan` again along the route, then the
@@ -207,8 +192,7 @@ export const fixRound = (
   pullRequest = fixPullRequest,
   tip?: string,
 ): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId,
     stepId: 'plan',
     attempt: round,
@@ -220,16 +204,15 @@ export const fixRound = (
       head,
       ...(tip === undefined ? {} : { cause: 'merged_check', tip }),
     },
-  },
+  }),
   ...step(batchId, 'plan', round),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId,
     stepId: OPEN,
     attempt: round,
     deadlineAt: '2026-10-15T11:00:00.000Z',
-  },
+  }),
   pushed(batchId, next, round),
   ...step(batchId, OPEN, round, { pullRequest }),
-  { type: 'batch.on_tap', batchId, pullRequests: [pullRequest] },
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
 ];

@@ -582,6 +582,74 @@ describe('SqliteEventStore in memory', () => {
     });
   });
 
+  describe("a serve's last slow loop (#1566)", () => {
+    const slow = {
+      at: at('2026-12-06T15:26:40.123Z'),
+      ms: 61_000,
+      slowest: [
+        { part: 'tick' as const, ms: 61_000 },
+        { part: 'drive' as const, batchId: '12-1', ms: 60_000 },
+        { part: 'intake poll' as const, ms: 2_000 },
+      ],
+    };
+
+    it('has no loop before a serve recorded one', () => {
+      assert.equal(store.slowLoop(), undefined);
+    });
+
+    it('gives back the loop a serve recorded, with its time, length and slowest parts', () => {
+      store.withTransaction((tx) => tx.putSlowLoop(slow));
+      assert.deepEqual(store.slowLoop(), slow);
+    });
+
+    it('keeps only the last loop recorded', () => {
+      const later = {
+        at: at('2026-12-06T16:02:00Z'),
+        ms: 75_000,
+        slowest: [{ part: 'rack poll' as const, ms: 75_000 }],
+      };
+      store.withTransaction((tx) => tx.putSlowLoop(slow));
+      store.withTransaction((tx) => tx.putSlowLoop(later));
+      assert.deepEqual(store.slowLoop(), later);
+    });
+
+    it('keeps a part timed below zero, as when the wall clock stepped back, as 0 ms', () => {
+      const stepped = { ...slow, slowest: [{ part: 'rack poll' as const, ms: -1_500 }] };
+      store.withTransaction((tx) => tx.putSlowLoop(stepped));
+      assert.deepEqual(store.slowLoop()?.slowest, [{ part: 'rack poll', ms: 0 }]);
+    });
+
+    it('rolls a loop back with its transaction', () => {
+      assert.throws(
+        () =>
+          store.withTransaction((tx) => {
+            tx.putSlowLoop(slow);
+            throw new Error('crash');
+          }),
+        /crash/,
+      );
+      assert.equal(store.slowLoop(), undefined);
+    });
+
+    it('rejects a time that is not a date and keeps the loop before', () => {
+      store.withTransaction((tx) => tx.putSlowLoop(slow));
+      assert.throws(
+        () => store.withTransaction((tx) => tx.putSlowLoop({ ...slow, at: new Date('x') })),
+        /valid date/,
+      );
+      assert.deepEqual(store.slowLoop(), slow);
+    });
+
+    it('is no event, lease or effect, and leaves the heartbeat alone', () => {
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-06T15:26:00Z')));
+      store.withTransaction((tx) => tx.putSlowLoop(slow));
+      assert.equal(store.lastEventId(), 0);
+      assert.deepEqual(store.currentLeases(slow.at), []);
+      assert.deepEqual(store.batchLeases(slow.at), []);
+      assert.deepEqual(store.serveSeen(), at('2026-12-06T15:26:00Z'));
+    });
+  });
+
   describe('batchesPastDeadline', () => {
     const now = at('2026-10-15T12:00:00Z');
 
@@ -1328,7 +1396,7 @@ describe('SqliteEventStore on a file', () => {
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
     db.exec(
-      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 1',
+      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 1',
     );
     db.close();
 
@@ -1337,6 +1405,7 @@ describe('SqliteEventStore on a file', () => {
       upgraded.eventsAfter(0).map((stored) => stored.event),
       [ordered('b1')],
     );
+    assert.equal(upgraded.slowLoop(), undefined);
     assert.equal(upgraded.pushedThrough(), undefined);
     upgraded.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: 'e'.repeat(40) }));
     assert.deepEqual(upgraded.pushedThrough(), { eventId: 1, commit: 'e'.repeat(40) });
@@ -1355,11 +1424,12 @@ describe('SqliteEventStore on a file', () => {
     first.close();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 2',
+      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 2',
     );
     db.close();
 
     const upgraded = open(path);
+    assert.equal(upgraded.slowLoop(), undefined);
     const held = { batchId: 'b1', owner: 'cellar', expiresAt: at('2026-10-15T10:01:00Z') };
     upgraded.withTransaction((tx) => tx.putBatchLease(held));
     assert.deepEqual(upgraded.batchLeases(at('2026-10-15T10:00:00Z')), [held]);
@@ -1375,11 +1445,12 @@ describe('SqliteEventStore on a file', () => {
     closeAll();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 3',
+      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 3',
     );
     db.close();
 
     const upgraded = open(path);
+    assert.equal(upgraded.slowLoop(), undefined);
     upgraded.withTransaction((tx) => tx.keepOutDoc(keptDoc()));
     assert.deepEqual(upgraded.keptOutDocs(), [keptDoc()]);
     assert.equal(upgraded.lastEventId(), 1);

@@ -6,44 +6,39 @@ import { join } from 'node:path';
 import { TESTS_GUARD_REFUSAL } from '../../src/engine/guard-refusal.ts';
 import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from './events.ts';
 
-const AT = '2026-10-15T12:00:00.000Z';
 const DEADLINE = '2026-10-15T13:00:00.000Z';
 
 export const roundRef = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
 
 /** The attempt of `stepId` scheduled, under `route` when given. */
-export const scheduledAttempt = (
-  stepId: string,
-  attempt: number,
-  route?: ScheduleRoute,
-): Event => ({
-  type: 'step.scheduled',
-  ...roundRef(stepId, attempt),
-  deadlineAt: DEADLINE,
-  ...(route === undefined ? {} : { route }),
-});
+export const scheduledAttempt = (stepId: string, attempt: number, route?: ScheduleRoute): Event =>
+  eventBuilders['step.scheduled']({
+    ...roundRef(stepId, attempt),
+    deadlineAt: DEADLINE,
+    ...(route === undefined ? {} : { route }),
+  });
 
 /** An attempt that started in a worktree at `commit`. */
-export const startedAttempt = (stepId: string, attempt: number, commit: string): Event => ({
-  type: 'step.started',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  worktree: {
-    repo: 'acme/api',
-    path: join('/work', `${stepId}-${attempt}`),
-    branch: `foedrum/b1/${stepId}-${attempt}`,
-    commit,
-  },
-});
+export const startedAttempt = (stepId: string, attempt: number, commit: string): Event =>
+  eventBuilders['step.started']({
+    ...roundRef(stepId, attempt),
+    worktree: {
+      repo: 'acme/api',
+      path: join('/work', `${stepId}-${attempt}`),
+      branch: `foedrum/b1/${stepId}-${attempt}`,
+      commit,
+    },
+  });
 
 /** The attempt of `stepId` scheduled again because the attempt before it failed. */
-export const retriedAttempt = (stepId: string, attempt: number): Event => ({
-  type: 'step.scheduled',
-  ...roundRef(stepId, attempt),
-  deadlineAt: DEADLINE,
-  retry: true,
-});
+export const retriedAttempt = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.scheduled']({
+    ...roundRef(stepId, attempt),
+    deadlineAt: DEADLINE,
+    retry: true,
+  });
 
 /**
  * An attempt that started in session `session`: in a worktree at `commit` when it made one, or,
@@ -55,34 +50,32 @@ export const startedInSession = (
   attempt: number,
   session: string,
   commit?: string,
-): Event => ({
-  type: 'step.started',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  session: {
-    id: session,
-    worktree: join('/work', `${stepId}-${session}`),
-    ...(commit === undefined ? { resumes: session } : {}),
-  },
-  ...(commit === undefined
-    ? {}
-    : {
-        worktree: {
-          repo: 'acme/api',
-          path: join('/work', `${stepId}-${session}`),
-          branch: `foedrum/b1/${stepId}-${session}`,
-          commit,
-        },
-      }),
-});
+): Event =>
+  eventBuilders['step.started']({
+    ...roundRef(stepId, attempt),
+    session: {
+      id: session,
+      worktree: join('/work', `${stepId}-${session}`),
+      ...(commit === undefined ? { resumes: session } : {}),
+    },
+    ...(commit === undefined
+      ? {}
+      : {
+          worktree: {
+            repo: 'acme/api',
+            path: join('/work', `${stepId}-${session}`),
+            branch: `foedrum/b1/${stepId}-${session}`,
+            commit,
+          },
+        }),
+  });
 
 /** A brewer's attempt that failed in a way a retry may answer. */
-export const failedBrewerAttempt = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: { kind: 'failed', retryable: true, reason: 'ran out of turns' },
-});
+export const failedBrewerAttempt = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: { kind: 'failed', retryable: true, reason: 'ran out of turns' },
+  });
 
 /** The end of an attempt the tests guard refused: a failed end its retry may answer. */
 export const guardRefusedOutcome = {
@@ -92,12 +85,8 @@ export const guardRefusedOutcome = {
 } as const;
 
 /** The attempt of `stepId` that ended as the tests guard refused it. */
-export const guardRefusedAttempt = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: guardRefusedOutcome,
-});
+export const guardRefusedAttempt = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.finished']({ ...roundRef(stepId, attempt), outcome: guardRefusedOutcome });
 
 const passingReading = {
   result: 'exited',
@@ -114,14 +103,13 @@ export const succeededAttempt = (
   attempt: number,
   tip?: string,
   readings = false,
-): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: { kind: 'succeeded', output: null },
-  ...(tip === undefined ? {} : { tip }),
-  ...(readings ? { readings: [passingReading] } : {}),
-});
+): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: { kind: 'succeeded', output: null },
+    ...(tip === undefined ? {} : { tip }),
+    ...(readings ? { readings: [passingReading] } : {}),
+  });
 
 /** A brewer's attempt that succeeded on the branch tip `tip` with `output`, its out doc's frontmatter. */
 export const succeededWithOutput = (
@@ -129,71 +117,65 @@ export const succeededWithOutput = (
   attempt: number,
   tip: string,
   output: Extract<StepOutcome, { kind: 'succeeded' }>['output'],
-): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: { kind: 'succeeded', output },
-  tip,
-});
+): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: { kind: 'succeeded', output },
+    tip,
+  });
 
 /** A check attempt whose test line failed. */
-export const failedCheckAttempt = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
-  readings: [{ ...passingReading, exitCode: 1 }],
-});
+export const failedCheckAttempt = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
+    readings: [{ ...passingReading, exitCode: 1 }],
+  });
 
 /**
  * An attempt the tests-unchanged guard refused: a retryable failure whose reason starts as the guard
  * writes it, the end that hands the round over to the Gauger along a `failed` route.
  */
-export const refusedByGuardAttempt = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: {
-    kind: 'failed',
-    retryable: true,
-    reason:
-      'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
-  },
-});
+export const refusedByGuardAttempt = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
+    },
+  });
 
 /** A Taster's attempt that ended blocked with findings, recorded as `step.finished` keeps them when given. */
 export const foundFindingsAttempt = (
   stepId: string,
   attempt: number,
   findings?: readonly OpenFinding[],
-): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...roundRef(stepId, attempt),
-  outcome: {
-    kind: 'failed',
-    retryable: false,
-    reason: 'blocked (findings): a poll has no deadline',
-  },
-  ...(findings === undefined ? {} : { findings: { kept: [...findings], more: 0 } }),
-});
+): Event =>
+  eventBuilders['step.finished']({
+    ...roundRef(stepId, attempt),
+    outcome: {
+      kind: 'failed',
+      retryable: false,
+      reason: 'blocked (findings): a poll has no deadline',
+    },
+    ...(findings === undefined ? {} : { findings: { kept: [...findings], more: 0 } }),
+  });
 
 /** The batch Stuck at `stepId`, whose findings stop lists `open`, numbered from 1. */
-export const stuckOnFindings = (stepId: string, open: readonly OpenFinding[]): Event => ({
-  type: 'batch.stuck',
-  at: AT,
-  batchId: 'b1',
-  reason: {
-    kind: 'blocked',
-    stepId,
-    blockerKind: 'findings',
-    summary: 'the Taster asks for changes',
-    roundsOut: { rounds: 1, open: [...open], more: 0 },
-  },
-  options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-  remindAt: DEADLINE,
-});
+export const stuckOnFindings = (stepId: string, open: readonly OpenFinding[]): Event =>
+  eventBuilders['batch.stuck']({
+    reason: {
+      kind: 'blocked',
+      stepId,
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes',
+      roundsOut: { rounds: 1, open: [...open], more: 0 },
+    },
+    options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+    remindAt: DEADLINE,
+  });
 
 /**
  * A person's answer to a findings stop that fixes the findings numbered `fix`, of which `gauger`
@@ -203,15 +185,14 @@ export const answeredFindings = (
   fix: readonly number[],
   ignore: readonly number[],
   gauger?: readonly number[],
-): Event => ({
-  type: 'batch.resumed',
-  batchId: 'b1',
-  by: 'octocat',
-  via: 'comment',
-  action: 'answer',
-  findings: {
-    fix: [...fix],
-    ignore: [...ignore],
-    ...(gauger === undefined ? {} : { gauger: [...gauger] }),
-  },
-});
+): Event =>
+  eventBuilders['batch.resumed']({
+    by: 'octocat',
+    via: 'comment',
+    action: 'answer',
+    findings: {
+      fix: [...fix],
+      ignore: [...ignore],
+      ...(gauger === undefined ? {} : { gauger: [...gauger] }),
+    },
+  });

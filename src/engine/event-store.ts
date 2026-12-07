@@ -25,6 +25,22 @@ export interface DueBatch {
   deadlineAt: Date;
 }
 
+/** One part of a serve loop that was timed: a poll, the tick, or the drive of one batch. */
+export interface LoopPart {
+  part: 'intake poll' | 'rack poll' | 'merged checks poll' | 'tick' | 'drive';
+  /** The batch a drive was of. */
+  batchId?: string;
+  ms: number;
+}
+
+/** A serve loop that took longer than 60 s: when it ended, how long it took, and its slowest parts. */
+export interface SlowLoop {
+  at: Date;
+  ms: number;
+  /** At most three parts, the slowest first. */
+  slowest: readonly LoopPart[];
+}
+
 /** The writes of one transaction; usable only inside the `withTransaction` callback. */
 export interface EventStoreTransaction {
   /** Validates and appends an event; returns its id. */
@@ -45,6 +61,8 @@ export interface EventStoreTransaction {
    * `foedrum status` reads to say that no serve drives the Brewery (ADR 1376).
    */
   putServeSeen(at: Date): void;
+  /** Records the last serve loop that took long, replacing the one recorded before. */
+  putSlowLoop(loop: SlowLoop): void;
   /** Records an applied side effect; throws `DuplicateEffectError` when the key is already recorded. */
   recordEffect(key: EffectKey, result: unknown): void;
   /**
@@ -79,6 +97,8 @@ export interface EventStore {
   batchLeases(now: Date): BatchLease[];
   /** When a serve last recorded that it was alive, or `undefined` when none ever did (ADR 1376). */
   serveSeen(): Date | undefined;
+  /** The last serve loop that took long, or `undefined` when none did. */
+  slowLoop(): SlowLoop | undefined;
   /**
    * Rebuilds an empty store from a log (ADR 0011: the state branch is the durable record), in one
    * transaction. Throws `ReplayError` naming the first event that cannot be appended.

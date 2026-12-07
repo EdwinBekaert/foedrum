@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import type { CommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
-import type { Event } from '../../src/schemas/events.ts';
 import type { PlanReport } from '../../src/schemas/plan.ts';
+import { eventBuilders } from './events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
 
 export const CLAIMED_REPO = 'acme/web';
@@ -42,11 +42,10 @@ const planned: Ending = {
 };
 
 /** The ledger's record that the Brewery issue 20 is batch web-3's order. */
-export const claimedOrderOpened: Extract<Event, { type: 'effect.applied' }> = {
-  type: 'effect.applied',
+export const claimedOrderOpened = eventBuilders['effect.applied']({
   key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
   result: 20,
-};
+});
 
 /** Issues `command` to `log` and asserts it was accepted. */
 export const issueAccepted = (
@@ -71,7 +70,7 @@ export const approveClaimedPlan = (log: CommandLog): void => {
     source: 'label',
   });
   const ref = { batchId: 'web-3', stepId: 'plan', attempt: 1 };
-  issueAccepted(log, { kind: 'record', event: { type: 'step.started', at, ...ref } });
+  issueAccepted(log, { kind: 'record', event: eventBuilders['step.started']({ at, ...ref }) });
   issueAccepted(log, { kind: 'finish', ...ref, ending: planned });
   issueAccepted(log, { kind: 'approve', batchId: 'web-3', by: 'grace', via: 'terminal' });
 };

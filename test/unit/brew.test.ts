@@ -33,6 +33,7 @@ import { launchProcess } from '../../src/platform/processes.ts';
 import { BrewCommand, type LauterCommand, MashCommand } from '../../src/schemas/commands.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, idle, request, t0 } from '../helpers/brew-fixture.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import {
   type Behaviour,
@@ -164,14 +165,13 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
   describe('foedrum lauter by a number (ADR 0329)', () => {
     const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
     const claimed = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: 'web-7',
         order: { issue: 7, repo: 'acme/web' },
         routeBy: '2026-10-28T13:00:00.000Z',
-      },
-      { type: 'effect.applied', key, result: 40 },
-    ] as const;
+      }),
+      eventBuilders['effect.applied']({ key, result: 40 }),
+    ];
     const repositories = [{ alias: 'web', repo: 'acme/web' }];
 
     it("foedrum lauter takes a Brewery issue's number and acts on its latest batch", () => {
@@ -189,12 +189,11 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
 
     it("refuses a Brewery issue's own batch id, naming its number (ADR 0450)", () => {
       const own = fold([
-        {
-          type: 'batch.ordered',
+        eventBuilders['batch.ordered']({
           batchId: '12-1',
           order: { issue: 12 },
           routeBy: '2026-10-28T13:00:00.000Z',
-        },
+        }),
       ]);
       assert.deepStrictEqual(lauterTarget(own, '12-1', repositories), {
         refused: '12-1 is Brewery issue #12; foedrum lauter 12',
@@ -226,7 +225,7 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
       const order = { issue: 12 };
       const routeBy = '2026-10-28T13:00:00.000Z';
       store.withTransaction((tx) =>
-        tx.append({ type: 'batch.ordered', batchId: '12-1', order, routeBy }),
+        tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order, routeBy })),
       );
       store.close();
       assert.deepStrictEqual(lauterTargetIn(path, { issue: 12 }, []), {
@@ -242,11 +241,14 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
   });
 
   it('finds the issue of the batch foedrum lauter names, by its alias in a target repository (#589)', () => {
-    const ordered = (batchId: string, order: { issue: number; repo?: string }) =>
-      ({ type: 'batch.ordered', batchId, order, routeBy: '2026-10-28T13:00:00.000Z' }) as const;
+    const routeBy = '2026-10-28T13:00:00.000Z';
     const state = fold([
-      ordered('12-1', { issue: 12 }),
-      ordered('web-7-1', { issue: 7, repo: 'acme/web' }),
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-1',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     ]);
     const repositories = [{ alias: 'web', repo: 'acme/web' }];
     assert.deepStrictEqual(lauterTarget(state, { issue: 12 }, repositories), {
@@ -481,25 +483,27 @@ describe('runBrew', () => {
     f.api = answeringVisibility(answer);
     const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
     f.store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '1-1',
-        subOrders: [
-          { issue: 12, repo: 'acme/web' },
-          { issue: 13, repo: 'acme/ledger' },
-        ],
-        dependencies: [],
-      });
-      tx.append({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] });
+      tx.append(eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }));
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '1-1',
+          subOrders: [
+            { issue: 12, repo: 'acme/web' },
+            { issue: 13, repo: 'acme/ledger' },
+          ],
+          dependencies: [],
+        }),
+      );
+      tx.append(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }));
       // As the intake orders a sub-order: brew refuses to order one itself.
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        parentBatchId: '1-1',
-        routeBy,
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '12-1',
+          order: { issue: 12 },
+          parentBatchId: '1-1',
+          routeBy,
+        }),
+      );
     });
     assert.equal(
       await runBrew(f.setup, shell(behave.succeed('Brewed')), request),
@@ -823,13 +827,12 @@ describe('runBrew', () => {
   it('names the order to continue when a sub-order is held by its paused order: exit 5 (ADR 0202)', async () => {
     log().issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, t0);
     const subOrders = [{ issue: 30, repo: 'acme/web' }];
-    const decomposed = {
-      type: 'order.decomposed',
+    const decomposed = eventBuilders['order.decomposed']({
       batchId: '12-1',
       subOrders,
       dependencies: [],
-    } as const;
-    log().issue({ kind: 'record', event: { ...decomposed, subOrders, dependencies: [] } }, t0);
+    });
+    log().issue({ kind: 'record', event: decomposed }, t0);
     log().issue(
       { kind: 'order', batchId: '30-1', order: { issue: 30 }, parentBatchId: '12-1' },
       t0,
@@ -1641,15 +1644,14 @@ describe('runBrew', () => {
         .map(({ event }) => event)
         .filter((event) => event.type === 'batch.taken_over');
       assert.deepStrictEqual(handovers, [
-        {
-          type: 'batch.taken_over',
+        eventBuilders['batch.taken_over']({
           batchId: '12-1',
           by: 'ann',
           via: 'terminal',
           from: 'cellar',
           to: 'ann',
           until: cellarUntil.toISOString(),
-        },
+        }),
       ]);
       assert.ok(f.lines.includes('foedrum brew: took #12 over from cellar'), f.lines.join('\n'));
       assert.equal(f.started.length > 0, true);

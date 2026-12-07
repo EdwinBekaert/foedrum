@@ -25,9 +25,11 @@ import {
   type OrderIssue,
 } from '../../src/github/order-text.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, HeardComments } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -75,18 +77,16 @@ const comment = (id: number, text: string, more: Partial<OrderComment> = {}): Or
   ...more,
 });
 
-const orderedAs = (batchId: string, order: Record<string, unknown>): Event[] =>
-  [
-    { type: 'batch.ordered', batchId, order, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'label', source: 'label' },
-  ] as Event[];
+const orderedAs = (batchId: string, order: { issue: number; repo?: string }): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
+];
 
 const attempt = (batchId: string, n: number, more: object = {}): Event[] => {
   const ref = { batchId, stepId: 'brew', attempt: n };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: sessionId, worktree, ...more },
@@ -96,8 +96,8 @@ const attempt = (batchId: string, n: number, more: object = {}): Event[] => {
         branch: `foedrum/${batchId}/brew/${n}`,
         commit: 'c'.repeat(40),
       },
-    },
-  ] as Event[];
+    }),
+  ];
 };
 
 const startOf = (batchId: string, n = 1) => ({
@@ -232,11 +232,10 @@ describe('the order input holds the comments', () => {
 
   it("a claimed order reads the target issue's comments, then its Brewery issue's", async () => {
     const asked: (readonly OrderIssue[])[] = [];
-    const opened: Event = {
-      type: 'effect.applied',
+    const opened = eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }),
       result: 19,
-    };
+    });
     const plans = plansOf(
       () => [...orderedAs('web-7', { issue: 7, repo: 'acme/web' }), opened, ...attempt('web-7', 1)],
       async (issues) => {
@@ -296,14 +295,13 @@ describe('the order input holds the comments', () => {
     const first = await plans.plan(startOf('12-1'));
     thread.push(comment(502, 'Added while it brewed.'));
     events.push(
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'brew',
         attempt: 1,
         outcome: { kind: 'failed', retryable: true, reason: 'it stopped' },
-      },
+      }),
       ...attempt('12-1', 2),
     );
     const second = await plans.plan(startOf('12-1', 2));
@@ -412,39 +410,32 @@ describe('the order input holds the comments', () => {
 
 describe('a resumed session hears the comments made since (ADR 0338)', () => {
   const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
-  const failed = { kind: 'failed', retryable: true, reason: 'it stopped' };
+  const failed: StepOutcome = { kind: 'failed', retryable: true, reason: 'it stopped' };
   const heard = (id: number, repo = 'acme/brewery', issue = 12) => ({ repo, issue, id });
-  const finished = (
-    batchId: string,
-    n: number,
-    { outcome = failed, ...more }: { outcome?: object; commentsHeard?: object[] } = {},
-  ) =>
-    ({
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId,
-      stepId: 'brew',
-      attempt: n,
-      outcome,
-      claude,
-      ...more,
-    }) as Event;
+  /** Attempt `n` of step brew of `batchId`, and when an attempt of it ended. */
+  const brewRef = (batchId: string, n: number) => ({ batchId, stepId: 'brew', attempt: n });
+  const endedAt = '2026-10-15T12:00:00.000Z';
   const resumedAttempt = (batchId: string, n: number, more: object = {}): Event[] => {
-    const ref = { batchId, stepId: 'brew', attempt: n };
+    const ref = brewRef(batchId, n);
     return [
-      { type: 'step.scheduled', ...ref, deadlineAt, retry: true, ...more },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt, retry: true, ...more }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
-    ] as Event[];
+      }),
+    ];
   };
   /** The first attempt, told `told`, failed, and attempt 2 resumes its session. */
-  const retried = (told?: object[], more: object = {}): Event[] => [
+  const retried = (told?: HeardComments[], more: object = {}): Event[] => [
     ...brewery,
-    finished('12-1', 1, told === undefined ? {} : { commentsHeard: told }),
+    eventBuilders['step.finished']({
+      at: endedAt,
+      ...brewRef('12-1', 1),
+      outcome: failed,
+      claude,
+      ...(told === undefined ? {} : { commentsHeard: told }),
+    }),
     ...resumedAttempt('12-1', 2, more),
   ];
   const resumedPlans = (
@@ -540,7 +531,13 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   it('a second retry does not repeat what the first was told', async () => {
     const events = [
       ...retried([heard(501)]),
-      finished('12-1', 2, { commentsHeard: [heard(502)] }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 2),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(502)],
+      }),
       ...resumedAttempt('12-1', 3),
     ];
     const plans = resumedPlans(events, async () => [
@@ -553,7 +550,16 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   });
 
   it('a retry that was told nothing leaves the mark of the attempt before it', async () => {
-    const events = [...retried([heard(501)]), finished('12-1', 2), ...resumedAttempt('12-1', 3)];
+    const events = [
+      ...retried([heard(501)]),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 2),
+        outcome: failed,
+        claude,
+      }),
+      ...resumedAttempt('12-1', 3),
+    ];
     const plans = resumedPlans(events, async () => [
       comment(501, 'Told first.'),
       comment(503, 'New.'),
@@ -564,7 +570,13 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   it('the mark is the highest of the session, whatever order its attempts recorded', async () => {
     const events = [
       ...retried([heard(505)]),
-      finished('12-1', 2, { commentsHeard: [heard(501)] }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 2),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(501)],
+      }),
       ...resumedAttempt('12-1', 3),
     ];
     const plans = resumedPlans(events, async () => [
@@ -579,10 +591,15 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     const ref = { batchId: '12-1', stepId: 'brew', attempt: 2 };
     const events = [
       ...brewery,
-      finished('12-1', 1, { commentsHeard: [heard(900)] }),
-      { type: 'step.scheduled', ...ref, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 1),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(900)],
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: other, worktree },
@@ -592,17 +609,22 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
           branch: 'foedrum/12-1/brew/2',
           commit: 'c'.repeat(40),
         },
-      },
-      finished('12-1', 2, { commentsHeard: [heard(501)] }),
-      { type: 'step.scheduled', ...ref, attempt: 3, deadlineAt, retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 2),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(501)],
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 3, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 3,
         session: { id: other, resumes: other, worktree },
-      },
-    ] as Event[];
+      }),
+    ];
     const plans = resumedPlans(events, async () => [comment(700, 'New to this session.')]);
     assert.deepEqual(texts((await plans.plan(startOf('12-1', 3))).prompt).slice(1), [
       'New to this session.',
@@ -620,17 +642,22 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   });
 
   it("a claimed order's two issues keep a mark each: a lower id on the Brewery issue is still new", async () => {
-    const opened: Event = {
-      type: 'effect.applied',
+    const opened = eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }),
       result: 19,
-    };
+    });
     const asked: (readonly OrderIssue[])[] = [];
     const events = [
       ...orderedAs('web-7', { issue: 7, repo: 'acme/web' }),
       opened,
       ...attempt('web-7', 1),
-      finished('web-7', 1, { commentsHeard: [heard(900, 'acme/web', 7)] }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('web-7', 1),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(900, 'acme/web', 7)],
+      }),
       ...resumedAttempt('web-7', 2),
     ];
     const plans = resumedPlans(events, async (issues) => {
@@ -647,16 +674,21 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   });
 
   it('a mark holds for its repository alone: the same issue number elsewhere is still new', async () => {
-    const opened: Event = {
-      type: 'effect.applied',
+    const opened = eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'web-19', effect: orderEffects.open }),
       result: 19,
-    };
+    });
     const events = [
       ...orderedAs('web-19', { issue: 19, repo: 'acme/web' }),
       opened,
       ...attempt('web-19', 1),
-      finished('web-19', 1, { commentsHeard: [heard(900, 'acme/web', 19)] }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('web-19', 1),
+        outcome: failed,
+        claude,
+        commentsHeard: [heard(900, 'acme/web', 19)],
+      }),
       ...resumedAttempt('web-19', 2),
     ];
     const plans = resumedPlans(events, async () => [
@@ -704,35 +736,36 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   it('an answered attempt hears a comment made since, after its answers', async () => {
     const events = [
       ...brewery,
-      finished('12-1', 1, {
-        outcome: { kind: 'needs_input', questions: ['Which flag?'] },
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 1),
+        // A bare question, which the schema's Question would refuse: the test's own shape.
+        outcome: { kind: 'needs_input', questions: ['Which flag?'] } as unknown as StepOutcome,
+        claude,
         commentsHeard: [heard(501)],
       }),
-      {
-        type: 'input.received',
+      eventBuilders['input.received']({
         batchId: '12-1',
         stepId: 'brew',
         by: 'ada',
         via: 'terminal',
         answers: [{ q: 'Which flag?', answer: '--json' }],
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'brew',
         attempt: 2,
         deadlineAt,
         answered: true,
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'brew',
         attempt: 2,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
-    ] as Event[];
+      }),
+    ];
     const plans = resumedPlans(events, async () => [
       comment(501, 'Told already.'),
       comment(502, 'Not that way.'),
@@ -743,10 +776,20 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   });
 
   it('a retry after a turn overrun hears a comment made since, whatever its retryMode', async () => {
-    const overran = { kind: 'failed', retryable: true, reason: 'turns', overran: 'turns' };
+    const overran: StepOutcome = {
+      kind: 'failed',
+      retryable: true,
+      reason: 'turns',
+      overran: 'turns',
+    };
     const events = [
       ...brewery,
-      finished('12-1', 1, { outcome: overran }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 1),
+        outcome: overran,
+        claude,
+      }),
       ...resumedAttempt('12-1', 2),
     ];
     const plans = plansOf(
@@ -791,10 +834,21 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   });
 
   it('a retry after a turn overrun with no new comment still has no input at all', async () => {
-    const overran = { kind: 'failed', retryable: true, reason: 'turns', overran: 'turns' };
+    const overran: StepOutcome = {
+      kind: 'failed',
+      retryable: true,
+      reason: 'turns',
+      overran: 'turns',
+    };
     const events = [
       ...brewery,
-      finished('12-1', 1, { outcome: overran, commentsHeard: [heard(501)] }),
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 1),
+        outcome: overran,
+        claude,
+        commentsHeard: [heard(501)],
+      }),
       ...resumedAttempt('12-1', 2),
     ];
     const plans = plansOf(
@@ -885,8 +939,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     issue({ kind: 'route', batchId: '19-1', recipe: 'mash', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...first,
         session: { id: sessionId, worktree },
@@ -896,7 +949,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
           branch: 'foedrum/19-1/plan/1',
           commit: 'c'.repeat(40),
         },
-      },
+      }),
     });
     issue({
       kind: 'finish',
@@ -913,12 +966,11 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     assert.equal(resumption?.kind, 'resume');
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
+      }),
     });
     const plans = createAttemptPlans({
       state: () => log.state(),
@@ -957,11 +1009,10 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
 
 describe("a label-approved order's comments are those made before its approval (ADR 0373)", () => {
   const labelled = { at: '2026-11-05T10:00:00.000Z', continued: false };
-  const opened: Event = {
-    type: 'effect.applied',
+  const opened = eventBuilders['effect.applied']({
     key: effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }),
     result: 19,
-  };
+  });
   const claimed = [
     ...orderedAs('web-7', { issue: 7, repo: 'acme/web' }),
     opened,
@@ -1111,32 +1162,29 @@ describe("a label-approved order's comments are those made before its approval (
     const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
     const events = [
       ...claimed,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 1,
         outcome: { kind: 'failed', retryable: true, reason: 'it stopped' },
         claude,
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
         deadlineAt,
         retry: true,
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
-    ] as Event[];
+      }),
+    ];
     const plans = plansWith(
       [listed(701, 'mallory', 'NONE', '2026-11-05T09:00:00Z', 'THE-STRANGER-BEFORE')],
       labelled,
@@ -1154,8 +1202,7 @@ describe("a label-approved order's comments are those made before its approval (
     const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
     const events = [
       ...claimed,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
@@ -1163,24 +1210,22 @@ describe("a label-approved order's comments are those made before its approval (
         outcome: { kind: 'failed', retryable: true, reason: 'it stopped' },
         claude,
         commentsHeard: [{ repo: 'acme/web', issue: 7, id: 700 }],
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
         deadlineAt,
         retry: true,
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
-    ] as Event[];
+      }),
+    ];
     const plans = plansWith(
       [
         listed(701, 'mallory', 'NONE', '2026-11-05T09:00:00Z', 'THE-STRANGER-BEFORE'),

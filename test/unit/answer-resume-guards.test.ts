@@ -13,6 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, question } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -31,39 +32,44 @@ import {
 const asked: StepOutcome = { kind: 'needs_input', questions: [question] };
 
 /** Attempt `n` of plan, scheduled as `mark` says and never started. */
-const scheduled = (n: number, mark: { retry: true } | { answered: true }): Event => ({
-  type: 'step.scheduled',
-  ...plan(n),
-  deadlineAt,
-  ...mark,
-});
+const scheduled = (n: number, mark: { retry: true } | { answered: true }) =>
+  eventBuilders['step.scheduled']({ ...plan(n), deadlineAt, ...mark });
 /** Attempt `n` of plan, started in a worktree of its own with session `id(n)`. */
-const started = (n: number, interactive = false): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
-  ...plan(n),
-  session: { id: id(n), worktree: worktree(n).path },
-  worktree: worktree(n),
-  ...(interactive ? { interactiveSince: '2026-10-15T12:00:00.000Z' } : {}),
-});
+const started = (n: number, interactive = false) =>
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...plan(n),
+    session: { id: id(n), worktree: worktree(n).path },
+    worktree: worktree(n),
+    ...(interactive ? { interactiveSince: '2026-10-15T12:00:00.000Z' } : {}),
+  });
 /** Attempt `n` of plan that ran to `outcome`, scheduled as `mark` says, if it is no first. */
 const ran = (n: number, outcome: StepOutcome, mark?: { retry: true } | { answered: true }) => [
   mark === undefined
-    ? ({ type: 'step.scheduled', ...plan(n), deadlineAt } as const)
+    ? eventBuilders['step.scheduled']({ ...plan(n), deadlineAt })
     : scheduled(n, mark),
   started(n),
-  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(n), outcome, claude } as const,
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...plan(n),
+    outcome,
+    claude,
+  }),
 ];
 /** Answered attempt `n` of plan, which resumed the session of attempt `of` and ended as `outcome`. */
 const resumedAnswer = (n: number, of: number, outcome: StepOutcome): Event[] => [
   scheduled(n, { answered: true }),
-  {
-    type: 'step.started',
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
     session: { id: id(of), resumes: id(of), worktree: worktree(of).path },
-  },
-  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(n), outcome, claude },
+  }),
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...plan(n),
+    outcome,
+    claude,
+  }),
 ];
 const answered = { answered: true } as const;
 const retry = { retry: true } as const;

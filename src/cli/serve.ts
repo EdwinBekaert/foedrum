@@ -14,7 +14,7 @@ import type { EngineCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
-import type { EventStore } from '../engine/event-store.ts';
+import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
 import { limitsOf } from '../engine/limits.ts';
@@ -48,6 +48,7 @@ import {
   lastingLines,
   readFailureLine,
 } from './serve-lines.ts';
+import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
 
 /** The terminal `foedrum brew` and `foedrum serve` keep a live line on. */
 export interface LiveTerminal {
@@ -355,6 +356,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
+  // How long the driver drove each batch in the tick underway.
+  const drives = new Map<string, number>();
   try {
     drawing.start();
     const { store, driver, reads, client, claims, claimant, pushes, checkTree } = await wireDriver(
@@ -385,6 +388,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         },
         say,
         report,
+        drove: (batchId, ms) => drives.set(batchId, (drives.get(batchId) ?? 0) + ms),
       },
     );
     stateOf = () => driver.state();
@@ -533,22 +537,42 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const announced = new Set<string>();
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
+    // The polls return before their work ends: what they take is the time they hold the loop.
+    const polled = (part: LoopPart['part'], parts: LoopPart[], run: () => void): void => {
+      const from = clock().getTime();
+      run();
+      parts.push({ part, ms: clock().getTime() - from });
+    };
     while (!signal.aborted) {
-      poll();
-      if (clock().getTime() >= pausedUntil) racking?.poll();
-      merged?.poll(runs);
+      const loopFrom = clock().getTime();
+      const parts: LoopPart[] = [];
+      drives.clear();
+      polled('intake poll', parts, poll);
+      polled('rack poll', parts, () => {
+        if (clock().getTime() >= pausedUntil) racking?.poll();
+      });
+      polled('merged checks poll', parts, () => merged?.poll(runs));
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
       store.withTransaction((tx) => tx.putServeSeen(clock()));
+      const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));
       } finally {
         settle(waited);
+        parts.push({ part: 'tick', ms: clock().getTime() - tickFrom });
       }
       const now = driver.state();
       for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
       seen = now;
+      // The pause below is no part of the loop.
+      for (const [batchId, ms] of drives) parts.push({ part: 'drive', batchId, ms });
+      const slow = slowLoopOf({ at: clock(), ms: clock().getTime() - loopFrom, parts });
+      if (slow !== undefined) {
+        say(slowLoopLine(slow));
+        store.withTransaction((tx) => tx.putSlowLoop(slow));
+      }
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews.
       if (now.windDown !== undefined && brewingCount(now, setup.intake.openOrders) === 0) {
