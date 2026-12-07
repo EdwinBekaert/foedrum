@@ -10,6 +10,7 @@ import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { brewingCount, windDownLine } from '../../src/engine/wind-down.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -40,13 +41,12 @@ describe('what keeps a wind-down going, beside a pause (ADR 0472)', () => {
   const startPlan = (): void =>
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: t0.toISOString(),
         batchId: 'b12',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
 
   it('counts a batch that brews, with no pause', () => {
@@ -110,13 +110,12 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     // 12-1 asks a question: it is Stuck, and keeps the one slot.
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: t0.toISOString(),
         batchId: '12-1',
         stepId: 'brew',
         attempt: 1,
-      },
+      }),
     });
     accept({
       kind: 'finish',
