@@ -7,6 +7,7 @@ import { runBrew } from '../../src/cli/brew.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
@@ -105,7 +106,10 @@ describe('runBrew', () => {
       });
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+      log().issue(
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+        t0,
+      );
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
       const byOrder = { ...request, target: { issue: 40 } };
       assert.equal(await runBrew(targetSetup(), claimed, byOrder), 0, f.lines.join('\n'));
@@ -130,7 +134,10 @@ describe('runBrew', () => {
       });
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+      log().issue(
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+        t0,
+      );
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
       const byOrder = { ...request, target: { issue: 40 } };
       assert.equal(await runBrew(targetSetup(), claimed, byOrder), 0, f.lines.join('\n'));
@@ -276,7 +283,10 @@ describe('runBrew', () => {
       const host = github();
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+      log().issue(
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+        t0,
+      );
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
       assert.equal(await runBrew(targetSetup(), claimed, target), 5, f.lines.join('\n'));
       assert.equal(f.lines.at(-1), 'foedrum brew: web#7 is Brewery issue #40; foedrum brew 40');
@@ -291,11 +301,10 @@ describe('runBrew', () => {
       const record = (effect: string, result: number | string) =>
         issue({
           kind: 'record',
-          event: {
-            type: 'effect.applied',
+          event: eventBuilders['effect.applied']({
             key: effectKey.encode({ batchId: 'web-7', effect }),
             result,
-          },
+          }),
         });
       issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } });
       record('order.issue', 40);
@@ -453,10 +462,12 @@ describe('runBrew', () => {
         const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
         const order = { issue: 7, repo: 'acme/web' };
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: 'web-7', order, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [merged, open] });
+          tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7', order, routeBy }));
+          tx.append(
+            eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [merged, open] }),
+          );
         });
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) });
         const brewing = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
         const byNumber = { ...request, target: { issue: 40 } };
         assert.equal(await runBrew(targetSetup(), brewing, byNumber), 5, f.lines.join('\n'));
@@ -498,12 +509,11 @@ describe('runBrew', () => {
         assert.equal(await brewLabelled(host, brewing), 0, f.lines.join('\n'));
         const number = host.issues['acme/brewery']?.[0]?.number ?? 0;
         const [pull] = host.pulls;
-        const event = {
-          type: 'pull_request.ended',
+        const event = eventBuilders['pull_request.ended']({
           batchId: 'web-7',
           pullRequest: url(pull?.number ?? 0),
           state: 'merged',
-        } as const;
+        });
         issue({ kind: 'record', event });
         const again = shell(behave.succeed(), {
           gh: ghOver(host.fetch).exec,
@@ -522,10 +532,10 @@ describe('runBrew', () => {
         const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
         const order = { issue: 7, repo: 'acme/web' };
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: 'web-7', order, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [] });
+          tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7', order, routeBy }));
+          tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [] }));
         });
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) });
         const brewing = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
         const byNumber = { ...request, target: { issue: 40 } };
         assert.equal(await runBrew(targetSetup(), brewing, byNumber), 0, f.lines.join('\n'));
@@ -565,10 +575,12 @@ describe('runBrew', () => {
         const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
         const order = { issue: 7, repo: 'acme/web' };
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: 'web-7', order, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [url(101), url(102)] });
+          tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7', order, routeBy }));
+          tx.append(
+            eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [url(101), url(102)] }),
+          );
         });
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) });
         const brewing = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
         const byNumber = { ...request, target: { issue: 40 } };
         assert.equal(await runBrew(targetSetup(), brewing, byNumber), 0, f.lines.join('\n'));
@@ -605,12 +617,13 @@ describe('runBrew', () => {
             recorded = true;
             const pullRequest = url(pullNumber);
             f.store.withTransaction((tx) =>
-              tx.append({
-                type: 'pull_request.ended',
-                batchId: 'web-7',
-                pullRequest,
-                state: 'merged',
-              }),
+              tx.append(
+                eventBuilders['pull_request.ended']({
+                  batchId: 'web-7',
+                  pullRequest,
+                  state: 'merged',
+                }),
+              ),
             );
           }
           return undefined;
@@ -671,8 +684,10 @@ describe('runBrew', () => {
       it('a batch of a Brewery issue records its merge and says so: exit 0', async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -704,15 +719,16 @@ describe('runBrew', () => {
           introduced: false,
         } as const;
         f.store.withTransaction((tx) => {
-          tx.append({
-            type: 'batch.ordered',
-            batchId: '12-1',
-            order: { issue: 12 },
-            routeBy: deadlineAt,
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({
+              batchId: '12-1',
+              order: { issue: 12 },
+              routeBy: deadlineAt,
+            }),
+          );
           const taste = { batchId: '12-1', stepId: 'taste', attempt: 1 };
-          tx.append({ type: 'step.scheduled', ...taste, deadlineAt });
-          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...taste });
+          tx.append(eventBuilders['step.scheduled']({ ...taste, deadlineAt }));
+          tx.append(eventBuilders['step.started'](taste));
           const verdict = {
             status: 'done',
             summary: 'Tasted',
@@ -720,16 +736,13 @@ describe('runBrew', () => {
             verdict: 'approve',
           };
           const output = { ...verdict, findings: [finding] };
-          tx.append({
-            type: 'step.finished',
-            at: '2026-10-15T12:00:00.000Z',
-            ...taste,
-            outcome: { kind: 'succeeded', output },
-          });
+          tx.append(
+            eventBuilders['step.finished']({ ...taste, outcome: { kind: 'succeeded', output } }),
+          );
           const fix = { batchId: '12-1', stepId: 'implement', attempt: 1 };
           const route = { from: 'taste', why: 'findings' } as const;
-          tx.append({ type: 'step.scheduled', ...fix, deadlineAt, route });
-          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...fix });
+          tx.append(eventBuilders['step.scheduled']({ ...fix, deadlineAt, route }));
+          tx.append(eventBuilders['step.started'](fix));
           const left = { file: 'src/old.ts', line: 9, disposition: 'pre-existing', why: 'On main' };
           const done = {
             status: 'done',
@@ -737,13 +750,13 @@ describe('runBrew', () => {
             assumptions: [],
             dispositions: [left],
           };
-          tx.append({
-            type: 'step.finished',
-            at: '2026-10-15T12:00:00.000Z',
-            ...fix,
-            outcome: { kind: 'succeeded', output: done },
-          });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['step.finished']({
+              ...fix,
+              outcome: { kind: 'succeeded', output: done },
+            }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -763,8 +776,10 @@ describe('runBrew', () => {
       it('a batch of a Brewery issue whose pull request closed unmerged says its issue stays open: exit 0', async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -787,19 +802,20 @@ describe('runBrew', () => {
       const mergedWith = (applied: readonly string[]) => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
-        const event = {
-          type: 'pull_request.ended',
+        const event = eventBuilders['pull_request.ended']({
           batchId: '12-1',
           pullRequest: url(90),
           state: 'merged',
-        } as const;
+        });
         issue({ kind: 'record', event });
         for (const effect of applied) {
           const key = effectKey.encode({ batchId: '12-1', effect });
-          issue({ kind: 'record', event: { type: 'effect.applied', key, result: 1 } });
+          issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 1 }) });
         }
         return fakeGitHubApi({
           login: 'ann',
@@ -858,15 +874,16 @@ describe('runBrew', () => {
       it("finishes a Brewery issue's close a run killed after the end left due: exit 0", async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
-        const event = {
-          type: 'pull_request.ended',
+        const event = eventBuilders['pull_request.ended']({
           batchId: '12-1',
           pullRequest: url(90),
           state: 'merged',
-        } as const;
+        });
         issue({ kind: 'record', event });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -896,8 +913,10 @@ describe('runBrew', () => {
       it('a batch of a Brewery issue whose pull request is open says to close it first, offering no order: exit 5', async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -926,21 +945,25 @@ describe('runBrew', () => {
       it('a sub-order whose pull request is open is not told to close it to order it again: exit 5', async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy });
-          tx.append({
-            type: 'order.decomposed',
-            batchId: '1-1',
-            subOrders: [{ issue: 12, repo: 'acme/web' }],
-            dependencies: [],
-          });
-          tx.append({
-            type: 'batch.ordered',
-            batchId: '12-1',
-            order: { issue: 12 },
-            parentBatchId: '1-1',
-            routeBy,
-          });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+          );
+          tx.append(
+            eventBuilders['order.decomposed']({
+              batchId: '1-1',
+              subOrders: [{ issue: 12, repo: 'acme/web' }],
+              dependencies: [],
+            }),
+          );
+          tx.append(
+            eventBuilders['batch.ordered']({
+              batchId: '12-1',
+              order: { issue: 12 },
+              parentBatchId: '1-1',
+              routeBy,
+            }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -961,27 +984,27 @@ describe('runBrew', () => {
       it("a sub-order's cancelled batch prints the order's refusal, offering no order: regression test", async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy });
-          tx.append({
-            type: 'order.decomposed',
-            batchId: '1-1',
-            subOrders: [{ issue: 12, repo: 'acme/web' }],
-            dependencies: [],
-          });
-          tx.append({
-            type: 'batch.ordered',
-            batchId: '12-1',
-            order: { issue: 12 },
-            parentBatchId: '1-1',
-            routeBy,
-          });
-          tx.append({
-            type: 'batch.cancelled',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            by: 'ann',
-            via: 'terminal',
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+          );
+          tx.append(
+            eventBuilders['order.decomposed']({
+              batchId: '1-1',
+              subOrders: [{ issue: 12, repo: 'acme/web' }],
+              dependencies: [],
+            }),
+          );
+          tx.append(
+            eventBuilders['batch.ordered']({
+              batchId: '12-1',
+              order: { issue: 12 },
+              parentBatchId: '1-1',
+              routeBy,
+            }),
+          );
+          tx.append(
+            eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'ann', via: 'terminal' }),
+          );
         });
         assert.equal(await runBrew(f.setup, shell(behave.succeed()), request), 5);
         assert.equal(
@@ -995,8 +1018,12 @@ describe('runBrew', () => {
         const open = url(102);
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [merged, open] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(
+            eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [merged, open] }),
+          );
         });
         const host = fakeGitHubApi({
           login: 'ann',
@@ -1025,16 +1052,16 @@ describe('runBrew', () => {
       it('an older batch with no recorded end behind a cancelled one offers no order, and names foedrum serve: exit 5', async () => {
         f.store.withTransaction((tx) => {
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
-          tx.append({ type: 'batch.ordered', batchId: '12-2', order: { issue: 12 }, routeBy });
-          tx.append({
-            type: 'batch.cancelled',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-2',
-            by: 'ann',
-            via: 'terminal',
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url(90)] }));
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-2', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(
+            eventBuilders['batch.cancelled']({ batchId: '12-2', by: 'ann', via: 'terminal' }),
+          );
         });
         assert.equal(await runBrew(f.setup, shell(behave.succeed()), request), 5);
         assert.equal(
@@ -1075,7 +1102,7 @@ describe('runBrew', () => {
       const opened = () => {
         issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } });
         const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) });
       };
       const byNumber = { ...request, target: { issue: 40 } };
 
@@ -1128,7 +1155,7 @@ describe('runBrew', () => {
       it('foedrum mash of a batch whose release is still due names foedrum brew', async () => {
         opened();
         f.store.withTransaction((tx) =>
-          tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [] }),
+          tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [] })),
         );
         const mash = { ...byNumber, mash: true as const };
         const mashing = () =>
@@ -1152,7 +1179,10 @@ describe('runBrew', () => {
           'release.ref',
         ]) {
           const key = effectKey.encode({ batchId: 'web-7', effect });
-          issue({ kind: 'record', event: { type: 'effect.applied', key, result: 'done' } });
+          issue({
+            kind: 'record',
+            event: eventBuilders['effect.applied']({ key, result: 'done' }),
+          });
         }
         const brewing = shell(behave.succeed(), { gh: ghOver(github().fetch).exec });
         assert.equal(await runBrew(targetSetup(), brewing, byNumber), 5, f.lines.join('\n'));
@@ -1181,7 +1211,10 @@ describe('runBrew', () => {
       const record = (batchId: string, effect: string, result: number | string) =>
         issue({
           kind: 'record',
-          event: { type: 'effect.applied', key: effectKey.encode({ batchId, effect }), result },
+          event: eventBuilders['effect.applied']({
+            key: effectKey.encode({ batchId, effect }),
+            result,
+          }),
         });
       const order = { issue: 7, repo: 'acme/web' };
       issue({ kind: 'order', batchId: 'web-7', order });
@@ -1190,8 +1223,10 @@ describe('runBrew', () => {
       // web-7-2 no earlier issue to find deleted.
       const pullRequest = 'https://github.com/acme/web/pull/90';
       f.store.withTransaction((tx) => {
-        tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] });
-        tx.append({ type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' });
+        tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [pullRequest] }));
+        tx.append(
+          eventBuilders['pull_request.ended']({ batchId: 'web-7', pullRequest, state: 'merged' }),
+        );
       });
       for (const effect of ['release.label', 'release.comment', 'release.order', 'release.ref']) {
         record('web-7', effect, 'done');
@@ -1214,21 +1249,21 @@ describe('runBrew', () => {
       const record = (effect: string, result: number | string) =>
         issue({
           kind: 'record',
-          event: {
-            type: 'effect.applied',
+          event: eventBuilders['effect.applied']({
             key: effectKey.encode({ batchId: 'web-7', effect }),
             result,
-          },
+          }),
         });
       const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
       f.store.withTransaction((tx) => {
         const order = { issue: 7, repo: 'acme/web' };
-        tx.append({ type: 'batch.ordered', batchId: 'web-7', order, routeBy });
-        tx.append({
-          type: 'batch.on_tap',
-          batchId: 'web-7',
-          pullRequests: ['https://github.com/acme/web/pull/90'],
-        });
+        tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7', order, routeBy }));
+        tx.append(
+          eventBuilders['batch.on_tap']({
+            batchId: 'web-7',
+            pullRequests: ['https://github.com/acme/web/pull/90'],
+          }),
+        );
       });
       record('order.issue', 40);
       record('release.order', 'gone');
