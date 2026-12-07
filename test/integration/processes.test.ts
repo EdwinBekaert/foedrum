@@ -273,6 +273,15 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
       const differ = [...names].filter((name) => env[name] !== held[name]);
       assert.deepEqual(differ, []);
     }
+    // And through the platform shell, as a check's command line starts inside the job: a dropped
+    // empty value would print `undefined`.
+    const shown = await execProcess(
+      `"${process.execPath}" -e "process.stdout.write(String(process.env.FOEDRUM_PROBE_EMPTY))"`,
+      [],
+      { cwd: dir.path, env: { ...caller, FOEDRUM_PROBE_EMPTY: '' }, shell: true, jobObject: true },
+    );
+    assert.equal(shown.exitCode, 0, shown.stderr);
+    assert.equal(shown.stdout, '');
   });
 
   // The helper loads no module: a lookup of the module path costs a scan of every module on it at
