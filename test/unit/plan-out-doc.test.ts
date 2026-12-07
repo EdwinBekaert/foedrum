@@ -147,7 +147,7 @@ describe('PlanOutDoc (ADR 0233)', () => {
       /subOrders\[1\]\.dependencies\[0\]\.kind/,
     ],
     ['more than 100 sub-orders', done(many), /subOrders/],
-    // Regression tests (review of #607): each bound, just past it.
+    // Each bound, just past it.
     ['an id of 41 characters', done([subOrder('a'.repeat(41))]), /subOrders\[0\]\.id/],
     ['an id that starts with "-"', done([subOrder('-api')]), /subOrders\[0\]\.id/],
     ['an id that ends with "-"', done([subOrder('api-')]), /subOrders\[0\]\.id/],
@@ -249,7 +249,7 @@ describe('PlanOutDoc (ADR 0233)', () => {
     });
     assert.equal(refused(done([reasoned])), undefined);
     assert.equal(refused(done(chain([]))), undefined);
-    // Regression test (review of #607): two sub-orders may wait for the same one.
+    // Two sub-orders may wait for the same one.
     const fanOut = [
       subOrder('api'),
       subOrder('ui', { dependencies: [{ on: 'api', kind: 'code' }] }),

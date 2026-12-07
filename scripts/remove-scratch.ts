@@ -1,7 +1,6 @@
 // `node scripts/remove-scratch.ts <scratch>`: removes a brew-review scratch folder through the
-// platform removal, which clears read-only bits and retries busy files (issue #61). The scratch
-// tree is a clone; a record under .git/worktrees/ that still points at it, left by a run from
-// when it was a worktree, goes too. remove-scratch/core.ts decides; no other record is touched.
+// platform removal, which clears read-only bits and retries busy files. The scratch tree is a
+// clone; a record under .git/worktrees/ that still points at it goes too. remove-scratch/core.ts decides; no other record is touched.
 // Exits 1 when it refuses the folder or could not remove something.
 
 import { realpath } from 'node:fs/promises';

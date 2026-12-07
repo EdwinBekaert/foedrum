@@ -1,4 +1,4 @@
-// The step a finding ignored at the stop of a parallel group is recorded under (ADR 0469, ADR 0491):
+// The step a finding ignored at the stop of a parallel group is recorded under:
 // the child whose attempt raised it, not the group's first child, which the stop is recorded at, so
 // the merge brief and the pull request description name the step that raised it. Pure: the group
 // runs through the decider, and the events it decides are folded.

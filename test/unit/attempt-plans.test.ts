@@ -1,4 +1,4 @@
-// The attempt plans' shell (#148, ADR 0059): for the attempt the driver started, it finds the
+// The attempt plans' shell: for the attempt the driver started, it finds the
 // brewer of its step in the batch's recipe, reads the brewer's inputs and makes the folder of the
 // settings file, then plans the attempt in the session the driver recorded. The files, the order's
 // text and the ids are fakes.
@@ -22,6 +22,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const workRoot = join('/root');
 const worktree = join('/work', 'brew-1');
@@ -32,7 +33,7 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/pale.jsonc',
-      text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+      text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
     },
   ],
   brewers: [
@@ -72,7 +73,7 @@ const started: Event = {
   type: 'step.started',
   at: '2026-10-15T12:00:00.000Z',
   ...ref,
-  // The session the driver chose for the attempt (ADR 0116).
+  // The session the driver chose for the attempt.
   session: { id: sessionId, worktree },
   worktree: {
     repo: 'acme/api',
@@ -149,10 +150,16 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'innkeeper', chooses: 'recipe' }]),
+          text: recipeText('pale', [brewerStep('brew', 'innkeeper', { chooses: 'recipe' })]),
         },
-        { path: 'recipes/stout.jsonc', text: recipeText('stout', [{ brewer: 'brewmaster' }]) },
-        { path: 'recipes/ale.jsonc', text: recipeText('ale', [{ brewer: 'brewmaster' }]) },
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/ale.jsonc',
+          text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]),
+        },
       ],
       brewers: [
         {
@@ -168,7 +175,7 @@ describe('createAttemptPlans: plan', () => {
     assert.ok(choosing.valid, choosing.valid ? '' : choosing.problems.join('\n'));
     const { plans } = setup(undefined, {}, undefined, choosing.brewers);
     const { prompt } = await plans.plan(start);
-    // In the order the loader read them, each with its own description and guidance (ADR 0375).
+    // In the order the loader read them, each with its own description and guidance.
     const guidance =
       '  Choose when: An order a test brews\n  Not when: An order no test brews\n  Best used: In a test\n';
     assert.ok(
@@ -192,7 +199,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -296,12 +303,10 @@ describe('createAttemptPlans: plan', () => {
         {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [
-            { id: 'brew', brewer: 'brewmaster' },
-            {
-              id: 'taste',
-              brewer: 'brewmaster',
+            brewerStep('brew', 'brewmaster'),
+            brewerStep('taste', 'brewmaster', {
               onBlocked: { findings: { goto: 'brew', maxRounds: 1 } },
-            },
+            }),
           ]),
         },
       ],
@@ -372,16 +377,12 @@ describe('createAttemptPlans: plan', () => {
           text: recipeText(
             'pale',
             [
-              { id: 'brew', brewer: 'kettle' },
+              brewerStep('brew', 'kettle'),
               {
                 id: 'taste',
                 parallel: [
-                  {
-                    id: 'correctness',
-                    brewer: 'taster',
-                    lens: 'diff/correctness',
-                  },
-                  { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
+                  brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+                  brewerStep('acceptance', 'taster', { lens: 'diff/acceptance' }),
                 ],
                 onFindings: { goto: 'brew', maxRounds: 1 },
               },
@@ -482,25 +483,15 @@ describe('createAttemptPlans: plan', () => {
           text: recipeText(
             'pale',
             [
-              { id: 'brew', brewer: 'kettle' },
+              brewerStep('brew', 'kettle'),
               {
                 id: 'taste',
                 parallel: [
-                  {
-                    id: 'correctness',
-                    brewer: 'taster',
-                    lens: 'diff/correctness',
-                  },
-                  {
-                    id: 'review',
-                    brewer: 'taster',
+                  brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+                  brewerStep('review', 'taster', {
                     lenses: ['diff/acceptance', 'diff/design-conformance'],
-                  },
-                  {
-                    id: 'security',
-                    brewer: 'taster',
-                    lens: 'diff/security',
-                  },
+                  }),
+                  brewerStep('security', 'taster', { lens: 'diff/security' }),
                 ],
                 onFindings: { goto: 'brew', maxRounds: 1 },
               },
@@ -627,7 +618,7 @@ describe('createAttemptPlans: plan', () => {
       },
       { type: 'step.scheduled', ...second, deadlineAt, route: { from: 'green', why: 'failed' } },
       { ...started, attempt: 2 },
-      // The round's start merge, which the route input names (#1307, ADR 0502).
+      // The round's start merge, which the route input names.
       {
         type: 'effect.applied',
         key: effectKey.encode(baseMergeKey(second)),
@@ -673,7 +664,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -800,7 +791,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'gauger' }]),
+          text: recipeText('pale', [brewerStep('brew', 'gauger')]),
         },
       ],
       brewers: [
@@ -883,7 +874,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'taster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'taster')]),
         },
       ],
       brewers: [
@@ -962,7 +953,7 @@ describe('createAttemptPlans: plan', () => {
         prompt,
         /<untrusted-input-([0-9a-f]+) source="the checks that ran on commit c{40}" name="checks">\n- Step green:\n {2}- the check "test" \(npm test\) passed\n {2}- the check "format" was not run: the repository does not have it\n<\/untrusted-input-\1>/,
       );
-      // The setup readings are the run's, not the change's checks (ADR 0163).
+      // The setup readings are the run's, not the change's checks.
       assert.doesNotMatch(prompt, /npm ci/);
     });
 
@@ -993,7 +984,7 @@ describe('createAttemptPlans: plan', () => {
         [...green(1, before, passing).slice(0, 2), merged],
         green(1, before, passing).slice(2),
       );
-      // The merge is on the line to the head, which git says (ADR 0452).
+      // The merge is on the line to the head, which git says.
       const onLine = async () => ({ code: 0, stdout: '', stderr: '' });
       const { plans } = setup(events, {}, undefined, tasting.brewers, { git: onLine });
       const { prompt } = await plans.plan(start);
@@ -1028,7 +1019,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'cellarman' }]),
+          text: recipeText('pale', [brewerStep('brew', 'cellarman')]),
         },
       ],
       brewers: [
@@ -1155,7 +1146,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -1187,7 +1178,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -1534,13 +1525,13 @@ describe('createAttemptPlans: plan', () => {
         plan.prompt,
         /^The run before this one ended before the step was done\. Go on with the step where it stopped, then write brew\.md as your instructions say\./,
       );
-      // Its one input: why the attempt before it failed (ADR 0248).
+      // Its one input: why the attempt before it failed.
       assert.match(
         plan.prompt,
         /instructions say\.[\s\S]*source="why step brew runs again: the failure of brew#1" name="retry">\nThe attempt before this one, brew#1, failed: claude crashed\n<\/untrusted-input-[0-9a-f]+>$/,
       );
       assert.equal(plan.prompt.match(/source="/g)?.length, 1);
-      // Its out doc goes before the run, so the run is read by what it writes (ADR 0118).
+      // Its out doc goes before the run, so the run is read by what it writes.
       assert.equal(plan.outDocFrom, undefined);
     });
 
@@ -1744,7 +1735,7 @@ describe('createAttemptPlans: plan', () => {
       });
     });
 
-    // ADR 0175: whatever the brewer's retryMode, the driver resumed it; the plan says why.
+    // Whatever the brewer's retryMode, the driver resumed it; the plan says why.
     it('tells a retry after a turn overrun to finish and end, and names the copy of the out doc it left', async () => {
       const overran: Event = {
         ...failed,
@@ -1778,7 +1769,7 @@ describe('createAttemptPlans: plan', () => {
       );
     });
 
-    // ADR 0457 amends ADR 0175: a limit never throws the work done away, and the out doc is part of it.
+    // A limit never throws the work done away, and the out doc is part of it.
     describe('a retry of an attempt the supervisor stopped at its deadline or for a hung process (ADR 0457)', () => {
       const stuckBy = (reason: Extract<Event, { type: 'batch.stuck' }>['reason']): Event[] => [
         ...ordered,
@@ -2035,7 +2026,7 @@ describe('createAttemptPlans: plan', () => {
         received('Which flag?', '--json'),
         { type: 'step.scheduled', ...second, deadlineAt, answered: true },
         resumed,
-        // It ended before claude's init: no report, so its retry starts fresh (ADR 0117).
+        // It ended before claude's init: no report, so its retry starts fresh.
         {
           type: 'step.finished',
           at: '2026-10-15T12:00:00.000Z',
@@ -2158,11 +2149,11 @@ describe('createAttemptPlans: plan', () => {
         recipes: [
           {
             path: 'recipes/pale.jsonc',
-            // A brewer that commits needs a step that opens a pull request with them (ADR 0084).
+            // A brewer that commits needs a step that opens a pull request with them.
             text: recipeText(
               'pale',
               [
-                { id: 'brew', brewer: 'brewmaster' },
+                brewerStep('brew', 'brewmaster'),
                 ...(more.produces === 'commits' ? [{ action: 'openPullRequest' }] : []),
               ],
               { testFirst: false },
@@ -2287,7 +2278,7 @@ describe('createAttemptPlans: plan', () => {
       assert.deepEqual(calls, []);
     });
 
-    /** A start in the folder of checkouts, each folder's name unlike its repository's (ADR 0301). */
+    /** A start in the folder of checkouts, each folder's name unlike its repository's. */
     const inCheckouts = (): { folder: string; event: Event } => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const event: Event = {
@@ -2407,10 +2398,10 @@ describe('createAttemptPlans: limits', () => {
   it("takes the limits from the batch's own recipe when two recipes share a step id (review of #165)", () => {
     const two = loadRecipes({
       recipes: [
-        { path: 'recipes/pale.jsonc', text: recipeText('pale', [{ id: 'brew', brewer: 'quick' }]) },
+        { path: 'recipes/pale.jsonc', text: recipeText('pale', [brewerStep('brew', 'quick')]) },
         {
           path: 'recipes/stout.jsonc',
-          text: recipeText('stout', [{ id: 'brew', brewer: 'slow' }]),
+          text: recipeText('stout', [brewerStep('brew', 'slow')]),
         },
       ],
       brewers: [
@@ -2448,7 +2439,7 @@ describe('createAttemptPlans: limits', () => {
           path: 'recipes/pale.jsonc',
           text: recipeText(
             'pale',
-            [{ id: 'brew', brewer: 'cellarman' }, { action: 'openPullRequest' }],
+            [brewerStep('brew', 'cellarman'), { action: 'openPullRequest' }],
             {
               testFirst: false,
             },
@@ -2483,7 +2474,7 @@ describe('createAttemptPlans: limits', () => {
         files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
       });
     // The attempt's branch in the clone its worktree was added to: what the push takes, which
-    // nothing the brewer writes in its worktree can redirect (review of #208).
+    // nothing the brewer writes in its worktree can redirect.
     assert.deepEqual((await plans([...ordered, started]).plan(start)).commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
@@ -2497,7 +2488,7 @@ describe('createAttemptPlans: limits', () => {
       outDoc: { file: 'out.md', schema: OutDocFrontmatter },
     });
     // A resumed attempt commits on the branch of the worktree it continues, counted from where
-    // that worktree started (ADR 0117).
+    // that worktree started.
     const second = { ...ref, attempt: 2 };
     const resumed: Event[] = [
       ...ordered,
@@ -2588,13 +2579,11 @@ describe('createAttemptPlans: limits', () => {
 
     it('names the step that sent it back and the findings that step recorded, each at its place', () => {
       const steps = [
-        { id: 'brew', brewer: 'cellarman' },
-        {
-          id: 'taste',
-          brewer: 'taster',
+        brewerStep('brew', 'cellarman'),
+        brewerStep('taste', 'taster', {
           lens: 'diff/correctness',
           onFindings: { goto: 'brew', maxRounds: 1 },
-        },
+        }),
         { action: 'openPullRequest' },
       ];
       const events: Event[] = [
@@ -2622,12 +2611,12 @@ describe('createAttemptPlans: limits', () => {
 
     it("adds the findings of the group's other children in the round, each with its step", () => {
       const steps = [
-        { id: 'brew', brewer: 'cellarman' },
+        brewerStep('brew', 'cellarman'),
         {
           id: 'taste',
           parallel: [
-            { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
-            { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
+            brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+            brewerStep('acceptance', 'taster', { lens: 'diff/acceptance' }),
           ],
           onFindings: { goto: 'brew', maxRounds: 1 },
         },
@@ -2688,11 +2677,11 @@ describe('createAttemptPlans: limits', () => {
       recipes: [
         {
           path: 'recipes/mash.jsonc',
-          text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper' }]),
+          text: recipeText('mash', [brewerStep('innkeep', 'innkeeper')]),
         },
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -2793,17 +2782,17 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
       {
         path: 'recipes/first.jsonc',
         text: recipeText('first', [
-          { id: 'review', brewer: 'reviewer' },
-          { id: 'brew', brewer: 'quick' },
-          { id: 'gauge', brewer: 'gauger' },
+          brewerStep('review', 'reviewer'),
+          brewerStep('brew', 'quick'),
+          brewerStep('gauge', 'gauger'),
         ]),
       },
       {
         path: 'recipes/second.jsonc',
         text: recipeText('second', [
-          { id: 'review', brewer: 'taster' },
-          { id: 'brew', brewer: 'slow' },
-          { id: 'implement', brewer: 'implementer' },
+          brewerStep('review', 'taster'),
+          brewerStep('brew', 'slow'),
+          brewerStep('implement', 'implementer'),
         ]),
       },
     ],
@@ -2988,8 +2977,8 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
         {
           path: 'recipes/second.jsonc',
           text: recipeText('second', [
-            { id: 'review', brewer: 'taster' },
-            { id: 'implement', brewer: 'implementer' },
+            brewerStep('review', 'taster'),
+            brewerStep('implement', 'implementer'),
           ]),
         },
       ],
@@ -3042,13 +3031,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         text: recipeText(
           'amber',
           [
-            { id: 'plan', brewer: 'brewmaster' },
-            {
-              id: 'taste',
-              brewer: 'taster',
+            brewerStep('plan', 'brewmaster'),
+            brewerStep('taste', 'taster', {
               lens: 'plan/naive-reader',
               onFindings: { goto: 'plan', maxRounds: 1 },
-            },
+            }),
           ],
           { testFirst: false },
         ),
@@ -3180,13 +3167,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3285,13 +3270,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3323,13 +3306,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3502,7 +3483,7 @@ const brewedBy = (brewer: string) => {
       {
         path: 'recipes/pale.jsonc',
         // One brewer step: no red proof to name, and a pull request for its commits.
-        text: recipeText('pale', [{ id: 'brew', brewer }, { action: 'openPullRequest' }], {
+        text: recipeText('pale', [brewerStep('brew', brewer), { action: 'openPullRequest' }], {
           testFirst: false,
         }),
       },
@@ -3615,7 +3596,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
     const merged = [...ordered, ...mapStarted, merge, started];
     const { plans } = setup(merged, {}, undefined, brewedBy('gauger'), {
       repoChecks: () => checks,
-      // The merge is on the line to the attempt's start, which git says (ADR 0452).
+      // The merge is on the line to the attempt's start, which git says.
       git: async () => ({ code: 0, stdout: '', stderr: '' }),
     });
     const { prompt } = await plans.plan(start);
@@ -3686,13 +3667,11 @@ describe("the tree a Taster's findings are checked against (ADR 0421)", () => {
         text: recipeText(
           'pale',
           [
-            { id: 'gauge', brewer: 'gauger' },
-            {
-              id: 'brew',
-              brewer: 'taster',
+            brewerStep('gauge', 'gauger'),
+            brewerStep('brew', 'taster', {
               lens: 'diff/correctness',
               onFindings: { goto: 'gauge', maxRounds: 2 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },
@@ -3724,9 +3703,9 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
         text: recipeText(
           'pale',
           [
-            { id: 'map', brewer: 'maltster' },
-            { id: 'gauge', brewer: 'gauger' },
-            { id: 'implement', brewer: 'cellarman' },
+            brewerStep('map', 'maltster'),
+            brewerStep('gauge', 'gauger'),
+            brewerStep('implement', 'cellarman'),
           ],
           { testFirst: false },
         ),

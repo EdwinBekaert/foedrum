@@ -37,6 +37,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { scriptedOutDoc } from '../helpers/nip-fixture.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const fixture = join(import.meta.dirname, '..', '..', 'tasting-room', 'seeded');
@@ -225,14 +226,12 @@ describe('the setups', () => {
       assert.deepEqual(
         recipe.steps.slice(0, 2),
         [
-          {
-            id: 'gauge',
-            brewer: 'gauger',
+          brewerStep('gauge', 'gauger', {
             model: 'standard',
             effort: 'larger',
             when: 'recipe.testFirst',
-          },
-          { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
+          }),
+          brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
         ],
         name,
       );
@@ -833,7 +832,7 @@ describe('tableMarkdown', () => {
   });
 });
 
-// The line per planted defect (#847): in how many of a setup's scored runs the defect was found by
+// The line per planted defect: in how many of a setup's scored runs the defect was found by
 // its own lens, found by others only, or by none, as `own N, other N, none N`; `-` where the setup
 // has no scored run or does not plant the defect, as the found-count table beside it does.
 describe('tableMarkdown, defect by defect (#847)', () => {

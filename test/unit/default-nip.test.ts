@@ -1,6 +1,6 @@
-// Nip and the Gauger, Foedrum's default test-first recipe and brewer (#218, ADR 0017): a Brewery
-// without files of its own plans Nip's steps from the defaults, and the Gauger's prompt holds the
-// test-design lens's checklist, passed in as an input (ADR 0022, ADR 0098).
+// Nip and the Gauger, Foedrum's default test-first recipe and brewer: a Brewery without files of
+// its own plans Nip's steps from the defaults, and the Gauger's prompt holds the test-design lens's
+// checklist, passed in as an input.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ const valid = (result: LoadedRecipes) => {
 };
 
 /**
- * The Maltster's map step of batch `batchId` finished, its out doc in its worktree (ADR 0395): the
+ * The Maltster's map step of batch `batchId` finished, its out doc in its worktree: the
  * Gauger, Cellarman and the Finer read it as an input.
  */
 const mapped = (batchId: string): Event[] => {
@@ -129,8 +129,7 @@ describe('the default Nip', () => {
   it('a batch with no map has its first step propose one and brews with it', async () => {
     // The recipe's line: survey and its check before the Gauger. That a survey ends without a
     // session, that its check reads the proposed map and that the red proof proves from it are
-    // survey.test.ts's, check-runner-survey.test.ts's and serve-test-first.test.ts's; a fixture
-    // brewed through a real map is #750's.
+    // survey.test.ts's, check-runner-survey.test.ts's and serve-test-first.test.ts's.
     const done = behave.succeed();
     const started = await brewNip({
       survey: [done],
@@ -154,7 +153,7 @@ describe('the default Nip', () => {
   });
 
   it("a recipe that is not test-first runs no survey and no Taster of the Gauger's tests", async () => {
-    // Nip with testFirst off, as a Brewery's own copy of it may be (ADR 0064).
+    // Nip with testFirst off, as a Brewery's own copy of it may be.
     const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8').replace(
       '"name": "nip",',
       '"name": "nip", "testFirst": false,',
@@ -573,8 +572,7 @@ describe('the default Nip', () => {
     assert.equal(loaded.brewers.find('nip', 'gauge')?.brewer.name, 'gauger');
     assert.equal(loaded.brewers.find('nip', 'implement')?.brewer.name, 'cellarman');
     // After green, four Tasters review side by side, through the correctness, acceptance, security
-    // and design conformance lenses (ADR 0168, ADR 0197, ADR 0306, ADR 0343), and every finding of
-    // each sends the batch back (ADR 0354).
+    // and design conformance lenses, and every finding of each sends the batch back.
     assert.deepEqual(loaded.recipes.find('nip')?.children('taste'), [
       'correctness',
       'acceptance',
@@ -632,7 +630,7 @@ describe('the default Nip', () => {
     const security = brewers.find('nip', 'security');
     assert.equal(security?.brewer.name, 'taster');
     assert.deepEqual([...(security.lenses?.keys() ?? [])], ['diff/security']);
-    // Its findings go back along the group's route, as every Taster's do (ADR 0354).
+    // Its findings go back along the group's route, as every Taster's do.
     assert.equal(security.blocking, true);
     assert.equal(recipes.find('nip')?.routesTo('security', 'findings'), 'implement');
   });
@@ -645,7 +643,7 @@ describe('the default Nip', () => {
     assert.equal(conformance?.brewer.name, 'taster');
     assert.deepEqual([...(conformance.lenses?.keys() ?? [])], ['diff/design-conformance']);
     assert.ok(defaults.includes('defaults/lenses/diff/design-conformance.md'), defaults.join(', '));
-    // Its findings go back along the group's route, as every Taster's do (ADR 0354).
+    // Its findings go back along the group's route, as every Taster's do.
     assert.equal(conformance.blocking, true);
     assert.equal(nip.routesTo('design-conformance', 'findings'), 'implement');
   });
@@ -960,7 +958,7 @@ describe('the default Nip', () => {
       const batch = log.batch();
       assert.ok(batch !== undefined);
       // What a person is told of correctness's changes after this skip: its attempt has no verdict,
-      // and the pull request opens as a draft all the same (ADR 0345).
+      // and the pull request opens as a draft all the same.
       const reports = stepReports(batch);
       assert.deepEqual(
         reports.flatMap(({ stepId, tasting }) => (tasting === undefined ? [] : [stepId])),
@@ -976,7 +974,7 @@ describe('the default Nip', () => {
       assert.doesNotMatch(comment, /\*\*Findings\*\*/);
       const { body } = pullRequestText({ title: 'A title', reports });
       assert.doesNotMatch(body, /every Taster approved/);
-      // The attempt table is on the status comment only (#1200).
+      // The attempt table is on the status comment only.
       assert.doesNotMatch(body, /`correctness #1`|\| Attempt/);
       assert.match(body, /`correctness` is left open by a skip: its attempt 1 was blocked/);
     });
@@ -1049,7 +1047,7 @@ describe('the default Nip', () => {
       'implement',
       'fine',
       'green',
-      // The Tasters that found nothing keep their approval (ADR 0357).
+      // The Tasters that found nothing keep their approval.
       'correctness',
       'open-pull-request',
     ]);
@@ -2073,7 +2071,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
     ];
   };
   const defaults = () => valid(loadRecipes(noFiles)).brewers;
-  /** The defaults' brewers with no plan entry input, as they were before ADR 0290. */
+  /** The defaults' brewers with no plan entry input. */
   const withoutEntry = () => {
     const brewers = defaults();
     return {
@@ -2396,8 +2394,8 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
       /\nStep acceptance, through diff\/acceptance, asks for changes:\n- major in src\/status\.ts:40: The order asks for --json; the flag added is --JSON(\n|$)/,
     );
     // The fake runner keeps no worktree, so each blocked round's dispositions are read from the
-    // events. Acceptance's round was blocked by its findings too (ADR 0354), and a blocked round's
-    // findings are read from its event too (ADR 0423).
+    // events. Acceptance's round was blocked by its findings too, and a blocked round's findings
+    // are read from its event too.
     assert.deepEqual(disposed.get('correctness'), [dispositions[0]]);
     assert.deepEqual(disposed.get('acceptance'), [dispositions[1]]);
     assert.equal(

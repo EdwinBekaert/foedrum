@@ -1,7 +1,7 @@
-// A Brett attempt after a Taster's round is given only the change that round made (ADR 0441): the
+// A Brett attempt after a Taster's round is given only the change that round made: the
 // commits from the commit the Brett attempt before it tested to HEAD, and their diff, as its
 // `change`, so it proposes mutants only of the lines the round changed or added. Its first attempt,
-// and one a Taster's round did not come before, are given the whole change, as before. Played on
+// and one a Taster's round did not come before, are given the whole change. Played on
 // fakes: no model.
 
 import assert from 'node:assert/strict';
@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 const files = {
@@ -25,14 +26,12 @@ const files = {
       text: recipeText(
         'amber',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'mutate', brewer: 'brett' },
-          {
-            id: 'tasting',
-            brewer: 'taster',
+          brewerStep('implement', 'cellarman'),
+          brewerStep('mutate', 'brett'),
+          brewerStep('tasting', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 2 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },

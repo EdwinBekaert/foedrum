@@ -1,12 +1,9 @@
-// npm run demo -- ladder (ADR 0294): M2's exit offline. One order of the demo Brewery, labelled for
-// mash, is planned by the scripted Brewmaster from a folder of checkouts of two repositories, a
-// library and an application that depends on it (ADR 0301); approved, its two sub-orders are
-// opened as sub-issues, the library's is brewed to a pull request, merged and released by the
-// library's CI as the demo plays it, and the application's, which waits for that release, bumps
-// the library to it; both pull requests name each other, and once the second merged the order is
-// done and its issue closed. Each life of the Cellar is scripts/demo/ladder-cellar.ts, and ends on
-// a condition read from its store (`ladderLifeEnd`); the merges and the release stand in for a
-// person and the library's CI. This module takes its processes from scripts/demo.ts, the shell.
+// npm run demo -- ladder: M2's exit offline. One order across a library and an application that
+// depends on it is planned, its two sub-orders brewed in turn, the application's after the
+// library's release, and the order closed once both merged; what it walks through:
+// .claude/rules/demo.md. Each life of the Cellar is scripts/demo/ladder-cellar.ts, and ends on a
+// condition read from its store (`ladderLifeEnd`); the merges and the release stand in for a person
+// and the library's CI. This module takes its processes from scripts/demo.ts, the shell.
 
 import { join } from 'node:path';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -137,7 +134,7 @@ const NO_CHECKS = { build: null, typecheck: null, lint: null, format: null, test
 
 /**
  * The ladder's recipe: the Cellarman, then the pull request, with no test first and no Gauger, so
- * the Cellarman's `tests` input is left out (#774).
+ * the Cellarman's `tests` input is left out.
  */
 export const ladderRecipeText = (): string =>
   `// The Cellarman, then the pull request: the ladder shows an order's path, not its checks.\n${json(
@@ -229,7 +226,7 @@ export const ladderLifeEnd = (
   events: readonly { event: Event }[],
 ): LadderLifeEnd => {
   const state = fold(events.map(({ event }) => event));
-  /** Whether `batch` is the planned one, Stuck with its plan ready for review (ADR 0275). */
+  /** Whether `batch` is the planned one, Stuck with its plan ready for review. */
   const reviewing = (batch: Batch | undefined): boolean =>
     batch?.id === PLANNED &&
     batch.lane.kind === 'stuck' &&
@@ -281,7 +278,7 @@ export const ladderLifeEnd = (
 /** The marker the Cellar prints before the release input an attempt was told. */
 export const TOLD_LINE = 'demo: the Cellarman of';
 
-/** The section of a pull request's body that names the order's other pull requests (ADR 0292). */
+/** The section of a pull request's body that names the order's other pull requests. */
 export const siblingSection = (body: string): string[] => {
   const lines = commentMarkdown(body).split(/\r?\n/);
   const start = lines.indexOf('## Pull requests of this order');
@@ -386,7 +383,7 @@ export const runLadder = async (shell: LadderShell): Promise<number> => {
   const read = async (path: string): Promise<unknown> =>
     (await (await host()).fetch(`https://api.github.com/repos/${path}`)).json();
   const comments = async (issue: number) => (await host()).comments(BREWERY, issue);
-  /** Issue `number`'s labels and its status comment's `Next:` line: what the person does (ADR 0316). */
+  /** Issue `number`'s labels and its status comment's `Next:` line: what the person does. */
   const standing = async (number: number): Promise<void> => {
     const { labels } = (await read(`${BREWERY}/issues/${number}`)) as {
       labels: { name: string }[];

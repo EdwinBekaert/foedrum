@@ -1,8 +1,8 @@
-// The edges of what a review round hands its brewer, the Tasters after it and the reviewer (#1177,
-// ADR 0432): a route that names a review the batch never recorded, a round whose brewer did not
+// The edges of what a review round hands its brewer, the Tasters after it and the reviewer
+// (ADR 0432): a route that names a review the batch never recorded, a round whose brewer did not
 // succeed, a Taster's earlier rounds before and after a review round, the reply for a remark with no
 // why, and the stops a round's count and a second failure of the same checks come to. Pure: events
-// folded, and a fake of the code host's comments (ADR 0021).
+// folded, and a fake of the code host's comments.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

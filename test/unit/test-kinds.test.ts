@@ -1,4 +1,4 @@
-// The planning of the test kinds of a check step and a red proof (#1175, ADR 0430): which kinds a
+// The planning of the test kinds of a check step and a red proof (ADR 0430): which kinds a
 // batch's changed files belong to, and the line that runs each of them, as the core reads them.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Which test files a change reaches (ADR 0241), from file lists and file texts.
+// Which test files a change reaches, from file lists and file texts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -282,7 +282,7 @@ describe('affectedTests', () => {
   });
 });
 
-// The tests against the installed claude (ADR 0057), which CI runs on a pull request when the
+// The tests against the installed claude, which CI runs on a pull request when the
 // change reaches them.
 describe('isRealClaudeTest', () => {
   const opted = "import { realClaude } from '../helpers/real-claude.ts';\n";
@@ -513,7 +513,7 @@ describe('untestedFiles, the src files green finds no test for (#118)', () => {
   });
 
   it('leaves green reaching the whole chain of a file it lists: regression test', () => {
-    // format.ts is listed, and green still falls back to the tests of its chain (ADR 0540).
+    // format.ts is listed, and green still falls back to the tests of its chain.
     assert.deepEqual(
       affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'direct'),
       some('test/unit/status.test.ts'),

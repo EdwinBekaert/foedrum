@@ -1,7 +1,6 @@
-// Mash-in, the first step of a mash (ADR 0232): the Innkeeper reads the order and asks one question,
-// which recipe brews it, with a suggestion and the reason. The engineer's answer chooses the recipe:
-// the batch starts it from its first step, and the order's issue is labelled with it. Nobody labels
-// an issue recipe:mash-in; foedrum mash routes to it.
+// Mash-in: the Innkeeper suggests a recipe for an order and asks which one brews it; the answer
+// chooses the batch's recipe. foedrum mash routes here, so nobody labels an issue recipe:mash-in.
+// docs/design/recipes/defaults.md owns it.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "mash-in",

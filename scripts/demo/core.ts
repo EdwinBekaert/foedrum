@@ -1,7 +1,7 @@
-// npm run demo's decisions (ADR 0097, ADR 0139, ADR 0185): where its scratch folder may be, the
-// Brewery it makes there and its recipe, the orders on the fake code host, and whether a run ended
-// as it should. The shell is scripts/demo.ts; one life of the Cellar, or foedrum brew's or foedrum
-// mash's run, is scripts/demo/cellar.ts.
+// npm run demo's decisions: where its scratch folder may be, the Brewery it makes there and its
+// recipe, the orders on the fake code host, and whether a run ended as it should. The shell is
+// scripts/demo.ts; one life of the Cellar, or foedrum brew's or foedrum mash's run, is
+// scripts/demo/cellar.ts. What the demo proves: docs/design/testing/end-to-end.md.
 
 import nodePath, { dirname, join, type PlatformPath } from 'node:path';
 import type { ServeInputs } from '../../src/cli/serve-config.ts';
@@ -22,9 +22,8 @@ export const LOGIN = 'cellar-bot';
 export const RECIPE = 'nip-parallel';
 
 /**
- * The Tasters' lens steps of the recipe's parallel group, which run side by side (ADR 0168). Every
- * finding of theirs sends the batch back to implement once, so the demo shows a tasting loop
- * (ADR 0193, ADR 0354).
+ * The Tasters' lens steps of the recipe's parallel group, which run side by side. Every finding of
+ * theirs sends the batch back to implement once, so the demo shows a tasting loop.
  */
 const LENS_STEPS = [
   {
@@ -58,13 +57,9 @@ const LENS_STEPS = [
 ] as const;
 
 /**
- * The recipe: Nip's steps from `defaults/recipes/nip.jsonc`, the test-design Taster of the Gauger's
- * tests before Cellarman among them (ADR 0463), with its taste group of four lens steps,
- * correctness, acceptance, security and design conformance (ADR 0197, ADR 0306, ADR 0343), swapped
- * for the demo's own four, correctness, security, test design and design conformance, whose
- * findings go back to implement once (ADR 0193, ADR 0354), where Nip's go back three times at most. After
- * the group, an advisory Brett step mutates the change: a parallel group runs only Tasters
- * (ADR 0168), and the demo's Brett is advisory, where Deep-brew's blocks (ADR 0319, ADR 0366).
+ * The recipe: Nip's steps from `defaults/recipes/nip.jsonc`, with its taste group swapped for the
+ * demo's own four lens steps, whose findings go back to implement once. After the group, an
+ * advisory Brett step mutates the change, since a parallel group runs only Tasters.
  */
 export const recipeText = (): string =>
   `// Nip's steps, tasted through four lenses side by side (ADR 0168), their findings sent back once (ADR 0354), then mutated by Brett (ADR 0319).\n${JSON.stringify(
@@ -135,7 +130,7 @@ export const recipeText = (): string =>
         {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],
-          // As Nip's green (#1475).
+          // As Nip's green.
           deadline: '60m',
           onFail: { goto: 'implement', maxRounds: 2 },
           onConflict: { goto: 'blend', maxRounds: 3 },
@@ -167,9 +162,9 @@ export const ORDER = { ...NIP_ORDER, author: USER, labels: [`recipe:${RECIPE}`] 
 export const BREW_ORDER = { ...ORDER, number: 2, labels: [] as string[] };
 
 /**
- * The issue `foedrum mash` routes to the Innkeeper (ADR 0232): an order of its own, broad enough to
- * plan first, filed unlabelled so the Cellar leaves it; the answer to the Innkeeper's question
- * chooses its recipe, and the engine labels it with it (ADR 0232), never a person.
+ * The issue `foedrum mash` routes to the Innkeeper: an order of its own, broad enough to plan
+ * first, filed unlabelled so the Cellar leaves it; the answer to the Innkeeper's question chooses
+ * its recipe, and the engine labels it with it, never a person.
  */
 export const MASH_ORDER = {
   ...ORDER,
@@ -242,13 +237,13 @@ export const ON_TAP_LINE = 'demo: #1 is on tap';
 export const BREW_ON_TAP_LINE = 'foedrum brew: #2 is on tap';
 /** The bottle branch of the second order's batch on the target's remote. */
 export const BREW_BOTTLE = `foedrum/${BREWERY.replace('/', '.')}/${BREW_ORDER.number}-1/${TARGET.replace('/', '.')}`;
-/** The message of the Cellarman's third fix, after the blocking lens's finding (ADR 0193). */
+/** The message of the Cellarman's third fix, after the blocking lens's finding. */
 export const FIX_MESSAGE = 'Greet a visitor whose name is only spaces as a stranger';
 /** The line foedrum mash stops at: the Innkeeper's question of the third order's batch. */
 export const QUESTION_LINE = 'foedrum mash: #3 needs input at innkeep:';
 /**
  * The start of foedrum brew's last line once the Brewmaster's plan waits for its review: its second,
- * after the naive reader's note sent the first back (ADR 0354).
+ * after the naive reader's note sent the first back.
  */
 export const PLAN_REVIEW_LINE =
   'foedrum brew: #3 is stuck: the plan of plan #2 is ready for your review';
@@ -283,7 +278,7 @@ export const scratchFolder = (
 
 /**
  * The Brewery's files, by path relative to its checkout: the Nip fixture's, whose brewers and
- * lenses come from Foedrum's defaults (ADR 0098), and the demo's recipe.
+ * lenses come from Foedrum's defaults, and the demo's recipe.
  */
 export const breweryFiles = (): Record<string, string> => ({
   ...nipBreweryFiles({ brewery: BREWERY, target: TARGET, user: USER }),
@@ -310,8 +305,8 @@ const stuckReason = (reason: StuckReason): string => {
 
 /**
  * How the life ends, from the store's events in order, or undefined while the batch still
- * brews: on tap once the status comment's revision that shows it is applied after it (ADR
- * 0072), and at once when the batch is Stuck or cancelled, which the demo cannot recover from.
+ * brews: on tap once the status comment's revision that shows it is applied after it, and at once
+ * when the batch is Stuck or cancelled, which the demo cannot recover from.
  */
 export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefined => {
   let end: LifeEnd | undefined;
@@ -396,7 +391,7 @@ export interface DemoRun {
   pulls: readonly { title: string; head: string; base: string }[];
   /**
    * The subject of the commit at the tip of the second order's bottle branch, or why it could not
-   * be read (ADR 0367).
+   * be read.
    */
   brewTip: { subject: string } | { unread: string };
   /** The comments on each order's issue there, by issue number. */
@@ -433,7 +428,7 @@ export const problemsOf = (run: DemoRun): string[] => {
   if (brew.exitCode !== 0 || !brew.output.includes(BREW_ON_TAP_LINE)) {
     problems.push(`foedrum brew did not put #2 on tap (${ending(brew)}):\n${tail(brew.output)}`);
   }
-  // foedrum brew's exit codes (ADR 0123): 4 when the batch needs input, 3 when it is Stuck.
+  // foedrum brew's exit codes: 4 when the batch needs input, 3 when it is Stuck.
   if (mash.exitCode !== 4 || !mash.output.includes(QUESTION_LINE)) {
     problems.push(
       `foedrum mash did not stop #3 at its question (${ending(mash)}):
@@ -462,7 +457,7 @@ ${tail(plan.output)}`,
   }
   for (const { number } of [ORDER, BREW_ORDER, MASH_ORDER]) {
     const all = comments.get(number) ?? [];
-    // The mashed order has a plan comment beside its status comment (ADR 0233), told by its heading.
+    // The mashed order has a plan comment beside its status comment, told by its heading.
     const plans = all.filter(({ body }) => body.includes(PLAN_HEADING)).length;
     const count = all.length - plans;
     if (count !== 1) problems.push(`order #${number} has ${count} status comments, not 1`);

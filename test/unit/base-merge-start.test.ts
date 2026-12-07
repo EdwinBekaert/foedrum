@@ -1,4 +1,4 @@
-// Which rounds merge the base at their start (ADR 0502): a route with a cause does, a failed
+// Which rounds merge the base at their start: a route with a cause does, a failed
 // check's round only when that check merges the base itself, never a round with no route. Pure.
 
 import assert from 'node:assert/strict';

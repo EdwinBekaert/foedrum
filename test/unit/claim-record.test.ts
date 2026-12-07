@@ -1,4 +1,4 @@
-// ClaimRecord, the message of a claim ref's commit (ADR 0043): a regression test of what it accepts
+// ClaimRecord, the message of a claim ref's commit: a regression test of what it accepts
 // and refuses, parsed from synthetic records.
 
 import assert from 'node:assert/strict';

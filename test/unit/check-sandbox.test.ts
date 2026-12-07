@@ -1,6 +1,6 @@
-// The check sandbox (ADR 0076): a check's command line starts through bwrap on Linux and
-// sandbox-exec on macOS with exactly these arguments, and as before on native Windows. A fake
-// process runner records what would start (ADR 0021); whether the tools work is theirs.
+// The check sandbox: a check's command line starts through bwrap on Linux and sandbox-exec on
+// macOS with exactly these arguments, and unsandboxed on native Windows. A fake process runner
+// records what would start; whether the tools work is theirs. Design: docs/design/checks/sandbox.md.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -53,9 +53,9 @@ const options = (exec: ExecProcess, more: Partial<SandboxedChecksOptions> = {}) 
   home,
   findBwrap: () => '/usr/bin/bwrap',
   hasSandboxExec: () => true,
-  // No user-mode network stack unless a test gives one (ADR 0218).
+  // No user-mode network stack unless a test gives one.
   findStackTool: () => undefined,
-  // No /etc/resolv.conf unless a test gives one, so pasta's resolver is not known to work (ADR 0400).
+  // No /etc/resolv.conf unless a test gives one, so pasta's resolver is not known to work.
   readResolvConf: () => undefined,
   realPath: (path: string) => path,
   gitDirOf: (path: string) => (path === worktree ? gitDir : undefined),
@@ -156,7 +156,7 @@ describe('sandboxedChecks on Linux and WSL2: bwrap', () => {
     assert.match(result.output, /bwrap: setting up uid map: Permission denied/);
   });
 
-  // ADR 0408: only a setup's namespace has a stack that can win the race, so a check runs once.
+  // Only a setup's namespace has a stack that can win the race, so a check runs once.
   it('does not run a check again when its bwrap fails setting up the loopback, with no stack in its namespace', async () => {
     const stderr = 'bwrap: loopback: Failed RTM_NEWADDR: No child processes\n';
     const { calls, exec } = fake({ exitCode: 1, stderr, output: stderr });
@@ -206,7 +206,7 @@ describe('sandboxedChecks on Linux and WSL2: bwrap', () => {
 
 describe('sandboxedChecks on macOS: sandbox-exec', () => {
   const temp = '/private/var/folders/x/T/foedrum-check-1';
-  // node stats each folder above a file it loads, in the home folder too (#376).
+  // node stats each folder above a file it loads, in the home folder too.
   const parents = [
     home,
     '/home/ada/.foedrum',
@@ -426,7 +426,7 @@ describe('sandboxedChecks on macOS: sandbox-exec', () => {
 });
 
 /**
- * A fake runner for a setup's two processes on Linux (ADR 0218): bwrap writes its child's pid to
+ * A fake runner for a setup's two processes on Linux: bwrap writes its child's pid to
  * fd 3 (in the chunks `info` gives) and runs the line once fd 4 has a byte; the stack is up,
  * fails, exits without coming up, or hangs, as `stack` says. `bwrap` says how bwrap ends: when the
  * line is done, when it is stopped mid-line, at its deadline once the stack has started, or under
@@ -599,7 +599,7 @@ const SLIRP4NETNS_ARGS = [
 /**
  * A setup's /dev, built without devpts: with `--dev /dev`, bwrap maps the user to root in one user
  * namespace to mount devpts and makes a second inside it, and the network namespace belongs to
- * the outer one, which no stack can join (ADR 0218, CI run of #425).
+ * the outer one, which no stack can join.
  */
 const SETUP_DEV = [
   ...['--tmpfs', '/dev'],
@@ -626,8 +626,8 @@ const linuxSetup = (exec: ExecProcess, more: Partial<SandboxedChecksOptions> = {
     }),
   );
 
-// A repository's setup installs, so its sandbox keeps the network and nothing else (ADR 0158),
-// through a network namespace of its own on Linux and WSL2 (ADR 0218).
+// A repository's setup installs, so its sandbox keeps the network and nothing else, through a
+// network namespace of its own on Linux and WSL2.
 describe('sandboxedChecks with the network kept, for a setup', () => {
   it("starts the line in bwrap with a network namespace of its own, which pasta joins before the line runs where slirp4netns is not on PATH, everything else as a check's", async () => {
     const checked = fake();
@@ -682,7 +682,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
   });
 
   // slirp4netns parses the setup's packets outside bwrap's sandbox, so it runs under a seccomp
-  // filter, as rootless Podman starts it (ADR 0277).
+  // filter, as rootless Podman starts it.
   it('starts slirp4netns under its seccomp filter', async () => {
     const { calls, exec } = fakeSetup();
     await linuxSetup(exec, { findStackTool: stackTools('slirp4netns') })(line, [], call);
@@ -691,7 +691,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
   });
 
   // Its own sandbox becomes uid 0 in the setup's user namespace, where bwrap maps the Cellar's
-  // uid to itself: setegid(0) fails and the setup never starts (ADR 0277, CI run of #702).
+  // uid to itself: setegid(0) fails and the setup never starts.
   it("starts slirp4netns without its own sandbox, which needs root in the setup's user namespace", async () => {
     const { calls, exec } = fakeSetup();
     await linuxSetup(exec, { findStackTool: stackTools('slirp4netns') })(line, [], call);
@@ -722,7 +722,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.deepEqual(calls[1]?.args, PASTA_ARGS);
   });
 
-  // Where no /etc/resolv.conf says pasta can forward the setup's resolver (ADR 0218, ADR 0400).
+  // Where no /etc/resolv.conf says pasta can forward the setup's resolver.
   it('prefers slirp4netns when both are there', async () => {
     const { calls, exec } = fakeSetup();
     await linuxSetup(exec)(line, [], call);
@@ -730,7 +730,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
   });
 
   // pasta detaches into namespaces of its own on an empty root, and slirp4netns keeps the home
-  // folder and /run/user in reach (ADR 0400).
+  // folder and /run/user in reach.
   it('prefers pasta, which isolates itself, when the host names a resolver it can forward to', async () => {
     const { calls, exec } = fakeSetup();
     const readResolvConf = () => 'nameserver 192.168.1.1\n';
@@ -788,7 +788,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.match(result.output, /^bwrap gave no child pid on its --info-fd/);
   });
 
-  // Review of #564: its info pipe can close before the runner sees it end, and Foedrum then stops
+  // Its info pipe can close before the runner sees it end, and Foedrum then stops
   // it for want of a pid; what it said under its own name is still the reason.
   it('reads as not started with what bwrap said, when it fails after its info pipe closed', async () => {
     const { calls, exec } = fakeSetup({ bwrap: 'fails-late' });
@@ -799,8 +799,8 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.match(result.output, /^bwrap: setting up uid map: Permission denied \(ADR 0076\)/);
   });
 
-  // ADR 0408: bwrap's loopback setup can lose a race with the stack bringing lo up, before the
-  // line runs, and prints a stale errno (#1090).
+  // bwrap's loopback setup can lose a race with the stack bringing lo up, before the line runs,
+  // and prints a stale errno.
   const LOOPBACK = 'bwrap: loopback: Failed RTM_NEWADDR: No child processes\n';
   const bwrapRuns = (calls: readonly { file: string }[]) =>
     calls.filter((c) => c.file === '/usr/bin/bwrap').length;
@@ -817,7 +817,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.ok(events.indexOf('bwrap fails') < events.indexOf('the line runs'));
   });
 
-  // ADR 0140 and ADR 0163: a setup's runs together keep to its timeout.
+  // A setup's runs together keep to its timeout.
   it('gives the second run only the time the first run left of the timeout', async () => {
     const { calls, exec } = fakeSetup({ failsAfterPid: [LOOPBACK] });
     let clock = 1_000;
@@ -863,7 +863,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(result.output, `${proc.trim()} (ADR 0076)\n`);
   });
 
-  // Review of #1105: a line that ran can print the words and then be killed or end on a signal.
+  // A line that ran can print the words and then be killed or end on a signal.
   it("does not run the setup again when the line ran, printed bwrap's loopback failure and was killed or ended by a signal", async () => {
     const cases: Partial<ExecResult>[] = [
       { exitCode: null, killed: 'timed-out' },
@@ -893,8 +893,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     }
   });
 
-  // ADR 0218: a stack that fails to start reads with its own message; bwrap's only wins when it
-  // gave no pid (review of #564).
+  // A stack that fails to start reads with its own message; bwrap's only wins when it gave no pid.
   it("reads the stack's message when the stack fails, also when the stopped bwrap writes one of its own", async () => {
     const { exec } = fakeSetup({ stack: 'fails', bwrap: 'says-when-stopped' });
     const result = await linuxSetup(exec, { findStackTool: stackTools('slirp4netns') })(
@@ -909,7 +908,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     );
   });
 
-  // Review of #564: the stack Foedrum stops once bwrap has ended has not failed.
+  // The stack Foedrum stops once bwrap has ended has not failed.
   it('reads as timed out when the deadline passes before the stack is up, and stops the stack', async () => {
     const { events, exec } = fakeSetup({ stack: 'hangs', bwrap: 'times-out' });
     const result = await linuxSetup(exec, { findStackTool: stackTools('slirp4netns') })(
@@ -941,7 +940,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.deepEqual(events, ['slirp4netns starts', 'the line runs', 'slirp4netns stopped']);
   });
 
-  // ADR 0218: a stack that exits before it is up fails, whatever its exit code.
+  // A stack that exits before it is up fails, whatever its exit code.
   it('reads as not started, and never runs the line, when slirp4netns ends cleanly before it is up', async () => {
     const { events, exec } = fakeSetup({ stack: 'exits-before-up' });
     const result = await linuxSetup(exec, { findStackTool: stackTools('slirp4netns') })(
@@ -1015,8 +1014,8 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     ]);
   });
 
-  // Seatbelt's network* also covers Unix sockets, such as launchd's ssh-agent under /private/tmp
-  // (review of #422): only IP is let through, and the resolver's socket for name lookups.
+  // Seatbelt's network* also covers Unix sockets, such as launchd's ssh-agent under /private/tmp:
+  // only IP is let through, and the resolver's socket for name lookups.
   it('starts the line under the profile with IP kept and Unix sockets denied but the resolver, everything else as a check', async () => {
     assert.equal(
       seatbeltProfile(2, { network: true }),
@@ -1103,7 +1102,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
 });
 
 // pasta forwards the setup's 10.0.2.3 to the first nameserver of the host's /etc/resolv.conf,
-// and had none behind systemd-resolved's stub (ADR 0218, ADR 0400).
+// and has none it can reach behind systemd-resolved's stub.
 describe('pastaResolverGap', () => {
   it('finds no gap when the first nameserver is an address off the loopback', () => {
     const text = '# by NetworkManager\nsearch lan\nnameserver 192.168.1.1\n';
@@ -1168,7 +1167,7 @@ describe('pastaResolverGap', () => {
   });
 });
 
-// What a setup reads by default to choose its stack (ADR 0400).
+// What a setup reads by default to choose its stack.
 describe('readResolvConfFile', () => {
   it("reads the file's text", () => {
     const dir = makeTempDir('resolv-conf');
@@ -1191,8 +1190,7 @@ describe('readResolvConfFile', () => {
   });
 });
 
-// pasta isolates itself; slirp4netns does not, and keeps working behind a loopback resolver
-// (ADR 0400).
+// pasta isolates itself; slirp4netns does not, and keeps working behind a loopback resolver.
 describe('setupStack', () => {
   const lan = 'nameserver 192.168.1.1\n';
   const stub = 'nameserver 127.0.0.53\n';
@@ -1311,7 +1309,7 @@ describe('worktreeGitDir', () => {
   });
 
   // A check writes its worktree, `.git` included: a later check of the step must not get the
-  // home folder or /run bound back in by naming it there (review of #357).
+  // home folder or /run bound back in by naming it there.
   it('names none when the record does not name the worktree back, as a rewritten .git would', () => {
     const { dir, path } = worktreeWith(undefined);
     try {
@@ -1330,7 +1328,7 @@ describe('worktreeGitDir', () => {
   });
 
   // git writes the record with the real path; serve may name the worktree through a link, as
-  // where /home links to /var/home (review of #357).
+  // where /home links to /var/home.
   it('names the repository when the worktree is reached through a link to where git recorded it', () => {
     const { dir } = worktreeWith(undefined);
     try {
@@ -1380,7 +1378,7 @@ describe('worktreeGitDir', () => {
 });
 
 // A worktree of Foedrum's own git directory borrows the clone's objects through its alternates;
-// the sandbox binds them only from a folder Foedrum alone writes (ADR 0203).
+// the sandbox binds them only from a folder Foedrum alone writes.
 describe('sandboxedChecks for a repository that borrows an object store', () => {
   const store = '/home/ada/.foedrum/acme/clones/acme.api/.git/objects';
   const borrowing = {
@@ -1424,7 +1422,7 @@ describe('sandboxedChecks for a repository that borrows an object store', () => 
   });
 
   // A check writes its worktree, `.git` and a record inside it included: an alternates file there
-  // must not bind the home folder or /run for a later check (review of #528).
+  // must not bind the home folder or /run for a later check.
   it('binds no store a repository inside the worktree names, and binds one beside it whose name only starts with it', async () => {
     const planted = `${worktree}/fake`;
     const inside = fake();
@@ -1477,8 +1475,7 @@ describe('sandboxedChecks for a repository that borrows an object store', () => 
   });
 
   // A brewer or a check writes its own worktree, and a sibling attempt's path is plain to work out:
-  // a record planted there is outside this worktree, but not in a folder Foedrum alone writes
-  // (review of #528).
+  // a record planted there is outside this worktree, but not in a folder Foedrum alone writes.
   it("binds no store a sibling attempt's worktree names, and binds one Foedrum's own git directory names", async () => {
     const gitDirs = '/home/ada/.foedrum/acme/acme.api/git-dirs';
     const borrowsFrom = insideFolders([gitDirs], (path) => path);
@@ -1541,7 +1538,7 @@ describe('insideFolders', () => {
   });
 
   // A merged tree's worktree is `<uuid>.tree` in the root, which its check writes: only a direct
-  // `<uuid>.git` child, which no check writes, holds (review of #528).
+  // `<uuid>.git` child, which no check writes, holds.
   it('holds no repository nested in the root, as one planted in a merged tree’s worktree is, nor a direct child that is no .git', () => {
     const inside = insideFolders([root], (path) => path);
     const tree = `${root}/0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d.tree`;
@@ -1558,7 +1555,7 @@ describe('insideFolders', () => {
   });
 
   // The sandbox gives it the repository's real path: a path under the root that is a link into a
-  // worktree is the worktree's (review of #528).
+  // worktree is the worktree's.
   it('holds no repository named under the root through a link to a worktree', async () => {
     const worktreeFake = `${worktree}/fake`;
     const real = (path: string) => (path === `${root}/link.git` ? worktreeFake : path);

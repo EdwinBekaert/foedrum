@@ -1,7 +1,6 @@
 // The default plan lenses in `mash` and `deep-mash` (ADR 0321), from Foedrum's own defaults/: which
 // lenses taste a plan side by side, on which model, and what their findings do, with serve's shell
-// over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters. No process starts
-// (ADR 0021).
+// over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,6 +26,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -139,15 +139,13 @@ describe('the default recipes that plan (ADR 0321)', () => {
   it('gives a step of several plan lenses together the recipes too: regression test', () => {
     const files = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
     const steps = [
-      { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-      {
-        id: 'read',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('read', 'taster', {
         model: 'standard',
         effort: 'moderate',
         lenses: ['plan/naive-reader', 'plan/sizing'],
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ];
     const text = recipeText('kettle', steps, { testFirst: false });
     const loaded = loadRecipes({
@@ -175,7 +173,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
   });
 });
 
-/** A sub-order, as the Brewmaster's plan names it (ADR 0233). */
+/** A sub-order, as the Brewmaster's plan names it. */
 const subOrder = (id: string, recipe = 'nip') => ({
   id,
   title: `The ${id}`,
@@ -258,7 +256,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
             prompts.set(key, made.prompt);
             models.set(key, made.call.model);
             const end = await inner.start(start).ended;
-            // The out doc stays in its worktree, which the route and a later round read (ADR 0128).
+            // The out doc stays in its worktree, which the route and a later round read.
             if (end.outDoc !== undefined) {
               mkdirSync(made.cwd, { recursive: true });
               writeFileSync(join(made.cwd, start.limits.outDoc.file), end.outDoc);
@@ -291,7 +289,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       exec: () => Promise.reject(new Error('no check step runs here')),
       setup: () => Promise.reject(new Error('no repository setup runs here')),
       gh: ghOver(api.fetch).exec,
-      // The Taster's house yeast is read at the commit it reviews (ADR 0169): the clone has none.
+      // The Taster's house yeast is read at the commit it reviews: the clone has none.
       git: (_cwd, args) =>
         args[0] === 'ls-tree'
           ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
@@ -399,7 +397,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    // Only coverage, whose findings sent the plan back, reads the corrected plan (ADR 0357).
+    // Only coverage, whose findings sent the plan back, reads the corrected plan.
     assert.deepStrictEqual([...started].sort(), [
       'coverage#1',
       'coverage#2',
@@ -466,7 +464,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const script = {
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      // Findings in round 1, so sizing runs again in round 2 (ADR 0357).
+      // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), approves],
       'naive-reader': [approves, approves],
     };
@@ -491,7 +489,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const script = {
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      // Findings in round 1, so sizing runs again in round 2 (ADR 0357).
+      // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), behave.fail(true)],
       'naive-reader': [approves, approves],
     };
@@ -653,15 +651,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const files = serveInputs().files;
     const brewery = readBreweryFiles(dir.path);
     const steps = [
-      { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-      {
-        id: 'naive',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('naive', 'taster', {
         model: 'standard',
         effort: 'moderate',
         lens: 'plan/naive-reader',
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ];
     const kettle = recipeText('kettle', steps, { testFirst: false });
     const result = serveSetup(
@@ -693,17 +689,15 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const text = recipeText(
       'kettle',
       [
-        { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+        brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
         {
           id: 'taste',
           parallel: [
-            {
-              id: 'naive',
-              brewer: 'taster',
+            brewerStep('naive', 'taster', {
               effort: 'moderate',
               lens: 'plan/naive-reader',
               model: 'strong',
-            },
+            }),
           ],
           onFindings: { goto: 'plan', maxRounds: 1 },
         },
@@ -739,7 +733,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const text = recipeText(
       'kettle',
       [
-        { id: 'plan', brewer: 'cellarman', effort: 'larger', model: 'strong' },
+        brewerStep('plan', 'cellarman', { effort: 'larger', model: 'strong' }),
         { action: 'openPullRequest' },
       ],
       { testFirst: false },

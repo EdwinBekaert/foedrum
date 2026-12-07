@@ -1,6 +1,6 @@
-// The reply on the pull request once a review round is done (#1177, ADR 0432): one comment with
-// each remark's disposition and why, posted once through the ledger, found again after a kill. The
-// host is a fake of the code host's comments, and no test reaches GitHub (ADR 0021).
+// The reply on the pull request once a review round is done (ADR 0432): one comment with each
+// remark's disposition and why, posted once through the ledger, found again after a kill. The host
+// is a fake of the code host's comments.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

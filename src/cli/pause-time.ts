@@ -1,4 +1,4 @@
-// `foedrum pause --by <time>` (ADR 0202): a local time or a duration, as a UTC instant.
+// `foedrum pause --by <time>`: a local time or a duration, as a UTC instant.
 
 import { fromWallClock, wallClock } from '../engine/wall-clock.ts';
 import { LocalTime, STOP_TIME_HELP } from '../schemas/commands.ts';

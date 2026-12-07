@@ -1,5 +1,5 @@
-// What `batch.resumed` takes of a person's answer to the open findings of a findings stop (ADR 0469,
-// ADR 0491): the `findings` and the `note` belong to an answer, and each number is in one list.
+// What `batch.resumed` takes of a person's answer to the open findings of a findings stop: the
+// `findings` and the `note` belong to an answer, and each number is in one list.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

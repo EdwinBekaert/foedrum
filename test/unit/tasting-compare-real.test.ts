@@ -44,12 +44,13 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 /**
  * A recipe file of the real setups with every Taster step on the reading Taster's level and effort,
  * `standard` at `moderate`: what tells setups apart that differ only by their Tasters' level or
- * effort (ADR 0397).
+ * effort.
  */
 const onReadsLevels = (text: string): string => {
   const recipe = JSON.parse(text.slice(text.indexOf('{')));
@@ -179,7 +180,7 @@ const attempt = (
   ...more,
 });
 
-/** The Taster that reads the rules, which a scratch Brewery loads as its brewer (ADR 0352). */
+/** The Taster that reads the rules, which a scratch Brewery loads as its brewer. */
 const READS = readFileSync(join(root, 'tasting-room', 'real', 'taster-reads.md'), 'utf8');
 const TASTERS = { today: 'the old text', reads: READS };
 
@@ -837,7 +838,7 @@ describe('tasting-compare --real', () => {
           steps.map((step) => ({ id: step.id, brewer: step.brewer, lens: step.lens }));
         assert.deepEqual(named(tasteOf(lensRecipe())), [
           ...named(tasteOf(realRecipeText('855-reads'))),
-          { id: 'design-conformance', brewer: 'taster', lens: 'diff/design-conformance' },
+          brewerStep('design-conformance', 'taster', { lens: 'diff/design-conformance' }),
         ]);
       });
 
@@ -923,7 +924,7 @@ describe('tasting-compare --real', () => {
       });
 
       // An apart7 run and a deep run list their Tasters in one order, deep-brew's lenses', so the
-      // order of a list says nothing of its setup (ADR 0366).
+      // order of a list says nothing of its setup.
       const DEEP_ORDER = [
         'correctness',
         'acceptance',
@@ -1662,27 +1663,13 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.ok('parallel' in taste && 'parallel' in shipped);
       assert.deepEqual(taste.parallel, [
         ...shipped.parallel,
-        {
-          id: 'test-design',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/test-design',
-        },
-        {
-          id: 'cross-platform',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/cross-platform',
-        },
-        {
-          id: 'necessity',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/necessity',
-        },
+        ...['test-design', 'cross-platform', 'necessity'].map((lens) =>
+          brewerStep(lens, 'taster', {
+            model: 'standard',
+            effort: 'moderate',
+            lens: `diff/${lens}`,
+          }),
+        ),
       ]);
       assert.deepEqual(taste.onFindings, back);
     });
@@ -1809,17 +1796,15 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.equal(realRecipeOf('855-opus-together'), 'real-nip-together');
       const recipe = Recipe.parse(parseJsonc(files['recipes/real-nip-together.jsonc'] ?? ''));
       const tasters = recipe.steps.filter((step) => 'brewer' in step && step.brewer === 'taster');
-      // Its findings go back to the scripted step, whose next turn ends the run (ADR 0354).
+      // Its findings go back to the scripted step, whose next turn ends the run.
       const back = { goto: 'implement', maxRounds: 1 };
       assert.deepEqual(tasters, [
-        {
-          id: 'together',
-          brewer: 'taster',
+        brewerStep('together', 'taster', {
           model: 'strong',
           effort: 'moderate',
           lenses: NIP_LENSES,
           onFindings: back,
-        },
+        }),
       ]);
       assert.equal(
         recipe.steps.some((step) => 'parallel' in step),
@@ -2095,17 +2080,15 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.equal(realRecipeOf('855-high-together'), 'real-nip-together');
       const recipe = Recipe.parse(parseJsonc(files['recipes/real-nip-together.jsonc'] ?? ''));
       const tasters = recipe.steps.filter((step) => 'brewer' in step && step.brewer === 'taster');
-      // Its findings go back to the scripted step, whose next turn ends the run (ADR 0354).
+      // Its findings go back to the scripted step, whose next turn ends the run.
       const back = { goto: 'implement', maxRounds: 1 };
       assert.deepEqual(tasters, [
-        {
-          id: 'together',
-          brewer: 'taster',
+        brewerStep('together', 'taster', {
           model: 'standard',
           effort: 'larger',
           lenses: NIP_LENSES,
           onFindings: back,
-        },
+        }),
       ]);
       assert.equal(
         files['brewers/taster.md'],

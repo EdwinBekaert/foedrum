@@ -136,7 +136,7 @@ describe('budgetReporter', () => {
     ]);
   });
 
-  // A loaded machine stretches a file's wall time, not the CPU time it uses (#108).
+  // A loaded machine stretches a file's wall time, not the CPU time it uses.
   it('lets a unit file that waits pass: long wall time, little CPU time', async () => {
     const { lines, failed } = await report(timed(fileA, 12_000, 800));
     assert.equal(failed, false);
@@ -226,7 +226,7 @@ describe('budgetReporter', () => {
     assert.match(overLines(lines)[0] ?? '', /took 5\.10 s of wall time \(no CPU time reported\)/);
   });
 
-  // Their time is set by their run count (#87).
+  // Their time is set by their run count.
   it('lists property and chaos files over the budget but does not fail the run', async () => {
     const { lines, failed } = await report(
       [...timed(fileA, 1000, 1000), ...timed(fileC, 9500, 9000), ...timed(fileD, 7500, 7000)],
@@ -283,7 +283,7 @@ describe('budgetReporter', () => {
   });
 
   // A ceiling well above what a file's run count needs, so a property or chaos file whose run
-  // count grew too large still fails (#87); on CPU time, like the budget (#108).
+  // count grew too large still fails; on CPU time, like the budget.
   for (const [layer, file] of [
     ['property', fileC],
     ['chaos', fileD],
@@ -326,8 +326,7 @@ describe('budgetReporter', () => {
 });
 
 // A shared machine's load can push a file over its limit with nothing wrong in it, so outside CI
-// the budget and the ceiling only report; in CI, where the machine is not shared, they fail
-// (ADR 0136).
+// the budget and the ceiling only report; in CI, where the machine is not shared, they fail.
 describe('budgetReporter outside CI and in CI (ADR 0136)', () => {
   const measuring = () => {
     const measured: string[] = [];
@@ -459,8 +458,8 @@ describe('runsInCi', () => {
   });
 });
 
-// The same work can take several times the CPU time on a loaded machine (#248), so a file over the
-// budget in the run is measured again, alone, once the run has ended (ADR 0089).
+// The same work can take several times the CPU time on a loaded machine, so a file over the budget
+// in the run is measured again, alone, once the run has ended.
 describe('budgetReporter with a re-measure (ADR 0089)', () => {
   // A re-measure that answers from the given readings, in ms, and records which files it measured.
   const alone = (readings: Record<string, number | undefined>) => {
@@ -633,7 +632,7 @@ describe('budgetReporter with a re-measure (ADR 0089)', () => {
     assert.deepEqual(measured, [fileC]);
   });
 
-  // Other sessions' load outlasts the run, so one run alone can still be over (#248).
+  // Other sessions' load outlasts the run, so one run alone can still be over.
   it('measures a file alone up to three times, stopping at the first reading within the budget', async () => {
     const readings = [5900, 4100, 1000];
     let calls = 0;
@@ -905,7 +904,7 @@ describe('npm test reporters on a recorded node --test run', () => {
     ]);
   });
 
-  // A file over the budget in the run is run again alone, its TAP read (ADR 0089).
+  // A file over the budget in the run is run again alone, its TAP read.
   it('measures a file over the budget again alone and names both readings', async () => {
     const { output, failed, measured } = await run({ budgetMs: 0, budgetedDir: '' });
     assert.equal(failed, true);

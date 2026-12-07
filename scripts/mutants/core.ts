@@ -1,7 +1,7 @@
-// Decides whether a Brett mutant is valid and what it does to its file (ADR 0021, issue #43).
+// Decides whether a Brett mutant is valid and what it does to its file.
 // Brett answers with structured edits instead of patches, so no hand-written hunk header can
 // make a mutant fail to apply: each mutant replaces one existing line of a file under src/ or
-// scripts/, where the gate, the check and the review tooling live (ADR 0040). The rules of a
+// scripts/, where the gate, the check and the review tooling live. The rules of a
 // replacement and the line edit are the engine's, in src/checks/mutants.ts.
 
 import { posix } from 'node:path';
@@ -40,7 +40,7 @@ export const touchedFiles = (nameStatus: string): string[] =>
     .map((fields) => fields.at(-1) ?? '');
 
 // Checks one entry of Brett's answer on its own: its shape, its path and the allowlist, and,
-// given the files the change touches, that it edits one of them (#140).
+// given the files the change touches, that it edits one of them.
 export const parseMutant = (value: unknown, touched?: readonly string[]): MutantCheck => {
   if (typeof value !== 'object' || value === null) {
     return { ok: false, reason: 'the entry is not an object' };
@@ -73,7 +73,7 @@ export interface ChangedFile {
   content: string;
 }
 
-// A mutant the checker writes itself, beside Brett's (#223).
+// A mutant the checker writes itself, beside Brett's.
 export type ScriptedMutant = Mutant & { description: string; source: 'script' };
 
 // The code of a file without its strings, comments and import statements, so a function's name
@@ -243,8 +243,8 @@ const booleanFunctions = (content: string): BooleanFunction[] => {
 // For each function of the changed source files declared to return a boolean, when every
 // assertion on it in the changed test files expects the same value, the mutant that makes it
 // return that value for every input: it survives exactly when the tests cannot tell the function
-// from a stub that always gives that answer. Brett's prompt asked for it, and a model gives what
-// it is asked for usually, not always (#223).
+// from a stub that always gives that answer. It is written here because a model asked for it
+// gives it usually, not always.
 export const sameAnswerMutants = (
   sources: readonly ChangedFile[],
   tests: readonly ChangedFile[],

@@ -1,6 +1,6 @@
-// `foedrum brew`'s live line on a terminal (ADR 0174), through runBrew. serve's shell with an
+// `foedrum brew`'s live line on a terminal, through runBrew. serve's shell with an
 // in-memory store, fake worktrees, a fake GitHub and the scripted runner, over a fake screen; no
-// process starts (ADR 0021).
+// process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -16,6 +16,7 @@ import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { aborted, fakeScreen, withoutTime } from '../helpers/fake-screen.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 
 describe('runBrew', () => {
@@ -58,7 +59,7 @@ describe('runBrew', () => {
         clock: () => now,
         wait: async (ms, waiting) => {
           // The live line's wait beside a call lasts until the call ends: the clock moves only
-          // with the brew's own waits, as before the line ran through its calls (#873).
+          // with the brew's own waits.
           if (waiting !== controller.signal) return aborted(waiting);
           waits.push(ms);
           now = new Date(now.getTime() + ms);
@@ -101,7 +102,7 @@ describe('runBrew', () => {
           },
         },
       );
-      // The lines of the attempt: those before it are drawn before the batch is known (#873).
+      // The lines of the attempt: those before it are drawn before the batch is known.
       const attempt = screen.rewrites().filter((drawn) => drawn.includes('brew #1'));
       const times = attempt.map((drawn) => /^. #12 brewed ((?:\d+m )?\d+s) \//.exec(drawn)?.[1]);
       assert.ok(times.length > 0, 'a live line is drawn');
@@ -145,7 +146,7 @@ describe('runBrew', () => {
           f.store.withTransaction((tx) => tx.append(old));
         },
       });
-      // The lines of the attempt: those before it are drawn before the batch is known (#873).
+      // The lines of the attempt: those before it are drawn before the batch is known.
       const drawn = screen.rewrites().filter((each) => each.includes('brew #1'));
       assert.ok(drawn.length > 0, 'a live line is drawn');
       assert.ok(
@@ -266,20 +267,19 @@ describe('runBrew', () => {
     it("cuts the whole line, spinner included, to the width of the terminal less one, and to 79 when it is unknown, keeping the batch's time and its words first", async () => {
       const lastTool = { name: 'Edit', word: 'x'.repeat(300) };
       const narrow = await brewLive({ ...idle, turn: 3, lastTool }, { seconds: 3, columns: 40 });
-      // The lines of the attempt: a line of what the command does is cut short too (#873).
+      // The lines of the attempt: a line of what the command does is cut short too.
       const full = narrow.screen
         .rewrites()
         .filter((drawn) => drawn.length >= 39 && drawn.includes('brew #1'));
       assert.ok(full.length > 0, 'a line fills the terminal');
       assert.ok(full.every((drawn) => drawn.length === 39));
       assert.ok(narrow.screen.rewrites().every((drawn) => drawn.length <= 39));
-      // Cut from the end: the spinner and the batch's number and brewed time stay (ADR 0179, ADR
-      // 0456).
+      // Cut from the end: the spinner and the batch's number and brewed time stay.
       assert.ok(
         full.every((drawn) => /^. #12 brewed \d+s \/ brew #1 \/ /.test(drawn)),
         full.join('\n'),
       );
-      // Too narrow for the words: the line is cut inside them, and nothing else shows (#873).
+      // Too narrow for the words: the line is cut inside them, and nothing else shows.
       const cut = await brewLive({ ...idle, turn: 3, lastTool }, { seconds: 3, columns: 9 });
       assert.ok(cut.screen.rewrites().length > 0, 'a live line is drawn');
       assert.ok(
@@ -363,8 +363,8 @@ describe('runBrew', () => {
     });
 
     /**
-     * Two Tasters' lens steps side by side (ADR 0168), on a batch routed to their recipe, after a
-     * note their findings would go back to (ADR 0354): the runner it returns ends the note at once
+     * Two Tasters' lens steps side by side, on a batch routed to their recipe, after a note their
+     * findings would go back to: the runner it returns ends the note at once
      * and runs the Tasters with `progress`.
      */
     const sideBySide = (progress: AttemptProgress): BrewerRunner => {
@@ -387,24 +387,20 @@ describe('runBrew', () => {
         guidance: testGuidance,
         testFirst: false,
         steps: [
-          { id: 'note', brewer: 'scribe', model: 'light', effort: 'small' },
+          brewerStep('note', 'scribe', { model: 'light', effort: 'small' }),
           {
             id: 'tasting',
             parallel: [
-              {
-                id: 'security',
-                brewer: 'taster',
+              brewerStep('security', 'taster', {
                 model: 'light',
                 effort: 'small',
                 lens: 'plan/security',
-              },
-              {
-                id: 'correctness',
-                brewer: 'taster',
+              }),
+              brewerStep('correctness', 'taster', {
                 model: 'light',
                 effort: 'small',
                 lens: 'plan/correctness',
-              },
+              }),
             ],
             onFindings: { goto: 'note', maxRounds: 1 },
           },
@@ -516,7 +512,7 @@ describe('runBrew', () => {
       assert.equal(code, 0, f.lines.join('\n'));
       assert.ok(waits.length > 6, `${waits.length} waits: brew went on after the attempt ended`);
       assert.ok(screen.rewrites().length > 0, 'a live line was drawn');
-      // Without an attempt the line says what the command does or that it is between steps (#873).
+      // Without an attempt the line says what the command does or that it is between steps.
       const texts = screen.texts();
       assert.ok(
         texts.some((text) => /^brew #1 \/ /.test(text)),

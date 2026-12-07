@@ -1,5 +1,5 @@
 // A kept merge that a success concluded counts on the line to a head only when its base is held
-// by that head (ADR 0244, ADR 0452): the record names no merge commit, so git is asked about the
+// by that head: the record names no merge commit, so git is asked about the
 // base. Pure, with a fake git answer.
 
 import assert from 'node:assert/strict';

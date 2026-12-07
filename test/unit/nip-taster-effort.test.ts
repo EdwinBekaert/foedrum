@@ -1,7 +1,7 @@
 // Nip's correctness, acceptance and security Tasters run at high effort, and without the default
 // Taster's read of the instruction file; design conformance asks for the rules through its lens
-// (#935, ADR 0352). A step's effort overrides its brewer's as its model does (ADR 0321). Planned
-// with createAttemptPlans, no process starts (ADR 0021).
+// (ADR 0352). A step's effort overrides its brewer's as its model does. Planned with
+// createAttemptPlans.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 
@@ -26,7 +27,7 @@ const valid = (result: LoadedRecipes) => {
   return result;
 };
 
-/** Nip's three Tasters that run at high effort (ADR 0352). */
+/** Nip's three Tasters that run at high effort. */
 const HIGH = new Set(['nip/correctness', 'nip/acceptance', 'nip/security']);
 
 describe("the default recipes' Taster steps (#935)", () => {
@@ -49,9 +50,9 @@ describe("the default recipes' Taster steps (#935)", () => {
   });
 });
 
-/** The text only the design-conformance lens writes into a Taster's prompt (ADR 0352). */
+/** The text only the design-conformance lens writes into a Taster's prompt. */
 const FIRST_READ = /Your first tool call reads the repository's instruction file/;
-/** What the default Taster told every diff Taster before ADR 0352 (ADR 0337). */
+/** The read of the instruction file in any case, which the three high-effort Tasters lack. */
 const TASTER_READ = /your first tool call reads the repository's instruction file/i;
 
 /** Batch 12-1 brewing `recipe` with `stepId`'s first attempt started in its worktree. */
@@ -143,20 +144,16 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'cellarman' },
-              {
-                id: 'deep',
-                brewer: 'taster',
+              brewerStep('implement', 'cellarman'),
+              brewerStep('deep', 'taster', {
                 lens: 'diff/correctness',
                 effort: 'full',
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
-              {
-                id: 'plain',
-                brewer: 'taster',
+              }),
+              brewerStep('plain', 'taster', {
                 lens: 'diff/correctness',
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
+              }),
               { action: 'openPullRequest' },
             ],
             { testFirst: false },
@@ -177,13 +174,14 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'cellarman' },
+              brewerStep('implement', 'cellarman'),
+              // The effort is any string, so it goes on top of the step the helper builds.
               {
-                id: 'deep',
-                brewer: 'taster',
-                lens: 'diff/correctness',
+                ...brewerStep('deep', 'taster', {
+                  lens: 'diff/correctness',
+                  onFindings: { goto: 'implement', maxRounds: 1 },
+                }),
                 effort,
-                onFindings: { goto: 'implement', maxRounds: 1 },
               },
               { action: 'openPullRequest' },
             ],

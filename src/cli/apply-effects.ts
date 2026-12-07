@@ -1,4 +1,4 @@
-// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) at once: the batch's
+// The effects of `foedrum recipe` and `foedrum merged` at once: the batch's
 // due effects applied by a driver of its own on the wiring `foedrum serve` and `foedrum brew`
 // share, which starts no attempt and lets the batch go.
 

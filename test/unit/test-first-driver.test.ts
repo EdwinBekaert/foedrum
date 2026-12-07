@@ -1,7 +1,7 @@
-// A test-first recipe end to end through openDriver (ADR 0017, ADR 0274), on fake worktrees and a
-// git over commits held in memory, with a committed test map, the fake brewer runner in place of
-// claude and the test run's TAP recorded once from a real `node --test` run
-// (test/fixtures/node-test-tap/); no process starts (ADR 0021). The Gauger's first commit does not
+// A test-first recipe end to end through openDriver (ADR 0274), on fake worktrees and a git over
+// commits held in memory, with a committed test map, the fake brewer runner in place of claude and
+// the test run's TAP recorded once from a real `node --test` run (test/fixtures/node-test-tap/).
+// The Gauger's first commit does not
 // load and its red proof sends it back, Cellarman's first attempt weakens an assertion and the guard
 // stops it, and the bottle's branch ends with the red commits followed by the green one.
 
@@ -30,6 +30,7 @@ import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { waitUntil } from '../helpers/load.ts';
 import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -53,7 +54,7 @@ const noExport = 'export const other = 1;\n';
 const stub = "export function add() {\n  throw new Error('not implemented');\n}\n";
 const implementation = 'export function add(a, b) {\n  return a + b;\n}\n';
 
-// The repository's test map: one module, whose run writes its TAP to report.tap (ADR 0274).
+// The repository's test map: one module, whose run writes its TAP to report.tap.
 const testMap = JSON.stringify({
   derivedFrom: { globs: ['readme.txt'], paths: ['readme.txt'] },
   modules: [
@@ -153,7 +154,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
         commit(ref, { 'add.test.mjs': test, 'add.mjs': noExport }, 'Red: test adds two numbers');
       } else if (ref.stepId === 'gauge' && ref.attempt === 3) {
         // The guard refused the weakened test, so the Gauger's round it was handed to adds a case
-        // of its own (ADR 0528): the stub fails it, so the round is proven red.
+        // of its own: the stub fails it, so the round is proven red.
         commit(ref, { 'add.test.mjs': `${test}${otherCase}` }, 'Red: test adds two other numbers');
       } else if (ref.stepId === 'gauge') {
         commit(ref, { 'add.mjs': stub }, 'Red: a stub that throws');
@@ -185,24 +186,20 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
         {
           path: 'recipes/nip.jsonc',
           text: recipeText('nip', [
-            {
-              id: 'gauge',
-              brewer: 'gauger',
+            brewerStep('gauge', 'gauger', {
               model: 'standard',
               effort: 'larger',
               when: 'recipe.testFirst',
-            },
-            {
-              id: 'red',
-              check: 'test',
+            }),
+            checkStep('red', 'test', {
               expect: 'fail',
               of: 'gauge',
               when: 'recipe.testFirst',
               onFail: { goto: 'gauge', maxRounds: 1 },
-            },
-            { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-            { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-            // This driver has no code host, so the batch goes Stuck here (ADR 0084).
+            }),
+            brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+            checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+            // This driver has no code host, so the batch goes Stuck here.
             { action: 'openPullRequest' },
           ]),
         },
@@ -321,14 +318,14 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
       ends[4]?.[1],
       'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: assert.equal(add(1, 2), 3);',
     );
-    // The refusal went to the Gauger once, and its round was proven red (ADR 0528).
+    // The refusal went to the Gauger once, and its round was proven red.
     assert.equal(ends[5]?.[1], 'succeeded');
     assert.equal(ends[6]?.[1], 'succeeded');
     assert.equal(ends[7]?.[1], 'succeeded');
     assert.equal(ends[8]?.[1], 'succeeded');
 
     // Each brewer attempt that succeeded recorded the tip of its branch when it finished, the commit
-    // its step's commits end at once the cleanup has removed the branch (ADR 0478).
+    // its step's commits end at once the cleanup has removed the branch.
     for (const [stepId, attempt] of [
       ['gauge', 1],
       ['gauge', 2],

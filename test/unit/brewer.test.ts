@@ -81,7 +81,7 @@ describe('BrewerFrontmatter', () => {
     assert.equal(accepted({ ...taster, stall: { minutes: 5 } }), true);
   });
 
-  // ADR 0457: the stall is a hung process, no line from claude's stream for N minutes. Claude
+  // The stall is a hung process, no line from claude's stream for N minutes. Claude
   // Code's --max-turns is the only turn limit, so the stall has no turns.
   it('refuses the turns of a stall rule beside its minutes, at the stall', () => {
     assert.equal(accepted({ ...taster, stall: { minutes: 5 } }), true);
@@ -264,13 +264,13 @@ describe('BrewerFrontmatter', () => {
       'an input name that is not a variable name',
       { ...taster, inputs: [{ name: 'the plan', from: 'order' }] },
     ],
-    // #167: a push with git's options before it gets past every deny rule (ADR 0062).
+    // A push with git's options before it gets past every deny rule.
     [
       'a shell rule that reaches git with no fixed subcommand',
       { ...taster, tools: { allow: ['Read', 'Bash(git *)'] } },
     ],
     ['a whole shell', { ...taster, tools: { allow: ['Read', 'PowerShell'] } }],
-    // #204: gh answers from the maintainer's login in the OS keyring (ADR 0082).
+    // gh answers from the maintainer's login in the OS keyring.
     [
       'a shell rule that starts gh',
       { ...taster, tools: { allow: ['Read', 'Bash(gh pr view *)'] } },
@@ -279,7 +279,7 @@ describe('BrewerFrontmatter', () => {
       'gh after a wrapper',
       { ...taster, tools: { allow: ['Read', 'PowerShell(env gh api user)'] } },
     ],
-    // #135: Claude Code never consults a path rule for these tools (ADR 0093).
+    // Claude Code never consults a path rule for these tools.
     ['a Write path rule', { ...taster, tools: { allow: ['Read', 'Write(docs/**)'] } }],
     ['a MultiEdit path rule', { ...taster, tools: { allow: ['Read', 'MultiEdit(docs/**)'] } }],
     ['a NotebookEdit path rule', { ...taster, tools: { allow: ['NotebookEdit(a.ipynb)'] } }],
@@ -303,8 +303,8 @@ describe('BrewerFrontmatter', () => {
   }
 });
 
-// #439: a package manager's runner is `npx` under another name, and its other subcommands are read
-// as the program they run (ADR 0165). The brewer file is refused when it loads.
+// A package manager's runner is `npx` under another name, and its other subcommands are read as
+// the program they run. The brewer file is refused when it loads.
 describe('BrewerFrontmatter shell rules and the runners of a package manager (ADR 0165)', () => {
   const allowing = (rule: string) => ({ ...taster, tools: { allow: ['Read', rule] } });
 
@@ -391,7 +391,7 @@ describe('BrewerFrontmatter shell rules and the runners of a package manager (AD
 
 // Names that would undo the brewer's minimal environment, its sandbox or its credentials. The
 // runner applies its own variables last (the real guarantee); the schema catches mistakes early.
-// #135: the brewer file says what to write instead, when it loads (ADR 0093).
+// The brewer file says what to write instead, when it loads.
 describe('BrewerFrontmatter file-tool path rules', () => {
   for (const [rule, instead] of [
     ['Write(docs/**)', 'Edit(docs/**)'],

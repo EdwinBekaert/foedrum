@@ -1,4 +1,4 @@
-// The terminal while `foedrum resume` hands it to claude (ADR 0127): the driver's lines wait until
+// The terminal while `foedrum resume` hands it to claude: the driver's lines wait until
 // claude gives it back, and the console's own signals (Ctrl+C, Ctrl+Break), which reach claude
 // and foedrum alike, are claude's meanwhile. A kill or a closed terminal still stops foedrum.
 

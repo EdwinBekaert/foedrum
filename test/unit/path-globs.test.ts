@@ -1,4 +1,4 @@
-// Path globs matched against paths as git names them (ADR 0201, ADR 0274): a wildcard also matches
+// Path globs matched against paths as git names them (ADR 0201): a wildcard also matches
 // a name that starts with a dot, and a dot the glob writes matches only a dot.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // The bounded, link-safe file reader on the real file system: links, junctions and hard links are
-// made with node:fs, so no process starts (ADR 0021).
+// made with node:fs, so no process starts.
 
 import assert from 'node:assert/strict';
 import {
@@ -52,7 +52,7 @@ describe('readOutDocFile', () => {
     assert.deepEqual(readOutDocFile(join(dir.path, 'plan.md'), 100, dir.path), { kind: 'missing' });
   });
 
-  // Review of #629: the limit is the most it reads, not one byte past it.
+  // The limit is the most it reads, not one byte past it.
   it('reads an out doc of exactly its limit', () => {
     writeFileSync(join(dir.path, 'plan.md'), 'x'.repeat(100));
     assert.deepEqual(readOutDocFile(join(dir.path, 'plan.md'), 100, dir.path), {
@@ -79,9 +79,8 @@ describe('readOutDocFile', () => {
 
   // A link in a folder of the path (a junction, which needs no privilege) leads out as well.
   // A hard link keeps its name inside the worktree but its content may be any file of the volume.
-  // #134: the file opened must be the file checked, not one swapped in between.
-  // Review of #136: a folder swapped for a link between the check and the open is followed by
-  // the open and by any later look at the same path; only the identity taken at the check holds.
+  // The file opened must be the file checked, not one swapped in between: only the identity taken
+  // at the check holds, since the open and any later look at the path follow a swapped-in link.
   it('does not read the file behind a folder swapped in after the check', () => {
     const worktree = join(dir.path, 'worktree');
     mkdirSync(join(worktree, 'docs'), { recursive: true });
@@ -99,8 +98,7 @@ describe('readOutDocFile', () => {
     });
   });
 
-  // Review of #136: a swap after the containment check but before the identity is taken is seen
-  // once more after the open, when the real path no longer is the one checked.
+  // The real path is checked again after the open, for a swap before the identity was taken.
   it('does not read the file behind a folder swapped in before its identity was taken', () => {
     const worktree = join(dir.path, 'worktree');
     mkdirSync(join(worktree, 'docs'), { recursive: true });
@@ -160,7 +158,7 @@ describe('readOutDocFile', () => {
     }
   });
 
-  // ADR 0047: a link could point the out doc, and so the event log, at any file.
+  // A link could point the out doc, and so the event log, at any file.
   it('does not read an out doc that is a link to a file', (t) => {
     writeFileSync(join(dir.path, 'secret.txt'), 'not for the log');
     try {

@@ -1,12 +1,12 @@
-// Whether a serve drives the Brewery, read from the heartbeat it records in the store (ADR 1376): the
+// Whether a serve drives the Brewery, read from the heartbeat it records in the store: the
 // line `foedrum status` and the watch board start with when none does, never read from the process
 // list.
 
 import { utcMinute } from '../engine/wall-clock.ts';
 
 /**
- * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart (ADR
- * 0250), so a tick that takes long, as a slow git does, still reads as a serve that runs.
+ * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart, so a
+ * tick that takes long, as a slow git does, still reads as a serve that runs.
  */
 const SEEN_FRESH_MS = 120_000;
 

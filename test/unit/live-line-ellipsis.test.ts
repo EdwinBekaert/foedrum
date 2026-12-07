@@ -1,4 +1,4 @@
-// The ellipsis of a cut Stuck line is drawn as three dots, not as a … escape (ADR 0467).
+// The ellipsis of a cut Stuck line is drawn as three dots, not as a … escape.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

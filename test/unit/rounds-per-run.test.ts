@@ -2,8 +2,8 @@
 // attempts it scheduled since the batch's latest recipe choice or rewind, so a later run gets its
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
 // belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its
-// current pass, since the batch last came back through its step from a later step's route (#1223).
-// The recipes are the loaded ones, the command log the real one on a store in memory (ADR 0021).
+// current pass, since the batch last came back through its step from a later step's route.
+// The recipes are the loaded ones, the command log the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -20,6 +20,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { HeadCheck } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-11-10T09:00:00.000Z');
@@ -35,23 +36,21 @@ const loaded = loadRecipes({
   recipes: [
     // A plan reviewed by one Taster, whose findings go back to the plan once.
     building('tasted', [
-      { id: 'plan', brewer: 'brewmaster' },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster'),
+      brewerStep('taste', 'taster', {
         lens: 'plan/naive-reader',
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ]),
     // A change whose test check sends it back to the implementation once.
     building('checked', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose pull request's failing checks send it back once.
     building('fixed', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       {
         id: 'open',
         action: 'openPullRequest',
@@ -61,33 +60,29 @@ const loaded = loadRecipes({
     // A change whose test check sends it back once in each pass, and whose Taster's findings send
     // it back once in the run.
     building('passed', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+      brewerStep('taste', 'taster', {
         lens: 'diff/correctness',
         onFindings: { goto: 'implement', maxRounds: 1 },
-      },
+      }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose surviving mutants go back to the Gauger, past its test check.
     building('brewed', [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-      {
-        id: 'mutants',
-        brewer: 'brett',
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+      brewerStep('mutants', 'brett', {
         blocking: true,
         onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
-      },
+      }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose test check and pull request's failing checks each send it back once.
     building('shipped', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
       {
         id: 'open',
         action: 'openPullRequest',
@@ -424,7 +419,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       assert.equal(lane()?.kind, 'stuck');
       rewind('implement');
       run('implement', done);
-      // The task tree pushed at round 2 is recorded already: the rewind's own push is refused (ADR 0219).
+      // The task tree pushed at round 2 is recorded already: the rewind's own push is refused.
       openedAndFailed(undefined, 'b'.repeat(40));
       const after = lane();
       assert.equal(after?.kind, 'stuck', JSON.stringify(after));

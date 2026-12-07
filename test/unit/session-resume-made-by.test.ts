@@ -1,4 +1,4 @@
-// The attempt whose branch an attempt ran on, read from plain events (ADR 0117, ADR 0478): its own,
+// The attempt whose branch an attempt ran on, read from plain events (ADR 0478): its own,
 // the one a resumed attempt continues, or the attempt itself when the batch holds no worktree for it.
 
 import assert from 'node:assert/strict';

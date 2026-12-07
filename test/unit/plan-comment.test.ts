@@ -1,6 +1,5 @@
 // The plan comment of an order (ADR 0233): its text rendered from a plan alone, and its revisions
-// applied through the ledger by a driver, with a fake of the comments host. Nothing reaches GitHub
-// (ADR 0021).
+// applied through the ledger by a driver, with a fake of the comments host.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -482,7 +481,7 @@ describe('renderPlan (ADR 0233)', () => {
   });
 
   it('leaves out an id, a dependency and a recipe that look like a secret', () => {
-    // A long hexadecimal string that is no commit, which the secret scan reports (ADR 0088).
+    // A long hexadecimal string that is no commit, which the secret scan reports.
     const hex = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
     const leaky = {
       subOrders: [
@@ -645,11 +644,8 @@ describe('renderPlan (ADR 0233)', () => {
     assert.doesNotMatch(renderPlan('7-1', 'plan', three), /Full plan/);
   });
 
-  // Each digest was read on main before #862 changed how renderPlan takes its parts, so no plan
-  // comment became due again then (ADR 0361). The three digests of a text that names who approved
-  // or who changed the plan, with no login given, were read again after ADR 0509: the text says "a
-  // person" where it named the recorded user name. Every digest was read again after #1411 added
-  // the table's `Builds in` column: each plan comment is rendered again at its next revision.
+  // Each digest is read from the text renderPlan writes now: a change to that text changes the
+  // digests, and each plan comment is rendered again at its next revision (ADR 0361).
   describe("its text's digest, as before (#862)", () => {
     const approval = {
       stepId: 'plan',
@@ -924,7 +920,7 @@ const second: PlanReport = { subOrders: [subOrder('api'), subOrder('docs')] };
 describe('planEffects (ADR 0233)', () => {
   const recipes = fakeRecipes({
     mash: fakeRecipe({ steps: ['plan', 'replan'] }),
-    // One plan step and no pull request: its plan waits for review (ADR 0275).
+    // One plan step and no pull request: its plan waits for review.
     pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
   });
   let store: EventStore;

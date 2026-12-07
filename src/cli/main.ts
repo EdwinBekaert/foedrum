@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `foedrum`, the command-line program (ADR 0016): runs one command of the command layer against
+// `foedrum`, the command-line program: runs one command of the command layer against
 // this machine and the Brewery in the working directory (cli-main.ts).
 
 import { cliFromCheckout } from './cli-main.ts';

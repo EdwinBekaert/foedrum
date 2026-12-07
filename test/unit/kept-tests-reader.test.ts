@@ -1,6 +1,6 @@
-// What the tests guard keeps of the Gauger's tests for a Taster's attempt, read from git (ADR 0528):
+// What the tests guard keeps of the Gauger's tests for a Taster's attempt, read from git:
 // the test files of the map the batch's base holds, and the lines the Gauger added, moved through
-// what a later step removed. On a fake git and a fake test map (ADR 0021).
+// what a later step removed. On a fake git and a fake test map.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

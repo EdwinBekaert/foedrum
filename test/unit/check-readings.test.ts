@@ -1,4 +1,4 @@
-// The checks input (ADR 0308): which steps' readings a brewer's attempt reads, folded from plain
+// The checks input: which steps' readings a brewer's attempt reads, folded from plain
 // events. The planner's tests show the input in a prompt; these pin the edges of what it holds.
 
 import assert from 'node:assert/strict';

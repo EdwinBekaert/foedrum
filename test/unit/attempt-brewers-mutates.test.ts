@@ -1,5 +1,5 @@
 // Which attempts the driver and `foedrum status` count toward the cap on check steps besides the
-// check steps' own: those of a brewer that proposes mutants (ADR 0526, ADR 1399).
+// check steps' own: those of a brewer that proposes mutants.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -8,15 +8,13 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/probe.jsonc',
-      text: recipeText('probe', [
-        { id: 'mutants', brewer: 'brett' },
-        { id: 'brew', brewer: 'builder' },
-      ]),
+      text: recipeText('probe', [brewerStep('mutants', 'brett'), brewerStep('brew', 'builder')]),
     },
   ],
   brewers: [

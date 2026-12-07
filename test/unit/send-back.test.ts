@@ -106,7 +106,7 @@ describe('sendBackLines (ADR 0381)', () => {
       longest = line.command;
     }
     assert.ok(longest.length > 1000, longest);
-    // As execProcess starts a shell line in a job on Windows (ADR 0039): through cmd.exe.
+    // As execProcess starts a shell line in a job on Windows: through cmd.exe.
     const spawn = jobObjectCommand(
       {
         file: longest,

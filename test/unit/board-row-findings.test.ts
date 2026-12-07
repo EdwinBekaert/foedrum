@@ -1,4 +1,4 @@
-// What the row of `foedrum status --watch` says of a batch at a findings stop (ADR 0469, ADR 0491):
+// What the row of `foedrum status --watch` says of a batch at a findings stop:
 // its open findings, numbered, and the line to type, as the row of `foedrum status` says them. Pure:
 // the events are folded.
 

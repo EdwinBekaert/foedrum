@@ -1,7 +1,7 @@
 // A sub-order the approved plan marks `"testFirst": false` (ADR 0371): its batch skips its recipe's
 // test-first steps, with the plan's reason; one without the field, and an order that is no
 // sub-order, run their recipe's own. Nip's steps come from Foedrum's defaults. Nothing reaches a
-// model or GitHub (ADR 0021).
+// model or GitHub.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -137,7 +137,7 @@ const routed = (events: Event[]) => {
 };
 
 // The test-first steps routing reaches: the Gauger's and the red proof's skips come after the
-// Maltster's map, which runs with test-first off too (ADR 0395).
+// Maltster's map, which runs with test-first off too.
 const testFirstSteps = ['survey', 'survey-check'];
 
 describe("a plan entry's testFirst false is what its sub-order's batch does (ADR 0371)", () => {

@@ -1,6 +1,6 @@
-// `foedrum doctor`, the shell (ADR 0021): finds each tool through PATH and asks it for its
-// version through the process runner, and asks gh for its login and git for its credential
-// helpers (ADR 0073). doctor.ts decides what the answers mean.
+// `foedrum doctor`, the shell: finds each tool through PATH and asks it for its version through
+// the process runner, and asks gh for its login and git for its credential helpers. doctor.ts
+// decides what the answers mean.
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,25 +49,25 @@ export interface DoctorShell {
   cwd: string;
   /** The text of the file at `path`, or undefined when there is none. */
   readFile?: (path: string) => string | undefined;
-  /** The Brewery's recipe and brewer files in `cwd` (`readBreweryFiles`, ADR 0053). */
+  /** The Brewery's recipe and brewer files in `cwd` (`readBreweryFiles`). */
   readBrewery?: () => BreweryFiles;
-  /** The local gate's personal denylist (`readDenylist`, ADR 0114); doctor keeps only its path. */
+  /** The local gate's personal denylist (`readDenylist`); doctor keeps only its path. */
   denylist?: () => DenylistState;
   /** The environment gh runs in, without the GitHub token variables; default this process's. */
   env?: NodeJS.ProcessEnv;
   /** The GitHub host to ask gh about; default the one `foedrum.jsonc` in `cwd` names. */
   githubHost?: string;
-  /** Whether a path exists, for the keep-awake mechanism (ADR 0195); default `existsSync`. */
+  /** Whether a path exists, for the keep-awake mechanism; default `existsSync`. */
   exists?: (path: string) => boolean;
   /** On Linux, whether AppArmor restricts unprivileged user namespaces; undefined when unknown. */
   restrictsUserns?: () => boolean | undefined;
-  /** Each repository of the Brewery read at its base for the system map (`readDoctorMap`, ADR 0317). */
+  /** Each repository of the Brewery read at its base for the system map (`readDoctorMap`). */
   systemMap?: () => Promise<DoctorMapRepository[]>;
-  /** The models the Brewery's brewer attempts reported, from its event log (ADR 0419). */
+  /** The models the Brewery's brewer attempts reported, from its event log. */
   tasting?: () => TastingFact;
 }
 
-// The list's state without its text: doctor never prints a word of it (ADR 0114).
+// The list's state without its text: doctor never prints a word of it.
 const denylistFact = (state: DenylistState): DenylistFact =>
   state.kind === 'set' ? { kind: 'set', path: state.path } : state;
 
@@ -83,7 +83,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     const why = whyKilled(killed, timeoutMs);
     return { path, exitCode, output: why === undefined ? output : `${why}\n${output}` };
   };
-  // Brewers run only in a Job Object on Windows (ADR 0039): node, doing nothing, held in one.
+  // Brewers run only in a Job Object on Windows: node, doing nothing, held in one.
   const holdInJob = async (): Promise<DoctorFacts['jobObject']> => {
     const timeoutMs = VERSION_TIMEOUT_MS;
     const { exitCode, output, killed } = await exec(shell.execPath, ['-e', ''], {
@@ -102,14 +102,14 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch (error) {
     configUnreadable = messageOf(error);
   }
-  // Whether pasta can forward a setup's resolver (ADR 0400): unread, it cannot be relied on.
+  // Whether pasta can forward a setup's resolver: unread, it cannot be relied on.
   let resolvConf: string | undefined;
   try {
     if (shell.platform === 'linux') resolvConf = shell.readFile?.('/etc/resolv.conf');
   } catch {
     // Left undefined: pastaResolverGap says the file cannot be read.
   }
-  // The Brewery's models.jsonc, for its tasted list (ADR 0419): unread, doctor says why.
+  // The Brewery's models.jsonc, for its tasted list: unread, doctor says why.
   let models: string | undefined;
   let modelsUnreadable: string | undefined;
   try {
@@ -150,7 +150,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   const [login, credentials] = await asking;
   const systemMap = await shell.systemMap?.();
   const restrictsUserns = shell.restrictsUserns?.();
-  // What every brewer of this terminal is given (ADR 0063, ADR 0087); doctor.ts cleans it.
+  // What every brewer of this terminal is given; doctor.ts cleans it.
   const modelBaseUrl = environmentVariable(
     shell.env ?? process.env,
     'ANTHROPIC_BASE_URL',
@@ -162,7 +162,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     node: shell.node,
     tools: { npm, git, gh, claude, bwrap, socat, pasta, slirp4netns },
     github: { host, login, credentials },
-    // Found on PATH, never run: starting it would hold the machine awake (ADR 0195).
+    // Found on PATH, never run: starting it would hold the machine awake.
     keepAwake: awakeMechanism({
       platform: shell.platform,
       resolve,

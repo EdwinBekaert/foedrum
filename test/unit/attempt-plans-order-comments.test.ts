@@ -1,6 +1,6 @@
-// The order input of an attempt holds the maintainers' comments (ADR 0333): each its own tagged
+// The order input of an attempt holds the maintainers' comments: each its own tagged
 // input after the body, read when a fresh attempt is planned, from which issues, and how a read or a
-// long thread ends; and a resumed session hears those made since (ADR 0338). The GitHub side is
+// long thread ends; and a resumed session hears those made since. The GitHub side is
 // `order-comments.test.ts`'s.
 
 import assert from 'node:assert/strict';
@@ -31,6 +31,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const nonce = '0123456789abcdef0123456789abcdef';
 const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -43,7 +44,7 @@ const loadedWith = (retryMode: 'fresh' | 'resume', input = 'order') => {
       {
         path: 'recipes/pale.jsonc',
         text: recipeText('pale', [
-          { id: 'brew', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+          brewerStep('brew', 'brewmaster', { model: 'strong', effort: 'larger' }),
         ]),
       },
     ],
@@ -810,7 +811,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [
-            { id: 'brew', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+            brewerStep('brew', 'brewmaster', { model: 'strong', effort: 'larger' }),
           ]),
         },
       ],
@@ -860,7 +861,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         {
           path: 'recipes/mash.jsonc',
           text: recipeText('mash', [
-            { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+            brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
           ]),
         },
       ],
@@ -1020,7 +1021,7 @@ describe("a label-approved order's comments are those made before its approval (
       [
         listed(701, 'ada', 'OWNER', '2026-11-05T09:00:00Z', 'THE-OWNER-BEFORE'),
         listed(702, 'ada', 'OWNER', '2026-11-05T10:00:01Z', 'THE-OWNER-AFTER'),
-        // In the label's own second: a change the order check asks about (ADR 0368).
+        // In the label's own second: a change the order check asks about.
         listed(703, 'ada', 'OWNER', '2026-11-05T10:00:00Z', 'THE-OWNER-SAME-SECOND'),
       ],
       labelled,

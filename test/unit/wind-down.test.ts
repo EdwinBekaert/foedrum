@@ -1,4 +1,4 @@
-// wind-down (#1239): a person's wind-down of the Brewery is recorded with who and from where, and
+// wind-down (ADR 0472): a person's wind-down of the Brewery is recorded with who and from where, and
 // holds no batch: what brews goes on, and a scheduled attempt keeps its deadline. What the intake,
 // the driver and serve do under it is in intake.test.ts, driver.test.ts and serve-wind-down.test.ts.
 

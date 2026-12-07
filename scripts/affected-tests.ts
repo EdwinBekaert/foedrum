@@ -1,8 +1,8 @@
-// `node scripts/affected-tests.ts`: lists the test files the change reaches (ADR 0241), the ones
+// `node scripts/affected-tests.ts`: lists the test files the change reaches, the ones
 // `npm run check` runs. The change is the files that differ between the merge base of HEAD with
 // origin/main and the working tree, untracked files included. With --untested it lists instead the
-// src/ files no unit, property or chaos test imports (ADR 1385a). affected-tests/core.ts decides;
-// this shell asks git and reads the files (ADR 0021).
+// src/ files no unit, property or chaos test imports. affected-tests/core.ts decides; this shell
+// asks git and reads the files.
 
 import { join } from 'node:path';
 import type { OkGit } from '../src/workspace/worktree-removal-git.ts';
@@ -22,7 +22,7 @@ export interface ChangeOptions {
   // A file's text by its absolute path; undefined, or a throw with code ENOENT, when it is not
   // there. Any other error is an unreadable file, which fails the run.
   read: (path: string) => Promise<string | undefined>;
-  // The commit the change starts from, in place of the merge base with origin/main (ADR 0242).
+  // The commit the change starts from, in place of the merge base with origin/main.
   base?: string;
 }
 
@@ -101,7 +101,7 @@ export const affectedByChange = async (
 };
 
 /**
- * The tests against the installed `claude` (ADR 0057) that the change reaches, sorted: every one
+ * The tests against the installed `claude` that the change reaches, sorted: every one
  * when it reaches every test file, or with `every`.
  */
 export const realClaudeByChange = async (
@@ -143,8 +143,8 @@ const linesOf = (files: readonly string[]): string => files.map((file) => `${fil
  * What the command line `argv` (without node and the script) makes the script print for the
  * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
  * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
- * nightly run does. With --untested, the src/ files no unit, property or chaos test imports (ADR
- * 1385a), whatever the change.
+ * nightly run does. With --untested, the src/ files no unit, property or chaos test imports,
+ * whatever the change.
  */
 export const printedFor = async (
   argv: readonly string[],

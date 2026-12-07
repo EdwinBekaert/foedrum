@@ -1,4 +1,4 @@
-// The system map's Cargo reader (ADR 0320): the crate a Cargo.toml publishes, each dependency's
+// The system map's Cargo reader: the crate a Cargo.toml publishes, each dependency's
 // source, and what it refuses.
 
 import assert from 'node:assert/strict';

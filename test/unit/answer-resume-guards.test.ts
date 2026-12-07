@@ -1,7 +1,7 @@
-// What keeps an answer's resumption and its starts-again line to the attempts they are for
-// (ADR 0486): the walk of an answered attempt past attempts never started, the retries of an
-// answered attempt, and an interactive step (ADR 0222). Plain events through resumeOf and
-// startsAgainOf, and an interactive step through runBrew.
+// What keeps an answer's resumption and its starts-again line to the attempts they are for:
+// the walk of an answered attempt past attempts never started, the retries of an answered attempt,
+// and an interactive step. Plain events through resumeOf and startsAgainOf, and an interactive
+// step through runBrew.
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
@@ -16,6 +16,7 @@ import { testGuidance } from '../helpers/brewery-files.ts';
 import { behave, question } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 import {
   batchOf,
@@ -172,14 +173,12 @@ describe('runBrew: an answered interactive step (ADR 0486, ADR 0222)', () => {
     description: 'Refines an order with a person, then opens its pull request.',
     guidance: testGuidance,
     steps: [
-      {
-        id: 'refine',
-        brewer: 'steward',
+      brewerStep('refine', 'steward', {
         model: 'light',
         effort: 'small',
         interactive: true,
         prompt: 'Refine it with me.',
-      },
+      }),
       { action: 'openPullRequest' },
     ],
     testFirst: false,

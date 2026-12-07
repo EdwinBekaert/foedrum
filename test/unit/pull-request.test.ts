@@ -296,6 +296,7 @@ describe('stepReports and the body: the pre-existing findings to file (#501, ADR
         stepId: 'polish',
         summary: 'Polished',
         assumptions: [],
+        removed: polished.removed,
         toFile: [loop],
         dismissed: [dismissed],
       },
@@ -763,12 +764,12 @@ describe('quotedDiagrams (ADR 0180)', () => {
     );
   });
 
-  // The block is model output: a long run must not hold the engine (review of #494).
+  // The block is model output: a long run must not hold the engine.
   it('reads a long run of dots after a dotted link in linear time (review of #494)', () => {
     const text = block('graph TD', `  A -. ${'.'.repeat(40_000)}`);
     // In CPU time, which a loaded machine leaves alone (ADR 0070).
     const t0 = cpuTimeMs();
-    // A loaded machine takes the CPU away for a while (#147).
+    // A loaded machine takes the CPU away for a while.
     descheduled(250);
     const out = quotedDiagrams(text);
     const used = cpuTimeMs() - t0;
@@ -1519,7 +1520,7 @@ describe('pullRequestText', () => {
       { ...implement, sections: { howItWorks: 'How.', beforeAfter: [] } },
       ...tasted,
     ];
-    // Every brewed pull request opens as a draft, whatever the Tasters say (ADR 0350).
+    // Every brewed pull request opens as a draft, whatever the Tasters say.
     assert.equal(pullRequestText({ title: 'T', closes, reports: written }).draft, true);
   });
 

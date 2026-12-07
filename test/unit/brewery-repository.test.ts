@@ -1,6 +1,6 @@
-// What `foedrum init` does on GitHub (ADR 0207), through a fake `gh`: whether the Brewery's
+// What `foedrum init` does on GitHub, through a fake `gh`: whether the Brewery's
 // repository is there, creating it under the login or an organization, and the intake label of a
-// target repository. No network (ADR 0021).
+// target repository. No network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,5 +1,5 @@
 // Part of `npm run check`: fails when two files in docs/adr/ have one id (`0526`, `1452b`),
-// naming both (ADR 1455). Only the names are read; the index's other checks run at a milestone's end.
+// naming both. Only the names are read; the index's other checks run at a milestone's end.
 // It reads docs/adr/ of the working folder, where `npm run check` runs it.
 
 import { readdirSync } from 'node:fs';

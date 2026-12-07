@@ -1,6 +1,6 @@
-// The commands that change state, and `stuck`, through runCli with an in-memory event store
-// (ADR 0019, ADR 0025, ADR 0030): each parses its untrusted input with its schema, appends through
-// the command log with who issued it and from where, and refuses what decide refuses.
+// The commands that change state, and `stuck`, through runCli with an in-memory event store: each
+// parses its untrusted input with its schema, appends through the command log with who issued it
+// and from where, and refuses what decide refuses.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -39,7 +39,7 @@ const SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'], maxAttempts: 1 }),
   stout: fakeRecipe({ steps: ['analyze', 'plan', 'implement'] }),
-  // One plan step and no pull request: its plan waits for review (ADR 0275).
+  // One plan step and no pull request: its plan waits for review.
   mash: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
 });
 const questions: Question[] = [
@@ -69,7 +69,7 @@ describe('foedrum: commands that change state', () => {
       assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
     // 21-1 asks two questions at plan; 22-1, 24-1, 25-1 and 26-1 used up their attempts at plan;
     // 23-1 brews.
-    // The Cellar drives 22-1 (ADR 0124).
+    // The Cellar drives 22-1.
     store.withTransaction((tx) =>
       tx.putBatchLease({ batchId: '22-1', owner: 'cellar', expiresAt: new Date(iso(3)) }),
     );
@@ -103,7 +103,7 @@ describe('foedrum: commands that change state', () => {
   afterEach(() => store.close());
 
   // Closing is counted, not done, so the test can read the store afterwards.
-  // A serve drives this Brewery, so no line above the batches says that none does (#1376).
+  // A serve drives this Brewery, so no line above the batches says that none does.
   const kept = (): EventStore => ({ ...store, serveSeen: () => t0, close: () => {} });
   const context = (overrides: Partial<CliContext> = {}): CliContext => ({
     cwd,
@@ -280,7 +280,7 @@ describe('foedrum: commands that change state', () => {
     const recipes = () => {
       throw new Error('the recipes were loaded');
     };
-    // status loads them while a limit can hold (ADR 0217): see "status: the limits that hold".
+    // status loads them while a limit can hold: see "status: the limits that hold".
     for (const argv of [['stuck'], ['replay', '21'], ['doctor'], ['brewers'], ['lenses']]) {
       assert.equal((await run(argv, { recipes })).exitCode, 0, argv.join(' '));
     }
@@ -308,7 +308,7 @@ describe('foedrum: commands that change state', () => {
       recipe: ['recipe', '25', 'stout', 'start over'],
       rewind: ['rewind', '26', 'plan', `acme/app=${SHA}`],
       cancel: ['cancel', '23'],
-      // Sub-order #91 of order #90, never brewed, merged by hand (ADR 1496).
+      // Sub-order #91 of order #90, never brewed, merged by hand.
       merged: ['merged', '91', 'https://github.com/acme/app/pull/5'],
       pause: ['pause', '21'],
       continue: ['continue', '21'],
@@ -319,7 +319,7 @@ describe('foedrum: commands that change state', () => {
       rank: ['rank', '#98', 'first'],
       takeover: ['takeover', '22', '--as', 'ann'],
     };
-    // rank reads the intake's queue: one labelled Brewery issue, #98 (ADR 0208).
+    // rank reads the intake's queue: one labelled Brewery issue, #98.
     const queued: Partial<CliContext> = {
       config: () =>
         BreweryConfig.parse(
@@ -347,7 +347,7 @@ describe('foedrum: commands that change state', () => {
         login: async () => 'ada',
       }),
     };
-    // merged reads the pull request's state through the same tracker (ADR 1496).
+    // merged reads the pull request's state through the same tracker.
     const merged: Partial<CliContext> = {
       config: () =>
         BreweryConfig.parse(
@@ -372,10 +372,9 @@ describe('foedrum: commands that change state', () => {
         dependencies: [],
       });
     });
-    // brew is a driver: it opens the store through serve's wiring, as serve does (ADR 0123), and
-    // so is mash, which brews to its question (ADR 0232), and lauter, which brews its session
-    // (ADR 0286); so is resume on a running batch
-    // (ADR 0127), and on a finished attempt it appends nothing.
+    // brew is a driver: it opens the store through serve's wiring, as serve does, and so is mash,
+    // which brews to its question, and lauter, which brews its session; so is resume on a running
+    // batch, and on a finished attempt it appends nothing.
     const names = commands
       .filter(
         (command) =>
@@ -1149,7 +1148,7 @@ describe('foedrum: commands that change state', () => {
 
     it('shows a closed usage window above the board in status', async () => {
       hitLimit();
-      // Room for every order, so no limit holds above the board (ADR 0217).
+      // Room for every order, so no limit holds above the board.
       const config = () =>
         ({
           ...BreweryConfig.parse(
@@ -1246,7 +1245,7 @@ describe('foedrum: commands that change state', () => {
       );
     });
 
-    // Review of #555: a log #543 wrote opens every window with an open without a scope.
+    // Such a log opens every window with an open that has no scope.
     it('leaves out of replay a window a log of #543 closed and opened before the batch was ordered', async () => {
       store.withTransaction((tx) => {
         tx.append({
@@ -1935,7 +1934,7 @@ describe('foedrum: commands that change state', () => {
     });
 
     it('foedrum recipe orders past an id the archive holds', async () => {
-      // Issue 30 was brewed as 30-1 and archived (ADR 0383).
+      // Issue 30 was brewed as 30-1 and archived.
       const archived = () => new Set(['30-1']);
       const chosen = await run(['recipe', '#30', 'stout', 'the plan needs an analysis'], {
         archived,
@@ -2655,7 +2654,7 @@ describe('foedrum stuck', () => {
     );
   });
 
-  // An event written before ADR 0192, or by a step with no findings route, has no roundsOut.
+  // An event of a step with no findings route has no roundsOut.
   it('lists a findings blocker without rounds as it always did, with no step-back', async () => {
     append(ordered(11), {
       type: 'batch.stuck',
@@ -3180,7 +3179,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     });
 
     it('a claimed order takes a target id past one the archive holds', async () => {
-      // web-5 was brewed and archived (ADR 0383).
+      // web-5 was brewed and archived.
       const archived = () => new Set(['web-5']);
       assert.deepStrictEqual(await run(['order', 'web#5'], { archived }), ok(`web#5 ${ordered}\n`));
       const event = last();
@@ -3351,9 +3350,9 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     });
   });
 
-  // web-7's Brewery issue is #40, the order the driver opened for it (ADR 0144). Its cancel was
-  // released before, so the comment on #40 and its close, which a cancel's release also does with
-  // an opened Brewery issue (ADR 0466), were applied too.
+  // web-7's Brewery issue is #40, the order the driver opened for it. Its cancel was released
+  // before, so the comment on #40 and its close, which a cancel's release also does with an opened
+  // Brewery issue, were applied too.
   const orderedAs40 = () => {
     const log = createCommandLog({ store, recipes });
     const record = (effect: string, result: number | string) =>

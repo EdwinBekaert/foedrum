@@ -1,6 +1,6 @@
 // `foedrum answer` on a findings stop, through cliFromCheckout: which of the open findings are about
 // a test file the batch's Gauger committed is read from the batch's commits in the clone and the
-// repository's test map, and a fix on one goes to the Gauger (ADR 0506). Real Brewery files, and no
+// repository's test map, and a fix on one goes to the Gauger. Real Brewery files, and no
 // process: git answers from a fake that starts nothing, and gh from captured output.
 
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import { removeTree } from '../../src/platform/remove.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { onCode, onTest, stopAfterGauger, testMapText } from '../helpers/gauger-answer-stop.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -53,21 +54,17 @@ describe('foedrum answer sends a fix on a finding about a Gauger test to the Gau
     writeFileSync(
       join(brewery.path, 'recipes', 'stout.jsonc'),
       recipeText('stout', [
-        { id: 'gauge', brewer: 'gauger' },
-        {
-          id: 'red',
-          check: 'test',
+        brewerStep('gauge', 'gauger'),
+        checkStep('red', 'test', {
           expect: 'fail',
           of: 'gauge',
           onFail: { goto: 'gauge', maxRounds: 1 },
-        },
-        { id: 'implement', brewer: 'cellarman' },
-        {
-          id: 'taste',
-          brewer: 'taster',
+        }),
+        brewerStep('implement', 'cellarman'),
+        brewerStep('taste', 'taster', {
           lens: 'diff/test-design',
           onFindings: { goto: 'implement', maxRounds: 1 },
-        },
+        }),
         { action: 'openPullRequest' },
       ]),
     );

@@ -1,6 +1,6 @@
 // A test the Gauger names that the test run never reports, through `foedrum serve` on the fake host
-// (ADR 0342): a recipe's Gauger, red proof, Cellarman and green check, a fake test command that writes
-// a TAP report, and a fake GitHub; no process starts (ADR 0021).
+// (ADR 0342): a recipe's Gauger, red proof, Cellarman and green check, a fake test command that
+// writes a TAP report, and a fake GitHub.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,6 +21,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -32,16 +33,14 @@ const recipe = JSON.stringify({
   description: 'Proves its tests red, brews, and reads its tests again.',
   guidance: testGuidance,
   steps: [
-    { id: 'gauge', brewer: 'gauger', model: 'standard', effort: 'larger' },
-    {
-      id: 'red',
-      check: 'test',
+    brewerStep('gauge', 'gauger', { model: 'standard', effort: 'larger' }),
+    checkStep('red', 'test', {
       expect: 'fail',
       of: 'gauge',
       onFail: { goto: 'gauge', maxRounds: 1 },
-    },
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'green', check: 'test', onFail: { goto: 'brew', maxRounds: 1 } },
+    }),
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    checkStep('green', 'test', { onFail: { goto: 'brew', maxRounds: 1 } }),
     { action: 'openPullRequest' },
   ],
 });
@@ -174,7 +173,7 @@ describe('runServe: the tests a Gauger named (ADR 0342)', () => {
         const lane = createCommandLog({ store, recipes: setup.recipes }).state().batches.get('12-1')
           ?.lane.kind;
         // One tick past the end, whose status revision is due at once: the clock stands still, so a
-        // revision of a batch still brewing waits a minute (ADR 0072).
+        // revision of a batch still brewing waits a minute.
         if (ended || ticks > 30) controller.abort();
         ended = lane === 'on_tap' || lane === 'stuck';
       },

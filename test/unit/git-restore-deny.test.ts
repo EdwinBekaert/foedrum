@@ -4,7 +4,7 @@ import { AttemptSettings, alwaysDenied } from '../../src/schemas/attempt-setting
 import { mayStartGitSubcommand } from '../../src/schemas/primitives.ts';
 
 // The deny of `git restore --pathspec-from-file` follows the allow rule's meaning, not its
-// spelling (#1269, ADR 0487).
+// spelling.
 
 /** Whether claude would match `command` against a shell deny rule: its `*` is any text. */
 const denied = (deny: readonly string[], tool: string, command: string): boolean =>
@@ -85,7 +85,7 @@ describe('alwaysDenied for git restore', () => {
 describe('alwaysDenied for git add, rm and commit', () => {
   for (const subcommand of ['add', 'rm', 'commit']) {
     const rule = `Bash(git ${subcommand} *)`;
-    // Only its `--pathspec-from-file` deny: git commit has two more, for its message (#1298).
+    // Only its `--pathspec-from-file` deny: git commit has two more, for its message.
     const own = (allow: readonly string[]) =>
       alwaysDenied(allow).filter(
         (deny) => deny.includes(`*${subcommand} `) && deny.includes('pathspec'),
@@ -125,7 +125,7 @@ describe('alwaysDenied for git add, rm and commit', () => {
         assert.ok(denied(alwaysDenied(allow), 'Bash', 'git commit --file=msg.txt'));
         assert.ok(denied(alwaysDenied(allow), 'Bash', 'git commit --template=tpl.txt'));
       }
-      // git commit also needs the denies of its message files (#1298): the ones the schema asks for.
+      // git commit also needs the denies of its message files: the ones the schema asks for.
       const accepted = AttemptSettings.safeParse({
         permissions: {
           allow,
@@ -137,7 +137,7 @@ describe('alwaysDenied for git add, rm and commit', () => {
   });
 });
 
-// #1298: `git commit -F <file>` and `-t <file>` read a file the brewer names, outside the worktree
+// `git commit -F <file>` and `-t <file>` read a file the brewer names, outside the worktree
 // too, into a commit message the engine pushes, so they are denied like `--pathspec-from-file`.
 describe('alwaysDenied for git commit --file and --template (#1298)', () => {
   const FILE_SPELLINGS = [

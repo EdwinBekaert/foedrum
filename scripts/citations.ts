@@ -1,5 +1,5 @@
 // `node scripts/citations.ts <checkout> <answer.json>`: checks that every finding in a reviewer's
-// answer cites a file of the checkout and a line within it (issue #43). src/checks/citations.ts
+// answer cites a file of the checkout and a line within it. src/checks/citations.ts
 // decides. Prints one line per finding; exits 1 when the answer cannot be read.
 
 import { readFile, realpath, stat } from 'node:fs/promises';

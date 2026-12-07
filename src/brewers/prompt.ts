@@ -7,9 +7,9 @@ import type { PlanOrigin, ScheduleRoute } from '../schemas/events.ts';
 
 /** Where an input's text came from; named in the tag's `source` attribute. */
 export type InputSource =
-  /** `breweryIssue`: the order's number on the Brewery, a claimed issue's once open (ADR 0334). */
+  /** `breweryIssue`: the order's number on the Brewery, a claimed issue's once open. */
   | { kind: 'issue-body'; issue: number; breweryIssue?: number }
-  /** A maintainer's comment on an order's issue; `by` is absent for a deleted account (ADR 0333). */
+  /** A maintainer's comment on an order's issue; `by` is absent for a deleted account. */
   | {
       kind: 'comment';
       repo: string;
@@ -20,37 +20,37 @@ export type InputSource =
       at: string;
     }
   | { kind: 'out-doc'; step: string }
-  /** The batch's latest plan: the out doc of the plan attempt that wrote it (ADR 0312). */
+  /** The batch's latest plan: the out doc of the plan attempt that wrote it. */
   | { kind: 'plan'; step: string; attempt: number }
   | { kind: 'file'; path: string }
-  /** A house-yeast rule, with the file it was read from (ADR 0169). */
+  /** A house-yeast rule, with the file it was read from. */
   | { kind: 'house-yeast'; rule: string; path?: string }
   /**
-   * A lens's text (ADR 0098): `path` is the Brewery's `lenses/diff/<name>.md` or
-   * `lenses/plan/<name>.md` (ADR 0143), or the default's.
+   * A lens's text: `path` is the Brewery's `lenses/diff/<name>.md` or `lenses/plan/<name>.md`, or
+   * the default's.
    */
   | { kind: 'lens'; lens: string; path: string }
-  /** The lenses of a step that reviews through several together, in its order (ADR 0220). */
+  /** The lenses of a step that reviews through several together, in its order. */
   | { kind: 'lenses'; lenses: readonly { lens: string; path: string }[] }
-  /** Where the change a Taster reviews starts: the commit its batch started at (ADR 0161). */
+  /** Where the change a Taster reviews starts: the commit its batch started at. */
   | { kind: 'change'; since: string }
-  /** The entry of the approved plan a sub-order was ordered from (ADR 0290). */
+  /** The entry of the approved plan a sub-order was ordered from. */
   | { kind: 'plan-entry'; origin: PlanOrigin }
-  /** The releases a sub-order waited for, each tag as written (ADR 0291). */
+  /** The releases a sub-order waited for, each tag as written. */
   | { kind: 'release'; issue: number; releases: readonly { repo: string; version: string }[] }
-  /** The checks that ran on the commit an attempt starts at, how each ended (ADR 0308). */
+  /** The checks that ran on the commit an attempt starts at, how each ended. */
   | { kind: 'checks'; commit: string }
-  /** The pull request's sections an earlier attempt, `attempt`, of the step wrote (ADR 0353). */
+  /** The pull request's sections an earlier attempt, `attempt`, of the step wrote. */
   | { kind: 'earlier-sections'; attempt: number }
-  /** The Brewery's recipes a step that chooses the recipe may offer (ADR 0232). */
+  /** The Brewery's recipes a step that chooses the recipe may offer. */
   | { kind: 'recipes' }
-  /** The test line `foedrum.jsonc` gives the attempt's repository (ADR 0376). */
+  /** The test line `foedrum.jsonc` gives the attempt's repository. */
   | { kind: 'test-line'; repo: string }
-  /** The repository's testChanged line on this platform, from the commit `base` (ADR 0417). */
+  /** The repository's testChanged line on this platform, from the commit `base`. */
   | { kind: 'test-changed'; repo: string; base: string }
-  /** A human's answers to the questions a step asked (ADR 0006: the in-doc of a fresh attempt). */
+  /** A human's answers to the questions a step asked: the in-doc of a fresh attempt. */
   | { kind: 'answers'; step: string }
-  /** What sent a step back along a route: the failed checks or the findings of `from` (ADR 0128). */
+  /** What sent a step back along a route: the failed checks or the findings of `from`. */
   | {
       kind: 'route';
       step: string;
@@ -66,23 +66,23 @@ export type InputSource =
       /** The step's first round along the route, so it has not run before. */
       first?: true;
     }
-  /** The merge of the base `branch` a resumed session continues in its worktree (ADR 0244). */
+  /** The merge of the base `branch` a resumed session continues in its worktree. */
   | { kind: 'merge'; step: string; branch: string }
-  /** Why a retry runs: the secret scan failed the attempt before it, `attempt` (ADR 0187). */
+  /** Why a retry runs: the secret scan failed the attempt before it, `attempt`. */
   | { kind: 'scan'; step: string; attempt: number }
-  /** Why a retry runs: the attempt before it, `attempt`, failed (ADR 0248). */
+  /** Why a retry runs: the attempt before it, `attempt`, failed. */
   | { kind: 'retry'; step: string; attempt: number }
-  /** The Brewery's repositories and their bases, an input `from: "repositories"` (ADR 0234). */
+  /** The Brewery's repositories and their bases, an input `from: "repositories"`. */
   | { kind: 'repositories' }
-  /** The earlier rounds' findings of a lens step, with their dispositions (ADR 0191). */
+  /** The earlier rounds' findings of a lens step, with their dispositions. */
   | { kind: 'findings'; step: string }
-  /** The commits of `step`'s earlier attempts that a Gauger round left off its branch (ADR 0500). */
+  /** The commits of `step`'s earlier attempts that a Gauger round left off its branch. */
   | { kind: 'left-out'; step: string }
-  /** The line of a check that failed once the brewer's session ended, and what it printed (ADR 0381). */
+  /** The line of a check that failed once the brewer's session ended, and what it printed. */
   | { kind: 'send-back' }
-  /** What a person wants from a step they rewound the batch to, as the rewind recorded it (ADR 0470). */
+  /** What a person wants from a step they rewound the batch to, as the rewind recorded it. */
   | { kind: 'rewind'; step: string }
-  /** That an answered attempt got no session to continue: it starts again from the task tree (ADR 0486). */
+  /** That an answered attempt got no session to continue: it starts again from the task tree. */
   | { kind: 'starts-again'; step: string };
 
 export interface PromptInput {

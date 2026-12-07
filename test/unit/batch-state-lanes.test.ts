@@ -1,4 +1,4 @@
-// What a person reads a batch as (ADR 0385, ADR 0429), by `batchState` and `waitingWords` themselves:
+// What a person reads a batch as, by `batchState` and `waitingWords` themselves:
 // each lane, each Stuck reason and each thing a batch waits for has its own case.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,6 @@
 // The gate's decisions on the hook input, with the check and the process runner injected. The
-// hook command and the real npm run in test/integration/precheck.test.ts (ADR 0021).
+// hook command is pinned as a string in `local gate wiring` below, and what loads before the gate
+// in precheck-load-graph.test.ts; no test starts bash or npm (ADR 0021).
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -63,12 +64,12 @@ describe('isGatedCommand', () => {
     'GIT_TRACE=1 git push',
     'git.exe push',
     '& git push',
-    // git's options before the subcommand that take the next word as their value (ADR 0256).
+    // git's options before the subcommand that take the next word as their value.
     'git --attr-source HEAD push origin main',
     'git --super-prefix x/ push',
     'git --shallow-file x push',
     // An option the gate does not know may take the next word, so the gate cannot tell the
-    // subcommand: it checks the command as a push (ADR 0256).
+    // subcommand: it checks the command as a push.
     'git --frobnicate x push origin',
     'git --frobnicate x status',
   ];
@@ -78,7 +79,7 @@ describe('isGatedCommand', () => {
     });
   }
 
-  // Options the gate knows keep their reading (ADR 0256).
+  // Options the gate knows keep their reading.
   for (const [command, expected] of [
     ['git --frobnicate push origin', true],
     ['git --no-pager push origin', true],
@@ -96,7 +97,7 @@ describe('isGatedCommand', () => {
     });
   }
 
-  // Each option git's lists hold is known: an unknown one would gate these (review of #651).
+  // Each option git's lists hold is known: an unknown one would gate these.
   const withValue = ['-C', '-c', '--config-env', '--git-dir', '--work-tree', '--namespace'];
   const withValueToo = ['--attr-source', '--super-prefix', '--shallow-file'];
   const withoutValue = [
@@ -125,13 +126,13 @@ describe('isGatedCommand', () => {
     'gh pr list --state all',
     'gh issue create --title push',
     'gh -R owner/repo pr view 30',
-    // The push before it checked the tree a pull request opens (ADR 0135).
+    // The push before it checked the tree a pull request opens.
     'gh pr create --draft --title "Local gate"',
     'gh pr new',
     'gh -R owner/repo pr create --draft',
     'npm run check',
     '',
-    // git prints push's help and pushes nothing (ADR 0246).
+    // git prints push's help and pushes nothing.
     'git push -h',
     'git push -h 2>&1',
     'git push --help',
@@ -146,7 +147,7 @@ describe('isGatedCommand', () => {
   }
 
   // git reads -h as help only when it is push's one argument, and git's own -h only as its first
-  // word: after an option the gate does not know, -h may be that option's value (review of #635).
+  // word: after an option the gate does not know, -h may be that option's value.
   for (const command of [
     'git push -h origin',
     'git push origin -h',
@@ -294,7 +295,7 @@ describe('precheck on a stale node_modules', () => {
   }
 });
 
-// The personal denylist's scan of what a push sends (ADR 0114), injected: its own tests are in
+// The personal denylist's scan of what a push sends, injected: its own tests are in
 // denylist-shell.test.ts.
 describe('precheck with a personal denylist', () => {
   const upToDate = async (): Promise<string | undefined> => undefined;
@@ -358,7 +359,7 @@ describe('precheck with a personal denylist', () => {
     assert.deepEqual(calls, []);
   });
 
-  // The scan reads against the remote the push goes to (ADR 0114): the one the command names, none
+  // The scan reads against the remote the push goes to: the one the command names, none
   // when it names none (the scan asks git), and null when it is computed at run time.
   const remotes: [string, (string | null | undefined)[]][] = [
     ['git push', [undefined]],
@@ -366,16 +367,16 @@ describe('precheck with a personal denylist', () => {
     ['git push --set-upstream work HEAD', ['work']],
     ['git push -o ci.skip --repo=mirror', ['mirror']],
     ['git push --repo mirror', ['mirror']],
-    // Value options by prefix, an ambiguous one, and one whose value comes after `=` (ADR 0246).
+    // Value options by prefix, an ambiguous one, and one whose value comes after `=`.
     ['git push --rep mirror', ['mirror']],
     ['git push --re x origin', ['origin']],
     ['git push --push-option=ci.skip origin', ['origin']],
     ['git push --push-option ci.skip origin', ['origin']],
     // -o at the end of a group of flags takes the next word, and the rest of its word when there
-    // is one (#637).
+    // is one.
     ['git push -uo ci.skip origin', ['origin']],
     ['git push -qvo ci.skip work', ['work']],
-    // Behind git's options, known or not (ADR 0256).
+    // Behind git's options, known or not.
     ['git --attr-source HEAD push origin', ['origin']],
     ['git --frobnicate x push origin', [null]],
     ['git push https://example.com/o/r.git HEAD', ['https://example.com/o/r.git']],
@@ -403,15 +404,15 @@ describe('precheck with a personal denylist', () => {
     });
   }
 
-  // -o with its value in the same word, alone or after other flags (#637).
+  // -o with its value in the same word, alone or after other flags.
   for (const [command, expected] of [
     ['git push -oci.skip origin', ['origin']],
     ['git push -uoci.skip origin', ['origin']],
     ['git push -o ci.skip origin', ['origin']],
-    // Every flag without a value may come before -o (review of #651).
+    // Every flag without a value may come before -o.
     ['git push -n4o ci.skip origin', ['origin']],
     ['git push -6o ci.skip origin', ['origin']],
-    // Behind git's options with a value, the remote is read as named (review of #651).
+    // Behind git's options with a value, the remote is read as named.
     ['git --super-prefix x/ push origin', ['origin']],
     ['git --shallow-file x push origin', ['origin']],
     ['git --namespace x push origin', ['origin']],
@@ -433,7 +434,7 @@ describe('precheck with a personal denylist', () => {
     assert.deepEqual(scan.remotes, ['origin', 'work']);
   });
 
-  // The branch names the push creates on the remote go to the scan too (ADR 0246): the part of
+  // The branch names the push creates on the remote go to the scan too: the part of
   // each refspec after `:`, or the whole refspec, and null when it is computed at run time.
   const destinations: [string, (string | null)[]][] = [
     ['git push', []],
@@ -467,7 +468,7 @@ describe('precheck with a personal denylist', () => {
 
 // What git's configuration files make a push do, read before it in the tree it pushes, as
 // `git config -z --get-regexp` prints it: key, line break, value, NUL; a key alone when it has no
-// value (ADR 0246).
+// value.
 describe("precheck on a push that git's configuration makes delete, force or mirror", () => {
   const gate = async (command: string, config: () => Promise<string>, detached = false) => {
     const { calls: checks, runCheck } = fakeCheck({ ok: true, output: '' });
@@ -506,8 +507,7 @@ describe("precheck on a push that git's configuration makes delete, force or mir
     ['git push', 'remote.backup.mirror\ntrue\0', 'remote.backup.mirror true'],
     ['git push "$r" HEAD', 'remote.backup.mirror\ntrue\0', 'remote.backup.mirror true'],
     ['git push my.remote', 'remote.my.remote.push\n:x\0', 'remote.my.remote.push :x'],
-    // A value option given by prefix or as the next word does not move the remote (review of
-    // #635).
+    // A value option given by prefix or as the next word does not move the remote.
     [
       'git push --push-opt ci.skip origin',
       'remote.origin.mirror\ntrue\0',
@@ -520,7 +520,7 @@ describe("precheck on a push that git's configuration makes delete, force or mir
     ],
     ['git push --rep origin', 'remote.origin.mirror\ntrue\0', 'remote.origin.mirror true'],
     ['git push -uo ci.skip origin', 'remote.origin.mirror\ntrue\0', 'remote.origin.mirror true'],
-    // Behind an option the gate does not know, the push is held to every remote's (ADR 0256).
+    // Behind an option the gate does not know, the push is held to every remote's.
     ['git --frobnicate x push work', 'remote.origin.mirror\ntrue\0', 'remote.origin.mirror true'],
     // What does not delete, force or mirror, or is another remote's.
     ['git push', ''],
@@ -556,7 +556,7 @@ describe("precheck on a push that git's configuration makes delete, force or mir
     assert.deepEqual(checks, []);
   });
 
-  // The configuration of the tree the push runs in, not the hook's (review of #635).
+  // The configuration of the tree the push runs in, not the hook's.
   it('reads the configuration of the tree the push runs in', async () => {
     const { read } = await gate('git -C sub push', async () => '');
     assert.deepEqual(read, [resolve('/work/tree', 'sub')]);
@@ -772,7 +772,7 @@ describe('precheck on pushes inside compound commands', () => {
 });
 
 describe('precheck on a push from another directory', () => {
-  // The hook runs in the main checkout; the command pushes the tree it names (#132).
+  // The hook runs in the main checkout; the command pushes the tree it names.
   const gate = async (command: string, tool = 'Bash', detached = false) => {
     const { calls: checks, runCheck } = fakeCheck({ ok: true, output: '' });
     const heads: string[] = [];
@@ -834,7 +834,7 @@ describe('precheck on a push from another directory', () => {
     ['Set-Location -LiteralPath ../wt; git push', worktree, 'PowerShell'],
     ['Set-Location -Path:../wt; git push', worktree, 'PowerShell'],
     ['Push-Location -StackName s ../wt; git push', worktree, 'PowerShell'],
-    // A pull request after the push: only the push is checked (ADR 0135).
+    // A pull request after the push: only the push is checked.
     ['cd ../wt && git push && gh pr create --draft', worktree],
     ['cd ../wt && gh pr create --draft && git push', worktree],
     // gh pr create's directory is no tree to check, so it adds no second one.
@@ -883,7 +883,7 @@ describe('precheck on a push from another directory', () => {
     assert.deepEqual(checks, []);
   });
 
-  // The review of #301: a wrapper's option with its value attached, and cmd's switches before
+  // A wrapper's option with its value attached, and cmd's switches before
   // the command it runs.
   const attached: [command: string, dir: string][] = [
     ['env -C../wt git push', worktree],
@@ -926,7 +926,7 @@ describe('precheck on a push from another directory', () => {
     ['Set-Location $env:WT; git push', 'PowerShell'],
     ['Pop-Location; git push', 'PowerShell'],
     ['D:; git push', 'PowerShell'],
-    // Behind an option the gate does not know, -C may be git's own or a value (review of #651).
+    // Behind an option the gate does not know, -C may be git's own or a value.
     ['git --frobnicate x -C ../wt push'],
   ];
   for (const [command, tool = 'Bash'] of computed) {
@@ -938,7 +938,7 @@ describe('precheck on a push from another directory', () => {
     });
   }
 
-  // git's -C right after an unknown option that takes no value (review of #651).
+  // git's -C right after an unknown option that takes no value.
   it('blocks a push behind an unknown option and -C (regression test): git --frobnicate -C ../wt push', async () => {
     const { result, checks, heads } = await gate('git --frobnicate -C ../wt push');
     assert.deepEqual(result, { exitCode: 2, stderr: PUSH_COMPUTED });
@@ -967,7 +967,7 @@ describe('precheck on a push from another directory', () => {
     assert.deepEqual(result, { exitCode: 0, stderr: '' });
   });
 
-  // The push before it checked the tree the pull request opens (ADR 0135).
+  // The push before it checked the tree the pull request opens.
   it('lets gh pr create through from a directory computed at run time, checking nothing', async () => {
     const { result, checks, heads } = await gate('cd "$d" && gh pr create --draft');
     assert.deepEqual(result, { exitCode: 0, stderr: '' });
@@ -978,7 +978,7 @@ describe('precheck on a push from another directory', () => {
 
 describe('precheck on a push from outside the project', () => {
   // The project holds the hook's checkout and ../wt; ../other is someone else's tree, whose
-  // check script the gate must not run before the command is approved (review of #301).
+  // check script the gate must not run before the command is approved.
   const other = join(root, '..', 'other');
   const gate = async (command: string, cwd = root) => {
     const { calls: checks, runCheck } = fakeCheck({ ok: true, output: '' });
@@ -1032,7 +1032,7 @@ describe('precheck on a push from outside the project', () => {
     });
   }
 
-  // gh pr create runs none of that tree's code (ADR 0135).
+  // gh pr create runs none of that tree's code.
   it('lets gh pr create through from outside the project, running nothing there', async () => {
     const { result, checks, heads } = await gate('cd ../other && gh pr create --draft');
     assert.deepEqual(result, { exitCode: 0, stderr: '' });
@@ -1040,7 +1040,7 @@ describe('precheck on a push from outside the project', () => {
     assert.deepEqual(heads, []);
   });
 
-  // A review's scratch clone is in the project but no tree to run (ADR 0104, ADR 0246).
+  // A review's scratch clone is in the project but no tree to run.
   it('blocks a push that starts in a review’s scratch clone, running nothing there', async () => {
     const scratch = join(root, '.foedrum', 'tmp', '701', 'scratch', 'tree');
     const { calls, runCheck } = fakeCheck({ ok: true, output: '' });
@@ -1073,7 +1073,7 @@ describe('precheck on a push from outside the project', () => {
   });
 
   // A push that changes no directory runs in the hook's working directory, which takes the same
-  // test: a session's directory lasts between commands (ADR 0246).
+  // test: a session's directory lasts between commands.
   it("checks the hook's own directory for a push", async () => {
     const { result, asked, checks } = await gate('git push');
     assert.deepEqual(result, { exitCode: 0, stderr: '' });
@@ -1093,7 +1093,7 @@ describe('precheck on a push from outside the project', () => {
     });
   }
 
-  // gh runs none of that tree's code (ADR 0135, ADR 0246).
+  // gh runs none of that tree's code.
   for (const command of ['gh pr create --draft', 'gh pr ready 5']) {
     it(`lets ${command} through from a starting directory outside the project`, async () => {
       const { result, checks } = await gate(command, other);
@@ -1193,7 +1193,7 @@ describe('forbiddenReason', () => {
     'npm run check && git push -f',
     'cd repo; git push origin +main',
     // git takes a unique prefix of a long option, and the gate also blocks an ambiguous one that
-    // may expand to a force (ADR 0246).
+    // may expand to a force.
     'git push --for origin x',
     'git push --forc origin x',
     'git push --force-w origin x',
@@ -1201,7 +1201,7 @@ describe('forbiddenReason', () => {
     'git push --force-i origin x',
     'git push --fo origin x',
     'git --attr-source -h push -f origin x',
-    // Behind git's options that take a value, known or not (ADR 0256).
+    // Behind git's options that take a value, known or not.
     'git --attr-source HEAD push -f origin main',
     'git --frobnicate x push -f origin main',
   ];
@@ -1235,7 +1235,7 @@ describe('forbiddenReason', () => {
     'git push origin --mirror',
     'git -C ../foedrum push origin --delete old-branch',
     'npm test && git push origin :old-branch',
-    // By prefix, and --prune in every form (ADR 0246).
+    // By prefix, and --prune in every form.
     'git push --del origin x',
     'git push origin --dele x',
     'git push --mirr',
@@ -1281,7 +1281,7 @@ describe('forbiddenReason', () => {
 });
 
 // git's configuration can make a push delete, force or mirror; the gate reads where it comes from on
-// the command line (ADR 0246). What the configuration files hold is read before the push.
+// the command line. What the configuration files hold is read before the push.
 describe('forbiddenReason on a push configured on its command line', () => {
   const configured = [
     'git -c remote.origin.mirror=true push origin',
@@ -1290,7 +1290,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
     'git -c core.quotePath=false -c remote.origin.push=+HEAD push',
     'git --config-env=remote.origin.mirror=MIRROR push',
     'git --config-env remote.origin.push=SPEC push',
-    // An included file may set a remote's settings (review of #635).
+    // An included file may set a remote's settings.
     'git -c include.path=mirror.cfg push',
     'git -c includeIf.onbranch:main.path=mirror.cfg push',
     'git -c "$setting" push',
@@ -1299,8 +1299,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
     'GIT_CONFIG_GLOBAL=mirror.cfg git push',
     'git config remote.origin.push :refs/heads/x && git push',
     'git remote add --mirror=push backup ../b && git push backup',
-    // Behind an option the gate does not know, git's own options may still follow its value
-    // (review of #651).
+    // Behind an option the gate does not know, git's own options may still follow its value.
     'git --frobnicate x -c remote.origin.mirror=true push origin',
     'git --frobnicate x --config-env=remote.origin.mirror=MIRROR push',
     'git --frobnicate x --config-env remote.origin.push=SPEC push',
@@ -1311,7 +1310,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
     });
   }
 
-  // git config or git remote behind an option the gate does not know (review of #651).
+  // git config or git remote behind an option the gate does not know.
   for (const command of [
     'git --frobnicate x config remote.origin.mirror true && git push',
     'git --frobnicate x remote set-url origin ../b && git push',
@@ -1323,7 +1322,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
     });
   }
 
-  // The line names every key it blocks, so a session can tell what to remove (review of #635).
+  // The line names every key it blocks, so a session can tell what to remove.
   it('names include settings in the line', () => {
     assert.match(forbiddenReason('git -c include.path=mirror.cfg push') ?? '', /include\.\*/);
   });
@@ -1344,7 +1343,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
     });
   }
 
-  // A setting that is no push setting, behind an option the gate does not know (review of #651).
+  // A setting that is no push setting, behind an option the gate does not know.
   for (const command of ['git --frobnicate x -c core.quotePath=false push origin']) {
     it(`does not forbid (regression test): ${command}`, () => {
       assert.equal(forbiddenReason(command), undefined);
@@ -1352,7 +1351,7 @@ describe('forbiddenReason on a push configured on its command line', () => {
   }
 });
 
-// The bypasses from the independent review of #30 (#42): wrappers, other shells, substitutions,
+// Bypasses through wrappers, other shells, substitutions,
 // variables and quoted paths. Each case is a force push or a merge in disguise.
 describe('forbiddenReason through wrappers and other shells', () => {
   const encoded = (command: string): string => Buffer.from(command, 'utf16le').toString('base64');
@@ -1458,8 +1457,7 @@ describe('forbiddenReason through wrappers and other shells', () => {
     assert.match(forbiddenReason(`${'eval '.repeat(40)}git status`) ?? '', /too deeply/);
   });
 
-  // git's -h is help only as its first word, also now that the gate knows it takes no value
-  // (ADR 0246, ADR 0256).
+  // git's -h is help only as its first word, though the gate knows it takes no value.
   for (const command of ['git -c x=y -h push -f origin x', 'git --no-pager -h push -f origin x']) {
     it(`forbids force push behind a later -h (regression test): ${command}`, () => {
       assert.match(forbiddenReason(command) ?? '', /^Force push/);
@@ -1487,7 +1485,7 @@ describe('forbiddenReason through wrappers and other shells', () => {
 });
 
 // A command bash or PowerShell could not run (an unclosed quote) is read without its quotes, so
-// honouring quotes never hides a push behind a stray one (#42).
+// honouring quotes never hides a push behind a stray one.
 describe('forbiddenReason on a command with an unclosed quote', () => {
   for (const command of ['echo "unclosed; git push -f', "echo 'unclosed\ngit push -f"]) {
     it(`reads it without its quotes: ${JSON.stringify(command)}`, () => {
@@ -1496,7 +1494,7 @@ describe('forbiddenReason on a command with an unclosed quote', () => {
   }
 });
 
-// Commands that look like the bypasses above but neither push nor merge (#42).
+// Commands that look like the bypasses above but neither push nor merge.
 describe('forbiddenReason and isGatedCommand on look-alikes of the bypasses', () => {
   // Text in a string is not a command unless something runs it.
   const allowed = [
@@ -1538,8 +1536,8 @@ describe('forbiddenReason and isGatedCommand on look-alikes of the bypasses', ()
   }
 });
 
-// Disguises the gate already caught because it split on ( { & | ; even inside quotes, or stripped
-// quotes from words. They must stay caught once it honours quotes (#42).
+// Disguises a gate that split on ( { & | ; even inside quotes, or stripped quotes from words,
+// would catch: a gate that honours quotes must catch them too.
 describe('forbiddenReason and isGatedCommand on disguises caught before #42', () => {
   const forcePushes = [
     "'git push -f' | iex",
@@ -1567,7 +1565,7 @@ describe('forbiddenReason and isGatedCommand on disguises caught before #42', ()
   });
 });
 
-// Each shell's own escapes inside quotes, and the ends of options and substitutions (#42).
+// Each shell's own escapes inside quotes, and the ends of options and substitutions.
 describe('forbiddenReason on quoting details', () => {
   const forcePushes = [
     // PowerShell doubles a quote inside a string; bash reads '' as two empty strings.
@@ -1657,7 +1655,7 @@ describe('precheck on pushes hidden from a plain search for git', () => {
 });
 
 // The tool says which shell runs the command, so the gate reads it that way only; what that
-// command runs in turn is still read both ways (#42).
+// command runs in turn is still read both ways.
 describe("precheck reads a command in its tool's shell", () => {
   const cases: [name: string, tool: string | undefined, command: string, gated: boolean][] = [
     ['an escaped quote in a bash string', 'Bash', 'grep -E "a \\"|gh pr create" notes.md', false],
@@ -1686,7 +1684,6 @@ describe("precheck reads a command in its tool's shell", () => {
   }
 });
 
-// Bypasses found by the review of #123 (#42), most of which the old gate caught.
 describe('forbiddenReason on the bypasses found in review', () => {
   const forcePushes = [
     // An apostrophe in a comment or a heredoc body is no quote to the shell.
@@ -1730,7 +1727,6 @@ describe('forbiddenReason on the bypasses found in review', () => {
   }
 });
 
-// Bypasses found by the second review of #123 (#42).
 describe('precheck on words split by quotes and escapes', () => {
   // The pre-filter reads the raw hook input, where quotes and escapes still split the words.
   const split: [tool: string | undefined, command: string, reason: RegExp][] = [
@@ -1758,7 +1754,7 @@ describe('precheck on words split by quotes and escapes', () => {
   }
 });
 
-// A line continuation inside a word, which each shell removes before it reads the word (#158).
+// A line continuation inside a word, which each shell removes before it reads the word.
 describe('precheck on words split by line continuations', () => {
   const split: [tool: string, command: string][] = [];
   for (const newline of ['\n', '\r\n']) {
@@ -1792,11 +1788,11 @@ describe('precheck on words split by line continuations', () => {
     });
   }
 
-  // Bash removes a backslash-newline inside double quotes too (#359).
+  // Bash removes a backslash-newline inside double quotes too.
   const FORCE =
     'Force push is blocked: update a pushed branch by merging origin/main; never rebase or force-push a branch that has been pushed (CLAUDE.md).';
   // Bash may keep the CR of a backslash-CRLF: the PowerShell reading of the nested string still
-  // reads its next line as a command. An escaped backslash keeps its newline (review of #372).
+  // reads its next line as a command. An escaped backslash keeps its newline.
   it('still reads the line after a backslash-CRLF in double quotes as a command', () => {
     assert.equal(forbiddenReason('bash -c "echo \\\r\ngit push -f"'), FORCE);
   });
@@ -1829,7 +1825,7 @@ describe('precheck on words split by line continuations', () => {
   }
 
   // A backslash before n that is no line continuation keeps its n, in the raw input as in the
-  // command (#158, review of #355).
+  // command.
   const backslashN: string[] = [
     'bash -c "\\\\npx some-pkg"',
     '"C:\\\\tools\\\\npx.cmd" cowsay',
@@ -1885,7 +1881,6 @@ describe('forbiddenReason on the bypasses found in the second review', () => {
   });
 });
 
-// Limits and the pre-filter, pinned after the review of #123 (#42).
 describe('precheck limits and pre-filter', () => {
   it('blocks a command too wide to read, though shallow', () => {
     const strings = Array.from({ length: 3000 }, (_, i) => `"x${i}"`).join(' ');
@@ -1910,7 +1905,7 @@ describe('precheck limits and pre-filter', () => {
   }
 
   // The pre-filter reads only the command, so a path or description that spells git or gh does not
-  // send the call to the parser (#152).
+  // send the call to the parser.
   it('lets through a command that mentions neither git nor gh without reading it, wherever the checkout is', async () => {
     const { calls, runCheck } = fakeCheck({ ok: false, output: '' });
     // Too wide to read, so the parser would block it.
@@ -1928,7 +1923,7 @@ describe('precheck limits and pre-filter', () => {
     assert.deepEqual(calls, []);
   });
 
-  // The tool's name no longer sends every PowerShell call to the parser (ADR 0056).
+  // The tool's name alone does not send a PowerShell call to the parser.
   it('lets through a PowerShell command that mentions neither git nor gh without reading it', async () => {
     const { calls, runCheck } = fakeCheck({ ok: false, output: '' });
     const command = `bash -c ${Array.from({ length: 3000 }, (_, i) => `"x${i}"`).join(' ')}`;
@@ -1947,7 +1942,7 @@ describe('precheck limits and pre-filter', () => {
 });
 
 describe('precheck when the HEAD check cannot answer', () => {
-  // A check that times out also blocks (#42): a hung git must not hold the gate until the hook's
+  // A check that times out also blocks: a hung git must not hold the gate until the hook's
   // own limit, and must not let the push through.
   it('blocks a push with one line, without running the check', async () => {
     const { calls, runCheck } = fakeCheck({ ok: true, output: '' });
@@ -2149,7 +2144,7 @@ describe('precheck on gh pr ready', () => {
     });
   });
 
-  // Plain documentation needs no review summary (#183): *.md in a subfolder of docs/ other than adr/ and design/.
+  // Plain documentation needs no review summary: *.md in a subfolder of docs/ other than adr/ and design/.
   for (const files of [
     ['docs/milestones/README.md'],
     ['docs/milestones/m0.md'],
@@ -2276,7 +2271,7 @@ describe('precheck on gh pr ready', () => {
     });
   }
 
-  // Opening a pull request pushes nothing, so the lookup sees the head it marks ready (ADR 0135).
+  // Opening a pull request pushes nothing, so the lookup sees the head it marks ready.
   it('looks the pull request up when gh pr create is in the same command', async () => {
     const { result, lookups, checks } = await ready(
       'gh pr create --draft && gh pr ready 160',
@@ -2299,7 +2294,7 @@ describe('precheck on gh pr ready', () => {
     ['Bash', 'GH_REPO=owner/other gh pr ready 160'],
     ['Bash', 'export GH_REPO=owner/other; gh pr ready 160'],
     ['Bash', 'env GH_HOST=example.com gh pr ready 160'],
-    // A line continuation inside the name (#158).
+    // A line continuation inside the name.
     ['Bash', 'GH_RE\\\nPO=owner/other gh pr ready 160'],
     ['Bash', 'GH_RE\\\r\nPO=owner/other gh pr ready 160'],
     ['PowerShell', "$env:GH_REPO = 'owner/other'; gh pr ready 160"],
@@ -2511,7 +2506,7 @@ describe('ghPullRequest', () => {
     ],
     ['lists a file without a path', { files: [{ name: 'docs/a.md' }], changedFiles: 1 }],
     // GitHub lists a moved file by its new path only, so a reviewed file moved into docs/ would look
-    // like plain docs (#187 review).
+    // like plain docs.
     [
       'lists a renamed file',
       { files: [{ path: 'docs/claude.md', changeType: 'RENAMED' }], changedFiles: 1 },
@@ -2661,7 +2656,7 @@ describe('precheck on forbidden commands', () => {
   }
 });
 
-// gh api can merge a pull request as gh pr merge does: a PUT to its merge endpoint (#297).
+// gh api can merge a pull request as gh pr merge does: a PUT to its merge endpoint.
 // GraphQL is not read: the ruleset on main owns merging (ADR 0135).
 describe('forbiddenReason on a merge through gh api', () => {
   const blocked = [
@@ -2721,7 +2716,7 @@ describe('forbiddenReason on a merge through gh api', () => {
 });
 
 // An empty or wrong variable makes a recursive delete remove the wrong tree, so its path must be
-// written as it is (#281).
+// written as it is.
 describe('forbiddenReason on a recursive delete of a path built from a variable', () => {
   const blocked = [
     // rm with -r, -R or --recursive, alone, in a group or as a prefix GNU rm accepts.
@@ -2752,7 +2747,7 @@ describe('forbiddenReason on a recursive delete of a path built from a variable'
     'cmd /c "rmdir /S /Q %X%"',
     'del /s %X%',
     'erase /s %X%',
-    // Found in the review of #293: cmd's switches written together, a quoted option in bash, BSD
+    // cmd's switches written together, a quoted option in bash, BSD
     // rm's own flags, PowerShell's typographic dashes and a ( ) or @( ) argument.
     'rd /s/q %X%',
     'del /f/s/q %X%',
@@ -2772,29 +2767,29 @@ describe('forbiddenReason on a recursive delete of a path built from a variable'
     'Remove-Item -Recurse -Force (Get-Location)',
     'Remove-Item -Recurse @($p)',
     'rm -Recurse (Resolve-Path ..)',
-    // #296: cmd's switches written onto the program's name, which cmd reads as rd /s/q.
+    // cmd's switches written onto the program's name, which cmd reads as rd /s/q.
     'rd/s/q %X%',
     'del/s %X%',
     'RD/S/Q %X%',
     'rmdir/s %X%',
     'erase/f/s %X%',
     'cmd /c "rd/s/q %X%"',
-    // #296: a PowerShell splat, whose table the gate cannot read, may carry Recurse and the path;
+    // A PowerShell splat, whose table the gate cannot read, may carry Recurse and the path;
     // bash's rm reads @o as a path, so `rm @o` fails closed.
     'Remove-Item @o',
     'Remove-Item -Force @params',
     'ri @o',
     'rm @o',
-    // #296: a ( ) argument after an assignment.
+    // A ( ) argument after an assignment.
     '$null = Remove-Item -Recurse (Join-Path $root run)',
     '$r = rm -Recurse -Force (Get-Location)',
     '. Remove-Item -Recurse (Get-Location)',
-    // #296: a pipeline whose earlier stage is computed, into a recursive delete.
+    // A pipeline whose earlier stage is computed, into a recursive delete.
     '$p | Remove-Item -Recurse',
     'Get-ChildItem $d | Remove-Item -Recurse',
     '$d | Get-ChildItem | Remove-Item -Recurse -Force',
     '(Get-ChildItem $d) | ri -r',
-    // Review of #372: a pipeline goes on after a line that ends in a pipe or before one that starts
+    // A pipeline goes on after a line that ends in a pipe or before one that starts
     // with it, and through a script block or the call operator in a stage.
     '$p |\nRemove-Item -Recurse',
     '$p |\r\nRemove-Item -Recurse',
@@ -2855,7 +2850,7 @@ describe('forbiddenReason on a recursive delete of a path built from a variable'
     // A ( ) that starts a command is a group, not an argument.
     'if (Test-Path .foedrum/tmp/281) { Remove-Item -Recurse .foedrum/tmp/281 }',
     'Get-ChildItem .foedrum/tmp/218 | Remove-Item -Recurse',
-    // #296: the same forms with a literal path, without recursion, or after the pipeline ended.
+    // The same forms with a literal path, without recursion, or after the pipeline ended.
     'rd/s/q .foedrum\\tmp\\218',
     'del/q %X%',
     'Copy-Item @o',
@@ -2894,7 +2889,7 @@ describe('forbiddenReason on a recursive delete of a path built from a variable'
 
 describe('precheck on a recursive delete of a path built from a variable', () => {
   // None of these mention git, gh or the other words of the pre-filter, so it must let them reach
-  // the reader (#281).
+  // the reader.
   const blocked: [command: string, tool: string][] = [
     ['rm -rf "$dir"', 'Bash'],
     ['rm -rf `pwd`/run', 'Bash'],
@@ -2907,10 +2902,9 @@ describe('precheck on a recursive delete of a path built from a variable', () =>
     [`r''m -rf "$d"`, 'Bash'],
     // Computed without a $, % or backtick.
     ['Remove-Item -Recurse -Force (Get-Location)', 'PowerShell'],
-    // #296's forms.
     ['rd/s/q %X%', 'PowerShell'],
     ['$p | Remove-Item -Recurse', 'PowerShell'],
-    // A splat holds no $, %, backtick or ( (review of #372).
+    // A splat holds no $, %, backtick or (.
     ['Remove-Item @o', 'PowerShell'],
     ['Remove-Item -Force @params', 'PowerShell'],
     ['rm @o', 'Bash'],
@@ -2925,7 +2919,7 @@ describe('precheck on a recursive delete of a path built from a variable', () =>
     });
   }
 
-  // Bash reads no pipeline into a delete: rm reads no paths from its input (ADR 0138).
+  // Bash reads no pipeline into a delete: rm reads no paths from its input.
   for (const command of [
     'rm -rf .foedrum/tmp/218/run',
     'rm -f "$file"',
@@ -2957,7 +2951,7 @@ describe('precheck on a recursive delete of a path built from a variable', () =>
 });
 
 // npx and its relatives download a package the lockfile did not install, past the dependency
-// guard (#175).
+// guard.
 describe('precheck on npx and the commands that run a package like it', () => {
   const refusal = (run: string): string =>
     `\`${run}\` would download a package that isn't in package-lock.json. Use the project's tools: \`npm run lint -- --write\` formats with Biome.\n`;
@@ -3261,7 +3255,7 @@ describe('npmCheck', () => {
     assert.deepEqual(result, { ok: false, output: 'not ok 1 - café\n' });
   });
 
-  // A branch that has not merged main since ADR 0249 has a check that refuses the argument.
+  // The check of a branch behind main may not know the argument, and refuses it.
   it("fails with a line to merge origin/main when the tree's check does not know --no-tests", async () => {
     // The error an old check.ts throws: its strict parseArgs knows only --all.
     let refused = '';
@@ -3293,7 +3287,7 @@ describe('npmCheck', () => {
     assert.deepEqual(result, { ok: false, output: 'spawn ENOENT' });
   });
 
-  // The gate never lets a command through because it could not find npm (#41).
+  // The gate never lets a command through because it could not find npm.
   it('fails without starting a process when npm CLI is not next to node, naming each path it tried', async () => {
     const { calls, runProcess } = fakeProcess({ exitCode: 0, output: '' });
     const tried = ['/opt/node/lib/node_modules/npm/bin/npm-cli.js', '/elsewhere/npm-cli.js'];
@@ -3306,7 +3300,7 @@ describe('npmCheck', () => {
   });
 
   // Outside Windows the check leads a process group of its own, which a Ctrl+C on the push or
-  // the end of the hook does not reach: the gate passes its stop on and sets a deadline (#12).
+  // the end of the hook does not reach: the gate passes its stop on and sets a deadline.
   it("gives the check the gate's stop signal and a deadline between the steps' and the hook's", async () => {
     const options: (RunOptions | undefined)[] = [];
     const runProcess: RunProcess = async (_file, _args, _cwd, given) => {
@@ -3353,7 +3347,7 @@ const readJson = <T>(path: string): T =>
   (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}) as T;
 
 describe('local gate wiring', () => {
-  // The hook runs node on precheck.ts itself, without npm (#41), so no npm script is its entry.
+  // The hook runs node on precheck.ts itself, without npm, so no npm script is its entry.
   it('package.json has a check script and no hook entry point', () => {
     const { scripts } = readJson<{ scripts?: Record<string, string> }>(join(root, 'package.json'));
     assert.equal(scripts?.check, 'node scripts/check.ts');
@@ -3362,7 +3356,7 @@ describe('local gate wiring', () => {
 
   // No `if` filter: it only sees the start of a compound command, so `mkdir x && git push`
   // slipped through. precheck.ts decides for every call and exits early for most of them.
-  // node runs precheck.ts directly, without npm (#41): npm cost about 0.4 s per call. The
+  // node runs precheck.ts directly, without npm: npm costs about 0.4 s per call. The
   // command is anchored to the project and fails closed: when node or precheck.ts cannot run, it
   // explains why on stderr and exits 2, even on Claude Code versions without onFailure; precheck's
   // own exit 2 passes through without that message. The shell is pinned to bash so PowerShell

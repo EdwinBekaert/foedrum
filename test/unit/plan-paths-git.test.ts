@@ -1,5 +1,5 @@
 // The paths of a plan read at a commit (ADR 0233) with a fake git: the calls it makes and what it
-// reads from them; and on git's answers recorded once in test/fixtures/git/commit-reads/ (ADR 1472).
+// reads from them; and on git's answers recorded once in test/fixtures/git/commit-reads/.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

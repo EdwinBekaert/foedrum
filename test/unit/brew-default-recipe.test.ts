@@ -1,8 +1,8 @@
 // `foedrum brew` on an issue with no recipe label runs the Brewery's default recipe, `mash-in`
-// unless foedrum.jsonc's `defaultRecipe` names another of type `mash` (ADR 0370); `foedrum serve`
-// does the same for a claimed order's Brewery issue, and still waits for a Brewery issue a person
-// opened for its routing deadline (ADR 0449). serve's shell with an in-memory store, fake
-// worktrees, a fake GitHub and the scripted runner; no process starts (ADR 0021).
+// unless foedrum.jsonc's `defaultRecipe` names another of type `mash`; `foedrum serve` does the
+// same for a claimed order's Brewery issue, and still waits for a Brewery issue a person opened for
+// its routing deadline. serve's shell with an in-memory store, fake worktrees, a fake GitHub and
+// the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
@@ -26,7 +26,7 @@ import { serveFixture } from '../helpers/serve-fixture.ts';
 
 // A second recipe like stout, so the Innkeeper has two to offer beside porter and nip.
 const mild = JSON.stringify({ ...JSON.parse(recipe), name: 'mild', description: 'A mild.' });
-// A Brewery's own mash-in that builds, replacing Foedrum's (ADR 0098).
+// A Brewery's own mash-in that builds, replacing Foedrum's.
 const buildingMashIn = JSON.stringify({ ...JSON.parse(recipe), name: 'mash-in' });
 const web = { alias: 'web', intake: { labels: ['foedrum'] } };
 
@@ -73,7 +73,7 @@ const defaultSetup = (
   );
 };
 
-/** The router's choice of the default recipe, as the batch records it (ADR 0370). */
+/** The router's choice of the default recipe, as the batch records it. */
 const byDefault = (name: string) => ({
   name,
   type: 'mash',
@@ -112,7 +112,7 @@ describe('runBrew on an issue with no recipe label (ADR 0370)', () => {
       f.lines.at(-1),
       'foedrum brew: answer them in order with foedrum answer 13 <answer 1>, then brew again',
     );
-    // A router's choice labels nothing: the issue's next order is routed as it is (ADR 0370).
+    // A router's choice labels nothing: the issue's next order is routed as it is.
     assert.deepStrictEqual(recipeLabels('acme/brewery', 13), []);
   });
 
@@ -314,7 +314,7 @@ describe('runServe on an issue with no recipe label (ADR 0370)', () => {
     const waits = {
       clock: () => new Date(now),
       wait: async () => {
-        // An hour a tick, past the routing deadline in a day (ADR 0032).
+        // An hour a tick, past the routing deadline in a day.
         now += 3_600_000;
         await new Promise((resolve) => setTimeout(resolve, 1));
         if (lane()?.kind !== 'ordered' || now > t0.getTime() + 72 * 3_600_000) {
@@ -344,7 +344,7 @@ describe('runServe on a claimed order whose Brewery issue has no recipe label (A
     whyBlocking: 'The recipe decides what runs next',
   };
 
-  /** web-7 claimed, whose Brewery issue #40 the driver opened and no person labelled (ADR 0144). */
+  /** web-7 claimed, whose Brewery issue #40 the driver opened and no person labelled. */
   const claimedOrder = (fields: { only?: string } = {}) => {
     const result = defaultSetup(f.dir.path, { config: config({}, web), ...fields });
     f.setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
@@ -397,7 +397,7 @@ describe('runServe on a claimed order whose Brewery issue has no recipe label (A
       const lane = batch()?.lane;
       return lane?.kind === 'stuck' && lane.reason.kind === 'needs_input';
     };
-    // Served on past the hour a batch may wait to be routed (ADR 0032), with the question asked.
+    // Served on past the hour a batch may wait to be routed, with the question asked.
     const elapsed = await serveUntil(github, (served) => asked() && served > 2 * hour, {
       runner: () => asks,
     });

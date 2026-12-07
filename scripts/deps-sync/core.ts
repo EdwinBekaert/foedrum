@@ -1,5 +1,5 @@
 // Decides whether node_modules still matches package-lock.json, from the text of the two lock
-// files (ADR 0021). npm ci records what it installed in node_modules/.package-lock.json.
+// files. npm ci records what it installed in node_modules/.package-lock.json.
 
 interface Entry {
   version?: unknown;

@@ -1,4 +1,4 @@
-// Reading the Brewery's recipe and brewer files (ADR 0053), the shell: a real folder under
+// Reading the Brewery's recipe and brewer files, the shell: a real folder under
 // .foedrum/tmp/tests. What the files mean is in recipe-files.test.ts.
 
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { ModelsConfig } from '../../src/schemas/models.ts';
 import { readDoc, readJsonc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 describe('readBreweryFiles', () => {
@@ -104,7 +105,7 @@ describe('readBreweryFiles', () => {
     assert.equal(found.path, 'defaults/models.jsonc');
     const read = readJsonc(found.text, ModelsConfig);
     assert.ok(read.valid, read.valid ? '' : read.reason);
-    // The tasted list grows with each Flight's pull request (ADR 0416), so only the mapping is pinned.
+    // The tasted list grows with each Flight's pull request, so only the mapping is pinned.
     const { models, efforts } = read.value.claude;
     assert.deepEqual(
       { models, efforts },
@@ -276,7 +277,7 @@ describe('breweryRecipes', () => {
 
   it("loads the Brewery's recipes", () => {
     write('brewers', 'roaster.md', brewerText('roaster'));
-    write('recipes', 'pale.jsonc', recipeText('pale', [{ brewer: 'roaster' }]));
+    write('recipes', 'pale.jsonc', recipeText('pale', [brewerStep(undefined, 'roaster')]));
     assert.equal(breweryRecipes(brewery.path).find('pale')?.firstStep, 'roaster');
   });
 
@@ -295,7 +296,7 @@ describe('breweryRecipes', () => {
   });
 
   it("throws doctor's line when a file is not valid", () => {
-    write('recipes', 'pale.jsonc', recipeText('pale', [{ brewer: 'roaster' }]));
+    write('recipes', 'pale.jsonc', recipeText('pale', [brewerStep(undefined, 'roaster')]));
     assert.throws(() => breweryRecipes(brewery.path), {
       message: `${INVALID_RECIPES}: recipes/pale.jsonc: it names no brewer "roaster" that the Brewery's brewers/ or Foedrum's defaults have (ADR 0098)`,
     });

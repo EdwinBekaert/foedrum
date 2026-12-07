@@ -28,6 +28,7 @@ import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -42,7 +43,7 @@ const pathOf = (ref: AttemptRef) => join(workRoot, 'attempts', ref.batchId, ref.
 
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'], maxAttempts: 1 }),
-  // talk is a person's session (ADR 0222).
+  // talk is a person's session.
   sip: fakeRecipe({ steps: ['plan', 'talk'], interactive: ['talk'] }),
   flight: fakeRecipe({ steps: ['look'], groups: { look: ['eye', 'talk'] }, interactive: ['talk'] }),
 });
@@ -52,15 +53,15 @@ const loaded = loadRecipes({
     {
       path: 'recipes/pint.jsonc',
       text: recipeText('pint', [
-        { id: 'plan', brewer: 'planner' },
-        { id: 'implement', brewer: 'coder', effort: 'larger' },
+        brewerStep('plan', 'planner'),
+        brewerStep('implement', 'coder', { effort: 'larger' }),
       ]),
     },
     {
       path: 'recipes/sip.jsonc',
       text: recipeText('sip', [
-        { id: 'plan', brewer: 'planner' },
-        { id: 'talk', brewer: 'planner', interactive: true, prompt: 'Talk it through.' },
+        brewerStep('plan', 'planner'),
+        brewerStep('talk', 'planner', { interactive: true, prompt: 'Talk it through.' }),
       ]),
     },
   ],
@@ -307,8 +308,6 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.doesNotMatch(JSON.stringify(settings[0]?.settings), /npm test/);
   });
 
-  // ADR 0162: and re-open the toolchain folders of serve's PATH under its home.
-  // ADR 0414: and hide from sandboxed commands the agent keys serve passes to claude.
   it('writes the settings again hiding the agent keys serve passes to claude', async () => {
     const base = { PATH: '/bin', ANTHROPIC_AUTH_TOKEN: 'token-test' };
     const withKey = { ...setup, brewerEnv: { ...setup.brewerEnv, base } };
@@ -342,7 +341,7 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.deepEqual(settings, [
       { file, settings: attemptSettings({ ...permissions, sandbox: true }) },
     ]);
-    // ADR 0183: the engine's rules beside the settings, as the attempt had them.
+    // The engine's rules beside the settings, as the attempt had them.
     const system = join(
       workRoot,
       'attempt-settings',
@@ -909,11 +908,11 @@ describe('foedrum resume (ADR 0126)', () => {
       recipes: [
         {
           path: 'recipes/mash.jsonc',
-          text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper', effort: 'small' }]),
+          text: recipeText('mash', [brewerStep('innkeep', 'innkeeper', { effort: 'small' })]),
         },
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster', effort: 'full' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster', { effort: 'full' })]),
         },
       ],
       brewers: [
@@ -1013,11 +1012,11 @@ describe('foedrum resume (ADR 0126)', () => {
         recipes: [
           {
             path: 'recipes/mash.jsonc',
-            text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper', effort: 'full' }]),
+            text: recipeText('mash', [brewerStep('innkeep', 'innkeeper', { effort: 'full' })]),
           },
           {
             path: 'recipes/pale.jsonc',
-            text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster', effort: 'full' }]),
+            text: recipeText('pale', [brewerStep('brew', 'brewmaster', { effort: 'full' })]),
           },
         ],
         brewers: [

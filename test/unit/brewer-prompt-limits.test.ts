@@ -1,5 +1,5 @@
 // Each default brewer's prompt states the out doc limits its schema sets, next to the field, so a
-// brewer does not learn them by failing (#655).
+// brewer does not learn them by failing.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -93,7 +93,7 @@ const noDispositions = {
   'dispositions.why': noFindingsBack,
 };
 
-// Every default brewer may end its out doc with a handover (ADR 0340).
+// Every default brewer may end its out doc with a handover.
 const handover: readonly Limit[] = [
   ['handover', MOST_HANDOVER_LINES, 'lines'],
   ['handover', MAX_HANDOVER_LINE, 'characters'],
@@ -118,7 +118,7 @@ const brewers: Record<string, Expected> = {
       ['original', MAX_MUTANT_LINE, 'characters'],
       ['replacement', MAX_MUTANT_LINE, 'characters'],
       ['description', MAX_MUTANT_DESCRIPTION, 'characters'],
-      // The test files a mutant names (ADR 0489).
+      // The test files a mutant names.
       ['tests', 10, 'test files'],
       ['tests', MAX_MUTANT_FILE, 'characters'],
     ],
@@ -181,6 +181,12 @@ const brewers: Record<string, Expected> = {
       ['removed', MOST_POLISHING_LINES, 'checks'],
       ['check', MAX_POLISHING_LINE, 'characters'],
       ['heldBy', MAX_POLISHING_LINE, 'characters'],
+      ['howItWorks', MAX_HOW_IT_WORKS, 'characters'],
+      ['seeIt', MAX_SEE_IT, 'characters'],
+      ['beforeAfter', MOST_BEFORE_AFTER, 'rows'],
+      ['case', MAX_BEFORE_AFTER, 'characters'],
+      ['before', MAX_BEFORE_AFTER, 'characters'],
+      ['after', MAX_BEFORE_AFTER, 'characters'],
       ['dispositions', MOST_DISPOSITIONS, 'entries'],
       ['why', MAX_DISPOSITION_WHY, 'characters'],
     ],
@@ -218,8 +224,7 @@ const brewers: Record<string, Expected> = {
     ],
     unstated: noDispositions,
   },
-  // The map is in the body: its schema is the contract's, with no limit beyond the handover's
-  // (ADR 0395).
+  // The map is in the body: its schema is the contract's, with no limit beyond the handover's.
   'maltster-map': {
     name: 'map',
     schema: OutDocFrontmatter,

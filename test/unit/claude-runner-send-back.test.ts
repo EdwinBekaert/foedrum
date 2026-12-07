@@ -1,5 +1,5 @@
-// The checks before a brewer's end in the real brewer runner's shell (ADR 0381), with a fake stream
-// process that plays the captured streams of #17 and a fake check process: a failure goes back to
+// The checks before a brewer's end in the real brewer runner's shell, with a fake stream process
+// that plays the captured streams in test/fixtures/claude-stream and a fake check process: a failure goes back to
 // the same session once, with `--resume`, and the second end is the attempt's.
 
 import assert from 'node:assert/strict';

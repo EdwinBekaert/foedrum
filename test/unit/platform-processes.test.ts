@@ -283,7 +283,7 @@ describe('execProcessWith', () => {
     });
   });
 
-  // A program that runs without its input would answer something else (#128).
+  // A program that runs without its input would answer something else.
   it('answers as not started, and ends the tree, when stdin was given but has no pipe', async () => {
     const child = new FakeExitChild(77);
     Object.assign(child, { stdin: null });
@@ -299,7 +299,7 @@ describe('execProcessWith', () => {
     assert.deepEqual(killed, [77]);
   });
 
-  // bwrap's --info-fd and --block-fd, a network stack's --ready-fd (ADR 0218).
+  // bwrap's --info-fd and --block-fd, a network stack's --ready-fd.
   it('gives the program its extra pipes as file descriptors 3 and up, handed over once it started', async () => {
     const child = new FakeExitChild();
     const three = new PassThrough();
@@ -374,7 +374,7 @@ describe('execProcessWith', () => {
   });
 
   // On Windows a .cmd or .bat file runs through cmd.exe, which hands its program the standard
-  // three only (review of #564).
+  // three only.
   it('starts nothing, and says so, when pipes come with a file that runs through the shell', async () => {
     const pipes = { count: 1, onPipes: () => {} };
     for (const resolved of ['C:\\tools\\stack.cmd', 'C:\\tools\\STACK.BAT']) {
@@ -403,7 +403,7 @@ describe('execProcessWith', () => {
     assert.equal((await running).exitCode, 0);
   });
 
-  // The deadline, the stop and the tree kill stay the runner's with extra pipes (ADR 0218).
+  // The deadline, the stop and the tree kill stay the runner's with extra pipes.
   it('ends the tree and destroys the extra pipes when the signal aborts a run that has them', async () => {
     const child = new FakeExitChild(79);
     const three = new PassThrough();
@@ -433,6 +433,21 @@ describe('execProcessWith', () => {
     await settle();
     child.close(0);
     assert.equal((await done).stdout, 'café');
+  });
+
+  // A failing npm run check writes to stderr, and the gate shows `output` to the user.
+  it('keeps a character whose bytes arrive in two chunks on stderr, in stderr and in output', async () => {
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
+    const done = exec('npm', ['run', 'check'], { cwd: '/work/tree' });
+    const bytes = Buffer.from('café\n', 'utf8');
+    child.stderr.write(bytes.subarray(0, 4));
+    child.stderr.write(bytes.subarray(4));
+    await settle();
+    child.close(3);
+    const result = await done;
+    assert.equal(result.stderr, 'café\n');
+    assert.equal(result.output, 'café\n');
   });
 
   // A crash or the OOM killer: the process ran, and something other than the runner ended it.
@@ -485,7 +500,7 @@ describe('execProcessWith', () => {
   });
 
   // On Windows a bare name would be looked up in the child's working directory first, where a
-  // repository can plant its own git.exe (#12).
+  // repository can plant its own git.exe.
   it('starts the file the spawner resolves the name to, in its environment', async () => {
     const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
@@ -505,7 +520,7 @@ describe('execProcessWith', () => {
     assert.equal(spawned[0]?.file, 'C:\\Program Files\\Git\\cmd\\git.exe');
   });
 
-  // A check's command is a line for the platform shell, not a program to look up (ADR 0069).
+  // A check's command is a line for the platform shell, not a program to look up.
   it('starts a command line through the shell as it is, without resolving it', async () => {
     const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
@@ -638,7 +653,7 @@ describe('execProcessWith', () => {
   });
 
   // A hook or a diff of untrusted content can write without end; the deadline does not bound
-  // the memory that takes (#91).
+  // the memory that takes.
   describe('with an output limit', () => {
     it('kills the whole tree when stdout and stderr together pass it, and answers at once', async () => {
       const child = new FakeExitChild(79);
@@ -706,7 +721,7 @@ describe('execProcessWith', () => {
   });
 
   describe('in a Job Object', () => {
-    // A spawner that holds processes in jobs, as the real one does on Windows (ADR 0039).
+    // A spawner that holds processes in jobs, as the real one does on Windows.
     const jobSpawner = (child: FakeExitChild, jobObjects = true) => {
       const { spawned, spawner } = fakeSpawner(child);
       spawner.jobObjects = jobObjects;
@@ -839,7 +854,7 @@ describe('execProcessWith', () => {
 });
 
 // The brewer runner reads claude's stream-json as it comes: a long attempt writes far more than
-// 4 MiB in total, but each line is one event (ADR 0046).
+// 4 MiB in total, but each line is one event.
 describe('streamProcessWith', () => {
   const streamer = (child: FakeExitChild | Error = new FakeExitChild(), jobObjects = false) => {
     const { spawned, killed, spawner } = fakeSpawner(child);
@@ -1042,7 +1057,7 @@ describe('streamProcessWith', () => {
     assert.deepEqual(killed, [85]);
   });
 
-  // The brewer runner relies on the job (ADR 0039): a stream must reach spawn as it was asked.
+  // The brewer runner relies on the job: a stream must reach spawn as it was asked.
   it('starts the program with its arguments, directory, environment and Job Object', async () => {
     const child = new FakeExitChild();
     const asked: unknown[] = [];
@@ -1238,7 +1253,7 @@ describe('streamProcessWith', () => {
     assert.deepEqual(await done, { exitCode: null, stderr: 'partial\nread EPIPE' });
   });
 
-  // A program that runs without its prompt would answer something else (#128).
+  // A program that runs without its prompt would answer something else.
   it('answers as not started, and ends the tree, when stdin was given but has no pipe', async () => {
     const child = new FakeExitChild(77);
     Object.assign(child, { stdin: null });
@@ -1259,7 +1274,7 @@ describe('streamProcessWith', () => {
     const refusal = 'foedrum job object: PowerShell runs in ConstrainedLanguage mode\r\n';
 
     // Between the direct child's exit and the close of its pipes, a kill would use an exited pid,
-    // which taskkill /T cannot follow to the grandchildren (#128).
+    // which taskkill /T cannot follow to the grandchildren.
     it('starts nothing where the spawner holds jobs and none was asked for', async () => {
       const child = new FakeExitChild();
       const { spawned, stream, options } = streamer(child, true);
@@ -1273,7 +1288,7 @@ describe('streamProcessWith', () => {
       assert.match(result.stderr, /^claude: streamProcess runs a program only in a Job Object/);
     });
 
-    // Fail closed (ADR 0039): the helper's refusal is not a line of the program's.
+    // Fail closed: the helper's refusal is not a line of the program's.
     it('answers as not started, and hands over no line, when the helper could not start it', async () => {
       const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, true);
@@ -1316,7 +1331,7 @@ describe('streamProcessWith', () => {
       assert.deepEqual(lines, [refusal.trimEnd()]);
     });
 
-    // Outside Windows no helper exists to refuse anything (ADR 0039).
+    // Outside Windows no helper exists to refuse anything.
     it('hands over the first line at once when the spawner holds no job', async () => {
       const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, false);
@@ -1586,7 +1601,7 @@ describe('startCommand (ADR 0413)', () => {
   });
 });
 
-// What the real spawner gives node's `spawn`, as data, so no program starts (ADR 0021, #1419).
+// What the real spawner gives node's `spawn`, as data, so no program starts.
 describe('nodeSpawnOptions', () => {
   const start = {
     file: '/usr/bin/git',
@@ -1664,7 +1679,7 @@ describe('spawnCommand', () => {
   const env = { PATH: 'C:\\nodejs', SystemRoot: 'D:\\WINDOWS' };
   // cmd.exe by its full path, never through ComSpec or a lookup that could find a planted one.
   const cmd = 'D:\\WINDOWS\\System32\\cmd.exe';
-  // cmd.exe then also skips the working directory when the .cmd file runs a bare `node` (#12).
+  // cmd.exe then also skips the working directory when the .cmd file runs a bare `node`.
   const shellEnv = { ...env, NoDefaultCurrentDirectoryInExePath: '1' };
 
   it('starts a program directly, without a shell, in the environment it was given', () => {

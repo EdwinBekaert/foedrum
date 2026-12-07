@@ -1,6 +1,6 @@
-// A lens step counts its attempts since its latest review (ADR 0324): each round the batch comes back
-// to the step has its brewer's attempts afresh, from Foedrum's own defaults, with the fake brewer
-// runner and scripted Tasters. No process starts (ADR 0021).
+// A lens step counts its attempts since its latest review: each round the batch comes back to the
+// step has its brewer's attempts afresh, from Foedrum's own defaults, with the fake brewer runner
+// and scripted Tasters. No process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -112,7 +112,7 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
     const events = await brew('nip', {
       ...nipUpToTasting(2),
       correctness: [asksChanges, approves],
-      // Findings in round 1, so acceptance runs again in round 2 (ADR 0357).
+      // Findings in round 1, so acceptance runs again in round 2.
       acceptance: [asksChanges, fails, approves],
       security: [approves, approves],
       'design-conformance': [approves, approves],
@@ -127,7 +127,7 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
     const events = await brew('nip', {
       ...nipUpToTasting(2),
       correctness: [asksChanges, approves],
-      // Findings in round 1, so acceptance runs again in round 2 (ADR 0357).
+      // Findings in round 1, so acceptance runs again in round 2.
       acceptance: [asksChanges, fails, fails, approves],
       security: [approves, approves],
       'design-conformance': [approves, approves],
@@ -154,7 +154,7 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
     const events = await brew('mash', {
       plan: [done, done],
       coverage: [asksChanges, approves],
-      // Findings in round 1, so sizing runs again in round 2 (ADR 0357).
+      // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges, fails, fails, approves],
       'naive-reader': [approves, approves],
     });

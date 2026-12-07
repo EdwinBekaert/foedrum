@@ -1,6 +1,6 @@
-// What cliFromCheckout wires into `foedrum status --watch` for the checkout behind origin/main (ADR
-// 1376): the count git gives in the checkout of Foedrum's code, read once, with no fetch. A fake runner
-// answers git and starts nothing (ADR 0021, ADR 0362).
+// What cliFromCheckout wires into `foedrum status --watch` for the checkout behind origin/main
+// (ADR 1376): the count git gives in the checkout of Foedrum's code, read once, with no fetch. A
+// fake runner answers git and starts nothing.
 
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';

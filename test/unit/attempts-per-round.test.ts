@@ -1,6 +1,5 @@
-// A step counts its attempts per round (ADR 0325): each round a route brings the batch back to it has
-// its limit afresh, from Foedrum's own defaults, with the fake brewer runner. No process starts
-// (ADR 0021).
+// A step counts its attempts per round: each round a route brings the batch back to it has its
+// limit afresh, from Foedrum's own defaults, with the fake brewer runner. No process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -15,6 +14,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const done = behave.succeed();
 const approves = behave.succeedWith({ verdict: 'approve', findings: [] });
@@ -34,15 +34,13 @@ const kettle = JSON.stringify({
   description: 'Brews an order, then has a blocking Brett mutate its change.',
   guidance: testGuidance,
   steps: [
-    { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-    {
-      id: 'mutate',
-      brewer: 'brett',
+    brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+    brewerStep('mutate', 'brett', {
       model: 'standard',
       effort: 'moderate',
       blocking: true,
       onBlocked: { findings: { goto: 'implement', maxRounds: 1 } },
-    },
+    }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,
@@ -198,7 +196,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   it("a stuck line says the attempts of this round, within the brewer's limit", async () => {
     const events = await brew('nip', {
       ...nipSentBack(),
-      // Findings in round 1, so acceptance runs again in round 2 (ADR 0357).
+      // Findings in round 1, so acceptance runs again in round 2.
       acceptance: [asksChanges, fails, fails, approves],
     });
     assertExhausted(events, 'acceptance', 2);

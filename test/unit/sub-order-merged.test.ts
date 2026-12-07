@@ -1,7 +1,7 @@
 // `foedrum merged` in the engine (ADR 1496): a person records that sub-orders' work merged in a
 // pull request no batch of theirs opened. decide records one event per sub-order, or none when one
 // is refused, and from then on the sub-order counts as merged wherever a batch's merged pull
-// request counts. Recorded events through the command log on an in-memory store (ADR 0021).
+// request counts. Recorded events through the command log on an in-memory store.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

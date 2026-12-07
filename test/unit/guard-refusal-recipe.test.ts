@@ -1,5 +1,5 @@
 // The recipe a Taster's attempt was scheduled under says which step its findings on the Gauger's
-// tests go back to (ADR 0528, ADR 0310).
+// tests go back to.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

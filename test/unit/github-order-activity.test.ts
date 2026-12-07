@@ -1,6 +1,6 @@
-// What a claimed issue's history says of it (ADR 0368): its events through the conditional reads
-// (ADR 0052), the edits of its body through GraphQL, and its comments, from synthetic answers
-// through a fake `fetch`; no network (ADR 0021).
+// What a claimed issue's history says of it: its events through the conditional reads, the edits
+// of its body through GraphQL, and its comments, from synthetic answers through a fake `fetch`; no
+// network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

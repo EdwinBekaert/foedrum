@@ -1,6 +1,5 @@
-// Brett (ADR 0017, ADR 0034, ADR 0311): a default brewer that proposes a few mutants of a batch's
-// change as one-line edits in its out doc, read-only. The engine checks them (src/checks/mutants.ts);
-// running them comes later (#798). Played on fakes: no model.
+// Brett: a default brewer that proposes a few mutants of a batch's change as one-line edits in its
+// out doc, read-only. The engine checks them (src/checks/mutants.ts). Played on fakes: no model.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -20,6 +19,7 @@ import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { mutantEdit } from '../helpers/mutant-edit.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // A Brewery with no files of its own: Brett and the Cellarman come from Foedrum's defaults.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -31,8 +31,8 @@ const room: BreweryFiles = {
       text: recipeText(
         'amber',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'mutate', brewer: 'brett' },
+          brewerStep('implement', 'cellarman'),
+          brewerStep('mutate', 'brett'),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },
@@ -84,7 +84,6 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
     assert.ok(MutantsOutDoc.safeParse(doc(0)).success);
   });
 
-  // ADR 0489: Brett names the test files that should catch each mutant, as paths from the root.
   describe('the test files a mutant names (ADR 0489)', () => {
     const docOf = (mutant: Record<string, unknown>) => ({
       status: 'done',

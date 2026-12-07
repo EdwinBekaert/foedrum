@@ -7,15 +7,16 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { readJsonc } from '../../src/schemas/read.ts';
 import { DefaultRecipe } from '../../src/schemas/recipe.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const root = join(import.meta.dirname, '..', '..', 'defaults');
 // Default brewers and lenses are Markdown, so every JSONC file under defaults/ is a recipe
-// (architecture §14), wherever it is, except the defaults' models.jsonc (ADR 0153).
+// wherever it is, except the defaults' models.jsonc.
 const recipes = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
   (name) => name.endsWith('.jsonc') && name !== 'models.jsonc',
 );
 
-// Default recipes are language-independent (ADR 0023): their check steps name one of the five
+// Default recipes are language-independent: their check steps name one of the five
 // checks, never a literal command. That DefaultRecipe rejects a literal command, also inside a
 // loop, is tested in recipe.test.ts.
 describe('the recipes under defaults/', () => {
@@ -105,15 +106,13 @@ describe('the default plan lens (ADR 0312)', () => {
   it('a step after plan that names plan/naive-reader loads it from defaults/lenses/plan/', () => {
     const files = readBreweryFiles(join(root, '..', 'no-brewery'));
     const steps = [
-      { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-      {
-        id: 'naive',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('naive', 'taster', {
         model: 'standard',
         effort: 'moderate',
         lens: 'plan/naive-reader',
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ];
     const kettle = {
       name: 'kettle',

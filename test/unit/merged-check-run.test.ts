@@ -1,5 +1,5 @@
 // One run of the checks on an open pull request's merged tree (ADR 0203): a fake tree and a fake
-// check runner, and the command log on a store in memory (ADR 0021).
+// check runner, and the command log on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -96,7 +96,7 @@ describe('mergedCheckRun', () => {
         refs: ['test'],
         tree: { repo: 'acme/web', path: merged },
         deadlineAt: new Date(now.getTime() + GREEN_MS).toISOString(),
-        // Where the check runner reads the test maps of the merged tree (ADR 0307).
+        // Where the check runner reads the test maps of the merged tree.
         merged: { head, tip },
       },
     ]);

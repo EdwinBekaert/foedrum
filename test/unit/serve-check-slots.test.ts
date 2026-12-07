@@ -1,7 +1,6 @@
-// The Brewery's cap on check steps through `foedrum serve`'s own wiring (ADR 0526, ADR 0539): a
-// check of an open pull request's merged tree takes a check slot as a check step does, and a Brett
-// step holds one too. An in-memory store, fake worktrees, a fake GitHub and a fake check command;
-// no process starts (ADR 0021).
+// The Brewery's cap on check steps through `foedrum serve`'s own wiring (ADR 0539): a check of an
+// open pull request's merged tree takes a check slot as a check step does, and a Brett step holds
+// one too. An in-memory store, fake worktrees, a fake GitHub and a fake check command.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -15,18 +14,19 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, porter, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
-// The cellarman brews, then Brett proposes mutants of its change (ADR 0313).
+// The cellarman brews, then Brett proposes mutants of its change.
 const tasting = JSON.stringify({
   name: 'tasting',
   type: 'brew',
   description: 'Brews an order, then has Brett mutate its change.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'brett', brewer: 'brett', model: 'standard', effort: 'moderate' },
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    brewerStep('brett', 'brett', { model: 'standard', effort: 'moderate' }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,
@@ -273,7 +273,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
      * Batch 13-1 opens its pull request; batch 14-1 is ordered then, and its Brett step runs until
      * serve stops. The base of the pull request moves when Brett has started, so the merged tree of
      * 13-1 is due while Brett holds its slot. Returns what ran in the merged folder, and the phases
-     * of the slot records of 13-1 (ADR 0539).
+     * of the slot records of 13-1.
      */
     const mergedAfterBrett = async (cap: number | undefined) => {
       const { setup, log, runner, brettStarts, onBrett } = withBrett({ 13: 'porter' }, cap);

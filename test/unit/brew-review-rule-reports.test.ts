@@ -1,4 +1,4 @@
-// /brew-review lets a reviewer report a house-yeast rule as wrong, as a batch's Taster may (#1162):
+// /brew-review lets a reviewer report a house-yeast rule as wrong, as a batch's Taster may:
 // the lens reviewers are told a rule can be wrong, the session handles such a finding like any other,
 // and a new lesson is worded with the situation it holds in.
 

@@ -11,6 +11,7 @@ import {
   stepId,
   stepKind,
 } from '../../src/schemas/recipe.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'recipes');
 
@@ -22,11 +23,11 @@ const recipe = (steps: unknown[], fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-const plan = { id: 'plan', brewer: 'brewmaster' };
-const gauge = { id: 'gauge', brewer: 'gauger' };
+const plan = brewerStep('plan', 'brewmaster');
+const gauge = brewerStep('gauge', 'gauger');
 const tasting = {
   id: 'tasting',
-  parallel: [{ id: 'correctness', brewer: 'taster', lens: 'diff/correctness' }],
+  parallel: [brewerStep('correctness', 'taster', { lens: 'diff/correctness' })],
 };
 
 const accepted = (value: unknown): boolean => Recipe.safeParse(value).success;
@@ -45,7 +46,7 @@ describe('Recipe', () => {
     }
   });
 
-  // ADR 0017: the default is true only for recipes that write code, which the schema cannot see.
+  // The default is true only for recipes that write code, which the schema cannot see.
   it('leaves testFirst unset when the recipe does not say', () => {
     const parsed = Recipe.parse(recipe([plan])) as { testFirst?: boolean };
     assert.equal(parsed.testFirst, undefined);
@@ -64,7 +65,7 @@ describe('Recipe', () => {
   });
 
   it('defaults a check to expect a pass', () => {
-    const step = Step.parse({ id: 'green', check: 'test' });
+    const step = Step.parse(checkStep('green', 'test'));
     assert.deepEqual(step, { id: 'green', check: 'test', expect: 'pass' });
   });
 
@@ -123,11 +124,14 @@ describe('Recipe', () => {
 describe('step kinds', () => {
   // Typed as a record so that adding a step kind fails the typecheck until this list follows.
   const examples: Record<StepKind, unknown[]> = {
-    brewer: [{ brewer: 'cellarman' }, { id: 'review', brewer: 'taster', lens: 'diff/security' }],
+    brewer: [
+      brewerStep(undefined, 'cellarman'),
+      brewerStep('review', 'taster', { lens: 'diff/security' }),
+    ],
     check: [
-      { id: 'green', check: ['typecheck', 'lint', 'test'] },
-      { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-      { id: 'e2e', check: { run: 'npm run e2e' } },
+      checkStep('green', ['typecheck', 'lint', 'test']),
+      checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+      checkStep('e2e', { run: 'npm run e2e' }),
     ],
     parallel: [tasting],
     loop: [{ id: 'review', loop: { maxRounds: 2, until: 'tasting.verdict', steps: [tasting] } }],
@@ -160,25 +164,34 @@ describe('step kinds', () => {
     ['a step of no kind', { id: 'nothing' }],
     ['a step of two kinds', { id: 'both', brewer: 'cellarman', check: 'test' }],
     ['an unknown field', { brewer: 'cellarman', retries: 2 }],
-    ['a brewer name that is not path-safe', { brewer: 'Cellar Man' }],
-    ['a lens name that is not path-safe', { brewer: 'taster', lens: 'diff/../secrets' }],
-    ['a lens without its folder (ADR 0143)', { brewer: 'taster', lens: 'security' }],
-    ['a lens of another folder (ADR 0143)', { brewer: 'taster', lens: 'code/security' }],
+    ['a brewer name that is not path-safe', brewerStep(undefined, 'Cellar Man')],
+    [
+      'a lens name that is not path-safe',
+      brewerStep(undefined, 'taster', { lens: 'diff/../secrets' }),
+    ],
+    ['a lens without its folder (ADR 0143)', brewerStep(undefined, 'taster', { lens: 'security' })],
+    [
+      'a lens of another folder (ADR 0143)',
+      brewerStep(undefined, 'taster', { lens: 'code/security' }),
+    ],
     [
       'a lens with text before its folder (ADR 0143)',
-      { brewer: 'taster', lens: 'code/diff/security' },
+      brewerStep(undefined, 'taster', { lens: 'code/diff/security' }),
     ],
-    ['a lens named like a Windows device (ADR 0143)', { brewer: 'taster', lens: 'plan/aux' }],
+    [
+      'a lens named like a Windows device (ADR 0143)',
+      brewerStep(undefined, 'taster', { lens: 'plan/aux' }),
+    ],
     ['a blocking flag that is not a boolean', { brewer: 'brett', blocking: 'yes' }],
     ['onFail on a brewer step', { brewer: 'cellarman', onFail: { goto: 'plan', maxRounds: 1 } }],
-    ['an invalid deadline', { brewer: 'cellarman', deadline: '30 minutes' }],
+    ['an invalid deadline', brewerStep(undefined, 'cellarman', { deadline: '30 minutes' })],
     [
       'onBlocked for an environment blocker, which is always Stuck',
       { brewer: 'cellarman', onBlocked: { environment: { goto: 'plan', maxRounds: 1 } } },
     ],
     [
       'a route of zero rounds',
-      { brewer: 'x', onBlocked: { findings: { goto: 'p', maxRounds: 0 } } },
+      brewerStep(undefined, 'x', { onBlocked: { findings: { goto: 'p', maxRounds: 0 } } }),
     ],
     ['a session without an id', { session: 'refine', deadline: '2d' }],
     ['an unknown session', { id: 'chat', session: 'chat', deadline: '2d' }],
@@ -187,8 +200,8 @@ describe('step kinds', () => {
     ['a gate without a deadline', { id: 'approve', gate: 'human' }],
     ['an unknown action', { action: 'mergePullRequest' }],
     ['a parallel group without children', { id: 'tasting', parallel: [] }],
-    ['a parallel group without an id', { parallel: [{ brewer: 'taster' }] }],
-    ['a check in a parallel group', { id: 'p', parallel: [{ id: 'green', check: 'test' }] }],
+    ['a parallel group without an id', { parallel: [brewerStep(undefined, 'taster')] }],
+    ['a check in a parallel group', { id: 'p', parallel: [checkStep('green', 'test')] }],
     [
       'a gate in a parallel group',
       { id: 'p', parallel: [{ id: 'g', gate: 'human', deadline: '1d' }] },
@@ -212,28 +225,28 @@ describe('step kinds', () => {
 
 describe('check steps', () => {
   it('accepts a literal command, with per-OS overrides, in a Brewery recipe', () => {
-    const e2e = { id: 'e2e', check: { run: 'npm run e2e', windows: 'npm.cmd run e2e' } };
+    const e2e = checkStep('e2e', { run: 'npm run e2e', windows: 'npm.cmd run e2e' });
     assert.equal(accepted(recipe([e2e])), true);
-    assert.equal(accepted(recipe([{ id: 'all', check: ['test', { run: 'make e2e' }] }])), true);
-    const two = { id: 'e2e', check: [{ run: 'make e2e' }, { run: 'make smoke' }] };
+    assert.equal(accepted(recipe([checkStep('all', ['test', { run: 'make e2e' }])])), true);
+    const two = checkStep('e2e', [{ run: 'make e2e' }, { run: 'make smoke' }]);
     assert.equal(accepted(recipe([two])), true);
   });
 
   const invalid: [string, unknown][] = [
     ['an unknown check name', { id: 'c', check: 'tests' }],
     ['a command as a plain string', { id: 'c', check: 'npm run e2e' }],
-    ['an empty list of checks', { id: 'c', check: [] }],
-    ['a check listed twice', { id: 'c', check: ['test', 'lint', 'test'] }],
-    ['a literal command listed twice', { id: 'c', check: [{ run: 'make' }, { run: 'make' }] }],
+    ['an empty list of checks', checkStep('c', [])],
+    ['a check listed twice', checkStep('c', ['test', 'lint', 'test'])],
+    ['a literal command listed twice', checkStep('c', [{ run: 'make' }, { run: 'make' }])],
     ['a check without an id', { check: 'test' }],
     ['an unknown expectation', { id: 'c', check: 'test', expect: 'maybe' }],
-    ['a red proof without of', { id: 'red', check: 'test', expect: 'fail' }],
-    ['a red proof of lint', { id: 'red', check: 'lint', expect: 'fail', of: 'gauge' }],
+    ['a red proof without of', checkStep('red', 'test', { expect: 'fail' })],
+    ['a red proof of lint', checkStep('red', 'lint', { expect: 'fail', of: 'gauge' })],
     [
       'a red proof of several checks',
-      { id: 'r', check: ['test', 'lint'], expect: 'fail', of: 'g' },
+      checkStep('r', ['test', 'lint'], { expect: 'fail', of: 'g' }),
     ],
-    ['a red proof of a literal command', { id: 'r', check: { run: 'x' }, expect: 'fail', of: 'g' }],
+    ['a red proof of a literal command', checkStep('r', { run: 'x' }, { expect: 'fail', of: 'g' })],
     [
       'onBlocked on a check',
       { id: 'c', check: 'test', onBlocked: { findings: { goto: 'p', maxRounds: 1 } } },
@@ -249,13 +262,13 @@ describe('check steps', () => {
 
 describe('DefaultRecipe', () => {
   it('accepts named checks', () => {
-    const value = recipe([gauge, { id: 'red', check: 'test', expect: 'fail', of: 'gauge' }]);
+    const value = recipe([gauge, checkStep('red', 'test', { expect: 'fail', of: 'gauge' })]);
     assert.equal(DefaultRecipe.safeParse(value).success, true);
   });
 
   const literal: [string, unknown][] = [
-    ['a literal command', recipe([{ id: 'e2e', check: { run: 'npm run e2e' } }])],
-    ['a literal command in a list', recipe([{ id: 'all', check: ['test', { run: 'make' }] }])],
+    ['a literal command', recipe([checkStep('e2e', { run: 'npm run e2e' })])],
+    ['a literal command in a list', recipe([checkStep('all', ['test', { run: 'make' }])])],
     [
       'a literal command inside a loop',
       recipe([
@@ -265,7 +278,7 @@ describe('DefaultRecipe', () => {
           loop: {
             maxRounds: 1,
             until: 'tasting.verdict',
-            steps: [{ id: 'c', check: { run: 'x' } }],
+            steps: [checkStep('c', { run: 'x' })],
           },
         },
       ]),
@@ -283,10 +296,10 @@ describe('DefaultRecipe', () => {
 
 describe('step ids', () => {
   it('accepts an id of 64 characters', () => {
-    assert.equal(accepted(recipe([{ id: 'x'.repeat(64), brewer: 'brewmaster' }])), true);
+    assert.equal(accepted(recipe([brewerStep('x'.repeat(64), 'brewmaster')])), true);
   });
 
-  // One case per PathSafeId rule (src/schemas/ids.ts): step ids become file names (ADR 0024).
+  // One case per PathSafeId rule (src/schemas/ids.ts): step ids become file names.
   const notPathSafe: [string, string][] = [
     ['an id of 65 characters', 'x'.repeat(65)],
     ['an upper-case letter', 'Plan'],
@@ -300,21 +313,21 @@ describe('step ids', () => {
   ];
   for (const [what, id] of notPathSafe) {
     it(`rejects ${what}`, () => {
-      assert.equal(accepted(recipe([{ id, brewer: 'brewmaster' }])), false);
+      assert.equal(accepted(recipe([brewerStep(id, 'brewmaster')])), false);
       assert.equal(accepted(recipe([{ id, gate: 'human', deadline: '1d' }])), false);
     });
   }
 
   it('rejects the id recipe, which expressions use for the recipe settings', () => {
-    assert.equal(accepted(recipe([{ id: 'recipe', brewer: 'brewmaster' }])), false);
+    assert.equal(accepted(recipe([brewerStep('recipe', 'brewmaster')])), false);
   });
 
   it('rejects a brewer named recipe without an id, which would default to the reserved id', () => {
-    assert.equal(accepted(recipe([{ brewer: 'recipe' }])), false);
+    assert.equal(accepted(recipe([brewerStep(undefined, 'recipe')])), false);
   });
 
   it('defaults the id of a brewer step to the brewer name', () => {
-    assert.equal(stepId(Step.parse({ brewer: 'cellarman' })), 'cellarman');
+    assert.equal(stepId(Step.parse(brewerStep(undefined, 'cellarman'))), 'cellarman');
   });
 
   it('defaults the id of an action to its name in kebab case', () => {
@@ -323,19 +336,19 @@ describe('step ids', () => {
   });
 
   it('uses an explicit id', () => {
-    assert.equal(stepId(Step.parse({ id: 'review', brewer: 'taster' })), 'review');
+    assert.equal(stepId(Step.parse(brewerStep('review', 'taster'))), 'review');
     assert.equal(stepId(Step.parse({ id: 'pr', action: 'openPullRequest' })), 'pr');
   });
 
   const duplicates: [string, unknown[]][] = [
-    ['two steps with the same id', [plan, { id: 'plan', brewer: 'maltster' }]],
+    ['two steps with the same id', [plan, brewerStep('plan', 'maltster')]],
     [
       'two steps that default to the same brewer name',
-      [{ brewer: 'taster' }, { brewer: 'taster' }],
+      [brewerStep(undefined, 'taster'), brewerStep(undefined, 'taster')],
     ],
     [
       'an explicit id equal to a default id',
-      [{ brewer: 'taster' }, { id: 'taster', gate: 'human', deadline: '1d' }],
+      [brewerStep(undefined, 'taster'), { id: 'taster', gate: 'human', deadline: '1d' }],
     ],
     [
       'the same id inside a loop',
@@ -355,29 +368,25 @@ describe('step references', () => {
   it('accepts references to steps anywhere in the recipe, and to the recipe settings', () => {
     const value = recipe([
       { ...gauge, when: 'recipe.testFirst' },
-      {
-        id: 'red',
-        check: 'test',
+      checkStep('red', 'test', {
         expect: 'fail',
         of: 'gauge',
         onFail: { goto: 'gauge', maxRounds: 1 },
-      },
-      {
-        id: 'build',
-        brewer: 'cellarman',
+      }),
+      brewerStep('build', 'cellarman', {
         onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
-      },
+      }),
       {
         id: 'review',
         loop: {
           maxRounds: 2,
           until: "tasting.verdict == 'approve'",
-          steps: [tasting, { id: 'fix', brewer: 'cooper', when: "tasting.verdict != 'approve'" }],
+          steps: [tasting, brewerStep('fix', 'cooper', { when: "tasting.verdict != 'approve'" })],
         },
       },
       { action: 'openPullRequest', when: 'mutants.survivors' },
-      { id: 'mutants', brewer: 'brett', when: 'step.2.verdict' },
-      { id: 'step.2', brewer: 'taster' },
+      brewerStep('mutants', 'brett', { when: 'step.2.verdict' }),
+      brewerStep('step.2', 'taster'),
     ]);
     const result = Recipe.safeParse(value);
     assert.equal(result.success, true, result.error?.message);
@@ -386,17 +395,21 @@ describe('step references', () => {
   const unknown: [string, unknown[], (string | number)[]][] = [
     [
       'a goto to an unknown step',
-      [plan, { id: 'green', check: 'test', onFail: { goto: 'ghost', maxRounds: 1 } }],
+      [plan, checkStep('green', 'test', { onFail: { goto: 'ghost', maxRounds: 1 } })],
       ['steps', 1, 'onFail', 'goto'],
     ],
     [
       'a red proof of an unknown step',
-      [{ id: 'red', check: 'test', expect: 'fail', of: 'ghost' }],
+      [checkStep('red', 'test', { expect: 'fail', of: 'ghost' })],
       ['steps', 0, 'of'],
     ],
     [
       'an onBlocked route to an unknown step',
-      [{ brewer: 'cellarman', onBlocked: { findings: { goto: 'ghost', maxRounds: 1 } } }],
+      [
+        brewerStep(undefined, 'cellarman', {
+          onBlocked: { findings: { goto: 'ghost', maxRounds: 1 } },
+        }),
+      ],
       ['steps', 0, 'onBlocked', 'findings', 'goto'],
     ],
     [
@@ -448,11 +461,13 @@ describe('step references', () => {
             {
               id: 'tasting',
               parallel: [
-                { brewer: 'taster', onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } } },
+                brewerStep(undefined, 'taster', {
+                  onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+                }),
               ],
             },
-            { id: 'fix', brewer: 'cooper' },
-            { id: 'recheck', check: 'test', onFail: { goto: 'gauge', maxRounds: 1 } },
+            brewerStep('fix', 'cooper'),
+            checkStep('recheck', 'test', { onFail: { goto: 'gauge', maxRounds: 1 } }),
           ],
         },
       },
@@ -467,8 +482,8 @@ describe('step references', () => {
     [
       'a goto to a later step',
       [
-        { id: 'green', check: 'test', onFail: { goto: 'build', maxRounds: 1 } },
-        { id: 'build', brewer: 'cellarman' },
+        checkStep('green', 'test', { onFail: { goto: 'build', maxRounds: 1 } }),
+        brewerStep('build', 'cellarman'),
       ],
       ['steps', 0, 'onFail', 'goto'],
     ],
@@ -485,7 +500,7 @@ describe('step references', () => {
     ],
     [
       'a goto to its own step',
-      [plan, { id: 'green', check: 'test', onFail: { goto: 'green', maxRounds: 1 } }],
+      [plan, checkStep('green', 'test', { onFail: { goto: 'green', maxRounds: 1 } })],
       ['steps', 1, 'onFail', 'goto'],
     ],
     [
@@ -493,25 +508,30 @@ describe('step references', () => {
       [
         {
           id: 'r',
-          loop: { maxRounds: 1, until: 'fix.done', steps: [{ id: 'fix', brewer: 'cooper' }] },
+          loop: { maxRounds: 1, until: 'fix.done', steps: [brewerStep('fix', 'cooper')] },
         },
-        { id: 'green', check: 'test', onFail: { goto: 'fix', maxRounds: 1 } },
+        checkStep('green', 'test', { onFail: { goto: 'fix', maxRounds: 1 } }),
       ],
       ['steps', 1, 'onFail', 'goto'],
     ],
     [
       'an onBlocked route to a later step',
-      [{ brewer: 'cellarman', onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } } }, gauge],
+      [
+        brewerStep(undefined, 'cellarman', {
+          onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+        }),
+        gauge,
+      ],
       ['steps', 0, 'onBlocked', 'findings', 'goto'],
     ],
     [
       'a red proof of a later step',
-      [{ id: 'red', check: 'test', expect: 'fail', of: 'gauge' }, gauge],
+      [checkStep('red', 'test', { expect: 'fail', of: 'gauge' }), gauge],
       ['steps', 0, 'of'],
     ],
     [
       'a red proof of its own step',
-      [gauge, { id: 'red', check: 'test', expect: 'fail', of: 'red' }],
+      [gauge, checkStep('red', 'test', { expect: 'fail', of: 'red' })],
       ['steps', 1, 'of'],
     ],
   ];
@@ -545,12 +565,10 @@ describe('step references', () => {
 });
 
 describe('an interactive brewer step (ADR 0222)', () => {
-  const lauter = {
-    id: 'lauter',
-    brewer: 'maltster',
+  const lauter = brewerStep('lauter', 'maltster', {
     interactive: true,
     prompt: 'Plan it with me.',
-  };
+  });
 
   it('accepts a brewer step that says interactive with a prompt, as a brewer step', () => {
     assert.equal(stepKind(Step.parse(lauter)), 'brewer');
@@ -562,8 +580,8 @@ describe('an interactive brewer step (ADR 0222)', () => {
   });
 
   const invalid: [string, unknown][] = [
-    ['interactive without a prompt', { brewer: 'maltster', interactive: true }],
-    ['a prompt without interactive', { brewer: 'maltster', prompt: 'Plan it.' }],
+    ['interactive without a prompt', brewerStep(undefined, 'maltster', { interactive: true })],
+    ['a prompt without interactive', brewerStep(undefined, 'maltster', { prompt: 'Plan it.' })],
     ['interactive false', { ...lauter, interactive: false }],
     ['an empty prompt', { ...lauter, prompt: '' }],
     ['a prompt over 4 KiB', { ...lauter, prompt: 'x'.repeat(4097) }],
@@ -586,13 +604,11 @@ describe('an interactive brewer step (ADR 0222)', () => {
 });
 
 describe('a step a person chooses at gate 1 (ADR 0286, #589)', () => {
-  const lauter = {
-    id: 'lauter',
-    brewer: 'brewmaster',
+  const lauter = brewerStep('lauter', 'brewmaster', {
     interactive: true,
     prompt: 'Walk the plan through with me.',
     chosenBy: 'lauter',
-  };
+  });
 
   it('accepts chosenBy lauter on an interactive brewer step (#589)', () => {
     const result = Step.safeParse(lauter);
@@ -660,11 +676,9 @@ describe('Recipe: onPullRequestFail (ADR 0219)', () => {
 });
 
 describe('a Taster step that names several lenses together (#560, ADR 0220)', () => {
-  const together = {
-    id: 'taste',
-    brewer: 'taster',
+  const together = brewerStep('taste', 'taster', {
     lenses: ['diff/correctness', 'diff/acceptance'],
-  };
+  });
 
   /** The issues the schema gives a step of `brewer`, the step's own option of the union. */
   const brewerIssues = (value: unknown) => {
@@ -677,7 +691,7 @@ describe('a Taster step that names several lenses together (#560, ADR 0220)', ()
 
   it('accepts a lenses step, in a line and as a child of a parallel group', () => {
     assert.deepEqual(Step.safeParse(together).data, together);
-    const security = { id: 'security', brewer: 'taster', lens: 'diff/security' };
+    const security = brewerStep('security', 'taster', { lens: 'diff/security' });
     const group = { id: 'tasting', parallel: [together, security] };
     assert.equal(Step.safeParse(group).success, true);
     assert.equal(accepted(recipe([plan, together])), true);

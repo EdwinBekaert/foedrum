@@ -1,4 +1,4 @@
-// The launch and the foreground run through a fake spawner, so no program starts (ADR 0021, #1419).
+// The launch and the foreground run through a fake spawner, so no program starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -199,7 +199,7 @@ describe('foregroundProcessWith', () => {
   });
 
   // Asked for outright: the real spawner detaches on Linux and macOS when it is not told otherwise,
-  // and the terminal's Ctrl+C would no longer reach the program (ADR 0126).
+  // and the terminal's Ctrl+C would not reach the program.
   it('asks for the program not detached, so it stays in our process group', async () => {
     const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);

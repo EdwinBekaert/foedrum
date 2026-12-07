@@ -1,5 +1,5 @@
-// The limits createAttemptPlans gives the runner for a round sent back from the open pull request
-// (#1177, ADR 0432): the dispositions that answer one of its findings with no commit, which the
+// The limits createAttemptPlans gives the runner for a round sent back from the open pull request:
+// the dispositions that answer one of its findings with no commit, which the
 // runner reads to settle a `done`. A failing-check round gets `not-this-changes` alone, a review's
 // round `dismissed` and `pre-existing`, and a round with no findings route none.
 
@@ -18,16 +18,15 @@ import {
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { checksFinished, firstHead, openedOnTap } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/ale.jsonc',
-      text: recipeText(
-        'ale',
-        [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
-        { testFirst: false },
-      ),
+      text: recipeText('ale', [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }], {
+        testFirst: false,
+      }),
     },
   ],
   brewers: [{ path: 'brewers/brewmaster.md', text: brewerText('brewmaster') }],

@@ -14,14 +14,16 @@ import {
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
 import type { Recipe } from '../../src/engine/recipes.ts';
+import type { CheckRef } from '../../src/schemas/recipe.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const recipe = (name: string, steps: readonly unknown[], fields = {}): BreweryFile => ({
   path: `recipes/${name}.jsonc`,
   text: recipeText(name, steps, fields),
 });
-// A recipe whose brewers commit opens its pull request last (ADR 0084).
+// A recipe whose brewers commit opens its pull request last.
 const opened = (name: string, steps: readonly unknown[], fields = {}): BreweryFile =>
   recipe(name, [...steps, { action: 'openPullRequest' }], fields);
 const brewer = (name: string, fields = {}): BreweryFile => ({
@@ -32,8 +34,8 @@ const brewer = (name: string, fields = {}): BreweryFile => ({
 // The pale recipe: a maltster with its own deadline and stall, then a brewmaster with a deadline
 // of its step's own and three attempts.
 const pale = recipe('pale', [
-  { brewer: 'maltster' },
-  { id: 'plan', brewer: 'brewmaster', deadline: '90s' },
+  brewerStep(undefined, 'maltster'),
+  brewerStep('plan', 'brewmaster', { deadline: '90s' }),
 ]);
 const maltster = brewer('maltster', { deadline: '2h', stall: { minutes: 5 } });
 const brewmaster = brewer('brewmaster', { maxAttempts: 3 });
@@ -116,11 +118,9 @@ describe('loadRecipes: a recipe of brewer steps in a line', () => {
   });
 
   it('reads deadlines in seconds, minutes, hours and days', () => {
-    const steps = ['1s', '7m', '3h', '2d'].map((deadline, i) => ({
-      id: `s${i}`,
-      brewer: 'maltster',
-      deadline,
-    }));
+    const steps = ['1s', '7m', '3h', '2d'].map((deadline, i) =>
+      brewerStep(`s${i}`, 'maltster', { deadline }),
+    );
     const found = loaded(loadRecipes(brewery({ recipes: [recipe('pale', steps)] }))).find('pale');
     assert.deepEqual(
       steps.map(({ id }) => found?.deadlineMs(id)),
@@ -155,7 +155,9 @@ describe('loadRecipes: a recipe of brewer steps in a line', () => {
 
   it('finds recipes by name only, and loads a Brewery without recipe files', () => {
     const recipes = loaded(
-      loadRecipes(brewery({ recipes: [pale, recipe('amber', [{ brewer: 'brewmaster' }])] })),
+      loadRecipes(
+        brewery({ recipes: [pale, recipe('amber', [brewerStep(undefined, 'brewmaster')])] }),
+      ),
     );
     assert.equal(recipes.find('amber')?.firstStep, 'brewmaster');
     assert.equal(recipes.find('stout'), undefined);
@@ -164,7 +166,7 @@ describe('loadRecipes: a recipe of brewer steps in a line', () => {
 
   it('gives a recipe its own concurrency, or none (ADR 0217)', () => {
     const files = brewery({
-      recipes: [pale, recipe('amber', [{ brewer: 'brewmaster' }], { concurrency: 2 })],
+      recipes: [pale, recipe('amber', [brewerStep(undefined, 'brewmaster')], { concurrency: 2 })],
     });
     const recipes = loaded(loadRecipes(files));
     assert.equal(recipes.find('amber')?.concurrency, 2);
@@ -173,7 +175,9 @@ describe('loadRecipes: a recipe of brewer steps in a line', () => {
 
   it('ignores the recipe settings the engine has no use for yet', () => {
     const fields = { testFirst: false };
-    const files = brewery({ recipes: [recipe('pale', [{ brewer: 'maltster' }], fields)] });
+    const files = brewery({
+      recipes: [recipe('pale', [brewerStep(undefined, 'maltster')], fields)],
+    });
     assert.equal(loaded(loadRecipes(files)).find('pale')?.firstStep, 'maltster');
   });
 });
@@ -188,7 +192,9 @@ describe('loadRecipes: fails closed', () => {
 
   it('says in one line why a recipe does not pass its schema', () => {
     const fields = { testFirst: 'yes' };
-    const files = brewery({ recipes: [recipe('pale', [{ brewer: 'maltster' }], fields)] });
+    const files = brewery({
+      recipes: [recipe('pale', [brewerStep(undefined, 'maltster')], fields)],
+    });
     const [problem, ...rest] = problemsOf(files);
     assert.deepEqual(rest, []);
     assert.match(problem ?? '', /^recipes\/pale\.jsonc: .*testFirst/);
@@ -197,7 +203,9 @@ describe('loadRecipes: fails closed', () => {
 
   it('refuses a recipe that still has a budget, saying the field is gone (ADR 0194)', () => {
     const fields = { budget: { minutes: 30 } };
-    const files = brewery({ recipes: [recipe('pale', [{ brewer: 'maltster' }], fields)] });
+    const files = brewery({
+      recipes: [recipe('pale', [brewerStep(undefined, 'maltster')], fields)],
+    });
     const [problem, ...rest] = problemsOf(files);
     assert.deepEqual(rest, []);
     assert.match(problem ?? '', /^recipes\/pale\.jsonc: .*a recipe has no "budget" any more/);
@@ -238,13 +246,13 @@ describe('loadRecipes: fails closed', () => {
 
   it('refuses a step the engine does not brew yet, naming its kind', () => {
     const steps = [
-      { brewer: 'maltster' },
+      brewerStep(undefined, 'maltster'),
       {
         id: 'review',
         loop: {
           maxRounds: 1,
           until: 'taste.verdict',
-          steps: [{ id: 'taste', brewer: 'brewmaster' }],
+          steps: [brewerStep('taste', 'brewmaster')],
         },
       },
       { action: 'comment' },
@@ -298,7 +306,7 @@ describe('loadRecipes: fails closed', () => {
     const files = brewery({
       recipes: [
         { path: 'recipes/amber.jsonc', unreadable: 'EISDIR' },
-        recipe('pale', [{ brewer: 'maltster' }, { brewer: 'gauger' }]),
+        recipe('pale', [brewerStep(undefined, 'maltster'), brewerStep(undefined, 'gauger')]),
       ],
       brewers: [{ path: 'brewers/maltster.md', unreadable: 'EACCES' }, brewmaster],
     });
@@ -323,8 +331,8 @@ describe('invalidRecipes', () => {
 describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)', () => {
   it("refuses a lens on a brewer that is no Taster, and a blocking flag on one, which is Brett's", () => {
     const steps = [
-      { id: 'taste', brewer: 'brewmaster', lens: 'plan/security' },
-      { id: 'mutants', brewer: 'maltster', blocking: true },
+      brewerStep('taste', 'brewmaster', { lens: 'plan/security' }),
+      brewerStep('mutants', 'maltster', { blocking: true }),
     ];
     assert.deepEqual(
       problemsOf(
@@ -344,8 +352,8 @@ describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)',
     const files = brewery({
       recipes: [
         recipe('pale', [
-          { brewer: 'maltster' },
-          { id: 'plan', brewer: 'brewmaster', deadline: '999999999999h' },
+          brewerStep(undefined, 'maltster'),
+          brewerStep('plan', 'brewmaster', { deadline: '999999999999h' }),
         ]),
       ],
       brewers: [brewer('maltster', { deadline: '366d' }), brewmaster],
@@ -354,7 +362,7 @@ describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)',
       'recipes/pale.jsonc: step "maltster" has a deadline of 366d, longer than 365 days',
       'recipes/pale.jsonc: step "plan" has a deadline of 999999999999h, longer than 365 days',
     ]);
-    const year = recipe('pale', [{ brewer: 'maltster', deadline: '365d' }]);
+    const year = recipe('pale', [brewerStep(undefined, 'maltster', { deadline: '365d' })]);
     assert.equal(
       loaded(loadRecipes(brewery({ recipes: [year] })))
         .find('pale')
@@ -372,10 +380,7 @@ describe("loadRecipes: a when that reads the recipe's settings (ADR 0064)", () =
           recipes: [
             recipe(
               'pale',
-              [
-                { id: 'gauge', brewer: 'maltster', when },
-                { id: 'plan', brewer: 'brewmaster' },
-              ],
+              [brewerStep('gauge', 'maltster', { when }), brewerStep('plan', 'brewmaster')],
               fields,
             ),
           ],
@@ -405,9 +410,9 @@ describe("loadRecipes: a when that reads the recipe's settings (ADR 0064)", () =
 
   it("refuses a when that reads another step's result, or a setting the recipe has not", () => {
     const steps = [
-      { id: 'plan', brewer: 'brewmaster' },
-      { id: 'taste', brewer: 'maltster', when: "plan.verdict != 'approve'" },
-      { id: 'again', brewer: 'maltster', when: 'recipe.budget' },
+      brewerStep('plan', 'brewmaster'),
+      brewerStep('taste', 'maltster', { when: "plan.verdict != 'approve'" }),
+      brewerStep('again', 'maltster', { when: 'recipe.budget' }),
     ];
     assert.deepEqual(problemsOf(brewery({ recipes: [recipe('pale', steps)] })), [
       'recipes/pale.jsonc: step "taste" has a "when" that reads step "plan", which the engine does not follow yet (ADR 0064)',
@@ -447,12 +452,10 @@ describe('loadRecipes: an onBlocked route and its rounds (ADR 0064)', () => {
   });
   const withRoute = (maxRounds: number) => {
     const steps = [
-      { id: 'gauge', brewer: 'maltster' },
-      {
-        id: 'implement',
-        brewer: 'brewmaster',
+      brewerStep('gauge', 'maltster'),
+      brewerStep('implement', 'brewmaster', {
         onBlocked: { findings: { goto: 'gauge', maxRounds } },
-      },
+      }),
     ];
     const found = loaded(loadRecipes(brewery({ recipes: [recipe('pale', steps)] }))).find('pale');
     assert.ok(found !== undefined);
@@ -519,7 +522,7 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
   const writers = [writer('gauger'), writer('cellarman')];
   const withWriters = (...recipes: BreweryFile[]) =>
     brewery({ recipes, brewers: [maltster, brewmaster, ...writers] });
-  const red = { id: 'red', check: 'test', expect: 'fail', of: 'gauge' };
+  const red = checkStep('red', 'test', { expect: 'fail', of: 'gauge' });
   const noProof = (name: string) =>
     `recipes/${name}.jsonc: it is a test-first recipe without a red proof: add a check step with "expect": "fail" whose "of" names the step that commits the failing tests, or set testFirst: false (ADR 0064)`;
   const proofOfNothing =
@@ -527,9 +530,9 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('refuses a test-first recipe without a red proof, naming the fix', () => {
     const files = withWriters(
-      opened('pale', [{ brewer: 'maltster' }], { testFirst: true }),
-      opened('amber', [{ brewer: 'cellarman' }]),
-      opened('stout', [{ brewer: 'cellarman' }], { testFirst: false }),
+      opened('pale', [brewerStep(undefined, 'maltster')], { testFirst: true }),
+      opened('amber', [brewerStep(undefined, 'cellarman')]),
+      opened('stout', [brewerStep(undefined, 'cellarman')], { testFirst: false }),
     );
     assert.deepEqual(problemsOf(files), [noProof('pale'), noProof('amber')]);
     const stout = files.recipes.filter(({ path }) => path === 'recipes/stout.jsonc');
@@ -541,9 +544,9 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('refuses a red proof of another step than the first that commits', () => {
     const steps = [
-      { id: 'plan', brewer: 'maltster' },
-      { id: 'red', check: 'test', expect: 'fail', of: 'plan' },
-      { id: 'gauge', brewer: 'gauger' },
+      brewerStep('plan', 'maltster'),
+      checkStep('red', 'test', { expect: 'fail', of: 'plan' }),
+      brewerStep('gauge', 'gauger'),
     ];
     assert.deepEqual(problemsOf(withWriters(opened('pale', steps))), [
       proofOfNothing,
@@ -553,10 +556,10 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('refuses a step that commits before the red proof, other than the one it proves', () => {
     const steps = [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman'),
       red,
-      { id: 'tidy', brewer: 'cellarman' },
+      brewerStep('tidy', 'cellarman'),
     ];
     assert.deepEqual(problemsOf(withWriters(opened('pale', steps))), [
       'recipes/pale.jsonc: step "implement" commits before the red proof "red" of step "gauge" (ADR 0064)',
@@ -565,10 +568,10 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it("names a loop's step that commits before the red proof", () => {
     const steps = [
-      { id: 'gauge', brewer: 'gauger' },
+      brewerStep('gauge', 'gauger'),
       {
         id: 'review',
-        loop: { maxRounds: 1, until: 'fix.status', steps: [{ id: 'fix', brewer: 'cellarman' }] },
+        loop: { maxRounds: 1, until: 'fix.status', steps: [brewerStep('fix', 'cellarman')] },
       },
       red,
     ];
@@ -584,7 +587,7 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
     const steps = [
       {
         id: 'review',
-        loop: { maxRounds: 1, until: 'fix.status', steps: [{ id: 'fix', brewer: 'nobody' }] },
+        loop: { maxRounds: 1, until: 'fix.status', steps: [brewerStep('fix', 'nobody')] },
       },
     ];
     assert.deepEqual(problemsOf(withWriters(opened('pale', steps))), [
@@ -594,11 +597,11 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   // The steps of a test-first recipe: plan, the Gauger, its red proof, Cellarman, the green check.
   const testFirst = [
-    { id: 'plan', brewer: 'maltster' },
-    { id: 'gauge', brewer: 'gauger', when: 'recipe.testFirst' },
+    brewerStep('plan', 'maltster'),
+    brewerStep('gauge', 'gauger', { when: 'recipe.testFirst' }),
     { ...red, when: 'recipe.testFirst', onFail: { goto: 'gauge', maxRounds: 1 } },
-    { id: 'implement', brewer: 'cellarman' },
-    { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+    brewerStep('implement', 'cellarman'),
+    checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
   ];
 
   it('loads a test-first recipe with a red proof, which runs the test check (ADR 0078)', () => {
@@ -645,11 +648,11 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('merges before the last check that expects to pass, never before a red proof after it (ADR 0164)', () => {
     const steps = [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test' },
-      { id: 'again', check: 'test', expect: 'fail', of: 'implement' },
+      brewerStep('gauge', 'gauger'),
+      checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test'),
+      checkStep('again', 'test', { expect: 'fail', of: 'implement' }),
     ];
     const result = loadRecipes(withWriters(opened('pale', steps)));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
@@ -662,10 +665,10 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it("keeps a recipe's first red proof when it has two", () => {
     const steps = [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'again', check: 'test', expect: 'fail', of: 'implement' },
+      brewerStep('gauge', 'gauger'),
+      checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+      brewerStep('implement', 'cellarman'),
+      checkStep('again', 'test', { expect: 'fail', of: 'implement' }),
     ];
     const result = loadRecipes(withWriters(opened('pale', steps)));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
@@ -675,10 +678,10 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('starts again at its own success only the step its first red proof proves (ADR 0358)', () => {
     const steps = [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'again', check: 'test', expect: 'fail', of: 'implement' },
+      brewerStep('gauge', 'gauger'),
+      checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+      brewerStep('implement', 'cellarman'),
+      checkStep('again', 'test', { expect: 'fail', of: 'implement' }),
     ];
     const result = loadRecipes(withWriters(opened('pale', steps)));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
@@ -690,10 +693,7 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
   });
 
   it('has no red proof in a recipe without one', () => {
-    const steps = [
-      { id: 'brew', brewer: 'cellarman' },
-      { id: 'green', check: 'test' },
-    ];
+    const steps = [brewerStep('brew', 'cellarman'), checkStep('green', 'test')];
     const result = loadRecipes(withWriters(opened('stout', steps, { testFirst: false })));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     assert.equal(result.checks.redProof('stout'), undefined);
@@ -713,9 +713,9 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('merges before the last of two checks only, and in a recipe without a pull request never', () => {
     const steps = [
-      { id: 'brew', brewer: 'maltster' },
-      { id: 'lint', check: 'lint' },
-      { id: 'green', check: 'test' },
+      brewerStep('brew', 'maltster'),
+      checkStep('lint', 'lint'),
+      checkStep('green', 'test'),
     ];
     const result = loadRecipes(
       brewery({ recipes: [opened('stout', steps), recipe('porter', steps)] }),
@@ -735,9 +735,9 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 
   it('merges before the last check the recipe runs, not one its settings skip (review of #438)', () => {
     const steps = [
-      { id: 'brew', brewer: 'maltster' },
-      { id: 'green', check: 'test' },
-      { id: 'smoke', check: 'lint', when: "recipe.testFirst == 'true'" },
+      brewerStep('brew', 'maltster'),
+      checkStep('green', 'test'),
+      checkStep('smoke', 'lint', { when: "recipe.testFirst == 'true'" }),
     ];
     const result = loadRecipes(
       brewery({ recipes: [opened('stout', steps, { testFirst: false })] }),
@@ -754,9 +754,9 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
 describe('loadRecipes: check steps, the gravity readings (ADR 0069)', () => {
   const e2e = { run: 'make e2e', windows: 'nmake e2e' };
   const ale = recipe('ale', [
-    { id: 'brew', brewer: 'maltster' },
-    { id: 'green', check: ['typecheck', 'test'] },
-    { id: 'e2e', check: e2e, deadline: '2h', onFail: { goto: 'brew', maxRounds: 2 } },
+    brewerStep('brew', 'maltster'),
+    checkStep('green', ['typecheck', 'test']),
+    checkStep('e2e', e2e, { deadline: '2h', onFail: { goto: 'brew', maxRounds: 2 } }),
   ]);
   const aleLoaded = () => {
     const result = loadRecipes(brewery({ recipes: [ale] }));
@@ -866,8 +866,8 @@ describe('loadRecipes: check steps, the gravity readings (ADR 0069)', () => {
 
   it("skips a check step whose when is false for the recipe's settings", () => {
     const steps = [
-      { brewer: 'maltster' },
-      { id: 'green', check: 'test', when: "recipe.testFirst == 'true'" },
+      brewerStep(undefined, 'maltster'),
+      checkStep('green', 'test', { when: "recipe.testFirst == 'true'" }),
     ];
     const files = brewery({ recipes: [recipe('pale', steps, { testFirst: false })] });
     const found = loaded(loadRecipes(files)).find('pale');
@@ -876,10 +876,10 @@ describe('loadRecipes: check steps, the gravity readings (ADR 0069)', () => {
 
   it('refuses a check step the engine cannot follow yet, one line each', () => {
     const steps = [
-      { brewer: 'maltster' },
-      { id: 'green', check: 'test', when: 'maltster.status' },
-      { id: 'slow', check: 'build', deadline: '366d' },
-      { id: 'red', check: 'test', expect: 'fail', of: 'maltster' },
+      brewerStep(undefined, 'maltster'),
+      checkStep('green', 'test', { when: 'maltster.status' }),
+      checkStep('slow', 'build', { deadline: '366d' }),
+      checkStep('red', 'test', { expect: 'fail', of: 'maltster' }),
     ];
     assert.deepEqual(
       problemsOf(brewery({ recipes: [recipe('pale', steps, { testFirst: false })] })),
@@ -911,7 +911,7 @@ describe('loadRecipes: the brewer of each step (#148)', () => {
   it('loads a brewer that asks for house yeast (ADR 0169)', () => {
     const taster = brewer('taster', { houseYeast: true });
     const files = brewery({
-      recipes: [recipe('stout', [{ id: 'taste', brewer: 'taster' }], { testFirst: false })],
+      recipes: [recipe('stout', [brewerStep('taste', 'taster')], { testFirst: false })],
       brewers: [maltster, brewmaster, taster],
     });
     assert.equal(brewersOf(files).find('stout', 'taste')?.brewer.houseYeast, true);
@@ -941,7 +941,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       guards: ['requiresOutDoc', 'requiresCommits', 'scope'],
     });
     const files = brewery({
-      recipes: [opened('stout', [{ id: 'brew', brewer: 'cellarman' }], { testFirst: false })],
+      recipes: [opened('stout', [brewerStep('brew', 'cellarman')], { testFirst: false })],
       brewers: [maltster, brewmaster, cellarman],
     });
     const refused = (what: string) =>
@@ -962,7 +962,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       brewer('taster', { access: 'read', tree: 'checkout' }),
       brewer('scribbler', { access: 'write', tree: 'scratch' }),
     ];
-    const steps = ['blender', 'taster', 'scribbler'].map((name) => ({ id: name, brewer: name }));
+    const steps = ['blender', 'taster', 'scribbler'].map((name) => brewerStep(name, name));
     const files = brewery({
       recipes: [recipe('stout', steps, { testFirst: false })],
       brewers: [maltster, brewmaster, ...trees],
@@ -989,7 +989,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       guards: ['requiresOutDoc', 'testsUnchanged'],
     });
     const files = brewery({
-      recipes: [opened('stout', [{ id: 'brew', brewer: 'cellarman' }], { testFirst: false })],
+      recipes: [opened('stout', [brewerStep('brew', 'cellarman')], { testFirst: false })],
       brewers: [maltster, brewmaster, cellarman],
     });
     assert.equal(loaded(loadRecipes(files)).find('stout')?.firstStep, 'brew');
@@ -1004,7 +1004,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       guards: ['requiresOutDoc', 'noPush'],
     });
     const files = brewery({
-      recipes: [opened('stout', [{ id: 'brew', brewer: 'cellarman' }], { testFirst: false })],
+      recipes: [opened('stout', [brewerStep('brew', 'cellarman')], { testFirst: false })],
       brewers: [maltster, brewmaster, cellarman],
     });
     assert.deepEqual(problemsOf(files), [
@@ -1033,7 +1033,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       guards: ['requiresOutDoc', 'requiresCommits'],
     });
     const files = brewery({
-      recipes: [opened('stout', [{ id: 'brew', brewer: 'cellarman' }], { testFirst: false })],
+      recipes: [opened('stout', [brewerStep('brew', 'cellarman')], { testFirst: false })],
       brewers: [maltster, brewmaster, cellarman],
     });
     assert.equal(loaded(loadRecipes(files)).find('stout')?.firstStep, 'brew');
@@ -1042,7 +1042,7 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
 
 describe('loadRecipes: the openPullRequest action (ADR 0071)', () => {
   const opening = (
-    steps: readonly unknown[] = [{ brewer: 'maltster' }, { action: 'openPullRequest' }],
+    steps: readonly unknown[] = [brewerStep(undefined, 'maltster'), { action: 'openPullRequest' }],
   ) => loadRecipes(brewery({ recipes: [recipe('pale', steps)] }));
   const openingRecipe = (): Recipe => {
     const found = loaded(opening()).find('pale');
@@ -1093,7 +1093,10 @@ describe('loadRecipes: the openPullRequest action (ADR 0071)', () => {
 
   it("skips it by a when that reads the recipe's settings, as any step", () => {
     const pale = loaded(
-      opening([{ brewer: 'maltster' }, { action: 'openPullRequest', when: 'recipe.testFirst' }]),
+      opening([
+        brewerStep(undefined, 'maltster'),
+        { action: 'openPullRequest', when: 'recipe.testFirst' },
+      ]),
     ).find('pale');
     assert.equal(pale?.skip(batch({}), 'open-pull-request'), 'recipe.testFirst');
   });
@@ -1102,7 +1105,9 @@ describe('loadRecipes: the openPullRequest action (ADR 0071)', () => {
     assert.deepEqual(
       problemsOf(
         brewery({
-          recipes: [recipe('pale', [{ action: 'openPullRequest' }, { brewer: 'maltster' }])],
+          recipes: [
+            recipe('pale', [{ action: 'openPullRequest' }, brewerStep(undefined, 'maltster')]),
+          ],
         }),
       ),
       [
@@ -1134,7 +1139,7 @@ describe('loadRecipes: commits end in a pull request (ADR 0084)', () => {
     });
 
   it("counts a nested step's brewer that commits, such as a loop's (review of #230)", () => {
-    const fix = { id: 'fix', brewer: 'cellarman' };
+    const fix = brewerStep('fix', 'cellarman');
     assert.deepEqual(
       problemsOf(
         withCellarman([
@@ -1152,9 +1157,9 @@ describe('loadRecipes: commits end in a pull request (ADR 0084)', () => {
     assert.deepEqual(
       problemsOf(
         withCellarman([
-          { id: 'brew', brewer: 'cellarman' },
+          brewerStep('brew', 'cellarman'),
           { action: 'openPullRequest' },
-          { id: 'plan', brewer: 'maltster' },
+          brewerStep('plan', 'maltster'),
         ]),
       ),
       [
@@ -1164,7 +1169,7 @@ describe('loadRecipes: commits end in a pull request (ADR 0084)', () => {
   });
 
   it('refuses a recipe whose brewer commits and that does not end by opening the pull request', () => {
-    assert.deepEqual(problemsOf(withCellarman([{ id: 'brew', brewer: 'cellarman' }])), [
+    assert.deepEqual(problemsOf(withCellarman([brewerStep('brew', 'cellarman')])), [
       'recipes/stout.jsonc: step "brew" has the brewer "cellarman", which produces commits, and no step opens a pull request with them: end the recipe with { "action": "openPullRequest" } (ADR 0084)',
     ]);
   });
@@ -1173,9 +1178,9 @@ describe('loadRecipes: commits end in a pull request (ADR 0084)', () => {
     assert.deepEqual(
       problemsOf(
         withCellarman([
-          { id: 'brew', brewer: 'cellarman' },
-          { id: 'plan', brewer: 'maltster' },
-          { id: 'polish', brewer: 'cellarman' },
+          brewerStep('brew', 'cellarman'),
+          brewerStep('plan', 'maltster'),
+          brewerStep('polish', 'cellarman'),
         ]),
       ),
       ['brew', 'polish'].map(
@@ -1187,9 +1192,7 @@ describe('loadRecipes: commits end in a pull request (ADR 0084)', () => {
 
   it('loads it when it ends with the openPullRequest action', () => {
     const stout = loaded(
-      loadRecipes(
-        withCellarman([{ id: 'brew', brewer: 'cellarman' }, { action: 'openPullRequest' }]),
-      ),
+      loadRecipes(withCellarman([brewerStep('brew', 'cellarman'), { action: 'openPullRequest' }])),
     ).find('stout');
     assert.deepEqual(stout?.steps, ['brew', 'open-pull-request']);
   });
@@ -1247,7 +1250,7 @@ describe("loadRecipes: Foedrum's defaults under the Brewery's files (ADR 0098)",
       'defaults/brewers/maltster.md',
     ]);
     // The Brewery's own recipe replaces the default recipe too.
-    const ownPale = recipe('pale', [{ brewer: 'maltster' }]);
+    const ownPale = recipe('pale', [brewerStep(undefined, 'maltster')]);
     const replaced = valid({ recipes: [ownPale], brewers: [], defaults });
     assert.deepEqual(replaced.recipes.find('pale')?.steps, ['maltster']);
     assert.deepEqual(replaced.defaults, [
@@ -1272,7 +1275,7 @@ describe("loadRecipes: Foedrum's defaults under the Brewery's files (ADR 0098)",
   const taster = (from: string) => brewer('taster', { inputs: [{ name: 'focus', from }] });
 
   it("gives a lens input the Brewery's lens of that name, else the default lens", () => {
-    const tasting = recipe('tasting', [{ id: 'taste', brewer: 'taster' }]);
+    const tasting = recipe('tasting', [brewerStep('taste', 'taster')]);
     const files = (lenses: BreweryFile[]): BreweryFiles => ({
       recipes: [tasting],
       brewers: [taster('lens:diff/test-design')],
@@ -1391,8 +1394,8 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
   it('fails a step that reviews a plan, since no step before it commits, and names a diff/ lens', () => {
     const problems = problemsOf(
       reviewing([
-        { brewer: 'maltster' },
-        { id: 'taste', brewer: 'maltster', lens: 'diff/security' },
+        brewerStep(undefined, 'maltster'),
+        brewerStep('taste', 'maltster', { lens: 'diff/security' }),
       ]),
     );
     assert.ok(
@@ -1406,8 +1409,8 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
   it('fails a step that reviews a diff, since a step before it commits, and names a plan/ lens', () => {
     const problems = problemsOf(
       reviewing([
-        { brewer: 'cellarman' },
-        { id: 'taste', brewer: 'maltster', lens: 'plan/coverage' },
+        brewerStep(undefined, 'cellarman'),
+        brewerStep('taste', 'maltster', { lens: 'plan/coverage' }),
         { action: 'openPullRequest' },
       ]),
     );
@@ -1421,12 +1424,12 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
 
   it('gives no folder line for a lens of the folder its step reviews', () => {
     const plan = problemsOf(
-      reviewing([{ id: 'taste', brewer: 'maltster', lens: 'plan/coverage' }]),
+      reviewing([brewerStep('taste', 'maltster', { lens: 'plan/coverage' })]),
     );
     const diff = problemsOf(
       reviewing([
-        { brewer: 'cellarman' },
-        { id: 'taste', parallel: [{ brewer: 'maltster', lens: 'diff/security' }] },
+        brewerStep(undefined, 'cellarman'),
+        { id: 'taste', parallel: [brewerStep(undefined, 'maltster', { lens: 'diff/security' })] },
         { action: 'openPullRequest' },
       ]),
     );
@@ -1436,8 +1439,8 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
   it('reads nested steps too: a lens step in a parallel group, and a step in a loop that commits', () => {
     const nestedLens = problemsOf(
       reviewing([
-        { brewer: 'cellarman' },
-        { id: 'tasting', parallel: [{ id: 'taste', brewer: 'maltster', lens: 'plan/coverage' }] },
+        brewerStep(undefined, 'cellarman'),
+        { id: 'tasting', parallel: [brewerStep('taste', 'maltster', { lens: 'plan/coverage' })] },
         { action: 'openPullRequest' },
       ]),
     );
@@ -1451,9 +1454,9 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
       reviewing([
         {
           id: 'fixing',
-          loop: { maxRounds: 1, until: 'fix.status', steps: [{ id: 'fix', brewer: 'cellarman' }] },
+          loop: { maxRounds: 1, until: 'fix.status', steps: [brewerStep('fix', 'cellarman')] },
         },
-        { id: 'taste', brewer: 'maltster', lens: 'plan/coverage' },
+        brewerStep('taste', 'maltster', { lens: 'plan/coverage' }),
         { action: 'openPullRequest' },
       ]),
     );
@@ -1468,14 +1471,14 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
   it('counts only a step before the lens step as the one that commits, not the step itself or one after it', () => {
     const after = problemsOf(
       reviewing([
-        { id: 'taste', brewer: 'maltster', lens: 'plan/coverage' },
-        { brewer: 'cellarman' },
+        brewerStep('taste', 'maltster', { lens: 'plan/coverage' }),
+        brewerStep(undefined, 'cellarman'),
         { action: 'openPullRequest' },
       ]),
     );
     const itself = problemsOf(
       reviewing([
-        { id: 'taste', brewer: 'cellarman', lens: 'plan/coverage' },
+        brewerStep('taste', 'cellarman', { lens: 'plan/coverage' }),
         { action: 'openPullRequest' },
       ]),
     );
@@ -1526,7 +1529,7 @@ describe('loadRecipes: lenses in two folders, lenses/diff/ and lenses/plan/ (ADR
 
   it('gives a brewer input the lens of the folder it names', () => {
     const result = loadRecipes({
-      recipes: [recipe('amber', [{ id: 'taste', brewer: 'taster' }])],
+      recipes: [recipe('amber', [brewerStep('taste', 'taster')])],
       brewers: [brewer('taster', { inputs: [{ name: 'focus', from: 'lens:plan/security' }] })],
       defaults: {
         lenses: [
@@ -1556,14 +1559,16 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
     produces: 'commits',
   });
   const security = { path: 'defaults/lenses/diff/security.md', text: 'Look for secrets.' };
-  // Every Taster's findings go back to cellarman (ADR 0354).
+  // Every Taster's findings go back to cellarman.
   const routed = (step: unknown) =>
     typeof step === 'object' && step !== null && 'brewer' in step && step.brewer === 'taster'
       ? { ...step, onFindings: { goto: 'cellarman', maxRounds: 1 } }
       : step;
   const tasting = (steps: readonly unknown[], brewers = [committer, taster]): BreweryFiles => ({
     recipes: [
-      opened('amber', [{ brewer: 'cellarman' }, ...steps.map(routed)], { testFirst: false }),
+      opened('amber', [brewerStep(undefined, 'cellarman'), ...steps.map(routed)], {
+        testFirst: false,
+      }),
     ],
     brewers,
     defaults: { lenses: [security] },
@@ -1575,7 +1580,7 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
   };
 
   it("gives a Taster's step its lens as the input lens, with the lens's text and path", () => {
-    const result = valid(tasting([{ id: 'taste', brewer: 'taster', lens: 'diff/security' }]));
+    const result = valid(tasting([brewerStep('taste', 'taster', { lens: 'diff/security' })]));
     const found = result.brewers.find('amber', 'taste');
     assert.deepEqual(found?.brewer.inputs, [
       { name: 'lens', from: 'lens:diff/security', trusted: false },
@@ -1585,9 +1590,9 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
       path: 'defaults/lenses/diff/security.md',
       text: 'Look for secrets.',
     });
-    // Its findings route makes it block on any of them (ADR 0354).
+    // Its findings route makes it block on any of them.
     assert.equal(found?.blocking, true);
-    // The lens is in use, so doctor does not report it as unused (ADR 0141).
+    // The lens is in use, so doctor does not report it as unused.
     assert.ok(result.catalog.named.lenses.has('diff/security'));
   });
 
@@ -1595,8 +1600,8 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
     const correctness = { path: 'defaults/lenses/diff/correctness.md', text: 'Look at logic.' };
     const result = valid({
       ...tasting([
-        { id: 'security', brewer: 'taster', lens: 'diff/security' },
-        { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
+        brewerStep('security', 'taster', { lens: 'diff/security' }),
+        brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
       ]),
       defaults: { lenses: [security, correctness] },
     });
@@ -1607,25 +1612,23 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
 
   it('a recipe with a blocking Brett step loads', () => {
     const brett = brewer('brett', { output: { doc: 'mutants.md', schema: 'mutants' } });
-    const step = {
-      id: 'mutants',
-      brewer: 'brett',
+    const step = brewerStep('mutants', 'brett', {
       blocking: true,
       onBlocked: { findings: { goto: 'cellarman', maxRounds: 1 } },
-    };
+    });
     const result = valid(tasting([step], [committer, taster, brett]));
     assert.equal(result.brewers.find('amber', 'mutants')?.blocking, true);
   });
 
   it('refuses a Taster without a lens', () => {
-    assert.deepEqual(problemsOf(tasting([{ id: 'taste', brewer: 'taster' }])), [
+    assert.deepEqual(problemsOf(tasting([brewerStep('taste', 'taster')])), [
       'recipes/amber.jsonc: step "taste" has the Taster "taster" and no "lens": name the lens it reviews through (ADR 0161)',
     ]);
   });
 
   it('refuses a lens step whose lens neither the Brewery nor the defaults have', () => {
     assert.deepEqual(
-      problemsOf(tasting([{ id: 'taste', brewer: 'taster', lens: 'diff/sparkle' }])),
+      problemsOf(tasting([brewerStep('taste', 'taster', { lens: 'diff/sparkle' })])),
       [
         'recipes/amber.jsonc: step "taste" names the lens "diff/sparkle", which neither the Brewery\'s lenses/ nor Foedrum\'s defaults have (ADR 0161)',
       ],
@@ -1639,7 +1642,7 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
     });
     assert.deepEqual(
       problemsOf(
-        tasting([{ id: 'taste', brewer: 'taster', lens: 'diff/security' }], [committer, own]),
+        tasting([brewerStep('taste', 'taster', { lens: 'diff/security' })], [committer, own]),
       ),
       [
         'recipes/amber.jsonc: step "taste" gives the Taster "taster" its lens as the input "lens", which the brewer has already (ADR 0161)',
@@ -1659,15 +1662,15 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
     path: `defaults/lenses/diff/${name}.md`,
     text: `Look at ${name}.`,
   }));
-  const correctness = { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' };
-  const security = { id: 'security', brewer: 'taster', lens: 'diff/security' };
-  // Its Tasters' findings go back to cellarman (ADR 0354).
+  const correctness = brewerStep('correctness', 'taster', { lens: 'diff/correctness' });
+  const security = brewerStep('security', 'taster', { lens: 'diff/security' });
+  // Its Tasters' findings go back to cellarman.
   const onFindings = { goto: 'cellarman', maxRounds: 1 };
   const grouped = (children: readonly unknown[], brewers = [committer, taster]): BreweryFiles => ({
     recipes: [
       opened(
         'amber',
-        [{ brewer: 'cellarman' }, { id: 'tasting', parallel: children, onFindings }],
+        [brewerStep(undefined, 'cellarman'), { id: 'tasting', parallel: children, onFindings }],
         { testFirst: false },
       ),
     ],
@@ -1698,9 +1701,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
   it('refuses a child whose brewer is no Taster', () => {
     const scribe = brewer('scribe');
     assert.deepEqual(
-      problemsOf(
-        grouped([security, { id: 'notes', brewer: 'scribe' }], [committer, taster, scribe]),
-      ),
+      problemsOf(grouped([security, brewerStep('notes', 'scribe')], [committer, taster, scribe])),
       [
         'recipes/amber.jsonc: step "notes" in the parallel group "tasting" has the brewer "scribe", which is no Taster: a parallel group runs Tasters\' lens steps (ADR 0168)',
       ],
@@ -1717,7 +1718,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
     assert.deepEqual(
       problemsOf(
         grouped(
-          [security, { id: 'rewrite', brewer: 'writer', lens: 'diff/correctness' }],
+          [security, brewerStep('rewrite', 'writer', { lens: 'diff/correctness' })],
           [committer, taster, writer],
         ),
       ),
@@ -1742,7 +1743,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
           opened(
             'amber',
             [
-              { brewer: 'cellarman' },
+              brewerStep(undefined, 'cellarman'),
               { id: 'tasting', parallel: [security], onFindings, when: 'recipe.testFirst' },
             ],
             { testFirst: false },
@@ -1762,7 +1763,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
           opened(
             'amber',
             [
-              { brewer: 'cellarman' },
+              brewerStep(undefined, 'cellarman'),
               { id: 'tasting', parallel: [security], onFindings, when: 'cellarman.status' },
             ],
             { testFirst: false },
@@ -1779,9 +1780,9 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
     const route = { findings: { goto: 'tasting', maxRounds: 1 } };
     const reviewer = brewer('reviewer');
     const steps = [
-      { brewer: 'cellarman' },
+      brewerStep(undefined, 'cellarman'),
       { id: 'tasting', parallel: [correctness, security], onFindings },
-      { id: 'review', brewer: 'reviewer', onBlocked: route },
+      brewerStep('review', 'reviewer', { onBlocked: route }),
     ];
     assert.deepEqual(
       problemsOf({
@@ -1797,9 +1798,9 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
 
   it("refuses a check's route back to a group too", () => {
     const steps = [
-      { brewer: 'cellarman' },
+      brewerStep(undefined, 'cellarman'),
       { id: 'tasting', parallel: [security], onFindings },
-      { id: 'recheck', check: 'test', onFail: { goto: 'tasting', maxRounds: 1 } },
+      checkStep('recheck', 'test', { onFail: { goto: 'tasting', maxRounds: 1 } }),
     ];
     assert.deepEqual(
       problemsOf({
@@ -1815,7 +1816,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
 
   it("refuses the pull request's route back to a group too (ADR 0219)", () => {
     const steps = [
-      { brewer: 'cellarman' },
+      brewerStep(undefined, 'cellarman'),
       { id: 'tasting', parallel: [security], onFindings },
       { action: 'openPullRequest', onPullRequestFail: { goto: 'tasting', maxRounds: 1 } },
     ];
@@ -1833,14 +1834,12 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
 });
 
 describe('loadRecipes: an interactive brewer step (ADR 0222)', () => {
-  const lauter = {
-    id: 'lauter',
-    brewer: 'maltster',
+  const lauter = brewerStep('lauter', 'maltster', {
     interactive: true,
     prompt: 'Plan it with me.',
-  };
+  });
   const files = brewery({
-    recipes: [recipe('pale', [lauter, { id: 'plan', brewer: 'brewmaster' }])],
+    recipes: [recipe('pale', [lauter, brewerStep('plan', 'brewmaster')])],
   });
 
   it('loads it: the recipe says which step is interactive, and its brewer carries the prompt', () => {
@@ -1863,14 +1862,16 @@ describe('loadRecipes: an interactive brewer step (ADR 0222)', () => {
     produces: 'commits',
   });
   const tasting = (steps: readonly unknown[]): BreweryFiles => ({
-    recipes: [opened('amber', [{ brewer: 'cellarman' }, ...steps], { testFirst: false })],
+    recipes: [
+      opened('amber', [brewerStep(undefined, 'cellarman'), ...steps], { testFirst: false }),
+    ],
     brewers: [committer, taster],
     defaults: { lenses: [security] },
   });
-  const talking = { interactive: true, prompt: 'Talk it through.' };
+  const talking = { interactive: true, prompt: 'Talk it through.' } as const;
 
   it('refuses one in a parallel group: its children run side by side, and a session needs the terminal', () => {
-    const child = { id: 'security', brewer: 'taster', lens: 'diff/security', ...talking };
+    const child = brewerStep('security', 'taster', { lens: 'diff/security', ...talking });
     const onFindings = { goto: 'cellarman', maxRounds: 1 };
     assert.deepEqual(problemsOf(tasting([{ id: 'taste', parallel: [child], onFindings }])), [
       'recipes/amber.jsonc: step "security" in the parallel group "taste" is interactive: a parallel group runs its children side by side, and a session needs the terminal to itself (ADR 0222)',
@@ -1878,7 +1879,7 @@ describe('loadRecipes: an interactive brewer step (ADR 0222)', () => {
   });
 
   it("refuses one with a lens: a lens step is a Taster's headless review", () => {
-    const step = { id: 'taste', brewer: 'taster', lens: 'diff/security', ...talking };
+    const step = brewerStep('taste', 'taster', { lens: 'diff/security', ...talking });
     assert.deepEqual(problemsOf(tasting([step])), [
       'recipes/amber.jsonc: step "taste" is interactive and has a "lens": a lens step is a Taster\'s headless review (ADR 0222)',
     ]);
@@ -1886,7 +1887,7 @@ describe('loadRecipes: an interactive brewer step (ADR 0222)', () => {
 
   it('refuses one with lenses together, as with one lens (ADR 0220)', () => {
     const lenses = ['diff/security', 'diff/correctness'];
-    const step = { id: 'taste', brewer: 'taster', lenses, ...talking };
+    const step = brewerStep('taste', 'taster', { lenses, ...talking });
     assert.deepEqual(problemsOf(tasting([step])), [
       'recipes/amber.jsonc: step "taste" is interactive and has a "lenses": a lens step is a Taster\'s headless review (ADR 0222)',
     ]);
@@ -1894,17 +1895,16 @@ describe('loadRecipes: an interactive brewer step (ADR 0222)', () => {
 });
 
 describe('loadRecipes: a step a person chooses at gate 1 (ADR 0286, #589)', () => {
-  const lauter = (id: string) => ({
-    id,
-    brewer: 'brewmaster',
-    interactive: true,
-    prompt: 'Walk the plan through with me.',
-    chosenBy: 'lauter',
-  });
+  const lauter = (id: string) =>
+    brewerStep(id, 'brewmaster', {
+      interactive: true,
+      prompt: 'Walk the plan through with me.',
+      chosenBy: 'lauter',
+    });
 
   it('loads a step chosen by lauter, which no step before it continues to (#589)', () => {
     const result = loadRecipes(
-      brewery({ recipes: [recipe('pale', [{ id: 'plan', brewer: 'brewmaster' }, lauter('fix')])] }),
+      brewery({ recipes: [recipe('pale', [brewerStep('plan', 'brewmaster'), lauter('fix')])] }),
     );
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     const pale = result.recipes.find('pale') ?? assert.fail('no recipe pale');
@@ -1947,7 +1947,7 @@ describe('loadRecipes: a step a person chooses at gate 1 (ADR 0286, #589)', () =
   });
   // The brewmaster has three attempts.
   const pale = () => {
-    const steps = [{ id: 'plan', brewer: 'brewmaster' }, lauter('fix')];
+    const steps = [brewerStep('plan', 'brewmaster'), lauter('fix')];
     const result = loadRecipes(brewery({ recipes: [recipe('pale', steps)] }));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     return result.recipes.find('pale') ?? assert.fail('no recipe pale');
@@ -1966,9 +1966,9 @@ describe('loadRecipes: a step a person chooses at gate 1 (ADR 0286, #589)', () =
 
   it('goes past a chosen step to the step after it: regression test (#589)', () => {
     const steps = [
-      { id: 'plan', brewer: 'brewmaster' },
+      brewerStep('plan', 'brewmaster'),
       lauter('fix'),
-      { id: 'tail', brewer: 'brewmaster' },
+      brewerStep('tail', 'brewmaster'),
     ];
     const result = loadRecipes(brewery({ recipes: [recipe('pale', steps)] }));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
@@ -1978,14 +1978,14 @@ describe('loadRecipes: a step a person chooses at gate 1 (ADR 0286, #589)', () =
 
   it('chooses no step in a recipe without one (#589)', () => {
     const result = loadRecipes(
-      brewery({ recipes: [recipe('pale', [{ id: 'plan', brewer: 'brewmaster' }])] }),
+      brewery({ recipes: [recipe('pale', [brewerStep('plan', 'brewmaster')])] }),
     );
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     assert.equal(result.recipes.find('pale')?.chosen('lauter'), undefined);
   });
 
   it('refuses two steps chosen by the same option (#589)', () => {
-    const steps = [{ id: 'plan', brewer: 'brewmaster' }, lauter('fix'), lauter('mend')];
+    const steps = [brewerStep('plan', 'brewmaster'), lauter('fix'), lauter('mend')];
     assert.deepEqual(problemsOf(brewery({ recipes: [recipe('pale', steps)] })), [
       'recipes/pale.jsonc: steps "fix" and "mend" are both chosen by lauter: a person\'s choice schedules one step (ADR 0286)',
     ]);
@@ -2025,7 +2025,7 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
       ],
     ]),
   });
-  // Both brewers have two attempts; the planner writes a plan (ADR 0233), the scribe does not.
+  // Both brewers have two attempts; the planner writes a plan, the scribe does not.
   const mash = (steps: readonly unknown[]) => {
     const brewers = [
       brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } }),
@@ -2035,7 +2035,7 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     return result.recipes.find('mash') ?? assert.fail('no recipe mash');
   };
-  const planning = () => mash([{ id: 'plan', brewer: 'planner' }]);
+  const planning = () => mash([brewerStep('plan', 'planner')]);
 
   it('a retry from plan_review after two successful plans still has its attempts', () => {
     assert.equal(planning().mayRetry(ended('plan', ['ok', 'ok', 'failed']), 'plan'), true);
@@ -2047,20 +2047,18 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
   });
 
   it('counts a step that writes no plan since its latest success (#849)', () => {
-    const recipe = mash([{ id: 'notes', brewer: 'scribe' }]);
+    const recipe = mash([brewerStep('notes', 'scribe')]);
     assert.equal(recipe.mayRetry(ended('notes', ['ok', 'ok', 'failed']), 'notes'), true);
     assert.equal(recipe.mayRetry(ended('notes', ['ok', 'failed', 'failed']), 'notes'), false);
   });
 
   it("keeps a lauter's count since its latest success: regression test (#731)", () => {
-    const lauter = {
-      id: 'fix',
-      brewer: 'planner',
+    const lauter = brewerStep('fix', 'planner', {
       interactive: true,
       prompt: 'Walk the plan through with me.',
       chosenBy: 'lauter',
-    };
-    const recipe = mash([{ id: 'plan', brewer: 'planner' }, lauter]);
+    });
+    const recipe = mash([brewerStep('plan', 'planner'), lauter]);
     assert.equal(recipe.mayRetry(ended('fix', ['ok', 'ok', 'failed']), 'fix'), true);
     assert.equal(recipe.mayRetry(ended('fix', ['ok', 'failed', 'failed']), 'fix'), false);
   });
@@ -2071,8 +2069,8 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
       const { diff: _diff, ...fields } = step;
       const before = committing ? 'build' : 'plan';
       const steps = [
-        committing ? { id: 'build', brewer: 'coder' } : { id: 'plan', brewer: 'planner' },
-        { id, brewer: 'taster', onFindings: { goto: before, maxRounds: 1 }, ...fields },
+        committing ? brewerStep('build', 'coder') : brewerStep('plan', 'planner'),
+        brewerStep(id, 'taster', { onFindings: { goto: before, maxRounds: 1 }, ...fields }),
         ...(committing ? [{ action: 'openPullRequest' }] : []),
       ];
       const result = loadRecipes({
@@ -2130,7 +2128,7 @@ describe('loadRecipes: onPullRequestFail (ADR 0219)', () => {
       brewery({
         recipes: [
           recipe('pale', [
-            { id: 'implement', brewer: 'maltster' },
+            brewerStep('implement', 'maltster'),
             {
               action: 'openPullRequest',
               ...(onPullRequestFail === undefined ? {} : { onPullRequestFail }),
@@ -2250,14 +2248,14 @@ describe('loadRecipes: a Taster step that names several lenses together (#560, A
     text: `Look at ${name}.`,
   }));
   const onFindings = { goto: 'cellarman', maxRounds: 1 };
-  const together = {
-    id: 'taste',
-    brewer: 'taster',
+  const together = brewerStep('taste', 'taster', {
     lenses: ['diff/security', 'diff/correctness'],
     onFindings,
-  };
+  });
   const tasting = (steps: readonly unknown[], brewers = [committer, taster]): BreweryFiles => ({
-    recipes: [opened('amber', [{ brewer: 'cellarman' }, ...steps], { testFirst: false })],
+    recipes: [
+      opened('amber', [brewerStep(undefined, 'cellarman'), ...steps], { testFirst: false }),
+    ],
     brewers,
     defaults: { lenses: lensFiles },
   });
@@ -2276,9 +2274,9 @@ describe('loadRecipes: a Taster step that names several lenses together (#560, A
     assert.deepEqual([...(found?.lenses?.keys() ?? [])], ['diff/security', 'diff/correctness']);
     assert.deepEqual(found?.together, ['diff/security', 'diff/correctness']);
     assert.equal(found?.lens, undefined);
-    // Its findings route makes it block on any of them (ADR 0354).
+    // Its findings route makes it block on any of them.
     assert.equal(found?.blocking, true);
-    // Each lens is in use, so doctor does not report it as unused (ADR 0141).
+    // Each lens is in use, so doctor does not report it as unused.
     assert.ok(result.catalog.named.lenses.has('diff/security'));
     assert.ok(result.catalog.named.lenses.has('diff/correctness'));
     assert.ok(!result.catalog.named.lenses.has('diff/acceptance'));
@@ -2295,8 +2293,8 @@ describe('loadRecipes: a Taster step that names several lenses together (#560, A
   });
 
   it('loads a lenses step as a child of a parallel group, beside a lens step apart', () => {
-    const security = { id: 'security', brewer: 'taster', lens: 'diff/security' };
-    const rest = { id: 'rest', brewer: 'taster', lenses: ['diff/correctness', 'diff/acceptance'] };
+    const security = brewerStep('security', 'taster', { lens: 'diff/security' });
+    const rest = brewerStep('rest', 'taster', { lenses: ['diff/correctness', 'diff/acceptance'] });
     const result = valid(tasting([{ id: 'tasting', parallel: [security, rest], onFindings }]));
     const amber = result.recipes.find('amber');
     assert.deepEqual(amber?.children('tasting'), ['security', 'rest']);
@@ -2342,7 +2340,7 @@ describe('loadRecipes: a step whose answer chooses the recipe (ADR 0232)', () =>
     output: { doc: 'mash-in.md', schema: 'recipeChoice' },
   });
   const mashIn = (step: Record<string, unknown> = { chooses: 'recipe' }) =>
-    recipe('mash-in', [{ id: 'innkeep', brewer: 'innkeeper', ...step }]);
+    recipe('mash-in', [brewerStep('innkeep', 'innkeeper', step)]);
   const files = (step?: Record<string, unknown>) =>
     brewery({ recipes: [pale, mashIn(step)], brewers: [maltster, brewmaster, innkeeper] });
 
@@ -2352,7 +2350,7 @@ describe('loadRecipes: a step whose answer chooses the recipe (ADR 0232)', () =>
     const planner = brewer('planner', { inputs: [{ name: 'recipes', from: 'recipes' }] });
     const result = loadRecipes(
       brewery({
-        recipes: [pale, mashIn(), recipe('plans', [{ brewer: 'planner' }])],
+        recipes: [pale, mashIn(), recipe('plans', [brewerStep(undefined, 'planner')])],
         brewers: [maltster, brewmaster, silent, planner],
       }),
     );
@@ -2391,7 +2389,7 @@ describe('loadRecipes: a step whose answer chooses the recipe (ADR 0232)', () =>
 
   it('refuses "chooses" on a step whose brewer does not answer with recipeChoice', () => {
     const files = brewery({
-      recipes: [recipe('pale', [{ brewer: 'maltster', chooses: 'recipe' }])],
+      recipes: [recipe('pale', [brewerStep(undefined, 'maltster', { chooses: 'recipe' })])],
     });
     assert.deepEqual(problemsOf(files), [
       'recipes/pale.jsonc: step "maltster" has "chooses", but its brewer "maltster" does not answer with the out doc schema "recipeChoice" (ADR 0232)',
@@ -2405,23 +2403,23 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
     ...committing,
     output: { doc: 'survey.md', schema: 'survey' },
   });
-  // A survey that commits the test map only, as the default Maltster does (ADR 0298).
+  // A survey that commits the test map only, as the default Maltster does.
   const mapOnly = brewer('surveyor', {
     ...committing,
     output: { doc: 'survey.md', schema: 'survey' },
     guards: ['testMapOnly'],
   });
   const cellarman = brewer('cellarman', committing);
-  const files = (check: Record<string, unknown>) =>
+  const files = (check: CheckRef, fields: { onFail?: { goto: string; maxRounds: number } } = {}) =>
     brewery({
       recipes: [
         opened(
           'stout',
           [
-            { id: 'survey', brewer: 'surveyor' },
-            { id: 'survey-check', of: 'survey', ...check },
-            { id: 'gauge', brewer: 'cellarman' },
-            { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
+            brewerStep('survey', 'surveyor'),
+            checkStep('survey-check', check, { of: 'survey', ...fields }),
+            brewerStep('gauge', 'cellarman'),
+            checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
           ],
           { testFirst: true },
         ),
@@ -2436,14 +2434,12 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
           opened(
             'stout',
             [
-              { id: 'warm', brewer: 'cellarman' },
-              { id: 'survey', brewer: 'surveyor' },
-              {
-                id: 'survey-check',
+              brewerStep('warm', 'cellarman'),
+              brewerStep('survey', 'surveyor'),
+              checkStep('survey-check', 'test', {
                 of: 'survey',
-                check: 'test',
                 onFail: { goto: 'warm', maxRounds: 2 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -2459,7 +2455,7 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
   });
 
   it("loads a survey's check, the rounds of its route back to the survey its own, and no red proof", () => {
-    const result = loadRecipes(files({ check: 'test', onFail: { goto: 'survey', maxRounds: 1 } }));
+    const result = loadRecipes(files('test', { onFail: { goto: 'survey', maxRounds: 1 } }));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     assert.deepEqual(result.checks.surveys?.('stout', 'survey-check'), {
       of: 'survey',
@@ -2473,7 +2469,7 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
 
   it('refuses a passing check whose of names a step whose brewer answers with no survey', () => {
     const refused = brewery({
-      ...files({ check: 'test' }),
+      ...files('test'),
       brewers: [brewer('surveyor', committing), cellarman],
     });
     assert.ok(
@@ -2486,7 +2482,7 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
 
   it('counts a survey whose brewer lacks testMapOnly as a step that commits before the red proof', () => {
     const unguarded = brewery({
-      ...files({ check: 'test' }),
+      ...files('test'),
       brewers: [surveyor, cellarman],
     });
     assert.ok(
@@ -2498,7 +2494,7 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
   });
 
   it("refuses a survey's check that runs no test check", () => {
-    assert.deepEqual(problemsOf(files({ check: 'lint' })), [
+    assert.deepEqual(problemsOf(files('lint')), [
       'recipes/stout.jsonc: step "survey-check" reads the test map of survey "survey" against one run, so its checks must include "test" (ADR 0298)',
     ]);
   });
@@ -2515,11 +2511,13 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
     path: `defaults/lenses/diff/${name}.md`,
     text: `Look at ${name}.`,
   }));
-  const correctness = { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' };
-  const security = { id: 'security', brewer: 'taster', lens: 'diff/security' };
+  const correctness = brewerStep('correctness', 'taster', { lens: 'diff/correctness' });
+  const security = brewerStep('security', 'taster', { lens: 'diff/security' });
   const back = { goto: 'cellarman', maxRounds: 2 };
   const amber = (steps: readonly unknown[], brewers = [committer, taster]): BreweryFiles => ({
-    recipes: [opened('amber', [{ brewer: 'cellarman' }, ...steps], { testFirst: false })],
+    recipes: [
+      opened('amber', [brewerStep(undefined, 'cellarman'), ...steps], { testFirst: false }),
+    ],
     brewers,
     defaults: { lenses },
   });
@@ -2565,7 +2563,7 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
 
   it('refuses onFindings on a brewer that is no Taster', () => {
     const scribe = brewer('scribe');
-    const notes = { id: 'notes', brewer: 'scribe', onFindings: back };
+    const notes = brewerStep('notes', 'scribe', { onFindings: back });
     assert.deepEqual(problemsOf(amber([notes], [committer, taster, scribe])), [
       'recipes/amber.jsonc: step "notes" has "onFindings", but its brewer "scribe" is no Taster: only a Taster\'s findings take that route (ADR 0354)',
     ]);
@@ -2574,7 +2572,7 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
   it("refuses a group's onFindings that goes forward, past the group", () => {
     const steps = [
       group({ onFindings: { goto: 'polish', maxRounds: 1 } }),
-      { id: 'polish', brewer: 'cellarman' },
+      brewerStep('polish', 'cellarman'),
     ];
     assert.deepEqual(problemsOf(amber(steps)), [
       'recipes/amber.jsonc: ✖ A route goes back to an earlier step at the same level or in an enclosing loop → at steps[1].onFindings.goto',
@@ -2592,7 +2590,7 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
   });
 
   it('counts no round a step outside the group sent back to the same step: regression test', () => {
-    const solo = { id: 'solo', brewer: 'taster', lens: 'diff/correctness', onFindings: back };
+    const solo = brewerStep('solo', 'taster', { lens: 'diff/correctness', onFindings: back });
     const found = loaded(loadRecipes(amber([solo, group()]))).find('amber');
     assert.ok(found !== undefined);
     const attempts = new Map<number, Attempt>(
@@ -2695,7 +2693,7 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
 
   it('refuses everyRound on a brewer that is no Taster, naming the fix (ADR 0357)', () => {
     const scribe = brewer('scribe');
-    const notes = { id: 'notes', brewer: 'scribe', everyRound: true };
+    const notes = brewerStep('notes', 'scribe', { everyRound: true });
     assert.deepEqual(problemsOf(amber([notes], [committer, taster, scribe])), [
       'recipes/amber.jsonc: step "notes" has "everyRound", but its brewer "scribe" is no Taster: only a Taster\'s step in a parallel group with "onFindings" runs again every round; take "everyRound" off (ADR 0357)',
     ]);

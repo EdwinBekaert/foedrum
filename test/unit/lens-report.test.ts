@@ -1,4 +1,4 @@
-// `foedrum lenses` (ADR 0221): per lens over the folded events, its findings by severity and by how
+// `foedrum lenses`: per lens over the folded events, its findings by severity and by how
 // they ended, and its tokens, each step's lens from the recipe its batch chose, as the files are now.
 
 import assert from 'node:assert/strict';
@@ -21,6 +21,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
 const usage = (input: number, output: number, read: number, write: number): Usage => ({
@@ -32,7 +33,7 @@ const usage = (input: number, output: number, read: number, write: number): Usag
 const zero = usage(0, 0, 0, 0);
 
 // nip: implement (the Cellarman), correctness (a blocking lens step routed back to implement) and
-// acceptance (an advisory one), and together (correctness and security in one Taster, ADR 0220).
+// acceptance (an advisory one), and together (correctness and security in one Taster).
 // The recipe `old` is gone; diff/security is in use and never ran on its own.
 const source: LensSource = {
   lenses: [
@@ -84,7 +85,7 @@ const finding = (
   severity: TastingFinding['severity'] = 'major',
   introduced = true,
 ): Found => ({ file, line, severity, why: `why ${file}:${line}`, introduced });
-/** A finding a Taster of several lenses found through `lens` (ADR 0220). */
+/** A finding a Taster of several lenses found through `lens`. */
 const through = (lens: string, found: Found): Found => ({ ...found, lens });
 
 const ordered = (batchId: string, issue: number, recipe = 'nip'): Event[] => [
@@ -352,7 +353,7 @@ describe('lensReport', () => {
   it('counts a blocked round with no recorded findings, and the findings past the kept ones, as not recorded', () => {
     const events = [
       ...ordered('b1', 1),
-      // Recorded before ADR 0221: its findings are unknown.
+      // An end that recorded no findings: they are unknown.
       ...attempt('b1', 'correctness', 1, blocked, { usage: usage(1, 0, 0, 0) }),
       ...attempt(
         'b1',
@@ -955,7 +956,7 @@ describe('formatLensReport', () => {
   });
 });
 
-// The split by model (#847): each attempt counts under the model its init event recorded, as the
+// The split by model: each attempt counts under the model its init event recorded, as the
 // full id, never its family; an attempt with none counts under `undefined`, shown as "model not
 // recorded". A finding counts once, under the model of the round that raised it first.
 const opus = 'claude-opus-5-5';
@@ -1318,13 +1319,11 @@ describe('lensSource', () => {
         text: recipeText(
           'amber',
           [
-            { id: 'implement', brewer: 'gauger' },
-            {
-              id: 'taste',
-              brewer: 'taster',
+            brewerStep('implement', 'gauger'),
+            brewerStep('taste', 'taster', {
               lens: 'diff/security',
               onFindings: { goto: 'implement', maxRounds: 1 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },
@@ -1372,13 +1371,11 @@ describe('lensSource', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'gauger' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('implement', 'gauger'),
+              brewerStep('taste', 'taster', {
                 lenses: ['diff/security', 'diff/unused'],
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
+              }),
               { action: 'openPullRequest' },
             ],
             { testFirst: false },

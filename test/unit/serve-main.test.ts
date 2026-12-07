@@ -1,6 +1,6 @@
 // `foedrum serve` from a checkout (serve-main.ts) with a fake process runner and a fake PATH: the
 // facts it gathers at its start, gh's login among them, come through the runner it is given, so no
-// test asks the real gh for a login (ADR 0021, ADR 0073).
+// test asks the real gh for a login (ADR 0073).
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';

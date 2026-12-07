@@ -1,5 +1,5 @@
 // The plan lens that tells a reviewer a change under `.claude/` is a person's entry is one that every
-// planning recipe runs (#1266): Mash's three lenses as well as Deep-mash's seven.
+// planning recipe runs (ADR 1266): Mash's three lenses as well as Deep-mash's seven.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

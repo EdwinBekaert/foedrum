@@ -1,7 +1,6 @@
 // The merge brief's "Changed since" line of a review round names the reviews its retry took on
-// beside the review that sent the round back (#1378, ADR 0534): the command log is the real one on a
-// store in memory, a batch brews through a fake recipe to On tap, and a fake code host takes the
-// comment (ADR 0021).
+// beside the review that sent the round back (ADR 0534): the command log is the real one on a store
+// in memory, a batch brews through a fake recipe to On tap, and a fake code host takes the comment.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

@@ -1,8 +1,7 @@
-// What the next serve does with the attempts a restart cut off (#1372, ADR 0302, ADR 0457): the
-// lease of an attempt whose driver stopped ran out, so the attempt is lost, and it is started again
-// without a person and without spending an attempt of its step. A brewer's resumes its session in
-// its worktree; any other starts fresh. Drivers on one in-memory store, with the fake brewer runner:
-// no process starts (ADR 0021).
+// What the next serve does with the attempts a restart cut off (ADR 0529): the lease of an attempt
+// whose driver stopped ran out, so the attempt is lost, and it is started again without a person
+// and without spending an attempt of its step. A brewer's resumes its session in its worktree; any
+// other starts fresh. Drivers on one in-memory store, with the fake brewer runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

@@ -1,5 +1,5 @@
-// The commits an attempt made (ADR 0074), the shell, with a fake git that records every call
-// (ADR 0021): it asks in the clone, on the attempt's branch, from the start commit as a full sha,
+// The commits an attempt made, the shell, with a fake git that records every call: it asks in
+// the clone, on the attempt's branch, from the start commit as a full sha,
 // so nothing the brewer wrote in its worktree decides the answer, and git's failure is an answer,
 // never a throw.
 
@@ -201,7 +201,7 @@ describe('scanAttemptCommits (ADR 0187)', () => {
     for (const { cwd, args, options } of scans) {
       assert.equal(cwd, clone);
       assert.deepEqual(args.slice(-3), ['--end-of-options', NEW, `^${START}`]);
-      // The push's environment: objects as committed, no transport (ADR 0079).
+      // The push's environment: objects as committed, no transport.
       assert.equal(options?.env?.GIT_NO_REPLACE_OBJECTS, '1');
       assert.equal(options?.config?.['protocol.allow'], 'never');
       assert.equal(options?.signal, signal);
@@ -290,7 +290,7 @@ describe('changedPaths (ADR 0381)', () => {
       ],
     );
     assert.equal(calls[0]?.options?.signal, signal);
-    // No hook or fsmonitor of the clone's runs (ADR 0137).
+    // No hook or fsmonitor of the clone's runs.
     assert.deepEqual(calls[0]?.options?.config, {
       'core.hooksPath': devNull,
       'core.fsmonitor': 'false',

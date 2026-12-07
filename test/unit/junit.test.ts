@@ -1,4 +1,4 @@
-// JUnit XML as the red proof reads it (ADR 0078): each testcase with its result and what its
+// JUnit XML as the red proof reads it: each testcase with its result and what its
 // failure, error or skip said, and the suites' system output.
 
 import assert from 'node:assert/strict';
@@ -140,7 +140,7 @@ describe('parseJunit', () => {
   });
 
   it('junit.ts reads every existing fixture the same after its XML reader moves', () => {
-    // Every report this file reads, with the whole reading pinned as it was before the move.
+    // Every report this file reads, with the whole reading pinned.
     const fixtures = [
       pytest,
       `<!-- surefire -->

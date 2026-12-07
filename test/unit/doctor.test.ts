@@ -1,5 +1,5 @@
-// `foedrum doctor`'s core with plain facts (ADR 0021): which tools are there, the effective
-// isolation level (ADR 0010) and what is missing. The report's text is in cli.test.ts.
+// `foedrum doctor`'s core with plain facts: which tools are there, the effective isolation level
+// and what is missing. The report's text is in cli.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -24,6 +24,7 @@ import { readDoc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
 
 const required = (facts: DoctorFacts) =>
@@ -60,7 +61,7 @@ describe('diagnose: tools', () => {
     );
   });
 
-  // A Linux setup's network namespace gets the network from slirp4netns, or pasta (ADR 0218).
+  // A Linux setup's network namespace gets the network from slirp4netns, or pasta.
   it('lists pasta where slirp4netns is not there, and slirp4netns as missing where neither is', () => {
     const pasta = (said: string) =>
       linux({ slirp4netns: undefined, pasta: ran('/usr/bin/pasta', said) });
@@ -110,8 +111,7 @@ describe('diagnose: tools', () => {
   });
 });
 
-// Foedrum reaches GitHub only through gh's own login, for the API and as git's credential
-// helper (ADR 0073).
+// Foedrum reaches GitHub only through gh's own login, for the API and as git's credential helper.
 describe('diagnose: gh and its login (ADR 0073)', () => {
   const problems = (facts: DoctorFacts) =>
     diagnose(facts).problems.map(({ required, what, fix }) => ({ required, what, fix }));
@@ -415,7 +415,7 @@ describe('diagnose: required tools', () => {
   });
 
   // Brewers run only in a Job Object on Windows; where PowerShell may not create one (Constrained
-  // Language Mode), WSL2 is the way to run them (ADR 0039).
+  // Language Mode), WSL2 is the way to run them.
   it('is not ok on Windows when no process can be held in a Job Object, and recommends WSL2', () => {
     const said =
       'node.exe: cannot run in a Job Object: PowerShell runs in ConstrainedLanguage mode';
@@ -495,7 +495,7 @@ describe('diagnose: isolation (ADR 0010)', () => {
     }
   });
 
-  // A setup does not start without one, and a Brewery without one needs neither (ADR 0218).
+  // A setup does not start without one, and a Brewery without one needs neither.
   it('reports a missing network stack on Linux as a problem that is not required, and keeps the level', () => {
     const diagnosis = diagnose(linux({ slirp4netns: undefined }));
     assert.equal(diagnosis.isolation.level, 'sandboxed');
@@ -517,8 +517,8 @@ describe('diagnose: isolation (ADR 0010)', () => {
     assert.deepEqual(diagnose(windows).problems, []);
   });
 
-  // pasta joins a setup's namespace on Ubuntu too, under passt's AppArmor profile: CI's run of
-  // #425 showed it once the namespace was joinable, so doctor says nothing against it (ADR 0218).
+  // pasta joins a setup's namespace on Ubuntu too, under passt's AppArmor profile, so doctor says
+  // nothing against it.
   it('gives no advice against pasta where only pasta is there, also where AppArmor restricts user namespaces', () => {
     const advised = (facts: DoctorFacts) =>
       diagnose(facts).advice.filter((line) => /pasta/.test(line));
@@ -551,12 +551,11 @@ describe('diagnose: isolation (ADR 0010)', () => {
   });
 });
 
-// #204: a brewer or a check step runs as the maintainer's OS user, so on the permissions-only level
-// it can still read gh's login; the line says what each other level keeps from it (ADR 0082).
-// ADR 0414: what Claude Code's sandbox hides is its docs' to say, so the line points to them and
-// names no place; #209 and #235 catch a login read anyway.
+// A brewer or a check step runs as the maintainer's OS user, so on the permissions-only level it
+// can still read gh's login; the line says what each other level keeps from it. What Claude Code's
+// sandbox hides is its docs' to say, so the line points to them and names no place.
 describe("diagnose: what each isolation level keeps from gh's login (ADR 0082, #229)", () => {
-  // The level's line: every level names the push scan (ADR 0079) there.
+  // The level's line: the one that names the push scan's record, as every level's does.
   const keyring = (facts: DoctorFacts) =>
     diagnose(facts).advice.filter((line) => /ADR 0079/.test(line));
   const wsl1 = { ...linux(), kernelRelease: '4.4.0-19041-Microsoft' };
@@ -611,7 +610,7 @@ describe("diagnose: what each isolation level keeps from gh's login (ADR 0082, #
     assert.doesNotMatch(line, /container|WSL2|sandboxed level/i);
   });
 
-  // ADR 0406: the container level is not built, so no advice points a person at it.
+  // The container level is not built, so no advice points a person at it.
   it('names no container level in the advice on any permissions-only level', () => {
     for (const facts of permissionsOnly) {
       const { advice } = diagnose(facts);
@@ -648,7 +647,7 @@ describe("diagnose: what each isolation level keeps from gh's login (ADR 0082, #
     }
   });
 
-  // A login a brewer did read can still be written into a commit or an out doc (#229).
+  // A login a brewer did read can still be written into a commit or an out doc.
   it('names ADR 0079 for a login in a commit and ADR 0088 for one in out doc text on every level', () => {
     for (const facts of [...sandboxed, ...permissionsOnly]) {
       const [line = ''] = keyring(facts);
@@ -659,8 +658,8 @@ describe("diagnose: what each isolation level keeps from gh's login (ADR 0082, #
     }
   });
 
-  // Check steps run in an OS sandbox of Foedrum's own outside native Windows (ADR 0076, #190);
-  // each level names only what it has (review of #250).
+  // Check steps run in an OS sandbox of Foedrum's own outside native Windows; each level names
+  // only what it has.
   it('says where check steps run on every level, and nothing of #190', () => {
     const last = (facts: DoctorFacts) => keyring(facts)[0] ?? '';
     for (const facts of sandboxed) {
@@ -687,7 +686,7 @@ describe("diagnose: what each isolation level keeps from gh's login (ADR 0082, #
 
 // Ubuntu 24.04 and later: AppArmor keeps bwrap from making the user namespaces the sandbox needs
 // (Claude Code's sandbox docs, "Ubuntu 24.04 and later: allow bubblewrap to create user
-// namespaces"); seen on CI's ubuntu leg (#357).
+// namespaces").
 describe("diagnose: AppArmor's limit on user namespaces (ADR 0076)", () => {
   const userns = (facts: DoctorFacts) =>
     diagnose(facts).advice.filter((line) => /apparmor_restrict_unprivileged_userns/.test(line));
@@ -758,7 +757,7 @@ describe('diagnose: the Brewery config (ADR 0043)', () => {
   });
 });
 
-// The Brewery-file checks the setup of serve, brew and resume makes are doctor's too (#1163): each
+// The Brewery-file checks the setup of serve, brew and resume makes are doctor's too: each
 // problem it refuses with is a required problem of doctor's, in the same words, where doctor has
 // a foedrum.jsonc to read the Brewery by.
 describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
@@ -919,7 +918,7 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
   const brewer = { path: 'brewers/maltster.md', text: brewerText('maltster') };
   const pale = {
     path: 'recipes/pale.jsonc',
-    text: recipeText('pale', [{ brewer: 'maltster' }, { id: 'split', fanOut: {} }]),
+    text: recipeText('pale', [brewerStep(undefined, 'maltster'), { id: 'split', fanOut: {} }]),
   };
 
   it('is not ok on a lens directly in lenses/, with the line that says where it belongs (ADR 0143)', () => {
@@ -945,7 +944,7 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
     assert.deepEqual(problem, { required: true, what: INVALID_RECIPES, fix: line });
     assert.equal(`${problem?.what}: ${problem?.fix}`, invalidRecipes([line]));
     // Valid recipe files, none, or none read: no problem.
-    const valid = { ...pale, text: recipeText('pale', [{ brewer: 'maltster' }]) };
+    const valid = { ...pale, text: recipeText('pale', [brewerStep(undefined, 'maltster')]) };
     for (const brewery of [
       { recipes: [valid], brewers: [brewer] },
       { recipes: [], brewers: [] },
@@ -1023,7 +1022,7 @@ describe("formatDiagnosis: Foedrum's defaults in use (ADR 0098)", () => {
     assert.doesNotMatch(formatDiagnosis(diagnose(linux())), /Defaults in use/);
   });
 
-  // Its models always apply under the Brewery's (ADR 0153), so a Brewery file never replaces it.
+  // Its models always apply under the Brewery's, so a Brewery file never replaces it.
   it('lists defaults/models.jsonc after the lenses, without loading it (ADR 0153, ADR 0063)', () => {
     const models = { path: 'defaults/models.jsonc', text: '{ this is not even json' };
     const brewery = (defaults: NonNullable<BreweryFiles['defaults']>): BreweryFiles => ({
@@ -1111,7 +1110,6 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
     assert.ok(doc.valid);
     return doc.body;
   };
-  const brewerStep = (brewer: string) => ({ brewer });
   const style = { path: 'lenses/diff/style.md', text: '# Style\n\nLook at the names.\n' };
   const taster = {
     path: 'brewers/taster.md',
@@ -1125,7 +1123,7 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
   const maltster = { path: 'brewers/maltster.md', text: brewerText('maltster') };
   const pale = {
     path: 'recipes/pale.jsonc',
-    text: recipeText('pale', [brewerStep('maltster'), brewerStep('taster')]),
+    text: recipeText('pale', [brewerStep(undefined, 'maltster'), brewerStep(undefined, 'taster')]),
   };
 
   it("measures each brewer's prompt, built from its instructions and lens inputs, in bytes and tokens", () => {
@@ -1186,7 +1184,10 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
         recipes: [
           {
             path: 'recipes/big.jsonc',
-            text: recipeText('big', [brewerStep('brewer-at'), brewerStep('brewer-above')]),
+            text: recipeText('big', [
+              brewerStep(undefined, 'brewer-at'),
+              brewerStep(undefined, 'brewer-above'),
+            ]),
           },
         ],
         brewers: [at, above],
@@ -1364,7 +1365,7 @@ describe('diagnose: the headings and marked lines a Brewery file drops from its 
   const plain = 'lenses/diff/style.md replaces defaults/lenses/diff/style.md (ADR 0141)';
   const keeps =
     'lenses/diff/style.md replaces defaults/lenses/diff/style.md and keeps every heading and marked line of it (ADR 0141)';
-  // Each rule of ADR 0141's marks, and its near miss: the default's text, the copy's, the notice.
+  // Each rule of a copy's marks, and its near miss: the default's text, the copy's, the notice.
   const rows: [string, string, string, string][] = [
     ['six #s are a heading', '###### Six', '', drops('heading "Six"')],
     ['seven #s are no heading', '####### Seven', '', plain],
@@ -1424,7 +1425,12 @@ describe('diagnose: notices when the files load (ADR 0141)', () => {
     const diagnosis = diagnose({
       ...linux(),
       brewery: {
-        recipes: [{ path: 'recipes/read.jsonc', text: recipeText('read', [{ brewer: 'reader' }]) }],
+        recipes: [
+          {
+            path: 'recipes/read.jsonc',
+            text: recipeText('read', [brewerStep(undefined, 'reader')]),
+          },
+        ],
         brewers: [{ path: 'brewers/spare.md', text: brewerText('spare') }],
         lenses: [{ path: 'lenses/diff/style.md', text: '# Style\n' }],
         defaults: {
@@ -1552,14 +1558,14 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
       produces: 'commits',
     }),
   };
-  /** A recipe whose gauge step a red proof proves: test-first, as ADR 0017 defaults it. */
+  /** A recipe whose gauge step a red proof proves: test-first, as by default. */
   const recipe = (name: string, fields = {}) => ({
     path: `recipes/${name}.jsonc`,
     text: recipeText(
       name,
       [
-        { id: 'gauge', brewer: 'gauger' },
-        { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
+        brewerStep('gauge', 'gauger'),
+        checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
         { action: 'openPullRequest' },
       ],
       fields,
@@ -1701,7 +1707,7 @@ describe('diagnose: which test the check step runs and what the full gate is (AD
 });
 
 // pasta isolates itself, where its resolver works; slirp4netns keeps the home folder and /run/user
-// in reach (ADR 0400).
+// in reach.
 describe("diagnose: the setup's network stack", () => {
   const pasta = ran('/usr/bin/pasta', 'pasta 2024_09_06.6b38f07\n');
   const lan = 'nameserver 192.168.1.1\n';
@@ -1819,9 +1825,9 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const nip = {
     path: 'recipes/nip.jsonc',
     text: recipeText('nip', [
-      { brewer: 'maltster' },
-      { brewer: 'gauger', model: 'strong', effort: 'larger' },
-      { brewer: 'cellarman' },
+      brewerStep(undefined, 'maltster'),
+      brewerStep(undefined, 'gauger', { model: 'strong', effort: 'larger' }),
+      brewerStep(undefined, 'cellarman'),
     ]),
   };
   const brewery: BreweryFiles = { recipes: [nip], brewers };

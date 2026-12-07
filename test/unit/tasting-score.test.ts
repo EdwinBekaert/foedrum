@@ -13,7 +13,7 @@ import { type ScoreFiles, scoredTable, scoreRun } from '../../scripts/tasting-co
 
 const SEED = 'a seed';
 
-/** A key as #879 writes its own, out of order by order, so the table's grouping shows. */
+/** A key out of order by order, so the table's grouping shows. */
 const KEY = [
   '## The key and the bar, fixed before any run',
   '',

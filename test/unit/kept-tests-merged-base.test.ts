@@ -1,6 +1,6 @@
 // The test files a Taster's findings may name as the Gauger's are those of the base the batch has on
-// the line to the Taster's tree, as the tests guard reads them (ADR 0528, ADR 0452): the base a merge
-// of main brought in, not the one the batch started at. On a fake git and a fake test map (ADR 0021).
+// the line to the Taster's tree, as the tests guard reads them: the base a merge of main brought
+// in, not the one the batch started at. On a fake git and a fake test map.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

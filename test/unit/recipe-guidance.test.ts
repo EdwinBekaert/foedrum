@@ -14,6 +14,7 @@ import {
   type LoadedRecipes,
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 // The defaults under a Brewery with no files of its own.
 const defaults = (): BreweryFiles =>
@@ -45,7 +46,7 @@ const stout = (fields: Record<string, unknown> = {}): BreweryFile => ({
     description: 'Brews a stout in one step and opens its pull request.',
     guidance: stoutGuidance,
     steps: [
-      { id: 'brew', brewer: 'cellarman', model: 'standard', effort: 'larger' },
+      brewerStep('brew', 'cellarman', { model: 'standard', effort: 'larger' }),
       { action: 'openPullRequest' },
     ],
     testFirst: false,
@@ -149,8 +150,8 @@ describe('a Brewery recipe and its guidance (ADR 0375)', () => {
         description: 'Brews an amber.',
         guidance: stoutGuidance,
         steps: [
-          { id: 'brew', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-          { id: 'green', check: 'test', onFail: { goto: 'nowhere', maxRounds: 1 } },
+          brewerStep('brew', 'cellarman', { model: 'standard', effort: 'larger' }),
+          checkStep('green', 'test', { onFail: { goto: 'nowhere', maxRounds: 1 } }),
           { action: 'openPullRequest' },
         ],
         testFirst: false,
@@ -180,13 +181,11 @@ describe('a Brewery recipe and its guidance (ADR 0375)', () => {
         type: 'mash',
         description: 'Asks which recipe brews the order.',
         steps: [
-          {
-            id: 'innkeep',
-            brewer: 'innkeeper',
+          brewerStep('innkeep', 'innkeeper', {
             model: 'standard',
             effort: 'small',
             chooses: 'recipe',
-          },
+          }),
         ],
       }),
     };

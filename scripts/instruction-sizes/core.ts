@@ -1,8 +1,8 @@
-// The pure part of `node scripts/instruction-sizes.ts` (issue #280): which files are Foedrum's own
+// The pure part of `node scripts/instruction-sizes.ts`: which files are Foedrum's own
 // instructions, how big each one is, and the report against an earlier commit. The shell
-// (instruction-sizes.ts) reads the files through git (ADR 0021).
+// (instruction-sizes.ts) reads the files through git.
 
-/** The audited set: what every session reads, and the defaults every brewer reads (issue #280). */
+/** The audited set: what every session reads, and the defaults every brewer reads. */
 export const AUDITED_PATHS = [
   'CLAUDE.md',
   '.claude/rules',

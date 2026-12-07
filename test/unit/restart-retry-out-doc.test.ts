@@ -1,4 +1,4 @@
-// The out doc a restart's retry keeps (#1372, ADR 0529, ADR 0457): the run a serve restart cut off may
+// The out doc a restart's retry keeps (ADR 0529): the run a serve restart cut off may
 // have written its out doc as its last act, and the resumed session finishes the work with it, so the
 // plan of the retry names the copy of it the cut-off run's runner kept, as after a limit stop. The
 // files, the order's text and the ids are fakes.
@@ -13,6 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const workRoot = join('/root');
 const worktree = join('/work', 'brew-1');
@@ -25,7 +26,7 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/pale.jsonc',
-      text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+      text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
     },
   ],
   brewers: [

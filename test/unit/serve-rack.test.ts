@@ -1,8 +1,7 @@
 // Serve opens a Brewery issue labelled recipe:rack every 4 weeks (ADR 0387): it reads the newest
 // one, open or closed, at its start and then at most once an hour, and opens one when there is
 // none and the oldest batch is 28 days old, or the newest was opened 28 days ago or more and none
-// is open. An in-memory store, fake
-// worktrees and a fake GitHub; no process starts (ADR 0021).
+// is open. An in-memory store, fake worktrees and a fake GitHub.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -49,7 +48,7 @@ describe('runServe', () => {
         }),
       );
       f.setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
-      // The Brewery's oldest batch, ordered 30 days ago: a first rack issue is due (ADR 0387).
+      // The Brewery's oldest batch, ordered 30 days ago: a first rack issue is due.
       ordered(f.store, '9-1', 9, 30);
     });
     /** Orders the Brewery issue `issue` as `batchId`, `daysAgo` days before t0. */
@@ -280,7 +279,7 @@ describe('runServe', () => {
         },
       });
       // No batch brews: the fake clock lets every lease lapse at each tick, and a lost attempt of a
-      // live driver is retried without a count (ADR 0529), so a brewing batch would hold the
+      // live driver is retried without a count, so a brewing batch would hold the
       // intake's capacity for good and its listing at 55 minutes would never go out.
       f.store = openSqliteEventStore(':memory:');
       let rackRefused = false;

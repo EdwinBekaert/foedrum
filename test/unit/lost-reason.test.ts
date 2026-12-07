@@ -1,6 +1,6 @@
-// The words of a lost attempt's end and how they are read back (ADR 0027, ADR 0529): what decide
+// The words of a lost attempt's end and how they are read back: what decide
 // records, the owner whose lease ran out, the plain words a person reads, and whether the end counts
-// against no retry. Pure functions of strings and outcomes: no clock, no store (ADR 0021).
+// against no retry. Pure functions of strings and outcomes: no clock, no store.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

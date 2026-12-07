@@ -1,5 +1,5 @@
-// The edges of what a Cellarman that writes the code again after a Gauger round is given (#1305,
-// ADR 0500): no Taster round to give, an earlier attempt that never ended, and a brewer that is no
+// The edges of what a Cellarman that writes the code again after a Gauger round is given
+// (ADR 0500): no Taster round to give, an earlier attempt that never ended, and a brewer that is no
 // Cellarman. The main cases are in rewrite-after-gauger-round.test.ts.
 
 import assert from 'node:assert/strict';
@@ -17,6 +17,7 @@ import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 // Commits are told apart by a letter, built at run time, never written as a literal.
 const sha = (letter: string): string => letter.repeat(40);
@@ -69,26 +70,20 @@ const files = {
       text: recipeText(
         'stout',
         [
-          { id: 'gauge', brewer: 'gauger' },
-          { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-          {
-            id: 'implement',
-            brewer: 'cellarman',
+          brewerStep('gauge', 'gauger'),
+          checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+          brewerStep('implement', 'cellarman', {
             onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
-          },
-          {
-            id: 'taste',
-            brewer: 'taster',
+          }),
+          brewerStep('taste', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 3 },
-          },
-          {
-            id: 'taste-security',
-            brewer: 'taster',
+          }),
+          brewerStep('taste-security', 'taster', {
             lens: 'diff/security',
             onFindings: { goto: 'implement', maxRounds: 3 },
-          },
-          { id: 'fine', brewer: 'finer-fine' },
+          }),
+          brewerStep('fine', 'finer-fine'),
           { action: 'openPullRequest' },
         ],
         { testFirst: true },
@@ -99,28 +94,24 @@ const files = {
       text: recipeText(
         'porter',
         [
-          { id: 'gauge', brewer: 'gauger' },
-          { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-          {
-            id: 'implement',
-            brewer: 'cellarman',
+          brewerStep('gauge', 'gauger'),
+          checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+          brewerStep('implement', 'cellarman', {
             onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
-          },
+          }),
           {
             id: 'taste',
             parallel: [
-              { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
-              { id: 'security', brewer: 'taster', lens: 'diff/security' },
+              brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+              brewerStep('security', 'taster', { lens: 'diff/security' }),
             ],
             onFindings: { goto: 'implement', maxRounds: 3 },
           },
           // A Taster outside the group, whose findings go to the Gauger, not to the Cellarman.
-          {
-            id: 'taste-late',
-            brewer: 'taster',
+          brewerStep('taste-late', 'taster', {
             lens: 'diff/design-conformance',
             onFindings: { goto: 'gauge', maxRounds: 1 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: true },

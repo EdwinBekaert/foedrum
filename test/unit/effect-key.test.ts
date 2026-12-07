@@ -79,7 +79,7 @@ describe('effectKey', () => {
     ['an empty effect', { ...key, effect: '' }],
     ['attempt 0', { ...key, attempt: 0 }],
     ['a fractional attempt', { ...key, attempt: 1.5 }],
-    // Batch and step ids are path segments on the state branch (ADR 0024).
+    // Batch and step ids are path segments on the state branch.
     ['an upper-case batch id', { ...key, batchId: 'B1' }],
     ['a step id with a slash', { ...key, stepId: 'open/pr' }],
   ];

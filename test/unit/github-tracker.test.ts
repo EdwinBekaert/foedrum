@@ -1,6 +1,6 @@
-// The intake's reads of GitHub (ADR 0050, ADR 0052): the open issues of a target repository and
+// The intake's reads of GitHub: the open issues of a target repository and
 // how a pull request stands, from synthetic answers in the shape GitHub's REST API gives
-// (test/fixtures/github/), through a fake `fetch`; no network (ADR 0021).
+// (test/fixtures/github/), through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,5 @@
-// Where an attempt the tests guard refused, and a Taster's finding on the Gauger's tests, go back to
-// (ADR 0528): the proven step of a recipe, the rounds of a findings route that sent a round there,
+// Where an attempt the tests guard refused, and a Taster's finding on the Gauger's tests, go back to:
+// the proven step of a recipe, the rounds of a findings route that sent a round there,
 // and what the Gauger reads of the findings that are its own.
 
 import assert from 'node:assert/strict';

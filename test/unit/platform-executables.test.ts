@@ -191,7 +191,7 @@ describe('resolveExecutable on this machine', () => {
   });
 });
 
-// The gate runs npm run check with npm's CLI script as installed with the node running it (#41).
+// The gate runs npm run check with npm's CLI script as installed with the node running it.
 describe('findNpmCli', () => {
   it('finds npm-cli.js in node_modules next to node.exe on Windows', () => {
     const npmCli = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js';
@@ -222,7 +222,7 @@ describe('findNpmCli', () => {
   }
 
   // Homebrew's node installs npm in its keg's libexec, and process.execPath is the keg's node:
-  // macOS resolves the /opt/homebrew/bin/node link (review of #117, cross-platform).
+  // macOS resolves the /opt/homebrew/bin/node link.
   it("finds Homebrew's npm in libexec/lib/node_modules under the keg", () => {
     const keg = '/opt/homebrew/Cellar/node/24.10.0';
     const npmCli = `${keg}/libexec/lib/node_modules/npm/bin/npm-cli.js`;

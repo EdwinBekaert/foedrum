@@ -2,10 +2,11 @@
 {
   "name": "finer-polish",
   "description": "Does an order that keeps behaviour, moving, rewriting or sharing tests and cleaning comments and docs, without changing what the code does, and commits it.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
-    { "name": "map", "from": "step:map" }
+    { "name": "map", "from": "step:map" },
+    { "name": "earlierSections", "from": "earlier-sections" }
   ],
   "output": { "doc": "polish.md", "schema": "polishing" },
   "produces": "commits",
@@ -77,6 +78,16 @@ End with `done`. Your out doc's frontmatter adds to the `done` example below:
 Your out doc covers the whole change, not only this round: on a round back, read the earlier rounds in {change}, and list their changes and the checks they took away again beside this round's, since the reviews read only your latest out doc.
 
 In the body, say which commands you ran and how they ended.
+
+## The pull request's sections
+
+Foedrum builds the pull request's description from your out doc, and shows your `removed` list there as a table, each check beside the test that holds it now. When you are done, add these keys to its frontmatter, written for a reviewer who has not read the order (the frontmatter is JSON, so write a line break in a value as `\n`). They describe the batch's whole change, from the commit the batch started at, not only what you did in this round: the pull request shows only the sections of your latest attempt that wrote any. When {earlierSections} is there, you are a later round, for a Taster's finding or a failed check: it holds the sections an earlier attempt wrote. Return them updated for the whole change: keep what still holds, and change what your round made stale or add what it added. When it is not there, this is the first round.
+
+- `howItWorks` (Markdown, at most 10,000 characters): first a sentence that says which part of the repository the change touches and what that part is, then what the change does there. Add one Mermaid picture in a ```` ```mermaid ```` block when the change has a shape, such as tests moving from integration to unit tests, or a helper several test files now share, and none when it has not. Keep the picture and every code block at the top level, never in a list or a quote, or Foedrum leaves the section out. No heading: Foedrum writes "How it works" above it. Without it, the body says the Finer wrote none.
+- `seeIt` (one line, at most 1,000 characters): how a person sees the change work, such as the command that runs the moved tests and what it prints.
+- `beforeAfter` (optional, at most 20 rows): when a reader can compare, such as an integration test's time at the base and its unit test's at HEAD, rows of `{ "case": "...", "before": "...", "after": "..." }`, each value one line of at most 200 characters. Foedrum renders the table.
+
+Do not write `Closes`, `Fixes` or `@`-mentions there: Foedrum closes the order's issue itself and takes them out.
 
 ## Your handover
 

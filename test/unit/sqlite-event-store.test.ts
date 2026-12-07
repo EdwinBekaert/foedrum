@@ -946,7 +946,7 @@ describe('SqliteEventStore in memory', () => {
     assert.equal(store.findEffect(key), undefined);
   });
 
-  // The state branch's outbox (ADR 0024).
+  // The state branch's outbox.
   const commit = 'c'.repeat(40);
   const later = 'd'.repeat(40);
   const appendAll = (events: Event[]): void =>

@@ -1,7 +1,7 @@
-// The driver lock and the work root's Brewery marker (ADR 0037). Two locks in one process stand
+// The driver lock and the work root's Brewery marker. Two locks in one process stand
 // for two Foedrum processes: SQLite keeps the locks of its connections apart within a process as
 // between processes. A worker thread stands for a process that holds the lock while this one
-// waits for it, or that ends without releasing it (ADR 1527); that the operating system frees the
+// waits for it, or that ends without releasing it; that the operating system frees the
 // lock of a process that died is SQLite's and no test's.
 
 import assert from 'node:assert/strict';
@@ -264,11 +264,11 @@ describe('lockDriver against a holder on another thread', () => {
     assert.deepEqual(await once(worker, 'message'), ['locked']);
     assert.throws(() => lockDriver(workRoot, cellar), DriverRunningError);
 
-    // A loaded machine (#212): the holder lets go 5 s after this thread starts to wait, which
+    // A loaded machine: the holder lets go 5 s after this thread starts to wait, which
     // blocks it, more than the driver lock waits by default (2 s, which SQLite's busy wait
     // stretches to about 3 s on Windows), so only a wait that keeps to `waitMs` takes the lock.
     // The wait is what the test covers, not its length: given only a guard against a hang, it
-    // lasts until the holder lets go, however late a loaded machine lets it (ADR 0070).
+    // lasts until the holder lets go, however late a loaded machine lets it.
     Atomics.store(signal, 0, 1);
     Atomics.notify(signal, 0);
     const taken = lock({ ...cellar, pid: 5151, waitMs: hangGuardMs });

@@ -1,6 +1,5 @@
-// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) on the real machine:
-// applyEffectsFromCheckout with stub tools, in a folder that holds no Brewery. No process starts
-// (ADR 0021).
+// The effects of `foedrum recipe` and `foedrum merged` on the real machine:
+// applyEffectsFromCheckout with stub tools, in a folder that holds no Brewery. No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

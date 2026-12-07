@@ -246,7 +246,7 @@ describe('createSupervisor', () => {
         lastProgressAt: at(1),
         turnsWithoutProgress: 60,
       });
-      // No line for the 20 minutes of its recipe (ADR 0457).
+      // No line for the 20 minutes of its recipe.
       now = at(21);
       await supervisor().tick();
       const { lane } = batchOf(store, 'b1');

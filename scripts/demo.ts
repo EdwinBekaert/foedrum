@@ -1,18 +1,10 @@
-// npm run demo (ADR 0097, ADR 0139): a scratch Brewery and target repository in .foedrum/tmp/demo,
-// an order on an in-process fake code host, brewed with the demo Brewery's own recipe (Nip's steps,
-// tasted through four lenses side by side, ADR 0185, ADR 0343) by the Nip fixture's scripted Gauger,
-// Cellarman and Finer and four Tasters through `foedrum serve`'s own Cellar
-// (scripts/demo/cellar.ts), which is killed
-// mid-attempt and started again, until the batch is on tap with one pull request and one status
-// comment; then a second order brewed by `foedrum brew` instead of the Cellar, and `foedrum
-// resume`'s line for the Cellarman's attempt; then a third order mashed: the Innkeeper's question,
-// its answer, and the Brewmaster's plan, tasted and waiting for its review (ADR 0232, ADR 0275). No gh, no
-// GitHub, no claude, no network.
-// It walks through it in steps (scripts/demo/walkthrough.ts), each with what to look for, and
-// waits for Enter between them on a terminal; `--no-pause` goes straight through. `--in <folder>`
-// runs it in another folder inside .foedrum/tmp, as the integration test does.
-// `npm run demo -- ladder` runs the ladder instead (scripts/demo/ladder.ts, ADR 0294): an order
-// across two repositories, from its plan to its close.
+// npm run demo: orders on an in-process fake code host, brewed by scripted brewers in a scratch
+// Brewery under .foedrum/tmp/demo through `foedrum serve`'s own Cellar, `foedrum brew` and `foedrum
+// mash`, with no gh, GitHub, claude or network. It walks through it in steps
+// (scripts/demo/walkthrough.ts) and waits for Enter between them on a terminal; `--no-pause` goes
+// straight through, and `--in <folder>` runs it in another folder inside .foedrum/tmp, as the
+// integration test does. `npm run demo -- ladder` runs scripts/demo/ladder.ts instead. What it
+// proves: docs/design/testing/end-to-end.md; what each step shows: .claude/rules/demo.md.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -227,7 +219,7 @@ indented(brewing);
 
 await next();
 indented(killed);
-// What a git the kill stopped while it deleted a ref leaves behind (#941); the restart removes it.
+// What a git the kill stopped while it deleted a ref leaves behind; the restart removes it.
 write(join(brewery, '.git', 'packed-refs.lock'), '');
 say("demo: the kill left .git/packed-refs.lock in the Brewery's clone, as a git it stopped would");
 say('demo: the Cellar starts again on the same Brewery');
@@ -235,7 +227,7 @@ const restart = await live('finish');
 const [found, after] = splitOutput(restart.output, (line) => line.startsWith(LOST_LINE), 'with');
 // With the status after the lost attempt, which shows its retry: its lines but the first are
 // indented or blank. A line of serve's own can come before it, since the status reads the checkout's
-// git first (ADR 1376); that line stays with the rest.
+// git first; that line stays with the rest.
 const statusAt = after.indexOf(STATUS_LINE);
 const statusEnd =
   statusAt < 0 ? -1 : after.findIndex((line, i) => i > statusAt && /^\S/.test(line));
@@ -275,7 +267,6 @@ await next();
 await foedrum(brewery, ['status']);
 
 await next();
-// What each lens found, how its findings ended and what it cost (ADR 0221).
 await foedrum(brewery, ['lenses']);
 
 await next();
@@ -291,7 +282,7 @@ await host.fetch(`https://api.github.com/repos/${BREWERY}/issues/${BREW_ORDER.nu
 say(`$ foedrum brew ${BREW_ORDER.number} --as ${USER}`);
 const brew = await live('brew', String(BREW_ORDER.number));
 indented(brew.output.trimEnd().split(/\r?\n/));
-// The commit the second order's pull request ends at, as the target's remote has it (ADR 0367).
+// The commit the second order's pull request ends at, as the target's remote has it.
 const brewTip = await git(scratch, [
   '--git-dir',
   join(scratch, 'web.git'),
@@ -306,7 +297,7 @@ const brewTip = await git(scratch, [
 );
 
 await next();
-// As a Claude Code session runs it (ADR 0126): resume names the attempt and prints the line to
+// As a Claude Code session runs it: resume names the attempt and prints the line to
 // run in a terminal, instead of opening claude, which the demo never starts.
 const childSession = process.env.CLAUDE_CODE_CHILD_SESSION;
 process.env.CLAUDE_CODE_CHILD_SESSION = '1';
@@ -318,13 +309,13 @@ try {
 }
 
 await next();
-// The state under the events, which it only counts (#662).
+// The state under the events, which it only counts.
 await foedrum(brewery, ['replay', BATCH], (output) => replayLines(output, BATCH));
 
 await next();
-// A mash (ADR 0232): foedrum mash routes the issue to the Innkeeper, whose question stops it; the
-// answer chooses the recipe, and foedrum brew drives the Brewmaster to the plan, which waits Stuck
-// for its review (ADR 0275).
+// A mash: foedrum mash routes the issue to the Innkeeper, whose question stops it; the answer
+// chooses the recipe, and foedrum brew drives the Brewmaster to the plan, which waits Stuck for its
+// review.
 const mashed = String(MASH_ORDER.number);
 say(`demo: issue #${mashed} of ${BREWERY} by ${MASH_ORDER.author}, with no label:`);
 indented([`"${MASH_ORDER.title}"`, MASH_ORDER.body]);

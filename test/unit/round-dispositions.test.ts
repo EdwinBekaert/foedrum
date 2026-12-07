@@ -1,5 +1,5 @@
 // The step a findings route goes back to records a disposition for each finding, and a later
-// tasting round gets them (#501, ADR 0191): the earlier rounds' findings, in the order the rounds
+// tasting round gets them (ADR 0191): the earlier rounds' findings, in the order the rounds
 // ran, each with what the brewer the route brought back did with it, or open; and the engine's
 // fixed text says never to raise a disposed finding again as it was.
 
@@ -16,6 +16,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -195,13 +196,11 @@ const files = {
       text: recipeText(
         'stout',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          {
-            id: 'tasting',
-            brewer: 'taster',
+          brewerStep('implement', 'cellarman'),
+          brewerStep('tasting', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 3 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },
@@ -360,14 +359,14 @@ const inputText = (prompt: string, name: string): string => {
 };
 
 const NEVER_AGAIN = /never raise a fixed, dismissed or pre-existing finding again as it was/i;
-// A dismissal stands on its evidence, which a later round checks (#521, ADR 0204).
+// A dismissal stands on its evidence, which a later round checks.
 const EVIDENCE_CHECK =
   /check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record\. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way\./i;
 
 describe('a later tasting round gets the earlier findings with their dispositions (#501, ADR 0191)', () => {
   it('gives round 3 both earlier rounds, read from their events, in order, with the dispositions implement wrote', async () => {
     const { prompt, reads } = await planRound(ROUND_THREE, 3);
-    // Each blocked round's findings come from its event, not its worktree (ADR 0423).
+    // Each blocked round's findings come from its event, not its worktree.
     assert.deepEqual(reads, []);
     assert.ok(
       prompt.includes(
@@ -568,7 +567,7 @@ describe('which attempts give a round its findings and dispositions (review of #
   });
 
   for (const route of [
-    // Another lens's findings, as a sibling of a parallel group sends the batch back (ADR 0168).
+    // Another lens's findings, as a sibling of a parallel group sends the batch back.
     { from: 'other-lens', why: 'findings' },
     // This step's route, but not for findings.
     { from: 'tasting', why: 'failed' },

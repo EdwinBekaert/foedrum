@@ -1,4 +1,4 @@
-// A brewer's handover (ADR 0340): its out doc can end with what it learned. The engine keeps that
+// A brewer's handover: its out doc can end with what it learned. The engine keeps that
 // beside the outcome, a person reads it, and no later prompt holds it.
 
 import assert from 'node:assert/strict';
@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter, readOutDoc, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // Built at run time, so no scanner takes this file for one that holds a token.
 const token = ['ghp', 'A1b2'.repeat(9)].join('_');
@@ -227,9 +228,9 @@ describe('an unaccepted proposal and later prompts', () => {
       {
         path: 'recipes/ale.jsonc',
         text: recipeText('ale', [
-          { id: 'gauge', brewer: 'writer' },
-          { id: 'brew', brewer: 'reader' },
-          { id: 'fix', brewer: 'fixer' },
+          brewerStep('gauge', 'writer'),
+          brewerStep('brew', 'reader'),
+          brewerStep('fix', 'fixer'),
         ]),
       },
     ],
@@ -349,13 +350,11 @@ describe('an unaccepted proposal and later prompts', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lens: 'plan/naive-reader',
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),

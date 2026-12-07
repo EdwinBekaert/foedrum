@@ -1,6 +1,6 @@
-// `foedrum serve`'s live line on a terminal (ADR 0427, #1172), through runServe. serve's shell of
+// `foedrum serve`'s live line on a terminal (ADR 0427), through runServe. serve's shell of
 // serve.test.ts over a fake screen and a virtual clock, with a runner whose attempts hang so that a
-// batch is driven for as long as the test looks; no process starts (ADR 0021).
+// batch is driven for as long as the test looks.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -35,8 +35,8 @@ const progressOf = (batchId: string): AttemptProgress =>
       };
 
 /**
- * The part of the live line that one batch of the Cellar draws, as brew draws a batch (ADR 0174):
- * its Brewery number and brewed time lead it (ADR 0456).
+ * The part of the live line that one batch of the Cellar draws, as brew draws a batch: its Brewery
+ * number and brewed time lead it.
  */
 const partOf = (number: number, turn: number, tool: string): RegExp =>
   new RegExp(String.raw`^#${number} brewed ${TIME} / brew #1 / ${TIME} / turn ${turn} / ${tool}$`);

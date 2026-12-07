@@ -1,4 +1,4 @@
-// A review the intake records while a review round brews goes to that round (#1378, ADR 0534): a
+// A review the intake records while a review round brews goes to that round (ADR 0534): a
 // retry, or an attempt that answers a question, of the round's Cellarman takes on the reviews
 // recorded and not acted on, so the fold counts them acted on, its route input and findings name
 // them beside the review that sent the round back, a retry that resumes its session reads them as
@@ -45,6 +45,7 @@ import {
   OPEN,
   openedOnTap,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { claude, crashed, id } from '../helpers/session-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -409,7 +410,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           path: 'recipes/ale.jsonc',
           text: recipeText(
             'ale',
-            [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+            [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }],
             { testFirst: false },
           ),
         },

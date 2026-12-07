@@ -1,4 +1,4 @@
-// The attempt plan's pure core (#148, ADR 0059): what the brewer of an attempt's step asks for,
+// The attempt plan's pure core: what the brewer of an attempt's step asks for,
 // turned into the plan the claude runner takes, the limits the driver gives the attempt, and where
 // each input's text is read from.
 
@@ -36,7 +36,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 
-// A brewer as its step runs it: its file's fields, and the level and effort the step names (ADR 0397).
+// A brewer as its step runs it: its file's fields, and the level and effort the step names.
 const brewer = (fields: Record<string, unknown> = {}): BrewerOnStep => {
   const { model = 'standard', effort = 'larger', ...file } = fields;
   return {
@@ -250,7 +250,7 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
         deniedTools: [],
         turns: 3,
       },
-      // The plan step is offered the Brewery's recipes of type brew (ADR 0365).
+      // The plan step is offered the Brewery's recipes of type brew.
       attemptLimits(planner, undefined, false, undefined, ['tdd']),
     );
 
@@ -442,7 +442,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     invalid('changes', [minor]);
     invalid('changes', [before]);
     // A valid approval with a finding that was there before the change sends no round: the
-    // finding stays with the attempt (ADR 1434).
+    // finding stays with the attempt.
     assert.deepEqual(ended('approve', true, [minor, before]), {
       kind: 'succeeded',
       output: {
@@ -1035,7 +1035,7 @@ describe('inputsOf', () => {
   });
 
   it('throws when the step an input names has no out doc yet', () => {
-    // A brewer's step that has not run yet (#774).
+    // A brewer's step that has not run yet.
     const tasting: StepBrewer = {
       brewer: brewer({ name: 'taster', output: { doc: 'tasting.md', schema: 'tasting' } }),
       instructions: 'Taste.',
@@ -1219,7 +1219,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
 const onOneLine = (text: string): string => text.replace(/\s+/g, ' ');
 
 /**
- * What the out doc contract says about where a key comes from (#1281): the keys are the prompt's
+ * What the out doc contract says about where a key comes from: the keys are the prompt's
  * own, never those of a schema, an example or a brewer file of the repository the brewer works on.
  */
 const keysRule = [
@@ -1243,7 +1243,7 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
       contract,
       /^When you finish, write brew\.md\. It must start with JSON frontmatter:/,
     );
-    // The push rule is the system prompt's (ADR 0183).
+    // The push rule is the system prompt's.
     assert.match(contract, /Never ask questions any other way\.$/);
   });
 
@@ -1300,7 +1300,7 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
     assert.ok(contract.length <= 1800, `${contract.length}`);
   });
 
-  // Every `---` … `---` block of the contract, as the out doc a brewer that copies it writes (#195).
+  // Every `---` … `---` block of the contract, as the out doc a brewer that copies it writes.
   const examples = (contract: string): string[] =>
     [...contract.matchAll(/^---\n[\s\S]*?\n---$/gm)].map(([block]) => `${block}\n`);
 
@@ -1423,9 +1423,9 @@ describe('planAttempt', () => {
     },
     random: fixed,
   });
-  // The shell commands of the default facts' rules, and those git.commit grants (#222).
+  // The shell commands of the default facts' rules, and those git.commit grants.
   const shellOfFacts = ['git diff', 'npm test'];
-  /** The text of a plan's system prompt file (ADR 0183); none reads as empty. */
+  /** The text of a plan's system prompt file; none reads as empty. */
   const rulesOf = (plan: { systemPrompt?: { text: string } }): string =>
     plan.systemPrompt?.text ?? '';
 
@@ -1449,7 +1449,7 @@ describe('planAttempt', () => {
     assert.equal(plan.settingsFile, join('/root', 'attempt-settings', '12-1', 'brew', '1.json'));
   });
 
-  // ADR 0175: the session holds the task and the work done; the run gets the whole budget again.
+  // The session holds the task and the work done; the run gets the whole budget again.
   it('resumes a run after a turn overrun with its own prompt, the full maxTurns and the copy of its out doc', () => {
     const outDocFrom = join('/root', 'attempt-settings', '12-1', 'brew', '1.out.md');
     const plan = planAttempt({ ...facts(), inputs: [], resumes: 'turns', outDocFrom });
@@ -1463,8 +1463,8 @@ describe('planAttempt', () => {
     assert.equal(planAttempt({ ...facts(), resumes: 'retry' }).outDocFrom, undefined);
   });
 
-  // ADR 0162: the toolchain folders come from the brewer's base environment, the driver's; a
-  // brewer's own `env` cannot set PATH or HOME.
+  // The toolchain folders come from the brewer's base environment, the driver's; a brewer's own
+  // `env` cannot set PATH or HOME.
   it("hands the attempt settings the driver's home and PATH", () => {
     const base = { PATH: '/home/brewer/.volta/bin:/usr/bin', HOME: '/home/brewer', LANG: 'en_US' };
     const plan = planAttempt({ ...facts(), env: { base, forced: {}, platform: 'linux' as const } });
@@ -1474,7 +1474,6 @@ describe('planAttempt', () => {
     });
   });
 
-  // ADR 0414: the agent's variables brewerBaseEnv passes to claude, by name, from the base.
   it('hands the attempt settings the names of the agent keys the driver passes to claude', () => {
     const base = {
       PATH: '/usr/bin',
@@ -1588,7 +1587,8 @@ describe('planAttempt', () => {
       assert.doesNotMatch(plan.prompt, /Your shell/);
     });
 
-    // ADR 0183: every joined commit the brewers had denied ended in a git log no rule allows.
+    // A brewer that does not know its rules joins its commit to a git log no rule allows, and
+    // the whole line is denied.
     it('gives it the engine’s fixed rules in a system prompt file beside its settings', () => {
       const plan = planAttempt({ ...committing(['Read', 'Write']), repoTools: [] });
       assert.deepEqual(plan.systemPrompt, {
@@ -1623,7 +1623,7 @@ describe('planAttempt', () => {
         ...committing(['Read', 'Bash(ls *)']),
         repoTools: ['Bash(npm test)'],
       });
-      // In the order of the plan's allow rules, each without its star (review of #231).
+      // In the order of the plan's allow rules, each without its star.
       const bash = plan.permissions.allow
         .filter((rule) => rule.startsWith('Bash('))
         .map((rule) => rule.slice('Bash('.length, -1).replace(/ \*$/, ''));
@@ -1660,7 +1660,7 @@ describe('planAttempt', () => {
         settings.permissions.allow.includes('Bash(git commit *)'),
         settings.permissions.allow.join(', '),
       );
-      // All three: without git add the brewer could not stage its change (review of #208).
+      // All three: without git add the brewer could not stage its change.
       const brewerOf = committing(['Read', 'Write']).brewer;
       assert.deepEqual(
         settings.permissions.allow.filter((rule) => gitRulesOf(brewerOf).includes(rule)),
@@ -1668,8 +1668,8 @@ describe('planAttempt', () => {
       );
     });
 
-    // #1269: `git restore --pathspec-from-file=<file>` reads a file the brewer names, and git's
-    // error for a line that matches nothing quotes it, so the settings deny that option.
+    // `git restore --pathspec-from-file=<file>` reads a file the brewer names, and git's error for
+    // a line that matches nothing quotes it, so the settings deny that option.
     describe('git restore and the files it can read (#1269)', () => {
       /** Whether claude would match `command` against a Bash deny rule: its `*` is any text. */
       const denied = (deny: readonly string[], command: string): boolean =>
@@ -1724,8 +1724,8 @@ describe('planAttempt', () => {
         }
       });
 
-      // #1298: `git commit -F <file>` and `-t <file>` read a file the brewer names into a commit
-      // message the engine pushes, so a committing brewer writes its message with -m.
+      // `git commit -F <file>` and `-t <file>` read a file the brewer names into a commit message
+      // the engine pushes, so a committing brewer writes its message with -m.
       for (const command of [
         'git commit -F msg.txt',
         'git commit -Fmsg.txt',
@@ -1819,7 +1819,6 @@ describe('planAttempt', () => {
     assert.match(rulesOf(plan), /\n- Your shell runs only these commands: git diff\. Every/);
   });
 
-  // ADR 0183: the brewer that does not commit, with the default facts' rules.
   it('gives a brewer that does not commit its shell rules, and never a commit line', () => {
     const plan = planAttempt(facts());
     assert.deepEqual(plan.systemPrompt, {
@@ -1849,7 +1848,7 @@ describe('planAttempt', () => {
     );
   });
 
-  // Review of #491: only the example's own command allows it, never one that starts it.
+  // Only the example's own command allows it, never one that starts it.
   it('still names an example that a command starts only part of a word of', () => {
     const tools = { allow: ['Bash(git sh*)', 'Bash(git lo*)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
@@ -1884,7 +1883,7 @@ describe('planAttempt', () => {
   });
 
   it('names no shell commands when one rule allows any command, so it never says "only" wrongly', () => {
-    // A repository's tools may hold `Bash(*)`; the attempt settings refuse it later (ADR 0082).
+    // A repository's tools may hold `Bash(*)`; the attempt settings refuse it later.
     for (const rule of ['Bash(*)', 'Bash', 'Bash(:*)']) {
       const plan = planAttempt({ ...facts(), repoTools: [rule] });
       assert.doesNotMatch(rulesOf(plan), /Your shell|refused/, rule);
@@ -1893,7 +1892,7 @@ describe('planAttempt', () => {
   });
 
   it('names no shell commands when a rule starts with a star, which allows any program', () => {
-    // A star stripped from the end leaves one where the program would be (review of #231).
+    // A star stripped from the end leaves one where the program would be.
     for (const rule of ['Bash(**)', 'Bash(*:*)', 'Bash(*foo)']) {
       const plan = planAttempt({ ...facts(), repoTools: [rule] });
       assert.doesNotMatch(rulesOf(plan), /Your shell|refused/, rule);

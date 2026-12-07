@@ -1,5 +1,4 @@
-// What the driver asks about an attempt's brewer, in the recipe the attempt was scheduled under
-// (ADR 0309, ADR 0310).
+// What the driver asks about an attempt's brewer, in the recipe the attempt was scheduled under.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -10,6 +9,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const models: ModelsConfig = claudeModels({ standard: 'claude-sonnet-5-5', strong: 'opus' });
 
@@ -19,22 +19,20 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/first.jsonc',
-      text: recipeText('first', [{ id: 'brew', brewer: 'maltster', model: 'strong' }]),
+      text: recipeText('first', [brewerStep('brew', 'maltster', { model: 'strong' })]),
     },
     {
       path: 'recipes/second.jsonc',
-      text: recipeText('second', [{ id: 'brew', brewer: 'builder' }]),
+      text: recipeText('second', [brewerStep('brew', 'builder')]),
     },
     {
       path: 'recipes/talk.jsonc',
       text: recipeText('talk', [
-        {
-          id: 'brew',
-          brewer: 'maltster',
+        brewerStep('brew', 'maltster', {
           model: 'strong',
           interactive: true,
           prompt: 'Talk it over.',
-        },
+        }),
       ]),
     },
   ],
@@ -80,7 +78,7 @@ const lookups = (events: readonly Event[]) => {
   return attemptBrewers({ state: () => state, brewers: loaded.brewers, models });
 };
 
-// brew#1 is scheduled under first, then a person chooses second before it starts (ADR 0240).
+// brew#1 is scheduled under first, then a person chooses second before it starts.
 const switched = [ordered, chosen('first'), scheduled, chosen('second')];
 
 describe('attemptBrewers (ADR 0310)', () => {

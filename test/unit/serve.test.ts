@@ -1,7 +1,7 @@
 // `foedrum serve`'s shell (ADR 0063): it takes the Cellar's lock, opens the store and the state
 // branch, each repository's attempt worktrees and the driver, ticks it until Ctrl+C, and closes it
 // all again. An in-memory store, fake worktrees, a fake GitHub and a runner that asks for the plan
-// and ends each attempt itself; no process starts (ADR 0021).
+// and ends each attempt itself.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -34,6 +34,7 @@ import {
 } from '../helpers/fake-github-api.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
@@ -49,7 +50,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -107,14 +108,14 @@ describe('runServe', () => {
   });
 
   it('the Cellarman brews in a recipe with no gauge step', async () => {
-    // Foedrum's own Cellarman, whose tests input names step:gauge (#774).
+    // Foedrum's own Cellarman, whose tests input names step:gauge.
     const porter = JSON.stringify({
       name: 'porter',
       type: 'brew',
       description: 'The Cellarman, then the pull request, with no Gauger.',
       guidance: testGuidance,
       steps: [
-        { id: 'implement', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('implement', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -161,7 +162,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -233,7 +234,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -334,10 +335,10 @@ describe('runServe', () => {
 
   /**
    * Brews 12-1 with the porter recipe until its pull request is open, with a base that moved and a
-   * merge-tree that conflicts (ADR 0198), on a git that records what it is asked and answers nothing.
+   * merge-tree that conflicts, on a git that records what it is asked and answers nothing.
    * With `passed`, the merge-tree is clean and every check on the head passed, until the merge brief
-   * is posted (ADR 0225). With `reviewed` too, `bea` is in users, and once the pull request is open
-   * she, Foedrum's own login and a stranger each ask for changes on it (ADR 0382, #1177).
+   * is posted. With `reviewed` too, `bea` is in users, and once the pull request is open
+   * she, Foedrum's own login and a stranger each ask for changes on it.
    */
   const brewWithMovedBase = async (passed = false, reviewed = false) => {
     const porter = JSON.stringify({
@@ -345,11 +346,11 @@ describe('runServe', () => {
       type: 'brew',
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
-      // With `passed`, a red proof its `when` skips, which the brief names (ADR 0225).
+      // With `passed`, a red proof its `when` skips, which the brief names.
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         ...(passed
-          ? [{ id: 'red', check: 'test', expect: 'fail', of: 'brew', when: 'recipe.testFirst' }]
+          ? [checkStep('red', 'test', { expect: 'fail', of: 'brew', when: 'recipe.testFirst' })]
           : []),
         { action: 'openPullRequest' },
       ],
@@ -382,7 +383,7 @@ describe('runServe', () => {
       { kind: 'route', batchId: '12-1', recipe: 'porter', reason: 'label', source: 'label' },
       t0,
     );
-    // The head of the pull request and the one check on it, which passed (ADR 0213).
+    // The head of the pull request and the one check on it, which passed.
     const checks = (_method: string, url: URL): Instead | undefined => {
       if (!passed) return undefined;
       if (/^\/repos\/acme\/web\/pulls\/\d+$/.test(url.pathname)) {
@@ -471,7 +472,7 @@ describe('runServe', () => {
     const baseChecks = createCommandLog({ store: f.store, recipes: f.setup.recipes })
       .state()
       .batches.get('12-1')?.baseChecks;
-    // The reviews each record of them names, as `<id> <by>` (ADR 0382).
+    // The reviews each record of them names, as `<id> <by>`.
     const recorded = f.store
       .eventsAfter(0)
       .flatMap(({ event }) =>
@@ -483,8 +484,8 @@ describe('runServe', () => {
   };
 
   /**
-   * Brews 12-1 through mash-in (ADR 0232): the Innkeeper's question was answered with porter, so
-   * the batch's steps hold the Innkeeper's attempt beside porter's, which has no such step (#867).
+   * Brews 12-1 through mash-in: the Innkeeper's question was answered with porter, so
+   * the batch's steps hold the Innkeeper's attempt beside porter's, which has no such step.
    * With `mash` false the order is routed to porter directly. Every check on its pull request's
    * head passed; serve ticks until the merge brief is posted, and once more.
    */
@@ -495,7 +496,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -564,10 +565,10 @@ describe('runServe', () => {
         source: 'label',
       });
     }
-    // The head of the pull request and the one check on it, which passed (ADR 0213).
+    // The head of the pull request and the one check on it, which passed.
     const checks = (_method: string, url: URL): Instead | undefined => {
       if (/^\/repos\/acme\/web\/pulls\/\d+$/.test(url.pathname)) {
-        // Its draft state as the fake keeps it, which GraphQL changes (ADR 0350).
+        // Its draft state as the fake keeps it, which GraphQL changes.
         const pull = github.pulls.find(({ number }) => url.pathname.endsWith(`/${number}`));
         const drafted =
           pull === undefined ? {} : { draft: pull.draft === true, node_id: pullNode(pull) };
@@ -604,7 +605,7 @@ describe('runServe', () => {
         wait: async () => {
           waits++;
           const done = readyToo ? github.pulls[0]?.draft === false : briefComments().length > 0;
-          // One tick more once it is done, which reads the batch with its brief recorded (#871).
+          // One tick more once it is done, which reads the batch with its brief recorded.
           if (done) doneAt ??= waits;
           if ((doneAt !== undefined && waits > doneAt) || waits > 40) f.controller.abort();
         },
@@ -780,7 +781,7 @@ describe('runServe', () => {
       );
       f.setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
       // brew#1 was scheduled under stout when the batch was routed; a person moves it to imperial
-      // before it starts (ADR 0240).
+      // before it starts.
       f.store.withTransaction((tx) => {
         for (const event of [
           {
@@ -846,11 +847,11 @@ describe('runServe', () => {
       'batch.recipe_chosen',
       'step.scheduled',
       // The driver first takes the new batch with its first attempt not started: it moves that
-      // attempt's deadline on (#1181).
+      // attempt's deadline on.
       'step.rescheduled',
       'step.started',
       'step.finished',
-      // The openPullRequest action (ADR 0071, ADR 0084).
+      // The openPullRequest action.
       'step.scheduled',
       'step.started',
       'step.finished',
@@ -867,7 +868,7 @@ describe('runServe', () => {
       join(f.dir.path, 'attempt-settings', '12-1', 'brew', '1.json'),
     );
     // The cellarman produces commits: they are counted on its branch in the local clone its
-    // worktree was added to, which the push takes too (ADR 0074, review of #208).
+    // worktree was added to, which the push takes too.
     assert.deepStrictEqual(plan?.commits, { clone, branch: 'foedrum/12-1/brew/1' });
     assert.deepStrictEqual(
       [f.lines[0], f.lines.at(-1)],
@@ -1040,7 +1041,7 @@ Plan the order in {order}.
       type: 'mash',
       description: 'Plans an order.',
       guidance: testGuidance,
-      steps: [{ id: 'plan', brewer: 'brewmaster', model: 'light', effort: 'small' }],
+      steps: [brewerStep('plan', 'brewmaster', { model: 'light', effort: 'small' })],
       testFirst: false,
     });
     const result = serveSetup(
@@ -1127,7 +1128,7 @@ Plan the order in {order}.
       type: 'mash',
       description: 'Plans an order.',
       guidance: testGuidance,
-      steps: [{ id: 'plan', brewer: 'brewmaster', model: 'light', effort: 'small' }],
+      steps: [brewerStep('plan', 'brewmaster', { model: 'light', effort: 'small' })],
       testFirst: false,
     });
     const result = serveSetup(
@@ -1376,7 +1377,7 @@ Plan the order in {order}.
     assert.ok(f.plans[0]?.permissions.allow.includes('Bash(npm test*)'));
   });
 
-  // ADR 0163: the brewer finds the repository's dependencies in its worktree.
+  // The brewer finds the repository's dependencies in its worktree.
   it("gives each fresh brewer attempt its repository's setup to run before claude", async () => {
     const npmCi = { command: 'npm ci', timeout: '10m' };
     const repositories = f.setup.repositories.map((repository) => ({
@@ -1394,7 +1395,7 @@ Plan the order in {order}.
   });
 
   it('keeps ticking after a tick failed for another reason than the state branch', async () => {
-    // The heartbeat's reading of a run, which belongs to no pass over the batches (ADR 0328).
+    // The heartbeat's reading of a run, which belongs to no pass over the batches.
     const broken: BrewerRunner = {
       start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
       progress: () => {
@@ -1471,7 +1472,7 @@ Plan the order in {order}.
     assert.deepStrictEqual([f.lock.held, f.closed], [false, 1]);
   });
 
-  // gh reads the login at the start, with the stop signal; a stop then ends that call (ADR 0073).
+  // gh reads the login at the start, with the stop signal; a stop then ends that call.
   it('stops with 0, and says so, when it is stopped while it reads its login', async () => {
     const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       if (new URL(String(input)).pathname === '/user') {

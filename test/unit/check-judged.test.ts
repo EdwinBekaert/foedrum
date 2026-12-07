@@ -1,7 +1,7 @@
 // A failing check on a batch's open pull request that its brewer judged not this change's, with no
-// commit (#1177, ADR 0432, ADR 0219): the engine reruns the failed check once and the batch stays
+// commit: the engine reruns the failed check once and the batch stays
 // On tap; the same check failing again on the same head stops the batch with that reason. The
-// command log is the real one on a store in memory, and no test reaches GitHub (ADR 0021).
+// command log is the real one on a store in memory, and no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

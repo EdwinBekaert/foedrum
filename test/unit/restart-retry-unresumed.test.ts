@@ -1,7 +1,7 @@
-// What the next serve does when the session it resumes was never set up (#1372, ADR 0529): the stop
+// What the next serve does when the session it resumes was never set up (ADR 0529): the stop
 // came before claude's init (while the repository's setup ran), so claude cannot resume the session.
 // That failure spends no attempt, as the loss before it spent none, and the attempt after it starts
-// fresh. Drivers on one in-memory store, with the fake brewer runner: no process starts (ADR 0021).
+// fresh. Drivers on one in-memory store, with the fake brewer runner.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

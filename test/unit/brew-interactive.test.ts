@@ -1,6 +1,6 @@
-// An interactive step through runBrew (ADR 0222): its session in the foreground, and what brew does
+// An interactive step through runBrew: its session in the foreground, and what brew does
 // when the machine opens none. serve's shell with an in-memory store, fake worktrees, a fake GitHub
-// and the scripted runner; no process starts (ADR 0021).
+// and the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
@@ -13,6 +13,7 @@ import { behave } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 
 describe('runBrew', () => {
@@ -27,14 +28,12 @@ describe('runBrew', () => {
       description: 'Refines an order with a person, then opens its pull request.',
       guidance: testGuidance,
       steps: [
-        {
-          id: 'refine',
-          brewer: 'steward',
+        brewerStep('refine', 'steward', {
           model: 'light',
           effort: 'small',
           interactive: true,
           prompt: 'Refine it with me.',
-        },
+        }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -251,7 +250,7 @@ describe('runBrew', () => {
         );
       assert.equal(reopened.length, 1);
       assert.equal(reopened[0]?.session?.resumes, undefined);
-      // Never even asked to resume: a fallback would say why it could not (ADR 0117).
+      // Never even asked to resume: a fallback would say why it could not.
       assert.equal(reopened[0]?.session?.fallback, undefined);
       assert.ok(reopened[0]?.worktree !== undefined, 'a fresh session gets a worktree of its own');
     });

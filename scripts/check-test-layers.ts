@@ -1,12 +1,11 @@
 // Part of `npm run check`: fails when a file under test/unit/, test/property/, test/chaos/ or
 // test/helpers/ imports node:child_process or the real process runner (spawnProcess or
 // execProcess). npm test runs the first three and they import the helpers, so none of them may
-// start a process (ADR 0021). Tests that run real tools belong in test/integration/. It also fails
-// when a file under test/integration/ or test/helpers/ can start the real gh (ADR 0086, below).
+// start a process (docs/design/testing/unit.md). It also fails when a file under
+// test/integration/ or test/helpers/ can start the real gh (below).
 // Exit 0: clean. Exit 1: one line per problem on stdout, with the line where there is one.
-// It sees direct imports only: a test that starts a process through a module it imports is not
-// caught here, but at run time: npm test's preload (scripts/refuse-process-starts.ts, ADR 0038)
-// makes child_process's process starts throw in every test process and fails the file.
+// It sees direct imports only: a test that starts a process through a module it imports is caught
+// at run time instead, by npm test's preload (scripts/refuse-process-starts.ts).
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -33,7 +32,7 @@ const SOURCE_FILE = /\.[cm]?[jt]s$/;
 // that contains an import statement, and `import type`, do: the guard errs on the side of failing.
 const CHILD_PROCESS_IMPORT = /\b(?:from|import|require)\s*\(?\s*(['"`])(?:node:)?child_process\1/;
 
-// The real process runner (#12): spawnProcess, execProcess or streamProcess from src/platform/processes.ts or
+// The real process runner: spawnProcess, execProcess or streamProcess from src/platform/processes.ts or
 // scripts/process-runner.ts, imported by name, as a namespace, re-exported, or through `import()`
 // or `require()`, whose bindings it cannot see. `import type` and the runner with a fake spawner
 // (execProcessWith, streamProcessWith) do not match.
@@ -94,7 +93,7 @@ export const checkTestLayer = (
   exceptions: ReadonlyMap<string, string>,
 ): LayerProblem[] => problemsOf(findingsIn(dir), exceptions);
 
-// The folders under test/ that npm test runs or that those tests import (ADR 0021).
+// The folders under test/ that npm test runs or that those tests import.
 export const NO_PROCESS_FOLDERS = ['unit', 'property', 'chaos', 'helpers'] as const;
 
 // Scans NO_PROCESS_FOLDERS under testDir, skipping one that does not exist; files and exceptions
@@ -114,7 +113,7 @@ export const checkTestLayers = (
   );
 
 // An integration test, or a helper it imports, may not start the real gh, which answers with
-// whatever login the machine has (ADR 0086): no spawn of gh without a configuration of its own,
+// whatever login the machine has (docs/design/testing/integration.md): no spawn of gh without a configuration of its own,
 // no doctorFromCheckout, serveFromCheckout or cliFromCheckout without an injected runner, and no
 // src/cli/main.ts run as a program, which wires in the real runner. Like the import check, it
 // reads the text and errs on the side of failing; a helper of the test's own that wraps those

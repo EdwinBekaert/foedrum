@@ -1,4 +1,4 @@
-// `foedrum serve` on the real machine (ADR 0063): reads the Brewery's files in the working
+// `foedrum serve` on the real machine: reads the Brewery's files in the working
 // directory, asks doctor for claude and the isolation level, and runs the Cellar (serve.ts) on
 // the real machine (serve-shell.ts) with the real git until a stop signal. main.ts runs it; the
 // tests call it with a fake or canned runner and PATH lookup, and the opt-in end-to-end test of
@@ -50,13 +50,13 @@ const setupFilesIn = (cwd: string): ServeInputs['files'] => ({
 /**
  * The problems of the Brewery's own files in the checkout `cwd`, as serve's setup finds them, and
  * none of this machine's: `foedrum recipe` and `foedrum order` refuse by them before they record
- * anything, with no gh login needed (ADR 0429).
+ * anything, with no gh login needed.
  */
 export const setupProblemsIn = (cwd: string): string[] =>
   setupFileProblems({ root: cwd, files: setupFilesIn(cwd) });
 
 /**
- * Serve's setup of the Brewery checkout `cwd` (ADR 0063, ADR 0123), or its problems. Its starting
+ * Serve's setup of the Brewery checkout `cwd`, or its problems. Its starting
  * facts, gh's login among them, come through `exec` and `resolve`, default the real runner and
  * PATH; a test gives fakes.
  */
@@ -67,7 +67,7 @@ export const serveSetupIn = async (
   const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
   const files = setupFilesIn(cwd);
   // Doctor's tools, isolation and gh's login only: serve reads and checks the Brewery's files
-  // itself, and refuses on a required problem, such as no gh login for its host (ADR 0073).
+  // itself, and refuses on a required problem, such as no gh login for its host.
   const facts = await gatherDoctorFacts({
     exec,
     resolve,
@@ -105,7 +105,7 @@ export const readServeSetup = async (
 
 /**
  * This machine's way to stay awake while an attempt runs, found through `resolve`, and this
- * process for the helper to watch (ADR 0195).
+ * process for the helper to watch.
  */
 export const thisMachineAwake = (
   options?: StartOptions,
@@ -152,7 +152,7 @@ export const serveReady = async (
 ): Promise<CliResult> => {
   const listening = listenWhileServing(host);
   try {
-    // A live line only where standard output is a terminal that takes it (ADR 0174, ADR 0427); on
+    // A live line only where standard output is a terminal that takes it; on
     // one, every lasting line, the state branch's too, goes over it.
     const terminal = liveTerminal(host.stdout, host.env);
     const shell = serveShell(setup, {

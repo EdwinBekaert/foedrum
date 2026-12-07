@@ -1,7 +1,7 @@
-// What cliFromCheckout reads from foedrum.jsonc and .foedrum/local.jsonc for the commands of
-// #1174: the work root where the drivers hold their locks, and the clone of a kept branch. Real
+// What cliFromCheckout reads from foedrum.jsonc and .foedrum/local.jsonc for the commands on kept
+// branches: the work root where the drivers hold their locks, and the clone of a kept branch. Real
 // files, and no process: gh answers from captured output over a runner that starts nothing, and
-// git from a fake exec that records the command lines it was asked (ADR 0086, ADR 0362).
+// git from a fake exec that records the command lines it was asked.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -62,7 +63,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
     writeFileSync(
       join(brewery.path, 'recipes', 'pale.jsonc'),
-      recipeText('pale', [{ brewer: 'roaster' }]),
+      recipeText('pale', [brewerStep(undefined, 'roaster')]),
     );
     const writer = openSqliteEventStore(store);
     const attempt = { batchId: '12-1', stepId: 'roaster', attempt: 1 };
@@ -268,7 +269,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     );
   });
 
-  // The git of the factory is the one `exec` gives here too (ADR 0092): the branch is read by a
+  // The git of the factory is the one `exec` gives here too: the branch is read by a
   // fake that starts nothing, in a clone that is only a path, and the command lines it was asked are
   // the ones the line is built from.
   it('lists a kept branch from the git the factory passes on, in the clone local.jsonc names (ADR 0092)', async () => {

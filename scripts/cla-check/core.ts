@@ -1,11 +1,10 @@
 // Decides whether a pull request's author signed the CLA, from the author's login, the
-// repository owner's login and the text of the signatures file at the pull request's head
-// (ADR 0391, ADR 0021).
+// repository owner's login and the text of the signatures file at the pull request's head.
 
 export const SIGNATURES_FILE = '.github/cla-signatures.md';
 const CLA_VERSION = '1.0';
 
-// The repository owner, who receives the licence, and Dependabot sign nothing (ADR 0391).
+// The repository owner, who receives the licence, and Dependabot sign nothing.
 const DEPENDABOT = 'dependabot[bot]';
 
 // One signer: `- @<login>, CLA <version>, <YYYY-MM-DD>`, the whole line. Any version counts.

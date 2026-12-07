@@ -1,4 +1,4 @@
-// LCOV as the uncovered-line check reads it (ADR 0274): each file's lines with their hits, and
+// LCOV as the uncovered-line check reads it: each file's lines with their hits, and
 // the branches on them, with paths made relative to the worktree's root.
 
 import assert from 'node:assert/strict';

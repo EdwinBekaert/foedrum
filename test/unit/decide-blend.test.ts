@@ -25,6 +25,7 @@ import {
   scheduled as scheduledOf,
   step as stepOf,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const hour = 3_600_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -40,16 +41,14 @@ const reader = (name: string) => ({
 
 /** A recipe with a Blender, and the two steps that read after green: the mutants and the taste. */
 const withBlender = [
-  { id: 'implement', brewer: 'cellarman' },
-  { id: 'blend', brewer: 'blender', model: 'strong', onlyWhenSent: true },
-  {
-    id: 'green',
-    check: 'test',
+  brewerStep('implement', 'cellarman'),
+  brewerStep('blend', 'blender', { model: 'strong', onlyWhenSent: true }),
+  checkStep('green', 'test', {
     onFail: { goto: 'implement', maxRounds: 2 },
     onConflict: { goto: 'blend', maxRounds: 3 },
-  },
-  { id: 'mutants', brewer: 'sniffer' },
-  { id: 'taste', brewer: 'looker' },
+  }),
+  brewerStep('mutants', 'sniffer'),
+  brewerStep('taste', 'looker'),
   {
     action: 'openPullRequest',
     onPullRequestFail: { goto: 'implement', maxRounds: 2 },
@@ -58,10 +57,10 @@ const withBlender = [
 ];
 /** The same recipe as a Brewery wrote it before the Blender: a conflict goes to the fix step. */
 const withoutBlender = [
-  { id: 'implement', brewer: 'cellarman' },
-  { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 2 } },
-  { id: 'mutants', brewer: 'sniffer' },
-  { id: 'taste', brewer: 'looker' },
+  brewerStep('implement', 'cellarman'),
+  checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 2 } }),
+  brewerStep('mutants', 'sniffer'),
+  brewerStep('taste', 'looker'),
   { action: 'openPullRequest', onPullRequestFail: { goto: 'implement', maxRounds: 2 } },
 ];
 

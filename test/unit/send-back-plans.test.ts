@@ -1,7 +1,7 @@
 // The checks before a brewer's end in an attempt's plan (ADR 0381): the default Cellarman and Finer
 // ask for them, the plan holds the repository's checks, the red step's test files through the
 // test map, the attempt's deadline and the checks' environment, and no other brewer's plan holds
-// them (ADR 0021: a fake git and test map, the defaults as they ship).
+// them. A fake git and test map, and the defaults as they ship.
 
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
@@ -34,7 +34,7 @@ const deadlines: Record<string, string> = {
 };
 const deadlineAt = (stepId: string): string => deadlines[stepId] ?? '2026-10-18T13:00:00.000Z';
 const gaugeStart = 'a'.repeat(40);
-/** The tip of the Gauger's branch, recorded when its attempt finished, which its commits end at (ADR 0478). */
+/** The tip of the Gauger's branch, recorded when its attempt finished, which its commits end at. */
 const gaugeTip = 'e'.repeat(40);
 const worktree = (stepId: string, commit: string) => ({
   repo: 'acme/api',
@@ -67,7 +67,7 @@ const ordered: Event[] = [
     routeBy: '2026-10-18T14:00:00.000Z',
   },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-  // The Maltster's map, which the Gauger, Cellarman and the Finer read (ADR 0395).
+  // The Maltster's map, which the Gauger, Cellarman and the Finer read.
   ...started('map', gaugeStart),
   {
     type: 'step.finished',
@@ -175,7 +175,7 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
       assert.deepEqual(plan.sendBack?.redTests, ['test/add.test.mjs'], stepId);
       assert.equal(plan.sendBack?.deadlineAt, deadlineAt(stepId), stepId);
       assert.equal(plan.sendBack?.unsandboxed, false, stepId);
-      // claude's login is claude's alone, as for a check (ADR 0069).
+      // claude's login is claude's alone, as for a check.
       assert.equal(plan.sendBack?.env.ANTHROPIC_API_KEY, undefined, stepId);
       assert.equal(plan.sendBack?.env.npm_config_ignore_scripts, 'true', stepId);
     }
@@ -321,7 +321,7 @@ describe('createAttemptPlans: the lockfile refresh after a release bump (ADR 041
     });
     assert.equal(plan.refresh?.deadlineAt, deadlineAt('implement'));
     assert.equal(plan.refresh?.unsandboxed, false);
-    // The setup's environment: claude's login is claude's alone (ADR 0069).
+    // The setup's environment: claude's login is claude's alone.
     assert.equal(plan.refresh?.env.ANTHROPIC_API_KEY, undefined);
     assert.equal(plan.refresh?.env.npm_config_ignore_scripts, 'true');
   });

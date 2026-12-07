@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Recipe, Step } from '../../src/schemas/recipe.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const recipe = (steps: unknown[]) => ({
   name: 'test-recipe',
@@ -11,20 +12,16 @@ const recipe = (steps: unknown[]) => ({
   steps,
 });
 
-const implement = { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' };
-const blend = {
-  id: 'blend',
-  brewer: 'blender',
+const implement = brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' });
+const blend = brewerStep('blend', 'blender', {
   model: 'strong',
   effort: 'moderate',
   onlyWhenSent: true,
-};
-const green = {
-  id: 'green',
-  check: 'test',
+});
+const green = checkStep('green', 'test', {
   onFail: { goto: 'implement', maxRounds: 2 },
   onConflict: { goto: 'blend', maxRounds: 3 },
-};
+});
 
 describe('a recipe that names a Blender (#1402)', () => {
   it('accepts a brewer step that runs only when a route sends the batch to it', () => {

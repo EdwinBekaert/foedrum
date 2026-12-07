@@ -1,4 +1,4 @@
-// The step after a Cellarman round that resumed a session and committed nothing (ADR 0514): a
+// The step after a Cellarman round that resumed a session and committed nothing: a
 // resumed attempt records no worktree of its own, so its start is that of the attempt whose session
 // it continues. Played through `decide` on the default deep-brew recipe.
 

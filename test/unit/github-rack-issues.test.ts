@@ -1,6 +1,6 @@
-// The Brewery's rack issues on GitHub (ADR 0387): those labelled recipe:rack, open or closed, read
+// The Brewery's rack issues on GitHub: those labelled recipe:rack, open or closed, read
 // page by page, and the opening of the next one with its label, over the fake GitHub API through a
-// fake `gh`; no network and no process (ADR 0021). The fake answers any repository it was never
+// fake `gh`; no network and no process. The fake answers any repository it was never
 // given with an empty list, which GitHub does not, so a missing Brewery is answered by `instead`.
 
 import assert from 'node:assert/strict';

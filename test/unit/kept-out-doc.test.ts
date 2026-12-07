@@ -1,5 +1,4 @@
-// Where the state branch keeps the out doc a step input reads once the worktrees are cleaned
-// (ADR 0465).
+// Where the state branch keeps the out doc a step input reads once the worktrees are cleaned.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

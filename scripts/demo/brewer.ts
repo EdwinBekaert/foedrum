@@ -1,8 +1,8 @@
-// npm run demo's brewers (ADR 0097, ADR 0139): the Nip fixture's scripted Maltster, Gauger, the
-// Taster of the Gauger's test (ADR 0463), Cellarman and Finer (test/helpers/nip-fixture.ts), a Taster for each lens step of the demo's parallel group, and
-// the third order's Innkeeper, Brewmaster and plan Tasters (ADR 0232, ADR 0234, ADR 0321), in serve's runner seam, so the Maltster's, the Gauger's and the Cellarman's attempts
-// commit in their worktrees and no model is asked. In the life that crashes, the Cellar's process is
-// killed once the Gauger's first attempt has committed, before that attempt ends.
+// npm run demo's brewers: the Nip fixture's scripted brewers (test/helpers/nip-fixture.ts), a
+// Taster for each lens step of the demo's parallel group, and the third order's Innkeeper,
+// Brewmaster and plan Tasters, in serve's runner seam, so attempts commit in their worktrees and no
+// model is asked. In the life that crashes, the Cellar's process is killed once the Gauger's first
+// attempt has committed, before that attempt ends.
 
 import { devNull } from 'node:os';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
@@ -44,7 +44,7 @@ export const DEMO_GIT_CONFIG = {
 
 /**
  * A Taster's out doc that approves with one minor finding the change introduced: it goes back with
- * the round of a sibling that asks for changes, and ends a round when it is alone (ADR 0547).
+ * the round of a sibling that asks for changes, and ends a round when it is alone.
  */
 const tasting = (lens: string, file: string, line: number, why: string): Scripted => ({
   files: {},
@@ -64,7 +64,7 @@ const approved = (lens: string): Scripted => ({
   tasting: { verdict: 'approve', findings: [] },
 });
 
-/** The finding the correctness lens asks changes for in round 1 (ADR 0193). */
+/** The finding the correctness lens asks changes for in round 1. */
 const SPACES = {
   file: 'greet.mjs',
   line: 2,
@@ -73,7 +73,7 @@ const SPACES = {
   introduced: true,
 } as const;
 
-/** The Cellarman's fix of the finding, and its disposition (ADR 0191). */
+/** The Cellarman's fix of the finding, and its disposition. */
 const FIX_SPACES: Scripted = {
   files: {
     'greet.mjs':
@@ -81,7 +81,7 @@ const FIX_SPACES: Scripted = {
   },
   message: FIX_MESSAGE,
   summary: 'greet greets a name of only spaces as a stranger, as the correctness lens asked.',
-  // Every finding of round 1 sent the batch back, each answered here (ADR 0191, ADR 0354).
+  // Every finding of round 1 sent the batch back, so each is answered here.
   dispositions: [
     {
       file: SPACES.file,
@@ -119,7 +119,7 @@ const security = tasting(
   2,
   'the name goes into the greeting as it is: a caller that writes the greeting into HTML must escape it',
 );
-/** Security's round 2: the fix brings in a minor finding of its own, which ends the round (ADR 0547). */
+/** Security's round 2: the fix brings in a minor finding of its own, which ends the round. */
 const securityLeft = tasting(
   'diff/security',
   'greet.mjs',
@@ -140,7 +140,7 @@ const designConformance = tasting(
 );
 
 /**
- * The Innkeeper's out doc for the third order (ADR 0232): one question, which recipe brews it, with
+ * The Innkeeper's out doc for the third order: one question, which recipe brews it, with
  * mash suggested, since the order touches the code and the README.
  */
 const INNKEEP: Scripted = {
@@ -190,7 +190,7 @@ const SUB_ORDERS: readonly Record<string, unknown>[] = [
 ];
 
 /**
- * The Brewmaster's plan of the third order (ADR 0233, ADR 0234): two sub-orders in the target
+ * The Brewmaster's plan of the third order: two sub-orders in the target
  * repository, the README's after greet's, so the plan comment draws their order; with its
  * assumptions and the cut it did not choose.
  */
@@ -211,7 +211,7 @@ const PLAN: Scripted = {
   },
 };
 
-/** The plan corrected for the naive reader's finding, and what came of it (ADR 0191, ADR 0354). */
+/** The plan corrected for the naive reader's finding, and what came of it. */
 const PLAN_CORRECTED: Scripted = {
   ...PLAN,
   summary: 'Greet in a language first, then show it in a section of the README after its title.',
@@ -228,7 +228,7 @@ const PLAN_CORRECTED: Scripted = {
   },
 };
 
-/** A plan lens's Taster that approves with no finding (ADR 0321). */
+/** A plan lens's Taster that approves with no finding. */
 const planTasting = (summary: string): Scripted => ({
   files: {},
   message: '',
@@ -240,9 +240,9 @@ const planTasting = (summary: string): Scripted => ({
 const TRIMMED = "return 'Hello, ' + (name.trim() === '' ? 'stranger' : name) + '!';";
 
 /**
- * Brett's out doc (ADR 0311): two mutants of that line, which the engine runs in scratch trees
- * (ADR 0313). Greeting a name as a stranger kills the one, by the Gauger's test; greeting a name
- * of only spaces as itself survives the other, since no test gives one (ADR 0319).
+ * Brett's out doc: two mutants of that line, which the engine runs in scratch trees. Greeting a
+ * name as a stranger kills the one, by the Gauger's test; greeting a name of only spaces as itself
+ * survives the other, since no test gives one.
  */
 const MUTANTS: Scripted = {
   files: {},
@@ -271,15 +271,12 @@ const MUTANTS: Scripted = {
 };
 
 /**
- * The Nip fixture's Maltster (its survey and its map), Gauger, the Taster of the Gauger's test (ADR
- * 0463) and Cellarman, with a Taster for each lens step of the
- * demo's parallel group (ADR 0168), playing a tasting loop (ADR 0193). In round 1 the correctness lens
- * asks for changes with one major finding, and the other three approve with a minor finding of their
- * own that the change introduced: they go back with it (ADR 0354, ADR 0547). The Cellarman's third
- * attempt fixes correctness's finding and dismisses the other three with a reason, and the Finer
- * runs after it once more. In round 2 security approves with one minor finding the change introduced,
- * which ends the round and is left open, and the other three approve with none. Brett mutates the
- * change after them, once.
+ * The Nip fixture's brewers with a Taster for each lens step of the demo's parallel group, playing
+ * a tasting loop. In round 1 the correctness lens asks for changes with one major finding, and the
+ * other three approve with a minor finding of their own that the change introduced, so they go back
+ * with it. The Cellarman's third attempt fixes correctness's finding and dismisses the other three
+ * with a reason. In round 2 security approves with one minor finding the change introduced, which
+ * ends the round and is left open. Brett mutates the change after them, once.
  */
 export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: NIP_SCRIPT.survey ?? [],
@@ -306,9 +303,8 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   'test-design': [testDesign, approved('diff/test-design')],
   'design-conformance': [designConformance, approved('diff/design-conformance')],
   mutants: [MUTANTS],
-  // The third order's mash: the Innkeeper's question, the Brewmaster's plan (ADR 0232), and three
-  // Tasters of it side by side (ADR 0321); the naive reader's note sends the plan back once
-  // (ADR 0354), and the corrected plan passes all three.
+  // The third order's mash: the naive reader's note sends the plan back once, and the corrected
+  // plan passes all three Tasters.
   innkeep: [INNKEEP],
   plan: [PLAN, PLAN_CORRECTED],
   coverage: [
@@ -320,7 +316,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
     planTasting('Each sub-order is still one mechanism, far under 1,000 lines.'),
   ],
   'naive-reader': [
-    // Asks for changes: an approval with only a minor finding it introduced goes on (ADR 0547).
+    // Asks for changes: an approval with only a minor finding it introduced goes on.
     {
       files: {},
       message: '',
@@ -342,7 +338,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
 
 export const demoBrewers = (options: DemoBrewersOptions): BrewerRunner => {
   const { life, crash, started, brewed } = options;
-  // The restart resumes the killed Gauger's attempt in its worktree (ADR 0529), where the script's
+  // The restart resumes the killed Gauger's attempt in its worktree, where the script's
   // commit is already made: the scripted brewer commits it again, as an empty commit.
   const git: Git = (cwd, args, gitOptions) =>
     options.git(
