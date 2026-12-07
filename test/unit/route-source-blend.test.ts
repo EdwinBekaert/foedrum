@@ -7,6 +7,7 @@ import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
 const at = '2026-10-15T12:00:00.000Z';
@@ -22,15 +23,19 @@ const attempt = (
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt, ...(route === undefined ? {} : { route }) },
-    { type: 'step.started', at, ...ref },
-    { type: 'step.finished', at, ...ref, outcome },
+    eventBuilders['step.scheduled']({
+      ...ref,
+      deadlineAt,
+      ...(route === undefined ? {} : { route }),
+    }),
+    eventBuilders['step.started']({ at, ...ref }),
+    eventBuilders['step.finished']({ at, ...ref, outcome }),
   ];
 };
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' }),
 ];
 
 /** The batch whose green conflicted, with attempt `number` of `sentTo` scheduled by that conflict. */
@@ -38,14 +43,13 @@ const greenConflicted = (sentTo: string, number: number, earlier: readonly Event
   ...ordered,
   ...earlier,
   ...attempt('green', 1, { kind: 'failed', retryable: false, reason: 'conflicts with main' }),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: sentTo,
     attempt: number,
     deadlineAt,
     route: { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } },
-  },
+  }),
 ];
 
 /** The batch whose open pull request conflicted, with attempt `number` of `sentTo` scheduled by that. */
@@ -57,8 +61,7 @@ const pullRequestConflicted = (
   ...ordered,
   ...earlier,
   ...attempt('open-pull-request', 1, { kind: 'succeeded', output: null }),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: sentTo,
     attempt: number,
@@ -71,7 +74,7 @@ const pullRequestConflicted = (
       cause: 'conflict',
       tip,
     },
-  },
+  }),
 ];
 
 const headingOf = (events: readonly Event[], stepId: string, number: number): string => {

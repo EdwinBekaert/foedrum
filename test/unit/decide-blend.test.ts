@@ -14,6 +14,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   baseChecked,
   baseTip,
@@ -75,13 +76,13 @@ const contextOf = (steps: readonly unknown[]): Context => {
   return { now, reminderMs: 48 * hour, routingMs: hour, recipes: loaded.recipes };
 };
 
-const started = (stepId: string, attempt: number): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId: 'b1',
-  stepId,
-  attempt,
-});
+const started = (stepId: string, attempt: number): Event =>
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    stepId,
+    attempt,
+  });
 const finish = (
   stepId: string,
   attempt: number,
@@ -117,13 +118,12 @@ const scheduledSteps = (events: readonly Event[]): string[] =>
 const atGreen = (context: Context): Event[] => {
   const first: Event[] = [
     ...orderedWith('b1', 'pint'),
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: 'b1',
       stepId: 'implement',
       attempt: 1,
       deadlineAt: inAnHour,
-    },
+    }),
     started('implement', 1),
   ];
   return begin(run(context, first, finish('implement', 1, succeeded)));
@@ -141,13 +141,12 @@ describe('decide: a batch with no conflict never runs the Blender (#1402)', () =
     const context = contextOf(withBlender);
     const first: Event[] = [
       ...orderedWith('b1', 'pint'),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: 'b1',
         stepId: 'implement',
         attempt: 1,
         deadlineAt: inAnHour,
-      },
+      }),
       started('implement', 1),
     ];
     const events = run(context, first, finish('implement', 1, succeeded));
@@ -290,7 +289,11 @@ describe('decide: the steps after green when they never checked the tree before 
       scheduledAttempt('implement', 1),
       startedAttempt('implement', 1, BASE),
       succeededAttempt('implement', 1, FIRST),
-      { type: 'step.skipped', batchId: 'b1', stepId: 'blend', when: 'it runs only when sent' },
+      eventBuilders['step.skipped']({
+        batchId: 'b1',
+        stepId: 'blend',
+        when: 'it runs only when sent',
+      }),
       scheduledAttempt('green', 1),
       startedAttempt('green', 1, FIRST),
       succeededAttempt('green', 1, undefined, true),
@@ -335,7 +338,11 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     ...orderedWith('b1', 'pint'),
     scheduledOf('b1', 'implement', 1),
     ...stepOf('b1', 'implement', 1),
-    { type: 'step.skipped', batchId: 'b1', stepId: 'blend', when: 'it runs only when sent' },
+    eventBuilders['step.skipped']({
+      batchId: 'b1',
+      stepId: 'blend',
+      when: 'it runs only when sent',
+    }),
     scheduledOf('b1', 'green', 1),
     ...stepOf('b1', 'green', 1),
     scheduledOf('b1', 'mutants', 1),
@@ -344,9 +351,12 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     ...stepOf('b1', 'taste', 1),
     scheduledOf('b1', OPEN, 1),
     pushed('b1', firstHead),
-    { type: 'effect.applied', key: JSON.stringify(['b1', 'pull_request']), result: fixPullRequest },
+    eventBuilders['effect.applied']({
+      key: JSON.stringify(['b1', 'pull_request']),
+      result: fixPullRequest,
+    }),
     ...stepOf('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     baseChecked('b1', firstHead, tip, { conflicts: files }),
   ];
   const fix: Command = {

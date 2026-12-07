@@ -15,6 +15,7 @@ import { hasSubOrdersLeft } from '../../src/engine/ranks.ts';
 import { mergedOf, readySubOrders } from '../../src/engine/ready-set.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -27,38 +28,37 @@ const why = 'measured again first';
 const batchPull = 'https://github.com/acme/web/pull/31';
 const byHand = 'https://github.com/acme/web/pull/1489';
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  routeBy,
-});
-const cancelled = (batchId: string): Event => ({
-  type: 'batch.cancelled',
-  batchId,
-  by: 'ada',
-  via: 'terminal',
-  at: '2026-12-06T11:00:00.000Z',
-});
+const ordered = (batchId: string, issue: number, parentBatchId?: string): Event =>
+  eventBuilders['batch.ordered']({
+    batchId,
+    order: { issue },
+    ...(parentBatchId === undefined ? {} : { parentBatchId }),
+    routeBy,
+  });
+const cancelled = (batchId: string): Event =>
+  eventBuilders['batch.cancelled']({
+    batchId,
+    by: 'ada',
+    via: 'terminal',
+    at: '2026-12-06T11:00:00.000Z',
+  });
 const opened = (batchId: string, url: string): Event[] => [
-  { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-  { type: 'batch.on_tap', batchId, pullRequests: [url] },
+  eventBuilders['effect.applied']({ key: effectKey.encode(pullRequestKey(batchId)), result: url }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
 ];
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
+const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event =>
+  eventBuilders['pull_request.ended']({
+    batchId,
+    pullRequest,
+    state,
+  });
 /**
  * Order #136, planned by batch 136-1, split into #144 (its batch 144-1 was cancelled), #145 blocked
  * by #148's code, #146 blocked by #148's release, #147, all in acme/web, and #148 in acme/lib.
  */
 const split: Event[] = [
   ordered('136-1', 136),
-  {
-    type: 'order.decomposed',
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [
       { issue: 144, repo: web },
@@ -71,23 +71,22 @@ const split: Event[] = [
       { subOrder: 145, blockedBy: 148, kind: 'code' },
       { subOrder: 146, blockedBy: 148, kind: 'release' },
     ],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
   ordered('144-1', 144, '136-1'),
   cancelled('144-1'),
 ];
 /** A second breakdown of order #136 that lists #148 again, with #145 waiting for it. */
 const again: Event[] = [
   ordered('136-2', 136),
-  {
-    type: 'order.decomposed',
+  eventBuilders['order.decomposed']({
     batchId: '136-2',
     subOrders: [
       { issue: 145, repo: web },
       { issue: 148, repo: lib },
     ],
     dependencies: [{ subOrder: 145, blockedBy: 148, kind: 'code' }],
-  },
+  }),
 ];
 
 describe('foedrum drop in the engine (ADR 1570)', () => {
@@ -198,15 +197,14 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
   it("refuses a person's entry, which has no pull request in the order's end (ADR 1266)", () => {
     append([
       ordered('150-1', 150),
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: '150-1',
         subOrders: [
           { issue: 151, repo: web, touches: ['.claude/rules/house.md'] },
           { issue: 152, repo: web },
         ],
         dependencies: [],
-      },
+      }),
     ]);
     assert.match(refusal([151]), /#151 is a person's entry/);
     assert.equal(dropped([152]).kind, 'accepted');
@@ -262,13 +260,16 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
   });
 
   it('keeps what depends on the dropped sub-order held, as what it needed was not built', () => {
-    append([...split, { type: 'release.observed', repo: lib, package: 'lib', version: 'v1.0.0' }]);
+    append([
+      ...split,
+      eventBuilders['release.observed']({ repo: lib, package: 'lib', version: 'v1.0.0' }),
+    ]);
     assert.equal(dropped([148]).kind, 'accepted');
     assert.deepEqual(mergedOf(state(), 148), []);
     assert.ok(!readyIssues().includes(145), 'the code dependant is held');
     assert.ok(!readyIssues().includes(146), 'the release dependant is held');
     // A release recorded after the drop holds no merge of #148, so it readies nothing.
-    append([{ type: 'release.observed', repo: lib, package: 'lib', version: 'v1.1.0' }]);
+    append([eventBuilders['release.observed']({ repo: lib, package: 'lib', version: 'v1.1.0' })]);
     assert.ok(!readyIssues().includes(145), 'the code dependant is still held');
     assert.ok(!readyIssues().includes(146), 'the release dependant is still held');
   });
@@ -277,12 +278,11 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     append([
       ...split,
       ordered('136-2', 136),
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: '136-2',
         subOrders: [{ issue: 148, repo: lib }],
         dependencies: [],
-      },
+      }),
     ]);
     dropped([148]);
     const [record] = events().filter(({ type }) => type === 'sub_order.dropped');
@@ -326,16 +326,15 @@ describe('the open-order slot of an order with a sub-order dropped (ADR 1570)', 
   /** Order #136 on tap: #147 merged, #148 has no batch. */
   const open: Event[] = [
     ordered('136-1', 136),
-    {
-      type: 'order.decomposed',
+    eventBuilders['order.decomposed']({
       batchId: '136-1',
       subOrders: [
         { issue: 147, repo: web },
         { issue: 148, repo: lib },
       ],
       dependencies: [],
-    },
-    { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
     ordered('147-1', 147, '136-1'),
     ...opened('147-1', batchPull),
     ended('147-1', batchPull, 'merged'),
@@ -356,8 +355,7 @@ describe('the open-order slot of an order with a sub-order dropped (ADR 1570)', 
   it('keeps the slot while another sub-order with no batch is left', () => {
     const folded = fold([
       ...open.slice(0, 1),
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: '136-1',
         subOrders: [
           { issue: 147, repo: web },
@@ -365,7 +363,7 @@ describe('the open-order slot of an order with a sub-order dropped (ADR 1570)', 
           { issue: 149, repo: lib },
         ],
         dependencies: [],
-      },
+      }),
       ...open.slice(2),
       subOrderDropped(148, why, '136-1'),
     ]);

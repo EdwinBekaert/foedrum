@@ -12,6 +12,7 @@ import {
   scheduledAttempt,
   startedAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -58,20 +59,22 @@ const context = contextOf(
   }),
 );
 
-const skippedBlend: Event = {
-  type: 'step.skipped',
+const skippedBlend: Event = eventBuilders['step.skipped']({
   batchId: 'b1',
   stepId: 'blend',
   when: 'it runs only when sent',
-};
+});
 
 /** The batch's pull request opened and the batch On tap, a conflict with the base recorded. */
 const opened = (): Event[] => [
   scheduledOf('b1', OPEN, 1),
   pushed('b1', firstHead),
-  { type: 'effect.applied', key: JSON.stringify(['b1', 'pull_request']), result: fixPullRequest },
+  eventBuilders['effect.applied']({
+    key: JSON.stringify(['b1', 'pull_request']),
+    result: fixPullRequest,
+  }),
   ...stepOf('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-  { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+  eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
   baseChecked('b1', firstHead, baseTip, { conflicts: ['src/a.ts'] }),
 ];
 
