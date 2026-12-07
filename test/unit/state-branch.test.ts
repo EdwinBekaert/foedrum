@@ -23,6 +23,7 @@ import {
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
@@ -235,6 +236,11 @@ describe('logPathOf', () => {
     // A sub-order merged by hand goes with its order's batch, which rack archives.
     'sub_order.merged': [
       subOrderMerged(144, 'https://github.com/acme/web/pull/1489', 'b1'),
+      'batches/b1/events.jsonl',
+    ],
+    // A sub-order dropped goes with its order's batch too.
+    'sub_order.dropped': [
+      subOrderDropped(148, 'measured again first', 'b1'),
       'batches/b1/events.jsonl',
     ],
     // A wind-down names no batch: it holds the whole Brewery's intake.

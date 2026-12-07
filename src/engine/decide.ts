@@ -101,6 +101,7 @@ import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
+import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
@@ -390,6 +391,18 @@ export interface RecordMerged {
   via: Surface;
 }
 
+/**
+ * A person's record that `subOrders` are not built, and `reason` why (`foedrum drop`, ADR 1570):
+ * one event each, or none when one is refused.
+ */
+export interface RecordDropped {
+  kind: 'drop';
+  subOrders: readonly number[];
+  reason: string;
+  by: string;
+  via: Surface;
+}
+
 export type Command =
   | HumanCommand
   | PauseOrContinue
@@ -397,6 +410,7 @@ export type Command =
   | WindDown
   | RankOrder
   | RecordMerged
+  | RecordDropped
   | EngineCommand;
 
 export interface Context {
@@ -781,14 +795,20 @@ function run(draft: Draft, command: Command): Event[] {
       const why = mergedRefusal(draft.state, subOrders, pullRequest);
       if (why !== undefined) throw new Refusal(why);
       for (const issue of subOrders) {
-        // Under its order's latest batch, which rack archives it with.
-        const order = draft.state.subOrders.get(issue)?.order;
-        const batchId =
-          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
-        // The fold gives every sub-order an order with a batch: none would be a broken state.
-        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const batchId = orderBatchOf(draft.state, issue);
         const at = draft.after(0);
         draft.push({ type: 'sub_order.merged', batchId, issue, pullRequest, by, via, at });
+      }
+      break;
+    }
+    case 'drop': {
+      const { subOrders, reason, by, via } = command;
+      const why = droppedRefusal(draft.state, subOrders, reason);
+      if (why !== undefined) throw new Refusal(why);
+      for (const issue of subOrders) {
+        const batchId = orderBatchOf(draft.state, issue);
+        const at = draft.after(0);
+        draft.push({ type: 'sub_order.dropped', batchId, issue, reason, by, via, at });
       }
       break;
     }
@@ -2533,6 +2553,15 @@ function close(draft: Draft, { limit, resets }: UsageLimit, reopensAt: Reopen) {
     reopensAt: reopensAt.at.toISOString(),
     read: reopensAt.read,
   });
+}
+
+/** The latest batch of sub-order `issue`'s order, which a person's record of it goes under and rack archives it with. */
+export function orderBatchOf(state: State, issue: number): string {
+  const order = state.subOrders.get(issue)?.order;
+  const batchId = order === undefined ? undefined : state.orders.get(order)?.batchIds.at(-1);
+  // The fold gives every sub-order an order with a batch: none would be a broken state.
+  if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+  return batchId;
 }
 
 /**
