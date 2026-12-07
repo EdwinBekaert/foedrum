@@ -602,6 +602,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
     openOrders,
+    expiredAtStart: (lease) => lease.owner === owner && started.expired.includes(lease.attemptKey),
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();

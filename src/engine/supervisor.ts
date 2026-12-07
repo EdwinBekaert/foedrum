@@ -128,10 +128,20 @@ export const planTick = (input: TickInput): TickPlan => {
       failed.set(batchId, error);
     }
   };
+  // The attempts whose lease this driver's start expired died with its earlier run: the lost rule
+  // below takes them, never the deadline, which would leave a batch Stuck after a long stop.
+  const lostAtStart = new Set(
+    expiredLeases
+      .filter((lease) => input.expiredAtStart?.(lease) === true)
+      .map((lease) => lease.attemptKey),
+  );
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined)
-      reading(batchId, () => dueCommand(state, batch, now, recipes, openOrders, waitsForCheck));
+    if (batch !== undefined) {
+      reading(batchId, () =>
+        dueCommand(state, batch, now, recipes, openOrders, waitsForCheck, lostAtStart),
+      );
+    }
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -205,7 +215,8 @@ function dueCommand(
   now: Date,
   recipes: Recipes,
   openOrders: number,
-  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean = () => false,
+  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean,
+  lostAtStart: ReadonlySet<string>,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
@@ -229,7 +240,13 @@ function dueCommand(
       const waits = (attempt: AttemptRef & { phase: string }): boolean =>
         attempt.phase === 'scheduled' && (held || waitsForCheck(batch, attempt));
       const [late] = running(batch)
-        .filter((attempt) => isDue(attempt.deadlineAt) && !waits(attempt) && !open(attempt))
+        .filter(
+          (attempt) =>
+            isDue(attempt.deadlineAt) &&
+            !waits(attempt) &&
+            !open(attempt) &&
+            !lostAtStart.has(attemptKey.encode(attempt)),
+        )
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
       return (
         late && { kind: 'expire', batchId: batch.id, stepId: late.stepId, attempt: late.attempt }

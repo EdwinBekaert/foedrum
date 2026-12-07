@@ -173,6 +173,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),
+        ...(options.expiredAtStart === undefined ? {} : { expiredAtStart: options.expiredAtStart }),
       });
       // Before the batches' commands, which were planned while the window was closed.
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;

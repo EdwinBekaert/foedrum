@@ -1067,7 +1067,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             ? 'answered'
             : overran
               ? 'turns'
-              : 'retry';
+              : afterDriverStop(batch, ref)
+                ? 'stopped'
+                : 'retry';
       // So does a retry after a deadline, a hung process or a stopped driver, which killed the run.
       const outDocFrom =
         resumes === 'turns' ||

@@ -29,6 +29,7 @@ import {
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
+import { lostToStoppedDriver } from '../engine/lost-reason.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import type { BrewerOnStep, Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
@@ -1952,13 +1953,16 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
 
 /**
  * What a retry is told when the attempt before it failed: that attempt's reason; none
- * for any other attempt, nor a retry after the secret scan or a turn overrun, which have their own.
+ * for any other attempt, nor a retry after the secret scan, a turn overrun or a stopped driver,
+ * which have their own words or none, as nothing failed.
  */
 export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const before = failedBefore(batch, ref);
   if (before === undefined) return undefined;
   const { reason, secrets, overran } = before.outcome;
-  if (secrets === true || overran !== undefined) return undefined;
+  if (secrets === true || overran !== undefined || lostToStoppedDriver(before.outcome)) {
+    return undefined;
+  }
   // The engine's text, which can quote what the brewer wrote.
   const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
   const text = `The attempt before this one, ${ref.stepId}#${before.attempt}, failed: ${said}`;
@@ -2310,7 +2314,7 @@ function goOnWith(doc: string, why: Resumed): string {
     case 'turns':
       return `The run before this one ran out of turns. Finish what is left of the step, write ${doc} as your instructions say, and end.`;
     case 'stopped':
-      throw new Error('not implemented');
+      return `Foedrum was stopped while this step ran, so your last action may not have finished. Run \`git status\` to see what the worktree holds, then go on with the step where it stopped and write ${doc} as your instructions say.`;
     default: {
       const unhandled: never = why;
       throw new Error(`Unhandled resume ${JSON.stringify(unhandled)}`);
