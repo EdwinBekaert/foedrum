@@ -12,6 +12,7 @@ import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 
 const deadlineAt = DEADLINE_AT;
@@ -29,39 +30,34 @@ const worktree = worktreeAt;
  * the merge of the base the batch recorded when given.
  */
 const eventsOf = (mutants: MutantRecord[], merge?: { base: string; merged: string }): Event[] => [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', ...at('implement', 1), deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' }),
+  eventBuilders['step.scheduled']({ ...at('implement', 1), deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('implement', 1),
     worktree: worktree('implement', base),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('implement', 1),
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...at('brett', 1), deadlineAt },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.scheduled']({ ...at('brett', 1), deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('brett', 1),
     worktree: worktree('brett', first),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('brett', 1),
     outcome: { kind: 'succeeded', output: null },
     mutants,
-  },
-  { type: 'step.scheduled', ...at('tasting', 1), deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('tasting', 1) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.scheduled']({ ...at('tasting', 1), deadlineAt }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at('tasting', 1) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('tasting', 1),
     outcome: {
@@ -69,36 +65,32 @@ const eventsOf = (mutants: MutantRecord[], merge?: { base: string; merged: strin
       retryable: false,
       reason: 'blocked (findings): the Taster asks for changes: the clamp is off by one',
     },
-  },
-  {
-    type: 'step.scheduled',
+  }),
+  eventBuilders['step.scheduled']({
     ...at('implement', 2),
     deadlineAt,
     route: { from: 'tasting', why: 'findings' },
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', 2) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at('implement', 2) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('implement', 2),
     outcome: { kind: 'succeeded', output: null },
-  },
+  }),
   ...(merge === undefined
     ? []
     : [
-        {
-          type: 'effect.applied' as const,
+        eventBuilders['effect.applied']({
           key: '["12-1","implement",2,"merge_base"]',
           result: merge,
-        },
+        }),
       ]),
-  { type: 'step.scheduled', ...at('brett', 2), deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...at('brett', 2), deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('brett', 2),
     worktree: worktree('brett', second),
-  },
+  }),
 ];
 
 const map: MapRead = {

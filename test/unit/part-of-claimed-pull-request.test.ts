@@ -10,6 +10,7 @@ import { pullRequestActions } from '../../src/engine/pull-request-actions.ts';
 import type { Visibility } from '../../src/engine/sibling-pull-requests.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewingToOpenAfter, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 
 const claimed = 'acme/web';
@@ -19,23 +20,20 @@ const open = effectKey.encode({ batchId: OPENING_ACTION.batchId, effect: 'pull_r
 // Batch web-3 brews acme/web#3, whose order is the Brewery issue 20, split into #12 of acme/api,
 // which batch 12-1 brews.
 const split: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'web-3',
     order: { issue: 3, repo: claimed },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'effect.applied',
+  }),
+  eventBuilders['effect.applied']({
     key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
     result: 20,
-  },
-  {
-    type: 'order.decomposed',
+  }),
+  eventBuilders['order.decomposed']({
     batchId: 'web-3',
     subOrders: [{ issue: 12, repo: own }],
     dependencies: [],
-  },
+  }),
 ];
 
 /** The body of the pull request batch 12-1 opens, where `readers` read its repository and `target` the claimed one. */

@@ -8,6 +8,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { createMergedChecks, type MergedCheckEnd } from '../../src/engine/merged-checks.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow } from '../helpers/judged-checks-log.ts';
 import {
   baseChecked,
@@ -126,7 +127,7 @@ describe('the slot a killed serve left, found again by a restarted serve (ADR 14
   it('keeps the slot of its pull request when the intake pass finds another pull request moved', async () => {
     const { merged, state } = restarted([
       ...left,
-      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [fixPullRequest, second] },
+      eventBuilders['batch.on_tap']({ batchId: 'm1', pullRequests: [fixPullRequest, second] }),
       slotRecord('m1', 'taken', '2026-10-15T12:55:00.000Z'),
       baseChecked('m1', firstHead, undefined, { branchMoved: secondHead }, second),
     ]);

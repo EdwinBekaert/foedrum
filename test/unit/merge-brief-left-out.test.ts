@@ -11,6 +11,7 @@ import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-b
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { leftOutOf } from '../../src/engine/survivors.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 
@@ -52,7 +53,7 @@ describe('the test files Brett named that no run used, in the merge brief (ADR 0
     const ref = { batchId: 'web-7', stepId, attempt };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     const mutants = withMutant
       ? [
@@ -82,37 +83,37 @@ describe('the test files Brett named that no run used, in the merge brief (ADR 0
     const attempt = 1;
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'open',
         attempt,
-      },
+      }),
     });
     const pushed = { branch: 'foedrum/web-7/acme.web', commit: head, from: 'start' };
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(pushKey('web-7', 1)), result: pushed },
+      event: eventBuilders['effect.applied']({
+        key: effectKey.encode(pushKey('web-7', 1)),
+        result: pushed,
+      }),
     });
     accept({
       kind: 'record',
-      event: {
-        type: 'effect.applied',
+      event: eventBuilders['effect.applied']({
         key: effectKey.encode(pullRequestKey('web-7')),
         result: url,
-      },
+      }),
     });
     accept({ kind: 'finish', batchId: 'web-7', stepId: 'open', attempt, ending: saying('Opened') });
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.checks_finished',
+      event: eventBuilders['pull_request.checks_finished']({
         batchId: 'web-7',
         pullRequest: url,
         head,
         checks: [{ name: 'ci/build', kind: 'check_run', conclusion: 'success' }],
-      },
+      }),
     });
     const bodies: string[] = [];
     const host: MergeBriefHost = {

@@ -7,6 +7,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { keepOutDocs, markOutDocs } from '../../src/engine/kept-out-docs.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const ref = { batchId: 'b1', stepId: 'brew', attempt: 1 };
@@ -70,21 +71,14 @@ describe('the out doc mark of a step.finished (#1391)', () => {
     recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['brew'], pullRequests: [] }) }),
   };
   const running: Event[] = [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'b1',
       order: { issue: 100 },
       routeBy: '2026-12-31T00:00:00Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: 'b1',
-      recipe: 'pint',
-      reason: 'feature label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-15T11:00:00.000Z' },
-    { type: 'step.started', ...ref, at: atNow },
+    }),
+    recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-15T11:00:00.000Z' }),
+    eventBuilders['step.started']({ ...ref, at: atNow }),
   ];
   const finish = (extra: Partial<Extract<Command, { kind: 'finish' }>>): Command => ({
     kind: 'finish',

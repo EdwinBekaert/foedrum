@@ -18,6 +18,7 @@ import { type Limits, limitLines, limitsOf, mayHold, openOrders } from '../../sr
 import { hasSubOrdersLeft } from '../../src/engine/ranks.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -108,13 +109,12 @@ describe('the limits of a pass (ADR 0217)', () => {
   const onTap = (batchId: string): void => {
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId,
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
     accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
   };
@@ -179,7 +179,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       // The driver opened Brewery issue #20 as web-7's order.
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 20 },
+        event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 20 }),
       });
       const before = log.state().batches.get('web-7')?.lane;
       const listed = {
@@ -210,7 +210,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 20 },
+        event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 20 }),
       });
       const listed = { [brewery]: [issue(20, ['recipe:nip'])], [web]: [] };
       const pass = intake(listed);
@@ -242,12 +242,11 @@ describe('the limits of a pass (ADR 0217)', () => {
       brewing(1, 'half');
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [{ issue: 10, repo: web }],
           dependencies: [],
-        },
+        }),
       });
       const listed = { [brewery]: [issue(1, ['recipe:half']), issue(10, ['recipe:nip'])] };
       await intake(listed).poll();
@@ -271,7 +270,10 @@ describe('the limits of a pass (ADR 0217)', () => {
         accept({ kind: 'order', batchId, order: { issue: number, repo: web } });
         accept({
           kind: 'record',
-          event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: order },
+          event: eventBuilders['effect.applied']({
+            key: `["${batchId}","order.issue"]`,
+            result: order,
+          }),
         });
       }
       const listed = {
@@ -300,7 +302,10 @@ describe('the limits of a pass (ADR 0217)', () => {
       accept({ kind: 'order', batchId, order: { issue: number, repo: web } });
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: order },
+        event: eventBuilders['effect.applied']({
+          key: `["${batchId}","order.issue"]`,
+          result: order,
+        }),
       });
     };
     const unrouted = () => notices.filter((notice) => notice.kind === 'unrouted');
@@ -367,12 +372,11 @@ describe('the limits of a pass (ADR 0217)', () => {
       brewing(3, 'half');
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [{ issue: 10, repo: web }],
           dependencies: [],
-        },
+        }),
       });
       const listed = {
         [brewery]: [
@@ -435,12 +439,11 @@ describe('the limits of a pass (ADR 0217)', () => {
     const decompose = (batchId: string, issues: readonly number[]): void =>
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId,
           subOrders: issues.map((n) => ({ issue: n, repo: web })),
           dependencies: [],
-        },
+        }),
       });
     const open = () => [...openOrders(log.state()).keys()];
 
@@ -466,13 +469,12 @@ describe('the limits of a pass (ADR 0217)', () => {
       brewing(2, 'half');
       accept({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '2-1',
           stepId: 'plan',
           attempt: 1,
-        },
+        }),
       });
       accept({ kind: 'stop', order: { issue: 2 }, by: 'alice', via: 'terminal' });
       accept({ kind: 'order', batchId: '3-1', order: { issue: 3 } });
@@ -537,7 +539,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       const decomposeInto = (batchId: string, subOrders: (typeof brewed)[]): void =>
         accept({
           kind: 'record',
-          event: { type: 'order.decomposed', batchId, subOrders, dependencies: [] },
+          event: eventBuilders['order.decomposed']({ batchId, subOrders, dependencies: [] }),
         });
 
       it('is no sub-order left: an order on tap whose only sub-order is one holds no slot', () => {
@@ -589,24 +591,22 @@ describe('the limits of a pass (ADR 0217)', () => {
     const start = (batchId: string): void =>
       accept({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId,
           stepId: 'plan',
           attempt: 1,
-        },
+        }),
       });
     const open = () => [...openOrders(log.state()).keys()];
     const decompose = (batchId: string, issues: readonly number[]): void =>
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId,
           subOrders: issues.map((n) => ({ issue: n, repo: web })),
           dependencies: [],
-        },
+        }),
       });
     const linesOf = (openLimit: number, from: CommandLog = log): string[] =>
       limitLines(from.state(), { ...unlimited, openOrders: openLimit });
@@ -846,7 +846,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 20 },
+        event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 20 }),
       });
       assert.deepStrictEqual(limitLines(log.state(), limitsNow()), [
         'open orders: 3 of 3 (#1, #2, #20 (web#7)); new orders wait',
