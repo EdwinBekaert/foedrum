@@ -28,6 +28,7 @@ import { githubSubIssues } from '../../src/github/sub-issues.ts';
 import { githubTargetTracker } from '../../src/github/tracker.ts';
 import type { PlannedSubOrder, PlanReport } from '../../src/schemas/plan.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
@@ -175,7 +176,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(three) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -327,7 +328,7 @@ describe('planIssueEffects (ADR 0285)', () => {
       const ref = { batchId, stepId: 'plan', attempt: 1 };
       issue({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       issue({ kind: 'finish', ...ref, ending: planned(three) });
       issue({ kind: 'approve', batchId, by: 'grace', via: 'terminal' });
@@ -361,7 +362,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(secret) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -403,7 +404,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(off) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -437,7 +438,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(many) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -456,7 +457,7 @@ describe('planIssueEffects (ADR 0285)', () => {
       const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
       issue({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       issue({ kind: 'finish', ...ref, ending: planned(plan) });
       issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -543,7 +544,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(twice) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
@@ -566,7 +567,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(three) });
     issue({ kind: 'order', batchId: '5-1', order: { issue: 5 } });
@@ -574,7 +575,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     const build = { batchId: '5-1', stepId: 'build', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...build },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...build }),
     });
     issue({
       kind: 'finish',
@@ -595,13 +596,12 @@ describe('planIssueEffects (ADR 0285)', () => {
       log.issue(
         {
           kind: 'record',
-          event: {
-            type: 'order.decomposed',
+          event: eventBuilders['order.decomposed']({
             batchId: '7-1',
             subOrders: [{ issue: 8, repo: 'acme/api', entry: 'api' }],
             dependencies: [],
             ...(plan === undefined ? {} : { plan }),
-          },
+          }),
         },
         at,
       ).kind;
@@ -649,16 +649,15 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'route', batchId, recipe: 'pale', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'effect.applied',
+      event: eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId, effect: 'order.issue' }),
         result: order,
-      },
+      }),
     });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     issue({ kind: 'finish', ...ref, ending: planned(three) });
     issue({ kind: 'approve', batchId, by: 'grace', via: 'terminal' });

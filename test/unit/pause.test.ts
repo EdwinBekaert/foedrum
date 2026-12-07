@@ -12,6 +12,7 @@ import { type Batch, pauseOf } from '../../src/engine/fold.ts';
 import { stopAtText, stopsNow } from '../../src/engine/pauses.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const minute = 60_000;
@@ -69,7 +70,12 @@ describe('pause and continue (ADR 0202)', () => {
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+      event: eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId,
+        attempt,
+      }),
     });
   const deadlineOf = (batchId: string, stepId: string, attempt: number): string | undefined => {
     const attempt_ = batch(batchId).steps.get(stepId)?.attempts.get(attempt);
@@ -87,15 +93,14 @@ describe('pause and continue (ADR 0202)', () => {
         stopAt: { at: at(90), zone: 'Europe/Brussels' },
       });
       assert.deepStrictEqual(events, [
-        {
-          type: 'order.paused',
+        eventBuilders['order.paused']({
           order: { issue: 12 },
           by: 'ada',
           via: 'terminal',
           why: 'end of the day',
           stopAt: at(90).toISOString(),
           zone: 'Europe/Brussels',
-        },
+        }),
       ]);
       assert.deepStrictEqual(pauseOf(log.state(), batch('b12')), {
         by: 'ada',
@@ -110,12 +115,11 @@ describe('pause and continue (ADR 0202)', () => {
       order(13);
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: 'b12',
           subOrders: [{ issue: 30, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       });
       accept({ kind: 'order', batchId: 'b30', order: { issue: 30 }, parentBatchId: 'b12' });
       accept({ kind: 'pause', order: { issue: 12 }, ...who });
@@ -128,12 +132,11 @@ describe('pause and continue (ADR 0202)', () => {
       order(12);
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: 'b12',
           subOrders: [{ issue: 30, repo: 'acme/api' }],
           dependencies: [],
-        },
+        }),
       });
       accept({ kind: 'order', batchId: 'b30', order: { issue: 30 }, parentBatchId: 'b12' });
       refuse(
@@ -144,7 +147,7 @@ describe('pause and continue (ADR 0202)', () => {
       const batchId = order(7, 'pint', 'acme/web');
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: 40 },
+        event: eventBuilders['effect.applied']({ key: `["${batchId}","order.issue"]`, result: 40 }),
       });
       refuse(
         { kind: 'pause', order: { issue: 40 }, ...who },
@@ -264,12 +267,10 @@ describe('pause and continue (ADR 0202)', () => {
       order(12);
       accept({ kind: 'pause', order: { issue: 12 }, ...who });
       const events = accept({ kind: 'continue', order: { issue: 12 }, by: 'grace', via: 'plugin' });
-      assert.deepStrictEqual(events[0], {
-        type: 'order.continued',
-        order: { issue: 12 },
-        by: 'grace',
-        via: 'plugin',
-      });
+      assert.deepStrictEqual(
+        events[0],
+        eventBuilders['order.continued']({ order: { issue: 12 }, by: 'grace', via: 'plugin' }),
+      );
       assert.equal(pauseOf(log.state(), batch('b12')), undefined);
     });
 
@@ -305,7 +306,12 @@ describe('pause and continue (ADR 0202)', () => {
       const events = accept({ kind: 'continue', ...who });
       const deadlineAt = new Date(now.getTime() + hour).toISOString();
       assert.deepStrictEqual(events.slice(1), [
-        { type: 'step.rescheduled', batchId: 'b12', stepId: 'plan', attempt: 1, deadlineAt },
+        eventBuilders['step.rescheduled']({
+          batchId: 'b12',
+          stepId: 'plan',
+          attempt: 1,
+          deadlineAt,
+        }),
       ]);
       assert.equal(deadlineOf('b12', 'plan', 1), deadlineAt);
       // The started one keeps its deadline, which passed: the supervisor sees it due, b12 not.
@@ -452,15 +458,17 @@ describe('pause and continue (ADR 0202)', () => {
         ending: { kind: 'cancelled' },
         paused: true,
       });
-      assert.deepStrictEqual(events[0], {
-        type: 'step.finished',
-        at: at(10).toISOString(),
-        batchId: 'b12',
-        stepId: 'plan',
-        attempt: 1,
-        outcome: { kind: 'cancelled' },
-        paused: true,
-      });
+      assert.deepStrictEqual(
+        events[0],
+        eventBuilders['step.finished']({
+          at: at(10).toISOString(),
+          batchId: 'b12',
+          stepId: 'plan',
+          attempt: 1,
+          outcome: { kind: 'cancelled' },
+          paused: true,
+        }),
+      );
       assert.equal(events[1]?.type, 'step.scheduled');
     });
 
@@ -481,17 +489,19 @@ describe('pause and continue (ADR 0202)', () => {
         usage,
         houseYeast,
       });
-      assert.deepStrictEqual(finished, {
-        type: 'step.finished',
-        at: at(10).toISOString(),
-        batchId: 'b12',
-        stepId: 'plan',
-        attempt: 1,
-        outcome: { kind: 'cancelled' },
-        usage,
-        houseYeast,
-        paused: true,
-      });
+      assert.deepStrictEqual(
+        finished,
+        eventBuilders['step.finished']({
+          at: at(10).toISOString(),
+          batchId: 'b12',
+          stepId: 'plan',
+          attempt: 1,
+          outcome: { kind: 'cancelled' },
+          usage,
+          houseYeast,
+          paused: true,
+        }),
+      );
     });
 
     it('leaves the attempt it stopped out of the count, so the next failure is retried', () => {

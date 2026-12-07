@@ -15,6 +15,7 @@ import { afterLimitStop } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -135,39 +136,29 @@ describe('afterLimitStop', () => {
     branch: 'foedrum/b1/plan/1',
     commit: 'c'.repeat(40),
   };
-  const ordered: Event = {
-    type: 'batch.ordered',
+  const ordered = eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 1 },
     routeBy: deadlineAt,
-  };
+  });
   const started = (stepId: string): Event[] => [
-    { type: 'step.scheduled', batchId: 'b1', stepId, attempt: 1, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt: 1, deadlineAt }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId,
       attempt: 1,
       session: { id: first, worktree: worktree.path },
       worktree,
-    },
+    }),
   ];
-  const stuck = (reason: Extract<Event, { type: 'batch.stuck' }>['reason']): Event => ({
-    type: 'batch.stuck',
-    at: '2026-10-15T12:30:00.000Z',
-    batchId: 'b1',
-    reason,
-    options: ['retry'],
-    remindAt: deadlineAt,
-  });
-  const retry = (retries: boolean): Event => ({
-    type: 'step.scheduled',
+  // The second attempt of plan, scheduled as a retry.
+  const retry = eventBuilders['step.scheduled']({
     batchId: 'b1',
     stepId: 'plan',
     attempt: 2,
     deadlineAt,
-    ...(retries ? { retry: true } : {}),
+    retry: true,
   });
   const after = (events: Event[], stepId = 'plan') => {
     const batch = fold([ordered, ...events]).batches.get('b1');
@@ -184,22 +175,54 @@ describe('afterLimitStop', () => {
       turnsWithoutProgress: 0,
     } as const;
     for (const reason of [late, hung]) {
-      assert.equal(after([...started('plan'), stuck(reason), retry(true)]), true, reason.kind);
+      const stuck = eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:30:00.000Z',
+        batchId: 'b1',
+        reason,
+        options: ['retry'],
+        remindAt: deadlineAt,
+      });
+      assert.equal(after([...started('plan'), stuck, retry]), true, reason.kind);
     }
   });
 
   it('is false for an attempt that is no retry, though a limit stopped the one before it', () => {
-    assert.equal(after([...started('plan'), stuck(late), retry(false)]), false);
+    const stuck = eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:30:00.000Z',
+      batchId: 'b1',
+      reason: late,
+      options: ['retry'],
+      remindAt: deadlineAt,
+    });
+    const fresh = eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 2,
+      deadlineAt,
+    });
+    assert.equal(after([...started('plan'), stuck, fresh]), false);
   });
 
   it('is false for a retry of an attempt another Stuck abandoned: its process may still run', () => {
-    const stopped = { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' } as const;
-    assert.equal(after([...started('plan'), stuck(stopped), retry(true)]), false);
+    const stopped = eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:30:00.000Z',
+      batchId: 'b1',
+      reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' },
+      options: ['retry'],
+      remindAt: deadlineAt,
+    });
+    assert.equal(after([...started('plan'), stopped, retry]), false);
   });
 
   it('is false for a retry of a step the limit did not stop', () => {
-    const other = stuck({ ...late, stepId: 'implement' });
-    assert.equal(after([...started('plan'), other, retry(true)]), false);
+    const other = eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:30:00.000Z',
+      batchId: 'b1',
+      reason: { ...late, stepId: 'implement' },
+      options: ['retry'],
+      remindAt: deadlineAt,
+    });
+    assert.equal(after([...started('plan'), other, retry]), false);
   });
 
   it('is false for the first attempt, which has none before it', () => {
