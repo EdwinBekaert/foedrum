@@ -193,7 +193,9 @@ describe('jobObjectCommand', () => {
     const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
     assert.equal(text.split('\n')[0], "$PSModuleAutoLoadingPreference = 'None'");
     // PowerShell finds a command whatever its case.
-    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name]) => name.toLowerCase());
+    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name = '']) =>
+      name.toLowerCase(),
+    );
     const cmdlets = [...text.matchAll(/(?<![\w$.:-])([A-Za-z]+-[A-Za-z]+)\b/g)]
       .map(([, name = '']) => name)
       .filter((name) => !own.includes(name.toLowerCase()));
