@@ -44,7 +44,6 @@ const stateBlockOf = (
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,

@@ -988,7 +988,7 @@ describe('a seeded run on a given model and effort', () => {
     for (const setup of SETUP_NAMES) {
       const models = seededBreweryFiles(setup, ON_ID)['models.jsonc'];
       assert.deepEqual(parseJsonc(models ?? ''), {
-        claude: { models: { strong: 'claude-opus-5-5' } },
+        claude_sub: { kind: 'claude', models: { strong: 'claude-opus-5-5' } },
       });
       for (const { brewer, model, effort } of brewerSteps(recipeOf(setup, ON_ID))) {
         if (brewer === 'taster')

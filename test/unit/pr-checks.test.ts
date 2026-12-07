@@ -789,7 +789,6 @@ describe('recordChecks', () => {
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       openOf(log.state(), batch()),

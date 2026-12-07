@@ -12,22 +12,21 @@ export interface StatusCommentOptions {
   isCommit?: Arguments[2];
   paused?: Arguments[3];
   sensitive?: Arguments[4];
-  usageWindows?: Arguments[5];
-  brief?: Arguments[6];
-  left?: Arguments[7];
-  open?: Arguments[8];
-  pairs?: Arguments[9];
-  stateBranchUrl?: Arguments[10];
-  planComment?: Arguments[11];
-  subIssues?: Arguments[12];
-  subOrderPulls?: Arguments[13];
+  brief?: Arguments[5];
+  left?: Arguments[6];
+  open?: Arguments[7];
+  pairs?: Arguments[8];
+  stateBranchUrl?: Arguments[9];
+  planComment?: Arguments[10];
+  subIssues?: Arguments[11];
+  subOrderPulls?: Arguments[12];
   /** The Brewery issue the comment is on. */
-  order?: Arguments[14];
+  order?: Arguments[13];
   /** How the comment's `Next:` line names the batch's work. */
-  called?: Arguments[15];
-  filed?: Arguments[16];
+  called?: Arguments[14];
+  filed?: Arguments[15];
   /** The gh login of the driver that writes the comment, which names who answered or stopped (ADR 0497). */
-  login?: Arguments[17];
+  login?: Arguments[16];
 }
 
 /** The text of the status comment `renderStatus` writes for `batch`. */
@@ -38,7 +37,6 @@ export const statusCommentOf = (batch: Batch, given: StatusCommentOptions = {}):
     given.isCommit,
     given.paused,
     given.sensitive,
-    given.usageWindows,
     given.brief,
     given.left,
     given.open,

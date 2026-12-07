@@ -9,6 +9,7 @@ import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { testGuidance } from './brewery-files.ts';
 import { linux } from './doctor-facts.ts';
+import { agentsFile } from './models.ts';
 import { brewerStep, checkStep } from './recipe-steps.ts';
 
 export const root = resolve('brewery');
@@ -34,8 +35,8 @@ export const config = (fields: Record<string, unknown> = {}, web: Record<string,
 export const local = (fields: Record<string, unknown> = {}) =>
   JSON.stringify({ clones: { 'acme/web': clone }, ...fields });
 export const models = (level = 'light') =>
-  JSON.stringify({
-    claude: { models: { [level]: 'claude-haiku-5-5' }, efforts: { small: 'low' } },
+  agentsFile({
+    claude_sub: { models: { [level]: 'claude-haiku-5-5' }, efforts: { small: 'low' } },
   });
 
 // Its brewer commits with no red proof before it, so it says testFirst: false (ADR 0064), and

@@ -170,11 +170,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       const { runner, started } = handRunner();
       order('b1');
       order('b2');
-      const family = (ref: AttemptRef) => {
+      const brews = (ref: AttemptRef) => {
         if (ref.batchId === 'b1') throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ runner, family });
+      const driver = await open({ runner, brews });
       await driver.tick();
       assert.deepStrictEqual(started, [plan('b2')]);
       assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
@@ -186,11 +186,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       order('b2');
       let asked = 0;
       // Past 50 it answers, so a drive that would ask for ever ends and fails the count below.
-      const family = (ref: AttemptRef) => {
+      const brews = (ref: AttemptRef) => {
         if (ref.batchId === 'b1' && ++asked <= 50) throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ runner, family });
+      const driver = await open({ runner, brews });
       await driver.drive();
       // b2's start is a move, so the drive passed over the batches again and set b1 aside there.
       assert.deepStrictEqual(started, [plan('b2')]);
@@ -215,11 +215,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
         source: 'label',
       } as const;
       assert.equal(log.issue(route, now).kind, 'accepted');
-      const family = ({ stepId }: AttemptRef) => {
+      const brews = ({ stepId }: AttemptRef) => {
         if (stepId === 'second') throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ recipes: those, runner, family });
+      const driver = await open({ recipes: those, runner, brews });
       await driver.drive();
       assert.deepStrictEqual(started, [{ batchId: 'b1', stepId: 'first', attempt: 1 }]);
       assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
@@ -229,11 +229,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       const { runner, started } = handRunner();
       order('b1');
       let throws = true;
-      const family = () => {
+      const brews = () => {
         if (throws) throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ runner, family });
+      const driver = await open({ runner, brews });
       await driver.drive();
       assert.deepStrictEqual(started, []);
       throws = false;
@@ -333,13 +333,25 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       const { runner, end } = handRunner();
       order('b1');
       order('b2');
-      const zone = () => {
-        throw boom;
-      };
-      const driver = await open({ runner, zone });
+      // The tip of b1's branch, read when its attempt ends, cannot be read.
+      const manager = fakeWorktrees();
+      const worktrees = [
+        {
+          repo: 'acme/api',
+          base: 'origin/main',
+          manager: {
+            ...manager,
+            tip: async (ref: AttemptRef) => {
+              if (ref.batchId === 'b1') throw boom;
+              return manager.tip(ref);
+            },
+          },
+          merge: {} as BaseMerge,
+        },
+      ];
+      const driver = await open({ runner, worktrees });
       await driver.drive();
-      const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
-      end(plan('b1'), { kind: 'blocked', blockerKind: 'environment', summary: 'out', usageLimit });
+      end(plan('b1'));
       end(plan('b2'));
       await driver.drive();
       assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
@@ -717,10 +729,10 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     it('a batch that keeps throwing in drive is said once, and again when its message changes', async () => {
       order('b1');
       let message = 'one';
-      const family = () => {
+      const brews = (): boolean => {
         throw new Error(message);
       };
-      const driver = await open({ family });
+      const driver = await open({ brews });
       await driver.tick();
       await driver.tick();
       await driver.tick();
@@ -735,11 +747,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       const { runner } = handRunner();
       order('b1');
       let throws = true;
-      const family = () => {
+      const brews = () => {
         if (throws) throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ runner, family });
+      const driver = await open({ runner, brews });
       await driver.tick();
       throws = false;
       await driver.tick();
@@ -758,7 +770,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     it('keeps two batches and two passes apart', async () => {
       order('b1');
       order('b2');
-      const family = () => {
+      const brews = (): boolean => {
         throw boom;
       };
       const effects: DriverEffects = {
@@ -768,7 +780,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
         },
         target: { find: async () => undefined, apply: async () => ({}) },
       };
-      const driver = await open({ family, effects });
+      const driver = await open({ brews, effects });
       await driver.tick();
       await driver.tick();
       assert.deepStrictEqual(said().sort(), [
@@ -847,10 +859,10 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
 
     it('calls a batch that went Stuck after throwing in the drive nothing recovered', async () => {
       order('b1');
-      const family = () => {
+      const brews = (): boolean => {
         throw boom;
       };
-      const driver = await open({ family });
+      const driver = await open({ brews });
       await driver.tick();
       assert.deepStrictEqual(said(), ['failed b1 drive boom']);
       now = at(61);
@@ -861,10 +873,10 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
 
     it('calls a batch paused after throwing in the drive nothing recovered', async () => {
       order('b1');
-      const family = () => {
+      const brews = (): boolean => {
         throw boom;
       };
-      const driver = await open({ family });
+      const driver = await open({ brews });
       await driver.tick();
       const pause = { kind: 'pause', order: { issue: 1 }, by: 'ada', via: 'terminal' } as const;
       assert.equal(intake.issue(pause, now).kind, 'accepted');
@@ -945,11 +957,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     it("says nothing recovered of a batch that is another driver's by then (regression test)", async () => {
       order('b1');
       let throws = true;
-      const family = () => {
+      const brews = () => {
         if (throws) throw boom;
-        return undefined;
+        return true;
       };
-      const driver = await open({ family });
+      const driver = await open({ brews });
       await driver.drive();
       assert.deepStrictEqual(said(), ['failed b1 drive boom']);
       store.withTransaction((tx) =>
@@ -992,16 +1004,26 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       const { runner, end } = handRunner();
       order('b1');
       order('b2');
-      const zone = () => {
-        throw boom;
-      };
-      const driver = await open({ runner, zone });
+      // The tip of a branch, read when its attempt ends, cannot be read.
+      const manager = fakeWorktrees();
+      const worktrees = [
+        {
+          repo: 'acme/api',
+          base: 'origin/main',
+          manager: {
+            ...manager,
+            tip: async (): Promise<string> => {
+              throw boom;
+            },
+          },
+          merge: {} as BaseMerge,
+        },
+      ];
+      const driver = await open({ runner, worktrees });
       await driver.drive();
-      const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
-      const ending = { kind: 'blocked', blockerKind: 'environment', summary: 'out', usageLimit };
-      end(plan('b1'), ending as Ending);
+      end(plan('b1'));
       await driver.drive();
-      end(plan('b2'), ending as Ending);
+      end(plan('b2'));
       await driver.drive();
       assert.deepStrictEqual(
         said().filter((line) => line.startsWith('failed')),

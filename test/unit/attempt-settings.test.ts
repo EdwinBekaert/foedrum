@@ -1128,6 +1128,140 @@ describe('AttemptSettings: the agent keys', () => {
   });
 });
 
+// The agent's login is its own settings, which the runner adds to the attempt's: Foedrum keeps no
+// key and reads none (ADR 1597).
+describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', () => {
+  const helper = '/home/ann/bin/anthropic-key-helper';
+  const base = { allow: ['Read'], deny: [], sandbox: false };
+
+  it("carries the agent's settings as written beside the runner's own", () => {
+    const settings = attemptSettings({
+      ...base,
+      agentSettings: {
+        apiKeyHelper: helper,
+        env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
+      },
+    });
+    assert.deepEqual(settings, {
+      permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
+      attribution: { commit: '', pr: '', sessionUrl: false },
+      apiKeyHelper: helper,
+      env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
+    });
+  });
+
+  it('leaves the settings as they are when the agent names none: regression test', () => {
+    const plain = attemptSettings(base);
+    assert.deepEqual(plain, {
+      permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
+      attribution: { commit: '', pr: '', sessionUrl: false },
+    });
+    assert.deepEqual(attemptSettings({ ...base, agentSettings: {} }), plain);
+  });
+
+  it('keeps the sandbox, the read block and the attribution of a sandboxed attempt whole', () => {
+    const plain = attemptSettings({ ...base, sandbox: true });
+    const settings = attemptSettings({
+      ...base,
+      sandbox: true,
+      agentSettings: { apiKeyHelper: helper },
+    });
+    const { apiKeyHelper, ...rest } = settings as typeof settings & { apiKeyHelper?: string };
+    assert.equal(apiKeyHelper, helper);
+    assert.deepEqual(rest, plain);
+  });
+
+  it('hides from sandboxed commands every variable the agent sets in its env, with the agent keys the driver passes', () => {
+    const settings = attemptSettings({
+      ...base,
+      sandbox: true,
+      agentKeys: ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'],
+      agentSettings: {
+        env: { ANTHROPIC_API_KEY: 'placeholder', ANTHROPIC_BASE_URL: 'https://gateway.example' },
+      },
+    });
+    const credentials = (settings.sandbox as { credentials?: { envVars: { name: string }[] } })
+      .credentials;
+    assert.deepEqual(credentials?.envVars.map(({ name }) => name).toSorted(), [
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_AUTH_TOKEN',
+      'ANTHROPIC_BASE_URL',
+    ]);
+  });
+
+  it('hides no variable from a sandbox for an agent that names a helper and no env: regression test', () => {
+    const settings = attemptSettings({
+      ...base,
+      sandbox: true,
+      agentSettings: { apiKeyHelper: helper },
+    });
+    assert.equal(Object.hasOwn(settings.sandbox ?? {}, 'credentials'), false);
+  });
+
+  it('refuses extra settings that would take the place of a key the runner writes, and returns nothing', () => {
+    for (const key of ['permissions', 'sandbox', 'attribution']) {
+      assert.throws(
+        () =>
+          attemptSettings({
+            ...base,
+            agentSettings: { apiKeyHelper: helper, [key]: { allow: ['Bash'] } },
+          }),
+        /settings/,
+        key,
+      );
+    }
+  });
+
+  it('refuses an extra setting that is no setting an agent may add', () => {
+    for (const agentSettings of [
+      { hooks: {} },
+      { model: 'opus' },
+      { apiKeyHelper: 3 },
+      { env: { A: 1 } },
+    ]) {
+      assert.throws(
+        () => attemptSettings({ ...base, agentSettings }),
+        /settings/,
+        JSON.stringify(agentSettings),
+      );
+    }
+  });
+});
+
+describe('writeAttemptSettings: the extra settings of the agent in use (ADR 1597)', () => {
+  let dir: TempDir;
+  let file: string;
+  beforeEach(() => {
+    dir = makeTempDir('attempt-settings');
+    file = join(dir.path, 'settings.json');
+  });
+  afterEach(() => dir.remove());
+
+  it('writes the agent’s settings into the attempt’s file, as JSON the schema reads back', () => {
+    const agentSettings = { apiKeyHelper: '/home/ann/bin/anthropic-key-helper', env: { A: 'b' } };
+    writeAttemptSettings(
+      file,
+      attemptSettings({ allow: ['Read'], deny: [], sandbox: false, agentSettings }),
+    );
+    const written = JSON.parse(readFileSync(file, 'utf8'));
+    assert.deepEqual(written, {
+      permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
+      attribution: { commit: '', pr: '', sessionUrl: false },
+      ...agentSettings,
+    });
+    assert.equal(AttemptSettings.safeParse(written).success, true);
+  });
+
+  it('still refuses a key no agent may add, and writes nothing: regression test', () => {
+    const settings = { permissions: { allow: [], deny: ['AskUserQuestion'] }, hooks: {} };
+    assert.throws(
+      () => writeAttemptSettings(file, settings as unknown as AttemptSettings),
+      /settings/,
+    );
+    assert.equal(existsSync(file), false);
+  });
+});
+
 describe('toolchainOf', () => {
   it('keeps only the home and the PATH', () => {
     assert.deepEqual(

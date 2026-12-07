@@ -18,6 +18,8 @@ export interface AttemptPermissions {
   toolchain?: Toolchain;
   /** The agent's variables the driver passes to claude, which sandboxed commands lose. */
   agentKeys?: readonly string[];
+  /** The extra settings of the agent in use, which the file carries as the Brewery wrote them. */
+  agentSettings?: Readonly<Record<string, unknown>>;
 }
 
 /** The variables of the driver's environment the toolchain's folders are found from. */

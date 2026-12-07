@@ -282,6 +282,19 @@ describe('claudeBrewerRunner', () => {
     assert.ok((call?.options.maxLineBytes ?? 0) >= 1024 * 1024);
   });
 
+  it("writes the extra settings of the plan's agent into the attempt's settings file, beside its own (ADR 1597)", async () => {
+    const agentSettings = { apiKeyHelper: '/home/ann/bin/anthropic-key-helper' };
+    const { written, runner } = setup(
+      { lines: fixture('success.jsonl'), result: exited(0) },
+      { plan: async () => ({ ...plan(), permissions: { ...plan().permissions, agentSettings } }) },
+    );
+    await runner.start(attempt).ended;
+    assert.equal(written.length, 1);
+    const file = written[0]?.settings as { apiKeyHelper?: string; permissions?: unknown };
+    assert.equal(file.apiKeyHelper, agentSettings.apiKeyHelper);
+    assert.deepEqual(file.permissions, attemptSettings(plan().permissions).permissions);
+  });
+
   it('fails retryably when claude finds no session to resume, so the next attempt starts fresh (ADR 0117)', async () => {
     const resuming = plan();
     const resume: ClaudeAttemptPlan = {
@@ -1176,9 +1189,9 @@ describe('claudeBrewerRunner', () => {
     assert.equal(end.receipt?.turns, 1);
   });
 
-  // claude refuses every request until the window resets, so retrying
-  // now would spend the step's attempts on the same refusal. The engine holds the brewers.
-  it('blocks on the environment when a usage window ran out, naming the limit and its reset', async () => {
+  // claude refuses every request until the window resets, so retrying now would spend the step's
+  // attempts on the same refusal. The engineer decides: switch the agent, or wait (ADR 1597).
+  it('blocks on the environment when claude’s stream says a usage window ran out, naming the limit, its reset and what the engineer does', async () => {
     const [initLine] = fixture('success.jsonl');
     for (const { text, limit, resets } of documentedUsageLimits) {
       for (const end of limitResults(text)) {
@@ -1187,12 +1200,17 @@ describe('claudeBrewerRunner', () => {
           { outDoc: undefined },
         );
         const ended = await runner.start(attempt).ended;
-        assert.deepEqual(ended.ending, {
-          kind: 'blocked',
-          blockerKind: 'environment',
-          summary: `claude hit its ${limit} limit, which resets ${resets}`,
-          usageLimit: { limit, resets },
-        });
+        const { ending } = ended;
+        assert.equal(ending.kind, 'blocked');
+        if (ending.kind !== 'blocked') continue;
+        assert.equal(ending.blockerKind, 'environment');
+        assert.deepEqual(ending.usageLimit, { limit, resets });
+        assert.ok(
+          ending.summary.startsWith(`claude hit its ${limit} limit, which resets ${resets}`),
+          ending.summary,
+        );
+        assert.match(ending.summary, /switch the agent/);
+        assert.match(ending.summary, /retry the step/);
         assert.equal(calls.length, 1);
       }
     }

@@ -68,6 +68,18 @@ export type TastedEntry = z.infer<typeof TastedEntry>;
 export const tastedKey = ({ brewer, recipe, level, effort }: TastedEntry): string =>
   `${brewer} in ${recipe} on ${level} at ${effort}`;
 
+/**
+ * One named agent of models.jsonc (ADR 1597): its kind, the extra settings its attempts get and
+ * its translations, a model per level and a Claude Code effort per effort.
+ */
+export interface Agent {
+  kind: 'claude';
+  settings?: Record<string, unknown>;
+  models: Partial<Record<ModelLevel, string>>;
+  efforts: Partial<Record<Effort, ClaudeEffort>>;
+  tasted: TastedEntry[];
+}
+
 /** The `claude` agent's translations: a model per level and a Claude Code effort per effort. */
 const ClaudeBlock = z.strictObject({
   models: z

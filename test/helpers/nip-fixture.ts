@@ -239,7 +239,9 @@ export const nipBreweryFiles = (options: {
     users: [options.user],
     ...breweryConfig({ repositories: { [options.target]: nipTargetConfig() } }),
   }),
-  'models.jsonc': json({ claude: { models: { standard: 'claude-haiku-5-5' } } }),
+  'models.jsonc': json({
+    claude_sub: { kind: 'claude', models: { standard: 'claude-haiku-5-5' } },
+  }),
   '.gitignore': '.foedrum/\n',
 });
 
