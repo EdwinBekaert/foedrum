@@ -29,7 +29,7 @@ import { githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
-import { messageOf, sqliteErrorCode } from '../platform/errors.ts';
+import { isSqliteBusy, messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -147,9 +147,6 @@ export interface ServeShell {
 
 /** The interval between the ticks of the commands that run the driver, serve's own. */
 export const INTERVAL_MS = 5000;
-
-/** SQLite's result code when another connection holds the write lock. */
-const SQLITE_BUSY = 5;
 
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
@@ -323,17 +320,18 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
   // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
-  // says so, waits a pass and goes again, never ends serve (ADR 1623).
-  const whenFree = async (write: () => void): Promise<void> => {
+  // says so, waits a pass and goes again, never ends serve (ADR 1623). False when a stop ended the
+  // retry: the write is lost, and the next serve finds it undone.
+  const whenFree = async (write: () => void): Promise<boolean> => {
     for (;;) {
       try {
-        return write();
+        write();
+        return true;
       } catch (error) {
-        if (sqliteErrorCode(error) !== SQLITE_BUSY) throw error;
+        if (!isSqliteBusy(error)) throw error;
         say('the database is busy, another command holds its write lock; trying again');
         await wait(intervalMs, signal);
-        // A stop ends the retry: the write is lost, and the next serve finds it undone.
-        if (signal.aborted) return;
+        if (signal.aborted) return false;
       }
     }
   };
@@ -611,8 +609,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await polling;
     // Its end comes after the pass underway settled: that pass still found the wind-down in force
     // and claimed, ordered and routed nothing.
-    if (windDownOver) await whenFree(() => void log.issue({ kind: 'end-wind-down' }, clock()));
-    say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
+    const windDownEnded =
+      windDownOver && (await whenFree(() => void log.issue({ kind: 'end-wind-down' }, clock())));
+    say(windDownEnded ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
   } catch (error) {
     // A call the stop itself ended, such as gh reading the login at the start, is a stop.

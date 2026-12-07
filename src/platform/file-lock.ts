@@ -9,7 +9,7 @@
 // would free the lock while it is held.
 
 import { DatabaseSync } from 'node:sqlite';
-import { sqliteErrorCode } from './errors.ts';
+import { isSqliteBusy } from './errors.ts';
 
 /**
  * A held lock. Keep this object for as long as the lock is held: the lock lives in the SQLite
@@ -19,9 +19,6 @@ export interface FileLock {
   /** Releases the lock; call it once. */
   release(): void;
 }
-
-// SQLite's result code when another connection holds a lock it needs.
-const SQLITE_BUSY = 5;
 
 /**
  * Takes the exclusive lock of `path`, waiting up to `waitMs` (blocking) for a holder to let go;
@@ -38,7 +35,7 @@ export const takeFileLock = (path: string, waitMs: number): FileLock | undefined
     db.exec('COMMIT');
   } catch (error) {
     db.close();
-    if (sqliteErrorCode(error) === SQLITE_BUSY) return undefined;
+    if (isSqliteBusy(error)) return undefined;
     throw error;
   }
   return { release: () => db.close() };
