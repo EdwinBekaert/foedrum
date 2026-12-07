@@ -12,6 +12,7 @@ import {
   changeStart,
   familyOfBrewer,
   gitRulesOf,
+  goOn,
   inputsOf,
   modelOf,
   outDocContract,
@@ -2013,6 +2014,21 @@ describe('retryInputOf: why a retry after a failed attempt runs (ADR 0248)', () 
     }
   });
 
+  it('tells nothing after an attempt lost because its driver stopped: nothing failed (ADR 1613)', () => {
+    for (const owner of ['cellar', 'driver-7']) {
+      const reason = `the attempt was lost: the lease of ${owner} expired at 2026-10-15T12:30:00.000Z`;
+      assert.equal(retryInputOf(failed(reason), second), undefined, owner);
+    }
+  });
+
+  it('still tells the reason of an attempt lost for another cause: regression test', () => {
+    assert.deepEqual(retryInputOf(failed('the attempt was lost: its worktree is gone'), second), {
+      name: 'retry',
+      source: { kind: 'retry', step: 'plan', attempt: 1 },
+      text: 'The attempt before this one, plan#1, failed: the attempt was lost: its worktree is gone',
+    });
+  });
+
   it('leaves out a reason that looks like a secret, and holds a long one to the route bound', () => {
     assert.equal(
       retryInputOf(
@@ -2024,5 +2040,32 @@ describe('retryInputOf: why a retry after a failed attempt runs (ADR 0248)', () 
     const long = retryInputOf(failed('x '.repeat(40_000)), second)?.text ?? '';
     assert.ok(Buffer.byteLength(long, 'utf8') <= 64 * 1024, String(long.length));
     assert.match(long, /\[cut: the rest is past the retry input's limit of 65536 bytes\]$/);
+  });
+});
+
+describe('goOn: what a resumed attempt is told', () => {
+  it('tells a session whose driver was stopped that its last action may not have finished (ADR 1613)', () => {
+    assert.equal(
+      goOn('brew.md', 'stopped'),
+      'Foedrum was stopped while this step ran, so your last action may not have finished. Run `git status` to see what the worktree holds, then go on with the step where it stopped and write brew.md as your instructions say.',
+    );
+  });
+
+  it('names the out doc of the brewer in the words of a stopped session', () => {
+    assert.match(goOn('plan.md', 'stopped'), /and write plan\.md as your instructions say\.$/);
+  });
+
+  it('adds what the comments are after the words of a stopped session', () => {
+    assert.equal(
+      goOn('brew.md', 'stopped', 'order'),
+      `${goOn('brew.md', 'stopped')} The inputs named order below are comments made on the order's issue since this session last read them, each source saying who wrote it: they are part of the order.`,
+    );
+  });
+
+  it('says a retry ended before the step was done: regression test', () => {
+    assert.equal(
+      goOn('brew.md', 'retry'),
+      'The run before this one ended before the step was done. Go on with the step where it stopped, then write brew.md as your instructions say.',
+    );
   });
 });

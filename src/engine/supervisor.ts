@@ -72,6 +72,8 @@ export interface TickInput {
   slotGiven?: (ref: AttemptRef) => boolean;
   /** Whether a driver would start a scheduled attempt; every one by default. */
   starts?: Starts;
+  /** Whether this driver's start expired the lease: its attempt is lost, never expired. None by default. */
+  expiredAtStart?: (lease: Lease) => boolean;
 }
 
 /** An engine command about one batch. */

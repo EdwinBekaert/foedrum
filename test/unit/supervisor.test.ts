@@ -405,6 +405,89 @@ describe('planTick: expired leases (ADR 0027)', () => {
   });
 });
 
+describe('planTick: a stop longer than a deadline (ADR 1613, amending ADR 0529)', () => {
+  const lease = leaseOf(plan('b1'));
+  const atStart = (...leases: Lease[]) => {
+    const keys = new Set(leases.map(({ attemptKey: key }) => key));
+    return (expired: Lease): boolean => keys.has(expired.attemptKey);
+  };
+
+  it('loses rather than expires a started attempt past its deadline whose lease this start expired', () => {
+    const tick = planTick(
+      input(brewing('b1', past), {
+        due: [dueAt('b1')],
+        expiredLeases: [lease],
+        expiredAtStart: atStart(lease),
+      }),
+    );
+    assert.deepStrictEqual(tick, { commands: [lose('b1')], releaseLeases: [lease.attemptKey] });
+  });
+
+  it('expires an attempt past its deadline whose lease ran out but not at this start: regression test', () => {
+    const tick = planTick(
+      input(brewing('b1', past), {
+        due: [dueAt('b1')],
+        expiredLeases: [lease],
+        expiredAtStart: atStart(),
+      }),
+    );
+    assert.deepStrictEqual(tick, { commands: [expire('b1')], releaseLeases: [lease.attemptKey] });
+  });
+
+  it('expires an attempt past its deadline whose lease did not expire, though the start expired another: regression test', () => {
+    const other = leaseOf(plan('b9'));
+    const tick = planTick(
+      input(brewing('b1', past), {
+        due: [dueAt('b1')],
+        expiredLeases: [other],
+        expiredAtStart: atStart(other),
+      }),
+    );
+    assert.deepStrictEqual(tick.commands, [expire('b1')]);
+  });
+
+  it('loses the attempt this start expired and expires the other batch whose lease ran out earlier, in one tick', () => {
+    const earlier = leaseOf(plan('b2'));
+    const events = [...brewing('b1', past), ...brewing('b2', past)];
+    const tick = planTick(
+      input(events, {
+        due: [dueAt('b1'), dueAt('b2')],
+        expiredLeases: [lease, earlier],
+        expiredAtStart: atStart(lease),
+      }),
+    );
+    assert.deepStrictEqual(
+      [...tick.commands].sort((a, b) => a.batchId.localeCompare(b.batchId)),
+      [lose('b1'), expire('b2')],
+    );
+  });
+
+  it('loses a started attempt this start expired that is not yet past its deadline, as before: regression test', () => {
+    const tick = planTick(
+      input(brewing('b1', ahead), { expiredLeases: [lease], expiredAtStart: atStart(lease) }),
+    );
+    assert.deepStrictEqual(tick, { commands: [lose('b1')], releaseLeases: [lease.attemptKey] });
+  });
+
+  it('only releases the lease this start expired of an attempt that finished, though its deadline passed: regression test', () => {
+    const events: Event[] = [
+      ...brewing('b1', past),
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: null },
+      },
+    ];
+    const tick = planTick(
+      input(events, { expiredLeases: [lease], expiredAtStart: atStart(lease) }),
+    );
+    assert.deepStrictEqual(tick, { commands: [], releaseLeases: [lease.attemptKey] });
+  });
+});
+
 describe('planTick: stalls (ADR 0027)', () => {
   const stalled = (lastProgressAt: Date, turnsWithoutProgress: number) =>
     ({

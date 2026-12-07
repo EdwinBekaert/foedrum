@@ -240,6 +240,50 @@ describe('createSupervisor', () => {
       assert.deepStrictEqual(store.expiredLeases(at(600)), []);
     });
 
+    describe('an attempt whose lease expired after its deadline passed (ADR 1613)', () => {
+      // plan#1 is due at minute 60; its lease ran out when the driver stopped, and the next start
+      // finds both at minute 600.
+      const lapsed = () => {
+        append(...brewing('b1', 60));
+        store.withTransaction((tx) =>
+          tx.putLease({
+            attemptKey: attemptKey.encode(plan('b1')),
+            owner: 'runner-1',
+            expiresAt: at(5),
+          }),
+        );
+        now = at(600);
+      };
+
+      it('retries it with a deadline from now when the start expired its lease', async () => {
+        lapsed();
+        const key = attemptKey.encode(plan('b1'));
+        await supervisor({ expiredAtStart: (lease) => lease.attemptKey === key }).tick();
+        const { lane, steps } = batchOf(store, 'b1');
+        assert.equal(lane.kind, 'brewing');
+        assert.deepStrictEqual(steps.get('plan')?.attempts.get(1)?.phase, 'finished');
+        assert.deepStrictEqual(steps.get('plan')?.attempts.get(2), {
+          phase: 'scheduled',
+          attempt: 2,
+          deadlineAt: iso(660),
+          retry: true,
+          recipe: 'pint',
+        });
+        assert.deepStrictEqual(store.expiredLeases(at(900)), []);
+      });
+
+      it('makes the batch Stuck on its deadline when another lease than the start expired it: regression test', async () => {
+        lapsed();
+        await supervisor({ expiredAtStart: () => false }).tick();
+        const { lane } = batchOf(store, 'b1');
+        assert.deepStrictEqual(lane.kind === 'stuck' && lane.reason, {
+          kind: 'deadline_passed',
+          stepId: 'plan',
+          deadlineAt: iso(60),
+        });
+      });
+    });
+
     it('makes a batch Stuck when the runner reports a stall', async () => {
       append(...brewing('b1', 60));
       progress.set(attemptKey.encode(plan('b1')), {

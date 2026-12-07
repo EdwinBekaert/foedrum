@@ -2284,10 +2284,10 @@ export function attemptPermissions(
 }
 
 /**
- * Why an attempt resumes the session before it: a retry, an answer, or a retry after the run before
- * ran out of turns.
+ * Why an attempt resumes the session before it: a retry, an answer, a retry after the run before
+ * ran out of turns, or a retry after Foedrum stopped while the run before it ran.
  */
-export type Resumed = 'retry' | 'answered' | 'turns';
+export type Resumed = 'retry' | 'answered' | 'turns' | 'stopped';
 
 /**
  * What a resumed attempt is told: to go on in the session that holds the rest, with the answers
@@ -2309,6 +2309,8 @@ function goOnWith(doc: string, why: Resumed): string {
       return `A human answered the questions the run before this one asked. Go on with the step where it stopped, with the answers below, then write ${doc} as your instructions say.`;
     case 'turns':
       return `The run before this one ran out of turns. Finish what is left of the step, write ${doc} as your instructions say, and end.`;
+    case 'stopped':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = why;
       throw new Error(`Unhandled resume ${JSON.stringify(unhandled)}`);
