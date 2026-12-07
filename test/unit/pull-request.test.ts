@@ -18,6 +18,7 @@ import {
 } from '../../src/engine/pull-request.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { cpuTimeMs, descheduled } from '../helpers/load.ts';
 
 type Output = Extract<StepOutcome, { kind: 'succeeded' }>['output'];
@@ -26,31 +27,27 @@ type Output = Extract<StepOutcome, { kind: 'succeeded' }>['output'];
 const token = ['ghp', 'A1b2'.repeat(9)].join('_');
 const aws = ['AKIA', 'Z'.repeat(16)].join('');
 
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 12 },
   routeBy: '2026-12-31T00:00:00.000Z',
-};
-const chosen: Event = {
-  type: 'batch.recipe_chosen',
-  batchId: '12-1',
-  recipe: 'ale',
-  reason: 'label',
-  source: 'label',
-};
+});
+const chosen = recipeChosenBy.label({ batchId: '12-1', recipe: 'ale', reason: 'label' });
 /** Attempt `attempt` of `stepId`, scheduled, started and finished with `output` or a failure. */
 const ran = (stepId: string, attempt: number, output?: Output): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId,
     attempt,
     deadlineAt: '2026-10-15T13:00:00.000Z',
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: '12-1', stepId, attempt },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId,
+    attempt,
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId,
@@ -59,7 +56,7 @@ const ran = (stepId: string, attempt: number, output?: Output): Event[] => [
       output === undefined
         ? { kind: 'failed', retryable: true, reason: 'crashed' }
         : { kind: 'succeeded', output },
-  },
+  }),
 ];
 const outDoc = (summary: string, assumptions: string[] = []) => ({
   status: 'done',
@@ -76,20 +73,18 @@ describe('bottleBranch', () => {
 describe('openedPullRequest', () => {
   it("is the URL the ledger recorded under the batch's pull_request key", () => {
     const url = 'https://github.com/acme/api/pull/9';
-    const applied: Event = {
-      type: 'effect.applied',
+    const applied = eventBuilders['effect.applied']({
       key: JSON.stringify(['12-1', 'pull_request']),
       result: url,
-    };
+    });
     assert.equal(openedPullRequest(fold([ordered, applied]), '12-1'), url);
   });
 
   it('is undefined before it is recorded, and for another batch or effect', () => {
-    const applied: Event = {
-      type: 'effect.applied',
+    const applied = eventBuilders['effect.applied']({
       key: JSON.stringify(['12-1', 'push']),
       result: { commit: 'a'.repeat(40) },
-    };
+    });
     assert.equal(openedPullRequest(fold([ordered]), '12-1'), undefined);
     assert.equal(openedPullRequest(fold([ordered, applied]), '12-1'), undefined);
     assert.equal(openedPullRequest(fold([ordered, applied]), '13-1'), undefined);
@@ -207,15 +202,14 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
     ordered,
     chosen,
     ...ran('mutants', 1).slice(0, 2),
-    {
-      type: 'step.finished',
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'mutants',
       attempt: 1,
       outcome: { kind: 'succeeded', output: proposed },
       mutants: [survived, killed],
-    },
+    }),
   ]).batches.get('12-1');
 
   it("gives the step's mutants with the engine's verdicts (regression test)", () => {
@@ -1891,46 +1885,63 @@ describe("the body says it is Foedrum's (ADR 0227)", () => {
 });
 
 describe('latestBody (ADR 0227)', () => {
-  const pushed = (round: number, result: unknown): Event => ({
-    type: 'effect.applied',
+  /** The fields of the ledger's record of round `round`'s push. */
+  const pushFields = (round: number, result: unknown) => ({
     key: JSON.stringify(['12-1', round === 1 ? 'push' : `push.${round}`]),
     result,
   });
   const went = { branch: 'b', commit: 'a'.repeat(40), from: 'r' };
-  const bodied = (round: number, result: unknown): Event => ({
-    type: 'effect.applied',
+  /** The fields of the ledger's record of round `round`'s body. */
+  const bodyFields = (round: number, result: unknown) => ({
     key: JSON.stringify(['12-1', `body.${round}`]),
     result,
   });
 
   it("is the body result of the latest round's push", () => {
     const left = { left: 'edited' };
-    const state = fold([ordered, pushed(1, went), pushed(2, went), bodied(2, left)]);
+    const state = fold([
+      ordered,
+      eventBuilders['effect.applied'](pushFields(1, went)),
+      eventBuilders['effect.applied'](pushFields(2, went)),
+      eventBuilders['effect.applied'](bodyFields(2, left)),
+    ]);
     assert.deepEqual(latestBody(state, '12-1'), left);
     const later = fold([
       ordered,
-      pushed(1, went),
-      pushed(2, went),
-      bodied(2, left),
-      pushed(3, went),
-      bodied(3, { digest: 'a'.repeat(16) }),
+      eventBuilders['effect.applied'](pushFields(1, went)),
+      eventBuilders['effect.applied'](pushFields(2, went)),
+      eventBuilders['effect.applied'](bodyFields(2, left)),
+      eventBuilders['effect.applied'](pushFields(3, went)),
+      eventBuilders['effect.applied'](bodyFields(3, { digest: 'a'.repeat(16) })),
     ]);
     assert.deepEqual(latestBody(later, '12-1'), { digest: 'a'.repeat(16) });
   });
 
   it("is undefined in round 1, before the round's body is recorded, and for a result the engine does not record", () => {
-    assert.equal(latestBody(fold([ordered, pushed(1, went)]), '12-1'), undefined);
-    const round2 = fold([ordered, pushed(1, went), pushed(2, went), bodied(3, { left: 'edited' })]);
+    assert.equal(
+      latestBody(fold([ordered, eventBuilders['effect.applied'](pushFields(1, went))]), '12-1'),
+      undefined,
+    );
+    const round2 = fold([
+      ordered,
+      eventBuilders['effect.applied'](pushFields(1, went)),
+      eventBuilders['effect.applied'](pushFields(2, went)),
+      eventBuilders['effect.applied'](bodyFields(3, { left: 'edited' })),
+    ]);
     assert.equal(latestBody(round2, '12-1'), undefined);
-    const odd = fold([ordered, pushed(1, went), pushed(2, went), bodied(2, { left: 'gone' })]);
+    const odd = fold([
+      ordered,
+      eventBuilders['effect.applied'](pushFields(1, went)),
+      eventBuilders['effect.applied'](pushFields(2, went)),
+      eventBuilders['effect.applied'](bodyFields(2, { left: 'gone' })),
+    ]);
     assert.equal(latestBody(odd, '12-1'), undefined);
   });
 });
 
 describe('the pull request body of a parallel group that ran in part (ADR 0357)', () => {
   const tasted = (summary: string) => ({ ...outDoc(summary), verdict: 'approve', findings: [] });
-  const blocked: Event = {
-    type: 'step.finished',
+  const blocked = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'security',
@@ -1940,7 +1951,7 @@ describe('the pull request body of a parallel group that ran in part (ADR 0357)'
       retryable: false,
       reason: 'blocked (findings): the Taster asks for changes: a leak',
     },
-  };
+  });
   // Round 1: correctness approved and security sent the batch back; round 2: security alone.
   const events: Event[] = [
     ordered,
@@ -1949,14 +1960,13 @@ describe('the pull request body of a parallel group that ran in part (ADR 0357)'
     ...ran('correctness', 1, tasted('Correct')),
     ...ran('security', 1).slice(0, 2),
     blocked,
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'implement',
       attempt: 2,
       deadlineAt: '2026-10-15T13:00:00.000Z',
       route: { from: 'security', why: 'findings' },
-    },
+    }),
     ...ran('implement', 2, outDoc('Fixed')).slice(1),
     ...ran('security', 2, tasted('Safe')),
   ];

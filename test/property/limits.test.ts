@@ -14,6 +14,7 @@ import type { Limits } from '../../src/engine/limits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -88,22 +89,20 @@ it('a pass orders and routes within every limit, and every entry within them whi
             ? Array.from({ length: 1 + random.int(3) }, () => number++)
             : [];
         if (plan.length > 0) {
-          const event = {
-            type: 'order.decomposed' as const,
+          const event = eventBuilders['order.decomposed']({
             batchId,
             subOrders: plan.map((n) => ({ issue: n, repo: web })),
             dependencies: [],
-          };
+          });
           accept({ kind: 'record', event });
         }
         if (lane === 'on_tap') {
-          const event = {
-            type: 'step.started',
+          const event = eventBuilders['step.started']({
             at: '2026-10-15T12:00:00.000Z',
             batchId,
             stepId: 'plan',
             attempt: 1,
-          } as const;
+          });
           accept({ kind: 'record', event });
           accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
         }

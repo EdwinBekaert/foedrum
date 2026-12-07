@@ -11,6 +11,7 @@ import {
   pullRequestActions,
 } from '../../src/engine/pull-request-actions.ts';
 import { brewingToOpen, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 
@@ -103,11 +104,12 @@ describe('pullRequestActions: who holds the branch the first push finds (ADR 050
   it("asks the open effect's find for the Brewery's own pull requests only", async () => {
     const person: FoundPullRequest = { url: urlOf(5), open: true, commit: tip };
     const { actions, asked } = setup([], [person]);
-    const pushed = brewingToOpen({
-      type: 'effect.applied',
-      key: pushKey,
-      result: { branch, commit: FAKE_COMMIT, from },
-    });
+    const pushed = brewingToOpen(
+      eventBuilders['effect.applied']({
+        key: pushKey,
+        result: { branch, commit: FAKE_COMMIT, from },
+      }),
+    );
     actions.due(pushed, OPENING_ACTION);
     assert.equal(await actions.target.find(openKey), undefined);
     assert.deepEqual(asked, [undefined]);

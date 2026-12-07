@@ -14,6 +14,7 @@ import {
 } from '../../src/engine/pull-request-actions.ts';
 import { stuckLines } from '../../src/engine/stuck-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { orderedWith, scheduled, step } from '../helpers/open-pull-request.ts';
 
@@ -67,7 +68,7 @@ const retriedAfter = (
     // The first attempt is scheduled here; a retry schedules the next itself.
     events.push(...opening(at + 1).slice(at === 0 ? 0 : 1));
     if (effect !== undefined)
-      events.push({ type: 'effect.applied', key: effect[0], result: effect[1] });
+      events.push(eventBuilders['effect.applied']({ key: effect[0], result: effect[1] }));
     const ending = {
       kind: 'blocked',
       blockerKind: 'environment',
@@ -107,7 +108,7 @@ describe('a retry of a push the remote refused (ADR 0543)', () => {
     const events = retriedAfter([{ rejected: true, effect: [keyOf('push'), refusedAs('first')] }]);
     const state = fold([
       ...events,
-      { type: 'effect.applied', key: keyOf('push.again.1'), result: pushed },
+      eventBuilders['effect.applied']({ key: keyOf('push.again.1'), result: pushed }),
     ]);
     assert.deepEqual(recordedPushes(state, '12-1'), [pushed]);
     assert.equal(latestPush(state, '12-1')?.rejected, undefined);
@@ -127,7 +128,7 @@ describe('a retry of a push the remote refused (ADR 0543)', () => {
     ];
     // Round 1: refused, retried, pushed. Round 2: its first push is refused.
     const secondRound: Event[] = [
-      { type: 'effect.applied', key: keyOf('push.again.1'), result: pushed },
+      eventBuilders['effect.applied']({ key: keyOf('push.again.1'), result: pushed }),
       ...step('12-1', 'open-pull-request', 2),
       scheduled('12-1', 'implement', 2, {
         from: 'open-pull-request',
@@ -137,7 +138,7 @@ describe('a retry of a push the remote refused (ADR 0543)', () => {
       }),
       ...step('12-1', 'implement', 2, done('Fixed'), worktree('d'.repeat(40))),
       ...opening(3),
-      { type: 'effect.applied', key: keyOf('push.2'), result: refusedAs('round two') },
+      eventBuilders['effect.applied']({ key: keyOf('push.2'), result: refusedAs('round two') }),
     ];
     const state = fold([
       ...retriedAfter(

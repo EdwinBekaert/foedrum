@@ -21,6 +21,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import type { Event, ReviewComment } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -99,28 +100,42 @@ const round = (
   route: Extract<Event, { type: 'step.scheduled' }>['route'],
   head = secondHead,
 ): Event[] => [
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt, deadlineAt, route },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId: 'plan', attempt },
-  {
-    type: 'step.finished',
+  eventBuilders['step.scheduled']({
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt,
+    deadlineAt,
+    route,
+  }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt,
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt,
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt, deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId: OPEN, attempt },
+  }),
+  eventBuilders['step.scheduled']({ batchId: 'b1', stepId: OPEN, attempt, deadlineAt }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    stepId: OPEN,
+    attempt,
+  }),
   pushed('b1', head, attempt),
-  {
-    type: 'step.finished',
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: OPEN,
     attempt,
     outcome: { kind: 'succeeded', output: { pullRequest: fixPullRequest } as unknown as null },
-  },
-  { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
 ];
 
 describe('a review that asks for changes sends the batch back (ADR 0382)', () => {
@@ -187,12 +202,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     assert.deepStrictEqual(await pass(log, reader), []);
     assert.deepStrictEqual(calls, [`reviews ${fixPullRequest}`, `comments ${fixPullRequest} 81`]);
     assert.deepStrictEqual(recorded(log), [
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         reviews: [{ id: 81, by: 'ADA', commit: firstHead, body: 'Name the flag.', comments }],
-      },
+      }),
     ]);
     const commands = tick(log);
     assert.deepStrictEqual(commands, [
@@ -209,14 +223,13 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     const decision = log.issue(command, now);
     assert.equal(decision.kind, 'accepted');
     assert.deepStrictEqual(decision.kind === 'accepted' && decision.events, [
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: 'b1',
         stepId: 'plan',
         attempt: 2,
         deadlineAt,
         route: sentBack([81]),
-      },
+      }),
     ]);
   });
 
@@ -269,12 +282,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     assert.deepStrictEqual(await pass(log, reader), []);
     assert.deepStrictEqual(calls, [`reviews ${fixPullRequest}`, `comments ${fixPullRequest} 81`]);
     assert.deepStrictEqual(recorded(log), [
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         reviews: [{ id: 81, by: 'ADA', commit: firstHead, body: 'Name the flag.', comments }],
-      },
+      }),
     ]);
     assert.deepStrictEqual(tick(log), [
       {
@@ -320,12 +332,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
   it('a "Comment" review already acted on is not acted on again, and the next one goes in the next round (#1177)', async () => {
     const acted = [
       ...openedOnTap(),
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
-      } as Event,
+      }),
       ...round(2, sentBack([81])),
     ];
     const log = logOf(acted);
@@ -360,12 +371,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
   it('a review already acted on is not acted on again', async () => {
     const acted = [
       ...openedOnTap(),
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
-      } as Event,
+      }),
       ...round(2, sentBack([81])),
     ];
     const log = logOf(acted);
@@ -624,20 +634,18 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       const split = String.fromCodePoint(0x2028);
       const log = logOf([
         ...openedOnTap(),
-        {
-          type: 'pull_request.reviews_read',
+        eventBuilders['pull_request.reviews_read']({
           batchId: 'b1',
           pullRequest: fixPullRequest,
           reviews: [{ id: 81, by: 'ada', body: `one${split}two`, comments: [] }],
-        },
-        {
-          type: 'step.scheduled',
+        }),
+        eventBuilders['step.scheduled']({
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
           deadlineAt,
           route: sentBack([81, 99]),
-        },
+        }),
       ]);
       const route = routeOf(
         batch(log),
@@ -656,12 +664,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     it('a tick before the next pass sends nothing back for a review a round already answered', () => {
       const log = logOf([
         ...openedOnTap(),
-        {
-          type: 'pull_request.reviews_read',
+        eventBuilders['pull_request.reviews_read']({
           batchId: 'b1',
           pullRequest: fixPullRequest,
           reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
-        },
+        }),
         ...round(2, sentBack([81])),
       ]);
       // The record still names review 81: no pass ran since the round went back for it.
@@ -677,12 +684,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       const answered = [101, 102, 103, 104, 105];
       const log = logOf([
         ...openedOnTap(),
-        {
-          type: 'pull_request.reviews_read',
+        eventBuilders['pull_request.reviews_read']({
           batchId: 'b1',
           pullRequest: fixPullRequest,
           reviews: answered.map((id, at) => ({ id, by: `p${at + 1}`, body: '', comments: [] })),
-        },
+        }),
         ...round(2, sentBack(answered)),
       ]);
       // GitHub still lists the five a round answered, beside a new request.
@@ -796,12 +802,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
   describe('a review submitted while a round runs goes in that round (#1378, amends ADR 0432)', () => {
     const at = '2026-10-15T12:00:00.000Z';
-    const answered: Event = {
-      type: 'pull_request.reviews_read',
+    const answered = eventBuilders['pull_request.reviews_read']({
       batchId: 'b1',
       pullRequest: fixPullRequest,
       reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
-    };
+    });
     const comments = [{ path: 'src/cli.ts', line: 3, body: 'Name it.' }];
     // GitHub lists review 81, which the round answers, and review 95, submitted while it runs.
     const submitted = () => [commented(81, 'ada'), commented(95, 'dave', 'Rename it.')];
@@ -814,36 +819,33 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
         for (const event of events) tx.append(event);
       });
     const retry: Event[] = [
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at,
         batchId: 'b1',
         stepId: 'plan',
         attempt: 2,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: 'b1',
         stepId: 'plan',
         attempt: 3,
         deadlineAt,
         retry: true,
-      },
+      }),
     ];
     /** The rest of round 2 after its Cellarman's retry: attempt 3 succeeds, the action pushes. */
     const finishing: Event[] = [
-      { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt: 3 },
-      {
-        type: 'step.finished',
+      eventBuilders['step.started']({ at, batchId: 'b1', stepId: 'plan', attempt: 3 }),
+      eventBuilders['step.finished']({
         at,
         batchId: 'b1',
         stepId: 'plan',
         attempt: 3,
         outcome: { kind: 'succeeded', output: null },
-      },
-      { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt: 2, deadlineAt },
-      { type: 'step.started', at, batchId: 'b1', stepId: OPEN, attempt: 2 },
+      }),
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId: OPEN, attempt: 2, deadlineAt }),
+      eventBuilders['step.started']({ at, batchId: 'b1', stepId: OPEN, attempt: 2 }),
       pushed('b1', secondHead, 2),
       ...ending().slice(1),
     ];
@@ -856,12 +858,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       assert.deepStrictEqual(calls, [`reviews ${fixPullRequest}`, `comments ${fixPullRequest} 95`]);
       assert.deepStrictEqual(recorded(log), [
         answered,
-        {
-          type: 'pull_request.reviews_read',
+        eventBuilders['pull_request.reviews_read']({
           batchId: 'b1',
           pullRequest: fixPullRequest,
           reviews: [{ id: 95, by: 'dave', commit: firstHead, body: 'Rename it.', comments }],
-        },
+        }),
       ]);
       // The round runs on: no second round starts for the review beside it.
       assert.equal(batch(log).lane.kind, 'brewing');
@@ -906,15 +907,14 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
     it("a review recorded before the round started and not named by its route is not joined to the round's attempts", async () => {
       // Review 96 was recorded on tap beside 81, but the round was sent back for 81 alone.
-      const beside: Event = {
-        type: 'pull_request.reviews_read',
+      const beside = eventBuilders['pull_request.reviews_read']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         reviews: [
           { id: 81, by: 'ada', body: '', comments: [] },
           { id: 96, by: 'dave', body: 'Earlier remark.', comments: [] },
         ],
-      };
+      });
       const log = logOf([...openedOnTap(), beside, ...round(2, sentBack([81])).slice(0, 2)]);
       // GitHub no longer lists 96; review 95 is submitted while the round brews.
       await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
@@ -973,27 +973,25 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     });
 
     describe('the record of a review while the round brews (admission)', () => {
-      const read = (
-        pullRequest: string,
-      ): Extract<Event, { type: 'pull_request.reviews_read' }> => ({
-        type: 'pull_request.reviews_read',
-        batchId: 'b1',
-        pullRequest,
-        reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
-      });
-
       it("admits the record of the pull request the batch's ledger opened", () => {
         const log = logOf(brewing());
-        assert.equal(
-          log.issue({ kind: 'record', event: read(fixPullRequest) }, now).kind,
-          'accepted',
-        );
+        const event = eventBuilders['pull_request.reviews_read']({
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
+        });
+        assert.equal(log.issue({ kind: 'record', event }, now).kind, 'accepted');
         assert.equal(batch(log).lane.kind, 'brewing');
       });
 
       it('after its fold, a record admitted while the round brews is the latest of that pull request', () => {
         const log = logOf(brewing());
-        log.issue({ kind: 'record', event: read(fixPullRequest) }, now);
+        const event = eventBuilders['pull_request.reviews_read']({
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
+        });
+        log.issue({ kind: 'record', event }, now);
         assert.deepStrictEqual(
           batch(log).pullRequestReviews?.[fixPullRequest]?.reviews.map(({ id }) => id),
           [95],
@@ -1099,8 +1097,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
       it('a batch Stuck with its pull request open reads no review', async () => {
         await readsNothing(
-          {
-            type: 'batch.stuck',
+          eventBuilders['batch.stuck']({
             at,
             batchId: 'b1',
             reason: {
@@ -1117,26 +1114,25 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
             },
             options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
             remindAt: '2026-10-17T10:00:00.000Z',
-          },
+          }),
           'stuck',
         );
       });
 
       it('a batch conditioning for its merge, its pull request open, reads no review', async () => {
         await readsNothing(
-          {
-            type: 'batch.waiting',
+          eventBuilders['batch.waiting']({
             batchId: 'b1',
             on: { kind: 'merge', pullRequest: fixPullRequest },
             remindAt: '2026-10-17T10:00:00.000Z',
-          },
+          }),
           'conditioning',
         );
       });
 
       it('a cancelled batch with its pull request open reads no review', async () => {
         await readsNothing(
-          { type: 'batch.cancelled', at, batchId: 'b1', by: 'octocat', via: 'plugin' },
+          eventBuilders['batch.cancelled']({ at, batchId: 'b1', by: 'octocat', via: 'plugin' }),
           'cancelled',
         );
       });
@@ -1156,14 +1152,13 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
       it('a batch ordered again for routing, its pull request open, reads no review', async () => {
         await readsNothing(
-          {
-            type: 'batch.resumed',
+          eventBuilders['batch.resumed']({
             batchId: 'b1',
             by: 'octocat',
             via: 'plugin',
             action: 'retry',
             routeBy: '2026-12-31T00:00:00.000Z',
-          },
+          }),
           'ordered',
         );
       });
@@ -1171,12 +1166,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       it('a round whose pull request has ended reads no review', async () => {
         const log = logOf([
           ...brewing(),
-          {
-            type: 'pull_request.ended',
+          eventBuilders['pull_request.ended']({
             batchId: 'b1',
             pullRequest: fixPullRequest,
             state: 'closed',
-          },
+          }),
         ]);
         assert.equal(batch(log).lane.kind, 'brewing');
         const { reader, calls } = fakeReader(submitted());
@@ -1190,12 +1184,11 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
         const decision = log.issue(
           {
             kind: 'record',
-            event: {
-              type: 'pull_request.reviews_read',
+            event: eventBuilders['pull_request.reviews_read']({
               batchId: 'b1',
               pullRequest: 'https://github.com/acme/api/pull/99',
               reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
-            },
+            }),
           },
           now,
         );

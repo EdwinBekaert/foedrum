@@ -21,6 +21,7 @@ import { type StatusComments, statusEffects } from '../../src/engine/status-comm
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { StatusRevision } from '../../src/schemas/status-comment.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -221,7 +222,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const ref = { batchId, stepId, attempt };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending });
   };
@@ -244,7 +245,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
   const ended = (state: 'merged' | 'closed'): void =>
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: '12-1', pullRequest: web, state },
+      event: eventBuilders['pull_request.ended']({ batchId: '12-1', pullRequest: web, state }),
     });
 
   it('opens one Brewery issue with the finding and the label once the pull request merged', async () => {
@@ -370,17 +371,16 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     status.close();
     assert.equal(shown(), true, 'the end is shown');
     const since = now.toISOString();
-    const failing = {
-      type: 'batch.failing',
+    const failing = eventBuilders['batch.failing']({
       batchId: '12-1',
       pass: 'effects',
       summary: 'down',
       since,
-    } as const;
+    });
     // What a driver records of a batch whose passes kept failing, and of its recovery.
     store.withTransaction((tx) => {
       tx.append(failing);
-      tx.append({ type: 'batch.recovered', batchId: '12-1' });
+      tx.append(eventBuilders['batch.recovered']({ batchId: '12-1' }));
     });
     assert.notEqual(shown(), true, 'the mark took the flag away');
     const quiet = breweryInMemory();
@@ -435,12 +435,11 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
   /** The issues opened for batch 12-1 once its pull request merged, and the ledger's keys. */
   const opened = async (pullRequests: readonly string[] = [web]) => {
     for (const pullRequest of pullRequests) {
-      const event = {
-        type: 'pull_request.ended',
+      const event = eventBuilders['pull_request.ended']({
         batchId: '12-1',
         pullRequest,
         state: 'merged',
-      } as const;
+      });
       accept({ kind: 'record', event });
     }
     const brewery = breweryInMemory();
@@ -487,12 +486,11 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     run('taste', blocked([old]));
     run('implement', done([leftAsIt]));
     run('taste', approved);
-    const event = {
-      type: 'pull_request.ended',
+    const event = eventBuilders['pull_request.ended']({
       batchId: '12-1',
       pullRequest: lib,
       state: 'closed',
-    } as const;
+    });
     accept({ kind: 'record', event });
     assert.equal((await opened([web])).length, 0);
   });

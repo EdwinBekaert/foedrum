@@ -23,6 +23,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 // An example map: a Node module, a .NET solution of two test projects, a Rust crate.
@@ -866,14 +867,13 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
   const deadlineAt = '2026-11-02T12:30:00.000Z';
   const [base, moved, tip] = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40)];
   const ordered: Event[] = [
-    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
   ];
   const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
   const started = (stepId: string, attempt: number, commit: string, repo = 'acme/web'): Event[] => [
-    { type: 'step.scheduled', ...at(stepId, attempt), deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...at(stepId, attempt), deadlineAt }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...at(stepId, attempt),
       worktree: {
@@ -882,14 +882,13 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
         branch: `foedrum/12-1/${stepId}/${attempt}`,
         commit,
       },
-    },
+    }),
   ];
-  const refused: Event = {
-    type: 'step.finished',
+  const refused = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('gauge', 1),
     outcome: { kind: 'failed', retryable: false, reason: 'needs a test map' },
-  };
+  });
   const batchOf = (events: Event[]) => {
     const batch = fold([...ordered, ...events]).batches.get('12-1');
     assert.ok(batch !== undefined);
@@ -906,12 +905,11 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
   it('a batch with a succeeded attempt is not refused for a missing map: the red proof and the guard name it', () => {
     const batch = batchOf([
       ...started('gauge', 1, base),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('gauge', 1),
         outcome: { kind: 'succeeded', output: null },
-      },
+      }),
       ...started('red', 1, tip, 'Acme/Web'),
     ]);
     assert.equal(refusalCommit(batch, at('red', 1), 'acme/web'), undefined);
@@ -922,8 +920,8 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
     const batch = batchOf([
       ...started('gauge', 1, base),
       refused,
-      { type: 'step.scheduled', ...at('gauge', 2), deadlineAt, retry: true },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('gauge', 2) },
+      eventBuilders['step.scheduled']({ ...at('gauge', 2), deadlineAt, retry: true }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at('gauge', 2) }),
     ]);
     assert.equal(refusalCommit(batch, at('gauge', 2), 'acme/web'), base);
   });

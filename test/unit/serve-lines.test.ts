@@ -8,49 +8,41 @@ import { cleanedLine, lastingLines, readFailureLine } from '../../src/cli/serve-
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
+const startedAt = '2026-10-15T12:00:00.000Z';
 const web = (number: number) => `https://github.com/acme/web/pull/${number}`;
 
-const ordered = (batchId: string, issue: number, repo?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: repo === undefined ? { issue } : { issue, repo },
-  routeBy: at,
-});
-const chosen = (batchId: string): Event => ({
-  type: 'batch.recipe_chosen',
-  batchId,
-  recipe: 'stout',
-  reason: 'label',
-  source: 'label',
-});
+/** A batch of Brewery issue `issue`, ordered and under the recipe stout. */
+const ordered = (batchId: string, issue: number): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
+  recipeChosenBy.label({ batchId, recipe: 'stout', reason: 'label' }),
+];
 /** A step's attempt that is scheduled and started: it runs. */
 const running = (batchId: string, stepId: string, attempt = 1): Event[] => [
-  { type: 'step.scheduled', batchId, stepId, attempt, deadlineAt: at },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+  eventBuilders['step.scheduled']({ batchId, stepId, attempt, deadlineAt: at }),
+  eventBuilders['step.started']({ at: startedAt, batchId, stepId, attempt }),
 ];
+/** The fields of a step's attempt that succeeded with an out doc that says `Brewed`. */
 const succeeded = (
   batchId: string,
   stepId: string,
   attempt = 1,
-  more: Partial<Extract<Event, { type: 'step.finished' }>> = {},
-): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
+): Omit<Extract<Event, { type: 'step.finished' }>, 'type'> => ({
+  at: startedAt,
   batchId,
   stepId,
   attempt,
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
-  ...more,
 });
+/** The fields of a batch Stuck at brew because claude is not installed. */
 const stuck = (
   batchId: string,
   remindAt = at,
   options: Extract<Event, { type: 'batch.stuck' }>['options'] = ['retry', 'cancel'],
-): Event => ({
-  type: 'batch.stuck',
-  at: '2026-10-15T12:00:00.000Z',
+): Omit<Extract<Event, { type: 'batch.stuck' }>, 'type'> => ({
+  at: startedAt,
   batchId,
   reason: {
     kind: 'blocked',
@@ -60,22 +52,6 @@ const stuck = (
   },
   options,
   remindAt,
-});
-const onTap = (batchId: string, ...pullRequests: string[]): Event => ({
-  type: 'batch.on_tap',
-  batchId,
-  pullRequests,
-});
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
-const applied = (batchId: string, effect: string, result: unknown): Event => ({
-  type: 'effect.applied',
-  key: effectKey.encode({ batchId, effect }),
-  result,
 });
 
 const usage = {
@@ -101,12 +77,14 @@ const between = (events: Event[], then: Event[]): string[] => {
 };
 
 /** A Brewery issue's batch that brews its `brew` step. */
-const brewing: Event[] = [ordered('12-1', 12), chosen('12-1'), ...running('12-1', 'brew')];
+const brewing: Event[] = [...ordered('12-1', 12), ...running('12-1', 'brew')];
 
 describe('lastingLines', () => {
   describe('a step that ended (ADR 0434)', () => {
     it("says the step and its attempt, how long it took and the tokens it used, from the attempt's receipt and usage", () => {
-      const lines = between(brewing, [succeeded('12-1', 'brew', 1, { usage, receipt })]);
+      const lines = between(brewing, [
+        eventBuilders['step.finished']({ ...succeeded('12-1', 'brew'), usage, receipt }),
+      ]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
       assert.match(line, /^#12 /);
@@ -118,22 +96,21 @@ describe('lastingLines', () => {
     });
 
     it('says a failed attempt failed', () => {
-      const failed: Event = {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      const failed = eventBuilders['step.finished']({
+        at: startedAt,
         batchId: '12-1',
         stepId: 'brew',
         attempt: 1,
         outcome: { kind: 'failed', retryable: false, reason: 'claude was not found on PATH' },
-      };
+      });
       const [line = ''] = between(brewing, [failed]).filter((each) => each.includes('brew #1'));
       assert.match(line, /^#12 brew #1 /);
       assert.match(line, /\bfailed\b/);
     });
 
     it('names a step that reports no time and no tokens, and invents neither', () => {
-      const checking = [ordered('12-1', 12), chosen('12-1'), ...running('12-1', 'green')];
-      const lines = between(checking, [succeeded('12-1', 'green')]);
+      const checking = [...ordered('12-1', 12), ...running('12-1', 'green')];
+      const lines = between(checking, [eventBuilders['step.finished'](succeeded('12-1', 'green'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
       assert.match(line, /^#12 green #1 /);
@@ -142,13 +119,11 @@ describe('lastingLines', () => {
 
     it('says each of the attempts that ended between two ticks, in the order they ran', () => {
       const lines = between(
+        [...ordered('12-1', 12), ...running('12-1', 'brew'), ...running('12-1', 'green')],
         [
-          ordered('12-1', 12),
-          chosen('12-1'),
-          ...running('12-1', 'brew'),
-          ...running('12-1', 'green'),
+          eventBuilders['step.finished'](succeeded('12-1', 'brew')),
+          eventBuilders['step.finished'](succeeded('12-1', 'green')),
         ],
-        [succeeded('12-1', 'brew'), succeeded('12-1', 'green')],
       );
       assert.equal(lines.length, 2, lines.join('\n'));
       assert.match(lines[0] ?? '', /\bbrew #1\b/);
@@ -158,7 +133,7 @@ describe('lastingLines', () => {
 
   describe('a batch that got Stuck (ADR 0434)', () => {
     it('says in one line what it is Stuck for, and that foedrum stuck has the rest (ADR 0467)', () => {
-      const lines = between(brewing, [stuck('12-1')]);
+      const lines = between(brewing, [eventBuilders['batch.stuck'](stuck('12-1'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
       assert.match(line, /^#12 is stuck\b/);
@@ -168,7 +143,9 @@ describe('lastingLines', () => {
     });
 
     it('gives no command to type, however many options the stop offers: foedrum stuck lists them (ADR 0467)', () => {
-      const offered = stuck('12-1', at, ['retry', 'recipe', 'rewind', 'cancel']);
+      const offered = eventBuilders['batch.stuck'](
+        stuck('12-1', at, ['retry', 'recipe', 'rewind', 'cancel']),
+      );
       const [line = ''] = between(brewing, [offered]);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
       for (const typed of ['foedrum retry', 'foedrum recipe', 'foedrum rewind', 'foedrum cancel']) {
@@ -178,9 +155,8 @@ describe('lastingLines', () => {
     });
 
     it('numbers the open findings of a findings stop that offers answer, and gives the line to type (ADR 0469)', () => {
-      const stop: Event = {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      const stop = eventBuilders['batch.stuck']({
+        at: startedAt,
         batchId: '12-1',
         options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt: at,
@@ -204,7 +180,7 @@ describe('lastingLines', () => {
             more: 0,
           },
         },
-      };
+      });
       const [line = ''] = between(brewing, [stop]);
       assert.match(line, /\b1\. major in src\/a\.ts:3: no deadline/);
       assert.match(line, /\b2\. minor, there before the change: a long name/);
@@ -212,38 +188,43 @@ describe('lastingLines', () => {
     });
 
     it('says it once: a reminder that makes it Stuck again for the same reason adds no line', () => {
-      const before = [...brewing, stuck('12-1')];
-      const lines = between(before, [stuck('12-1', '2026-10-18T12:00:00.000Z')]);
+      const before = [...brewing, eventBuilders['batch.stuck'](stuck('12-1'))];
+      const lines = between(before, [
+        eventBuilders['batch.stuck'](stuck('12-1', '2026-10-18T12:00:00.000Z')),
+      ]);
       assert.deepStrictEqual(lines, []);
     });
 
     it('says it again when it was moved on and got Stuck again', () => {
-      const resumed: Event = {
-        type: 'batch.resumed',
+      const resumed = eventBuilders['batch.resumed']({
         batchId: '12-1',
         by: 'ann',
         via: 'terminal',
         action: 'retry',
-      };
+      });
       const lines = between(
-        [...brewing, stuck('12-1')],
-        [resumed, ...running('12-1', 'brew', 2), stuck('12-1')],
+        [...brewing, eventBuilders['batch.stuck'](stuck('12-1'))],
+        [resumed, ...running('12-1', 'brew', 2), eventBuilders['batch.stuck'](stuck('12-1'))],
       );
       assert.equal(lines.filter((line) => line.includes('is stuck')).length, 1, lines.join('\n'));
     });
   });
 
   describe('a pull request (ADR 0434)', () => {
-    const tapped = [...brewing, succeeded('12-1', 'brew')];
+    const tapped = [...brewing, eventBuilders['step.finished'](succeeded('12-1', 'brew'))];
 
     it('says it opened, with its link', () => {
-      const lines = between(tapped, [onTap('12-1', web(7))]);
+      const lines = between(tapped, [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
+      ]);
       assert.equal(lines.length, 1, lines.join('\n'));
       assert.equal(lines[0], `#12 opened pull request ${web(7)}`);
     });
 
     it('says each of the pull requests a batch opened', () => {
-      const lines = between(tapped, [onTap('12-1', web(7), web(8))]);
+      const lines = between(tapped, [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7), web(8)] }),
+      ]);
       const text = lines.join('\n');
       assert.ok(text.includes(web(7)), text);
       assert.ok(text.includes(web(8)), text);
@@ -251,23 +232,43 @@ describe('lastingLines', () => {
 
     it("names a claimed order by its Brewery issue and its target issue's alias", () => {
       const claimed = [
-        ordered('web-7', 7, 'acme/web'),
-        applied('web-7', 'order.issue', 27),
-        chosen('web-7'),
+        eventBuilders['batch.ordered']({
+          batchId: 'web-7',
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy: at,
+        }),
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
+          result: 27,
+        }),
+        recipeChosenBy.label({ batchId: 'web-7', recipe: 'stout', reason: 'label' }),
         ...running('web-7', 'brew'),
-        succeeded('web-7', 'brew'),
+        eventBuilders['step.finished'](succeeded('web-7', 'brew')),
       ];
-      const lines = between(claimed, [onTap('web-7', web(31))]);
+      const lines = between(claimed, [
+        eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [web(31)] }),
+      ]);
       assert.deepStrictEqual(lines, [`#27 (web#7) opened pull request ${web(31)}`]);
     });
 
     it('says a batch that is on tap with no pull request opened none', () => {
-      const lines = between(tapped, [onTap('12-1')]);
+      const lines = between(tapped, [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }),
+      ]);
       assert.deepStrictEqual(lines, []);
     });
 
     it('says it merged', () => {
-      const lines = between([...tapped, onTap('12-1', web(7))], [ended('12-1', web(7), 'merged')]);
+      const lines = between(
+        [...tapped, eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] })],
+        [
+          eventBuilders['pull_request.ended']({
+            batchId: '12-1',
+            pullRequest: web(7),
+            state: 'merged',
+          }),
+        ],
+      );
       assert.equal(lines.length, 1, lines.join('\n'));
       assert.match(lines[0] ?? '', /^#12 /);
       assert.ok((lines[0] ?? '').includes(web(7)), lines[0]);
@@ -275,7 +276,16 @@ describe('lastingLines', () => {
     });
 
     it('says it was closed without merging', () => {
-      const lines = between([...tapped, onTap('12-1', web(7))], [ended('12-1', web(7), 'closed')]);
+      const lines = between(
+        [...tapped, eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] })],
+        [
+          eventBuilders['pull_request.ended']({
+            batchId: '12-1',
+            pullRequest: web(7),
+            state: 'closed',
+          }),
+        ],
+      );
       assert.equal(lines.length, 1, lines.join('\n'));
       assert.ok((lines[0] ?? '').includes(web(7)), lines[0]);
       assert.match(lines[0] ?? '', /\bclosed\b/);
@@ -284,8 +294,17 @@ describe('lastingLines', () => {
 
     it('says the end of the one of two pull requests that ended, and only that one', () => {
       const lines = between(
-        [...tapped, onTap('12-1', web(7), web(8))],
-        [ended('12-1', web(8), 'merged')],
+        [
+          ...tapped,
+          eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7), web(8)] }),
+        ],
+        [
+          eventBuilders['pull_request.ended']({
+            batchId: '12-1',
+            pullRequest: web(8),
+            state: 'merged',
+          }),
+        ],
       );
       assert.equal(lines.length, 1, lines.join('\n'));
       assert.ok((lines[0] ?? '').includes(web(8)), lines[0]);
@@ -295,20 +314,26 @@ describe('lastingLines', () => {
 
   describe('what stays as it was (ADR 0434)', () => {
     it('says nothing for a batch whose state did not change', () => {
-      const state = fold([...brewing, stuck('12-1')]);
+      const state = fold([...brewing, eventBuilders['batch.stuck'](stuck('12-1'))]);
       assert.deepStrictEqual(lastingLines(state, state), []);
     });
 
     it('says nothing a second time for a change it said once', () => {
       const before = fold(brewing);
-      const after = fold([succeeded('12-1', 'brew', 1, { usage, receipt })], before);
+      const after = fold(
+        [eventBuilders['step.finished']({ ...succeeded('12-1', 'brew'), usage, receipt })],
+        before,
+      );
       assert.equal(lastingLines(before, after).length, 1);
       assert.deepStrictEqual(lastingLines(after, after), []);
     });
 
     it("says each batch's change under its own name", () => {
-      const both = [...brewing, ordered('13-1', 13), chosen('13-1'), ...running('13-1', 'brew')];
-      const lines = between(both, [stuck('12-1'), onTap('13-1', web(9))]);
+      const both = [...brewing, ...ordered('13-1', 13), ...running('13-1', 'brew')];
+      const lines = between(both, [
+        eventBuilders['batch.stuck'](stuck('12-1')),
+        eventBuilders['batch.on_tap']({ batchId: '13-1', pullRequests: [web(9)] }),
+      ]);
       assert.equal(lines.length, 2, lines.join('\n'));
       assert.ok(
         lines.some((line) => /^#12 is stuck/.test(line)),
@@ -332,12 +357,22 @@ describe('cleanedLine', () => {
 
   it("says a claimed batch's cleanup as its order, its pull request and what it keeps, in the words of a person", () => {
     const state = fold([
-      ordered('foedrum-1156', 1156, 'acme/foedrum'),
-      applied('foedrum-1156', 'order.issue', 27),
-      chosen('foedrum-1156'),
+      eventBuilders['batch.ordered']({
+        batchId: 'foedrum-1156',
+        order: { issue: 1156, repo: 'acme/foedrum' },
+        routeBy: at,
+      }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: 'foedrum-1156', effect: 'order.issue' }),
+        result: 27,
+      }),
+      recipeChosenBy.label({ batchId: 'foedrum-1156', recipe: 'stout', reason: 'label' }),
       ...running('foedrum-1156', 'brew'),
-      succeeded('foedrum-1156', 'brew'),
-      onTap('foedrum-1156', 'https://github.com/acme/foedrum/pull/1167'),
+      eventBuilders['step.finished'](succeeded('foedrum-1156', 'brew')),
+      eventBuilders['batch.on_tap']({
+        batchId: 'foedrum-1156',
+        pullRequests: ['https://github.com/acme/foedrum/pull/1167'],
+      }),
     ]);
     const line = cleanedLine(
       report(
@@ -362,11 +397,10 @@ describe('cleanedLine', () => {
 
   describe('for a batch of a Brewery issue', () => {
     const tapped = fold([
-      ordered('12-1', 12),
-      chosen('12-1'),
+      ...ordered('12-1', 12),
       ...running('12-1', 'brew'),
-      succeeded('12-1', 'brew'),
-      onTap('12-1', web(7)),
+      eventBuilders['step.finished'](succeeded('12-1', 'brew')),
+      eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
     ]);
 
     it('counts one working copy in the singular, and keeps nothing to say of a branch it did not keep', () => {
@@ -379,11 +413,10 @@ describe('cleanedLine', () => {
 
     it('says a cleanup of a batch with no pull request without one', () => {
       const none = fold([
-        ordered('12-1', 12),
-        chosen('12-1'),
+        ...ordered('12-1', 12),
         ...running('12-1', 'brew'),
-        succeeded('12-1', 'brew'),
-        onTap('12-1'),
+        eventBuilders['step.finished'](succeeded('12-1', 'brew')),
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }),
       ]);
       const line = cleanedLine(report('12-1', worktrees('12-1', 2)), none);
       assert.equal(line, '#12 cleaned its 2 working copies');

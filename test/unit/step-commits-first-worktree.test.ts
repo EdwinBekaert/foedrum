@@ -6,14 +6,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { firstWorktree } from '../../src/checks/step-commits.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { guardOnRecording } from '../helpers/recorded-guard-git.ts';
 import { batchOf } from '../helpers/rewind-events.ts';
 
 const ref = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
-const scheduled = (attempt: number): Event => ({
-  type: 'step.scheduled',
-  ...ref(attempt),
+const scheduled = eventBuilders['step.scheduled']({
+  ...ref(1),
   deadlineAt: '2026-10-15T13:00:00.000Z',
 });
 const worktree = {
@@ -25,17 +24,16 @@ const worktree = {
 
 describe('firstWorktree', () => {
   it('has no worktree while the step’s only attempt is scheduled and not started', () => {
-    assert.equal(firstWorktree(batchOf([scheduled(1)]), 'gauge'), undefined);
+    assert.equal(firstWorktree(batchOf([scheduled]), 'gauge'), undefined);
   });
 
   it('is the worktree of the attempt that started', () => {
-    const started: Event = {
-      type: 'step.started',
+    const started = eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref(1),
       worktree,
-    };
-    assert.deepEqual(firstWorktree(batchOf([scheduled(1), started]), 'gauge'), worktree);
+    });
+    assert.deepEqual(firstWorktree(batchOf([scheduled, started]), 'gauge'), worktree);
   });
 });
 

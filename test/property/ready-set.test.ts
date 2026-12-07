@@ -15,6 +15,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Dependency, Event } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -59,7 +60,7 @@ const generate = (seed: number): Plan => {
     const written = random.pick([repo, repo.toUpperCase()]);
     releases.push({ at: events.length, repo: written });
     const version = `1.${releases.length}.0`;
-    events.push({ type: 'release.observed', repo: written, package: 'lib', version });
+    events.push(eventBuilders['release.observed']({ repo: written, package: 'lib', version }));
   };
   /** The merged pull requests of each repository, which a release the pass reads may hold. */
   const mergedIn = new Map<string, string[]>(repos.map((repo) => [repo, []]));
@@ -80,7 +81,7 @@ const generate = (seed: number): Plan => {
     const order = number++;
     const batchId = `${order}-1`;
     listed.push(issue(order));
-    events.push({ type: 'batch.ordered', batchId, order: { issue: order }, routeBy });
+    events.push(eventBuilders['batch.ordered']({ batchId, order: { issue: order }, routeBy }));
     const plan = Array.from({ length: 1 + random.int(5) }, () => number++);
     const repoOf = new Map(plan.map((n) => [n, random.pick(repos)]));
     const blocks: Dependency[] = [];
@@ -96,13 +97,14 @@ const generate = (seed: number): Plan => {
         }
       }
     });
-    events.push({
-      type: 'order.decomposed',
-      batchId,
-      subOrders: plan.map((n) => ({ issue: n, repo: repoOf.get(n) as string })),
-      dependencies: blocks,
-    });
-    events.push({ type: 'batch.on_tap', batchId, pullRequests: [] });
+    events.push(
+      eventBuilders['order.decomposed']({
+        batchId,
+        subOrders: plan.map((n) => ({ issue: n, repo: repoOf.get(n) as string })),
+        dependencies: blocks,
+      }),
+    );
+    events.push(eventBuilders['batch.on_tap']({ batchId, pullRequests: [] }));
     dependencies.push(...blocks);
     for (const subOrder of plan) {
       listed.push(issue(subOrder));
@@ -119,18 +121,19 @@ const generate = (seed: number): Plan => {
       if (standing === 'none') continue;
       const id = `${subOrder}-1`;
       const url = `https://github.com/${repo}/pull/${subOrder}`;
-      events.push({
-        type: 'batch.ordered',
-        batchId: id,
-        order: { issue: subOrder },
-        parentBatchId: batchId,
-        routeBy,
-      });
+      events.push(
+        eventBuilders['batch.ordered']({
+          batchId: id,
+          order: { issue: subOrder },
+          parentBatchId: batchId,
+          routeBy,
+        }),
+      );
       if (standing === 'brewing') {
         busy++;
         continue;
       }
-      events.push({ type: 'batch.on_tap', batchId: id, pullRequests: [url] });
+      events.push(eventBuilders['batch.on_tap']({ batchId: id, pullRequests: [url] }));
       if (standing === 'open') continue;
       // A release before the merge never counts for it; one after, of its repository, does.
       if (random.chance(0.3)) release(repo);
@@ -138,7 +141,9 @@ const generate = (seed: number): Plan => {
         merges.set(subOrder, events.length);
         mergedIn.get(repo)?.push(url);
       }
-      events.push({ type: 'pull_request.ended', batchId: id, pullRequest: url, state: standing });
+      events.push(
+        eventBuilders['pull_request.ended']({ batchId: id, pullRequest: url, state: standing }),
+      );
       if (random.chance(0.5)) release(random.pick(repos));
     }
   }

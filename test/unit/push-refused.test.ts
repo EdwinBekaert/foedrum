@@ -16,6 +16,7 @@ import { PUSH_REFUSED_QUESTION } from '../../src/engine/push-refused.ts';
 import { refusedLines, renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { renderStatusAs } from '../helpers/status-render.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
@@ -37,10 +38,14 @@ const summary =
 
 /** Batch b1 brewing ale, its openPullRequest step's attempt started. */
 const pushing: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 12 }, routeBy: '2026-12-31T00:00:00Z' },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'ale', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', ...step, deadlineAt: '2026-11-17T13:00:00.000Z' },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
+  eventBuilders['batch.ordered']({
+    batchId: 'b1',
+    order: { issue: 12 },
+    routeBy: '2026-12-31T00:00:00Z',
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'ale', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...step, deadlineAt: '2026-11-17T13:00:00.000Z' }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...step }),
 ];
 /** Twelve findings, out of order across two commits, with and without a line. */
 const twelve: ScanFinding[] = [
@@ -78,14 +83,13 @@ const reason: Extract<StuckReason, { kind: 'push_refused' }> = {
   findings: twelve.slice(0, 3),
   more: 2,
 };
-const refusedPush: Event = {
-  type: 'batch.stuck',
+const refusedPush = eventBuilders['batch.stuck']({
   at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason,
   options: ['answer', 'cancel'],
   remindAt: '2026-11-19T12:00:00.000Z',
-};
+});
 const stuck = (): State => fold([...pushing, refusedPush]);
 const answer = (
   ...answers: { q: string; answer: string }[]
@@ -125,7 +129,7 @@ describe('decide: a refused push waits as push_refused (ADR 0418)', () => {
     const decision = decide(stuck(), answer({ q: PUSH_REFUSED_QUESTION, answer: 'stop' }), context);
     assert.deepStrictEqual(decision, {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', at: now.toISOString(), batchId: 'b1', ...by }],
+      events: [eventBuilders['batch.cancelled']({ at: now.toISOString(), batchId: 'b1', ...by })],
     });
   });
 
@@ -253,15 +257,14 @@ describe('decide: allow lets the refused push of its exact commit go (ADR 0420)'
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
     const events = decision.kind === 'accepted' ? decision.events : [];
     assert.deepStrictEqual(events.slice(0, 2), [
-      {
-        type: 'push.allowed',
+      eventBuilders['push.allowed']({
         batchId: 'b1',
         stepId: 'open-pull-request',
         commit: tip,
         why,
         ...by,
-      },
-      { type: 'batch.resumed', batchId: 'b1', ...by, action: 'answer' },
+      }),
+      eventBuilders['batch.resumed']({ batchId: 'b1', ...by, action: 'answer' }),
     ]);
     const scheduled = events[2];
     assert.deepStrictEqual(
@@ -281,14 +284,13 @@ describe('decide: allow lets the refused push of its exact commit go (ADR 0420)'
   });
 
   it('admits push.allowed only on a batch that is Stuck', () => {
-    const allowed: Event = {
-      type: 'push.allowed',
+    const allowed = eventBuilders['push.allowed']({
       batchId: 'b1',
       stepId: 'open-pull-request',
       commit: tip,
       why,
       ...by,
-    };
+    });
     assert.equal(admit(fold(pushing), [allowed]).kind, 'refused');
     assert.equal(admit(stuck(), [allowed]).kind, 'accepted');
   });
@@ -296,15 +298,16 @@ describe('decide: allow lets the refused push of its exact commit go (ADR 0420)'
 
 describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
   const why = 'a fake token built in a test fixture';
+  /** The fields of ada's allowance of the refused push. */
+  const allowance = { batchId: 'b1', stepId: 'open-pull-request', commit: tip, why, ...by };
   const allowed: Event[] = [
-    { type: 'push.allowed', batchId: 'b1', stepId: 'open-pull-request', commit: tip, why, ...by },
-    { type: 'batch.resumed', batchId: 'b1', ...by, action: 'answer' },
-    {
-      type: 'step.scheduled',
+    eventBuilders['push.allowed'](allowance),
+    eventBuilders['batch.resumed']({ batchId: 'b1', ...by, action: 'answer' }),
+    eventBuilders['step.scheduled']({
       ...step,
       attempt: 2,
       deadlineAt: '2026-11-17T14:00:00.000Z',
-    },
+    }),
   ];
   const allowedBatch = (): Batch =>
     fold([...pushing, refusedPush, ...allowed]).batches.get('b1') as Batch;
@@ -323,7 +326,7 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
     const recorded = fold([
       ...pushing,
       refusedPush,
-      { ...(allowed[0] as Event & { type: 'push.allowed' }), by: 'jdoe-mbp' },
+      eventBuilders['push.allowed']({ ...allowance, by: 'jdoe-mbp' }),
       ...allowed.slice(1),
     ]).batches.get('b1') as Batch;
     const text = renderStatusAs(recorded, ['open-pull-request'], 'octocat');
@@ -343,17 +346,16 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
       fold([
         ordered as Event,
         chosen as Event,
-        { type: 'step.scheduled', ...implement, deadlineAt: '2026-11-17T13:00:00.000Z' },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...implement },
-        {
-          type: 'step.finished',
+        eventBuilders['step.scheduled']({ ...implement, deadlineAt: '2026-11-17T13:00:00.000Z' }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...implement }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...implement,
           outcome: {
             kind: 'succeeded',
             output: { status: 'done', summary: 'Added the code', assumptions: [] },
           },
-        },
+        }),
         ...started,
         refusedPush,
         ...allowed,
@@ -369,7 +371,7 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
     const secret = fold([
       ...pushing,
       refusedPush,
-      { ...(allowed[0] as Event & { type: 'push.allowed' }), why: `it is ${token}` },
+      eventBuilders['push.allowed']({ ...allowance, why: `it is ${token}` }),
       ...allowed.slice(1),
     ]).batches.get('b1') as Batch;
     const text = renderStatus(secret);
