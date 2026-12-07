@@ -189,6 +189,29 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     assert.match(refusal([999]), /#999 is no sub-order of a split order/);
   });
 
+  it("refuses a sub-order its order's latest breakdown left out, and accepts one it lists again", () => {
+    append([...split, ...again]);
+    assert.match(refusal([147]), /#147 was left out of its order's latest breakdown/);
+    assert.equal(dropped([148]).kind, 'accepted');
+  });
+
+  it("refuses a person's entry, which has no pull request in the order's end (ADR 1266)", () => {
+    append([
+      ordered('150-1', 150),
+      {
+        type: 'order.decomposed',
+        batchId: '150-1',
+        subOrders: [
+          { issue: 151, repo: web, touches: ['.claude/rules/house.md'] },
+          { issue: 152, repo: web },
+        ],
+        dependencies: [],
+      },
+    ]);
+    assert.match(refusal([151]), /#151 is a person's entry/);
+    assert.equal(dropped([152]).kind, 'accepted');
+  });
+
   it('refuses a sub-order whose latest batch is ordered and not ended, with the line that ends it', () => {
     append([...split, ordered('147-1', 147, '136-1')]);
     assert.match(refusal([147]), /#147 has a live batch .*: end it first: foedrum cancel 147/);
