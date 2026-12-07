@@ -1,4 +1,4 @@
-// Whether the place each Taster finding cites exists at the head the Taster reviewed (ADR 0421):
+// Whether the place each Taster finding cites exists at the head the Taster reviewed:
 // a file, and a line within it, by the citation check /brew-review runs too. Git runs only through
 // the injected `ReadFiles`, so no model and no fold is involved.
 
@@ -44,7 +44,7 @@ const checked = (
 
 /**
  * `ending`, with each finding of a Taster's marked where its file or its line does not exist in
- * `reviewed` (ADR 0421): a succeeded Taster's, or one blocked by its findings. Nothing is marked
+ * `reviewed`: a succeeded Taster's, or one blocked by its findings. Nothing is marked
  * when git cannot read the files, and no finding is dropped; any other ending as it is.
  */
 export async function placesChecked(

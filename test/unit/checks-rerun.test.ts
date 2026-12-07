@@ -15,6 +15,7 @@ import { githubChecksRerun } from '../../src/github/checks.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answeredRound, checksRoute, doneWith } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -29,12 +30,10 @@ import {
   passedCheck,
 } from '../helpers/open-pull-request.ts';
 
-const rerunEvent: Event = {
-  type: 'pull_request.checks_rerun',
-  batchId: 'b1',
+const rerunEvent: Event = eventBuilders['pull_request.checks_rerun']({
   pullRequest: fixPullRequest,
   head: firstHead,
-};
+});
 const keyOf = effectKey.encode({ batchId: 'b1', effect: `rerun.${firstHead}` });
 const judged = doneWith([{ disposition: 'not-this-changes', why: 'a runner limit' }]);
 
@@ -92,7 +91,7 @@ describe('the effect that runs failed checks again (#1177, ADR 0432)', () => {
     const effects = checksRerunEffects({ host: fakeHost().host });
     const before = asked().filter((event) => event !== rerunEvent);
     assert.deepStrictEqual(effects.due(fold(before), 'b1'), []);
-    const recorded: Event = { type: 'effect.applied', key: keyOf, result: [1] };
+    const recorded = eventBuilders['effect.applied']({ key: keyOf, result: [1] });
     assert.deepStrictEqual(effects.due(fold(asked(recorded)), 'b1'), []);
     assert.deepStrictEqual(effects.due(fold(asked(checksPending('b1', firstHead))), 'b1'), []);
   });
@@ -193,7 +192,7 @@ describe('decide on a rerun of checks (#1177)', () => {
       ...openedOnTap(),
       checksFinished('b1', firstHead),
       ...answeredRound(checksRoute(), judged),
-      { type: 'order.paused', by: 'ann', via: 'terminal' },
+      eventBuilders['order.paused']({ by: 'ann' }),
     ]);
     const held = log.issue(command, now);
     assert.equal(held.kind, 'refused');

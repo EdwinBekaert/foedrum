@@ -1,6 +1,6 @@
-// The end of a split order (ADR 0293): each sub-order its latest breakdown keeps, with its latest
-// batch's state (ADR 0385) and the release that followed its merge, and whether every one of them merged, or
-// which keep the order open and why. The order's status comment shows it, and the close of the
+// The end of a split order: each sub-order its latest breakdown keeps, with its latest batch's
+// state and the release that followed its merge, and whether every one of them merged, or which
+// keep the order open and why. The order's status comment shows it, and the close of the
 // order's Brewery issue waits for it (`brewery-closes.ts`).
 
 import { planOf } from '../schemas/plan.ts';
@@ -20,9 +20,9 @@ export type LeftWhy =
 
 /** A sub-order of the order, in merge order, as the order's status comment rolls it up. */
 export interface SubOrderRow extends SubOrderPullRequest {
-  /** Its latest batch's state (ADR 0385), or undefined while it has none. */
+  /** Its latest batch's state, or undefined while it has none. */
   now?: BatchState;
-  /** The first release of its repository recorded after its merge (ADR 0216). */
+  /** The first release of its repository recorded after its merge. */
   release?: Release;
   /** Why it keeps the order open, when it does; a sub-order only waiting has none. */
   left?: LeftWhy;
@@ -33,7 +33,7 @@ export type OrderEnd =
   | { kind: 'done'; pullRequests: readonly string[] }
   | { kind: 'open'; left: readonly { subOrder: number; why: LeftWhy }[] };
 
-/** Whether the approved plan entry `subOrder` was opened from was marked not ready (ADR 0285). */
+/** Whether the approved plan entry `subOrder` was opened from was marked not ready. */
 const notReady = (state: State, { plan }: SubOrder): boolean => {
   if (plan === undefined) return false;
   const ended = state.batches.get(plan.batchId)?.steps.get(plan.stepId)?.attempts.get(plan.attempt);
@@ -72,7 +72,7 @@ export const subOrderRows = (state: State, order: number): SubOrderRow[] =>
   subOrderPullRequests(state, order).map((row) => {
     const latest = state.subOrders.get(row.subOrder)?.batchIds.at(-1);
     const batch = latest === undefined ? undefined : state.batches.get(latest);
-    // A sub-order is never split itself (ADR 0285): its batch has no rows of its own.
+    // A sub-order is never split itself: its batch has no rows of its own.
     const now = batch === undefined ? undefined : batchState(batch);
     const release = row.state === 'merged' ? releaseAfterMerge(state, row.subOrder) : undefined;
     const left = leftWhy(state, row);
@@ -87,7 +87,7 @@ export const subOrderRows = (state: State, order: number): SubOrderRow[] =>
 /**
  * The rows of the split order `batch` brews, none for a batch that was not split: under the number
  * of the order that lists the batch, its Brewery issue's, which a claimed batch's is not its target
- * issue's (ADR 0545).
+ * issue's.
  */
 export const batchRows = (state: State, batch: Batch): SubOrderRow[] =>
   batch.decomposed === true
@@ -98,7 +98,7 @@ export const batchRows = (state: State, batch: Batch): SubOrderRow[] =>
 
 /**
  * Whether every sub-order of the breakdown of `batch` has a pull request that merged, or undefined
- * for a batch that was not split: the claim of a claimed batch waits for it (ADR 0545). A batch
+ * for a batch that was not split: the claim of a claimed batch waits for it. A batch
  * whose plan is approved but not yet recorded as a breakdown is split already, with none merged:
  * the pass that opens its sub-issues must not release its claim.
  */

@@ -9,6 +9,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -16,24 +17,15 @@ const iso = (minutes: number): string => new Date(t0.getTime() + minutes * 60_00
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
 
 const stuck: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: iso(60) },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: 1, deadlineAt: iso(60) },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: 'b1',
-    stepId: 'plan',
-    attempt: 1,
-  },
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: 'b1',
+  eventBuilders['batch.ordered']({ routeBy: iso(60) }),
+  recipeChosenBy.label({ recipe: 'pint', reason: 'label' }),
+  eventBuilders['step.scheduled']({ stepId: 'plan', deadlineAt: iso(60) }),
+  eventBuilders['step.started']({ stepId: 'plan' }),
+  eventBuilders['batch.stuck']({
     reason: { kind: 'waiting_for_session', stepId: 'plan' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt: iso(120),
-  },
+  }),
 ];
 const retry = { kind: 'retry', batchId: 'b1', by: 'ada', via: 'terminal' } as const;
 const key = attemptKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 2 });
@@ -74,13 +66,15 @@ describe('createCommandLog', () => {
     assert.equal(lane?.kind === 'stuck' && lane.remindAt, iso(121));
     const ordered = createCommandLog({ store, recipes, routingMs: 5 * 60_000 });
     ordered.issue({ kind: 'order', batchId: 'b2', order: { issue: 2 } }, t0);
-    assert.deepStrictEqual(store.eventsAfter(0).at(-1)?.event, {
-      type: 'batch.ordered',
-      batchId: 'b2',
-      order: { issue: 2 },
-      routeBy: iso(5),
-      at: t0.toISOString(),
-    });
+    assert.deepStrictEqual(
+      store.eventsAfter(0).at(-1)?.event,
+      eventBuilders['batch.ordered']({
+        batchId: 'b2',
+        order: { issue: 2 },
+        routeBy: iso(5),
+        at: t0.toISOString(),
+      }),
+    );
   });
 
   it('decides against the events another writer appended since it last read the store', () => {
@@ -108,13 +102,7 @@ describe('createCommandLog', () => {
         if (!raced) {
           raced = true;
           store.withTransaction((tx) =>
-            tx.append({
-              type: 'batch.cancelled',
-              at: '2026-10-15T12:00:00.000Z',
-              batchId: 'b1',
-              by: 'bob',
-              via: 'comment',
-            }),
+            tx.append(eventBuilders['batch.cancelled']({ by: 'bob', via: 'comment' })),
           );
         }
         return store.withTransaction(fn);

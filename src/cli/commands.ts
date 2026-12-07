@@ -102,6 +102,7 @@ import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
 import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
+import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
 
@@ -847,8 +848,10 @@ export const commands: readonly RegisteredCommand[] = [
             unpushed.size === 0 ? new Map() : await context.readKeptBranches(state, unpushed);
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
+          const slowLoop = store.slowLoop();
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
+            slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
           ].filter((line) => line !== undefined);
           const text = formatStatus(

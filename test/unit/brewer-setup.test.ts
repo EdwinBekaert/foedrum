@@ -19,6 +19,7 @@ import type { RepositorySetup } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -44,9 +45,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     ],
   });
   assert.ok(loaded.valid);
-  const started: Event = {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  const started = eventBuilders['step.started']({
     ...ref,
     session: { id: sessionId, worktree },
     worktree: {
@@ -55,17 +54,16 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
       branch: 'foedrum/12-1/brew/1',
       commit: 'c'.repeat(40),
     },
-  };
+  });
   const fresh: Event[] = [
     // A routing deadline apart from the attempt's, so the plan's can only be the attempt's.
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-10-17T15:00:00.000Z',
-    },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-    { type: 'step.scheduled', ...ref, deadlineAt },
+    }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
     started,
   ];
   // A brewer that commits, whose git.commit grants it shell rules of its own.
@@ -217,20 +215,16 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     const second = { ...ref, attempt: 2 };
     const events: Event[] = [
       ...fresh,
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.finished']({
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
-      },
-      { type: 'step.scheduled', ...second, deadlineAt, retry: true },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         ...second,
         session: { id: sessionId, resumes: sessionId, worktree },
-      },
+      }),
     ];
     const plan = await plansOf(events).plan({ ...start, ref: second });
     assert.equal(plan.call.session.kind, 'resume');

@@ -1,4 +1,4 @@
-// The `release` input of a sub-order's batch (ADR 0291): for each `release` blocker of its
+// The `release` input of a sub-order's batch: for each `release` blocker of its
 // sub-order, the release that made it ready, as the code host wrote it, with the blocker's merged
 // pull requests. Foedrum parses no version: the brewer reads it from the released repository.
 
@@ -29,7 +29,7 @@ const sectionOf = (issue: number, blockedBy: number, release: Release, pulls: st
 
 /**
  * The `release` input of `batch`, or undefined when it is no sub-order's or its sub-order waits on
- * no release (ADR 0064): for each `release` blocker, the release the ready set counted.
+ * no release: for each `release` blocker, the release the ready set counted.
  */
 export const releaseInput = (state: State, batch: Batch): ReleaseInput | undefined => {
   if (batch.parentBatchId === undefined) return undefined;

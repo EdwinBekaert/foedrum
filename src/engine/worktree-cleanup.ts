@@ -1,5 +1,5 @@
-// The attempt worktree cleanup, wired into the engine (ADR 0029, ADR 0037): over every batch at a
-// driver's start (crash repair), and over one batch once it has ended.
+// The attempt worktree cleanup, wired into the engine (docs/design/engine/worktrees.md): over every
+// batch at a driver's start (crash repair), and over one batch once it has ended.
 
 import { messageOf } from '../platform/errors.ts';
 import type { Event } from '../schemas/events.ts';
@@ -17,7 +17,7 @@ export interface WorktreeCleanupOptions {
   leases: () => readonly Lease[];
   /**
    * The out doc of an attempt's brewer, in the recipe it was scheduled under, which may be a
-   * worktree's only change (ADR 0081, ADR 0260).
+   * worktree's only change.
    */
   outDoc?: OutDocOf;
 }

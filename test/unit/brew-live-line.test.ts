@@ -12,6 +12,7 @@ import type { FlushResult } from '../../src/engine/state-branch-git.ts';
 import type { AttemptProgress } from '../../src/engine/supervisor.ts';
 import { brewFixture, idle, request, t0 } from '../helpers/brew-fixture.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -137,12 +138,11 @@ describe('runBrew', () => {
         before: () => {
           // A batch ordered before batch.ordered recorded when.
           const routeBy = new Date(t0.getTime() + 3_600_000).toISOString();
-          const old = {
-            type: 'batch.ordered',
+          const old = eventBuilders['batch.ordered']({
             batchId: '12-1',
             order: { issue: 12 },
             routeBy,
-          } as const;
+          });
           f.store.withTransaction((tx) => tx.append(old));
         },
       });

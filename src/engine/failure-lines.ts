@@ -1,6 +1,6 @@
-// What a driver said of the batches that threw in its passes (ADR 0328): one line per batch and pass
+// What a driver said of the batches that threw in its passes: one line per batch and pass
 // until its message changes or a pass goes over it clean, and which recovered. This only decides
-// what is printed, so it stays in the driver's memory, as the flush watch does (ADR 0027): a restart
+// what is printed, so it stays in the driver's memory, as the flush watch does: a restart
 // says each failure once more.
 
 export interface FailureLines {
@@ -10,7 +10,7 @@ export interface FailureLines {
   passed(pass: string): string[];
 }
 
-/** A message without what changes each pass, a time or a count in it (ADR 0335). */
+/** A message without what changes each pass, a time or a count in it. */
 const steadyText = (message: string): string => message.replace(/[0-9]+/g, '#');
 
 export const createFailureLines = (): FailureLines => {

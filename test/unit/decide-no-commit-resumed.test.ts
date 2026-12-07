@@ -20,6 +20,7 @@ import {
   startedInSession,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -35,19 +36,12 @@ const FIRST = 'c'.repeat(40);
 const SECOND = 'd'.repeat(40);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'deep-brew',
-    reason: 'a shared path',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
 ];
 
 /** The batch up to the Taster's findings, with FIRST the commit on the branch. */

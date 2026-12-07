@@ -27,6 +27,7 @@ import { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
@@ -46,32 +47,26 @@ const spike = (...parts: string[]): string =>
 
 // The batch started at the base with its implement step, and its check step runs at its tip.
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     worktree: { repo: 'acme/api', path: join(worktree, 'i'), branch: 'b/i', commit: base },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
-  },
+  }),
 ];
 
 // The spike's TypeScript sample: one module, Node's LCOV.
@@ -414,13 +409,11 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     assert.ok(asked.includes('run npm test'), asked.join('|'));
     assert.ok(!asked.some((line) => line.startsWith('coverage')), asked.join('|'));
     assert.deepEqual(end.coverage, { unmeasured: ['legacy'] });
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...(end.coverage === undefined ? {} : { coverage: end.coverage }),
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.match(text, /- ✅ `green`: done\n {2}- not measured, coverage none: legacy(\n|$)/);
@@ -627,7 +620,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     const { run, asked } = setup({
       started: [
         ...events,
-        { type: 'effect.applied', key, result: { base: merged, merged: 'f'.repeat(40) } },
+        eventBuilders['effect.applied']({ key, result: { base: merged, merged: 'f'.repeat(40) } }),
       ],
       maps: { [merged]: mapOf(calc), [tip]: mapOf(calc) },
       diff: adding('src/calc.ts', 1, 1),
@@ -663,7 +656,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
 
     it('passes the batch on its own covered change when the base gained a line no test runs', async () => {
       const { run, asked } = setup({
-        started: [...events, { type: 'effect.applied', key: mergeKey, result: merge }],
+        started: [...events, eventBuilders['effect.applied']({ key: mergeKey, result: merge })],
         maps,
         diffOf,
         coverage: {
@@ -682,7 +675,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
 
     it('still fails the batch on a line of its own that no test runs', async () => {
       const { run } = setup({
-        started: [...events, { type: 'effect.applied', key: mergeKey, result: merge }],
+        started: [...events, eventBuilders['effect.applied']({ key: mergeKey, result: merge })],
         maps,
         diffOf,
         coverage: {
@@ -697,7 +690,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
 
     it("judges from where the batch started when the merge is of a failed attempt's branch, not on the line to the branch", async () => {
       const { run, asked } = setup({
-        started: [...events, { type: 'effect.applied', key: mergeKey, result: merge }],
+        started: [...events, eventBuilders['effect.applied']({ key: mergeKey, result: merge })],
         offLine: [merge.merged],
         maps,
         diffOf,
@@ -723,16 +716,10 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     const laterHead = 'refs/heads/foedrum/12-1/green/2';
     const passed = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
-    const finishedGreen1 = (outcome: StepOutcome): Event => ({
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      ...ref,
-      outcome,
-    });
     /** The events of the second green, after the first ended as `outcome`. */
     const afterFirst = (outcome: StepOutcome): Event[] => [
       ...events,
-      finishedGreen1(outcome),
+      eventBuilders['step.finished']({ ...ref, outcome }),
       ...worktreeAttempt('green', 2, later),
     ];
     // The batch added lines 1–2 of src/calc.ts in an earlier round, which the first green ran, and
@@ -787,7 +774,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
       const merge = { base: 'e'.repeat(40), merged: 'f'.repeat(40) };
       const key = effectKey.encode(baseMergeKey({ ...ref, attempt: 2 }));
       const { run } = setup({
-        started: [...afterFirst(passed), { type: 'effect.applied', key, result: merge }],
+        started: [...afterFirst(passed), eventBuilders['effect.applied']({ key, result: merge })],
         attempt: 2,
         testChanged: 'npm test --since {base}',
         maps: { [base]: mapOf(calc), [merge.base]: mapOf(calc), [tip]: mapOf(calc) },
@@ -843,13 +830,11 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   it("shows the files not loaded under the check step's line: regression test", () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { notLoaded: { files: ['src/types.ts'], more: 2 } },
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.match(
@@ -859,13 +844,11 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   it('shows the files outside every code area of a passed check as information, not as a finding', () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { outside: { files: ['fixtures/rates.json'], more: 1 } },
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.match(
@@ -876,9 +859,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   it('shows the files outside every code area of a failed check under their own words, after the failure', () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: {
         kind: 'failed',
@@ -886,7 +867,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
         reason: '3 changed lines no test runs, all in src/calc.ts: lines 1–3',
       },
       coverage: { outside: { files: ['docs/adr/0001-a.md'], more: 0 } },
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.match(
@@ -905,10 +886,9 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     const end = await run();
     assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
     assert.deepEqual(end.coverage?.outside?.files, [long.slice(0, 1000), '(a name of blanks)']);
+    // The runner's own ending and listing, unchecked by the type: the schema is what admits them.
     const finished = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      ...ref,
+      ...eventBuilders['step.finished'](ref),
       outcome: end.ending,
       coverage: end.coverage,
     };
@@ -1002,28 +982,19 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   it("shows the coverage lines of the check step's latest finished attempt only: regression test", () => {
-    const first: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const first = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'the check "test" (npm test) failed' },
       coverage: { notLoaded: { files: ['src/types.ts'], more: 0 } },
-    };
+    });
     const again = { ...ref, attempt: 2 };
     const later: Event[] = [
-      { type: 'step.scheduled', ...again, deadlineAt },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...again, deadlineAt }),
+      eventBuilders['step.started']({
         ...again,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        ...again,
-        outcome: { kind: 'succeeded', output: null },
-      },
+      }),
+      eventBuilders['step.finished']({ ...again, outcome: { kind: 'succeeded', output: null } }),
     ];
     const batch = fold([...events, first, ...later]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
@@ -1032,13 +1003,11 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   it("shows a code file with no executable lines in any report under the check step's line (ADR 0288)", () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { noLines: { files: ['src/Calc/IShape.cs'], more: 0 } },
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.match(
@@ -1049,13 +1018,11 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
 
   it('leaves a listed file name that looks like a secret out of the status comment', () => {
     const token = ['ghp', 'A1b2'.repeat(9)].join('_');
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { notLoaded: { files: [`src/${token}.ts`], more: 0 } },
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
     assert.doesNotMatch(text, /ghp|A1b2/);

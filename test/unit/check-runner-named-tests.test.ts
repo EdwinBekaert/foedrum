@@ -14,6 +14,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-11-06T12:30:00.000Z';
 const base = 'a'.repeat(40);
@@ -95,33 +96,27 @@ const run = async ({
 } = {}) => {
   const ref = { batchId: '1-1', stepId, attempt: 1 };
   const events: Event[] = [
-    { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId: '1-1', recipe: 'nip', reason: 'l', source: 'label' },
-    { type: 'step.scheduled', batchId: '1-1', stepId: 'gauge', attempt: 1, deadlineAt },
-    {
-      type: 'step.started',
-      at: '2026-10-15T12:00:00.000Z',
+    eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '1-1', recipe: 'nip', reason: 'l' }),
+    eventBuilders['step.scheduled']({ batchId: '1-1', stepId: 'gauge', attempt: 1, deadlineAt }),
+    eventBuilders['step.started']({
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
       worktree: { repo: 'acme/api', path: join('/work', 'gauge'), branch: 'gauge', commit: base },
-    },
-    {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    }),
+    eventBuilders['step.finished']({
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
       outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Gauged', ...named } },
       tip: gaugeTip,
-    },
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    {
-      type: 'step.started',
-      at: '2026-10-15T12:00:00.000Z',
+    }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({
       ...ref,
       worktree: { repo: 'acme/api', path: tree, branch: 'check', commit: tip },
-    },
+    }),
   ];
   const exec: ExecProcess = async (file) => ({
     exitCode: file === 'npm run lint' ? (lintFails ? 1 : 0) : exitCode,

@@ -1,5 +1,5 @@
-// The supervisor's pure core (architecture §4.4, ADR 0025, ADR 0027): from the folded state, the
-// due deadlines and the expired leases, the engine commands one tick issues. It never builds events:
+// The supervisor's pure core: from the folded state, the due deadlines and the expired leases, the
+// engine commands one tick issues (docs/design/engine/invariants.md). It never builds events:
 // decide does, so the supervisor cannot do what the state machine refuses.
 
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -20,7 +20,7 @@ import {
 import type { Recipes, Stall } from './recipes.ts';
 import type { FlushResult } from './state-branch-git.ts';
 
-/** Why an attempt is lost, as the supervisor records it: whose lease ran out, and when (ADR 0027). */
+/** Why an attempt is lost, as the supervisor records it: whose lease ran out, and when. */
 export const expiredLeaseReason = (owner: string, expiresAt: Date): string =>
   `the lease of ${owner} expired at ${expiresAt.toISOString()}`;
 
@@ -33,14 +33,14 @@ export const plainReason = (reason: string): string => {
 };
 
 /**
- * What the runner (#11) knows about a running attempt: when its process last showed a sign of
- * life, which for claude is the last line of its stream (ADR 0027 as amended by ADR 0457).
+ * What the runner knows about a running attempt: when its process last showed a sign of life,
+ * which for claude is the last line of its stream.
  */
 export interface AttemptProgress {
   lastProgressAt: Date;
-  /** Always 0 since ADR 0457: the stall judges no turns; the stalled event still records the field. */
+  /** Always 0: the stall judges no turns, but the stalled event still records the field. */
   turnsWithoutProgress: number;
-  /** For display (ADR 0174): the main thread's turns so far; a brewer's attempt only. */
+  /** For display: the main thread's turns so far; a brewer's attempt only. */
   turn?: number;
   /** For display: the latest main-thread tool call, reduced to its name and one safe word. */
   lastTool?: { name: string; word?: string };
@@ -64,13 +64,13 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
-  /** The Brewery's open-order limit (ADR 0217), which a continued order's wait for a slot reads (ADR 0464); none by default. */
+  /** The Brewery's open-order limit, which a continued order's wait for a slot reads; none by default. */
   openOrders?: number;
-  /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
+  /** The Brewery's cap on check steps that run at once, if it sets one. */
   checkSlots?: CheckSlots;
   /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver would start a scheduled attempt; every one by default (ADR 0526). */
+  /** Whether a driver would start a scheduled attempt; every one by default. */
   starts?: Starts;
 }
 
@@ -80,11 +80,11 @@ type BatchCommand = Extract<EngineCommand, { batchId: string }>;
 export interface TickPlan {
   /** At most one per batch, to decide in this order. */
   commands: BatchCommand[];
-  /** Every expired lease but those of lost attempts it leaves to the next tick (ADR 0168). */
+  /** Every expired lease but those of lost attempts it leaves to the next tick. */
   releaseLeases: string[];
-  /** A closed usage window's reopen is due, before the batches' commands (ADR 0206, ADR 0215). */
+  /** A closed usage window's reopen is due, before the batches' commands. */
   reopen?: true;
-  /** The batches whose reading threw, each once: they get no command this tick (ADR 0328). */
+  /** The batches whose reading threw, each once: they get no command this tick. */
   failed?: { batchId: string; error: unknown }[];
 }
 
@@ -100,7 +100,7 @@ export const planTick = (input: TickInput): TickPlan => {
     checkSlots,
     openOrders = Number.POSITIVE_INFINITY,
   } = input;
-  // A check that waits for a slot, until its driver gives it the slot and its deadline (ADR 0526).
+  // A check that waits for a slot, until its driver gives it the slot and its deadline.
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
     if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
@@ -116,7 +116,7 @@ export const planTick = (input: TickInput): TickPlan => {
     }
   };
   // A batch whose reading threw gets nothing more this tick: the others keep their deadlines (I5),
-  // and a deadline that could not be read is not passed over for a lesser command (ADR 0328).
+  // and a deadline that could not be read is not passed over for a lesser command.
   const failed = new Map<string, unknown>();
   const reading = (batchId: string, read: () => BatchCommand | undefined): void => {
     if (commands.has(batchId) || failed.has(batchId)) return;
@@ -133,7 +133,7 @@ export const planTick = (input: TickInput): TickPlan => {
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
-  // deadline with no lease (ADR 0168, ADR 0328).
+  // deadline with no lease.
   const kept = new Set<string>();
   for (const { attemptKey: key, owner, expiresAt } of expiredLeases) {
     const ref = attemptKey.decode(key);
@@ -156,12 +156,11 @@ export const planTick = (input: TickInput): TickPlan => {
   for (const batch of state.batches.values()) {
     reading(batch.id, () => stallCommand(batch, progress, recipes, now));
   }
-  // A batch on tap whose pull request failed on the head it pushed goes back (ADR 0219).
   for (const batch of state.batches.values()) {
     reading(batch.id, () => fixCommand(state, batch, recipes));
   }
-  // A window is every batch's: whichever supervisor ticks first reopens it (ADR 0206), and each
-  // reopens at its own reset (ADR 0215).
+  // A window is every batch's: whichever supervisor ticks first reopens it, and each reopens at
+  // its own reset.
   const reopen = Object.values(state.usageWindows).some(
     (window) => Date.parse(window.reopensAt) <= now.getTime(),
   );
@@ -175,7 +174,7 @@ export const planTick = (input: TickInput): TickPlan => {
   };
 };
 
-/** The stall of a running attempt of `batch`, the first of its steps that has one (ADR 0027). */
+/** The stall of a running attempt of `batch`, the first of its steps that has one. */
 function stallCommand(
   batch: Batch,
   progress: ProgressSource,
@@ -197,7 +196,7 @@ function stallCommand(
   return undefined;
 }
 
-/** What a due deadline asks of `batch`: expire, remind (ADR 0025) or `unrouted` (ADR 0032). */
+/** What a due deadline asks of `batch`: expire, remind or `unrouted`. */
 function dueCommand(
   state: State,
   batch: Batch,
@@ -210,22 +209,21 @@ function dueCommand(
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
   switch (lane.kind) {
     case 'brewing': {
-      // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and a continued order's, only while it waits for a slot (ADR 0464), and any while a usage
-      // window is closed for its reopen, whatever its family (ADR 0206, ADR 0215).
+      // An attempt that has not started is held, its deadline with it, while its order is paused or
+      // waits for a slot, and while any usage window is closed.
       const held =
         pauseOf(state, batch) !== undefined ||
         waitsForOpenSlot(state, batch, openOrders) ||
         Object.keys(state.usageWindows).length > 0;
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
-      // when its driver dies (ADR 0222).
+      // when its driver dies.
       const recipe = batch.recipe && recipes.find(batch.recipe.name);
       const open = (attempt: { phase: string; stepId: string }): boolean =>
         attempt.phase === 'started' &&
         recipe?.has(attempt.stepId) === true &&
         recipe.interactive(attempt.stepId);
       // Under a cap on check steps, a check that waits for a slot keeps waiting, and gets its
-      // deadline from its start (ADR 0526).
+      // deadline from its start.
       const waits = (attempt: AttemptRef & { phase: string }): boolean =>
         attempt.phase === 'scheduled' && (held || waitsForCheck(batch, attempt));
       const [late] = running(batch)
@@ -236,8 +234,7 @@ function dueCommand(
       );
     }
     case 'ordered':
-      // A wind-down holds routing, so an Ordered batch's routing deadline waits for serve's stop
-      // (ADR 0472).
+      // A wind-down holds routing, so an Ordered batch's routing deadline waits for serve's stop.
       if (state.windDown !== undefined) return undefined;
       return isDue(lane.routeBy) ? { kind: 'unrouted', batchId: batch.id } : undefined;
     case 'conditioning':
@@ -254,11 +251,9 @@ function dueCommand(
 }
 
 /**
- * The command that sends `batch` back from its open pull request (ADR 0219): on tap, its latest
- * base check of the head of its latest push failed on the merged tree (ADR 0226) or its latest
- * record of the checks on that head failed, its recipe has an onPullRequestFail route, and no pause
- * holds it (ADR 0202). Derived from the folded state alone, so the next tick after a kill issues it
- * again, and decide refuses it once the batch has left on tap.
+ * The command that sends `batch` back from its open pull request when a check of its latest head
+ * failed and its recipe has an onPullRequestFail route. Derived from the folded state alone, so the
+ * next tick after a kill issues it again, and decide refuses it once the batch has left on tap.
  */
 function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand | undefined {
   if (batch.lane.kind !== 'on_tap' || batch.recipe === undefined) return undefined;
@@ -268,8 +263,8 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
-  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432), and
-  // so do checks that never ran the tests, with no round counted (ADR 0530).
+  // A failure its round's brewer judged not this change's runs again once instead, and so do
+  // checks that never ran the tests, with no round counted.
   if (
     problem.kind === 'checks' &&
     (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
@@ -312,7 +307,7 @@ export type FlushWatch = { failingSince: Date; reported: boolean } | undefined;
 
 /**
  * Follows the state branch's flushes: `overdueSince` is set once, on the first flush that still
- * fails `deadlineMs` after the first failure, so the engine raises attention once (ADR 0024 as amended by ADR 0027).
+ * fails `deadlineMs` after the first failure, so the engine raises attention once.
  */
 export const watchFlush = (
   watch: FlushWatch,

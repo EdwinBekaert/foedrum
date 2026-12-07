@@ -1,6 +1,6 @@
-// What a person reads a batch as (ADR 0385, ADR 0429): one of five states, worked out here from its
-// lane and attempts and shown alike by the status comment, the plan comment, `foedrum status` and
-// `foedrum stuck`. The lanes stay the engine's; each surface writes its own few words after the
+// What a person reads a batch as: one of five states, worked out here from its lane and attempts
+// and shown alike by the status comment, the plan comment, `foedrum status` and `foedrum stuck`
+// (docs/design/humans/states.md). The lanes stay the engine's; each surface writes its own few words after the
 // state's.
 
 import { type Batch, runningAttempt } from './fold.ts';
@@ -10,7 +10,7 @@ import { atGate, planApproval } from './plan-applied.ts';
 /** What a batch waits for a person to do. */
 export type WaitingFor =
   | { kind: 'approve' }
-  /** A human gate's go (ADR 0383). */
+  /** A human gate's go. */
   | { kind: 'go' }
   | { kind: 'answer' }
   | { kind: 'session' }
@@ -33,7 +33,7 @@ export const subOrdersDoneWords = (dropped: readonly number[] | undefined): stri
     : `every sub-order merged or dropped (${dropped.map((issue) => `#${issue}`).join(', ')})`;
 
 export type BatchState =
-  /** Brewing, with attempts scheduled and none started: nothing runs it yet (ADR 0429). */
+  /** Brewing, with attempts scheduled and none started: nothing runs it yet. */
   | { kind: 'ready' }
   | { kind: 'running'; subOrders?: readonly number[] }
   | { kind: 'queued' }
@@ -51,7 +51,7 @@ export const stateWords: Record<BatchState['kind'], string> = {
 
 /**
  * What every surface says after a Ready batch's state: the attempts that wait, whether for a
- * brewing place, for serve or for their start (ADR 0429, ADR 1210).
+ * brewing place, for serve or for their start.
  */
 export const readyWords = (batch: Batch): string => {
   const waiting = [...batch.steps.values()].flatMap((step) => {
@@ -69,7 +69,7 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
     case 'conditioning':
       return { kind: 'queued' };
     case 'brewing': {
-      // Between steps, with no attempt under way, a batch still runs (ADR 0429).
+      // Between steps, with no attempt under way, a batch still runs.
       const underWay = [...batch.steps.values()].flatMap((step) => runningAttempt(step) ?? []);
       const unstarted = underWay.every(({ phase }) => phase === 'scheduled');
       return underWay.length > 0 && unstarted ? { kind: 'ready' } : { kind: 'running' };
@@ -85,8 +85,8 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
         const closed = lane.pullRequests.filter((url) => ends[url] === 'closed');
         return { kind: 'done', how: { kind: 'pull_requests', merged, closed } };
       }
-      // A plan a person approved hands its work to its sub-orders (ADR 0281, ADR 0293); a human
-      // gate's go hands it to nothing (ADR 0383).
+      // A plan a person approved hands its work to its sub-orders; a human gate's go hands it to
+      // nothing.
       if (planApproval(batch) === undefined && rows.length === 0) {
         return { kind: 'done', how: { kind: 'no_pull_request' } };
       }
@@ -108,7 +108,7 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
     }
     case 'cancelled':
       return { kind: 'done', how: { kind: 'cancelled', by: lane.by, via: lane.via } };
-    // A lane this Foedrum cannot read: each surface shows the batch as one it cannot read (ADR 0335).
+    // A lane this Foedrum cannot read: each surface shows the batch as one it cannot read.
     default: {
       const unhandled: never = lane;
       throw new Error(`Unhandled lane ${JSON.stringify(unhandled)}`);

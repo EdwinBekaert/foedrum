@@ -1,6 +1,6 @@
-// The pull requests of one order name each other and the merge order (ADR 0292, ADR 0013): a
-// section of each sub-order pull request's body, written with the body (ADR 0227) and kept up to
-// date as its siblings open and end, one revision at a time through the ledger (ADR 0033).
+// The pull requests of one order name each other and the merge order: a section of each sub-order
+// pull request's body, written with the body and kept up to date as its siblings open and end, one
+// revision at a time through the ledger (docs/design/recipes/open-pull-request.md).
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import { type Dependency, pullRequestOf, type Surface } from '../schemas/events.ts';
@@ -26,7 +26,7 @@ export const siblingKey = (batchId: string, revision: number): BatchEffectKey =>
 });
 
 /**
- * Who can read a target repository, as the code host last said (ADR 0300): `internal` is every
+ * Who can read a target repository, as the code host last said: `internal` is every
  * member of its enterprise; `unknown` when its answer could not be read.
  */
 export type Visibility = 'public' | 'internal' | 'private' | 'unknown';
@@ -44,10 +44,10 @@ export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed' | '
 export interface SubOrderPullRequest {
   subOrder: number;
   repo: string;
-  /** The pull request's URL, when one of its batches opened one, or a person recorded it (ADR 1496). */
+  /** The pull request's URL, when one of its batches opened one, or a person recorded it. */
   pullRequest?: string;
   state: SubOrderPullRequestState;
-  /** Who recorded that its work merged in `pullRequest`, and from where, when a person did (ADR 1496). */
+  /** Who recorded that its work merged in `pullRequest`, and from where, when a person did. */
   byHand?: { by: string; via: Surface };
   /** Why, who and from where, when a person dropped it (ADR 1570). */
   dropped?: { reason: string; by: string; via: Surface };
@@ -55,13 +55,13 @@ export interface SubOrderPullRequest {
 
 /**
  * The sub-orders of order `order` its latest breakdown keeps, in the order their pull requests
- * merge: after every sub-order each waits for, else in the plan's order (ADR 0292).
+ * merge: after every sub-order each waits for, else in the plan's order.
  */
 export const subOrderPullRequests = (state: State, order: number): SubOrderPullRequest[] => {
   const split = state.orders.get(order);
   if (split === undefined) return [];
   // The latest breakdown lists no sub-order it cancelled (`order.decomposed`). A person's entry
-  // never gets a batch or a pull request, so it is no part of the order's merge or end (ADR 1266).
+  // never gets a batch or a pull request, so it is no part of the order's merge or end.
   const listed = split.subOrders.flatMap((issue) => {
     const subOrder = state.subOrders.get(issue);
     return subOrder === undefined || forAPerson(subOrder.touches) ? [] : [subOrder];
@@ -84,7 +84,7 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
     sorted.push(next);
   }
   return sorted.map(({ issue, repo, batchIds, merged, dropped }) => {
-    // A person's record of its merge stands for its batches' pull requests (ADR 1496).
+    // A person's record of its merge stands for its batches' pull requests.
     if (merged !== undefined) {
       const { pullRequest, by, via } = merged;
       return { subOrder: issue, repo, pullRequest, state: 'merged', byHand: { by, via } };
@@ -104,13 +104,13 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
   });
 };
 
-/** How wide a repository's readers are, `unknown` counted as `as` (ADR 0300). */
+/** How wide a repository's readers are, `unknown` counted as `as`. */
 const audience = (visibility: Visibility, as: 'public' | 'private'): number =>
   ({ private: 0, internal: 1, public: 2 })[visibility === 'unknown' ? as : visibility];
 
 /**
  * Whether a pull request in `at` may name `repo`: everyone who reads it can read `repo` too, a
- * repository that could not be read counting as private, `at` as public (ADR 0300).
+ * repository that could not be read counting as private, `at` as public.
  */
 export const mayName = (visibility: VisibilityOf, at: string, repo: string): boolean =>
   audience(visibility(repo), 'private') >= audience(visibility(at), 'public');
@@ -128,7 +128,7 @@ const named = (items: readonly string[], joiner: string): string => {
   return [...shown, ...(more > 0 ? [`${more} more`] : [])].join(joiner);
 };
 
-/** Who recorded a sub-order's merge by hand and from where, as `ada via terminal` (ADR 1496). */
+/** Who recorded a sub-order's merge by hand and from where, as `ada via terminal`. */
 export const byHandText = ({ by, via }: { by: string; via: Surface }): string => `${by} via ${via}`;
 
 /** How a sub-order's pull request stands, in words. */
@@ -142,10 +142,10 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
 
 /**
  * The sibling section of `batchId`'s pull request body, or undefined when the batch brews no
- * sub-order of an order with two or more (ADR 0292). It names the target repositories' pull
+ * sub-order of an order with two or more. It names the target repositories' pull
  * requests only, never the Brewery's issues: a target repository may be public, the Brewery not.
  * It names a sibling by its repository only where everyone who reads this pull request can read
- * that repository too, and any other by its place in the merge order (ADR 0300).
+ * that repository too, and any other by its place in the merge order.
  */
 export const siblingSection = (
   state: State,
@@ -165,7 +165,6 @@ export const siblingSection = (
   const dependencies: readonly Dependency[] = state.orders.get(own.order)?.dependencies ?? [];
   // The batch names itself the same before and after its pull request opens, so the open's section
   // is the one the next pass computes.
-  // A sibling is named where everyone who reads this pull request can read it too (ADR 0300).
   const hidden = new Set(
     entries
       .filter(
@@ -245,7 +244,7 @@ const withSection = (text: string, section: string): string => {
 
 export interface SiblingEffectsOptions {
   host: Pick<PullRequestHost, 'body' | 'update'>;
-  /** Which target repositories the section may name in a public pull request (ADR 0300). */
+  /** Which target repositories the section may name in a public pull request. */
   visibility: VisibilityOf;
 }
 
@@ -261,8 +260,8 @@ interface DueSection {
 /**
  * The revisions of each sub-order pull request's sibling section, for the driver: one whenever the
  * section changed since the latest recorded, as its siblings open and end, while it is open, and
- * once it merged only when a sibling opened since (ADR 0292).
- * A body someone edited is left as it is, as a later round leaves it (ADR 0227).
+ * once it merged only when a sibling opened since. A body someone edited is left as it is, as a
+ * later round leaves it.
  */
 export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects => {
   const { host, visibility } = options;
@@ -320,8 +319,8 @@ export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects =>
         ({ pullRequest }) => pullRequest !== undefined,
       ).length;
       // A merged body is written again only to name a sibling that opened since: a blocker merges
-      // before what waits for it opens (ADR 0211), and is its merge commit's description already.
-      // One never revised, as one merged before ADR 0292, is left as it merged.
+      // before what waits for it opens, and is its merge commit's description already. One with no
+      // recorded revision is left as it merged.
       if (end === 'merged' && (latest === undefined || latest.opened >= opened)) return [];
       const key = siblingKey(batchId, recorded.length + 1);
       due.set(effectKey.encode(key), { url, section, digest, opened });

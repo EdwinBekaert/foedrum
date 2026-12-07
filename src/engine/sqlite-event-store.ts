@@ -1,4 +1,5 @@
-// The EventStore on the built-in `node:sqlite` (ADR 0002). The only module that imports it.
+// The EventStore on the built-in `node:sqlite` (docs/design/engine/event-store.md). The only module
+// that imports it.
 
 import {
   DatabaseSync,
@@ -9,7 +10,7 @@ import {
 import { parseJson } from '../formats/json.ts';
 import { sqliteErrorCode } from '../platform/errors.ts';
 import { Event } from '../schemas/events.ts';
-import { BatchLease, KeptOutDoc, Lease, PushedThrough } from '../schemas/store.ts';
+import { BatchLease, KeptOutDoc, Lease, LoopParts, PushedThrough } from '../schemas/store.ts';
 import { attemptKey } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import {
@@ -25,7 +26,7 @@ export interface SqliteEventStoreOptions {
   /** How long a write waits for another connection's lock before failing; default 5000 ms. */
   busyTimeoutMs?: number;
   /**
-   * Opens an existing store for reading only (ADR 0030): no journal mode change, no migration, and
+   * Opens an existing store for reading only: no journal mode change, no migration, and
    * every write fails. A store at another schema version is refused.
    */
   readOnly?: boolean;
@@ -125,12 +126,22 @@ const migrations = [
     seen_at INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  -- The last serve loop that took longer than 60 s (#1566): one row, mutable like serve_seen, no
+  -- event. The slowest parts are JSON text.
+  CREATE TABLE slow_loop (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    ended_at INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    slowest TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
-// node:sqlite reports the extended result code in `errcode` (ADR 0002 verification).
+// node:sqlite reports the extended result code in `errcode`.
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
 // The deadlines row of a batch rather than a step: its routing deadline while Ordered, or its
-// Conditioning or Stuck reminder (ADR 0032). Step ids are never empty.
+// Conditioning or Stuck reminder. Step ids are never empty.
 const BATCH = '';
 
 const timeOf = (date: Date, name: string): number => {
@@ -232,6 +243,12 @@ export const openSqliteEventStore = (
     'INSERT INTO serve_seen (singleton, seen_at) VALUES (1, ?) ' +
       'ON CONFLICT (singleton) DO UPDATE SET seen_at = excluded.seen_at',
   );
+  const selectSlowLoop = db.prepare('SELECT ended_at, ms, slowest FROM slow_loop');
+  const putSlowLoop = db.prepare(
+    'INSERT INTO slow_loop (singleton, ended_at, ms, slowest) VALUES (1, ?, ?, ?) ' +
+      'ON CONFLICT (singleton) DO UPDATE SET ended_at = excluded.ended_at, ms = excluded.ms, ' +
+      'slowest = excluded.slowest',
+  );
   const putPushed = db.prepare(
     'INSERT INTO pushed (singleton, event_id, commit_sha) VALUES (1, ?, ?) ' +
       'ON CONFLICT (singleton) DO UPDATE SET event_id = excluded.event_id, commit_sha = excluded.commit_sha',
@@ -267,7 +284,7 @@ export const openSqliteEventStore = (
   const deleteEvent = db.prepare('DELETE FROM events WHERE id = ?');
   const deleteEffectOf = db.prepare('DELETE FROM effects WHERE event_id = ?');
   const deleteOutDocsOf = db.prepare('DELETE FROM out_docs WHERE batch_id = ?');
-  // How many forgets this connection made, which a fold of its events reads (ADR 0383).
+  // How many forgets this connection made, which a fold of its events reads.
   let forgets = 0;
   // The earliest due deadline of a batch is its earliest pending deadline.
   const selectDue = db.prepare(
@@ -329,19 +346,19 @@ export const openSqliteEventStore = (
         setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.remindAt));
         return;
       case 'batch.resumed':
-        // A retry of a batch Stuck on routing: Ordered again, with a new routing deadline (ADR 0032).
+        // A retry of a batch Stuck on routing: Ordered again, with a new routing deadline.
         if (event.routeBy !== undefined) {
           setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.routeBy));
         }
         return;
-      // The on tap that follows it clears the batch's deadlines (ADR 0281).
+      // The on tap that follows it clears the batch's deadlines.
       case 'batch.approved':
         return;
       case 'step.finished':
         clearDeadline.run(event.batchId, event.stepId, event.attempt);
         return;
       case 'batch.stuck':
-        // A Stuck batch waits for a human: its reminder replaces its steps' deadlines (ADR 0025).
+        // A Stuck batch waits for a human: its reminder replaces its steps' deadlines.
         clearDeadlines.run(event.batchId);
         setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.remindAt));
         return;
@@ -372,7 +389,7 @@ export const openSqliteEventStore = (
       case 'pull_request.checks_rerun':
         return;
       case 'step.rescheduled':
-        // A paused attempt's new deadline as its pause is lifted (ADR 0202).
+        // A paused attempt's new deadline as its pause is lifted.
         setDeadline.run(event.batchId, event.stepId, event.attempt, Date.parse(event.deadlineAt));
         return;
       case 'order.paused':
@@ -479,6 +496,13 @@ export const openSqliteEventStore = (
         ensureLive();
         putServeSeen.run(timeOf(at, 'Serve seen'));
       },
+      putSlowLoop: (loop) => {
+        ensureLive();
+        const endedAt = timeOf(loop.at, 'Slow loop at');
+        // Parts are timed on the wall clock, which can step back; the read refuses a negative time.
+        const slowest = loop.slowest.map((part) => ({ ...part, ms: Math.max(0, part.ms) }));
+        putSlowLoop.run(endedAt, loop.ms, JSON.stringify(slowest));
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -553,6 +577,18 @@ export const openSqliteEventStore = (
     serveSeen: () => {
       const row = selectServeSeen.get() as { seen_at: number } | undefined;
       return row === undefined ? undefined : new Date(row.seen_at);
+    },
+
+    slowLoop: () => {
+      const row = selectSlowLoop.get() as
+        | { ended_at: number; ms: number; slowest: string }
+        | undefined;
+      if (row === undefined) return undefined;
+      return {
+        at: new Date(row.ended_at),
+        ms: row.ms,
+        slowest: LoopParts.parse(parseJson(row.slowest)),
+      };
     },
 
     replay: (log) =>

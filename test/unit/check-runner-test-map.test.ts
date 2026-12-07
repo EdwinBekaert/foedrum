@@ -17,6 +17,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const ref = { batchId: '12-1', stepId: 'green', attempt: 1 };
@@ -27,32 +28,24 @@ const tip = 'c'.repeat(40);
 
 // The batch started at the base with its implement step, and its check step runs at its tip.
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'implement', deadlineAt }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'implement',
-    attempt: 1,
     worktree: { repo: 'acme/api', path: join(worktree, 'i'), branch: 'b/i', commit: base },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'implement',
-    attempt: 1,
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
-  },
+  }),
 ];
 
 const repository: RepositoryChecks = {
@@ -518,7 +511,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
       baseMergeKey({ batchId: '12-1', stepId: 'implement', attempt: 1 }),
     );
     const more: Event[] = [
-      { type: 'effect.applied', key, result: { base: merged, merged: 'f'.repeat(40) } },
+      eventBuilders['effect.applied']({ key, result: { base: merged, merged: 'f'.repeat(40) } }),
     ];
     // The merged base lists billing: it is the base's, so taken as reached.
     const maps = { [base]: mapOf(web), [merged]: mapOf(web, billing), [tip]: mapOf(web, billing) };
@@ -611,7 +604,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
     const merge = 'f'.repeat(40);
     const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt: 1 }));
     const more: Event[] = [
-      { type: 'effect.applied', key, result: { base: merged, merged: merge } },
+      eventBuilders['effect.applied']({ key, result: { base: merged, merged: merge } }),
     ];
     // The commit the attempt started at lacks the base's change; the branch holds the merge.
     const { run, asked } = setup({
@@ -638,7 +631,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
     const branch = 'refs/heads/foedrum/12-1/green/1';
     const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt: 1 }));
     const more: Event[] = [
-      { type: 'effect.applied', key, result: { base: merged, merged: merge } },
+      eventBuilders['effect.applied']({ key, result: { base: merged, merged: merge } }),
     ];
     // The step reads the merged base for its checks, its maps and, the manifests being stale, the
     // freshness of its map: every reader the green attempt has.
@@ -1012,13 +1005,11 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       asked.filter((line) => line.startsWith('touched')),
       [],
     );
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       staleMap,
-    };
+    });
     const batch = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     assert.ok(
       renderStatus(batch).includes(
@@ -1130,30 +1121,24 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
 
   it('a later run of the tests that finds the map fresh takes the stale line off the status comment: regression test', async () => {
     const staleMap = { repo: 'acme/api', kept: 'repo' as const, paths: named, more: 0 };
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap,
-    };
+    });
     const stale = fold([...events, finished]).batches.get('12-1') ?? assert.fail();
     assert.ok(
       renderStatus(stale).includes('The test map of acme/api is stale: '),
       renderStatus(stale),
     );
     const again: Event[] = [
-      { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
@@ -1167,7 +1152,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
             tail: '',
           },
         ],
-      },
+      }),
     ];
     const fresh = fold([...events, finished, ...again]).batches.get('12-1') ?? assert.fail();
     assert.ok(
@@ -1197,25 +1182,19 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   });
 
   it('keeps the stale line past a later attempt that ran no tests: regression test', () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
-    };
+    });
     const later: Event[] = [
-      { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
@@ -1229,7 +1208,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
             tail: '',
           },
         ],
-      },
+      }),
     ];
     const batch = fold([...events, finished, ...later]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch);
@@ -1269,25 +1248,19 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   });
 
   it('keeps the stale line past a later run whose tests failed, which judged no map', () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
-    };
+    });
     const failing: Event[] = [
-      { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
         ...ref,
         attempt: 2,
         outcome: { kind: 'failed', retryable: false, reason: 'tests failed' },
@@ -1301,7 +1274,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
             tail: '',
           },
         ],
-      },
+      }),
     ];
     const batch = fold([...events, finished, ...failing]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch);
@@ -1309,26 +1282,20 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   });
 
   it("keeps one repository's stale line when a run in another repository finds its own map fresh", () => {
-    const finished: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    const finished: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
-    };
+    });
     const web = join('/work', 'acme.web', 'attempts', '12-1', 'green', '2');
     const elsewhere: Event[] = [
-      { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/web', path: web, branch: 'foedrum/12-1/green/2', commit: tip },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
@@ -1342,7 +1309,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
             tail: '',
           },
         ],
-      },
+      }),
     ];
     const batch = fold([...events, finished, ...elsewhere]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch);

@@ -20,6 +20,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const root = join('/work', 'acme.api', 'attempts', '12-1');
 const gaugeTree = join(root, 'gauge', '1');
@@ -34,39 +35,30 @@ const gaugeTip = 'e'.repeat(40);
 const secondGaugeTip = 'f'.repeat(40);
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', reason: 'l' }),
 ];
+const gaugeRef = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
 const gauged: Event[] = [
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
+  eventBuilders['step.scheduled']({ ...gaugeRef, deadlineAt }),
+  eventBuilders['step.started']({
+    ...gaugeRef,
     worktree: {
       repo: 'acme/api',
       path: gaugeTree,
       branch: 'foedrum/12-1/gauge/1',
       commit: gaugeStart,
     },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
+  }),
+  eventBuilders['step.finished']({
+    ...gaugeRef,
     outcome: { kind: 'succeeded', output: null },
     tip: gaugeTip,
-  },
+  }),
 ];
 const redStarted: Event[] = [
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     ...ref,
     worktree: {
       repo: 'acme/api',
@@ -74,7 +66,7 @@ const redStarted: Event[] = [
       branch: 'foedrum/12-1/red/1',
       commit: 'b'.repeat(40),
     },
-  },
+  }),
 ];
 
 const repository: RepositoryChecks = {
@@ -380,30 +372,23 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
 
   it("reads the proven step's commits from its first attempt's start, after a route sent it back", async () => {
     // The second attempt starts at the first's commits: its own diff would miss the first's tests.
+    const secondRef = { ...gaugeRef, attempt: 2 };
     const again: Event[] = [
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 2, deadlineAt },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'gauge',
-        attempt: 2,
+      eventBuilders['step.scheduled']({ ...secondRef, deadlineAt }),
+      eventBuilders['step.started']({
+        ...secondRef,
         worktree: {
           repo: 'acme/api',
           path: join(root, 'gauge', '2'),
           branch: 'foedrum/12-1/gauge/2',
           commit: 'd'.repeat(40),
         },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'gauge',
-        attempt: 2,
+      }),
+      eventBuilders['step.finished']({
+        ...secondRef,
         outcome: { kind: 'succeeded', output: null },
         tip: secondGaugeTip,
-      },
+      }),
     ];
     const { order, run } = setup({
       ...onMap(),
@@ -422,29 +407,23 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
     const resumed: Event[] = [
       ...(scheduled === undefined ? [] : [scheduled]),
       { ...started, session },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.finished']({
         ...gauge(1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude,
-      },
-      { type: 'step.scheduled', ...gauge(2), deadlineAt, retry: true },
+      }),
+      eventBuilders['step.scheduled']({ ...gauge(2), deadlineAt, retry: true }),
       // No worktree of its own: it ran in gauge#1's.
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.started']({
         ...gauge(2),
         session: { ...session, resumes: session.id },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
         ...gauge(2),
         outcome: { kind: 'succeeded', output: null },
         claude,
         tip: gaugeTip,
-      },
+      }),
     ];
     const { order, run } = setup({ ...onMap(), events: [...ordered, ...resumed, ...redStarted] });
     await run();
@@ -992,11 +971,10 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
   it('reads the map and the deleted files at the base the batch merged (ADR 0164): regression test', async () => {
     const merged = 'e'.repeat(40);
     const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 1 }));
-    const merge: Event = {
-      type: 'effect.applied',
+    const merge = eventBuilders['effect.applied']({
       key,
       result: { base: merged, merged: 'f'.repeat(40) },
-    };
+    });
     // Only the merged base's map lists web: the start's map would leave it unread.
     const { order, run } = setup({
       ...wrote,
@@ -1016,11 +994,10 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
     const merged = 'e'.repeat(40);
     const mergeCommit = 'f'.repeat(40);
     const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 1 }));
-    const merge: Event = {
-      type: 'effect.applied',
+    const merge = eventBuilders['effect.applied']({
       key,
       result: { base: merged, merged: mergeCommit },
-    };
+    });
     // Only the start's map lists web: the map of the merged base would leave it unread.
     const { order, run } = setup({
       ...wrote,
@@ -1040,11 +1017,10 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
   describe('the merge of the base on the line to the red step branch, asked of git (#1225, ADR 0452)', () => {
     const merged = 'e'.repeat(40);
     const mergeCommit = 'f'.repeat(40);
-    const merge: Event = {
-      type: 'effect.applied',
+    const merge = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 1 })),
       result: { base: merged, merged: mergeCommit },
-    };
+    });
     // The manifests are stale, so the freshness read and the red proof's maps both read the merged
     // base: the readers a red proof has.
     const proof = () =>

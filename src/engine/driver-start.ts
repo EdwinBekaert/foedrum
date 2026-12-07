@@ -1,4 +1,5 @@
-// What a driver does when it starts on a store, before it takes new work (ADR 0033, ADR 0037).
+// What a driver does when it starts on a store, before it takes new work
+// (docs/design/engine/drivers.md).
 
 import type { CleanReport } from '../workspace/attempt-worktrees-git.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -28,7 +29,7 @@ export interface DriverStart {
 export const startDriver = async (options: DriverStartOptions): Promise<DriverStart> => {
   const { store, lock, now, cleanup } = options;
   // Only the holder of the driver's lock may expire its owner's leases: a second process with the
-  // same owner would otherwise expire the live leases of the first (ADR 0037).
+  // same owner would otherwise expire the live leases of the first.
   if (!lock.held) {
     throw new Error(`The leases of ${lock.owner} expire only under its driver lock ${lock.path}`);
   }

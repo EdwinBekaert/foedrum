@@ -133,4 +133,56 @@ describe("cliFromCheckout: foedrum status, the serve of its Brewery and the chec
     assert.ok(stdout.split('\n').includes('No batches.'), stdout);
     assert.equal(stdout.includes('behind'), false, stdout);
   });
+
+  describe('the last slow loop of a serve (#1566)', () => {
+    const slow = {
+      at: new Date('2026-12-03T15:26:40.000Z'),
+      ms: 61_000,
+      slowest: [
+        { part: 'tick' as const, ms: 61_000 },
+        { part: 'drive' as const, batchId: '12-1', ms: 60_000 },
+      ],
+    };
+    const SLOW_LINE =
+      'the last slow loop of serve ended 2026-12-03 15:26 UTC and took 61 s; slowest: tick 61 s, drive 12-1 60 s';
+
+    /** A store as a serve left it: its heartbeat at `seen` and the loop it recorded as slow. */
+    const storeWithSlowLoop = (seen: Date, loop: typeof slow | undefined): void => {
+      const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
+      try {
+        writer.withTransaction((tx) => {
+          tx.putServeSeen(seen);
+          if (loop !== undefined) tx.putSlowLoop(loop);
+        });
+      } finally {
+        writer.close();
+      }
+    };
+
+    it('is said above the batches, after the line that says no serve runs', async () => {
+      storeWithSlowLoop(new Date('2026-12-03T15:28:41.000Z'), slow);
+      const { exitCode, stdout, stderr } = await status(
+        gitAnswering(answer('0\n')),
+        () => undefined,
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      const lines = stdout.split('\n');
+      assert.equal(lines[0], 'serve is not running (last seen 2026-12-03 15:28 UTC)');
+      assert.equal(lines[1], SLOW_LINE, stdout);
+      assert.ok(lines.indexOf('No batches.') > 1, stdout);
+    });
+
+    it('says nothing of a slow loop where a serve recorded none: regression test', async () => {
+      storeSeenAt(new Date('2026-12-03T15:28:41.000Z'));
+      const { exitCode, stdout, stderr } = await status(
+        gitAnswering(answer('0\n')),
+        () => undefined,
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      assert.equal(stdout.includes('slow loop'), false, stdout);
+      assert.ok(stdout.split('\n').includes('No batches.'), stdout);
+    });
+  });
 });

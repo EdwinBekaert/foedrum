@@ -9,6 +9,7 @@ import { checksInput } from '../../src/engine/check-readings.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const head = 'c'.repeat(40);
@@ -34,12 +35,11 @@ const setup: GravityReading = {
   tail: '',
 };
 
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 12 },
   routeBy: deadlineAt,
-};
+});
 
 /** Attempt `attempt` of `stepId`, started at `commit` (none: no worktree), with `readings`. */
 const run = (
@@ -61,15 +61,13 @@ const run = (
           },
         };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
-    {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ ...ref, ...worktree }),
+    eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       readings,
-    },
+    }),
   ];
 };
 
@@ -114,18 +112,16 @@ describe('checksInput (ADR 0308)', () => {
   });
 
   it("reads the base merge of a step's latest attempt, not of an earlier one (regression test)", () => {
-    /** The merge of the base attempt `attempt` of green made at its start, as `merged`. */
-    const merge = (attempt: number, merged: string): Event => ({
-      type: 'effect.applied',
-      key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt })),
-      result: { base: 'a'.repeat(40), merged },
-    });
+    /** The key of the base merge attempt `attempt` of green made at its start. */
+    const mergeKey = (attempt: number): string =>
+      effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt }));
     const [first, second] = ['d'.repeat(40), 'e'.repeat(40)];
+    const base = 'a'.repeat(40);
     const events = [
       ...run('green', 1, 'b'.repeat(40), [failed]),
-      merge(1, first),
+      eventBuilders['effect.applied']({ key: mergeKey(1), result: { base, merged: first } }),
       ...run('green', 2, 'f'.repeat(40), [passed]),
-      merge(2, second),
+      eventBuilders['effect.applied']({ key: mergeKey(2), result: { base, merged: second } }),
     ];
     assert.match(inputOf(events, second)?.text ?? '', /passed/);
     assert.equal(inputOf(events, first), undefined);

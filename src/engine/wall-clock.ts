@@ -1,5 +1,5 @@
-// A wall clock in an IANA time zone: what `pause --by` (ADR 0202) and a usage window's reset
-// (ADR 0206) read a local time with.
+// A wall clock in an IANA time zone: what `pause --by` and a usage window's reset read a local
+// time with.
 
 /** The wall-clock fields of `instant` in `zone`, as a UTC time in milliseconds. */
 export const wallClock = (instant: number, zone: string): number => {
@@ -22,7 +22,7 @@ export const wallClock = (instant: number, zone: string): number => {
 };
 
 /**
- * An ISO instant as a person reads it, to the minute in UTC: `2026-11-12 13:36 UTC` (ADR 0386);
+ * An ISO instant as a person reads it, to the minute in UTC: `2026-11-12 13:36 UTC`;
  * a text that is no instant, as it is.
  */
 export const utcMinute = (iso: string): string => {
