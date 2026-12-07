@@ -7,6 +7,7 @@ import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
 import { roundStartOf } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { findingsStopReason } from '../helpers/findings-stop.ts';
 import { attemptOf as attempt, batchOf, deadlineAt, rewoundTo } from '../helpers/rewind-events.ts';
 
 const note = 'Handle the empty list first';
@@ -164,6 +165,50 @@ describe('the attempts that get the note of a rewind (ADR 0470, ADR 1638)', () =
       ...attempt('implement', 3),
     ];
     assert.equal(noteAt(events, 'implement', 3), undefined);
+  });
+});
+
+describe('the round a fix answer schedules after a rewind (ADR 0469, ADR 0491, ADR 1638)', () => {
+  const fixNote = 'Start with the poll';
+  const viaFindings = { from: 'taste', why: 'findings' } as const;
+  /**
+   * implement#2, the rewind's round, ended, and taste's findings stopped the batch; a person's
+   * answer marks finding 1 fix, with `text` as its note when it has one, and finding 2 ignore, which
+   * schedules implement#3 as the fix round.
+   */
+  const fixAfterRewind = (text?: string): Event[] => [
+    ...rewoundAndEnded,
+    eventBuilders['batch.stuck']({
+      batchId: '12-1',
+      reason: findingsStopReason(),
+      options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+    }),
+    eventBuilders['batch.resumed']({
+      batchId: '12-1',
+      action: 'answer',
+      findings: { fix: [1], ignore: [2] },
+      ...(text === undefined ? {} : { note: text }),
+    }),
+    ...attempt('implement', 3, { route: viaFindings }),
+  ];
+
+  it('gives the fix round the rewind note when the answer gave no note (ADR 1638)', () => {
+    assert.equal(noteAt(fixAfterRewind(), 'implement', 3), note);
+  });
+
+  it('gives a fresh retry of the fix round the rewind note when the answer gave no note (ADR 1638)', () => {
+    const events = [...fixAfterRewind(), ...attempt('implement', 4, { retry: true })];
+    assert.equal(noteAt(events, 'implement', 4), note);
+  });
+
+  it('gives the fix round the note of the answer, as before the rewind note reached later rounds: regression test', () => {
+    const text = noteAt(fixAfterRewind(fixNote), 'implement', 3);
+    assert.ok(text?.includes(fixNote), text);
+  });
+
+  it('gives the round after the fix round the rewind note, not the note of the answer (ADR 1638)', () => {
+    const events = [...fixAfterRewind(fixNote), ...attempt('implement', 4, { route: viaGreen })];
+    assert.equal(noteAt(events, 'implement', 4), note);
   });
 });
 
