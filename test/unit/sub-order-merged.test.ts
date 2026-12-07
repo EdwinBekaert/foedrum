@@ -15,6 +15,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
 const web = 'acme/web';
@@ -379,6 +380,31 @@ describe('the fold of sub_order.merged (ADR 1496)', () => {
       InvalidLogError,
     );
     assert.throws(() => fold([...split, subOrderMerged(999, byHand, '136-1')]), InvalidLogError);
+  });
+
+  it('refuses a record of a sub-order recorded dropped, and says why (ADR 1570)', () => {
+    assert.throws(
+      () =>
+        fold([
+          ...split,
+          subOrderDropped(147, 'not built after all', '136-1'),
+          subOrderMerged(147, byHand, '136-1'),
+        ]),
+      (error) =>
+        error instanceof InvalidLogError &&
+        error.eventType === 'sub_order.merged' &&
+        /sub-order 147\b.*dropped/.test(error.reason),
+    );
+  });
+
+  it('still folds a record of another sub-order after one was dropped (regression test)', () => {
+    const state = fold([
+      ...split,
+      subOrderDropped(148, 'not built after all', '136-1'),
+      subOrderMerged(147, byHand, '136-1'),
+    ]);
+    assert.equal(state.subOrders.get(147)?.merged?.pullRequest, byHand);
+    assert.equal(state.subOrders.get(148)?.merged, undefined);
   });
 
   it('keeps the first position of a pull request recorded for a second sub-order (ADR 0216)', () => {

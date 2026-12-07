@@ -1789,6 +1789,9 @@ function apply(state: State, event: Event): State {
       if (subOrder.merged !== undefined) {
         throw reject(`sub-order ${issue} was recorded merged already`);
       }
+      if (subOrder.dropped !== undefined) {
+        throw reject(`sub-order ${issue} was recorded dropped`);
+      }
       // Its Brewery issue's close goes on the batch it names, one of its order's, never a later one.
       if (!(state.orders.get(subOrder.order)?.batchIds.includes(closeOn) ?? false)) {
         throw reject(`batch ${closeOn} is no batch of sub-order ${issue}'s order`);
