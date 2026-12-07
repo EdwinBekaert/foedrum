@@ -178,6 +178,8 @@ describe('realGhFindings', () => {
     assert.deepEqual(lines(source), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.match(problemOf(source), /starts gh/);
     assert.match(problemOf(source), /GH_CONFIG_DIR/);
+    // It points at the canned answers, not at a fake GitHub file that is gone (ADR 1644).
+    assert.doesNotMatch(problemOf(source), /fake-github-over-gh/);
   });
 
   it('accepts a spawn of gh with a configuration of its own in the call, and other uses of the name', () => {
@@ -301,9 +303,8 @@ describe('realGhProblems', () => {
     }
   });
 
-  it('allows only the opt-in end-to-end serve test, with its reason', () => {
-    assert.deepEqual([...REAL_GH_EXCEPTIONS.keys()], ['integration/serve.test.ts']);
-    assert.match(REAL_GH_EXCEPTIONS.get('integration/serve.test.ts') ?? '', /fake GitHub/);
+  it('allows no integration test or helper to start the real gh (ADR 1644)', () => {
+    assert.deepEqual([...REAL_GH_EXCEPTIONS.keys()], []);
   });
 });
 

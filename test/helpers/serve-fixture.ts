@@ -11,7 +11,7 @@ import { afterEach, beforeEach } from 'node:test';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
-import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -42,6 +42,14 @@ export interface ServeFixture {
   // The waits that saw the batch on tap.
   onTapWaits: number;
   shell: (overrides?: Partial<ServeShell> & { fetch?: typeof globalThis.fetch }) => ServeShell;
+  /**
+   * The shell's runner: each attempt asks for its plan, as the claude runner does before claude
+   * starts, then ends as `play` says, or succeeds.
+   */
+  planningRunner: (
+    plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
+    play?: (start: AttemptStart) => Promise<AttemptEnd>,
+  ) => BrewerRunner;
   /** The types of the events so far, without effect.applied. */
   types: () => string[];
 }
@@ -90,17 +98,21 @@ export const serveFixture = (): ServeFixture => {
   });
   afterEach(() => f.dir.remove());
 
-  /** A runner whose attempts ask for their plan, then succeed, or fail when it cannot be made. */
-  const planningRunner = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>) => {
+  /**
+   * A runner whose attempts ask for their plan, then end as `play` says or succeed, or fail when
+   * it cannot be made.
+   */
+  f.planningRunner = (plan, play) => {
     const runner: BrewerRunner = {
       start: (start) => ({
         ended: plan(start).then(
-          (made) => {
+          (made): AttemptEnd | Promise<AttemptEnd> => {
             f.plans.push(made);
             // As the claude runner does, before claude starts.
             writeFileSync(made.settingsFile, '{}');
+            if (play !== undefined) return play(start);
             const output = { status: 'done', summary: 'Brewed', assumptions: [] };
-            return { ending: { kind: 'succeeded', output } } as const;
+            return { ending: { kind: 'succeeded', output } };
           },
           (error: Error) => ({
             ending: { kind: 'failed', retryable: false, reason: error.message } as const,
@@ -159,7 +171,7 @@ export const serveFixture = (): ServeFixture => {
       }),
     runner: (claude, plan) => {
       f.calls.push(`runner ${claude}`);
-      return planningRunner(plan);
+      return f.planningRunner(plan);
     },
     // The stout recipe has no check step.
     exec: () => Promise.reject(new Error('no check step runs here')),
