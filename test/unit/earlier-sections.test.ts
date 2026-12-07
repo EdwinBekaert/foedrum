@@ -7,15 +7,15 @@ import { describe, it } from 'node:test';
 import { earlierSectionsInput } from '../../src/engine/earlier-sections.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered: Event = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 12 },
   routeBy: deadlineAt,
-};
+});
 
 /** The sections of a round: every marker carries the round's name, so a text shows whose it is. */
 const sections = (round: string) => ({
@@ -30,10 +30,9 @@ const sections = (round: string) => ({
 const run = (stepId: string, attempt: number, fields?: Record<string, unknown>): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome:
@@ -43,7 +42,7 @@ const run = (stepId: string, attempt: number, fields?: Record<string, unknown>):
               kind: 'succeeded',
               output: { status: 'done', summary: `Round ${attempt}`, assumptions: [], ...fields },
             },
-    },
+    }),
   ];
 };
 

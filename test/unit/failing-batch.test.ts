@@ -23,6 +23,7 @@ import type { Recipe } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
@@ -162,7 +163,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
     order(batchId, 'merging');
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan(batchId) }),
     });
     accept({ kind: 'finish', ...plan(batchId), ending: succeeded });
     assert.equal(intake.state().batches.get(batchId)?.lane.kind, 'on_tap');
@@ -395,7 +396,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order('b1', 'bad');
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan('b1') }),
       });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       refused.add('b1');
@@ -417,7 +418,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order('b1');
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan('b1') }),
       });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       refused.add('b1');
@@ -715,12 +716,11 @@ describe('a batch that keeps failing (ADR 0335)', () => {
 
     it("leaves an interactive session's person at work: the mark, and no Stuck", async () => {
       order('b1', 'bad');
-      const event = {
-        type: 'step.started',
+      const event = eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...plan('b1'),
         interactiveSince: t0.toISOString(),
-      } as const;
+      });
       accept({ kind: 'record', event });
       readingBroken = true;
       const driver = await open();
@@ -756,17 +756,16 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       const head = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.checks_pending',
+        event: eventBuilders['pull_request.checks_pending']({
           batchId: 'b1',
           pullRequest,
           head,
           since: at(60).toISOString(),
-        },
+        }),
       });
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({ batchId: 'b1', pullRequest, state: 'merged' }),
       });
       assert.equal(batchOf('b1')?.pullRequestEnds?.[pullRequest], 'merged');
     });
@@ -791,7 +790,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       assert.equal(github.issue(brewery, 1).state, undefined);
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({ batchId: 'b1', pullRequest, state: 'merged' }),
       });
       await ticksAt(driver, 61);
       assert.equal(github.issue(brewery, 1).state, 'closed');
@@ -816,7 +815,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order('b1');
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan('b1') }),
       });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       assert.equal(batchOf('b1')?.lane.kind, 'brewing');
@@ -967,7 +966,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order(batchId, 'bad');
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan(batchId) }),
       });
       store.withTransaction((tx) =>
         tx.putLease({
@@ -1007,7 +1006,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order('b1', 'bad');
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan('b1') }),
       });
       store.withTransaction((tx) =>
         tx.putLease({
