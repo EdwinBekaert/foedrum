@@ -132,6 +132,28 @@ describe('ModelsConfig', () => {
       );
     });
 
+    it('an env name the runner forces on a brewer, a GitHub token or the model, naming the name, while the login variables pass (ADR 1597)', () => {
+      const names = ['PATH', 'path', 'GIT_DIR', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_MODEL', 'GH_TOKEN'];
+      for (const name of names) {
+        assert.equal(
+          failsAt({ claude_api: { kind: 'claude', settings: { env: { [name]: 'x' } } } }),
+          `claude_api.settings.env.${name}`,
+          name,
+        );
+      }
+      assert.equal(
+        accepted({
+          claude_api: {
+            kind: 'claude',
+            settings: {
+              env: { ANTHROPIC_API_KEY: 'x', ANTHROPIC_BASE_URL: 'https://gateway.example' },
+            },
+          },
+        }),
+        true,
+      );
+    });
+
     it('settings that are no object, and a login of the wrong type, naming the field', () => {
       for (const settings of ['helper', ['apiKeyHelper'], null, 3]) {
         assert.equal(

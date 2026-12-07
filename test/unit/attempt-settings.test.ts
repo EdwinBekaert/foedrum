@@ -1212,6 +1212,47 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     }
   });
 
+  // The runner's own variables are forced on a brewer, and claude applies a settings file's env
+  // over them: an agent adds a login and never undoes the brewer's minimal environment.
+  it('refuses an env name the runner forces on a brewer, a GitHub token or the model, in any case, at the name', () => {
+    const names = [
+      'PATH',
+      'path',
+      'HOME',
+      'GIT_DIR',
+      'npm_config_registry',
+      'CLAUDE_CONFIG_DIR',
+      'LD_PRELOAD',
+      'HTTPS_PROXY',
+      'ANTHROPIC_MODEL',
+      ['GH', 'TOKEN'].join('_'),
+      ['github_enterprise', 'token'].join('_'),
+    ];
+    for (const name of names) {
+      assert.throws(
+        () => attemptSettings({ ...base, agentSettings: { env: { [name]: 'x' } } }),
+        new RegExp(`at env\\.${name}\\b`),
+        name,
+      );
+    }
+  });
+
+  it('accepts the login variables of an agent, with a plain one beside them', () => {
+    const env = {
+      ANTHROPIC_API_KEY: 'placeholder',
+      ANTHROPIC_BASE_URL: 'https://gateway.example',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'opus',
+      LOG: 'on',
+    };
+    const settings = attemptSettings({ ...base, agentSettings: { env } });
+    assert.deepEqual((settings as typeof settings & { env?: unknown }).env, env);
+  });
+
+  it('refuses a reserved env name beside the login variables, which alone are accepted', () => {
+    const env = { ANTHROPIC_API_KEY: 'placeholder', [['GH', 'TOKEN'].join('_')]: 'x' };
+    assert.throws(() => attemptSettings({ ...base, agentSettings: { env } }), /at env\.GH_TOKEN\b/);
+  });
+
   it('refuses an extra setting that is no setting an agent may add', () => {
     for (const agentSettings of [
       { hooks: {} },
