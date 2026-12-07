@@ -6,6 +6,7 @@ import { formatStuck } from '../../src/cli/stuck.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 // The reason the supervisor records for an attempt whose lease ran out, as stores hold it: a person
 // reads the lines that show it in plain words, without the driver's name or a UTC time they would
@@ -16,43 +17,42 @@ const recorded = (owner: string) => lostReason(expiredLeaseReason(owner, new Dat
 /** A batch whose gauge #1 failed for `reason` and whose gauge #2 has started. */
 const lostEvents = (reason: string): Event[] =>
   [
-    { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy: '2026-12-31T00:00:00Z' },
-    {
-      type: 'step.scheduled',
+    eventBuilders['batch.ordered']({
+      batchId: '1-1',
+      order: { issue: 1 },
+      routeBy: '2026-12-31T00:00:00Z',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
       deadlineAt: '2026-10-31T15:00:00Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
       outcome: { kind: 'failed', retryable: true, reason },
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 2,
       deadlineAt: '2026-10-31T16:00:00Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 2,
-    },
+    }),
   ].map((event) => Event.parse(event));
 
 const replayOf = (reason: string): string => {
@@ -99,19 +99,20 @@ describe('a lost attempt in plain words', () => {
   });
 
   it('foedrum stuck says why a batch whose retries a lost attempt used up is Stuck, in plain words', () => {
-    const stuck: Event = Event.parse({
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '1-1',
-      reason: {
-        kind: 'attempts_exhausted',
-        stepId: 'gauge',
-        attempts: 2,
-        lastReason: recorded('cellar'),
-      },
-      options: ['retry', 'skip', 'cancel'],
-      remindAt: '2026-11-01T10:00:00Z',
-    });
+    const stuck: Event = Event.parse(
+      eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        reason: {
+          kind: 'attempts_exhausted',
+          stepId: 'gauge',
+          attempts: 2,
+          lastReason: recorded('cellar'),
+        },
+        options: ['retry', 'skip', 'cancel'],
+        remindAt: '2026-11-01T10:00:00Z',
+      }),
+    );
     const text = formatStuck(fold([...lostEvents(recorded('cellar')), stuck]));
     assert.match(
       text,

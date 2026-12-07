@@ -20,6 +20,7 @@ import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -275,13 +276,12 @@ describe('laneLabelEffects', () => {
     issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '7-1',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
   };
   const finish = (): void =>
@@ -405,14 +405,15 @@ describe('laneLabelEffects', () => {
     assert.deepEqual(labels.of(brewery, 7), ['foedrum:on-tap']);
     assert.equal(revision(2), undefined);
     store.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '7-1',
-        reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: at },
-        options: ['retry', 'cancel'],
-        remindAt: at,
-      }),
+      tx.append(
+        eventBuilders['batch.stuck']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '7-1',
+          reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: at },
+          options: ['retry', 'cancel'],
+          remindAt: at,
+        }),
+      ),
     );
     await driver.tick();
     assert.deepEqual(labels.of(brewery, 7), ['foedrum:stuck']);
@@ -442,13 +443,12 @@ describe('laneLabelEffects', () => {
       issue({ kind: 'route', batchId: 'web-3', recipe: 'nip', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'web-3',
           stepId: 'plan',
           attempt: 1,
-        },
+        }),
       });
       await driver.tick();
       assert.deepEqual(labels.of(brewery, 20), ['foedrum:brewing']);
@@ -468,12 +468,13 @@ describe('laneLabelEffects', () => {
       issue({ kind: 'cancel', batchId: 'web-3', by: 'alice', via: 'terminal' });
       // Ordered again: web-3's release is the claim effects', which this driver does not apply.
       store.withTransaction((tx) =>
-        tx.append({
-          type: 'batch.ordered',
-          batchId: 'web-3-2',
-          order,
-          routeBy: '2026-10-23T10:00:00.000Z',
-        }),
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'web-3-2',
+            order,
+            routeBy: '2026-10-23T10:00:00.000Z',
+          }),
+        ),
       );
       await driver.tick();
       // web-3's revision that would take the label off is never due: web-3-2 brews there now.
@@ -505,24 +506,21 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
   });
   /** Order #1, planned by 1-1, approved and split into #2 in acme/lib and #3 in acme/web. */
   const split: Event[] = [
-    { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy },
-    {
-      type: 'batch.recipe_chosen',
+    eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+    recipeChosenBy.label({ batchId: '1-1', recipe: 'mash', reason: 'label', source: 'label' }),
+    eventBuilders['step.scheduled']({
       batchId: '1-1',
-      recipe: 'mash',
-      reason: 'label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', batchId: '1-1', stepId: 'plan', attempt: 1, deadlineAt: routeBy },
-    {
-      type: 'step.started',
+      stepId: 'plan',
+      attempt: 1,
+      deadlineAt: routeBy,
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
       attempt: 1,
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
@@ -536,9 +534,8 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
           subOrders: [subOrder('lib', 'acme/lib'), subOrder('web', 'acme/web')],
         },
       },
-    },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: [
         { issue: 2, repo: 'acme/lib', entry: 'lib' },
@@ -546,9 +543,8 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
       ],
       dependencies: [],
       plan: { stepId: 'plan', attempt: 1 },
-    },
-    {
-      type: 'batch.approved',
+    }),
+    eventBuilders['batch.approved']({
       batchId: '1-1',
       stepId: 'plan',
       attempt: 1,
@@ -556,27 +552,32 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
       by: 'grace',
       via: 'terminal',
       at,
-    },
-    { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
     // Its label so far, as a driver left it.
-    {
-      type: 'effect.applied',
+    eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: '1-1', effect: 'label.1' }),
       result: { label: 'foedrum:sub-orders' },
-    },
+    }),
   ];
   /** Sub-order `issue`'s batch on tap with `url`, and the pull request merged. */
   const merged = (issue: number, url: string): Event[] => [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: `${issue}-1`,
       order: { issue },
       parentBatchId: '1-1',
       routeBy,
-    },
-    { type: 'effect.applied', key: effectKey.encode(pullRequestKey(`${issue}-1`)), result: url },
-    { type: 'batch.on_tap', batchId: `${issue}-1`, pullRequests: [url] },
-    { type: 'pull_request.ended', batchId: `${issue}-1`, pullRequest: url, state: 'merged' },
+    }),
+    eventBuilders['effect.applied']({
+      key: effectKey.encode(pullRequestKey(`${issue}-1`)),
+      result: url,
+    }),
+    eventBuilders['batch.on_tap']({ batchId: `${issue}-1`, pullRequests: [url] }),
+    eventBuilders['pull_request.ended']({
+      batchId: `${issue}-1`,
+      pullRequest: url,
+      state: 'merged',
+    }),
   ];
   /** The label the next revision of 1-1 leaves, or none due. */
   const next = async (events: readonly Event[]) => {
@@ -597,12 +598,15 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
   describe("on a claimed order's Brewery issue (ADR 0144)", () => {
     /** The same plan, brewed by 1-1 as the claimed acme/web#1, whose order is the Brewery issue #20. */
     const claimed: Event[] = [
-      { type: 'batch.ordered', batchId: '1-1', order: { issue: 1, repo: 'acme/web' }, routeBy },
-      {
-        type: 'effect.applied',
+      eventBuilders['batch.ordered']({
+        batchId: '1-1',
+        order: { issue: 1, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: '1-1', effect: 'order.issue' }),
         result: 20,
-      },
+      }),
       ...split.slice(1),
     ];
 

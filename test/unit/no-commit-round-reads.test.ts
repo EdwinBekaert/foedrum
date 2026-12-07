@@ -19,6 +19,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { recipeBrewers, stepLimits } from '../helpers/step-limits.ts';
 
 const TESTS = 'b'.repeat(40);
@@ -27,19 +28,12 @@ const SECOND = 'd'.repeat(40);
 const GAUGER = 'e'.repeat(40);
 
 const head: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'deep-brew',
-    reason: 'a shared path',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
 ];
 
 /** The Gauger's first round and the Cellarman's first, which committed FIRST. */
@@ -181,13 +175,11 @@ describe('a Cellarman round right after a Gauger round that committed (#1415)', 
     const again: Event[] = [
       ...head,
       ...first,
-      {
-        type: 'batch.recipe_chosen',
+      recipeChosenBy.label({
         batchId: 'b1',
         recipe: 'deep-brew',
         reason: 'a person chose it again',
-        source: 'label',
-      },
+      }),
       ...gauged(GAUGER),
       ...second(GAUGER),
     ];
@@ -267,8 +259,7 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
   /** The finding about the change as a whole in the limits of his second round, when they have one. */
   const found = (events: readonly Event[]) => stepLimits(events, 'implement', 2).findingsRoute;
 
-  const killed: Event = {
-    type: 'step.finished',
+  const killed = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...roundRef('green', 1),
     outcome: { kind: 'failed', retryable: true, reason: 'ran out of time' },
@@ -282,7 +273,7 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
         tail: '',
       },
     ],
-  };
+  });
 
   it('gives one finding about the change as a whole for the first failure on its tree', () => {
     const limits = stepLimits(afterGreen([failedCheckAttempt('green', 1)]), 'implement', 2);
@@ -291,12 +282,11 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
   });
 
   it('gives none for a check that failed with no readings', () => {
-    const bare: Event = {
-      type: 'step.finished',
+    const bare = eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...roundRef('green', 1),
       outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
-    };
+    });
     assert.equal(found(afterGreen([bare])), undefined);
   });
 
@@ -381,11 +371,10 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
   });
 
   it('gives one for a check that ran in no recorded worktree', () => {
-    const unplaced: Event = {
-      type: 'step.started',
+    const unplaced = eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...roundRef('green', 1),
-    };
+    });
     const events = [
       ...head,
       ...first,

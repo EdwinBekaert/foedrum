@@ -15,6 +15,7 @@ import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { PlannedSubOrder } from '../../src/schemas/plan.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -41,37 +42,16 @@ const entry = (id: string, repo: string, more: Partial<PlannedSubOrder> = {}): P
   ...more,
 });
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  routeBy,
-});
-const brewing = (batchId: string): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId: 'build',
-  attempt: 1,
-  deadlineAt: routeBy,
-});
 const opened = (batchId: string, url: string): Event[] => [
-  { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-  { type: 'batch.on_tap', batchId, pullRequests: [url] },
+  eventBuilders['effect.applied']({ key: effectKey.encode(pullRequestKey(batchId)), result: url }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
 ];
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
-const released: Event = {
-  type: 'release.observed',
+const released = eventBuilders['release.observed']({
   repo: lib,
   package: '@acme/lib',
   version: 'v1.4.0',
   url: libRelease,
-};
+});
 
 /**
  * Order #1, planned by batch 1-1 and split into #2 in acme/lib and #3 in acme/web, which waits for
@@ -95,17 +75,15 @@ const split = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] 
     }),
   );
   return [
-    ordered('1-1', 1),
-    {
-      type: 'batch.recipe_chosen',
+    eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+    recipeChosenBy.label({ batchId: '1-1', recipe: 'mash', reason: 'label' }),
+    eventBuilders['step.scheduled']({
       batchId: '1-1',
-      recipe: 'mash',
-      reason: 'label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', batchId: '1-1', stepId: 'plan', attempt: 1, deadlineAt: routeBy },
-    {
-      type: 'step.started',
+      stepId: 'plan',
+      attempt: 1,
+      deadlineAt: routeBy,
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
@@ -116,40 +94,53 @@ const split = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] 
         branch: 'foedrum/1-1/plan/1',
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
       attempt: 1,
       outcome: { kind: 'succeeded', output },
-    },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: entries.map(({ issue, entry: { id, repo } }) => ({ issue, repo, entry: id })),
       dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
       plan: { stepId: 'plan', attempt: 1 },
-    },
-    { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
   ];
 };
 
 /** #2 merged and acme/lib released after it; #3 ordered and brewing. */
 const libReleased: Event[] = [
-  ordered('2-1', 2, '1-1'),
+  eventBuilders['batch.ordered']({
+    batchId: '2-1',
+    order: { issue: 2 },
+    parentBatchId: '1-1',
+    routeBy,
+  }),
   ...opened('2-1', libPull),
-  ended('2-1', libPull, 'merged'),
+  eventBuilders['pull_request.ended']({ batchId: '2-1', pullRequest: libPull, state: 'merged' }),
   released,
-  ordered('3-1', 3, '1-1'),
-  brewing('3-1'),
+  eventBuilders['batch.ordered']({
+    batchId: '3-1',
+    order: { issue: 3 },
+    parentBatchId: '1-1',
+    routeBy,
+  }),
+  eventBuilders['step.scheduled']({
+    batchId: '3-1',
+    stepId: 'build',
+    attempt: 1,
+    deadlineAt: routeBy,
+  }),
 ];
 /** Both sub-orders merged. */
 const bothMerged: Event[] = [
   ...libReleased,
   ...opened('3-1', webPull),
-  ended('3-1', webPull, 'merged'),
+  eventBuilders['pull_request.ended']({ batchId: '3-1', pullRequest: webPull, state: 'merged' }),
 ];
 
 /** The lines of the status comment the order's batch 1-1 gets for `state`, naming `login` as gh's. */
@@ -205,13 +196,12 @@ describe('the end of a split order (ADR 0293)', () => {
   });
 
   it('rolls up a sub-order whose step has started as running (ADR 0385): regression test', async () => {
-    const started: Event = {
-      type: 'step.started',
+    const started = eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '3-1',
       stepId: 'build',
       attempt: 1,
-    };
+    });
     const lines = await statusLines(fold([...split(), ...libReleased, started]));
     assert.ok(lines.includes('- #3 in acme/web: running, no pull request yet'), lines.join('\n'));
   });
@@ -238,14 +228,18 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(more),
       ...bothMerged,
-      ordered('4-1', 4, '1-1'),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.ordered']({
+        batchId: '4-1',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '4-1',
         by: 'ann',
         via: 'terminal',
-      },
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(lines.includes('- #4 in acme/cli: done, no pull request yet'), lines.join('\n'));
@@ -266,14 +260,18 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(more),
       ...bothMerged,
-      ordered('4-1', 4, '1-1'),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.ordered']({
+        batchId: '4-1',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '4-1',
         by: 'ann',
         via: 'terminal',
-      },
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(
@@ -301,24 +299,27 @@ describe('the end of a split order (ADR 0293)', () => {
     const claimedSplit = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] => {
       const [, ...planned] = split(more);
       return [
-        { type: 'batch.ordered', batchId: '1-1', order: { issue: 1, repo: web }, routeBy },
-        {
-          type: 'effect.applied',
+        eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1, repo: web }, routeBy }),
+        eventBuilders['effect.applied']({
           key: effectKey.encode({ batchId: '1-1', effect: 'order.issue' }),
           result: 100,
-        },
+        }),
         ...planned,
       ];
     };
     const cancelledSub: Event[] = [
-      ordered('4-1', 4, '1-1'),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.ordered']({
+        batchId: '4-1',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '4-1',
         by: 'ann',
         via: 'terminal',
-      },
+      }),
     ];
     const more = [{ issue: 4, entry: entry('cli', 'acme/cli') }];
 
@@ -366,14 +367,13 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(),
       ...libReleased,
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         reason: { kind: 'routing', deadlineAt: routeBy },
         options: ['retry', 'cancel'],
         remindAt: routeBy,
-      },
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(
@@ -410,7 +410,11 @@ describe('the end of a split order (ADR 0293)', () => {
       ...split(),
       ...libReleased,
       ...opened('3-1', webPull),
-      ended('3-1', webPull, 'closed'),
+      eventBuilders['pull_request.ended']({
+        batchId: '3-1',
+        pullRequest: webPull,
+        state: 'closed',
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(
@@ -482,9 +486,23 @@ describe('the end of a split order (ADR 0293)', () => {
       ...split(),
       ...libReleased,
       ...opened('3-1', webPull),
-      ended('3-1', webPull, 'closed'),
-      ordered('3-2', 3, '1-1'),
-      brewing('3-2'),
+      eventBuilders['pull_request.ended']({
+        batchId: '3-1',
+        pullRequest: webPull,
+        state: 'closed',
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '3-2',
+        order: { issue: 3 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '3-2',
+        stepId: 'build',
+        attempt: 1,
+        deadlineAt: routeBy,
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(
@@ -504,9 +522,18 @@ describe('the end of a split order (ADR 0293)', () => {
   it('names no sub-order that waits with no batch for its blocker, whose plan entry is ready (regression test)', async () => {
     const state = fold([
       ...split(),
-      ordered('2-1', 2, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '2-1',
+        order: { issue: 2 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('2-1', libPull),
-      ended('2-1', libPull, 'merged'),
+      eventBuilders['pull_request.ended']({
+        batchId: '2-1',
+        pullRequest: libPull,
+        state: 'merged',
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(lines.includes('- #3 in acme/web: not ordered yet'), lines.join('\n'));
@@ -519,9 +546,18 @@ describe('the end of a split order (ADR 0293)', () => {
     ];
     const state = fold([
       ...split(more),
-      ordered('2-1', 2, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '2-1',
+        order: { issue: 2 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('2-1', libPull),
-      ended('2-1', libPull, 'merged'),
+      eventBuilders['pull_request.ended']({
+        batchId: '2-1',
+        pullRequest: libPull,
+        state: 'merged',
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(lines.includes('- #3 in acme/web: not ordered yet'), lines.join('\n'));
@@ -533,16 +569,30 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(more),
       ...bothMerged,
-      ordered('4-1', 4, '1-1'),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.ordered']({
+        batchId: '4-1',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '4-1',
         by: 'ann',
         via: 'terminal',
-      },
-      ordered('4-2', 4, '1-1'),
-      brewing('4-2'),
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '4-2',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '4-2',
+        stepId: 'build',
+        attempt: 1,
+        deadlineAt: routeBy,
+      }),
     ]);
     const lines = await statusLines(state);
     assert.ok(lines.includes('- #4 in acme/cli: ready, no pull request yet'), lines.join('\n'));
@@ -553,13 +603,12 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(),
       ...bothMerged,
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         by: 'ann',
         via: 'terminal',
-      },
+      }),
     ]);
     const github = fakeGitHub();
     assert.deepEqual(
@@ -577,9 +626,13 @@ describe('the end of a split order (ADR 0293)', () => {
   it('closes an order that was never split as before (regression test)', async () => {
     const github = fakeGitHub();
     const state = fold([
-      ordered('5-1', 5),
+      eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 }, routeBy }),
       ...opened('5-1', webPull),
-      ended('5-1', webPull, 'merged'),
+      eventBuilders['pull_request.ended']({
+        batchId: '5-1',
+        pullRequest: webPull,
+        state: 'merged',
+      }),
     ]);
     await settle(
       breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
@@ -608,8 +661,13 @@ describe('the end of a split order (ADR 0293)', () => {
 describe('a sub-order a person recorded merged (ADR 1496)', () => {
   const byHand = 'https://github.com/acme/lib/pull/9';
   const cancelled: Event[] = [
-    ordered('2-1', 2, '1-1'),
-    { type: 'batch.cancelled', batchId: '2-1', by: 'ada', via: 'terminal', at: routeBy },
+    eventBuilders['batch.ordered']({
+      batchId: '2-1',
+      order: { issue: 2 },
+      parentBatchId: '1-1',
+      routeBy,
+    }),
+    eventBuilders['batch.cancelled']({ batchId: '2-1', by: 'ada', via: 'terminal', at: routeBy }),
   ];
   const recorded = [...cancelled, subOrderMerged(2, byHand, '1-1')];
   // The terminal recorded `ada`; public text names the login gh uses, `alice`.
@@ -641,9 +699,18 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
       ...split(),
       ...recorded,
       { ...released, version: 'v1.5.0' },
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '3-1',
+        order: { issue: 3 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('3-1', webPull),
-      ended('3-1', webPull, 'merged'),
+      eventBuilders['pull_request.ended']({
+        batchId: '3-1',
+        pullRequest: webPull,
+        state: 'merged',
+      }),
     ]);
     const github = fakeGitHub();
     await settle(
@@ -698,16 +765,26 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
       ...split(),
       ...recorded,
       { ...released, version: 'v1.5.0' },
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '3-1',
+        order: { issue: 3 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('3-1', webPull),
-      ended('3-1', webPull, 'merged'),
+      eventBuilders['pull_request.ended']({
+        batchId: '3-1',
+        pullRequest: webPull,
+        state: 'merged',
+      }),
     ];
     const applied = (...effects: string[]): Event[] =>
-      effects.map((effect) => ({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: '1-1', effect }),
-        result: null,
-      }));
+      effects.map((effect) =>
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: '1-1', effect }),
+          result: null,
+        }),
+      );
     // The order's own close went out; its sub-order's did not.
     const orderClosed = fold([...merged, ...applied('close.comment', 'close.issue')]);
     const batch = (state: State) => state.batches.get('1-1') ?? assert.fail('no batch 1-1');
@@ -737,16 +814,15 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     const state = fold([
       ...split(),
       ...recorded,
-      ordered('1-2', 1),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '1-2', order: { issue: 1 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '1-2',
         subOrders: [
           { issue: 2, repo: lib },
           { issue: 3, repo: web },
         ],
         dependencies: [],
-      },
+      }),
     ]);
     const effects = breweryCloseEffects({
       marks: fakeGitHub().marks('alice'),
@@ -778,13 +854,12 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     const state = fold([
       ...split(),
       ...recorded,
-      ordered('9-1', 9),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '9-1', order: { issue: 9 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '9-1',
         subOrders: [{ issue: 10, repo: web }],
         dependencies: [],
-      },
+      }),
       subOrderMerged(10, other, '9-1'),
     ]);
     const batch = state.batches.get('1-1') ?? assert.fail('no batch 1-1');

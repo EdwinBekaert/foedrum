@@ -8,6 +8,7 @@ import { judgedMutant, mutantRoundBefore } from '../../src/engine/mutant-rounds.
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { attemptAt, ran as attemptRan, DEADLINE_AT } from '../helpers/brett-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 
 const first = 'c'.repeat(40);
@@ -39,8 +40,8 @@ const ran = (
 ): Event[] => attemptRan(stepId, attempt, outcome, { mutants: [killed], ...options });
 
 const start: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE_AT },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE_AT }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' }),
   ...ran('implement', 1, succeeded, { commit: 'a'.repeat(40) }),
 ];
 

@@ -22,6 +22,7 @@ import {
 } from '../../src/engine/merged-checks.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow, tickOf } from '../helpers/judged-checks-log.ts';
 import {
   baseChecked,
@@ -82,7 +83,7 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     const state = fold([
       ...openedOnTap('m1'),
       slotRecord('m1', 'taken', at(50)),
-      { type: 'pull_request.ended', batchId: 'm1', pullRequest: first, state: 'merged' },
+      eventBuilders['pull_request.ended']({ batchId: 'm1', pullRequest: first, state: 'merged' }),
     ]);
     assert.equal(runningChecks(state, slots(1)), 0);
   });
@@ -91,7 +92,7 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     const state = fold([
       ...openedOnTap('m1'),
       slotRecord('m1', 'taken', at(50)),
-      { type: 'batch.cancelled', batchId: 'm1', by: 'ann', via: 'terminal', at: at(1) },
+      eventBuilders['batch.cancelled']({ batchId: 'm1', by: 'ann', via: 'terminal', at: at(1) }),
     ]);
     assert.equal(runningChecks(state, slots(1)), 0);
   });
@@ -99,7 +100,7 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
   it('frees the slot when its pull request is checked, and keeps the slot of another pull request', () => {
     const held: Event[] = [
       ...openedOnTap('m1'),
-      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first, second] },
+      eventBuilders['batch.on_tap']({ batchId: 'm1', pullRequests: [first, second] }),
       slotRecord('m1', 'taken', at(50)),
     ];
     const other = fold([...held, baseChecked('m1', firstHead, undefined, {}, second)]);
@@ -163,7 +164,7 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
   it('frees the slot of its pull request when its run released it, and keeps the slot of another pull request', () => {
     const held: Event[] = [
       ...openedOnTap('m1'),
-      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first, second] },
+      eventBuilders['batch.on_tap']({ batchId: 'm1', pullRequests: [first, second] }),
       slotRecord('m1', 'taken', at(50)),
     ];
     const other = fold([...held, slotRecord('m1', 'released', at(10), second)]);
@@ -180,14 +181,13 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
   it('keeps no trace of a record written again once its run released the slot, and records no check', () => {
     const state = fold([
       ...openedOnTap('m1'),
-      {
-        type: 'pull_request.base_check_slot',
+      eventBuilders['pull_request.base_check_slot']({
         batchId: 'm1',
         pullRequest: first,
         phase: 'waits',
         deadlineAt: at(20),
         lapsesAt: at(50),
-      },
+      }),
       slotRecord('m1', 'released', at(10)),
     ]);
     assert.equal(state.batches.get('m1')?.baseCheckSlot, undefined);
@@ -201,14 +201,13 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     const at30 = readAt(30);
     const at50 = readAt(50);
     const running = stepBatch('c1', { deadlineAt: at(120), startedAt: at(0) });
-    const writtenAgain: Event = {
-      type: 'pull_request.base_check_slot',
+    const writtenAgain = eventBuilders['pull_request.base_check_slot']({
       batchId: 'm1',
       pullRequest: first,
       phase: 'waits',
       deadlineAt: at(20),
       lapsesAt: at(50),
-    };
+    });
     const plain = fold([...running, ...openedOnTap('m1'), slotRecord('m1', 'waits', at(20))]);
     const again = fold([...running, ...openedOnTap('m1'), writtenAgain]);
     assert.deepStrictEqual(again.batches.get('m1')?.baseCheckSlot, {
@@ -228,7 +227,7 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
       ...stepBatch('c1', { deadlineAt: at(120), startedAt: at(0) }),
       ...openedOnTap('m1'),
       slotRecord('m1', 'waits', at(40)),
-      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first] },
+      eventBuilders['batch.on_tap']({ batchId: 'm1', pullRequests: [first] }),
     ]);
     assert.equal(state.batches.get('m1')?.baseCheckSlot, undefined);
     assert.equal(waitsForSlot(state, slots(1), mergedTreeRef('m1')), false);
@@ -433,12 +432,6 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
   const conflict = baseChecked('m1', firstHead, newTip, {
     conflicts: ['src/a.ts'],
   }) as RecordedEvent;
-  const ended = (state: 'merged' | 'closed'): RecordedEvent => ({
-    type: 'pull_request.ended',
-    batchId: 'm1',
-    pullRequest: first,
-    state,
-  });
 
   it('keeps the slot of a run underway when the intake pass records a conflict of its pull request', () => {
     const { held, record } = underway();
@@ -535,8 +528,14 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
   // An ended pull request counts for nothing as soon as its end is recorded, so these two
   // check the stop and what the run records, not the order in which the slot frees.
   const stopsOfAnEnd: [string, RecordedEvent][] = [
-    ['the merge of its pull request', ended('merged')],
-    ['the close of its pull request', ended('closed')],
+    [
+      'the merge of its pull request',
+      eventBuilders['pull_request.ended']({ batchId: 'm1', pullRequest: first, state: 'merged' }),
+    ],
+    [
+      'the close of its pull request',
+      eventBuilders['pull_request.ended']({ batchId: 'm1', pullRequest: first, state: 'closed' }),
+    ],
   ];
   for (const [name, event] of stopsOfAnEnd) {
     it(`stops the run and records nothing of it, on ${name}`, async () => {
