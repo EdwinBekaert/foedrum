@@ -72,13 +72,15 @@ export interface TickInput {
   slotGiven?: (ref: AttemptRef) => boolean;
   /** Whether a driver would start a scheduled attempt; every one by default. */
   starts?: Starts;
+  /** Whether this driver's start expired the lease: its attempt is lost, never expired. None by default. */
+  expiredAtStart?: (lease: Lease) => boolean;
 }
 
 /** An engine command about one batch. */
 type BatchCommand = Extract<EngineCommand, { batchId: string }>;
 
 export interface TickPlan {
-  /** At most one per batch, to decide in this order. */
+  /** At most one per batch, but for the lose of each child of a parallel group this start expired. */
   commands: BatchCommand[];
   /** Every expired lease but those of lost attempts it leaves to the next tick. */
   releaseLeases: string[];
@@ -86,7 +88,10 @@ export interface TickPlan {
   failed?: { batchId: string; error: unknown }[];
 }
 
-/** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
+/**
+ * The commands one tick issues: deadlines first (invariant I5), except for an attempt whose lease
+ * this driver's start expired, then lost, then stalled attempts.
+ */
 export const planTick = (input: TickInput): TickPlan => {
   const {
     state,
@@ -124,32 +129,47 @@ export const planTick = (input: TickInput): TickPlan => {
       failed.set(batchId, error);
     }
   };
+  // The attempts whose lease this driver's start expired died with its earlier run: the lost rule
+  // below takes them, never the deadline, which would leave a batch Stuck after a long stop.
+  const lostAtStart = new Set(
+    expiredLeases
+      .filter((lease) => input.expiredAtStart?.(lease) === true)
+      .map((lease) => lease.attemptKey),
+  );
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined)
-      reading(batchId, () => dueCommand(state, batch, now, recipes, openOrders, waitsForCheck));
+    if (batch !== undefined) {
+      reading(batchId, () =>
+        dueCommand(state, batch, now, recipes, openOrders, waitsForCheck, lostAtStart),
+      );
+    }
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
-  // deadline with no lease.
+  // deadline with no lease. A child whose lease this start expired is lost now: its deadline may
+  // be past, and the next tick would find it due.
   const kept = new Set<string>();
-  for (const { attemptKey: key, owner, expiresAt } of expiredLeases) {
+  const siblingsLost: BatchCommand[] = [];
+  for (const lease of expiredLeases) {
+    const { attemptKey: key, owner, expiresAt } = lease;
     const ref = attemptKey.decode(key);
     const batch = ref && state.batches.get(ref.batchId);
     const lost = batch && running(batch).find((attempt) => isSame(attempt, ref));
     if (lost?.phase !== 'started') continue;
-    if (commands.get(lost.batchId)?.kind === 'lose' || failed.has(lost.batchId)) {
+    const loses = commands.get(lost.batchId)?.kind === 'lose';
+    if (failed.has(lost.batchId) || (loses && !lostAtStart.has(key))) {
       kept.add(key);
       continue;
     }
-    const reason = expiredLeaseReason(owner, expiresAt);
-    issue({
+    const command: BatchCommand = {
       kind: 'lose',
       batchId: lost.batchId,
       stepId: lost.stepId,
       attempt: lost.attempt,
-      reason,
-    });
+      reason: expiredLeaseReason(owner, expiresAt),
+    };
+    if (loses) siblingsLost.push(command);
+    else issue(command);
   }
   for (const batch of state.batches.values()) {
     reading(batch.id, () => stallCommand(batch, progress, recipes, now));
@@ -158,7 +178,7 @@ export const planTick = (input: TickInput): TickPlan => {
     reading(batch.id, () => fixCommand(state, batch, recipes));
   }
   return {
-    commands: [...commands.values()],
+    commands: [...commands.values(), ...siblingsLost],
     releaseLeases: expiredLeases.map((lease) => lease.attemptKey).filter((key) => !kept.has(key)),
     ...(failed.size === 0
       ? {}
@@ -195,7 +215,8 @@ function dueCommand(
   now: Date,
   recipes: Recipes,
   openOrders: number,
-  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean = () => false,
+  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean,
+  lostAtStart: ReadonlySet<string>,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
@@ -217,7 +238,13 @@ function dueCommand(
       const waits = (attempt: AttemptRef & { phase: string }): boolean =>
         attempt.phase === 'scheduled' && (held || waitsForCheck(batch, attempt));
       const [late] = running(batch)
-        .filter((attempt) => isDue(attempt.deadlineAt) && !waits(attempt) && !open(attempt))
+        .filter(
+          (attempt) =>
+            isDue(attempt.deadlineAt) &&
+            !waits(attempt) &&
+            !open(attempt) &&
+            !lostAtStart.has(attemptKey.encode(attempt)),
+        )
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
       return (
         late && { kind: 'expire', batchId: batch.id, stepId: late.stepId, attempt: late.attempt }

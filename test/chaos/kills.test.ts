@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { lostToStoppedDriver } from '../../src/engine/lost-reason.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import {
   type ChaosRun,
@@ -126,6 +127,7 @@ describe('chaos runs', () => {
       'killed again soon after a restart',
       'an attempt of the killed run lost and retried',
       'a kill mid-group retried only the children that had not ended',
+      'an attempt lost and retried though its deadline passed while the engine was down',
     ];
     const seen = new Set<string>();
     // Fixed seeds, so what the harness reaches does not depend on FOEDRUM_SEED: the first ones
@@ -163,6 +165,24 @@ describe('chaos runs', () => {
             if (retriedAlone(events, at)) {
               seen.add('a kill mid-group retried only the children that had not ended');
             }
+          }
+          // An attempt lost to a stopped driver at or after its own deadline: the stop outlasted
+          // it, and the loss came before the deadline could make the batch Stuck (ADR 1613).
+          const deadlineAt = engine
+            .state()
+            .batches.get(batchId)
+            ?.steps.get(stepId)
+            ?.attempts.get(attempt)?.deadlineAt;
+          if (
+            retried &&
+            lostToStoppedDriver(event.outcome) &&
+            event.at !== undefined &&
+            deadlineAt !== undefined &&
+            Date.parse(deadlineAt) <= Date.parse(event.at)
+          ) {
+            seen.add(
+              'an attempt lost and retried though its deadline passed while the engine was down',
+            );
           }
         }
       });

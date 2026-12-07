@@ -801,6 +801,31 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     assert.ok(prompt.startsWith(goOn('brew.md', 'turns')));
   });
 
+  it('a retry after a stopped driver hears a comment made since, after being told what happened (ADR 1613)', async () => {
+    const stopped: StepOutcome = {
+      kind: 'failed',
+      retryable: true,
+      reason: 'the attempt was lost: the lease of cellar expired at 2026-10-15T12:30:00.000Z',
+    };
+    const events = [
+      ...brewery,
+      eventBuilders['step.finished']({
+        at: endedAt,
+        ...brewRef('12-1', 1),
+        outcome: stopped,
+        claude,
+      }),
+      ...resumedAttempt('12-1', 2),
+    ];
+    const plans = plansOf(
+      () => events,
+      async () => [comment(502, 'Not that way.')],
+    );
+    const { prompt } = await plans.plan(startOf('12-1', 2));
+    assert.deepEqual(texts(prompt), ['Not that way.']);
+    assert.ok(prompt.startsWith(goOn('brew.md', 'stopped')));
+  });
+
   it('the input limit counts what is added, not what the session holds', async () => {
     const big = 'x'.repeat(600 * 1024);
     const told = resumedPlans(retried([heard(502)]), async () => [
