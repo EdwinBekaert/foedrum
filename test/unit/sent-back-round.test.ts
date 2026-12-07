@@ -166,6 +166,73 @@ describe('sentBackRound (ADR 0474)', () => {
   });
 });
 
+describe('sentBackRound for the round a rewind with a note scheduled (ADR 1639)', () => {
+  const note = 'Rewrite these tests on eventBuilders';
+
+  it("names the round a rewind with a note scheduled, and the red tests of the run before the rewind, though it is its run's only success", () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge', note),
+      ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    const round = sentBackRound(batch, 'gauge', cellarman);
+    assert.equal(round?.from, roundStart);
+    assert.deepEqual(round?.redTests, ['adds two numbers']);
+  });
+
+  it('starts a retry of that round at the worktree of the round it retries', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge', note),
+      ...attemptStartedAt('gauge', 2, roundStart).map((event) =>
+        event.type === 'step.finished' ? { ...event, outcome: failed } : event,
+      ),
+      ...retryStartedAt(3, retryStart),
+    ]);
+    const round = sentBackRound(batch, 'gauge', cellarman);
+    assert.equal(round?.from, roundStart);
+    assert.deepEqual(round?.redTests, ['adds two numbers']);
+  });
+
+  it('is undefined for a round a rewind with no note scheduled: regression test', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge'),
+      ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a round a rewind with a note scheduled when no round succeeded before it: regression test', () => {
+    const batch = batchOf([
+      ...attemptOf('gauge', 1, {}, failed),
+      rewoundTo('gauge', note),
+      ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a later round of the step that no route sent, after the rewind round succeeded: regression test', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge', note),
+      ...attemptStartedAt('gauge', 2, roundStart),
+      ...attemptStartedAt('gauge', 3, retryStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a round of another step than the one the rewind went to: regression test', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptOf('implement', 1),
+      rewoundTo('implement', note),
+      ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+});
+
 describe('stepTests for a step with no succeeded attempt (ADR 0474)', () => {
   it('names no tests, whether the step failed or has no attempt', () => {
     const batch = batchOf([
