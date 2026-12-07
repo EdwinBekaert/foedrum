@@ -6,6 +6,7 @@ import { mutated } from '../../src/checks/mutant-run.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const refused = () => {
   throw new Error('nothing is read or run for an attempt with no mutants');
@@ -61,16 +62,14 @@ describe('mutated, an out doc without mutants (ADR 0441)', () => {
         commit: 'c'.repeat(40),
       };
       const started = fold([
-        { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-        {
-          type: 'batch.recipe_chosen',
+        eventBuilders['batch.ordered']({
           batchId: '12-1',
-          recipe: 'taste',
-          reason: 'l',
-          source: 'label',
-        },
-        { type: 'step.scheduled', ...at, deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at, worktree },
+          order: { issue: 12 },
+          routeBy: deadlineAt,
+        }),
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l' }),
+        eventBuilders['step.scheduled']({ ...at, deadlineAt }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at, worktree }),
       ]);
       // A call is recorded before it is refused: a refusal alone ends the same, since a run that
       // throws keeps the attempt's own end when it has no mutants.

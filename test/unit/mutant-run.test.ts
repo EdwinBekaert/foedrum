@@ -22,6 +22,7 @@ import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/eve
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 
@@ -42,27 +43,34 @@ const worktree = (stepId: string, commit: string) => ({
 
 /** The batch: its implement step started at `base` and succeeded, then Brett started at `head`. */
 const eventsOf = (brettDeadline = deadlineAt): Event[] => [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l' }),
+  eventBuilders['step.scheduled']({
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 1,
+    deadlineAt,
+  }),
+  eventBuilders['step.started']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     at: t0.toISOString(),
     worktree: worktree('implement', base),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     at: t0.toISOString(),
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt: brettDeadline },
-  { type: 'step.started', ...ref, at: t0.toISOString(), worktree: worktree('brett', head) },
+  }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt: brettDeadline }),
+  eventBuilders['step.started']({
+    ...ref,
+    at: t0.toISOString(),
+    worktree: worktree('brett', head),
+  }),
 ];
 
 /** The code the change added, at `head`. */
@@ -400,12 +408,11 @@ describe('mutated', () => {
   it('a store without mutants folds as today (regression test)', () => {
     const state = fold([
       ...eventsOf(),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'succeeded', output: null },
-      },
+      }),
     ]);
     const attempt = state.batches.get('12-1')?.steps.get('brett')?.attempts.get(1);
     assert.equal(attempt?.phase, 'finished');
@@ -1520,7 +1527,7 @@ describe('mutated, its edges', () => {
   it("a Brewery order's attempt with checkouts and no worktree runs no mutant (regression test)", async () => {
     const events = eventsOf().map((event) =>
       event.type === 'step.started' && event.stepId === 'brett'
-        ? { type: 'step.started' as const, ...ref, at: event.at }
+        ? eventBuilders['step.started']({ ...ref, at: event.at })
         : event,
     );
     const end: AttemptEnd = {
@@ -1598,11 +1605,10 @@ describe('mutated, its edges', () => {
 describe('mutated, round two', () => {
   it('reads the change from the base the batch merged, not its start (ADR 0164, regression test)', async () => {
     const moved = 'd'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: moved, merged: 'e'.repeat(40) },
-    };
+    });
     // Only the merged base's diff is the change: one from the start would be refused. The merge is
     // on the line to the commit Brett's worktree is at, and to no other head.
     const fromMoved: Git = onTheLineTo(async (cwd, args, options) => {
@@ -1626,11 +1632,10 @@ describe('mutated, round two', () => {
   });
 
   it('reads the change from where the batch started when the merge is not on the line to the head (ADR 0452)', async () => {
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: 'd'.repeat(40), merged: 'e'.repeat(40) },
-    };
+    });
     // Only the diff from the start is the change: one from the merged base would be refused. The
     // merge is off the line to the commit Brett's worktree is at, and on the line to any other head.
     const offLine = onTheLineTo(git, head, ['e'.repeat(40)]);
@@ -1647,11 +1652,10 @@ describe('mutated, round two', () => {
 
   it("asks git whether the merge is on the line to the commit Brett's worktree is at, not to its branch: regression test (ADR 0488)", async () => {
     const mergeCommit = 'e'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: 'd'.repeat(40), merged: mergeCommit },
-    };
+    });
     const asked: string[] = [];
     const answering = onTheLineTo(git, head);
     const recording: Git = (cwd, args, options) => {
@@ -1675,13 +1679,15 @@ describe('mutated, round two', () => {
     assert.equal(first?.description.length, MAX_MUTANT_TEXT);
     assert.ok(first?.description.endsWith('…'));
     assert.equal(second?.description, '[left out: a name that looks like a secret]');
-    const finished = Event.safeParse({
-      type: 'step.finished',
-      ...ref,
-      at: t0.toISOString(),
-      outcome: { kind: 'succeeded', output: null },
-      mutants: ended.mutants,
-    });
+    const finished = Event.safeParse(
+      eventBuilders['step.finished']({
+        ...ref,
+        at: t0.toISOString(),
+        outcome: { kind: 'succeeded', output: null },
+        // The end's records are read-only, the event's a plain list: the same records.
+        mutants: ended.mutants as MutantRecord[],
+      }),
+    );
     assert.equal(finished.success, true, JSON.stringify(finished.error?.issues));
   });
 
@@ -1850,10 +1856,9 @@ const byLine = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
 
 /** The Taster's round that asks for changes and the Cellarman's fix that follows it. */
 const taster = (attempt: number): Event[] => [
-  { type: 'step.scheduled', ...at('tasting', attempt), deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('tasting', attempt) },
-  {
-    type: 'step.finished',
+  eventBuilders['step.scheduled']({ ...at('tasting', attempt), deadlineAt }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at('tasting', attempt) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('tasting', attempt),
     outcome: {
@@ -1861,45 +1866,46 @@ const taster = (attempt: number): Event[] => [
       retryable: false,
       reason: 'blocked (findings): the Taster asks for changes: the clamp is off by one',
     },
-  },
-  {
-    type: 'step.scheduled',
+  }),
+  eventBuilders['step.scheduled']({
     ...at('implement', attempt + 1),
     deadlineAt,
     route: { from: 'tasting', why: 'findings' },
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', attempt + 1) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('implement', attempt + 1),
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('implement', attempt + 1),
     outcome: { kind: 'succeeded', output: null },
-  },
+  }),
 ];
 
 /** The Gauger's round a surviving mutant sends the batch to, and the Cellarman's code after it. */
 const gauger = (attempt: number): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     ...at('gauge', attempt),
     deadlineAt,
     route: { from: 'brett', why: 'findings' },
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('gauge', attempt) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at('gauge', attempt) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('gauge', attempt),
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...at('implement', attempt + 1), deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', attempt + 1) },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.scheduled']({ ...at('implement', attempt + 1), deadlineAt }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('implement', attempt + 1),
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('implement', attempt + 1),
     outcome: { kind: 'succeeded', output: null },
-  },
+  }),
 ];
 
 /**
@@ -1916,15 +1922,13 @@ const batchAt = (
   ...earlier.flatMap(({ commit, mutants }, index): Event[] => {
     const attempt = index + 1;
     return [
-      { type: 'step.scheduled', ...at('brett', attempt), deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...at('brett', attempt), deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('brett', attempt),
         worktree: worktree('brett', commit),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         ...at('brett', attempt),
         at: '2026-10-15T12:00:00.000Z',
         // A survivor blocks a blocking step, which the Gauger's round then answers.
@@ -1937,17 +1941,16 @@ const batchAt = (
                 reason: 'blocked (findings): the tests let a mutant survive',
               },
         mutants,
-      },
+      }),
       ...(between === 'taster' ? taster(attempt) : gauger(attempt)),
     ];
   }),
-  { type: 'step.scheduled', ...at('brett', earlier.length + 1), deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...at('brett', earlier.length + 1), deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('brett', earlier.length + 1),
     worktree: worktree('brett', running),
-  },
+  }),
 ];
 
 /** The code at `head2` of a round that put the `sub` line above the code of round 1. */
