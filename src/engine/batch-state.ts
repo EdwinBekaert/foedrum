@@ -22,9 +22,15 @@ export type WaitingFor =
 /** How a batch ended. */
 export type DoneHow =
   | { kind: 'pull_requests'; merged: readonly string[]; closed: readonly string[] }
-  | { kind: 'sub_orders' }
+  | { kind: 'sub_orders'; dropped?: readonly number[] }
   | { kind: 'cancelled'; by: string; via: string }
   | { kind: 'no_pull_request' };
+
+/** How a split order ended, in words: the sub-orders a person dropped (ADR 1570) are named. */
+export const subOrdersDoneWords = (dropped: readonly number[] | undefined): string =>
+  dropped === undefined
+    ? 'every sub-order merged'
+    : `every sub-order merged or dropped (${dropped.map((issue) => `#${issue}`).join(', ')})`;
 
 export type BatchState =
   /** Brewing, with attempts scheduled and none started: nothing runs it yet (ADR 0429). */
@@ -85,7 +91,14 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
         return { kind: 'done', how: { kind: 'no_pull_request' } };
       }
       const end = orderEnd(rows);
-      if (end?.kind === 'done') return { kind: 'done', how: { kind: 'sub_orders' } };
+      const dropped = rows
+        .filter(({ state }) => state === 'dropped')
+        .map(({ subOrder }) => subOrder);
+      if (end?.kind === 'done') {
+        const how: DoneHow =
+          dropped.length === 0 ? { kind: 'sub_orders' } : { kind: 'sub_orders', dropped };
+        return { kind: 'done', how };
+      }
       if (end !== undefined && end.left.length > 0) {
         const subOrders = end.left.map(({ subOrder }) => subOrder);
         return { kind: 'waiting', for: { kind: 'open_order', subOrders } };

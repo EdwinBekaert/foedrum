@@ -4,7 +4,7 @@
 // events alone (`pull_request.ended`); each effect is found by its key before it is applied
 // (ADR 0033). A claimed batch's Brewery issue closes with its claim's release (ADR 0144). A split
 // order's issue closes once every sub-order its latest breakdown keeps merged or was dropped
-// (ADR 0293, ADR 1570). A rack batch's issue closes once rack ran to its end, with no pull request
+// (ADR 1570). A rack batch's issue closes once rack ran to its end, with no pull request
 // (ADR 0387).
 
 import { pullRequestOf } from '../schemas/events.ts';
@@ -17,6 +17,7 @@ import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
 import { orderEnd, subOrderRows } from './order-end.ts';
 import { answerer } from './pull-request.ts';
+import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
@@ -60,10 +61,25 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   if (issue === undefined || !latestOf(state, batch, issue)) return undefined;
   // A split order's batch opened no pull request: its sub-orders' are its work (ADR 0293).
   if (batch.decomposed === true) {
-    const end = orderEnd(subOrderRows(state, batch.issue));
+    const rows = subOrderRows(state, batch.issue);
+    const end = orderEnd(rows);
     if (batch.lane.kind !== 'on_tap' || end?.kind !== 'done') return undefined;
+    const dropped = rows
+      .filter(({ state: where }) => where === 'dropped')
+      .map(({ subOrder }) => `#${subOrder}`)
+      .join(', ');
+    if (end.pullRequests.length === 0) {
+      return {
+        issue,
+        body: `Every sub-order was dropped, not built: ${dropped}. Foedrum closes this order.`,
+      };
+    }
     const names = namesOf(end.pullRequests).join(', ');
-    return { issue, body: `Every sub-order merged: ${names}. Foedrum closes this order.` };
+    const merged = `Every sub-order merged: ${names}. Foedrum closes this order.`;
+    return {
+      issue,
+      body: dropped === '' ? merged : `${merged}\n\nDropped, not built: ${dropped}.`,
+    };
   }
   // Rack ran to its end, with no pull request: its issue is closed, so the next opens (ADR 0387).
   const { lane } = batch;
@@ -121,13 +137,13 @@ const droppedCloses = (
   [...state.subOrders.values()].flatMap(({ issue, dropped }) => {
     if (dropped === undefined || dropped.closeOn !== batch.id) return [];
     const who = `${answerer(login)} via ${dropped.via}`;
-    const body = `Dropped, not built: ${dropped.reason}; recorded by ${who}; Foedrum closes this issue.`;
+    const body = `Dropped, not built: ${plain(dropped.reason)}; recorded by ${who}; Foedrum closes this issue.`;
     return [byHandClose(batch, 'dropped', issue, body)];
   });
 
 /**
  * Whether the close of `batch`'s Brewery issue, or of a sub-order merged or dropped by hand it
- * carries, is due and not all applied (ADR 0336, ADR 1496, ADR 1570): rack keeps the batch until
+ * carries, is due and not all applied (ADR 0336): rack keeps the batch until
  * it is.
  */
 export const closeStillDue = (state: State, batch: Batch): boolean => {

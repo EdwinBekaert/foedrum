@@ -538,3 +538,69 @@ describe('foedrum status of an order with a sub-order dropped (ADR 1570)', () =>
     assert.doesNotMatch(formatOrderStatus(state, [batchOf(state)], new Map()), /dropped/);
   });
 });
+
+describe('how an order ends when some of its sub-orders were dropped (ADR 1570)', () => {
+  const someDropped = (): State =>
+    fold([...split(notReady), ...bothMerged, subOrderDropped(4, why, '1-1')]);
+  const allDropped = (): State =>
+    fold([...split(), subOrderDropped(2, why, '1-1'), subOrderDropped(3, why, '1-1')]);
+
+  it('says on its Done lines that the others merged and which were dropped', async () => {
+    const state = someDropped();
+    const lines = await statusLines(state);
+    assert.ok(
+      lines.includes('🍻 **Done**: every sub-order merged or dropped (#4)'),
+      lines.join('\n'),
+    );
+    assert.deepEqual(statusRow(state, batchOf(state)).slice(2), [
+      'done',
+      'every sub-order merged or dropped (#4)',
+    ]);
+  });
+
+  it('ends an order whose every sub-order was dropped, with no pull request to name', async () => {
+    const state = allDropped();
+    const lines = await statusLines(state);
+    assert.ok(
+      lines.includes('🍻 **Done**: every sub-order merged or dropped (#2, #3)'),
+      lines.join('\n'),
+    );
+    const github = fakeGitHub();
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
+    assert.equal(github.issue(brewery, 1).state, 'closed');
+    assert.match(
+      github.issue(brewery, 1).comments[0]?.body ?? '',
+      /^Every sub-order was dropped, not built: #2, #3\. Foedrum closes this order\.\n\n/,
+    );
+  });
+
+  it("names the sub-orders dropped in the order's closing comment, after the pull requests", async () => {
+    const github = fakeGitHub();
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      someDropped(),
+      '1-1',
+    );
+    assert.match(
+      github.issue(brewery, 1).comments[0]?.body ?? '',
+      /^Every sub-order merged: acme\/lib#8, acme\/web#31\. Foedrum closes this order\.\n\nDropped, not built: #4\.\n\n/,
+    );
+  });
+
+  it('writes the reason in the sub-order close comment as plain text', async () => {
+    const github = fakeGitHub();
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      fold([...split(notReady), ...bothMerged, subOrderDropped(4, 'see @ann and #12', '1-1')]),
+      '1-1',
+    );
+    assert.match(
+      github.issue(brewery, 4).comments[0]?.body ?? '',
+      /^Dropped, not built: see &#64;ann and \\#12; recorded by /,
+    );
+  });
+});

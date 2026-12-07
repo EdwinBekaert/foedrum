@@ -7,6 +7,7 @@ import {
   type DoneHow,
   readyWords,
   stateWords,
+  subOrdersDoneWords,
   waitingWords,
 } from '../engine/batch-state.ts';
 import {
@@ -253,7 +254,7 @@ const doneText = (how: DoneHow): string => {
         ...(how.closed.length === 0 ? [] : [`closed without merging: ${how.closed.join(' ')}`]),
       ].join('; ');
     case 'sub_orders':
-      return 'every sub-order merged';
+      return subOrdersDoneWords(how.dropped);
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':

@@ -195,8 +195,7 @@ function rule(state: State, event: Event): string | undefined {
     case 'wind_down.ended':
     // decide refuses a rank of an order that left the queue (ADR 0208).
     case 'order.ranked':
-    // decide refuses a record of what is no sub-order, or merged already (ADR 1496), or dropped
-    // already (ADR 1570).
+    // decide refuses a record of what is no sub-order, or merged or dropped already (ADR 1570).
     case 'sub_order.merged':
     case 'sub_order.dropped':
       return undefined;

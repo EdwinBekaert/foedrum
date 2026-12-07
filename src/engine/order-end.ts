@@ -12,7 +12,11 @@ import { mergedOf, releaseAfterMerge } from './ready-set.ts';
 import { type SubOrderPullRequest, subOrderPullRequests } from './sibling-pull-requests.ts';
 
 /** Why a sub-order keeps its order open: it cannot merge until a person acts on it. */
-export type LeftWhy = 'cancelled' | 'closed without merging' | 'needs refinement';
+export type LeftWhy =
+  | 'cancelled'
+  | 'closed without merging'
+  | 'needs refinement'
+  | 'waits for a dropped sub-order';
 
 /** A sub-order of the order, in merge order, as the order's status comment rolls it up. */
 export interface SubOrderRow extends SubOrderPullRequest {
@@ -38,13 +42,25 @@ const notReady = (state: State, { plan }: SubOrder): boolean => {
   return entry?.ready === false;
 };
 
+/** Whether a breakdown holds `issue` behind a sub-order a person dropped, which never merges. */
+const waitsForDropped = (state: State, issue: number): boolean =>
+  [...state.orders.values()].some(({ dependencies }) =>
+    dependencies.some(
+      ({ subOrder, blockedBy }) =>
+        subOrder === issue && state.subOrders.get(blockedBy)?.dropped !== undefined,
+    ),
+  );
+
 /** Why `row`'s sub-order keeps the order open, or undefined: merged, dropped, or only waiting. */
 const leftWhy = (state: State, row: SubOrderPullRequest): LeftWhy | undefined => {
   if (row.state === 'merged' || row.state === 'dropped') return undefined;
   const subOrder = state.subOrders.get(row.subOrder);
   if (subOrder === undefined) return undefined;
   const latest = subOrder.batchIds.at(-1);
-  if (latest === undefined) return notReady(state, subOrder) ? 'needs refinement' : undefined;
+  if (latest === undefined) {
+    if (notReady(state, subOrder)) return 'needs refinement';
+    return waitsForDropped(state, row.subOrder) ? 'waits for a dropped sub-order' : undefined;
+  }
   if (state.batches.get(latest)?.lane.kind === 'cancelled') return 'cancelled';
   // A newer batch brewing again is only waiting.
   const closed = row.state === 'closed' && openedPullRequest(state, latest) === row.pullRequest;

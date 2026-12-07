@@ -1,6 +1,6 @@
 # 1570. `foedrum drop` records that a sub-order is not built and no longer keeps its order open
 
-Date: 2026-12-06 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a sub-order a person dropped no longer waits for a correction, and its Brewery issue is closed with a comment) and [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (the order ends once every sub-order its latest breakdown keeps merged or was dropped)
+Date: 2026-12-06 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a sub-order a person dropped no longer waits for a correction, and its Brewery issue is closed with a comment), [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (the order ends once every sub-order its latest breakdown keeps merged or was dropped) and [1496](1496-foedrum-merged-records-a-sub-order-s-work-merged-in-a-pull-request-no-batch-opened.md) (`foedrum merged` refuses a sub-order dropped)
 
 ## Context
 A split order ends once every sub-order its latest breakdown keeps merged (ADR 0293).
@@ -23,8 +23,10 @@ Its Brewery issue was closed, but #136 stayed On tap with "see to what keeps the
 - **From then on a dropped sub-order no longer keeps its order open**: `orderEnd` counts it as done and leaves it out of what is left, so the order ends once every other sub-order merged, a claimed order's claim waits for no dropped sub-order, and a dropped sub-order with no batch holds no open-order slot.
   The intake never orders it (`readySubOrders`).
   An order whose every sub-order was dropped ends as well, with no pull request to name.
+  Its Done line says `every sub-order merged or dropped (#<n>, …)`, and its closing comment names the pull requests that merged and, in a second paragraph, the sub-orders dropped (`Every sub-order was dropped, not built: #<n>, ….` when none merged).
+- **A sub-order that waits for a dropped one keeps its order open, and says so**: it has no batch and never will, since the merge it waits for never comes, so `orderEnd` lists it as left with the reason `waits for a dropped sub-order`, the status comment and `foedrum status` ask a person to see to what keeps the order open, and it holds the open-order slot until they do.
 - **Its row says why**: the order's status comment shows `dropped, <reason>`, never who, since the terminal's user name stays out of public text ([0509](0509-every-line-that-names-who-did-something-names-the-github-login-never-the-terminal-user-name.md)); `foedrum status <order>` shows a line `#<n> dropped: <reason> (<by> via <via>)`; a running order does not list it among the sub-orders that brew.
-- **Its Brewery issue is closed with a comment that says why**, `Dropped, not built: <reason>; recorded by <login> via <surface>; Foedrum closes this issue.`, naming the login gh uses or `a person`, then the close, through the ledger (ADR 0296).
+- **Its Brewery issue is closed with a comment that says why**, `Dropped, not built: <reason as plain text>; recorded by <login> via <surface>; Foedrum closes this issue.`, naming the login gh uses or `a person`, then the close, through the ledger (ADR 0296).
   The keys are `dropped.<issue>.comment` and `dropped.<issue>.issue` on the batch the record belongs to, so a later breakdown never writes them again, and rack keeps that batch while they are due (`closeStillDue`).
   An issue a person closed already gets no comment and no second close.
   The command applies them before it returns, on each order batch its records belong to, as `foedrum merged` does.
@@ -32,7 +34,7 @@ Its Brewery issue was closed, but #136 stayed On tap with "see to what keeps the
 ## Consequences
 - A person can end an order whose remaining sub-order will not be built, without cancelling the order or planning it again.
 - "Cancelled" still means a person stopped a sub-order and decides later; "dropped" means they decided it is not built.
-- A sub-order that waited for a dropped one stays held, and keeps its order open: the person drops it too, or plans the order again.
+- A sub-order that waited for a dropped one stays held, and its order shows it as what keeps it open: the person drops it too, or plans the order again.
 - Old logs fold as before: they hold no `sub_order.dropped`, and nothing migrates.
 
 ## Existing Brewery
