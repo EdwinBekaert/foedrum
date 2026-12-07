@@ -13,6 +13,7 @@ import {
   type SupervisorOptions,
 } from '../../src/engine/supervisor-loop.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const minute = 60_000;
@@ -26,33 +27,40 @@ const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'], stall: { minutes: 20 } }),
 });
 
-/** An Ordered batch, to be routed `routeBy` minutes from t0 (default a day). */
-const ordered = (batchId: string, routeBy = 24 * 60): Event => ({
-  type: 'batch.ordered',
+/** The fields of an Ordered batch, to be routed `routeBy` minutes from t0 (default a day). */
+const orderOf = (batchId: string, routeBy = 24 * 60) => ({
   batchId,
   order: { issue: Number(batchId.slice(1)) },
   routeBy: iso(routeBy),
 });
 const brewing = (batchId: string, deadline: number, recipe = 'pint'): Event[] => [
-  ordered(batchId),
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'feature label', source: 'label' },
-  { type: 'step.scheduled', batchId, stepId: 'plan', attempt: 1, deadlineAt: iso(deadline) },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId: 'plan', attempt: 1 },
+  eventBuilders['batch.ordered'](orderOf(batchId)),
+  recipeChosenBy.label({ batchId, recipe, reason: 'feature label' }),
+  eventBuilders['step.scheduled']({ batchId, stepId: 'plan', attempt: 1, deadlineAt: iso(deadline) }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId,
+    stepId: 'plan',
+    attempt: 1,
+  }),
 ];
 const conditioning = (batchId: string, remindAt: number): Event[] => [
-  ordered(batchId),
-  { type: 'batch.waiting', batchId, on: { kind: 'merge', pullRequest }, remindAt: iso(remindAt) },
+  eventBuilders['batch.ordered'](orderOf(batchId)),
+  eventBuilders['batch.waiting']({
+    batchId,
+    on: { kind: 'merge', pullRequest },
+    remindAt: iso(remindAt),
+  }),
 ];
 const stuck = (batchId: string, remindAt: number): Event[] => [
   ...brewing(batchId, 60),
-  {
-    type: 'batch.stuck',
+  eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: { kind: 'waiting_for_session', stepId: 'plan' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt: iso(remindAt),
-  },
+  }),
 ];
 const plan = (batchId: string, attempt = 1): AttemptRef => ({ batchId, stepId: 'plan', attempt });
 
@@ -168,7 +176,7 @@ describe('createSupervisor', () => {
     });
 
     it('makes an Ordered batch Stuck on routing within one tick of its routing deadline', async () => {
-      append(ordered('b1', 30));
+      append(eventBuilders['batch.ordered'](orderOf('b1', 30)));
       const engine = supervisor();
       now = at(29);
       assert.equal((await engine.tick()).appended, 0);
@@ -276,13 +284,14 @@ describe('createSupervisor', () => {
         // the tick asks for b2's progress.
         progress: {
           progress: () => {
-            append({
-              type: 'batch.cancelled',
-              at: '2026-10-15T12:00:00.000Z',
-              batchId: 'b1',
-              by: 'ada',
-              via: 'terminal',
-            });
+            append(
+              eventBuilders['batch.cancelled']({
+                at: '2026-10-15T12:00:00.000Z',
+                batchId: 'b1',
+                by: 'ada',
+                via: 'terminal',
+              }),
+            );
             return undefined;
           },
         },

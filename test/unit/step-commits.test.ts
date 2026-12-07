@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptOf, batchOf } from '../helpers/rewind-events.ts';
 
 const TIP = 'e'.repeat(40);
@@ -140,37 +141,19 @@ describe('stepCommits (ADR 0478)', () => {
   const deadlineAt = '2026-10-18T12:30:00.000Z';
   const at = '2026-10-15T12:00:00.000Z';
   const ordered: Event[] = [
-    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
   ];
   const ids = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
-  const scheduled = (attempt: number, retry = false): Event => ({
-    type: 'step.scheduled',
-    ...ids(attempt),
-    deadlineAt,
-    ...(retry ? { retry: true } : {}),
-  });
   const session = { id: 'gauge-session', worktree: '/work/acme.api/attempts/12-1/gauge/1' };
-  /** An attempt of the gauge step that started at `commit`, in the worktree on its own branch. */
-  const started = (attempt: number, commit: string, ran?: typeof session): Event => ({
-    type: 'step.started',
-    at,
-    ...ids(attempt),
-    ...(ran === undefined ? {} : { session: ran }),
-    worktree: {
-      repo: 'acme/api',
-      path: `/work/acme.api/attempts/12-1/gauge/${attempt}`,
-      branch: `foedrum/12-1/gauge/${attempt}`,
-      commit,
-    },
+  /** The worktree of an attempt of the gauge step that started at `commit`, on its own branch. */
+  const worktreeOf = (attempt: number, commit: string) => ({
+    repo: 'acme/api',
+    path: `/work/acme.api/attempts/12-1/gauge/${attempt}`,
+    branch: `foedrum/12-1/gauge/${attempt}`,
+    commit,
   });
-  const succeeded = (attempt: number, tip: string): Event => ({
-    type: 'step.finished',
-    at,
-    ...ids(attempt),
-    outcome: { kind: 'succeeded', output: null },
-    tip,
-  });
+  const succeeded: StepOutcome = { kind: 'succeeded', output: null };
   const commitsOf = (events: Event[]) => {
     const batch = fold([...ordered, ...events]).batches.get('12-1');
     assert.ok(batch);
@@ -178,101 +161,117 @@ describe('stepCommits (ADR 0478)', () => {
   };
 
   it('ends at the tip the attempt that succeeded recorded, never at its branch, which the cleanup removes', () => {
-    const commits = commitsOf([scheduled(1), started(1, START), succeeded(1, FIRST_TIP)]);
+    const commits = commitsOf([
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: FIRST_TIP }),
+    ]);
     assert.deepEqual(commits, { from: START, to: FIRST_TIP });
   });
 
   it('ends at the tip of the latest attempt that succeeded, from where the first started', () => {
     const commits = commitsOf([
-      scheduled(1),
-      started(1, START),
-      succeeded(1, FIRST_TIP),
-      scheduled(2),
-      started(2, FIRST_TIP),
-      succeeded(2, SECOND_TIP),
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: FIRST_TIP }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, FIRST_TIP) }),
+      eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
     ]);
     assert.deepEqual(commits, { from: START, to: SECOND_TIP });
   });
 
   it('ends at the tip of the latest attempt that succeeded, not of a later one that failed', () => {
     const commits = commitsOf([
-      scheduled(1),
-      started(1, START),
-      succeeded(1, FIRST_TIP),
-      scheduled(2),
-      started(2, FIRST_TIP),
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: FIRST_TIP }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, FIRST_TIP) }),
+      eventBuilders['step.finished']({
         at,
         ...ids(2),
         outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
-      },
+      }),
     ]);
     assert.deepEqual(commits, { from: START, to: FIRST_TIP });
   });
 
   it('ends at the tip the resuming attempt recorded when it finished the session of a crashed one', () => {
     const commits = commitsOf([
-      scheduled(1),
-      started(1, START, session),
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), session, worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({
         at,
         ...ids(1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      scheduled(2, true),
+      }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt, retry: true }),
       // No worktree of its own: it ran in the first attempt's.
-      { type: 'step.started', at, ...ids(2), session: { ...session, resumes: session.id } },
-      succeeded(2, SECOND_TIP),
+      eventBuilders['step.started']({ at, ...ids(2), session: { ...session, resumes: session.id } }),
+      eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
     ]);
     assert.deepEqual(commits, { from: START, to: SECOND_TIP });
   });
 
   it('has no commits for a step none of whose attempts succeeded (regression test)', () => {
-    const failed: Event = {
-      type: 'step.finished',
+    const failed = eventBuilders['step.finished']({
       at,
       ...ids(1),
       outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
-    };
-    assert.equal(commitsOf([scheduled(1), started(1, START), failed]), undefined);
-  });
-
-  /** A person's rewind of the batch to `toStepId`, its tree at `sha`. */
-  const rewound = (toStepId: string, sha: string): Event => ({
-    type: 'batch.rewound',
-    batchId: '12-1',
-    toStepId,
-    by: 'maintainer',
-    via: 'terminal',
-    shas: { 'Acme/API': sha },
+    });
+    assert.equal(
+      commitsOf([
+        eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+        eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+        failed,
+      ]),
+      undefined,
+    );
   });
 
   it('ends where a later rewind put the batch, back past the tip of its latest success', () => {
     const commits = commitsOf([
-      scheduled(1),
-      started(1, START),
-      succeeded(1, FIRST_TIP),
-      scheduled(2),
-      started(2, FIRST_TIP),
-      succeeded(2, SECOND_TIP),
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: FIRST_TIP }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, FIRST_TIP) }),
+      eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
       // The next step, whose attempt the person rewinds to.
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-      rewound('implement', FIRST_TIP),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 1,
+        deadlineAt,
+      }),
+      // A person's rewind of the batch to the next step, its tree at the first tip.
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'implement',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'Acme/API': FIRST_TIP },
+      }),
     ]);
     assert.deepEqual(commits, { from: START, to: FIRST_TIP });
   });
 
   it('ends at the tip of a success after the rewind, which ran from where it put the batch (regression test)', () => {
     const commits = commitsOf([
-      scheduled(1),
-      started(1, START),
-      succeeded(1, SECOND_TIP),
-      rewound('gauge', START),
-      scheduled(2),
-      started(2, START),
-      succeeded(2, FIRST_TIP),
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: SECOND_TIP }),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'gauge',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'Acme/API': START },
+      }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, START) }),
+      eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: FIRST_TIP }),
     ]);
     assert.deepEqual(commits, { from: START, to: FIRST_TIP });
   });
