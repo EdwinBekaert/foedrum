@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -18,13 +19,14 @@ describe('runServe', () => {
   const served = async (at: boolean) => {
     f.store = { ...openSqliteEventStore(':memory:'), close: () => {} };
     f.store.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: t0.toISOString(),
-        ...(at ? { at: t0.toISOString() } : {}),
-      }),
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '12-1',
+          order: { issue: 12 },
+          routeBy: t0.toISOString(),
+          ...(at ? { at: t0.toISOString() } : {}),
+        }),
+      ),
     );
     createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
       { kind: 'route', batchId: '12-1', recipe: 'stout', reason: 'label', source: 'label' },

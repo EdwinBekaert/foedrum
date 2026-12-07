@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { cleanedLine, lastingLines } from '../../src/cli/serve-lines.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
 const web = (number: number) => `https://github.com/acme/web/pull/${number}`;
@@ -13,38 +14,34 @@ const web = (number: number) => `https://github.com/acme/web/pull/${number}`;
 const separators = String.fromCharCode(0x2028, 0x2029);
 
 const setup: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: at },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'stout',
-    reason: 'label',
-    source: 'label',
-  },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'brew', attempt: 1, deadlineAt: at },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'brew', attempt: 1, deadlineAt: at }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'brew',
     attempt: 1,
-  },
+  }),
 ];
-const finished = (more: Partial<Extract<Event, { type: 'step.finished' }>>): Event => ({
-  type: 'step.finished',
+/** The fields of brew's attempt 1, succeeded with an out doc that says `Brewed`. */
+const brewed: Omit<Extract<Event, { type: 'step.finished' }>, 'type'> = {
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId: 'brew',
   attempt: 1,
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
-  ...more,
-});
+};
 const between = (then: Event[]): string[] => {
   const before: State = fold(setup);
   return lastingLines(before, fold(then, before));
 };
 const tapped = (...pullRequests: string[]): State =>
-  fold([...setup, finished({}), { type: 'batch.on_tap', batchId: '12-1', pullRequests }]);
+  fold([
+    ...setup,
+    eventBuilders['step.finished'](brewed),
+    eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests }),
+  ]);
 const cleaning = (done: string[], kept: string[] = [], failed: string[] = []) =>
   ({ kind: 'cleaned', batchId: '12-1', report: { done, kept, failed } }) as const;
 
@@ -58,18 +55,21 @@ describe('lastingLines of one batch', () => {
       toolErrors: 0,
       denied: [],
     };
-    assert.deepStrictEqual(between([finished({ receipt })]), ['#12 brew #1 succeeded (1m 1s)']);
+    assert.deepStrictEqual(between([eventBuilders['step.finished']({ ...brewed, receipt })]), [
+      '#12 brew #1 succeeded (1m 1s)',
+    ]);
   });
 
   it('says the tokens of a step that reports no time', () => {
     const usage = { inputTokens: 5, outputTokens: 6, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    assert.deepStrictEqual(between([finished({ usage })]), [
+    assert.deepStrictEqual(between([eventBuilders['step.finished']({ ...brewed, usage })]), [
       '#12 brew #1 succeeded (5 input, 6 output tokens)',
     ]);
   });
 
   it('says a step that needs input in words', () => {
-    const asking = finished({
+    const asking = eventBuilders['step.finished']({
+      ...brewed,
       outcome: {
         kind: 'needs_input',
         questions: [
@@ -82,8 +82,7 @@ describe('lastingLines of one batch', () => {
 
   it('keeps what a model wrote on the one line of its Stuck', () => {
     const [line = ''] = between([
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         reason: {
@@ -94,7 +93,7 @@ describe('lastingLines of one batch', () => {
         },
         options: ['retry'],
         remindAt: at,
-      },
+      }),
     ]);
     assert.ok(line.includes('one two three'), JSON.stringify(line));
     assert.equal(line.split(/[\r\n]/).length, 1, JSON.stringify(line));
@@ -104,22 +103,21 @@ describe('lastingLines of one batch', () => {
   it('says a pull request that opened after another, and only the new one', () => {
     const before = tapped(web(7));
     const after = fold(
-      [{ type: 'batch.on_tap', batchId: '12-1', pullRequests: [web(7), web(8)] }],
+      [eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7), web(8)] })],
       before,
     );
     assert.deepStrictEqual(lastingLines(before, after), [`#12 opened pull request ${web(8)}`]);
   });
 
   describe('a batch sent back to brew a fix and put on tap again with its pull request', () => {
-    const rewound: Event = {
-      type: 'batch.rewound',
+    const rewound = eventBuilders['batch.rewound']({
       batchId: '12-1',
       toStepId: 'brew',
       by: 'octocat',
       via: 'terminal',
       shas: {},
-    };
-    const tappedAgain: Event = { type: 'batch.on_tap', batchId: '12-1', pullRequests: [web(7)] };
+    });
+    const tappedAgain = eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] });
 
     it('says it opened once, over the ticks of the fix round', () => {
       const announced = new Set<string>();
@@ -146,7 +144,13 @@ describe('lastingLines of one batch', () => {
   it('says the end of a pull request that the first tick did not know', () => {
     const before = tapped(web(7));
     const after = fold(
-      [{ type: 'pull_request.ended', batchId: '12-1', pullRequest: web(7), state: 'merged' }],
+      [
+        eventBuilders['pull_request.ended']({
+          batchId: '12-1',
+          pullRequest: web(7),
+          state: 'merged',
+        }),
+      ],
       before,
     );
     assert.deepStrictEqual(lastingLines(before, after), [`#12 pull request ${web(7)} was merged`]);
