@@ -482,10 +482,7 @@ describe('planTick: a stop longer than a deadline (ADR 1613, amending ADR 0529)'
 
   it('only releases the lease this start expired of an attempt that finished, though its deadline passed: regression test', () => {
     const events: Event[] = [
-      ordered('b1'),
-      recipeChosenBy.label({ recipe: 'pint' }),
-      scheduled('b1', past),
-      started('b1'),
+      ...brewing('b1', past),
       eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
