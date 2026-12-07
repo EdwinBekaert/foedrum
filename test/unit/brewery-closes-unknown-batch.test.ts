@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { breweryCloseEffects } from '../../src/engine/brewery-closes.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -22,10 +23,7 @@ describe('breweryCloseEffects.due', () => {
     const commands: Parameters<CommandLog['issue']>[0][] = [
       { kind: 'order', batchId: '12-1', order: { issue: 12 } },
       { kind: 'route', batchId: '12-1', recipe: 'rack', reason: 'label', source: 'label' },
-      {
-        kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-      },
+      { kind: 'record', event: eventBuilders['step.started'](ref) },
       {
         kind: 'finish',
         ...ref,

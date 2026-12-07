@@ -14,6 +14,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -80,16 +81,14 @@ describe('breweryCloseEffects', () => {
     issue({ kind: 'order', batchId, order: ordered });
     issue({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
-    issue({
-      kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-    });
+    issue({ kind: 'record', event: eventBuilders['step.started'](ref) });
     issue({ kind: 'finish', ...ref, ending: succeeded });
   };
+  /** Records that `pullRequest` of `batchId` ended as `state`. */
   const ended = (pullRequest: string, state: 'merged' | 'closed', batchId = '12-1'): void =>
     issue({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId, pullRequest, state },
+      event: eventBuilders['pull_request.ended']({ batchId, pullRequest, state }),
     });
   const order = () => github.issue(brewery, 12);
   const ledger = (effect: string) => store.findEffect({ batchId: '12-1', effect });
@@ -254,28 +253,31 @@ describe('breweryCloseEffects', () => {
   it('closes a split order’s sub-issue once its batch’s pull request merged (ADR 0285)', async () => {
     const routeBy = '2026-11-01T10:00:00.000Z';
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '1-1',
-        subOrders: [{ issue: 12, repo: 'acme/web' }],
-        dependencies: [],
-      });
-      tx.append({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] });
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '12-1',
-        order: { issue: 12 },
-        parentBatchId: '1-1',
-        routeBy,
-      });
+      tx.append(eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }));
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '1-1',
+          subOrders: [{ issue: 12, repo: 'acme/web' }],
+          dependencies: [],
+        }),
+      );
+      tx.append(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }));
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '12-1',
+          order: { issue: 12 },
+          parentBatchId: '1-1',
+          routeBy,
+        }),
+      );
       // The ledger's open of its pull request, which the order's sub-orders are read by.
-      tx.append({
-        type: 'effect.applied',
-        key: effectKey.encode(pullRequestKey('12-1')),
-        result: web,
-      });
-      tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [web] });
+      tx.append(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(pullRequestKey('12-1')),
+          result: web,
+        }),
+      );
+      tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web] }));
     });
     ended(web, 'merged');
     const driver = await open();
@@ -290,11 +292,12 @@ describe('breweryCloseEffects', () => {
     onTap('one', 'web-7', { issue: 7, repo: 'acme/web' });
     // The driver opened #13 as the claimed issue's Brewery issue.
     store.withTransaction((tx) => {
-      tx.append({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
-        result: 13,
-      });
+      tx.append(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
+          result: 13,
+        }),
+      );
     });
     ended(web, 'merged', 'web-7');
     const driver = await open();

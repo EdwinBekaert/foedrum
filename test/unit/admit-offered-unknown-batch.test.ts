@@ -5,18 +5,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { admit } from '../../src/engine/admit.ts';
 import { fold } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 describe('an answer for a batch that was never ordered', () => {
   it('is refused by the fold, not as an option the batch does not offer', () => {
-    const resumed: Event = {
-      type: 'batch.resumed',
+    const resumed = eventBuilders['batch.resumed']({
       batchId: 'b1',
       by: 'octocat',
       via: 'comment',
       action: 'answer',
       findings: { fix: [1], ignore: [2] },
-    };
+    });
     const decision = admit(fold([]), [resumed]);
     assert.equal(decision.kind, 'refused', JSON.stringify(decision));
     const reason = decision.kind === 'refused' ? decision.reason : '';

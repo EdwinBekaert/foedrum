@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { findingsRouteOf, type GroupOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const batchId = '12-1';
@@ -25,20 +26,23 @@ const blockedBy = {
 
 /** The round of `taste`, which blocked on `kept` and `more` findings, and sent the batch back. */
 const events = (kept: number, more: number, ...retries: number[]): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', ...brew(1), deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brew(1) },
-  {
-    type: 'step.finished',
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...brew(1), deadlineAt }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...brew(1) }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...brew(1),
     outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', batchId, stepId: 'taste', attempt: 1, deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId: 'taste', attempt: 1 },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.scheduled']({ batchId, stepId: 'taste', attempt: 1, deadlineAt }),
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId,
+    stepId: 'taste',
+    attempt: 1,
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId: 'taste',
@@ -48,22 +52,20 @@ const events = (kept: number, more: number, ...retries: number[]): Event[] => [
       kept: Array.from({ length: kept }, (_, at) => found('src/a.ts', at + 1)),
       more,
     },
-  } as Event,
-  {
-    type: 'step.scheduled',
+  }),
+  eventBuilders['step.scheduled']({
     ...brew(2),
     deadlineAt,
     route: { from: 'taste', why: 'findings' },
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brew(2) },
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...brew(2) }),
   ...retries.flatMap((attempt): Event[] => [
-    {
-      type: 'step.finished',
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...brew(attempt - 1),
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-    },
-    { type: 'step.scheduled', ...brew(attempt), deadlineAt, retry: true },
+    }),
+    eventBuilders['step.scheduled']({ ...brew(attempt), deadlineAt, retry: true }),
   ]),
 ];
 
@@ -104,15 +106,14 @@ describe('findingsRouteOf (#1181, ADR 0435)', () => {
       const at = all.findIndex((event) => event.type === 'step.scheduled' && event.attempt === 2);
       const other = { batchId, stepId: 'other', attempt: 1 };
       const round: Event[] = [
-        { type: 'step.scheduled', ...other, deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...other },
-        {
-          type: 'step.finished',
+        eventBuilders['step.scheduled']({ ...other, deadlineAt }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...other }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...other,
           outcome: blockedBy,
           findings: { kept: [found('src/b.ts', 2)], more },
-        } as Event,
+        }),
       ];
       return [...all.slice(0, at), ...round, ...all.slice(at)];
     };
