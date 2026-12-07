@@ -14,6 +14,7 @@ import {
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type AttemptRef, planClean } from '../../src/workspace/attempt-worktrees.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const batch = (id: string, lane: Lane): Batch => ({
   id,
@@ -560,9 +561,8 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
     commit: string,
     outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
   ): Event[] => [
-    { type: 'step.scheduled', batchId: '2-1', stepId, attempt, deadlineAt: at },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ batchId: '2-1', stepId, attempt, deadlineAt: at }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       stepId,
@@ -573,42 +573,39 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
         branch: `foedrum/2-1/${stepId}/${attempt}`,
         commit,
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       stepId,
       attempt,
       outcome,
-    },
+    }),
   ];
   const succeeded = { kind: 'succeeded', output: {} } as const;
   const failed = { kind: 'failed', retryable: false, reason: 'blocked' } as const;
-  const stuck = (stepId: string): Event => ({
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '2-1',
-    reason: { kind: 'attempts_exhausted', stepId, attempts: 1, lastReason: 'blocked' },
-    options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-    remindAt: at,
-  });
-  const skip: Event = { type: 'batch.resumed', batchId: '2-1', action: 'skip', ...human };
+  const stuck = (stepId: string): Event =>
+    eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '2-1',
+      reason: { kind: 'attempts_exhausted', stepId, attempts: 1, lastReason: 'blocked' },
+      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      remindAt: at,
+    });
+  const skip = eventBuilders['batch.resumed']({ batchId: '2-1', action: 'skip', ...human });
   const growler = (source: 'router' | 'human'): Event =>
     source === 'human'
-      ? {
-          type: 'batch.recipe_chosen',
+      ? recipeChosenBy.human({
           batchId: '2-1',
           recipe: 'growler',
           reason: 'another recipe fits better',
-          source,
           ...human,
-        }
-      : { type: 'batch.recipe_chosen', batchId: '2-1', recipe: 'growler', reason: 'label', source };
+        })
+      : recipeChosenBy.router({ batchId: '2-1', recipe: 'growler', reason: 'label' });
   // The run seed 136113810 shrank to: tests#1 failed at the base and was skipped, implement#1
   // succeeded there; a new recipe ran tests#2 at implement#1's tip and implement#2 after it.
   const brewed: Event[] = [
-    { type: 'batch.ordered', batchId: '2-1', order: { issue: 2 }, routeBy: at },
+    eventBuilders['batch.ordered']({ batchId: '2-1', order: { issue: 2 }, routeBy: at }),
     growler('router'),
     ...ran('tests', 1, BASE, failed),
     stuck('tests'),
@@ -617,15 +614,14 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
     ...ran('review', 1, T1, failed),
     stuck('review'),
     growler('human'),
-    { type: 'batch.resumed', batchId: '2-1', action: 'recipe', ...human },
+    eventBuilders['batch.resumed']({ batchId: '2-1', action: 'recipe', ...human }),
     ...ran('tests', 2, T1, succeeded),
     ...ran('implement', 2, I2, succeeded),
   ];
-  const onTap: Event = {
-    type: 'batch.on_tap',
+  const onTap = eventBuilders['batch.on_tap']({
     batchId: '2-1',
     pullRequests: ['https://github.com/acme/api/pull/7'],
-  };
+  });
 
   it("names nothing of a task tree rewound to the batch's start after a new recipe ran an earlier step again", () => {
     const state = fold([
@@ -633,13 +629,12 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
       ...ran('review', 2, R4, { kind: 'failed', retryable: true, reason: 'crash' }),
       ...ran('review', 3, R4, { kind: 'failed', retryable: true, reason: 'crash' }),
       stuck('review'),
-      {
-        type: 'batch.rewound',
+      eventBuilders['batch.rewound']({
         batchId: '2-1',
         toStepId: 'review',
         shas: { 'acme/app': BASE },
         ...human,
-      },
+      }),
       ...ran('review', 4, BASE, failed),
       stuck('review'),
       skip,
@@ -652,13 +647,12 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
     const state = fold([
       ...brewed,
       stuck('implement'),
-      {
-        type: 'batch.rewound',
+      eventBuilders['batch.rewound']({
         batchId: '2-1',
         toStepId: 'review',
         shas: { 'Acme/App': BASE },
         ...human,
-      },
+      }),
       ...ran('review', 2, BASE, failed),
       stuck('review'),
       skip,
@@ -701,9 +695,13 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
   const started = (attempt: number, session: { id: string; resumes?: string; in?: number }) => {
     const own = session.in ?? attempt;
     return [
-      { type: 'step.scheduled', batchId: '3-1', stepId: 'implement', attempt, deadlineAt: at },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({
+        batchId: '3-1',
+        stepId: 'implement',
+        attempt,
+        deadlineAt: at,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         stepId: 'implement',
@@ -723,23 +721,22 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
               },
             }
           : {}),
-      },
+      }),
     ] satisfies Event[];
   };
-  const finished = (attempt: number): Event => ({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '3-1',
-    stepId: 'implement',
-    attempt,
-    outcome: crashed,
-  });
-  const ordered: Event = {
-    type: 'batch.ordered',
+  const finished = (attempt: number): Event =>
+    eventBuilders['step.finished']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '3-1',
+      stepId: 'implement',
+      attempt,
+      outcome: crashed,
+    });
+  const ordered = eventBuilders['batch.ordered']({
     batchId: '3-1',
     order: { issue: 3 },
     routeBy: at,
-  };
+  });
 
   it('claims the attempt whose session a live lease continues, with its own', () => {
     const state = fold([
@@ -835,13 +832,12 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
       ...started(1, { id: 's1' }),
       finished(1),
       ...started(2, { id: 's2', resumes: 's1', in: 1 }),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         by: 'octocat',
         via: 'terminal',
-      },
+      }),
     ]);
     const folders = [{ batchId: '3-1', attempts: ['implement/1'] }];
 

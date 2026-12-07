@@ -12,6 +12,7 @@ import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { AttemptEffectKey } from '../../src/schemas/store.ts';
 import { human, seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { forEachSeed, invariantsInScenarios } from '../helpers/property.ts';
 import {
   type Engine,
@@ -36,7 +37,7 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
     // The worktree each live lease's attempt runs in, by its attempt key.
     const runsIn = new Map<string, string>();
     for (const batchId of ['4-1', '5-1'].slice(0, 1 + random.int(2))) {
-      events.push({ type: 'batch.ordered', batchId, order: { issue: 4 }, routeBy: at });
+      events.push(eventBuilders['batch.ordered']({ batchId, order: { issue: 4 }, routeBy: at }));
       for (const stepId of ['tests', 'implement'].slice(0, 1 + random.int(2))) {
         const sessions: { id: string; worktree: string }[] = [];
         const attempts = 1 + random.int(5);
@@ -52,9 +53,8 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
           sessions.push({ id, worktree });
           const ref = { batchId, stepId, attempt };
           events.push(
-            { type: 'step.scheduled', ...ref, deadlineAt: at },
-            {
-              type: 'step.started',
+            eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+            eventBuilders['step.started']({
               at: '2026-10-15T12:00:00.000Z',
               ...ref,
               session: {
@@ -72,7 +72,7 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
                     },
                   }
                 : {}),
-            },
+            }),
           );
           if (attempt === attempts && random.chance(0.7)) {
             const key = attemptKey.encode(ref);
@@ -80,7 +80,9 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
             runsIn.set(key, worktree);
           } else {
             const outcome = { kind: 'failed', retryable: true, reason: 'crash' } as const;
-            events.push({ type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome });
+            events.push(
+              eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...ref, outcome }),
+            );
           }
         }
       }

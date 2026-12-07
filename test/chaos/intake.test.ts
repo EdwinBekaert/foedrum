@@ -17,6 +17,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createSupervisor } from '../../src/engine/supervisor-loop.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { type Random, seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -178,7 +179,7 @@ const run = async (seed: number): Promise<void> => {
         if (batch.repo === undefined) continue;
         opened.add(batch.issue);
         const key = effectKey.encode({ batchId: batch.id, effect: orderEffects.open });
-        const event = { type: 'effect.applied', key, result: orderOf(batch.issue) } as const;
+        const event = eventBuilders['effect.applied']({ key, result: orderOf(batch.issue) });
         assert.equal(fresh().issue({ kind: 'record', event }, at).kind, 'accepted');
       }
       await intakeOf(fresh(), at, opened).poll();
