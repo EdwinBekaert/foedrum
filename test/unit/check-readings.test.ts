@@ -63,7 +63,11 @@ const run = (
   return [
     eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
     eventBuilders['step.started']({ ...ref, ...worktree }),
-    eventBuilders['step.finished']({ ...ref, outcome: { kind: 'succeeded', output: null }, readings }),
+    eventBuilders['step.finished']({
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      readings,
+    }),
   ];
 };
 

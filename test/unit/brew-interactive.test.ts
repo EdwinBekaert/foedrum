@@ -124,7 +124,10 @@ describe('runBrew', () => {
         const host = hosted([{ number: 40, labels: ['recipe:lauter'] }]);
         log().issue({ ...ordered, kind: 'order' }, t0);
         const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-        log().issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) }, t0);
+        log().issue(
+          { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+          t0,
+        );
         const byOrder = { ...request, target: { issue: 40 }, ...inside };
         const parked = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
         assert.equal(await runBrew(claimedSetup(), parked, byOrder), 3, f.lines.join('\n'));

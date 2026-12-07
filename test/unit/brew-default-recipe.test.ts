@@ -18,6 +18,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -143,7 +144,10 @@ describe('runBrew on an issue with no recipe label (ADR 0370)', () => {
     });
     log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
     const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-    log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+    log().issue(
+      { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+      t0,
+    );
     const claimed = ready({ config: config({}, web) });
     const asks = shell(behave.needInput([which(40)]));
     assert.equal(await runBrew(claimed, asks, brew(40)), 4, f.lines.join('\n'));
@@ -353,7 +357,7 @@ describe('runServe on a claimed order whose Brewery issue has no recipe label (A
     const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
     log.issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
     const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-    log.issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+    log.issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) }, t0);
     const github = fakeGitHubApi({
       login: 'ann',
       issues: {
