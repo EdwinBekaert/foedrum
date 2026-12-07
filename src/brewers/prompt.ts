@@ -83,7 +83,7 @@ export type InputSource =
   /** The line of a check that failed once the brewer's session ended, and what it printed. */
   | { kind: 'send-back' }
   /** What a person wants from a step they rewound the batch to, as the rewind recorded it. */
-  | { kind: 'rewind'; step: string }
+  | { kind: 'rewind'; step: string; later?: true }
   /** That an answered attempt got no session to continue: it starts again from the task tree. */
   | { kind: 'starts-again'; step: string };
 
@@ -187,7 +187,7 @@ function describeSource(source: InputSource): string {
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind':
-      return `why step ${source.step} runs again: a person rewound the batch to it, with this note`;
+      return `why step ${source.step} runs again: a person rewound the batch to it${source.later === true ? ' in an earlier round' : ''}, with this note`;
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {
