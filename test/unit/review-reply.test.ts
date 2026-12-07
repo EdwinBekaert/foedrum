@@ -10,6 +10,7 @@ import { type ReviewReplyHost, reviewReplyEffects } from '../../src/engine/revie
 import { findSecrets } from '../../src/formats/secrets.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { reviewRoundEvents } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 
 const fixedWhy = 'Renamed the flag in src/cli.ts:12';
@@ -73,7 +74,7 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
     const first = await applyDue(events);
     const [key] = first.keys;
     assert.ok(key);
-    const recorded: Event = { type: 'effect.applied', key, result: first.results[0] };
+    const recorded = eventBuilders['effect.applied']({ key, result: first.results[0] });
     const effects = reviewReplyEffects({ host: fakeHost().host });
     assert.deepStrictEqual(effects.due(fold([...events, recorded]), 'b1'), []);
   });

@@ -10,6 +10,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { attemptOf as attempt, deadlineAt, rewoundTo } from '../helpers/rewind-events.ts';
 
@@ -32,8 +33,8 @@ const context: Context = {
 
 /** The batch 12-1, ordered and given `recipe`, with `events` after. */
 const eventsOf = (recipe: string, events: readonly Event[]): Event[] => [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe, reason: 'label', source: 'label' }),
   ...events,
 ];
 
@@ -52,21 +53,9 @@ const noteAt = (recipe: string, events: readonly Event[], stepId: string, number
   return rewindNoteOf(batch, { batchId: '12-1', stepId, attempt: number })?.text;
 };
 
-const scheduled = (stepId: string, number: number): Event => ({
-  type: 'step.scheduled',
-  batchId: '12-1',
-  stepId,
-  attempt: number,
-  deadlineAt,
-});
-
-const started = (stepId: string, number: number): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId: '12-1',
-  stepId,
-  attempt: number,
-});
+/** The fields of attempt `number` of `stepId` in the batch 12-1. */
+const ref = (stepId: string, number: number) => ({ batchId: '12-1', stepId, attempt: number });
+const at = '2026-10-15T12:00:00.000Z';
 
 describe('a continue after the issue changed, before the rewound step started (ADR 0481)', () => {
   /** Implement ran, and a person rewound to it, which scheduled implement#2. */
@@ -74,7 +63,7 @@ describe('a continue after the issue changed, before the rewound step started (A
     ...attempt('plan', 1),
     ...attempt('implement', 1),
     rewoundTo('implement', text),
-    scheduled('implement', 2),
+    eventBuilders['step.scheduled']({ ...ref('implement', 2), deadlineAt }),
   ];
   /** The issue changed before implement#2 started, so the batch is Stuck and asks. */
   const parked = (events: Event[]): Event[] =>
@@ -106,19 +95,18 @@ describe('a continue after the issue changed, before the rewound step started (A
   });
 
   it('gives a later round of the step, a route to it, no note after the continue', () => {
-    const finished: Event = {
-      type: 'step.finished',
+    const finished = eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 3,
       outcome: { kind: 'succeeded', output: null },
-    };
+    });
     const events = [
       ...continued(parked(rewound(note))),
-      started('implement', 3),
+      eventBuilders['step.started']({ ...ref('implement', 3), at }),
       finished,
-      scheduled('implement', 4),
+      eventBuilders['step.scheduled']({ ...ref('implement', 4), deadlineAt }),
     ];
     assert.equal(noteAt('nip', events, 'implement', 3), note);
     assert.equal(noteAt('nip', events, 'implement', 4), undefined);
@@ -145,10 +133,10 @@ describe('a retry or an answer of a sibling in a parallel group (ADR 0481)', () 
         ...attempt('correctness', 1),
         ...attempt('security', 1),
         rewoundTo('correctness', note),
-        scheduled('correctness', 2),
-        scheduled('security', 2),
-        started('correctness', 2),
-        started('security', 2),
+        eventBuilders['step.scheduled']({ ...ref('correctness', 2), deadlineAt }),
+        eventBuilders['step.scheduled']({ ...ref('security', 2), deadlineAt }),
+        eventBuilders['step.started']({ ...ref('correctness', 2), at }),
+        eventBuilders['step.started']({ ...ref('security', 2), at }),
       ],
       {
         kind: 'finish',
