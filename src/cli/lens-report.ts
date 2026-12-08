@@ -59,6 +59,11 @@ export interface LensTally {
   /** Each finding once, by its latest severity. */
   severity: Severities;
   ends: Ends;
+  /**
+   * The findings a person marked fix in an answer, by the word given with each (`none` for no
+   * word); absent while no person fixed a finding of the lens.
+   */
+  words?: { context: number; call: number; engine: number; none: number };
   /** Rounds blocked by findings no event recorded, and findings past the ones a round kept. */
   notRecorded: { rounds: number; findings: number };
   /** The sum of the finished attempts' usage. */

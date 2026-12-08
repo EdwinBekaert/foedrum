@@ -130,6 +130,11 @@ export type HumanCommand =
         fix: readonly number[] | 'all';
         ignore: readonly number[] | 'all';
         gauger?: readonly number[];
+        words?: {
+          context?: readonly number[];
+          call?: readonly number[];
+          engine?: readonly number[];
+        };
       };
       note?: string;
     } & Issuer)

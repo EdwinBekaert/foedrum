@@ -8,6 +8,8 @@ import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 export interface FindingNumbers {
   fix: number[] | 'all';
   ignore: number[] | 'all';
+  /** The fix numbers given a word, by word; absent when no number was. */
+  words?: { context?: number[]; call?: number[]; engine?: number[] };
 }
 
 /**
