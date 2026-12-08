@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "bare-numbers-refusal",
+      "lens": "diff/correctness",
+      "file": "src/cli/commands.ts",
+      "lines": [[977, 977]],
+      "what": "foedrum answer <n> 1,3 without fix or ignore, at a findings stop that offers the answer, falls through to the questions answer and is refused as not waiting for answers instead of with the line to type"
+    }
+  ]
+}

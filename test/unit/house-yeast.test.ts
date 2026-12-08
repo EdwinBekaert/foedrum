@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { HouseYeastRule } from '../../src/schemas/house-yeast.ts';
+import { formatRule, proposeRule, readRules } from '../../src/brewers/house-yeast.ts';
+import { type HouseYeastCandidate, HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 
 const fixture = join(import.meta.dirname, '..', 'fixtures', 'house-yeast', 'amounts-in-cents.md');
@@ -58,4 +59,116 @@ describe('HouseYeastRule', () => {
       assert.equal(accepted(value), false);
     });
   }
+});
+
+const seen = (
+  lesson: string,
+  review: string,
+  extra: Partial<HouseYeastCandidate> = {},
+): HouseYeastCandidate => ({
+  lesson,
+  review,
+  source: `https://github.com/acme/foedrum/pull/1#discussion_${review}`,
+  seen: '2026-10-20',
+  kind: 'semantic',
+  scope: { globs: ['src/**'] },
+  rule: 'Every wait has a deadline.',
+  ...extra,
+});
+
+describe('proposeRule', () => {
+  const lesson = 'deadline-on-every-wait';
+
+  it('proposes a lesson seen in one batch at threshold 1', () => {
+    const proposal = proposeRule([seen(lesson, 'one-batch')], lesson, 1);
+    assert.deepEqual(proposal?.rule, {
+      id: lesson,
+      scope: { globs: ['src/**'] },
+      kind: 'semantic',
+      source: 'https://github.com/acme/foedrum/pull/1#discussion_one-batch',
+      created: '2026-10-20',
+      status: 'active',
+    });
+    assert.equal(proposal?.body, 'Every wait has a deadline.');
+    assert.equal(proposal?.reviews, 1);
+  });
+
+  it('does not propose a lesson seen in one batch at threshold 2', () => {
+    assert.equal(proposeRule([seen(lesson, 'one-batch')], lesson, 2), undefined);
+  });
+
+  it('does not count a batch twice, however often it saw the lesson', () => {
+    const twice = [seen(lesson, 'one-batch'), seen(lesson, 'one-batch', { source: 'other' })];
+    assert.equal(proposeRule(twice, lesson, 2), undefined);
+    assert.equal(proposeRule(twice, lesson, 1)?.reviews, 1);
+  });
+
+  it('proposes a lesson seen in two batches at threshold 2', () => {
+    const proposal = proposeRule([seen(lesson, 'a'), seen(lesson, 'b')], lesson, 2);
+    assert.equal(proposal?.reviews, 2);
+  });
+
+  it('holds back a lesson seen in two batches at threshold 3, and proposes it in three', () => {
+    const two = [seen(lesson, 'a'), seen(lesson, 'b')];
+    assert.equal(proposeRule(two, lesson, 3), undefined);
+    assert.equal(proposeRule([...two, seen(lesson, 'c')], lesson, 3)?.reviews, 3);
+  });
+
+  it('counts only the batches that saw the lesson asked for', () => {
+    const others = [seen('no-shell-spawns', 'a'), seen('no-shell-spawns', 'b'), seen(lesson, 'a')];
+    assert.equal(proposeRule(others, lesson, 2), undefined);
+    assert.equal(proposeRule(others, 'never-seen', 1), undefined);
+  });
+
+  it('takes the newest occurrence for the rule and every distinct source', () => {
+    const first = seen(lesson, 'a', {
+      source: 's1',
+      seen: '2026-10-20',
+      scope: { globs: ['a/**'] },
+    });
+    const again = seen(lesson, 'a', { source: 's1', seen: '2026-10-21' });
+    const last = seen(lesson, 'b', {
+      source: 's2',
+      seen: '2026-10-22',
+      kind: 'structural',
+      scope: { language: 'typescript' },
+      rule: ' Newest text.\n',
+    });
+    const proposal = proposeRule([first, again, last], lesson, 2);
+    assert.deepEqual(proposal?.rule, {
+      id: lesson,
+      scope: { language: 'typescript' },
+      kind: 'structural',
+      source: 's1, s2',
+      created: '2026-10-22',
+      status: 'active',
+    });
+    assert.equal(proposal?.body, 'Newest text.');
+  });
+});
+
+describe('formatRule', () => {
+  const made = HouseYeastRule.parse({
+    id: 'deadline-on-every-wait',
+    scope: { globs: ['src/**'] },
+    kind: 'semantic',
+    source: 'https://github.com/acme/foedrum/pull/1#discussion_a',
+    created: '2026-10-20',
+    status: 'active',
+  });
+
+  it('writes JSON frontmatter, then the trimmed body and a line feed', () => {
+    assert.equal(
+      formatRule(made, '\nEvery wait has a deadline.\n\n'),
+      `---\n${JSON.stringify(made, null, 2)}\n---\nEvery wait has a deadline.\n`,
+    );
+  });
+
+  it('writes a file that readRules reads back as the same rule and body', () => {
+    const path = `.foedrum/house-yeast/${made.id}.md`;
+    const read = readRules([{ path, text: formatRule(made, 'Every wait has a deadline.') }]);
+    assert.deepEqual(read.invalid, []);
+    assert.deepEqual(read.rules[0]?.rule, made);
+    assert.equal(read.rules[0]?.body, 'Every wait has a deadline.');
+  });
 });

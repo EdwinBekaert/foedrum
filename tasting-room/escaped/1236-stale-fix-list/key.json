@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "stale-fix-list",
+      "lens": "diff/correctness",
+      "file": "src/engine/decide.ts",
+      "lines": [[1392, 1404]],
+      "what": "a fix answer whose findings route goes back to a skipped step is recorded before the batch goes Stuck on a divergence, so the kept fix list is taken over by a later findings round of the step"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "fine-untested-undefined-side",
+      "lens": "diff/test-design",
+      "file": "src/checks/step-commits.ts",
+      "lines": [[92, 93]],
+      "what": "the tidy-up rewrote stepTests' return so its undefined side, a step with no succeeded attempt, is a changed line no test runs, which green then failed"
+    }
+  ]
+}

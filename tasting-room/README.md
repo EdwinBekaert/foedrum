@@ -8,6 +8,7 @@ How each comparison runs, and what is built and what is not yet, is in [Evaluati
 | `orders/` | The Flight's orders, one folder per order: a tiny made-up repository with one trap, its order, hidden tests and a reference solution ([ADR 0404](../docs/adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md)) |
 | `seeded/` | The seeded change and its key, which `node scripts/tasting-compare.ts` tastes, and `plan/`, the seeded plan `--plan` tastes |
 | `real/` | The three orders of #879 whose brewed heads `node scripts/tasting-compare.ts --real` tastes, and the pinned Taster its setups start from |
+| `escaped/` | The defects that shipped past review and were fixed by hand, one folder per case, which `node scripts/tasting-compare.ts --escaped` tastes, and the history of its score |
 | `lenses/` | Planted-defect samples that check the review skill and a lens after its prompt changes |
 
 Each folder's README says what its files are and what a run should find.
