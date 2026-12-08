@@ -259,18 +259,18 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     assert.ok(readyIssues().includes(147), 'its sibling is still ordered');
   });
 
-  it('keeps what depends on the dropped sub-order held, as what it needed was not built', () => {
+  it("keeps the release dependant of the dropped sub-order held, as what it needed was not built, and leaves its code dependant to the Brewery issue's link", () => {
     append([
       ...split,
       eventBuilders['release.observed']({ repo: lib, package: 'lib', version: 'v1.0.0' }),
     ]);
     assert.equal(dropped([148]).kind, 'accepted');
     assert.deepEqual(mergedOf(state(), 148), []);
-    assert.ok(!readyIssues().includes(145), 'the code dependant is held');
+    assert.ok(readyIssues().includes(145), 'the code dependant is the link the intake reads');
     assert.ok(!readyIssues().includes(146), 'the release dependant is held');
     // A release recorded after the drop holds no merge of #148, so it readies nothing.
     append([eventBuilders['release.observed']({ repo: lib, package: 'lib', version: 'v1.1.0' })]);
-    assert.ok(!readyIssues().includes(145), 'the code dependant is still held');
+    assert.ok(readyIssues().includes(145), 'the code dependant is still the link the intake reads');
     assert.ok(!readyIssues().includes(146), 'the release dependant is still held');
   });
 
@@ -297,7 +297,7 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     const record = state().subOrders.get(148)?.dropped;
     assert.deepEqual(record, { reason: why, by: 'ada', via: 'terminal', closeOn: '136-1' });
     assert.ok(!readyIssues().includes(148), 'still never ordered');
-    assert.ok(!readyIssues().includes(145), 'its dependant is still held');
+    assert.ok(readyIssues().includes(145), 'its code dependant is still the link the intake reads');
     assert.match(refusal([148]), /#148 already dropped/);
   });
 
@@ -314,11 +314,12 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     assert.equal(log.state().subOrders.has(148), false);
   });
 
-  it('folds an old log with no record as before: nothing is dropped (regression test)', () => {
+  it("folds a log with no record as nothing dropped: the sub-orders but the release dependant are ready, the code dependant left to its Brewery issue's link", () => {
     append(split);
     assert.equal(state().subOrders.get(148)?.dropped, undefined);
     assert.ok(readyIssues().includes(148));
-    assert.ok(!readyIssues().includes(145));
+    assert.ok(readyIssues().includes(145));
+    assert.ok(!readyIssues().includes(146));
   });
 });
 

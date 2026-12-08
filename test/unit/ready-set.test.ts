@@ -1,6 +1,7 @@
-// The ready set (ADR 0211): the intake starts the sub-orders whose blockers' pull requests merged,
-// and for a `release` blocker were released after, at their order's rank and in their plan's order.
-// Recorded `order.decomposed` and `release.observed` events and a fake tracker, no network.
+// The ready set (ADR 0211): the intake starts the sub-orders whose Brewery issues no open "blocked
+// by" link holds and, for a `release` blocker of the plan, whose blocker was released after its
+// merge, at their order's rank and in their plan's order. Recorded `order.decomposed` and
+// `release.observed` events and a fake tracker, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -14,7 +15,7 @@ import {
   type IntakeOptions,
   type TargetTracker,
 } from '../../src/engine/intake.ts';
-import type { PullRequestState, TargetIssue } from '../../src/engine/issue-claims.ts';
+import type { Blocker, PullRequestState, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { readySubOrders, releaseWaits } from '../../src/engine/ready-set.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -97,7 +98,7 @@ describe('readySubOrders', () => {
     assert.deepStrictEqual(ready(ordered1), []);
   });
 
-  it("holds a sub-order with no blocker, under its order's latest batch", () => {
+  it("holds a sub-order with no release blocker, under its order's latest batch, a code blocker its plan names left to its Brewery issue's links", () => {
     assert.deepStrictEqual(
       ready(
         ordered1,
@@ -110,7 +111,7 @@ describe('readySubOrders', () => {
           dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'code' }],
         }),
       ),
-      [sub(1, 2)],
+      [sub(1, 2), sub(1, 3)],
     );
     assert.deepStrictEqual(
       ready(
@@ -152,7 +153,7 @@ describe('readySubOrders', () => {
     );
   });
 
-  it('holds a blocked sub-order only once a pull request of its blocker merged', () => {
+  it("holds a sub-order blocked by a code blocker of its plan for no state of the blocker's pull request: its Brewery issue's links hold it", () => {
     const start = [
       ordered1,
       eventBuilders['order.decomposed']({
@@ -165,9 +166,9 @@ describe('readySubOrders', () => {
       }),
       ordered2,
     ];
-    // Brewing, On tap with its pull request open, and closed: not done.
-    assert.deepStrictEqual(ready(...start), []);
-    assert.deepStrictEqual(ready(...start, onTap2), []);
+    // Brewing, On tap with its pull request open, and closed: not done, and #3 is ready all the same.
+    assert.deepStrictEqual(ready(...start), [sub(1, 3)]);
+    assert.deepStrictEqual(ready(...start, onTap2), [sub(1, 3)]);
     assert.deepStrictEqual(
       ready(
         ...start,
@@ -178,7 +179,7 @@ describe('readySubOrders', () => {
           state: 'closed',
         }),
       ),
-      [],
+      [sub(1, 3)],
     );
     assert.deepStrictEqual(
       ready(
@@ -194,7 +195,7 @@ describe('readySubOrders', () => {
     );
   });
 
-  it('holds a sub-order whose blocker is in a bottle whose pull request merged', () => {
+  it("readies a sub-order whose code blocker is in a bottle, whether or not the bottle's pull request merged", () => {
     const events = [
       ordered1,
       eventBuilders['order.decomposed']({
@@ -216,7 +217,7 @@ describe('readySubOrders', () => {
       }),
       eventBuilders['batch.on_tap']({ batchId: '3-1', pullRequests: [pr(9)] }),
     ];
-    assert.deepStrictEqual(ready(...events), []);
+    assert.deepStrictEqual(ready(...events), [sub(1, 4)]);
     // Recorded on the batch of the other sub-order of the bottle.
     assert.deepStrictEqual(
       ready(
@@ -231,7 +232,7 @@ describe('readySubOrders', () => {
     );
   });
 
-  it('never holds a sub-order whose blocker is not in the bottle that merged', () => {
+  it('readies a sub-order whose code blocker is not in the bottle that merged', () => {
     assert.deepStrictEqual(
       ready(
         ordered1,
@@ -259,7 +260,7 @@ describe('readySubOrders', () => {
           state: 'merged',
         }),
       ),
-      [],
+      [sub(1, 4)],
     );
   });
 
@@ -297,14 +298,14 @@ describe('readySubOrders', () => {
     const onTap21 = eventBuilders['batch.on_tap']({ batchId: '21-1', pullRequests: [pr(5)] });
     const claimedSub = (issue: number) => sub(20, issue, 'web-3');
 
-    it("holds a sub-order with no blocker, at the claimed order's Brewery issue and under its batch", () => {
-      assert.deepStrictEqual(ready(...start), [claimedSub(21)]);
+    it("holds a sub-order, its plan's code blocker left to its Brewery issue's links, at the claimed order's Brewery issue and under its batch", () => {
+      assert.deepStrictEqual(ready(...start), [claimedSub(21), claimedSub(22)]);
     });
 
-    it("holds a claimed order's blocked sub-order only once a pull request of its blocker merged", () => {
+    it("holds a claimed order's sub-order with a code blocker of its plan for no state of the blocker's pull request", () => {
       const brewing = [...start, ordered21];
-      assert.deepStrictEqual(ready(...brewing), []);
-      assert.deepStrictEqual(ready(...brewing, onTap21), []);
+      assert.deepStrictEqual(ready(...brewing), [claimedSub(22)]);
+      assert.deepStrictEqual(ready(...brewing, onTap21), [claimedSub(22)]);
       assert.deepStrictEqual(
         ready(
           ...brewing,
@@ -315,7 +316,7 @@ describe('readySubOrders', () => {
             state: 'closed',
           }),
         ),
-        [],
+        [claimedSub(22)],
       );
       assert.deepStrictEqual(
         ready(
@@ -344,7 +345,11 @@ describe('readySubOrders', () => {
         eventBuilders['batch.on_tap']({ batchId: '3-1', pullRequests: [] }),
       ];
       const byIssue = (one: { issue: number }, other: { issue: number }) => one.issue - other.issue;
-      assert.deepStrictEqual(ready(...both).sort(byIssue), [sub(3, 4), claimedSub(21)]);
+      assert.deepStrictEqual(ready(...both).sort(byIssue), [
+        sub(3, 4),
+        claimedSub(21),
+        claimedSub(22),
+      ]);
     });
 
     it('holds a sub-order blocked by a release only once its repository was released after the merge', () => {
@@ -543,7 +548,7 @@ describe('readySubOrders', () => {
       );
     });
 
-    it('never holds a sub-order whose blocker is in a bottle whose pull request closed, released or not', () => {
+    it('holds a sub-order whose release blocker is in a bottle whose pull request closed, and readies one with a code blocker there', () => {
       const bottled = (kind: 'code' | 'release'): Event[] => [
         ordered1,
         eventBuilders['order.decomposed']({
@@ -571,11 +576,11 @@ describe('readySubOrders', () => {
         }),
         releasedLib,
       ];
-      assert.deepStrictEqual(ready(...bottled('code')), []);
+      assert.deepStrictEqual(ready(...bottled('code')), [sub(1, 4)]);
       assert.deepStrictEqual(ready(...bottled('release')), []);
     });
 
-    it('holds a sub-order blocked by a code and a release blocker only once both are done', () => {
+    it("holds a sub-order blocked by a code and a release blocker only for the release, the code one left to its Brewery issue's links", () => {
       const both = [
         ordered1,
         eventBuilders['order.decomposed']({
@@ -600,7 +605,7 @@ describe('readySubOrders', () => {
         pullRequest: pr(6),
         state: 'merged',
       });
-      assert.deepStrictEqual(ready(...both, merged, releasedLib), []);
+      assert.deepStrictEqual(ready(...both, merged, releasedLib), [sub(1, 4)]);
       assert.deepStrictEqual(ready(...both, codeMerged, merged), []);
       assert.deepStrictEqual(ready(...both, codeMerged, merged, releasedLib), [sub(1, 4)]);
     });
@@ -938,14 +943,19 @@ describe('the intake starts ready sub-orders (ADR 0211)', () => {
     blockedBy: 0,
     ...fields,
   });
+  /** `links`: what GitHub lists as blocking each Brewery issue, which a listing counts as open. */
   const tracker = (
     listed: readonly TargetIssue[],
     pullRequests: Record<string, PullRequestState> = {},
+    links: Record<number, Blocker[]> = {},
   ): TargetTracker => ({
     issues: async (repo) => (repo === brewery ? listed : []),
     pullRequest: async (url) => pullRequests[url] ?? 'open',
     labelsAdded: addedByAuthor(() => []),
-    blockers: blockersNotRead,
+    blockers: async (repo, number) => {
+      const found = links[number];
+      return found ?? blockersNotRead(repo, number);
+    },
   });
   const poll = (listed: TargetTracker, options: Partial<IntakeOptions> = {}) =>
     createIntake({
@@ -966,25 +976,32 @@ describe('the intake starts ready sub-orders (ADR 0211)', () => {
       .filter(({ id }) => !before.includes(id))
       .map(({ id, parentBatchId }) => `${id} under ${parentBatchId ?? 'none'}`);
 
-  it("orders a sub-order with no blocker under its order's batch, and routes it by its label", async () => {
+  it("orders a sub-order whose Brewery issue is blocked by no open issue under its order's batch, and routes it by its label, though its plan names a blocker not done", async () => {
     recorded(...started(1, [2, 3], [[3, 2]]));
     await poll(tracker([issue(1, at(0)), issue(2, at(1)), issue(3, at(2))]));
-    assert.deepStrictEqual(newBatches(['1-1']), ['2-1 under 1-1']);
+    assert.deepStrictEqual(newBatches(['1-1']), ['2-1 under 1-1', '3-1 under 1-1']);
     assert.equal(log.state().batches.get('2-1')?.recipe?.name, 'half');
+    assert.equal(log.state().batches.get('3-1')?.recipe?.name, 'half');
     assert.deepStrictEqual(
       notices.filter(({ kind }) => kind === 'ordered'),
-      [{ kind: 'ordered', repo: brewery, issue: 2, batchId: '2-1' }],
+      [
+        { kind: 'ordered', repo: brewery, issue: 2, batchId: '2-1' },
+        { kind: 'ordered', repo: brewery, issue: 3, batchId: '3-1' },
+      ],
     );
   });
 
-  it("orders a blocked sub-order in the first pass after its blocker's merge is recorded", async () => {
+  it("orders a blocked sub-order in the first pass after the link to its blocker closed, though the blocker's merge is not recorded", async () => {
     recorded(...started(1, [2, 3], [[3, 2]]), ordered2, onTap2);
-    const listed = [issue(1, at(0)), issue(2, at(1)), issue(3, at(2))];
+    const open = { repo: brewery, number: 2, state: 'open' } as const;
     const pullRequests: Record<string, PullRequestState> = { [pr(5)]: 'open' };
-    await poll(tracker(listed, pullRequests));
+    await poll(
+      tracker([issue(1, at(0)), issue(2, at(1)), issue(3, at(2), { blockedBy: 1 })], pullRequests, {
+        3: [open],
+      }),
+    );
     assert.deepStrictEqual(newBatches(['1-1', '2-1']), []);
-    pullRequests[pr(5)] = 'merged';
-    await poll(tracker(listed, pullRequests));
+    await poll(tracker([issue(1, at(0)), issue(2, at(1)), issue(3, at(2))], pullRequests));
     assert.deepStrictEqual(newBatches(['1-1', '2-1']), ['3-1 under 1-1']);
   });
 
@@ -1024,8 +1041,11 @@ describe('the intake starts ready sub-orders (ADR 0211)', () => {
       }),
       eventBuilders['batch.on_tap']({ batchId: '4-1', pullRequests: [pr(6)] }),
     );
-    const listed = [1, 2, 3, 4, 5].map((n) => issue(n, at(n)));
-    await poll(tracker(listed, { [pr(5)]: 'closed', [pr(6)]: 'open' }));
+    const listed = [1, 2, 3, 4, 5].map((n) =>
+      issue(n, at(n), n === 3 || n === 5 ? { blockedBy: 1 } : {}),
+    );
+    const open = (number: number) => [{ repo: brewery, number, state: 'open' } as const];
+    await poll(tracker(listed, { [pr(5)]: 'closed', [pr(6)]: 'open' }, { 3: open(2), 5: open(4) }));
     assert.deepStrictEqual(newBatches(['1-1', '2-1', '4-1']), []);
   });
 
