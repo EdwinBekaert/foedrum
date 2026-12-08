@@ -2,6 +2,7 @@
 // engine builds the numbered question from the proposals, and reads the answer as the numbers
 // accepted. Pure: no process starts.
 
+import { proposeRule } from '../brewers/house-yeast.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 
@@ -36,16 +37,59 @@ export interface ProposalCheck {
   refused: readonly { id: string; why: string }[];
 }
 
+const sameSource = (
+  a: LearningProposal['sources'][number],
+  b: LearningProposal['sources'][number],
+) => a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
- * shared counter of ADR 0908b.
+ * shared counter of ADR 0908b. A proposal a person left out counts only the batches after the latest
+ * list that left out its id or a source it cites, and a guidance change only batches with a sign.
  */
 export const checkProposals = (
-  _proposals: readonly LearningProposal[],
-  _facts: LessonFacts,
-  _lessonRepeats: number,
+  proposals: readonly LearningProposal[],
+  facts: LessonFacts,
+  lessonRepeats: number,
 ): ProposalCheck => {
-  throw new Error('not implemented');
+  const order = facts.batches.map(({ id }) => id);
+  const kept: LearningProposal[] = [];
+  const refused: { id: string; why: string }[] = [];
+  for (const proposal of proposals) {
+    const leftOut = facts.rejected
+      .filter(
+        ({ id, sources }) =>
+          id === proposal.id ||
+          sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
+      )
+      .map(({ batch }) => order.indexOf(batch));
+    const after = Math.max(-1, ...leftOut);
+    const counted = new Set(
+      facts.batches
+        .filter(({ signed }, at) => at > after && (signed || proposal.kind === 'rule'))
+        .map(({ id }) => id),
+    );
+    const candidates = proposal.sources
+      .filter(({ batch }) => counted.has(batch))
+      .map(({ batch }) => ({
+        lesson: proposal.id,
+        review: batch,
+        source: batch,
+        seen: '1970-01-01',
+        kind: 'semantic' as const,
+        scope: {},
+        rule: proposal.text,
+      }));
+    if (proposeRule(candidates, proposal.id, lessonRepeats) !== undefined) kept.push(proposal);
+    else {
+      const batches = new Set(candidates.map(({ review }) => review)).size;
+      refused.push({
+        id: proposal.id,
+        why: `${batches} of ${lessonRepeats} batches that count cite it`,
+      });
+    }
+  }
+  return { kept, refused };
 };
 
 /**
