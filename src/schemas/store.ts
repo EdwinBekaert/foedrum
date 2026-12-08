@@ -307,7 +307,17 @@ export type PushedThrough = z.infer<typeof PushedThrough>;
  */
 export const LoopParts = z.array(
   z.strictObject({
-    part: z.enum(['intake poll', 'rack poll', 'merged checks poll', 'tick', 'drive']),
+    part: z.enum([
+      'intake poll',
+      'rack poll',
+      'merged checks poll',
+      'tick',
+      'state branch flush',
+      'drive',
+      'effects',
+      'drive ends',
+      'cleanup',
+    ]),
     batchId: Filled.exactOptional(),
     ms: z.int().nonnegative(),
   }),

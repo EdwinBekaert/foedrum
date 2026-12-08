@@ -34,7 +34,7 @@ import {
 } from '../engine/driver.ts';
 import type { DriverLock } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
-import type { EventStore } from '../engine/event-store.ts';
+import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
@@ -167,6 +167,8 @@ export interface WiringOptions {
   doing?: (what: Doing) => void;
   /** Told how long each drive of a batch took, for serve's slow loop line. */
   drove?: (batchId: string, ms: number) => void;
+  /** Told how long the other parts of a tick took, for serve's slow loop line. */
+  timed?: (part: LoopPart) => void;
 }
 
 /**
@@ -189,6 +191,7 @@ export const wireDriver = async (
     report,
     doing,
     drove,
+    timed,
   }: WiringOptions,
 ): Promise<Wired> => {
   const { signal, clock } = shell;
@@ -631,6 +634,7 @@ export const wireDriver = async (
     report,
     ...(doing === undefined ? {} : { doing }),
     ...(drove === undefined ? {} : { drove }),
+    ...(timed === undefined ? {} : { timed }),
   });
   driver = {
     ...inner,
