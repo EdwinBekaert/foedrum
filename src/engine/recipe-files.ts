@@ -862,6 +862,9 @@ function lineRecipe(
     everyRound: (id) => byId.get(id)?.everyRound === true,
     interactive: (id) => byId.get(id)?.interactive === true,
     choosesRecipe: (id) => byId.get(id)?.chooses === true,
+    choosesProposals: () => {
+      throw new Error('not implemented');
+    },
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
     // A group is no check, and no step of the line.
