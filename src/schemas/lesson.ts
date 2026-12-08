@@ -5,7 +5,7 @@ import { PathSafeId } from './ids.ts';
 import { z } from './zod.ts';
 
 /** What an attempt of a proposal came from: the step and attempt of a batch. */
-export const ProposalSource = z.strictObject({
+const ProposalSource = z.strictObject({
   batch: PathSafeId,
   step: PathSafeId,
   attempt: z.int().positive(),
@@ -14,9 +14,12 @@ export const ProposalSource = z.strictObject({
 /** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
 export const MOST_SOURCES = 50;
 
+/** The attempts a proposal cites: at least one, at most `MOST_SOURCES`. */
+export const ProposalSources = z.array(ProposalSource).min(1).max(MOST_SOURCES);
+
 /** A proposal as the store keeps it. */
 export const Lesson = z.strictObject({
   id: PathSafeId,
-  sources: z.array(ProposalSource).min(1).max(MOST_SOURCES),
+  sources: ProposalSources,
 });
 export type Lesson = z.infer<typeof Lesson>;

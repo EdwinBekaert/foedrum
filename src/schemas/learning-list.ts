@@ -4,7 +4,7 @@
 
 import { learningQuestion, leftOutLine, type ProposalCheck } from '../engine/learning-list.ts';
 import { PathSafeId } from './ids.ts';
-import { MOST_SOURCES, ProposalSource } from './lesson.ts';
+import { ProposalSources } from './lesson.ts';
 import { lineOf, OutDocFrontmatter, type ReadOutDoc } from './out-doc.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
@@ -27,7 +27,7 @@ const Proposal = z.strictObject({
   scope: lineOf(MAX_PROPOSAL_LINE),
   // Checked against the Brewery's recipes by `learningListOutDocOf`.
   recipe: NonEmpty,
-  sources: z.array(ProposalSource).min(1).max(MOST_SOURCES),
+  sources: ProposalSources,
 });
 export type LearningProposal = z.infer<typeof Proposal>;
 
