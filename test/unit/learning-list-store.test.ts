@@ -90,8 +90,16 @@ describe('checkProposals: a batch a left-out lesson cited is no new teaching (AD
   });
 
   it('keeps counting the batches of a lesson no left-out lesson matches', () => {
-    const rejected = [leftOut('other', 'b2', ['b1'])];
-    assert.deepEqual(refusedIds(proposal('fresh', ['b3', 'b4']), rejected), []);
+    // `other` names b3 under another step, so it shares no source with `fresh` and must not hide b3.
+    const rejected: LessonFacts['rejected'] = [
+      { id: 'other', batch: 'b2', sources: [{ batch: 'b3', step: 'green', attempt: 1 }] },
+    ];
+    const checked = checkProposals([proposal('fresh', ['b3', 'b4'])], { batches, rejected }, 2);
+    assert.deepEqual(checked.refused, []);
+    assert.deepEqual(
+      checked.kept.map(({ id }) => id),
+      ['fresh'],
+    );
   });
 });
 
