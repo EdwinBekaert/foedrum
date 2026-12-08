@@ -26,6 +26,7 @@ export const TASTING_OPTIONS = {
   'dry-run': { type: 'boolean' },
   plan: { type: 'boolean' },
   real: { type: 'boolean' },
+  escaped: { type: 'boolean' },
   setups: { type: 'string' },
   orders: { type: 'string' },
   comparison: { type: 'string' },
@@ -64,6 +65,7 @@ export type TastingMode = { runs: number; dryRun: boolean } & (
       folders: string[];
     }
   | { kind: 'real'; setups: readonly RealSetup[]; folders: string[] }
+  | { kind: 'escaped' }
   | { kind: 'plan' }
   | { kind: 'seeded'; taster?: SeededTaster }
 );
@@ -84,6 +86,7 @@ export const tastingModeOf = (
 };
 
 const modeOf = (values: TastingValues): TastingMode => {
+  if (values.escaped === true) throw new Error('not implemented');
   if (values.plan === true && values.real === true) {
     throw new Error('--plan and --real are two comparisons: give one of them');
   }

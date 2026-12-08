@@ -348,3 +348,43 @@ describe("tasting-compare's command line (#1094)", () => {
     });
   });
 });
+
+describe("tasting-compare's --escaped (#672)", () => {
+  it('--escaped runs the escaped-defect set, three runs of it by default', () => {
+    const mode = modeOf({ escaped: true });
+    assert.equal(mode.kind, 'escaped');
+    assert.equal(mode.runs, 3);
+    assert.equal(mode.dryRun, false);
+  });
+
+  it('--runs gives the runs of --escaped', () => {
+    assert.equal(modeOf({ escaped: true, runs: '1' }).runs, 1);
+  });
+
+  it('--dry-run with --escaped shows what a run would do, with no real claude', () => {
+    const mode = modeOf({ escaped: true, 'dry-run': true });
+    assert.equal(mode.kind, 'escaped');
+    assert.equal(mode.dryRun, true);
+  });
+
+  it('--escaped with --real is refused as two comparisons, naming both', () => {
+    const mode = tastingModeOf({ escaped: true, real: true });
+    assert.ok(mode.kind === 'refused');
+    assert.match(mode.message, /--escaped/);
+    assert.match(mode.message, /--real/);
+  });
+
+  it('--escaped with --plan is refused as two comparisons, naming both', () => {
+    const mode = tastingModeOf({ escaped: true, plan: true });
+    assert.ok(mode.kind === 'refused');
+    assert.match(mode.message, /--escaped/);
+    assert.match(mode.message, /--plan/);
+  });
+
+  it('--runs that does not fit is refused with --escaped as it is without', () => {
+    assert.deepEqual(
+      tastingModeOf({ escaped: true, runs: '0' }),
+      refusal('--runs must be a whole number of at least 1, not 0'),
+    );
+  });
+});

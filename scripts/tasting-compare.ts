@@ -437,6 +437,8 @@ switch (chosen.kind) {
   case 'brewer':
     await brew(await brewerMode(chosen));
     break;
+  case 'escaped':
+    throw new Error('not implemented');
   case 'plan':
     await brew(planMode());
     break;
