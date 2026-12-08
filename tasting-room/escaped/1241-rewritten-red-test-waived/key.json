@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "rewritten-red-test-waived",
+      "lens": "diff/correctness",
+      "file": "src/checks/mapped-proof.ts",
+      "lines": [[325, 338]],
+      "what": "a Gauger round the Cellarman sent back that removes a line the first round added to the same file, so it may weaken the first round's red test, still gets the waiver and is proven by passing"
+    }
+  ]
+}

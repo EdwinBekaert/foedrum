@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "ignored-listed-twice",
+      "lens": "diff/correctness",
+      "file": "src/engine/fold.ts",
+      "lines": [[1394, 1397]],
+      "what": "withSkipsPast also skips past a step whose findings stop a person answered, so after a later skip the merge brief lists an ignored finding twice: as ignored and as left open by a skip"
+    }
+  ]
+}

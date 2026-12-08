@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "gauger-test-not-handed-on",
+      "lens": "diff/acceptance",
+      "file": "src/engine/decide.ts",
+      "lines": [[1405, 1408]],
+      "what": "a fix answer sends every marked finding back along the step's findings route only, so a finding on a test the batch's Gauger wrote is not handed on to the Gauger as the Cellarman's findings route does, which the order asked for"
+    }
+  ]
+}

@@ -125,7 +125,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   node scripts/tasting-compare.ts --escaped --dry-run
   ```
 
-  It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `nip`'s Tasters as they ship, from the commit its change started from ([ADR 0477](../adr/0477-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
+  It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `nip`'s Tasters as they ship, from the commit its change started from ([ADR 0672](../adr/0672-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
   A finding is on a defect when its file is the defect's and its line is in one of the defect's ranges, whatever lens it names: the Tasters are scored by what they found of all the defects, not lens by lens.
   A run adds one line per run of the set to `tasting-room/escaped/history.jsonl`: the date, the last commit that changed a lens or the Taster's prompt, the model, the setup, the defects found of all, tokens and wall time.
   A dry run adds its lines to a file under `.foedrum/tmp/tasting-compare/` instead, so the history holds only runs that spent tokens.

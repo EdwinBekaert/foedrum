@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "own-first-round-after-rewind",
+      "lens": "diff/correctness",
+      "file": "src/checks/step-commits.ts",
+      "lines": [[80, 84]],
+      "what": "after a rewind the round sent back can be the only success of the current run, so it is its own first round and passes red on no red test before it"
+    }
+  ]
+}

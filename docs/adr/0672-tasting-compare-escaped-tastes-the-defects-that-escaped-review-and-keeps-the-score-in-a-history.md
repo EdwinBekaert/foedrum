@@ -1,4 +1,4 @@
-# 0477. `tasting-compare --escaped` tastes the defects that escaped review and keeps the score in a history
+# 0672. `tasting-compare --escaped` tastes the defects that escaped review and keeps the score in a history
 
 Date: 2026-12-08 · Status: Accepted
 

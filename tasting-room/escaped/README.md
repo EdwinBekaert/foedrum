@@ -1,6 +1,6 @@
 # Escaped defects for the tasting comparison
 
-Defects Foedrum shipped past its brewers and its Tasters and a person fixed by hand, which `node scripts/tasting-compare.ts --escaped` tastes ([ADR 0477](../../docs/adr/0477-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)). By hand only: it spends tokens, and no CI job or package script starts it.
+Defects Foedrum shipped past its brewers and its Tasters and a person fixed by hand, which `node scripts/tasting-compare.ts --escaped` tastes ([ADR 0672](../../docs/adr/0672-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)). By hand only: it spends tokens, and no CI job or package script starts it.
 The files are data: `test/unit/tasting-compare-escaped.test.ts` reads each case's files and checks them.
 
 ## One case's files
