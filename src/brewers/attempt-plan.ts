@@ -29,6 +29,7 @@ import {
   sinceRewind,
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
+import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
@@ -470,6 +471,7 @@ export function inputsOf(
   earlierSections?: EarlierSectionsInput,
   testLine?: TestLineInput,
   testChanged?: TestChangedInput,
+  learnings?: LearningsInput,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -485,6 +487,7 @@ export function inputsOf(
     (from === 'earlier-sections' && earlierSections === undefined) ||
     (from === 'test-line' && testLine === undefined) ||
     (from === 'test-changed' && testChanged === undefined) ||
+    (from === 'learnings' && learnings === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -537,6 +540,13 @@ export function inputsOf(
           name,
           source: { kind: 'test-changed', repo, base },
           read: { kind: 'text', text: line },
+        };
+      }
+      if (from === 'learnings' && learnings !== undefined) {
+        return {
+          name,
+          source: { kind: 'learnings' },
+          read: { kind: 'text', text: learnings.text },
         };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);

@@ -26,6 +26,7 @@ import {
   type Step,
 } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
+import { learningsInput } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
@@ -921,6 +922,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       earlierSections,
       testLine,
       testChanged,
+      // Only a brewer that asks for it reads every batch's model text (ADR 0908d). No rules at the
+      // base are read yet.
+      found.brewer.inputs.some(({ from }) => from === 'learnings')
+        ? learningsInput(state(), [])
+        : undefined,
     );
     // A step's lenses together share one folder.
     const diffLens = stepLenses[0]?.startsWith('diff/') === true;
