@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "routing-option-words",
+      "lens": "diff/correctness",
+      "file": "src/engine/status-comment.ts",
+      "lines": [[182, 182], [184, 184], [807, 808]],
+      "what": "a batch Stuck because no recipe was chosen gets retry as 'give the step another attempt' and recipe as 'brew with another recipe', though it has no step and no recipe yet: one word table serves every Stuck kind"
+    }
+  ]
+}
