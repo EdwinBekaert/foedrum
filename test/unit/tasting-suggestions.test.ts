@@ -10,18 +10,13 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastedEntry } from '../../src/schemas/models.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { modelUsed } from '../helpers/model-used.ts';
 
 const now = new Date('2026-11-30T12:00:00.000Z');
 const daysAgo = (days: number): Date => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-const used = (over: Partial<ModelUsed> = {}): ModelUsed => ({
-  recipe: 'nip',
-  stepId: 'brew',
-  model: 'claude-opus-5-6',
-  apiKeySource: 'none',
-  deadlineAt: daysAgo(1),
-  ...over,
-});
+const used = (over: Partial<ModelUsed> = {}): ModelUsed =>
+  modelUsed({ deadlineAt: daysAgo(1), ...over });
 
 // nip's brew is the Cellarman's on strong, its gauge the Gauger's on standard; stout's brew the
 // Cellarman's on standard.

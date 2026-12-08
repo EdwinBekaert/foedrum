@@ -4,19 +4,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
-import type { ModelUsed } from '../../src/engine/tasting-suggestions.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
+import { linesOf } from '../helpers/unicode-lines.ts';
 
 const at = new Date('2026-11-30T12:00:00.000Z');
-const ran: ModelUsed = {
-  recipe: 'nip',
-  stepId: 'brew',
-  model: 'claude-haiku-5-5',
-  apiKeySource: 'ANTHROPIC_API_KEY',
-  deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
-};
+const ran = modelUsed({ model: 'claude-haiku-5-5', apiKeySource: 'ANTHROPIC_API_KEY' });
 
 const lineOf = (agent: string, models: string, withBrewery = true): string =>
   formatDiagnosis(
@@ -30,13 +25,6 @@ const lineOf = (agent: string, models: string, withBrewery = true): string =>
   )
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
-
-/** The lines a reader sees: every line break of Unicode, not only the line feed. */
-const linesOf = (text: string): string[] =>
-  text
-    .replaceAll(String.fromCodePoint(0x2028), '\n')
-    .replaceAll(String.fromCodePoint(0x2029), '\n')
-    .split(/\r\n|\n|\r/);
 
 describe('formatDiagnosis: the login of the last run, against an agent doctor cannot read (#1637)', () => {
   it('shows the source, with no mismatch, for an agent models.jsonc does not define', () => {

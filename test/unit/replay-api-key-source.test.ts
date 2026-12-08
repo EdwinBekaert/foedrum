@@ -7,6 +7,7 @@ import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { linesOf } from '../helpers/unicode-lines.ts';
 
 const deadlineAt = '2026-11-03T12:20:00.000Z';
 const at = (attempt: number) => ({ batchId: '1-1', stepId: 'plan', attempt });
@@ -42,13 +43,6 @@ const replayOf = (...reported: Reported[]): string => {
 /** The line of the plan step in the steps section. */
 const stepLine = (replay: string): string =>
   replay.split('\n').find((line) => /^ {4}plan {2,}#1 /.test(line)) ?? '';
-
-/** The lines a reader sees: every line break of Unicode, not only the line feed. */
-const linesOf = (text: string): string[] =>
-  text
-    .replaceAll(String.fromCodePoint(0x2028), '\n')
-    .replaceAll(String.fromCodePoint(0x2029), '\n')
-    .split(/\r\n|\n|\r/);
 
 describe('foedrum replay, the login source of a finished attempt (#1637)', () => {
   it('shows the source claude named beside the attempt it ran', () => {

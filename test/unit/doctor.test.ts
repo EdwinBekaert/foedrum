@@ -24,6 +24,7 @@ import { readDoc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
@@ -1886,13 +1887,8 @@ describe('formatDiagnosis: the login of the last run (#1637, ADR 1597)', () => {
     claude_api: { ...light, settings: { apiKeyHelper: 'node key-helper.mjs' } },
   });
   const at = new Date('2026-11-30T12:00:00.000Z');
-  const ran = (apiKeySource: string): ModelUsed => ({
-    recipe: 'nip',
-    stepId: 'brew',
-    model: 'claude-haiku-5-5',
-    apiKeySource,
-    deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
-  });
+  const ran = (apiKeySource: string): ModelUsed =>
+    modelUsed({ model: 'claude-haiku-5-5', apiKeySource });
   const diagnosis = (agent: string, ...sources: string[]) =>
     diagnose({
       ...linux(),
@@ -1987,13 +1983,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     ]),
   };
   const brewery: BreweryFiles = { recipes: [nip], brewers };
-  const used = (stepId: string, model: string): ModelUsed => ({
-    recipe: 'nip',
-    stepId,
-    model,
-    apiKeySource: 'none',
-    deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
-  });
+  const used = (stepId: string, model: string): ModelUsed => modelUsed({ stepId, model });
   const tasted = (brewer: string, model: string, level = 'standard', effort = 'moderate') => ({
     brewer,
     recipe: 'nip',

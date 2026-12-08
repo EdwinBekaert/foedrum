@@ -4,18 +4,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
-import type { ModelUsed } from '../../src/engine/tasting-suggestions.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
-const ran: ModelUsed = {
-  recipe: 'nip',
-  stepId: 'brew',
-  model: 'claude-haiku-5-5',
-  apiKeySource: 'ANTHROPIC_API_KEY',
-  deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
-};
+const ran = modelUsed({ model: 'claude-haiku-5-5', apiKeySource: 'ANTHROPIC_API_KEY' });
 
 const agentLine = (text: string): string =>
   text.split('\n').find((l) => l.startsWith('Agent:')) ?? '';
