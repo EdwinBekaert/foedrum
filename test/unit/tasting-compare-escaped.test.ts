@@ -9,6 +9,7 @@ import {
   historyPathOf,
   readCase,
 } from '../../scripts/tasting-compare/escaped.ts';
+import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 const escapedFolder = join(repo, 'tasting-room', 'escaped');
@@ -265,6 +266,45 @@ describe('historyLinesOf', () => {
 
   it('writes no line for no run', () => {
     assert.deepEqual(historyLinesOf({ ...INPUT, records: [] }), []);
+  });
+
+  it("takes a failed run's retry for the run, not both", () => {
+    const failed = { ...run('stale-list', 1, [attempt([])]), ended: 'stuck' };
+    const retry = {
+      ...run('stale-list', 1, [attempt([finding('src/engine/route.ts', 11)])]),
+      retry: true as const,
+    };
+    const [line] = historyLinesOf({ ...INPUT, records: [failed, retry] });
+    assert.ok(line !== undefined);
+    assert.equal(parsed(line).found, 1);
+    assert.equal(parsed(line).tokens, USAGE_TOTAL);
+    assert.equal(parsed(line).wallMs, 60_000);
+  });
+
+  it('counts a case with no record in the run as no defect found', () => {
+    const [line] = historyLinesOf({
+      ...INPUT,
+      records: [run('stale-list', 1, [attempt([finding('src/engine/route.ts', 11)])])],
+    });
+    assert.ok(line !== undefined);
+    assert.equal(parsed(line).found, 1);
+    assert.equal(parsed(line).defects, 3);
+  });
+});
+
+describe('--escaped with the options of another comparison', () => {
+  const refused = (values: Parameters<typeof tastingModeOf>[0]) => {
+    const mode = tastingModeOf({ escaped: true, ...values });
+    assert.ok(mode.kind === 'refused');
+    return mode.message;
+  };
+
+  it('refuses the seeded Taster', () => {
+    assert.match(refused({ model: 'strong', effort: 'larger' }), /--escaped/);
+  });
+
+  it('runs without it', () => {
+    assert.equal(tastingModeOf({ escaped: true }).kind, 'escaped');
   });
 });
 

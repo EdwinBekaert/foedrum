@@ -47,7 +47,8 @@ export type TastingValues = ReturnType<
 
 /**
  * The mode a command line runs, with its settings: the planning runs, a Taster setup built from
- * settings, a real brewer's, the real mode's fixed setups, the seeded plan, or the seeded change.
+ * settings, a real brewer's, the real mode's fixed setups, the escaped-defect set, the seeded plan,
+ * or the seeded change.
  * Each mode: docs/design/evaluation.md.
  */
 export type TastingMode = { runs: number; dryRun: boolean } & (
@@ -86,7 +87,11 @@ export const tastingModeOf = (
 };
 
 const modeOf = (values: TastingValues): TastingMode => {
-  if (values.escaped === true) throw new Error('not implemented');
+  for (const other of ['real', 'plan'] as const) {
+    if (values.escaped === true && values[other] === true) {
+      throw new Error(`--escaped and --${other} are two comparisons: give one of them`);
+    }
+  }
   if (values.plan === true && values.real === true) {
     throw new Error('--plan and --real are two comparisons: give one of them');
   }
@@ -112,6 +117,14 @@ const modeOf = (values: TastingValues): TastingMode => {
     throw new Error(`--runs must be a whole number of at least 1, not ${values.runs}`);
   }
   const common = { runs, dryRun: values['dry-run'] === true };
+  if (values.escaped === true) {
+    if (taster !== undefined) {
+      throw new Error(
+        '--escaped tastes the escaped-defect set with the Tasters as they ship: not with --model or --effort',
+      );
+    }
+    return { kind: 'escaped', ...common };
+  }
   if (subOrders) {
     return { kind: 'planner', setups: plannerSetups(orders), folders, ...common };
   }

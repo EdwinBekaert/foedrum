@@ -12,6 +12,7 @@ It has a folder per kind of material, and [its README](../../tasting-room/README
 - `orders/`: the Flight's orders. Each is a tiny made-up repository with one trap a weaker setup can miss, the order's text, **hidden acceptance tests** a brewer never sees and a reference solution;
 - `seeded/`: a seeded change with one planted defect per default diff lens and its key, and in `seeded/plan/` a seeded plan with one planted mistake per default plan lens;
 - `real/`: the three orders of #879 as they stood when they brewed, and the pinned Taster the real setups start from;
+- `escaped/`: one folder per defect that shipped past the brewers and the Tasters and was fixed by hand, with the order, the commits and a key, and the history of the score;
 - `lenses/`: planted-defect samples, each a change whose expected findings its README lists.
 
 How the parts fit:
@@ -20,6 +21,8 @@ How the parts fit:
 flowchart LR
   S["seeded/"] --> TC["scripts/tasting-compare.ts"]
   R["real/"] --> TC
+  E["escaped/"] --> TC
+  TC -->|"--escaped"| H["escaped/history.jsonl: a line per run"]
   TC -->|"seeded, --plan"| T["table.md and a printed table"]
   TC -->|"--real"| LI["lists/ and codes.md, blinded"]
   LI --> SC["the brew-tasting skill and tasting-score.ts: scored.md"]
@@ -115,6 +118,20 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 
   `--model <level or id> --effort <effort> --lenses apart|together --rules reads|bare` make the setup ([ADR 0402](../adr/0402-tasting-compare-real-tastes-with-a-taster-setup-built-from-settings.md)).
   Its records and lists go beside the fixed setups', under `.foedrum/tmp/tasting-compare/real/`.
+- **Escaped defects:** do the Tasters, as they ship, find the defects that shipped past them?
+
+  ```
+  node scripts/tasting-compare.ts --escaped
+  node scripts/tasting-compare.ts --escaped --dry-run
+  ```
+
+  It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `nip`'s Tasters as they ship, from the commit its change started from ([ADR 0477](../adr/0477-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
+  A finding is on a defect when its file is the defect's and its line is in one of the defect's ranges, whatever lens it names: the Tasters are scored by what they found of all the defects, not lens by lens.
+  A run adds one line per run of the set to `tasting-room/escaped/history.jsonl`: the date, the last commit that changed a lens or the Taster's prompt, the model, the setup, the defects found of all, tokens and wall time.
+  A dry run adds its lines to a file under `.foedrum/tmp/tasting-compare/` instead, so the history holds only runs that spent tokens.
+  Its records are kept per commit of the lenses and the Taster's prompt, under `.foedrum/tmp/tasting-compare/escaped/<commit>/`, so a changed lens is tasted again; it refuses to run while a lens or the prompt has a change not committed.
+  A case is added as `escaped/README.md` says.
+  Only a person or a session that changes a lens or the Taster's prompt runs it, and its pull request shows the score before and after, with the reason when it drops: no CI job, recipe step or package script starts it ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)).
 - **`/brew-tasting`:** how does that Taster setup score against #879's key?
 
   ```
@@ -199,14 +216,15 @@ An event log in an older format is named by its schema version: the next `foedru
 - **`foedrum taste`** (#1143): a command that is to list the tasting suggestions and run a picked one: swap one brewer's model, run the Flight several times, compare with the baseline, record the entry into the Brewery's own `models.jsonc` and open the pull request itself, in place of the model watcher (#1085, [ADR 0416](../adr/0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md)).
   Until it comes, the comparisons above are its pieces.
 - **More tasting suggestions** (#1148): the other three kinds, a lower effort that might be enough, a level that could switch model, and a result older than its recipe, wait for tasting results from real Flights.
-- **Real batches as samples:** a batch that went Stuck or needed a person's fixes is to be exported into the tasting room as an order.
+- **The model watcher running the escaped set** for its upgrade pull request (M4's exit): the set exists, the run is by hand.
+- **Real batches as samples:** a batch that went Stuck is to be exported into the tasting room as an order; the defects fixed by hand after the review are the `escaped/` cases, added by hand.
 - **Metrics per recipe, brewer and model:** hidden-test pass rate, first-attempt gravity pass rate, retries, Stuck rate, tokens, duration, diff size and planted-defect recall; today each comparison prints its own table, `foedrum lenses` splits each lens by model, and the seeded comparison shows which lens found each planted defect ([lens cost](lens-cost.md)).
 - Planted bugs for Infection check and pull requests with planted defects for Guest tasting.
 - The same Flight gating a change to Foedrum's own default brewers and recipes, as the lens samples do by hand today.
 
 **Code, tasting skill:** `.claude/skills/brew-tasting/`, `scripts/tasting-score.ts` over `scripts/tasting-compare/score.ts` ([ADR 0403](../adr/0403-a-skill-tastes-the-settings-a-person-names-and-a-script-unblinds-a-blind-scorer-s-marks.md))
 
-**Code, tasting room:** `tasting-room/` (`orders/` for the Flight, `seeded/` and `real/` for `scripts/tasting-compare.ts`, `lenses/` for the planted lens samples), `scripts/flight-orders.ts` (`ORDERS`) ([ADR 0404](../adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md), [ADR 0410](../adr/0410-the-tasting-room-holds-all-benchmark-material-a-folder-per-kind.md))
+**Code, tasting room:** `tasting-room/` (`orders/` for the Flight, `seeded/`, `real/` and `escaped/` for `scripts/tasting-compare.ts`, whose escaped mode's decisions are in `scripts/tasting-compare/escaped.ts`, `lenses/` for the planted lens samples), `scripts/flight-orders.ts` (`ORDERS`) ([ADR 0404](../adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md), [ADR 0410](../adr/0410-the-tasting-room-holds-all-benchmark-material-a-folder-per-kind.md))
 
 **Code, flight:** `scripts/flight.ts` (by hand) and its decisions in `scripts/flight/core.ts`; brews `tasting-room/orders/` through the comparison's harness (`scripts/tasting-compare/harness.ts`) and runs the hidden tests over each head ([ADR 0409](../adr/0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md)); `scripts/flight-report.ts` compares two Flights order by order, its decisions in `scripts/flight/report.ts` ([ADR 0411](../adr/0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md)); for a real Flight with a swapped brewer the report adds that brewer's `tasted` entry to `defaults/models.jsonc`, or replaces the one of its brewer, recipe, level and effort, writes `pull-request.md` beside `report.md` and prints the pull request's title and description; it commits, pushes and opens nothing ([ADR 0416](../adr/0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md))
 
