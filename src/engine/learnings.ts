@@ -1,0 +1,87 @@
+// The `learnings` input of a brewer that proposes what the Brewery learns: every batch the store
+// holds, as the engine counts it and the model text it quoted, built from the fold with no model
+// (ADR 0908d). Every value a model wrote stays on its own line, so none can forge a line of ours.
+
+import type { HouseYeastRule } from '../schemas/house-yeast.ts';
+import type { Batch, State, Taught } from './fold.ts';
+import { receiptParts } from './receipt.ts';
+import { oneLine } from './stuck-text.ts';
+
+/** A house-yeast rule the base already holds: its frontmatter and its text. */
+export interface BaseRule {
+  rule: HouseYeastRule;
+  body: string;
+}
+
+/** The text a brewer reads as its `learnings` input. */
+export interface LearningsInput {
+  text: string;
+}
+
+/** The lines of what an attempt of `batch` took and handed over, by step and then attempt number. */
+const attemptLines = (batch: Batch): string[] =>
+  [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
+    // A session resumed after a turn overrun hands over the same line again: it counts once.
+    const seen = new Set<string>();
+    return [...attempts.values()]
+      .sort((a, b) => a.attempt - b.attempt)
+      .flatMap((attempt) => {
+        if (attempt.phase !== 'finished') return [];
+        const place = `${batch.id} ${stepId}#${attempt.attempt}`;
+        const { receipt, usage } = attempt;
+        const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
+        for (const line of lines) seen.add(line);
+        return [
+          ...(receipt === undefined
+            ? []
+            : [`${place}: ${receiptParts(receipt, usage).join(', ')}`]),
+          ...lines.map((line) => `${place} handover: ${oneLine(line)}`),
+        ];
+      });
+  });
+
+/** The lines of one sign or list a person's answer or command left on `batch`. */
+const taughtLines = (batchId: string, taught: Taught): string[] => {
+  switch (taught.kind) {
+    case 'not-suggested': {
+      const asked = taught.questions.map(({ q }) => `"${oneLine(q)}"`).join(', ');
+      const offered = taught.questions.flatMap(({ options }) => options.map(oneLine));
+      return [
+        `${batchId} sign: step ${taught.stepId} asked ${asked}, offering ${offered.join(', ')}; a person chose ${taught.recipe}, not the suggested ${taught.suggested}`,
+      ];
+    }
+    case 'recipe-command':
+      return [
+        `${batchId} sign: a person changed the recipe ${taught.was} to ${taught.recipe} with the recipe command`,
+      ];
+    case 'rounds-out': {
+      const open = taught.open.map(({ severity, why }) => `${severity}: ${oneLine(why)}`);
+      return [
+        `${batchId} sign: step ${taught.stepId} ran out of rounds with findings open: ${open.join('; ')}`,
+      ];
+    }
+    case 'list': {
+      const place = `${batchId} list ${taught.stepId}`;
+      return [
+        ...taught.proposals.map((proposal) => `${place}: ${oneLine(proposal)}`),
+        `${place} accepted: ${taught.accepted.length === 0 ? 'none' : taught.accepted.join(', ')}`,
+      ];
+    }
+  }
+};
+
+/** The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds. */
+export const learningsInput = (state: State, rulesAtBase: readonly BaseRule[]): LearningsInput => {
+  const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
+  const batches = [...state.batches.values()].flatMap((batch) => [
+    ...attemptLines(batch),
+    ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
+  ]);
+  const text = [
+    'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
+    ...(rules.length === 0 ? [] : ['', 'Rules the base already holds:', ...rules]),
+    '',
+    ...batches,
+  ].join('\n');
+  return { text };
+};

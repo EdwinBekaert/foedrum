@@ -36,7 +36,7 @@ import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
-import type { StepOutcome } from '../schemas/step-outcome.ts';
+import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -518,6 +518,64 @@ export interface BatchStart {
   succeeded: boolean;
 }
 
+/**
+ * What a person's answer or command taught about the Brewery, kept for the `learnings` input
+ * (ADR 0908d): the signs of a wrong recipe and an answered list of proposals.
+ */
+export type Taught =
+  /** An answer chose a recipe other than the one the question recommended. */
+  | {
+      kind: 'not-suggested';
+      stepId: string;
+      recipe: string;
+      suggested: string;
+      questions: readonly Question[];
+    }
+  /** A recipe command changed the recipe `was`. */
+  | { kind: 'recipe-command'; recipe: string; was: string }
+  /** A findings route ran out of rounds with `open` findings. */
+  | { kind: 'rounds-out'; stepId: string; open: readonly OpenFinding[] }
+  /** An answer to the list of `proposals`, as the question numbered them, accepting `accepted`. */
+  | { kind: 'list'; stepId: string; proposals: readonly string[]; accepted: readonly number[] };
+
+/** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
+const askingOf = (
+  lane: Lane | undefined,
+): Extract<StuckReason, { kind: 'needs_input' }> | undefined =>
+  lane?.kind === 'stuck' && lane.reason.kind === 'needs_input' ? lane.reason : undefined;
+
+/**
+ * What a person's choice of `recipe` teaches: a choice no question asked (`suggested` is absent) is a
+ * recipe command, which changes `before`; an answer that differs from the recommendation is one the
+ * question's step did not expect.
+ */
+const choiceTaught = (before: Batch, recipe: string, suggested: string | undefined): Taught[] => {
+  if (suggested === undefined) {
+    return before.recipe === undefined
+      ? []
+      : [{ kind: 'recipe-command', recipe, was: before.recipe.name }];
+  }
+  const asking = askingOf(before.lane);
+  return asking === undefined || suggested === recipe
+    ? []
+    : [
+        {
+          kind: 'not-suggested',
+          stepId: asking.stepId,
+          recipe,
+          suggested,
+          questions: asking.questions,
+        },
+      ];
+};
+
+/** `batch`'s `taught` with `more` after it; nothing to set when `more` is empty. */
+const taughtMore = (
+  { taught }: { taught?: readonly Taught[] },
+  more: readonly Taught[],
+): { taught?: readonly Taught[] } =>
+  more.length === 0 ? {} : { taught: [...(taught ?? []), ...more] };
+
 export interface Batch {
   id: string;
   /** The issue this batch brews: an order or a sub-order. */
@@ -559,6 +617,8 @@ export interface Batch {
    * labels the issue again; absent while no person chose one.
    */
   humanChoices?: ReadonlyMap<string, number>;
+  /** What its answers and commands taught, in the order they came; absent while nothing did. */
+  taught?: readonly Taught[];
   lane: Lane;
   steps: ReadonlyMap<string, Step>;
   /** The steps whose latest record is a skip; absent while none is. */
@@ -1113,6 +1173,7 @@ function apply(state: State, event: Event): State {
                   name,
                   (batch.humanChoices?.get(name) ?? 0) + 1,
                 ),
+                ...taughtMore(batch, choiceTaught(batch, name, event.suggested)),
               }
             : {}),
           recipe:
@@ -1279,8 +1340,14 @@ function apply(state: State, event: Event): State {
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
+        // A reminder of the same stop teaches nothing again.
+        const roundsOut: Taught[] =
+          reason.kind === 'blocked' && reason.roundsOut !== undefined && batch.lane.kind !== 'stuck'
+            ? [{ kind: 'rounds-out', stepId: reason.stepId, open: reason.roundsOut.open }]
+            : [];
         return {
           ...batch,
+          ...taughtMore(batch, roundsOut),
           lane: {
             kind: 'stuck',
             reason,
@@ -1318,7 +1385,17 @@ function apply(state: State, event: Event): State {
         }));
       }
       const lane = state.batches.get(event.batchId)?.lane;
-      const { findings, note } = event;
+      const { findings, note, accepted } = event;
+      const asking = askingOf(lane);
+      if (accepted !== undefined && asking !== undefined) {
+        // Each question's last option is `none`, which is no proposal.
+        const proposals = asking.questions.flatMap(({ options }) => options.slice(0, -1));
+        const list: Taught = { kind: 'list', stepId: asking.stepId, proposals, accepted };
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          ...taughtMore(batch, [list]),
+        }));
+      }
       if (
         findings !== undefined &&
         lane?.kind === 'stuck' &&

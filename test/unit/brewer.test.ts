@@ -144,6 +144,11 @@ describe('BrewerFrontmatter', () => {
     assert.equal(accepted({ ...taster, inputs }), true);
   });
 
+  it('accepts an input from the learnings of every batch in the store (#234)', () => {
+    const inputs = [{ name: 'learnings', from: 'learnings' }];
+    assert.equal(accepted({ ...taster, inputs }), true);
+  });
+
   it('names the plan entry and the release among the sources when it refuses an unknown one (ADR 0290, ADR 0291)', () => {
     const read = BrewerFrontmatter.safeParse({
       ...taster,
@@ -152,7 +157,7 @@ describe('BrewerFrontmatter', () => {
     assert.equal(read.success, false);
     assert.match(
       read.error?.issues[0]?.message ?? '',
-      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "step:<step id>"/,
+      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "step:<step id>"/,
     );
   });
 
