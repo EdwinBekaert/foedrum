@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { learningsInput } from '../../src/engine/learnings.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -131,9 +130,9 @@ describe('the learnings input of an attempt', () => {
     const [learnings] = inputsIn(prompt).filter(({ name }) => name === 'learnings');
     assert.ok(learnings !== undefined, prompt);
     assert.ok(learnings.source.length > 0);
-    assert.equal(learnings.text, learningsInput(fold(events), []).text);
-    assert.ok(learnings.text.includes('Name every stub in the order'), learnings.text);
-    assert.ok(learnings.text.includes('Build a key at run time'), learnings.text);
+    const first = learnings.text.indexOf('Name every stub in the order');
+    const second = learnings.text.indexOf('Build a key at run time');
+    assert.ok(first >= 0 && second > first, learnings.text);
   });
 
   it('refuses the plan, naming the input, when a handover line holds the prompt nonce', async () => {

@@ -93,22 +93,44 @@ describe('learningsInput: handovers', () => {
     }
   });
 
-  it('orders the lines by batch, then step, then attempt', () => {
-    const text = textOf(events);
-    const placeOf = (lesson: string): number => {
-      const found = text.indexOf(lesson);
-      assert.ok(found >= 0, lesson);
-      return found;
-    };
+  const placeIn = (text: string, lesson: string): number => {
+    const found = text.indexOf(lesson);
+    assert.ok(found >= 0, `${lesson} in:\n${text}`);
+    return found;
+  };
+
+  it('orders the lines by batch, then step, with the events of two batches and two steps interleaved', () => {
+    // Event order is 2-1's gauge, 1-1's gauge, 1-1's brew, 1-1's second gauge attempt.
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...ordered('2-1', 2),
+      ...attempt('2-1', 'gauge', 1, { handover: ['Build a key at run time'] }),
+      ...attempt('1-1', 'gauge', 1, { handover: ['Name every stub in the order'] }),
+      ...attempt('1-1', 'brew', 1, { handover: ['Read the order twice'] }),
+      ...attempt('1-1', 'gauge', 2, { handover: ['Pin a refusal with its message'] }),
+    ]);
     const order = [
       'Name every stub in the order',
       'Pin a refusal with its message',
       'Read the order twice',
       'Build a key at run time',
-    ].map(placeOf);
+    ].map((lesson) => placeIn(text, lesson));
     assert.deepEqual(
       order,
       [...order].sort((a, b) => a - b),
+    );
+  });
+
+  it('orders the attempts of a step by their number, whichever was recorded first', () => {
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'gauge', 2, { handover: ['Pin a refusal with its message'] }),
+      ...attempt('1-1', 'gauge', 1, { handover: ['Name every stub in the order'] }),
+    ]);
+    assert.ok(
+      placeIn(text, 'Name every stub in the order') <
+        placeIn(text, 'Pin a refusal with its message'),
+      text,
     );
   });
 
@@ -160,7 +182,7 @@ describe('learningsInput: receipts', () => {
 describe('learningsInput: the three signs', () => {
   const innkeeper: Question = {
     q: 'Which recipe fits this order?',
-    options: ['nip', 'deep-brew', 'stout'],
+    options: ['nip', 'stout'],
     recommended: 'nip',
     whyBlocking: 'The order spans two modules',
   };
@@ -195,6 +217,7 @@ describe('learningsInput: the three signs', () => {
 
   it("shows a person's choice that differs from the Innkeeper's suggestion, with what was offered", () => {
     const text = textOf(asked('deep-brew'));
+    // The offered set holds no 'deep-brew', so a line that does is the sign's own.
     const line = lineWith(text, 'deep-brew');
     assert.ok(line.includes('3-1'), line);
     assert.ok(line.includes('nip'), line);
@@ -319,14 +342,14 @@ describe('learningsInput: earlier lists', () => {
     assert.ok(text.includes('accepted: none'), text);
   });
 
-  it('keeps the numbers of each earlier list, in the order of the lists', () => {
-    const text = textOf([
-      ...listed('908-2', 908, '2', [2]),
-      ...listed('909-2', 909, '1,3', [1, 3]),
-    ]);
-    const first = text.indexOf('accepted: 2');
-    const second = text.indexOf('accepted: 1, 3');
-    assert.ok(first >= 0 && second > first, text);
+  it('keeps the numbers of each earlier list, in the order of the batches that held them, not of the answers', () => {
+    // 909-2 was answered before 908-2, though the store holds 908-2 first.
+    const first = listed('908-2', 908, '2', [2]);
+    const second = listed('909-2', 909, '1,3', [1, 3]);
+    const text = textOf([...first.slice(0, 2), ...second, ...first.slice(2)]);
+    const earlier = text.indexOf('accepted: 2');
+    const later = text.indexOf('accepted: 1, 3');
+    assert.ok(earlier >= 0 && later > earlier, text);
   });
 
   it('quotes a batch before a list, the list, and a batch after the last list, in the order of the store', () => {
