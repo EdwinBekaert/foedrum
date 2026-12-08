@@ -18,13 +18,13 @@ const ran: ModelUsed = {
   deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
 };
 
-const lineOf = (agent: string, models: string): string =>
+const lineOf = (agent: string, models: string, withBrewery = true): string =>
   formatDiagnosis(
     diagnose({
       ...linux(),
       config: config({ agent }),
       models,
-      brewery: serveInputs().files.brewery,
+      ...(withBrewery ? { brewery: serveInputs().files.brewery } : {}),
       tasting: { used: [ran], at },
     }),
   )
@@ -44,6 +44,11 @@ describe('formatDiagnosis: the login of the last run, against an agent doctor ca
 
   it('shows the mismatch for an agent it can read: the same source, as the other kind', () => {
     const line = lineOf('claude_sub', agentsFile({ claude_sub: {} }));
+    assert.match(line, /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/);
+  });
+
+  it('judges the agent from models.jsonc alone when doctor read no Brewery files', () => {
+    const line = lineOf('claude_sub', agentsFile({ claude_sub: {} }), false);
     assert.match(line, /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/);
   });
 });
