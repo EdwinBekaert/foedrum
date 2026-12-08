@@ -19,7 +19,7 @@ import {
 } from '../engine/claim-orders.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import { orderRefusal } from '../engine/decide.ts';
-import type { Doing, DriverNotice } from '../engine/driver.ts';
+import type { DriverNotice } from '../engine/driver.ts';
 import { DriverRunningError } from '../engine/driver-lock.ts';
 import type { BatchLease } from '../engine/event-store.ts';
 import {
@@ -31,7 +31,6 @@ import {
   unendedPullRequests,
 } from '../engine/fold.ts';
 import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
-import { orderEffects } from '../engine/issue-claims.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
@@ -46,7 +45,7 @@ import type { OrderTarget } from '../schemas/commands.ts';
 import type { Surface } from '../schemas/events.ts';
 import { type OrderClaim, orderIssue } from './commands.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLine, elapsed, type Running, runningAttempts } from './live-line.ts';
+import { createLiveLine, doingWords, elapsed, type Running, runningAttempts } from './live-line.ts';
 import { printable } from './run.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
@@ -199,16 +198,6 @@ const startedLabels = (batch: Batch): string[] =>
       .filter(({ phase }) => phase !== 'scheduled')
       .map(({ attempt }) => `${id} #${attempt}`),
   );
-
-/** What the live line says while the driver spends time on `what`. */
-const doingWords = (what: Doing): string => {
-  if (what.kind === 'clean') return 'cleaning up the worktrees of the batch';
-  const { effect } = what.key;
-  if (effect.startsWith('status.')) return 'writing the status comment';
-  if (effect === orderEffects.open) return 'opening the Brewery issue';
-  if (/^(?:push|pull_request|body)(?:\.|$)/.test(effect)) return 'opening the pull request';
-  return `applying ${effect}`;
-};
 
 /** Brews the batch of `request.target` until it stops; the exit code is a `BREW_EXIT`. */
 export const runBrew = async (

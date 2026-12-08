@@ -3,7 +3,9 @@
 // `foedrum brew` and `foedrum serve` draw it alike. The rules are docs/design/humans/brew.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
+import type { Doing } from '../engine/driver.ts';
 import type { Batch } from '../engine/fold.ts';
+import { orderEffects } from '../engine/issue-claims.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { LiveTerminal, ServeShell } from './serve.ts';
 
@@ -149,6 +151,16 @@ interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> 
 /** A turn of the event loop, so a call that needs no time ends before the live line waits beside it. */
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
+/** What the live line says while the driver spends time on `what`. */
+export const doingWords = (what: Doing): string => {
+  if (what.kind === 'clean') return 'cleaning up the worktrees of the batch';
+  const { effect } = what.key;
+  if (effect.startsWith('status.')) return 'writing the status comment';
+  if (effect === orderEffects.open) return 'opening the Brewery issue';
+  if (/^(?:push|pull_request|body)(?:\.|$)/.test(effect)) return 'opening the pull request';
+  return `applying ${effect}`;
+};
+
 /** The live line of `options.terminal`, drawn from `start` to `stop`; with no terminal, nothing is. */
 export const createLiveLine = ({
   terminal,
@@ -220,12 +232,12 @@ export const createLiveLine = ({
               );
       return { time: `${number} brewed ${elapsed(brewedMs(at))}`, attempts };
     });
-    // With no batch to drive, it says that it waits for one.
+    // With no batch to drive, it says what it does, else that it waits for one.
     const leading = lead();
     const first = leading === undefined ? '' : `${leading} ; `;
     fitted =
       shown.length === 0
-        ? fit(`${MARK_ROOM} ${first}waiting for work`, room(terminal))
+        ? fit(`${MARK_ROOM} ${first}${doing ?? 'waiting for work'}`, room(terminal))
         : liveLine(shown, room(terminal), first);
     show();
   };

@@ -37,7 +37,7 @@ import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLine, type LiveBatch, runningAttempts } from './live-line.ts';
+import { createLiveLine, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
@@ -390,8 +390,16 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
-  // How long the driver drove each batch in the tick underway.
-  const drives = new Map<string, number>();
+  // How long the driver spent in each part of the tick underway, added up over the times it ran.
+  const spent = new Map<string, LoopPart>();
+  const spend = ({ part, batchId, ms }: LoopPart): void => {
+    const key = JSON.stringify([part, batchId]);
+    spent.set(key, {
+      part,
+      ...(batchId === undefined ? {} : { batchId }),
+      ms: ms + (spent.get(key)?.ms ?? 0),
+    });
+  };
   try {
     drawing.start();
     const { store, driver, reads, client, claims, claimant, pushes, checkTree } = await wireDriver(
@@ -422,7 +430,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         },
         say,
         report,
-        drove: (batchId, ms) => drives.set(batchId, (drives.get(batchId) ?? 0) + ms),
+        doing: (what) => drawing.doing(doingWords(what)),
+        drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
+        timed: spend,
       },
     );
     stateOf = () => driver.state();
@@ -580,7 +590,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     while (!signal.aborted) {
       const loopFrom = clock().getTime();
       const parts: LoopPart[] = [];
-      drives.clear();
+      spent.clear();
       polled('intake poll', parts, poll);
       polled('rack poll', parts, () => {
         if (clock().getTime() >= pausedUntil) racking?.poll();
@@ -601,7 +611,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
       seen = now;
       // The pause below is no part of the loop.
-      for (const [batchId, ms] of drives) parts.push({ part: 'drive', batchId, ms });
+      parts.push(...spent.values());
       const slow = slowLoopOf({ at: clock(), ms: clock().getTime() - loopFrom, parts });
       if (slow !== undefined) {
         say(slowLoopLine(slow));

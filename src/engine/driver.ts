@@ -40,7 +40,13 @@ import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
-import type { BatchLease, EffectKey, EventStore, EventStoreTransaction } from './event-store.ts';
+import type {
+  BatchLease,
+  EffectKey,
+  EventStore,
+  EventStoreTransaction,
+  LoopPart,
+} from './event-store.ts';
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
 import {
@@ -254,6 +260,11 @@ export interface DriverOptions {
   doing?: (what: Doing) => void;
   /** Told how long each drive of a batch took, in milliseconds on the driver's clock. */
   drove?: (batchId: string, ms: number) => void;
+  /**
+   * Told how long each part of a tick took that `drove` does not time: the state branch flush, a
+   * batch's effects or cleanup, the ends a drive collects. A part is told once for each time it ran.
+   */
+  timed?: (part: LoopPart) => void;
 }
 
 export interface Driver {
@@ -471,6 +482,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     report: reportTo = () => {},
     doing: doingTo = () => {},
     drove = () => {},
+    timed = () => {},
   } = options;
   // A report that throws must not stop the driver.
   const report = (notice: DriverNotice): void => {
@@ -483,6 +495,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     try {
       doingTo(what);
     } catch {}
+  };
+  /** Starts timing `part` on the driver's clock: the function it returns tells `timed` the time since. */
+  const timing = (part: LoopPart['part'], batchId?: string): (() => void) => {
+    const from = clock().getTime();
+    return () =>
+      timed({
+        part,
+        ...(batchId === undefined ? {} : { batchId }),
+        ms: clock().getTime() - from,
+      });
   };
   const deadlineMs = effects?.deadlineMs ?? Math.floor(leaseMs / 2);
   const lock = options.lock();
@@ -568,7 +590,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const startedHere = new Set<string>();
   const supervisor = createSupervisor({
     store,
-    stateBranch,
+    stateBranch: {
+      flush: async () => {
+        const stop = timing('state branch flush');
+        try {
+          return await stateBranch.flush();
+        } finally {
+          stop();
+        }
+      },
+    },
     recipes,
     ...(slots === undefined
       ? {}
@@ -1369,6 +1400,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       // Let the runs that ended settle their promises.
       await new Promise((resolve) => setImmediate(resolve));
+      const endsDone = timing('drive ends');
       // One end at a time off the queue, so none is dropped when the handling of another throws.
       for (let next = ended.shift(); next !== undefined; next = ended.shift()) {
         const { ref, end, rejected } = next;
@@ -1399,6 +1431,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         if (rejected !== undefined) report({ kind: 'run_failed', ref, error: rejected.error });
         moved = true;
       }
+      endsDone();
       noteEnded();
       if (cleanedLeased.size > 0) {
         const leased = leasedBatches();
@@ -1410,6 +1443,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       for (const batchId of [...toClean]) {
         if (setAside.has(batchId)) continue;
+        const cleanDone = timing('cleanup', batchId);
         try {
           // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
           // while its git steps run. An ended batch gets no new lease, so asking early misses none.
@@ -1420,6 +1454,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         } catch (error) {
           // It stays for the next drive: no later look at the store would clean it.
           failed('cleanup', batchId, error);
+        } finally {
+          cleanDone();
         }
       }
       if (!moved) {
@@ -1605,6 +1641,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const state = log.state();
     for (const batch of state.batches.values()) {
       if (passes?.setAside.has(batch.id)) continue;
+      const effectsDone = timing('effects', batch.id);
       // Whatever the pass over one batch throws is reported and left: the others go on.
       try {
         if (!(await applyBatch(batch.id))) passes?.setAside.add(batch.id);
@@ -1613,6 +1650,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         if (itsOwn(batch.id)) {
           sayFailure({ kind: 'batch_effects_failed', batchId: batch.id, error });
         }
+      } finally {
+        effectsDone();
       }
     }
     if (passes?.first === true) return;
