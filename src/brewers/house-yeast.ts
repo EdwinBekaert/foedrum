@@ -3,7 +3,11 @@
 // are docs/design/house-yeast.md's.
 
 import { posix } from 'node:path';
-import { HouseYeastRule, type HouseYeastSelection } from '../schemas/house-yeast.ts';
+import {
+  type HouseYeastCandidate,
+  HouseYeastRule,
+  type HouseYeastSelection,
+} from '../schemas/house-yeast.ts';
 import { readDoc } from '../schemas/read.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -276,6 +280,27 @@ export const breweryRules = (
     ),
     repository: keptIn === 'brewery' ? files.filter(inFolder) : [],
   };
+};
+
+/** A lesson that became a rule: the rule file's frontmatter and body, and the reviews that saw it. */
+export interface Proposal {
+  rule: HouseYeastRule;
+  body: string;
+  reviews: number;
+}
+
+/** Not implemented yet: the rule a lesson becomes once `threshold` distinct reviews saw it. */
+export const proposeRule = (
+  _candidates: readonly HouseYeastCandidate[],
+  _lesson: string,
+  _threshold: number,
+): Proposal | undefined => {
+  throw new Error('not implemented');
+};
+
+/** Not implemented yet: the text of `.foedrum/house-yeast/<id>.md`. */
+export const formatRule = (_rule: HouseYeastRule, _body: string): string => {
+  throw new Error('not implemented');
 };
 
 /** The rules one attempt gets: its inputs, and what it records. */
