@@ -7,17 +7,22 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { wireDriver } from '../../src/cli/driver-wiring.ts';
+import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { lessonFactsOf } from '../../src/engine/learnings.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { LearningProposal } from '../../src/schemas/learning-list.ts';
+import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
+import { Lesson, MOST_SOURCES } from '../../src/schemas/lesson.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string, attempt = 1) => ({ batch, step: 'taste', attempt });
@@ -51,6 +56,34 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
     assert.match(whyBlocking, /; 2 of 4 proposals left out: narrow \(1 of 2 batches/);
     assert.match(whyBlocking, /; thin \(0 of 2 batches that count cite it\)$/);
     assert.doesNotMatch(learningQuestion(proposals).whyBlocking, /left out/);
+  });
+});
+
+describe('the sources a proposal cites are capped, as the proposals of a list are (ADR 0908e)', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, at) => cite('b1', at + 1));
+
+  it('takes a proposal with the most sources and refuses one more, at its sources', () => {
+    const schema = learningListOutDocOf(['stout']);
+    const listing = (count: number) => ({
+      status: 'needs_input',
+      summary: 'Proposals to accept',
+      proposals: [{ ...proposal('wide', ['b1']), sources: many(count) }],
+    });
+    assert.equal(schema.safeParse(listing(MOST_SOURCES)).success, true);
+    const refused = schema.safeParse(listing(MOST_SOURCES + 1));
+    assert.deepEqual(
+      refused.error?.issues.map(({ path }) => path),
+      [['proposals', 0, 'sources']],
+    );
+  });
+
+  it('takes a stored lesson with the most sources and refuses one more, at its sources', () => {
+    assert.equal(Lesson.safeParse({ id: 'wide', sources: many(MOST_SOURCES) }).success, true);
+    const refused = Lesson.safeParse({ id: 'wide', sources: many(MOST_SOURCES + 1) });
+    assert.deepEqual(
+      refused.error?.issues.map(({ path }) => path),
+      [['sources']],
+    );
   });
 });
 
@@ -128,14 +161,18 @@ describe('lessonFactsOf: what the store records for the check (ADR 0908e)', () =
   });
 });
 
-describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)', () => {
+/** A Brewery whose recipe `cropping` has a crop step that chooses proposals, and a recipe `other`. */
+const croppingBrewery = (cropping: string, other: string) => {
   const loaded = loadRecipes({
     recipes: [
       {
-        path: 'recipes/pale.jsonc',
-        text: recipeText('pale', [brewerStep('crop', 'cropper', { chooses: 'proposals' })]),
+        path: `recipes/${cropping}.jsonc`,
+        text: recipeText(cropping, [brewerStep('crop', 'cropper', { chooses: 'proposals' })]),
       },
-      { path: 'recipes/stout.jsonc', text: recipeText('stout', [brewerStep(undefined, 'brewer')]) },
+      {
+        path: `recipes/${other}.jsonc`,
+        text: recipeText(other, [brewerStep(undefined, 'brewer')]),
+      },
     ],
     brewers: [
       {
@@ -146,6 +183,11 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
     ],
   });
   assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  return loaded;
+};
+
+describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)', () => {
+  const loaded = croppingBrewery('pale', 'stout');
 
   const ref = { batchId: '12-1', stepId: 'crop', attempt: 1 };
   const events: Event[] = [
@@ -156,6 +198,10 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
     eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
     recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    // The store records the taste attempts the proposals cite: attempt 1 of e1 and e2.
+    ...['e1', 'e2'].map((batchId) =>
+      eventBuilders['step.scheduled']({ batchId, stepId: 'taste', attempt: 1, deadlineAt: at }),
+    ),
   ];
 
   /** The out doc schema of the crop step, with `lessonRepeats` or without it. */
@@ -221,9 +267,85 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
     assert.match(read.data.summary, /^1 of 1 proposals left out: narrow \(/);
   });
 
+  it('counts a source only when the store records that step and attempt of its batch', () => {
+    const cited = (sources: LearningProposal['sources']) => ({
+      ...wide,
+      id: 'cited',
+      sources,
+    });
+    const read = (sources: LearningProposal['sources']) => {
+      const parsed = schemaWith(2).safeParse(listing([cited(sources)]));
+      assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+      return parsed.data.status;
+    };
+    // The same two batches, each cited as the store records it: kept.
+    assert.equal(read([cite('e1'), cite('e2')]), 'needs_input');
+    // An attempt of a step that never ran in e2, or a step e2 never had, counts for nothing.
+    assert.equal(read([cite('e1'), { batch: 'e2', step: 'taste', attempt: 7 }]), 'done');
+    assert.equal(read([cite('e1'), { batch: 'e2', step: 'green', attempt: 1 }]), 'done');
+    // A batch the store lacks counts for nothing, as before.
+    assert.equal(read([cite('e1'), cite('e9')]), 'done');
+  });
+
+  it('keeps a proposal only with the sources the store records, so a cited step that never ran is not stored', () => {
+    const forged = { batch: 'e2', step: 'green', attempt: 7 };
+    const question = questionOf(
+      listing([{ ...proposal('real', ['e1', 'e2']), sources: [cite('e1'), cite('e2'), forged] }]),
+    );
+    assert.deepEqual(question?.lessons, [{ id: 'real', sources: [cite('e1'), cite('e2')] }]);
+  });
+
   it('offers every proposal when no lessonRepeats is given', () => {
     const read = schemaWith().safeParse(listing([wide, narrow]));
     assert.ok(read.success && read.data.status === 'needs_input', JSON.stringify(read));
     assert.equal(read.data.questions[0]?.lessons?.length, 2);
+  });
+});
+
+describe('wireDriver: the setup lessonRepeats reaches the attempt plans (ADR 0908e)', () => {
+  const f = serveFixture();
+
+  it('holds the list a crop attempt writes to it: a proposal one batch cites is left out', async () => {
+    const loaded = croppingBrewery('stout', 'pale');
+    const setup = {
+      ...f.setup,
+      recipes: loaded.recipes,
+      brewers: loaded.brewers,
+      lessonRepeats: 2,
+    };
+    // A batch routed to the recipe that crops: a batch keeps the steps of the recipe it was routed to.
+    const log = createCommandLog({ store: f.store, recipes: loaded.recipes });
+    log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+    log.issue(
+      { kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' },
+      t0,
+    );
+    let status: string | undefined;
+    const runner: BrewerRunner = {
+      start: ({ ref, limits }) => {
+        if (ref.stepId === 'crop') {
+          const read = limits.outDoc.schema.safeParse({
+            status: 'needs_input',
+            summary: 'Proposals to accept',
+            // The recipe that crops is never offered, so the proposal names the other.
+            proposals: [{ ...proposal('narrow', ['13-1']), recipe: 'pale' }],
+          });
+          status = read.success ? read.data.status : JSON.stringify(read.error.issues);
+        }
+        return {
+          ended: Promise.resolve({ ending: { kind: 'failed', retryable: false, reason: 'stop' } }),
+          stop: () => {},
+        };
+      },
+      progress: () => undefined,
+    };
+    const wired = await wireDriver(
+      setup,
+      f.shell({ runner: () => runner }),
+      { lock: f.lock },
+      { takes: () => true, say: () => {}, report: () => {} },
+    );
+    await wired.driver.tick();
+    assert.equal(status, 'done');
   });
 });

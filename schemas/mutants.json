@@ -543,6 +543,7 @@
                     },
                     "sources": {
                       "minItems": 1,
+                      "maxItems": 50,
                       "type": "array",
                       "items": {
                         "type": "object",

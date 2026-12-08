@@ -27,7 +27,7 @@ import {
 } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
 import { checkProposals } from '../engine/learning-list.ts';
-import { learningsInput, lessonFactsOf } from '../engine/learnings.ts';
+import { learningsInput, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
@@ -311,8 +311,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const checkOfList =
     lessonRepeats === undefined
       ? undefined
-      : (proposals: readonly LearningProposal[]) =>
-          checkProposals(proposals, lessonFactsOf(state()), lessonRepeats);
+      : (proposals: readonly LearningProposal[]) => {
+          const now = state();
+          return checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats);
+        };
 
   /** An out doc as a later prompt reads it: without its handover, or why it cannot. */
   const laterRead = (found: OutDocRead): OutDocRead => {

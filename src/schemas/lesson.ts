@@ -11,9 +11,12 @@ export const ProposalSource = z.strictObject({
   attempt: z.int().positive(),
 });
 
+/** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
+export const MOST_SOURCES = 50;
+
 /** A proposal as the store keeps it. */
 export const Lesson = z.strictObject({
   id: PathSafeId,
-  sources: z.array(ProposalSource).min(1),
+  sources: z.array(ProposalSource).min(1).max(MOST_SOURCES),
 });
 export type Lesson = z.infer<typeof Lesson>;
