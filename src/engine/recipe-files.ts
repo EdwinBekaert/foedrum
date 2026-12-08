@@ -1694,9 +1694,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     },
     recipes: {
       find: (name) => recipes.get(name),
-      names: () => {
-        throw new Error('not implemented');
-      },
+      names: () => [...recipes.keys()],
     },
     testFirst: testFirstRecipes,
     brewers: {

@@ -847,6 +847,9 @@ const chosen = {
   // change what its attempts were; absent on events recorded without it.
   recipeType: RecipeType.optional(),
   reason: NonEmpty,
+  // The names of the Brewery's recipes at the choice, the chosen one among them: what a later reader
+  // compares the choice with.
+  offered: z.array(NonEmpty),
 };
 const recipeChosen = z.discriminatedUnion('source', [
   z.strictObject({ ...chosen, source: z.enum(['label', 'router']) }),

@@ -123,6 +123,13 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
             "source": {
               "type": "string",
               "enum": [
@@ -136,6 +143,7 @@
             "batchId",
             "recipe",
             "reason",
+            "offered",
             "source"
           ],
           "additionalProperties": false
@@ -165,6 +173,13 @@
             "reason": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "offered": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
             },
             "source": {
               "type": "string",
@@ -197,6 +212,7 @@
             "batchId",
             "recipe",
             "reason",
+            "offered",
             "source",
             "by",
             "via"

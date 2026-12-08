@@ -567,7 +567,15 @@ function run(draft: Draft, command: Command): Event[] {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
       const { type: recipeType, firstStep } = find(draft, recipe);
-      draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
+      draft.push({
+        type: 'batch.recipe_chosen',
+        batchId,
+        recipe,
+        recipeType,
+        offered: [...draft.context.recipes.names()],
+        reason,
+        source,
+      });
       enter(draft, batchId, firstStep);
       break;
     }
@@ -582,6 +590,7 @@ function run(draft: Draft, command: Command): Event[] {
         batchId,
         recipe,
         recipeType,
+        offered: [...draft.context.recipes.names()],
         reason,
         source: 'human',
         by,
@@ -1852,6 +1861,7 @@ function chooseRecipe(
     batchId,
     recipe,
     recipeType,
+    offered: [...draft.context.recipes.names()],
     reason: `the answer at ${stepId}: ${recipe}, ${taken}`,
     source: 'human',
     by,
