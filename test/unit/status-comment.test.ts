@@ -1034,9 +1034,10 @@ describe('renderStatus', () => {
             severity: 'major',
             why: 'no\n# deadline',
             introduced: true,
+            confidence: 0.9,
           },
-          { severity: 'minor', why: 'x'.repeat(300), introduced: false },
-          { severity: 'blocker', why: `Token ${token}`, introduced: true },
+          { severity: 'minor', why: 'x'.repeat(300), introduced: false, confidence: 0.5 },
+          { severity: 'blocker', why: `Token ${token}`, introduced: true, confidence: 0.9 },
         ],
         more: 4,
       },
@@ -1083,8 +1084,15 @@ describe('renderStatus', () => {
       roundsOut: {
         rounds: 2,
         open: [
-          { file: 'src/a.ts', line: 3, severity: 'major', why: 'no deadline', introduced: true },
-          { severity: 'minor', why: 'a long name', introduced: false },
+          {
+            file: 'src/a.ts',
+            line: 3,
+            severity: 'major',
+            why: 'no deadline',
+            introduced: true,
+            confidence: 0.9,
+          },
+          { severity: 'minor', why: 'a long name', introduced: false, confidence: 0.5 },
         ],
         more: 0,
       },
@@ -1562,6 +1570,7 @@ describe('renderStatus', () => {
       severity: 'major',
       why: `finding ${n}`,
       introduced,
+      confidence: 0.9,
     });
     const tasted = (findings: ReturnType<typeof finding>[]): Attempt => ({
       phase: 'finished',
@@ -1631,6 +1640,7 @@ describe('renderStatus', () => {
               severity: 'minor',
               why: 'The retry has no limit',
               introduced: true,
+              confidence: 0.9,
               missing: 'line',
             },
           ],
@@ -1901,7 +1911,9 @@ describe('renderStatus', () => {
           summary: 'Tasted',
           assumptions: [],
           verdict: 'approve',
-          findings: [{ severity: 'minor', why: 'a small thing', introduced: true }],
+          findings: [
+            { severity: 'minor', why: 'a small thing', introduced: true, confidence: 0.9 },
+          ],
         },
       },
     };
@@ -2010,7 +2022,7 @@ describe('renderStatus', () => {
           summary: 'Tasted',
           assumptions: [],
           verdict: 'approve',
-          findings: [{ severity: 'minor', why: 'an old round', introduced: true }],
+          findings: [{ severity: 'minor', why: 'an old round', introduced: true, confidence: 0.9 }],
         },
       },
     };
@@ -2035,7 +2047,7 @@ describe('renderStatus', () => {
         summary: 'Tasted',
         assumptions: [],
         verdict: 'approve',
-        findings: [{ severity: 'minor', why: 'a small thing', introduced: true }],
+        findings: [{ severity: 'minor', why: 'a small thing', introduced: true, confidence: 0.9 }],
         ...(riskLeft === undefined ? {} : { riskLeft }),
       },
     },
@@ -2123,8 +2135,9 @@ describe('renderStatus: out doc text that looks like a secret (#235)', () => {
         severity: 'major',
         why: 'x\n# heading\n**Pull requests**',
         introduced: true,
+        confidence: 0.9,
       },
-      { severity: 'major', why: `Token ${token}`, introduced: true },
+      { severity: 'major', why: `Token ${token}`, introduced: true, confidence: 0.9 },
     ];
     const tasted: Attempt = {
       phase: 'finished',

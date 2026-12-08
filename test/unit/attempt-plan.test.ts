@@ -372,6 +372,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     severity: 'blocker',
     why: 'The poll has no deadline',
     introduced: true,
+    confidence: 0.9,
   };
   // A changes verdict with the blocker it is about; an approve without one.
   const ended = (
@@ -424,7 +425,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     };
     const major = { ...finding, severity: 'major' };
     const minor = { ...finding, severity: 'minor' };
-    const before = { ...finding, introduced: false };
+    const before = { ...finding, introduced: false, confidence: 0.5 };
     invalid('approve', [finding]);
     invalid('approve', [minor, major]);
     invalid('changes', []);
@@ -448,7 +449,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
 
   it('sends a changes round back with a finding that was there before the change, as with the rest (ADR 1434)', () => {
     const major = { ...finding, severity: 'major' };
-    const before = { ...finding, severity: 'minor', introduced: false };
+    const before = { ...finding, severity: 'minor', introduced: false, confidence: 0.5 };
     const ending = ended('changes', true, [major, before]);
     assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
     assert.deepEqual(ending.kind === 'blocked' ? ending.findings : [], [major, before]);

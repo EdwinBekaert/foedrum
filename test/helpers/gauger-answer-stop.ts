@@ -19,6 +19,7 @@ export const onTest = {
   severity: 'major',
   why: 'the test never fails when the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 /** Finding 2 of the stop: about code. */
 export const onCode = {
@@ -27,6 +28,7 @@ export const onCode = {
   severity: 'major',
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 export const openFindings = [onTest, onCode] as const;
 
@@ -69,6 +71,7 @@ interface Finding {
   severity: 'major' | 'minor';
   why: string;
   introduced: boolean;
+  confidence: number;
 }
 interface StopOptions {
   batchId?: string;

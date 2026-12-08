@@ -70,7 +70,13 @@ describe('markGaugerFindings on the file system of its platform (ADR 0528)', () 
       blockerKind: 'findings',
       summary: 'Changes asked for',
       findings: [
-        { ...found('Test/Old.test.ts'), severity: 'major', why: 'cannot fail', introduced: true },
+        {
+          ...found('Test/Old.test.ts'),
+          severity: 'major',
+          why: 'cannot fail',
+          introduced: true,
+          confidence: 0.9,
+        },
       ],
     },
   };

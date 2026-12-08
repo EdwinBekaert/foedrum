@@ -9,7 +9,12 @@ import {
   type TastedRecord,
   type TasterSettings,
 } from '../../scripts/tasting-compare/real.ts';
-import { type ScoreFiles, scoredTable, scoreRun } from '../../scripts/tasting-compare/score.ts';
+import {
+  markedConfidences,
+  type ScoreFiles,
+  scoredTable,
+  scoreRun,
+} from '../../scripts/tasting-compare/score.ts';
 
 const SEED = 'a seed';
 
@@ -452,6 +457,142 @@ describe('tasting-score: the unblinding of a scored comparison (ADR 0403)', () =
 
   it('a run of an order the key does not name needs no mark and leaves the table as it is', () => {
     assert.equal(tableOf([...RECORDS, record(ON_ID, 864, 1)], MARKS), tableOf(RECORDS, MARKS));
+  });
+});
+
+describe("markedConfidences: the scorer's verdicts by the confidence of the findings they judge (#817)", () => {
+  const found = (why: string, confidence: number) => ({
+    file: 'src/a.ts',
+    line: 3,
+    severity: 'major' as const,
+    why,
+    introduced: true,
+    confidence,
+  });
+
+  /** A run of `settings` on 855 whose Tasters, in order, report the findings given. */
+  const tasted = (
+    settings: TasterSettings,
+    run: number,
+    findings: readonly ReturnType<typeof found>[][],
+  ): TastedRecord => {
+    const base = record(settings, 855, run);
+    return {
+      ...base,
+      attempts: base.attempts.map((each, at) => ({ ...each, findings: findings[at] ?? [] })),
+    };
+  };
+
+  /** The text the blinded list shows a finding as, after its bullet. */
+  const shown = (records: readonly TastedRecord[], why: string): string => {
+    const lines = (blinded(records, SEED).lists['855'] ?? '')
+      .split('\n')
+      .filter((line) => line.startsWith('- ') && line.includes(why));
+    assert.equal(lines.length, 1, why);
+    return (lines[0] ?? '').slice(2);
+  };
+
+  const records = [
+    tasted(ON_LEVEL, 1, [
+      [found('first real defect', 0.9)],
+      [found('a nitpick nobody needs', 0.2)],
+      [found('second real defect', 0.6)],
+    ]),
+    tasted(ON_ID, 1, [[found('a guess about the code', 0.1), found('a key item named', 0.8)]]),
+  ];
+
+  const marksOf = (runs: Mark[]): string => JSON.stringify({ runs });
+  const outside = (...pairs: [string, 'true' | 'false'][]): Mark['outside'] =>
+    pairs.map(([why, verdict]) => ({ finding: shown(records, why), verdict }));
+
+  it('gives the confidence of the findings marked true as real and of those marked false as noise, across runs', () => {
+    const marks = marksOf([
+      mark(
+        ON_LEVEL,
+        855,
+        1,
+        [],
+        outside(
+          ['first real defect', 'true'],
+          ['a nitpick nobody needs', 'false'],
+          ['second real defect', 'true'],
+        ),
+      ),
+      mark(ON_ID, 855, 1, [], outside(['a guess about the code', 'false'])),
+    ]);
+    const { real, noise } = markedConfidences(records, SEED, marks);
+    assert.deepEqual(real.toSorted(), [0.6, 0.9]);
+    assert.deepEqual(noise.toSorted(), [0.1, 0.2]);
+  });
+
+  it('counts only the findings the scorer marked outside the key: a finding it names no verdict for is in neither group', () => {
+    const marks = marksOf([
+      mark(ON_LEVEL, 855, 1),
+      mark(ON_ID, 855, 1, [], outside(['a guess about the code', 'true'])),
+    ]);
+    assert.deepEqual(markedConfidences(records, SEED, marks), { real: [0.1], noise: [] });
+  });
+
+  it('reads a mark that holds only the first 80 characters of a long finding', () => {
+    const why = `${'a long reason '.repeat(20)}ends here`;
+    const long = [tasted(ON_ID, 1, [[found(why, 0.45)]])];
+    const full = shown(long, 'ends here');
+    assert.ok(full.length > 80);
+    const marks = marksOf([
+      mark(ON_ID, 855, 1, [], [{ finding: full.slice(0, 80), verdict: 'false' }]),
+    ]);
+    assert.deepEqual(markedConfidences(long, SEED, marks), { real: [], noise: [0.45] });
+  });
+
+  it('finds the finding in the run of the mark’s code only, never in another run that shows the same text', () => {
+    const twins = [
+      tasted(ON_LEVEL, 1, [[found('the same words', 0.9)]]),
+      tasted(ON_LEVEL, 2, [[found('the same words', 0.3)]]),
+    ];
+    const marks = marksOf([
+      mark(
+        ON_LEVEL,
+        855,
+        2,
+        [],
+        [{ finding: shown([twins[1] as TastedRecord], 'the same words'), verdict: 'false' }],
+      ),
+      mark(ON_LEVEL, 855, 1),
+    ]);
+    assert.deepEqual(markedConfidences(twins, SEED, marks), { real: [], noise: [0.3] });
+  });
+
+  it('refuses a mark that names no finding of its run, naming the text', () => {
+    const marks = marksOf([
+      mark(ON_ID, 855, 1, [], [{ finding: 'a finding nobody wrote', verdict: 'true' }]),
+    ]);
+    assert.throws(() => markedConfidences(records, SEED, marks), /a finding nobody wrote/);
+  });
+
+  it('refuses a mark of a code that is no run', () => {
+    const marks = JSON.stringify({
+      runs: [{ order: 855, code: 'deadbeef', caught: [], outside: [] }],
+    });
+    assert.throws(() => markedConfidences(records, SEED, marks), /deadbeef/);
+  });
+
+  it('refuses a mark that two findings of its run answer to, as it cannot tell their confidence', () => {
+    const same = [
+      tasted(ON_ID, 1, [[found('a repeated remark', 0.2), found('a repeated remark', 0.7)]]),
+    ];
+    const [line] = (blinded(same, SEED).lists['855'] ?? '')
+      .split('\n')
+      .filter((each) => each.startsWith('- ') && each.includes('a repeated remark'));
+    assert.ok(line !== undefined);
+    const marks = marksOf([mark(ON_ID, 855, 1, [], [{ finding: line.slice(2), verdict: 'true' }])]);
+    assert.throws(() => markedConfidences(same, SEED, marks), /more than one/);
+  });
+
+  it('gives no confidence for marks that judge nothing', () => {
+    assert.deepEqual(markedConfidences(records, SEED, marksOf([mark(ON_ID, 855, 1)])), {
+      real: [],
+      noise: [],
+    });
   });
 });
 

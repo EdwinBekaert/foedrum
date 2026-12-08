@@ -332,6 +332,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     severity: 'major',
     why: 'Breaks the plan',
     introduced: true,
+    confidence: 0.9,
     file: 'plan.md',
   } as const;
 

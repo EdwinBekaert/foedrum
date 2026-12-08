@@ -50,6 +50,7 @@ const old = {
   severity: 'minor',
   why: 'The loop has no jitter',
   introduced: false,
+  confidence: 0.5,
 } as const;
 const made = {
   file: 'src/new.ts',
@@ -57,6 +58,7 @@ const made = {
   severity: 'minor',
   why: 'The name is long',
   introduced: true,
+  confidence: 0.9,
 } as const;
 
 const major = { ...made, severity: 'major', line: 4, why: 'The loop never ends' } as const;

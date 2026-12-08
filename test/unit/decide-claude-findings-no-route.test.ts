@@ -49,6 +49,7 @@ const ending: Ending = {
       severity: 'minor',
       why: 'the page still names four Tasters',
       introduced: true,
+      confidence: 0.9,
     },
   ],
 };

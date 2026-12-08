@@ -36,6 +36,7 @@ const onClaude = (line: number) => ({
   severity: 'minor' as const,
   why: `the page still names four Tasters at ${line}`,
   introduced: true,
+  confidence: 0.9,
 });
 const onCode = {
   file: 'src/poll.ts',
@@ -43,6 +44,7 @@ const onCode = {
   severity: 'major' as const,
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 };
 
 const base: Event[] = [

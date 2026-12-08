@@ -529,6 +529,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         severity: 'major',
         why: 'writer: its entry says "the flag" without naming it, so its brewer cannot build it alone',
         introduced: true,
+        confidence: 0.9,
       };
       const tasted = behave.succeedWith(
         { verdict: 'changes', findings: [finding] },
@@ -623,11 +624,13 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       severity: 'major',
       why: 'writer: its entry says "the flag" without naming it',
       introduced: true,
+      confidence: 0.9,
     };
     const guide = {
       severity: 'major',
       why: 'docs: its entry does not say where the guide goes',
       introduced: true,
+      confidence: 0.9,
     };
     const blocks = behave.succeedWith(
       { verdict: 'changes', findings: [flag, guide] },
@@ -794,7 +797,12 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
     });
 
     it('lists a finding the plan left as there before, and none it fixed or left without a disposition: regression test (ADR 0318)', async () => {
-      const third = { severity: 'major', why: 'cli: its flags are open', introduced: true };
+      const third = {
+        severity: 'major',
+        why: 'cli: its flags are open',
+        introduced: true,
+        confidence: 0.9,
+      };
       const three = behave.succeedWith(
         { verdict: 'changes', findings: [flag, guide, third] },
         'Three entries leave a guess',

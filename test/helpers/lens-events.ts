@@ -19,6 +19,7 @@ export type Found = {
   severity: 'blocker' | 'major' | 'minor';
   why: string;
   introduced: boolean;
+  confidence: number;
   lens?: string;
 };
 
@@ -28,6 +29,7 @@ export const finding = (file: string, line: number, lens?: string): Found => ({
   severity: 'major',
   why: `why ${file}:${line}`,
   introduced: true,
+  confidence: 0.8,
   ...(lens === undefined ? {} : { lens }),
 });
 

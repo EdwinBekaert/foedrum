@@ -567,6 +567,29 @@ export const scoreAttempts = <Planted extends { id: string; lens: string }>(
 export const scoreRun = (record: RunRecord, key: Key) =>
   scoreAttempts(record.attempts, defectsOf(key, SETUPS[record.setup].lenses), onDefect);
 
+/**
+ * The confidence of each finding of a run that is on a planted defect of its setup's lenses, in the
+ * order the attempts report them (#817, ADR 1455).
+ */
+export const plantedConfidences = (_record: RunRecord, _key: Key): number[] => {
+  throw new Error('not implemented');
+};
+
+/** The confidence of the findings of a comparison, by what the measurement says each one is. */
+export interface ConfidenceGroups {
+  planted: readonly number[];
+  real: readonly number[];
+  noise: readonly number[];
+}
+
+/**
+ * How confidence is spread over the three groups, as a markdown table of a row per group: how many
+ * findings, and the lowest, mean and highest confidence to two decimals; `-` for a group with none.
+ */
+export const confidenceSpread = (_groups: ConfidenceGroups): string => {
+  throw new Error('not implemented');
+};
+
 /** A setup as the table shows it: the three that run, and Nip's three apart read from apart-7. */
 export type Shown = SetupName | 'apart-nip';
 const SHOWN: readonly Shown[] = ['apart-7', 'together-7', 'apart-nip', 'together-nip'];

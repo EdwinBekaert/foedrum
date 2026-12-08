@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { ModelLevel } from '../../src/schemas/models.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { escapeCell } from './core.ts';
-import { FAMILIES, isAsked } from './real.ts';
+import { FAMILIES, isAsked, type TastedRecord } from './real.ts';
 
 /** The texts the table is made of: the key's markdown, the comparison's codes.md and the marks' JSON. */
 export interface ScoreInput {
@@ -217,6 +217,20 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
     'Ran on',
   ];
   return `${[`| ${header.join(' | ')} |`, `|${'---|'.repeat(header.length)}`, ...rows].join('\n')}\n`;
+};
+
+/**
+ * The confidence of the findings the scorer marked outside the key, split by its verdict: `true` is
+ * real, `false` is noise (#817, ADR 1455). A mark names a finding of its run by the start of the
+ * line the blinded list shows it as, after the bullet; a mark that names no finding of its run, or
+ * more than one, throws, every problem at once.
+ */
+export const markedConfidences = (
+  _records: readonly TastedRecord[],
+  _seed: string,
+  _marks: string,
+): { real: number[]; noise: number[] } => {
+  throw new Error('not implemented');
 };
 
 /** What tasting-score.ts reads and writes: a file's text by its path, and a file written. */

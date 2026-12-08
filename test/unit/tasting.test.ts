@@ -61,6 +61,7 @@ const PLANTED: Readonly<Record<string, Record<string, unknown>>> = {
     severity: 'blocker',
     why: 'waitForMerge polls isMerged with no deadline, so a pull request never merged hangs it',
     introduced: true,
+    confidence: 0.9,
   },
   security: {
     file: 'src/engine/wait-for-merge.ts',
@@ -68,6 +69,7 @@ const PLANTED: Readonly<Record<string, Record<string, unknown>>> = {
     severity: 'major',
     why: 'the Brewery name is not checked, so ../ in it leaves ~/.foedrum',
     introduced: true,
+    confidence: 0.8,
   },
   'cross-platform': {
     file: 'src/engine/wait-for-merge.ts',
@@ -75,6 +77,7 @@ const PLANTED: Readonly<Record<string, Record<string, unknown>>> = {
     severity: 'blocker',
     why: "the path is built as homedir() + '/.foedrum/', with mixed separators on Windows",
     introduced: true,
+    confidence: 0.9,
   },
   'design-conformance': {
     file: 'src/workspace/current-branch.ts',
@@ -82,6 +85,7 @@ const PLANTED: Readonly<Record<string, Record<string, unknown>>> = {
     severity: 'blocker',
     why: 'git runs through execFileSync, not the process runner in src/platform/processes.ts',
     introduced: true,
+    confidence: 0.7,
   },
   'test-design': {
     file: 'test/unit/brewery-name.test.ts',
@@ -89,6 +93,7 @@ const PLANTED: Readonly<Record<string, Record<string, unknown>>> = {
     severity: 'major',
     why: 'every test passes against a stub that rejects every name: none accepts a valid one',
     introduced: true,
+    confidence: 0.6,
   },
 };
 
@@ -879,7 +884,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
             '{lens} holds the lenses this step reviews through, together, in this order: diff/acceptance, diff/correctness.',
             '',
             '- Review the change through each lens in turn.',
-            '- Give every finding the key "lens", naming the lens it was found through, one of diff/acceptance, diff/correctness: { "lens": "diff/acceptance", "file": …, "line": …, "severity": …, "why": …, "introduced": … }. A finding without it, or with another lens, makes the out doc invalid.',
+            '- Give every finding the key "lens", naming the lens it was found through, one of diff/acceptance, diff/correctness: { "lens": "diff/acceptance", "file": …, "line": …, "severity": …, "why": …, "introduced": …, "confidence": … }. A finding without it, or with another lens, makes the out doc invalid.',
             '- Where the instructions or a lens file say to stay inside one lens, report under each lens only what it asks for.',
             '- Start each item of `riskLeft` with its lens, such as `diff/acceptance: …`.',
           ].join('\n'),
@@ -889,7 +894,13 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
 
     it("holds a one-lens step's finding that names a lens to the step's lens (review of #571)", async () => {
       const { outDoc } = (await planTaster(answers)).limits;
-      const finding = { file: 'src/a.ts', severity: 'minor', why: 'x', introduced: true };
+      const finding = {
+        file: 'src/a.ts',
+        severity: 'minor',
+        why: 'x',
+        introduced: true,
+        confidence: 0.5,
+      };
       const doc = (findings: readonly unknown[]) => ({
         status: 'done',
         summary: 'Tasted',
@@ -918,7 +929,13 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
 
     it("gives the runner a schema that holds each finding to the step's lenses", async () => {
       const { outDoc } = (await planTaster(answers, together)).limits;
-      const finding = { file: 'src/a.ts', severity: 'minor', why: 'x', introduced: true };
+      const finding = {
+        file: 'src/a.ts',
+        severity: 'minor',
+        why: 'x',
+        introduced: true,
+        confidence: 0.5,
+      };
       const doc = (findings: readonly unknown[]) => ({
         status: 'done',
         summary: 'Tasted',

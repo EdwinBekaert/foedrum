@@ -2,8 +2,29 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { unjudgedTexts } from '../../src/engine/survivors.ts';
+import { survivorFinding, unjudgedTexts } from '../../src/engine/survivors.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
+import { TastingFinding } from '../../src/schemas/out-doc.ts';
+
+describe('survivorFinding (#817)', () => {
+  const survivor: MutantRecord = {
+    file: 'src/a.ts',
+    line: 7,
+    description: 'drop the check',
+    original: 'check();',
+    replacement: 'skip();',
+    verdict: { kind: 'survived' },
+    durationMs: 0,
+  };
+
+  // No model is behind it: the tests were run and the mutant lived, so the engine is as sure as it
+  // can be.
+  it('is a finding with the confidence 1, which the finding schema reads', () => {
+    const finding = survivorFinding(survivor);
+    assert.equal(finding.confidence, 1);
+    assert.deepEqual(TastingFinding.parse(finding), finding);
+  });
+});
 
 describe('unjudgedTexts', () => {
   const record = (extra: Partial<MutantRecord>): MutantRecord => ({

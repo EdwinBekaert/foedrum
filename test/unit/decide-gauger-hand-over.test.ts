@@ -97,6 +97,7 @@ const found = (file: string, line: number) => ({
   severity: 'major' as const,
   why: 'the assertion cannot fail',
   introduced: true,
+  confidence: 0.9,
 });
 
 describe('the findings of a Taster that name a place the Gauger keeps (ADR 0528)', () => {

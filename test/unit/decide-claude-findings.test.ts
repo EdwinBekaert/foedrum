@@ -30,6 +30,7 @@ const onClaude = {
   severity: 'minor',
   why: 'the page still names four Tasters',
   introduced: true,
+  confidence: 0.9,
 } as const;
 /** A finding about code, which a brewer may change. */
 const onCode = {
@@ -38,6 +39,7 @@ const onCode = {
   severity: 'major',
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 
 /** A batch whose Cellarman has written and whose Taster is reading, in its first round. */
@@ -58,6 +60,7 @@ const asked = (
     severity: 'major' | 'minor';
     why: string;
     introduced: boolean;
+    confidence: number;
   }[]
 ): Ending => ({
   kind: 'blocked',

@@ -645,7 +645,13 @@ describe('the merge brief (ADR 0225)', () => {
         blockerKind: 'findings',
         summary: 'A change is asked',
         findings: [
-          { severity: 'major', why: 'Breaks the flag', introduced: true, file: 'src/a.ts' },
+          {
+            severity: 'major',
+            why: 'Breaks the flag',
+            introduced: true,
+            confidence: 0.9,
+            file: 'src/a.ts',
+          },
         ],
       });
       assert.equal(batch().lane.kind, 'stuck');
@@ -871,7 +877,12 @@ describe('the merge brief (ADR 0225)', () => {
     it('says where the Taster that tasted last tasted, the first in the recipe, when the group ran in part: regression test', async () => {
       order('parted');
       run('implement');
-      const asked = { severity: 'major', why: 'Misses a case', introduced: true } as const;
+      const asked = {
+        severity: 'major',
+        why: 'Misses a case',
+        introduced: true,
+        confidence: 0.9,
+      } as const;
       run(
         'correctness',
         { kind: 'blocked', blockerKind: 'findings', summary: 'x', findings: [asked] },
@@ -889,7 +900,12 @@ describe('the merge brief (ADR 0225)', () => {
       order('parted');
       run('implement');
       run('correctness', tasting(), { commit: tasted });
-      const asked = { severity: 'major', why: 'Misses an item', introduced: true } as const;
+      const asked = {
+        severity: 'major',
+        why: 'Misses an item',
+        introduced: true,
+        confidence: 0.9,
+      } as const;
       run(
         'acceptance',
         { kind: 'blocked', blockerKind: 'findings', summary: 'x', findings: [asked] },
@@ -1077,6 +1093,7 @@ describe('the merge brief (ADR 0225)', () => {
       severity: 'minor',
       why: 'Naming',
       introduced: true,
+      confidence: 0.9,
       file,
     });
 
@@ -1267,10 +1284,11 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'major',
             why: 'Breaks the flag',
             introduced: true,
+            confidence: 0.9,
             file: 'src/a.ts',
             line: 3,
           },
-          { severity: 'minor', why: 'Odd name', introduced: true },
+          { severity: 'minor', why: 'Odd name', introduced: true, confidence: 0.9 },
         ],
       });
       run('implement', {
@@ -1292,6 +1310,7 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'minor',
             why: 'A comment could be shorter',
             introduced: true,
+            confidence: 0.9,
             lens: 'diff/correctness',
             file: 'src/b.ts',
           },
@@ -1323,6 +1342,7 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'minor',
             why: 'The retry has no limit',
             introduced: true,
+            confidence: 0.9,
             file: 'src/login.ts',
             line: 34,
             missing: 'line',
@@ -1346,7 +1366,14 @@ describe('the merge brief (ADR 0225)', () => {
         blockerKind: 'findings',
         summary: 'Changes asked',
         findings: [
-          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+          {
+            severity: 'minor',
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: 'src/old.ts',
+            line: 9,
+          },
         ],
       });
       run('implement', {
@@ -1375,7 +1402,14 @@ describe('the merge brief (ADR 0225)', () => {
       run(
         'taste',
         tasting([
-          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+          {
+            severity: 'minor',
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: 'src/old.ts',
+            line: 9,
+          },
         ]),
         { commit: head },
       );
@@ -1395,8 +1429,22 @@ describe('the merge brief (ADR 0225)', () => {
       run(
         'taste',
         tasting([
-          { severity: 'minor', why: 'Odd name', introduced: true, file: 'src/new.ts', line: 3 },
-          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+          {
+            severity: 'minor',
+            why: 'Odd name',
+            introduced: true,
+            confidence: 0.9,
+            file: 'src/new.ts',
+            line: 3,
+          },
+          {
+            severity: 'minor',
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: 'src/old.ts',
+            line: 9,
+          },
         ]),
         { commit: head },
       );
@@ -1419,7 +1467,14 @@ describe('the merge brief (ADR 0225)', () => {
         blockerKind: 'findings',
         summary: 'Changes asked',
         findings: [
-          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+          {
+            severity: 'minor',
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: 'src/old.ts',
+            line: 9,
+          },
         ],
       });
       run('implement', {
@@ -1745,7 +1800,9 @@ describe('the merge brief (ADR 0225)', () => {
         kind: 'blocked',
         blockerKind: 'findings',
         summary: 'Changes asked',
-        findings: [{ severity: 'major', why: 'x', introduced: true, file: 'src/a.ts' }],
+        findings: [
+          { severity: 'major', why: 'x', introduced: true, confidence: 0.9, file: 'src/a.ts' },
+        ],
       });
       run('implement', {
         kind: 'succeeded',
@@ -1758,7 +1815,10 @@ describe('the merge brief (ADR 0225)', () => {
       });
       run(
         'taste',
-        tasting([{ severity: 'minor', why: `token ${secret}`, introduced: true }], [loud]),
+        tasting(
+          [{ severity: 'minor', why: `token ${secret}`, introduced: true, confidence: 0.9 }],
+          [loud],
+        ),
         { commit: head },
       );
       open();
@@ -1799,11 +1859,18 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'major',
             why: 'Breaks the flag',
             introduced: true,
+            confidence: 0.9,
             file: 'src/a.ts',
             line: 3,
             lens: 'diff/correctness',
           },
-          { severity: 'minor', why: 'Odd name', introduced: true, lens: 'diff/acceptance' },
+          {
+            severity: 'minor',
+            why: 'Odd name',
+            introduced: true,
+            confidence: 0.9,
+            lens: 'diff/acceptance',
+          },
         ],
       });
       run('implement', {
@@ -1841,6 +1908,7 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'major',
             why: 'Breaks the flag for @ann',
             introduced: true,
+            confidence: 0.9,
             file: 'src/a.ts',
             line: 7,
             lens: 'diff/correctness',
@@ -1870,6 +1938,7 @@ describe('the merge brief (ADR 0225)', () => {
               severity: 'major',
               why: 'Breaks the flag',
               introduced: true,
+              confidence: 0.9,
               file: 'src/a.ts',
               line: 7,
               lens: 'diff/correctness',
@@ -1927,6 +1996,7 @@ describe('the merge brief (ADR 0225)', () => {
               severity: 'major',
               why: 'Breaks the flag',
               introduced: true,
+              confidence: 0.9,
               file: 'src/a.ts',
               line: 7,
               lens: 'diff/correctness',
@@ -1964,6 +2034,7 @@ describe('the merge brief (ADR 0225)', () => {
             severity: 'major',
             why: `${word} ${n}`,
             introduced: true,
+            confidence: 0.9,
             file: `src/${word}${n}.ts`,
           })),
         });
@@ -2536,6 +2607,7 @@ describe('the merge brief (ADR 0225)', () => {
       severity: 'major',
       why: `Finding ${n}`,
       introduced: true,
+      confidence: 0.9,
       file: `src/f${n}.ts`,
     });
 

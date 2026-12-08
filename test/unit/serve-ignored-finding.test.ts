@@ -60,6 +60,7 @@ const findings = [
     severity: 'major',
     why: 'The helper has a long name',
     introduced: true,
+    confidence: 0.9,
   },
 ];
 

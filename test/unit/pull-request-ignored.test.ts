@@ -11,6 +11,7 @@ const ignoredFinding = {
   severity: 'major',
   why: 'Breaks the flag',
   introduced: true,
+  confidence: 0.9,
   file: 'src/flag.ts',
   line: 7,
 } as const;
@@ -21,6 +22,7 @@ const many = (count: number) =>
     severity: 'minor' as const,
     why: `${`The helper ${n} could be named better. `.repeat(20)}`,
     introduced: true,
+    confidence: 0.9,
     file: `src/helper${n}.ts`,
     line: n + 1,
   }));
@@ -68,6 +70,7 @@ describe('the findings a person ignored in the description (ADR 0491)', () => {
       severity: 'minor',
       why: 'The page still names four Tasters',
       introduced: true,
+      confidence: 0.9,
       file: '.claude/rules/demo.md',
       line: 11,
     } as const;

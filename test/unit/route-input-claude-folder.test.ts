@@ -23,6 +23,7 @@ const onClaude: OpenFinding = {
   severity: 'minor',
   why: 'the page still names four Tasters',
   introduced: true,
+  confidence: 0.9,
 };
 const onCode: OpenFinding = {
   file: 'src/poll.ts',
@@ -30,6 +31,7 @@ const onCode: OpenFinding = {
   severity: 'major',
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 };
 const HEAD = 'Step taste ended: blocked (findings): a poll has no deadline';
 const LEFT =

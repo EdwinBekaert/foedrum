@@ -31,7 +31,7 @@ const approvedWithMinor = {
   status: 'done',
   summary: 'approved',
   verdict: 'approve',
-  findings: [{ severity: 'minor', why: 'A name reads wrong.', introduced: true }],
+  findings: [{ severity: 'minor', why: 'A name reads wrong.', introduced: true, confidence: 0.9 }],
 };
 
 const contextOf = (recipe: ReturnType<typeof fakeRecipe>): Context => ({

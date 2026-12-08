@@ -467,6 +467,7 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
     severity: 'major',
     why: 'it never ends',
     introduced: true,
+    confidence: 0.9,
   };
   const tasted = (verdict: string, findings: readonly unknown[]) =>
     outDoc({
@@ -529,7 +530,7 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
   });
 
   it('a routed Taster that approves with only a minor finding that was there before the change succeeds, with the finding kept and no round (#1434)', () => {
-    const before = { ...finding, severity: 'minor', introduced: false };
+    const before = { ...finding, severity: 'minor', introduced: false, confidence: 0.5 };
     const approved = outDoc({
       status: 'done',
       summary: 'One old nit',
@@ -547,7 +548,7 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
 
   it('a routed Taster that approves with a minor finding the change introduced and one that was there before succeeds, with both kept and no round (#1434)', () => {
     const made = { ...finding, severity: 'minor', line: 20, why: 'the name is long' };
-    const before = { ...finding, severity: 'minor', introduced: false };
+    const before = { ...finding, severity: 'minor', introduced: false, confidence: 0.5 };
     const approved = outDoc({
       status: 'done',
       summary: 'Two nits',
@@ -565,7 +566,7 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
 
   it('a routed Taster that asks for changes with a finding that was there before the change is blocked, every finding sent back, the old one too (#1434): regression test', () => {
     const major = finding;
-    const before = { ...finding, severity: 'minor', line: 20, introduced: false };
+    const before = { ...finding, severity: 'minor', line: 20, introduced: false, confidence: 0.5 };
     const asked = outDoc({
       status: 'done',
       summary: 'One defect and an old nit',

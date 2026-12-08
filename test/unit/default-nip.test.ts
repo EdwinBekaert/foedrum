@@ -1099,6 +1099,7 @@ describe('the default Nip', () => {
       severity: 'minor',
       why,
       introduced,
+      confidence: 0.9,
     });
     const nit = (why: string, introduced = true): Behaviour =>
       behave.succeedWith({ verdict: 'approve', findings: [finding(why, introduced)] });
@@ -2257,6 +2258,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
     severity: 'major',
     why: 'waitForMerge polls with no deadline',
     introduced: true,
+    confidence: 0.9,
   } as const;
   const advisoryFinding = {
     file: 'src/status.ts',
@@ -2264,6 +2266,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
     severity: 'major',
     why: 'The order asks for --json; the flag added is --JSON',
     introduced: true,
+    confidence: 0.9,
   } as const;
   const tasted = (findings: readonly unknown[]) => {
     const { facts } = behave.succeed() as Extract<Behaviour, { kind: 'settle' }>;

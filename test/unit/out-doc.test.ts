@@ -397,7 +397,14 @@ describe("a Taster's riskLeft (ADR 0214)", () => {
 });
 
 describe("a finding's lens (#560, ADR 0220)", () => {
-  const finding = { file: 'src/a.ts', line: 3, severity: 'major', why: 'Wrong', introduced: true };
+  const finding = {
+    file: 'src/a.ts',
+    line: 3,
+    severity: 'major',
+    why: 'Wrong',
+    introduced: true,
+    confidence: 0.9,
+  };
   const changes = { status: 'done', summary: 'Tasted', verdict: 'changes' } as const;
 
   it('takes a finding that names its lens, and reads one without it as before', () => {
@@ -466,8 +473,92 @@ describe("a finding's lens (#560, ADR 0220)", () => {
   });
 });
 
+describe("a finding's confidence (#817)", () => {
+  const finding = {
+    file: 'src/a.ts',
+    line: 3,
+    severity: 'major',
+    why: 'Wrong',
+    introduced: true,
+    confidence: 0.9,
+  };
+  const changes = { status: 'done', summary: 'Tasted', verdict: 'changes' } as const;
+  const approved = { status: 'done', summary: 'Tasted', verdict: 'approve' } as const;
+
+  /** The paths of the issues a refused out doc has. */
+  const pathsOf = (doc: unknown) => {
+    const read = TastingOutDoc.safeParse(doc);
+    assert.equal(read.success, false, 'the out doc should be refused');
+    return read.error?.issues.map(({ path }) => path);
+  };
+
+  it('is given back with its finding, both ends of the scale included', () => {
+    const findings = [
+      { ...finding, confidence: 0 },
+      { ...finding, confidence: 0.3 },
+      { ...finding, confidence: 1 },
+    ];
+    const read = TastingOutDoc.safeParse({ ...changes, findings });
+    assert.deepEqual(read.data?.findings, findings);
+    assert.deepEqual(
+      tastingOf(read.data)?.findings.map(({ confidence }) => confidence),
+      [0, 0.3, 1],
+    );
+  });
+
+  it('is required: a finding without one is refused at its path', () => {
+    const { confidence: _, ...without } = finding;
+    assert.deepEqual(pathsOf({ ...changes, findings: [finding, without] }), [
+      ['findings', 1, 'confidence'],
+    ]);
+  });
+
+  it('is refused below 0, above 1, and when it is not a number', () => {
+    for (const confidence of [-0.1, 1.1, 90, '0.9', null, Number.NaN]) {
+      assert.deepEqual(
+        pathsOf({ ...changes, findings: [{ ...finding, confidence }] }),
+        [['findings', 0, 'confidence']],
+        String(confidence),
+      );
+    }
+  });
+
+  it("is required in the out doc of a step's lenses together too", () => {
+    const schema = tastingOutDocOf(['diff/correctness', 'diff/security']);
+    const named = { ...finding, lens: 'diff/security' };
+    assert.equal(schema.safeParse({ ...changes, findings: [named] }).success, true);
+    const { confidence: _, ...without } = named;
+    assert.equal(schema.safeParse({ ...changes, findings: [without] }).success, false);
+  });
+
+  it('does not move the verdict: a blocker the change introduced holds a step up at confidence 0', () => {
+    const sure = { ...finding, severity: 'blocker', confidence: 0 };
+    assert.equal(TastingOutDoc.safeParse({ ...changes, findings: [sure] }).success, true);
+    assert.deepEqual(pathsOf({ ...approved, findings: [sure] }), [['verdict']]);
+  });
+
+  it('does not move the verdict: a minor finding at confidence 1 holds nothing up', () => {
+    const minor = { ...finding, severity: 'minor', confidence: 1 };
+    assert.equal(TastingOutDoc.safeParse({ ...approved, findings: [minor] }).success, true);
+    assert.deepEqual(pathsOf({ ...changes, findings: [minor] }), [['verdict']]);
+  });
+
+  it('is still the Taster’s own: the engine’s mark of a missing place is refused beside it', () => {
+    assert.deepEqual(pathsOf({ ...changes, findings: [{ ...finding, missing: 'line' }] }), [
+      ['findings', 0, 'missing'],
+    ]);
+  });
+});
+
 describe("the engine's mark of a finding's missing place (ADR 0421)", () => {
-  const finding = { file: 'src/a.ts', line: 40, severity: 'major', why: 'Wrong', introduced: true };
+  const finding = {
+    file: 'src/a.ts',
+    line: 40,
+    severity: 'major',
+    why: 'Wrong',
+    introduced: true,
+    confidence: 0.9,
+  };
   const changes = { status: 'done', summary: 'Tasted', verdict: 'changes' } as const;
 
   it('refuses a Taster that marks its own finding missing: only the engine checks a place', () => {

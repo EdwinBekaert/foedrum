@@ -315,6 +315,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
           severity: 'major',
           why: 'the tests let a mutant survive: - export const clamp = (n) => (n > 10 ? 10 : n); / + export const clamp = (n) => (n >= 10 ? 10 : n);: clamp at ten',
           introduced: true,
+          confidence: 1,
         },
       ],
       more: 0,

@@ -642,7 +642,7 @@ describe('decide finish', () => {
     it('with findings and no route makes the batch Stuck, as it did before ADR 0192', () => {
       const withFindings = {
         ...blocked('findings'),
-        findings: [{ severity: 'major', why: 'no deadline', introduced: true }],
+        findings: [{ severity: 'major', why: 'no deadline', introduced: true, confidence: 0.9 }],
       } as const;
       accepts(brewing(), finish(withFindings), [
         finished(recorded('findings'), 'plan', 1, {
@@ -2373,12 +2373,16 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       severity: 'major',
       why: `no deadline ${n}`,
       introduced: true,
+      confidence: 0.9,
     }) as const;
   const blocked = {
     kind: 'blocked',
     blockerKind: 'findings',
     summary: 'the test is wrong',
-    findings: [finding(1), { severity: 'minor', why: 'a long name', introduced: false }],
+    findings: [
+      finding(1),
+      { severity: 'minor', why: 'a long name', introduced: false, confidence: 0.5 },
+    ],
   } as const;
   const finish = (attempt: number, ending: Ending = blocked): Command => ({
     kind: 'finish',

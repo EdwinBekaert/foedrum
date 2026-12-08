@@ -227,6 +227,7 @@ describe('scoring a plan run', () => {
     severity: 'major' as const,
     why,
     introduced: true,
+    confidence: 0.9,
     ...(lens === undefined ? {} : { lens }),
   });
   const attempt = (
@@ -487,6 +488,22 @@ describe('scoring a plan run', () => {
       ...planRecordOf(eventsOf(setup), setup),
     });
 
+    it('gives every finding the dry run scripts a confidence from 0 to 1, as the schema now requires (#817)', () => {
+      for (const setup of ['plan-apart-7', 'plan-together-7', 'plan-together-mash'] as const) {
+        const findings = Object.values(scriptedPlanTastings(setup, plantedKey())).flatMap((turns) =>
+          turns.flatMap((turn) => turn.tasting?.findings ?? []),
+        );
+        assert.ok(findings.length > 0, setup);
+        for (const each of findings) {
+          const { confidence } = each as { confidence?: unknown };
+          assert.ok(
+            typeof confidence === 'number' && confidence >= 0 && confidence <= 1,
+            `${setup}: ${JSON.stringify(each)}`,
+          );
+        }
+      }
+    });
+
     it('a scripted plan run where every lens finds its mistake scores seven of seven', () => {
       for (const setup of ['plan-apart-7', 'plan-together-7'] as const) {
         const record = scripted(setup);
@@ -583,7 +600,7 @@ describe('the diff mode beside plan mode', () => {
       turns: 2,
       durationMs: 4_000,
     }) as RunRecord['attempts'][number];
-  const major = { severity: 'major', introduced: true } as const;
+  const major = { severity: 'major', introduced: true, confidence: 0.9 } as const;
   const records: RunRecord[] = [
     {
       setup: 'apart-7',

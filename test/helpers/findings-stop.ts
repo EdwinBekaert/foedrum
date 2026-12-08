@@ -13,6 +13,7 @@ export const noDeadline = {
   severity: 'major',
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 /** Finding 2 of the stop. */
 export const longName = {
@@ -21,6 +22,7 @@ export const longName = {
   severity: 'minor',
   why: 'the helper has a long name',
   introduced: true,
+  confidence: 0.4,
 } as const;
 
 /** The Taster's findings, in the order a stop numbers them. */
