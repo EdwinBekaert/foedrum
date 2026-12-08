@@ -100,7 +100,10 @@ const decided = (events: Event[], command: Command, context = within()): readonl
 };
 /** The recipe choice among `events`, which they must hold. */
 const choiceOf = (events: readonly Event[]) => {
-  const found = events.find((event) => event.type === 'batch.recipe_chosen');
+  const found = events.find(
+    (event): event is Extract<Event, { type: 'batch.recipe_chosen' }> =>
+      event.type === 'batch.recipe_chosen',
+  );
   assert.ok(found !== undefined, 'no batch.recipe_chosen');
   return found;
 };
@@ -111,10 +114,9 @@ const offeredOf = (events: readonly Event[]): unknown => {
   return Array.isArray(offered) ? [...offered].sort() : offered;
 };
 /** The fields of the choice that `offered` joins, which stay as they were. */
-const keptOf = (events: readonly Event[]): Record<string, unknown> => {
-  const { offered: _offered, ...kept } = choiceOf(events) as Record<string, unknown>;
-  return kept;
-};
+const withoutOffered = (chosen: object) =>
+  Object.fromEntries(Object.entries(chosen).filter(([key]) => key !== 'offered'));
+const keptOf = (events: readonly Event[]) => withoutOffered(choiceOf(events));
 
 describe('decide route: a label’s and the router’s choice record the recipes offered (ADR 0908c)', () => {
   for (const source of ['label', 'router'] as const) {
@@ -150,14 +152,13 @@ describe('decide route: a label’s and the router’s choice record the recipes
   });
 
   it('keeps the recipe, its type, the reason and the source of a label’s route: regression test', () => {
-    assert.deepEqual(keptOf(decided([ordered], route('label', 'mash'))), {
-      type: 'batch.recipe_chosen',
+    const expected = recipeChosenBy.label({
       batchId: 'b1',
       recipe: 'mash',
       recipeType: 'mash',
       reason: 'the label chose mash',
-      source: 'label',
     });
+    assert.deepEqual(keptOf(decided([ordered], route('label', 'mash'))), withoutOffered(expected));
   });
 
   it('still refuses a route to a recipe the Brewery does not have: regression test', () => {
@@ -185,15 +186,14 @@ describe('decide recipe: the foedrum recipe command records the recipes offered 
   });
 
   it('keeps who chose, from where, and the recipe with its type: regression test', () => {
-    assert.deepEqual(keptOf(decided([ordered], recipeCommand('mash'))), {
-      type: 'batch.recipe_chosen',
+    const expected = recipeChosenBy.human({
       batchId: 'b1',
       recipe: 'mash',
       recipeType: 'mash',
       reason: 'a person knows better',
-      source: 'human',
       ...by,
     });
+    assert.deepEqual(keptOf(decided([ordered], recipeCommand('mash'))), withoutOffered(expected));
   });
 });
 
@@ -208,17 +208,16 @@ describe('decide answer: the answer to the Innkeeper records the recipes offered
   });
 
   it('keeps the step that asked and the recipe the question suggested: regression test', () => {
-    assert.deepEqual(keptOf(decided(asking, answerCommand('nip'))), {
-      type: 'batch.recipe_chosen',
+    const expected = recipeChosenBy.human({
       batchId: 'b1',
       recipe: 'nip',
       recipeType: 'brew',
       reason: 'the answer at innkeep: nip, not the suggested deep-brew',
-      source: 'human',
       ...by,
       askedBy: 'innkeep',
       suggested: 'deep-brew',
     });
+    assert.deepEqual(keptOf(decided(asking, answerCommand('nip'))), withoutOffered(expected));
   });
 });
 
