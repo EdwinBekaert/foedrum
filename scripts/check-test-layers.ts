@@ -122,10 +122,7 @@ export const checkTestLayers = (
 // Integration tests and their helpers that may start the real gh anyway, by path relative to test/
 // with forward slashes, each with the reason. An entry whose file has no finding is reported.
 export const REAL_GH_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
-  [
-    'integration/serve.test.ts',
-    'the opt-in end-to-end serve test (FOEDRUM_REAL_CLAUDE=1, ADR 0057) runs src/cli/main.ts as the real program, whose gh reaches the local fake GitHub with a login of the test’s own (ADR 0073)',
-  ],
+  // ['integration/example.test.ts', 'why this test must start the real gh'],
 ]);
 
 // The folders under test/ whose files integration tests run or import.
@@ -260,7 +257,7 @@ const MACHINE_CONFIG = /\bGH_CONFIG_DIR\s*:\s*(?:process\.env\b|undefined\b)/;
 const MAIN_PROGRAM = /^(?:main\.ts|(?:.*[/\\])?cli[/\\]+main\.ts)$/;
 
 const GH_SPAWN =
-  'starts gh, which answers with whatever login the machine has: give the call a configuration of the test’s own (GH_CONFIG_DIR in its env, as fake-github-over-gh.ts does), or answer gh from captured output (test/helpers/canned-gh.ts, ADR 0086, ADR 0362)';
+  'starts gh, which answers with whatever login the machine has: give the call a configuration of the test’s own (GH_CONFIG_DIR in its env), or answer gh from captured output (test/helpers/canned-gh.ts, ADR 0086, ADR 0362)';
 const NO_RUNNER = (name: string) =>
   `calls ${name} without an injected runner, so it can start the real gh: pass { exec, resolve }, such as cannedGhLogin(execProcess) and resolveWithMadeUpGh (ADR 0086, ADR 0362)`;
 const MAIN =

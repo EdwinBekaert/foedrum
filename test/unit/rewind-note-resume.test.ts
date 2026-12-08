@@ -94,7 +94,7 @@ describe('a continue after the issue changed, before the rewound step started (A
     assert.equal(noteAt('nip', events, 'implement', 3), undefined);
   });
 
-  it('gives a later round of the step, a route to it, no note after the continue', () => {
+  it('gives a later round of the step, a route to it, the note too after the continue (ADR 1638)', () => {
     const finished = eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
@@ -109,7 +109,39 @@ describe('a continue after the issue changed, before the rewound step started (A
       eventBuilders['step.scheduled']({ ...ref('implement', 4), deadlineAt }),
     ];
     assert.equal(noteAt('nip', events, 'implement', 3), note);
-    assert.equal(noteAt('nip', events, 'implement', 4), undefined);
+    assert.equal(noteAt('nip', events, 'implement', 4), note);
+  });
+
+  it('gives the attempt a continue schedules in a later round of the step the note too (ADR 1638)', () => {
+    // implement#2 is the rewind's round; implement#3, which a route scheduled, is a round of its
+    // own, and the issue changed before it started.
+    const events = continued(
+      decided(
+        'nip',
+        [
+          ...attempt('plan', 1),
+          ...attempt('implement', 1),
+          rewoundTo('implement', note),
+          ...attempt('implement', 2),
+          eventBuilders['step.scheduled']({
+            ...ref('implement', 3),
+            deadlineAt,
+            route: { from: 'green', why: 'failed' },
+          }),
+        ],
+        {
+          kind: 'order_changed',
+          batchId: '12-1',
+          stepId: 'implement',
+          attempt: 3,
+          changes: [{ what: 'body', by: 'stranger', at: '2026-10-15T11:00:00Z' }],
+          more: 0,
+          upTo: '2026-10-15T11:00:00Z',
+        },
+      ),
+    );
+    assert.equal(noteAt('nip', events, 'implement', 3), note);
+    assert.equal(noteAt('nip', events, 'implement', 4), note);
   });
 });
 

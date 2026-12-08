@@ -1,6 +1,6 @@
 # gh's output to the GitHub client's calls, recorded once
 
-What gh 2.102.0 (2026-09-30) printed, on Windows 11, to each `gh api` call `createGitHubClient` (`src/github/client.ts`) made against the local fake GitHub of `test/integration/fake-github-over-gh.ts`, recorded once by hand on 2026-12-07.
+What gh 2.102.0 (2026-09-30) printed, on Windows 11, to each `gh api` call `createGitHubClient` (`src/github/client.ts`) made against the local fake GitHub of `test/integration/fake-github-over-gh.ts` (deleted by ADR 1644), recorded once by hand on 2026-12-07.
 `test/helpers/recorded-gh.ts` answers the client's exec with them, for `test/unit/github-client-recorded.test.ts` (ADR 1620).
 
 Each file is one scenario, `{ "calls": [...] }`; each call holds the `args` the client gave gh, the `stdin` when it sent a body, and gh's `exitCode`, `stdout` and `stderr` as the process runner returned them.
@@ -30,6 +30,7 @@ The client is `createGitHubClient` with `hostname` `github.localhost`, its `cwd`
 
 ## Recording again
 
+Restore the fake from the commit that last changed it, `git show 41e640a5c94dc7de3480f6525cc44fd2b98e437d:test/integration/fake-github-over-gh.ts`, into `.foedrum/tmp/`.
 In a script under `.foedrum/tmp/` run from the checkout, start the fake with those routes (`startFakeGitHubOverGh` with a folder under `.foedrum/tmp/`), and for each scenario make a client whose `exec` is `execProcess` wrapped to keep each call's `args`, `stdin`, `exitCode`, `stdout` and `stderr`.
 Make the scenario's calls, write `{ calls }` here as JSON under the scenario's name, and format it with `npm run lint -- --write`.
 A recording again differs only in its `Date` headers when gh prints the same.

@@ -26,6 +26,7 @@ import {
   roundStartOf,
   type State,
   type Step,
+  sinceRewind,
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -645,17 +646,18 @@ const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
 };
 
 /**
- * The note of the rewind or of the fix answer that scheduled the round attempt `ref` is in, as one
- * input of its own, after the route's; none for an attempt of another round or step, or one that
- * gave no note. A fresh retry or answer of the attempt gets it too, as it gets a route's, and so
- * does the attempt a resume schedules in a rewind's round.
+ * The note of the fix answer that scheduled the round attempt `ref` is in, else the note of the
+ * latest rewind when `ref` is its attempt or a later one of its step, as one input of its own,
+ * after the route's; none for another step, or when that rewind gave no note. A rewind's note
+ * reaches every later attempt of its step until a later rewind (ADR 1638).
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
-  const fixed = fixedFor(batch, ref);
-  const rewound = inRewindRound(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
-  const note = fixed === undefined ? rewound : fixed.note;
+  const answered = fixedFor(batch, ref)?.note;
+  const rewound = sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
+  const note = answered ?? rewound;
   if (note === undefined) return undefined;
+  const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
   // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
   // review's.
   const text = note
@@ -664,7 +666,7 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
     .join('\n');
   return {
     name: 'rewind',
-    source: { kind: 'rewind', step: stepId },
+    source: { kind: 'rewind', step: stepId, ...(later ? { later: true } : {}) },
     text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'rewind note'),
   };
 }

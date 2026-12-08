@@ -415,6 +415,13 @@ export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean 
   inRoundOf(batch, stepId, n, batch.rewindAttempt);
 
 /**
+ * Whether attempt `n` of `stepId` is the one the latest rewind scheduled or a later attempt of that
+ * step: a later rewind, to this step or another, ends it (ADR 1638).
+ */
+export const sinceRewind = (batch: Batch, stepId: string, n: number): boolean =>
+  batch.rewindAttempt?.stepId === stepId && n >= batch.rewindAttempt.attempt;
+
+/**
  * Whether the round attempt `n` of `stepId` is in is the one a person's fix answer scheduled: a
  * resume's attempt in its place counts as part of it, as in a rewind's.
  */

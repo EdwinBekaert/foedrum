@@ -387,7 +387,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines; else undefined.
+   * hand-over sent it back and it kept the first round's lines, or a rewind with a note scheduled
+   * it; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -406,14 +407,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
-    const firstChange = await readDiff(git, clone(repo), round.first, { signal });
-    if ('error' in firstChange) {
-      return blocked(
-        'environment',
-        `the commits of step ${of} cannot be read: ${firstChange.error}`,
-      );
+    // A round a rewind scheduled has no first round: it is asked to rewrite the batch's own tests.
+    if (round.first !== undefined) {
+      const firstChange = await readDiff(git, clone(repo), round.first, { signal });
+      if ('error' in firstChange) {
+        return blocked(
+          'environment',
+          `the commits of step ${of} cannot be read: ${firstChange.error}`,
+        );
+      }
+      if (rewritesFirstRound(changed.files, firstChange.files)) return undefined;
     }
-    if (rewritesFirstRound(changed.files, firstChange.files)) return undefined;
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);

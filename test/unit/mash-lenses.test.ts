@@ -117,6 +117,90 @@ describe('the default recipes that plan (ADR 0321)', () => {
     }
   });
 
+  describe('the order-and-overlap plan lens and a done-when over files its siblings change (#1642)', () => {
+    const lensText = (): string =>
+      defaults().catalog.lenses.find(({ name }) => name === 'plan/order-and-overlap')?.text ??
+      assert.fail('no plan/order-and-overlap');
+    const sectionOf = (heading: string): string =>
+      lensText()
+        .split(/^## /m)
+        .find((section) => section.startsWith(`${heading}\n`)) ?? assert.fail(`no ## ${heading}`);
+    /** The bullets of its "Look for" section: one string per bullet, its continuation lines joined. */
+    const lookFor = (): string[] => sectionOf('Look for').split(/^- /m).slice(1);
+    /** The bullet that is about a `doneWhen`, which no other bullet of the section is about. */
+    const doneWhenBullet = (): string =>
+      lookFor().find((bullet) => bullet.includes('`doneWhen`')) ??
+      assert.fail('no "Look for" bullet reads a `doneWhen`');
+
+    /** The sentences of the bullet: a split before a capital, so "e.g. a lint rule" stays whole. */
+    const sentencesOf = (bullet: string): string[] => bullet.split(/(?<=[.!?])\s+(?=[A-Z`])/);
+    /** The first sentence of the bullet that matches every pattern, or a failure naming them. */
+    const sentenceWith = (...patterns: RegExp[]): string =>
+      sentencesOf(doneWhenBullet()).find((sentence) =>
+        patterns.every((pattern) => pattern.test(sentence)),
+      ) ?? assert.fail(`no sentence of the bullet matches ${patterns.join(' and ')}`);
+    const siblings = /\b(?:siblings?|other entries|another entry|other sub-orders?)\b/i;
+    const instruction = /\b(?:ask for|add|propose)\s+(?:a|the)\s+`code` dependency\b/i;
+
+    it("reads a done-when that holds over files the entry's siblings change, in one sentence", () => {
+      sentenceWith(/`doneWhen`/, siblings, /\b(?:change|changes|changed|move|moves|moved)\b/i);
+    });
+
+    it('names the shapes of such a done-when: a lint rule, a check across files and a count', () => {
+      const bullet = doneWhenBullet();
+      assert.match(bullet, /\blint rule\b/i);
+      assert.match(bullet, /\bcheck across\b/i);
+      assert.match(bullet, /\bcount\b/i);
+    });
+
+    it('applies to an entry with no dependency on those siblings', () => {
+      sentenceWith(
+        siblings,
+        /\b(?:with no|without a|has no|have no|does not depend on|not blocked by)\b/i,
+      );
+    });
+
+    it('tells the Taster to ask for a `code` dependency on the siblings', () => {
+      sentenceWith(siblings, instruction);
+    });
+
+    it('never tells the Taster to leave that dependency out', () => {
+      const bullet = doneWhenBullet();
+      assert.match(bullet, instruction);
+      assert.doesNotMatch(bullet, /\b(?:never|do not|don't|not)\s+(?:ask for|add|propose)\b/i);
+    });
+
+    it('counts a dependency through a chain of siblings as enough, so it asks for nothing more', () => {
+      sentenceWith(
+        /\b(?:chain|transitive|transitively|indirect|indirectly)\b/i,
+        /\b(?:no finding|counts|is enough|already|need not|nothing more)\b/i,
+      );
+    });
+
+    it('still takes two entries in order on one file as no finding: regression test', () => {
+      assert.match(
+        lensText(),
+        /Two entries that touch one file are in order when one depends on the other; that is no finding\./,
+      );
+    });
+
+    it('still leaves whether a done-when can be shown to testability: regression test', () => {
+      assert.match(
+        sectionOf('Do not'),
+        /judge whether a `doneWhen` can be shown by a test or a run: testability does/,
+      );
+    });
+
+    it('still reports a sub-order that would fail as major, and one that only runs slower as minor: regression test', () => {
+      const reporting = sectionOf('Reporting');
+      assert.match(
+        reporting,
+        /`major` when a sub-order would fail, wait forever or meet a conflict/,
+      );
+      assert.match(reporting, /`minor` when the plan works and only runs slower than it could/);
+    });
+  });
+
   it("the security plan lens adds a repository's own trust boundaries to its question and never limits it", () => {
     const lens = defaults().catalog.lenses.find(({ name }) => name === 'plan/security');
     const text = lens?.text ?? assert.fail('no plan/security');

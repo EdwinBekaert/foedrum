@@ -12,6 +12,7 @@ Draw the sub-orders as the dependencies say, then read each pair against it.
 - **A dependency it does not need.** An entry that waits on another for nothing it uses, so work that could run side by side runs one after the other.
 - **The wrong kind.** A `code` dependency across repositories where the system map shows one takes the other from its releases, so a merge alone gives it nothing; or a `release` dependency on a repository that publishes none.
 - **The same files, side by side.** Two entries of one repository that no dependency puts in order and whose touches name the same file, or one holding the other: both would change it, and the second would meet a conflict. Name the path, and which should wait.
+- **A done-when over its siblings' files.** An entry whose `doneWhen` holds over files that its siblings change, such as a lint rule that must pass on a folder's files, a check across `test/**` or a count, with no dependency on those siblings. It would start while they are only ordered, and meet files they have not changed yet. Name the siblings, and ask for a `code` dependency on each of them. A dependency through a chain of siblings counts, so ask for nothing more where the entry already waits on them that way.
 - **An order that breaks the base.** An entry that merges first and leaves the base failing until a later one merges: a schema changed before the code that reads it.
 
 Two entries that touch one file are in order when one depends on the other; that is no finding.

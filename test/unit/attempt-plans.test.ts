@@ -4113,6 +4113,105 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
     assert.doesNotMatch(prompt, /name="rewind"/);
   });
+
+  describe('a later round of the rewound step (ADR 1638)', () => {
+    const third = { ...ref, attempt: 3 };
+    const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
+    /** brew#2, the rewind's round, ended, and green failed. */
+    const secondEnded = (text?: string): Event[] => [
+      ...rewoundAt(text),
+      eventBuilders['step.finished']({ ...second, outcome: { kind: 'succeeded', output: null } }),
+      eventBuilders['step.scheduled']({ ...green, deadlineAt }),
+      eventBuilders['step.started']({
+        ...green,
+        worktree: {
+          repo: 'acme/api',
+          path: join('/work', 'green-1'),
+          branch: 'foedrum/12-1/green/1',
+          commit: 'c'.repeat(40),
+        },
+      }),
+      eventBuilders['step.finished']({
+        ...green,
+        outcome: {
+          kind: 'failed',
+          retryable: false,
+          reason: 'the check "test" (npm test) failed with exit code 1',
+        },
+        readings: [
+          {
+            result: 'exited',
+            durationMs: 0,
+            check: 'test',
+            command: 'npm test',
+            exitCode: 1,
+            tail: 'not ok 2 - prints --json',
+          },
+        ],
+      }),
+    ];
+    /** brew#3, which green's failed check scheduled, a round of its own. */
+    const routedAgain = (text?: string): Event[] => [
+      ...secondEnded(text),
+      eventBuilders['step.scheduled']({
+        ...third,
+        deadlineAt,
+        route: { from: 'green', why: 'failed' },
+      }),
+      { ...started, attempt: 3 },
+    ];
+
+    it("gives the round a route scheduled the note, tagged as data, after the route's input", async () => {
+      const { plans } = setup(routedAgain(note));
+      const { prompt } = await plans.plan({ ...start, ref: third });
+      const tag = (name: string) =>
+        prompt.search(new RegExp(`<untrusted-input-[0-9a-f]+ [^>]*name="${name}">`));
+      assert.ok(tag('route') > 0, prompt);
+      assert.ok(tag('rewind') > tag('route'), prompt);
+      assert.equal(prompt.match(/name="rewind">/g)?.length, 1, prompt);
+      assert.match(
+        prompt,
+        /name="rewind">\n[\s\S]*The Taster found the empty list unhandled;[\s\S]*\n<\/untrusted-input-[0-9a-f]+>$/,
+      );
+    });
+
+    it('names an earlier rewind as where the note of a later round came from, as the first round does not', async () => {
+      const first = await setup(rewoundAt(note)).plans.plan({ ...start, ref: second });
+      const later = await setup(routedAgain(note)).plans.plan({ ...start, ref: third });
+      const sourceOf = (prompt: string) =>
+        /source="([^"]*)" name="rewind">/.exec(prompt)?.[1] ?? '';
+      assert.notEqual(sourceOf(later.prompt), '', later.prompt);
+      assert.match(sourceOf(later.prompt), /earlier/i);
+      assert.doesNotMatch(sourceOf(first.prompt), /earlier/i);
+      assert.match(sourceOf(later.prompt), /\bbrew\b/);
+    });
+
+    it('gives a later round of a rewind with no note no input of its own: regression test', async () => {
+      const { plans } = setup(routedAgain());
+      const { prompt } = await plans.plan({ ...start, ref: third });
+      assert.match(prompt, /name="route">/);
+      assert.doesNotMatch(prompt, /name="rewind"/);
+    });
+
+    it('does not tell a resumed session of the rewind round the note again: regression test', async () => {
+      const retried: Event[] = [
+        ...rewoundAt(note),
+        eventBuilders['step.finished']({
+          ...second,
+          outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+        }),
+        eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
+        eventBuilders['step.started']({
+          ...third,
+          session: { id: sessionId, resumes: sessionId, worktree: own },
+        }),
+      ];
+      const { plans } = setup(retried);
+      const { prompt } = await plans.plan({ ...start, ref: third });
+      assert.match(prompt, /name="retry">/);
+      assert.doesNotMatch(prompt, /name="rewind"/);
+    });
+  });
 });
 
 // A driver brews an order's one-step recipe from the Brewery's files, each attempt planned by the
