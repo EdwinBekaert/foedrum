@@ -6,7 +6,7 @@
 // "blocked by" links of its Brewery issue.
 
 import { forAPerson } from '../schemas/claude-folder.ts';
-import type { Dependency, PlanOrigin } from '../schemas/events.ts';
+import type { PlanOrigin } from '../schemas/events.ts';
 import { orderRefOf } from './claim-orders.ts';
 import { orderKey, orderOfBatch, type Release, type State } from './fold.ts';
 
@@ -61,21 +61,6 @@ export const releaseAfterMerge = (state: State, blockedBy: number): Release | un
   );
 };
 
-/**
- * Whether the sub-order a dependency is blocked by is done: its pull request merged, and for
- * `release`, its repository released after that merge, in any case.
- */
-const isDone = (state: State, { blockedBy, kind }: Dependency): boolean => {
-  switch (kind) {
-    case 'code':
-      return mergesOf(state, blockedBy).length > 0;
-    case 'release':
-      return releaseAfterMerge(state, blockedBy) !== undefined;
-    default:
-      return kind satisfies never;
-  }
-};
-
 /** The orders a person stopped that still have a batch Stuck for it, by `orderKey`. */
 const stoppedOrders = (state: State): Set<string> => {
   const stopped = new Set<string>();
@@ -109,7 +94,7 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
       const blockers = dependencies.filter(
         (dependency) => dependency.subOrder === issue && dependency.kind === 'release',
       );
-      if (blockers.every((blocker) => isDone(state, blocker))) {
+      if (blockers.every(({ blockedBy }) => releaseAfterMerge(state, blockedBy) !== undefined)) {
         const plan = state.subOrders.get(issue)?.plan;
         ready.push({ order, issue, parentBatchId, ...(plan === undefined ? {} : { plan }) });
       }
@@ -145,7 +130,8 @@ export const releaseWaits = (state: State): ReleaseWait[] => {
       if ((state.subOrders.get(subOrder)?.batchIds.length ?? 0) > 0) continue;
       const repo = state.subOrders.get(blockedBy)?.repo;
       const merged = mergedOf(state, blockedBy);
-      if (repo === undefined || merged.length === 0 || isDone(state, dependency)) continue;
+      if (repo === undefined || merged.length === 0) continue;
+      if (releaseAfterMerge(state, blockedBy) !== undefined) continue;
       const key = repo.toLowerCase();
       const wait = waits.get(key) ?? { repo, blockers: new Map() };
       wait.blockers.set(blockedBy, merged);
