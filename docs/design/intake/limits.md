@@ -36,7 +36,7 @@ flowchart LR
   It is a hold like the others: the issue keeps its place, holds no other issue, and `serve` says it with the issues held for the same reason, `1 issue waits: blocked by #3 (open) (<repo>#<n>)`, a blocker of another repository as `owner/name#3`.
   The listing's `issue_dependencies_summary.blocked_by` says whether an issue has open blockers (`TargetIssue.blockedBy`); only then the walk reads its links (`blockers`, `src/github/tracker.ts`), once it reaches the issue with a free slot and no limit holding it, and a read that fails holds the issue for that pass and is reported.
   The issue is not claimed, nothing is written on it and nothing is recorded in the store, so `foedrum status` shows no line for it.
-  A sub-order (`foedrum:sub-order`) is left to the ledger, which holds it until its blockers merged ([ADR 0211](../../adr/0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md)): a sub-order waits for a merge, an issue for a close, since an issue's pull request closes it when it merges.
+  A sub-order (`foedrum:sub-order`) is held by the links of its Brewery issue in the same way, read for the sub-order's issue number ([ADR 1660](../../adr/1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md)): a link to a blocker the plan records merged holds nothing though its issue is still open, and a link to a dropped blocker holds though its issue is closed, named `#2 (dropped)`; the links of a sub-order whose plan names a dropped blocker are read though its listing counts none.
 
 ## The cap on check steps
 

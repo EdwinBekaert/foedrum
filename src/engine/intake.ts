@@ -12,8 +12,8 @@
 //   each repository with an intake filter, whose filter labels someone in `users` added last, read
 //   from the events of each issue that passes every other check, which it claims and orders as
 //   `<alias>-<issue>`, each Ordered until it is routed by its deadline, skipping what a recipe's
-//   `concurrency` or the open-order limit holds, and an issue that an open issue blocks on GitHub,
-//   whose links it reads only when its listing counts some;
+//   `concurrency` or the open-order limit holds, and an issue, a sub-order too, that an open issue
+//   blocks on GitHub, whose links it reads only when its listing counts some;
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
 //   batch's Brewery issue is its order, never the target issue; with no label it is routed to the
@@ -52,14 +52,14 @@ import {
   type TargetIssue,
   unapprovedLabels,
 } from './issue-claims.ts';
-import { holdText, type Limits, routeHold, startTally } from './limits.ts';
+import { type Hold, holdText, type Limits, routeHold, startTally } from './limits.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
-import { readySubOrders } from './ready-set.ts';
+import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
@@ -237,9 +237,28 @@ export interface Listing {
 /** An order of the pass's queue: a Brewery issue, or a target issue of `repository`. */
 export interface QueuedIssue extends QueuedOrder {
   repository?: IntakeRepository;
-  /** How many open issues its listing says it is "blocked by": none for a sub-order. */
+  /** How many open issues its listing says it is "blocked by". */
   blockedBy: number;
+  /**
+   * A sub-order's blockers as its plan recorded them: those merged, which an open link no longer
+   * holds it for, and those dropped, which a link holds it for though their issue closed.
+   */
+  planned?: { merged: readonly number[]; dropped: readonly number[] };
 }
+
+/** The links among `blockers` that hold the issue of `home`, as its plan recorded its blockers. */
+const holdingLinks = (
+  blockers: readonly Blocker[],
+  home: string,
+  planned: QueuedIssue['planned'],
+): Extract<Hold, { kind: 'blocked' }>['by'] =>
+  blockers.flatMap(({ repo, number, state }): Extract<Hold, { kind: 'blocked' }>['by'] => {
+    const here = same(repo, home);
+    const link = `${here ? '' : repo}#${number}`;
+    if (here && planned?.dropped.includes(number)) return [{ link, state: 'dropped' }];
+    if (state !== 'open' || (here && planned?.merged.includes(number))) return [];
+    return [{ link, state: 'open' }];
+  });
 
 /**
  * The ready sub-orders the intake would order, each at its order's arrival and in its plan's
@@ -259,9 +278,26 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
     // A sub-order waits for a person while it is marked, recipe label or not.
     if (listed.labels.some((label) => same(label, NEEDS_REFINEMENT))) return [];
     const subOrder = { issue, parentBatchId, ...(plan === undefined ? {} : { plan }) };
-    // Left to the ledger, which holds it until its blockers merged. It sorts where a rank put its
-    // order: a claimed order's is its target issue, at its Brewery issue's arrival.
-    return [{ order: orderRefOf(state, order), created, source: 0, subOrder, blockedBy: 0 }];
+    const recorded = [...state.orders.values()]
+      .flatMap(({ dependencies }) => dependencies)
+      .filter((dependency) => dependency.subOrder === issue)
+      .map((dependency) => dependency.blockedBy);
+    const planned = {
+      merged: recorded.filter((blocker) => mergedOf(state, blocker).length > 0),
+      dropped: recorded.filter((blocker) => state.subOrders.get(blocker)?.dropped !== undefined),
+    };
+    // It sorts where a rank put its order: a claimed order's is its target issue, at its Brewery
+    // issue's arrival.
+    return [
+      {
+        order: orderRefOf(state, order),
+        created,
+        source: 0,
+        subOrder,
+        blockedBy: listed.blockedBy,
+        planned,
+      },
+    ];
   });
 };
 
@@ -520,37 +556,32 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const tally = startTally(log.state(), breweryIssues, limits);
     let ordered = 0;
     for (const entry of queue) {
-      const { order, repository, subOrder, blockedBy } = entry;
+      const { order, repository, subOrder, blockedBy, planned } = entry;
       const home = repository?.repo ?? brewery ?? '';
+      const number = subOrder?.issue ?? order.issue;
       // A pass given up at its deadline orders nothing: the next pass finds its claims as ours.
       if (ordered === free || signal.aborted) break;
       if (repository !== undefined && failed.has(repository)) continue;
       let hold = tally.hold(entry);
-      // An issue "blocked by" an open issue waits and keeps its place, nothing written.
-      if (hold === undefined && blockedBy > 0) {
+      // An issue "blocked by" an open issue waits and keeps its place, nothing written. A sub-order
+      // whose plan names a dropped blocker is read though its listing counts none: the drop closed
+      // that blocker's issue, and a link that is still there holds it.
+      if (hold === undefined && (blockedBy > 0 || (planned?.dropped.length ?? 0) > 0)) {
         try {
-          const blockers = await tracker.blockers(home, order.issue, signal);
-          blockersUnread.delete(`${home}#${order.issue}`);
-          const by = blockers
-            .filter(({ state }) => state === 'open')
-            .map(({ repo, number }) => `${same(repo, home) ? '' : repo}#${number}`);
+          const blockers = await tracker.blockers(home, number, signal);
+          blockersUnread.delete(`${home}#${number}`);
+          const by = holdingLinks(blockers, home, planned);
           if (by.length > 0) hold = { kind: 'blocked', by };
         } catch (error) {
-          blockersUnreadOnce(`${home}#${order.issue}`, error);
+          blockersUnreadOnce(`${home}#${number}`, error);
           continue;
         }
       }
       if (hold !== undefined) {
-        sayOnce({
-          kind: 'held',
-          repo: home,
-          issue: subOrder?.issue ?? order.issue,
-          reason: holdText(hold),
-        });
+        sayOnce({ kind: 'held', repo: home, issue: number, reason: holdText(hold) });
         continue;
       }
       if (repository === undefined) {
-        const number = subOrder?.issue ?? order.issue;
         const batchId = nextBatchId(log.state(), number, archived());
         const parent =
           subOrder === undefined

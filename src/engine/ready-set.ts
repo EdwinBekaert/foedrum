@@ -1,8 +1,9 @@
 // The ready set: the sub-orders the intake may start now, a pure function of the folded state
 // (docs/design/intake/work-breakdown.md). A sub-order is ready when it is in its order's latest breakdown, has no batch yet,
-// and every sub-order it is blocked by is done: its pull request merged, and for a `release`
-// dependency, a release of its repository recorded after that merge. `releaseWaits` says which
-// repositories' releases the intake reads for that.
+// and every sub-order it is `release`-blocked by is done: a release of its repository recorded
+// after its pull request merged. `releaseWaits` says which repositories' releases the intake reads
+// for that. A `code` dependency of the plan is only its record: the intake holds a sub-order by the
+// "blocked by" links of its Brewery issue.
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import type { Dependency, PlanOrigin } from '../schemas/events.ts';
@@ -105,7 +106,9 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
       if (state.subOrders.get(issue)?.dropped !== undefined) continue;
       // A person's entry is never brewed.
       if (forAPerson(state.subOrders.get(issue)?.touches)) continue;
-      const blockers = dependencies.filter((dependency) => dependency.subOrder === issue);
+      const blockers = dependencies.filter(
+        (dependency) => dependency.subOrder === issue && dependency.kind === 'release',
+      );
       if (blockers.every((blocker) => isDone(state, blocker))) {
         const plan = state.subOrders.get(issue)?.plan;
         ready.push({ order, issue, parentBatchId, ...(plan === undefined ? {} : { plan }) });
