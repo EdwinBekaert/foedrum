@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { formatRule, minReviews } from '../../scripts/house-yeast/core.ts';
+import { minReviews } from '../../scripts/house-yeast/core.ts';
 import { sessionRuleFiles } from '../../scripts/house-yeast/session-rules.ts';
 import { run } from '../../scripts/house-yeast.ts';
+import { formatRule } from '../../src/brewers/house-yeast.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
 const fixtureRules = Object.fromEntries(

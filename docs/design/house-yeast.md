@@ -37,6 +37,7 @@ Each one is an untrusted input named `houseYeast`, and the ids selected and cut,
 
 **From lesson to rule:** a review finding that needed a fix, or a human review comment on a bottle, is recorded as a **candidate** on the state branch.
 When the lesson recurs, or a human asks with `/foedrum remember`, it is proposed as a rule: one Markdown file with JSON frontmatter.
+`proposeRule` (`src/brewers/house-yeast.ts`) counts the distinct reviews that recorded a lesson and proposes it at a threshold its caller gives: 2 for `/brew-review`'s record, 1 when a human asks.
 A repository-layer rule ships in the same bottle as the fix that taught it.
 A human always approves a rule.
 

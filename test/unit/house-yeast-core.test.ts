@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   changedFiles,
-  formatRule,
-  proposeRule,
   type Rule,
   readCandidates,
   readRules,
@@ -13,6 +11,7 @@ import {
   renderRules,
   selectRules,
 } from '../../scripts/house-yeast/core.ts';
+import { formatRule, proposeRule } from '../../src/brewers/house-yeast.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
 const ruleFiles = readdirSync(join(fixtures, 'rules')).map((name) => ({
@@ -231,7 +230,7 @@ describe('proposeRule', () => {
   const fixtureSeen = () => readCandidates(candidates).candidates;
 
   it('proposes a lesson seen in two fixture reviews as a rule, from its newest occurrence', () => {
-    const proposal = proposeRule(fixtureSeen(), 'deadline-on-every-wait', false);
+    const proposal = proposeRule(fixtureSeen(), 'deadline-on-every-wait', 2);
     assert.deepEqual(proposal, {
       rule: {
         id: 'deadline-on-every-wait',
@@ -248,25 +247,25 @@ describe('proposeRule', () => {
   });
 
   it('does not propose a lesson seen in one review only, however often', () => {
-    assert.equal(proposeRule(fixtureSeen(), 'no-shell-spawns', false), undefined);
+    assert.equal(proposeRule(fixtureSeen(), 'no-shell-spawns', 2), undefined);
     const once = fixtureSeen().filter((c) => c.review === '101-engine-waits');
-    assert.equal(proposeRule(once, 'deadline-on-every-wait', false), undefined);
+    assert.equal(proposeRule(once, 'deadline-on-every-wait', 2), undefined);
   });
 
-  it('proposes a lesson seen once when it is asked for, and none for an unknown lesson', () => {
-    assert.equal(proposeRule(fixtureSeen(), 'no-shell-spawns', true)?.reviews, 1);
-    assert.equal(proposeRule(fixtureSeen(), 'never-seen', true), undefined);
+  it('proposes a lesson seen once at threshold 1, and none for an unknown lesson', () => {
+    assert.equal(proposeRule(fixtureSeen(), 'no-shell-spawns', 1)?.reviews, 1);
+    assert.equal(proposeRule(fixtureSeen(), 'never-seen', 1), undefined);
   });
 
   it('lists a source once when one finding was recorded twice', () => {
     const [first] = fixtureSeen();
     assert.ok(first !== undefined);
     const again = { ...first, review: '103-other-waits' };
-    assert.equal(proposeRule([first, again], first.lesson, false)?.rule.source, first.source);
+    assert.equal(proposeRule([first, again], first.lesson, 2)?.rule.source, first.source);
   });
 
   it('writes a rule file that a later review selects for a matching file only', () => {
-    const proposal = proposeRule(fixtureSeen(), 'deadline-on-every-wait', false);
+    const proposal = proposeRule(fixtureSeen(), 'deadline-on-every-wait', 2);
     assert.ok(proposal !== undefined);
     const read = readRules([
       {

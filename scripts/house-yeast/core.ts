@@ -1,6 +1,6 @@
-// Decides which house-yeast rules a lens of /brew-review reads, and when a lesson becomes a
-// proposed rule (docs/design/house-yeast.md). scripts/house-yeast.ts reads and writes the files.
-// The selection is src/brewers/house-yeast.ts, where src/ can use it too.
+// Decides which house-yeast rules a lens of /brew-review reads (docs/design/house-yeast.md).
+// scripts/house-yeast.ts reads and writes the files. The selection and the proposal of a lesson
+// as a rule are src/brewers/house-yeast.ts, where src/ can use them too.
 
 import { byCodeUnits, type Selection, section } from '../../src/brewers/house-yeast.ts';
 import { HouseYeastCandidate, type HouseYeastRule } from '../../src/schemas/house-yeast.ts';
@@ -18,12 +18,6 @@ export {
   selectRules,
   unscoped,
 } from '../../src/brewers/house-yeast.ts';
-
-export interface Proposal {
-  rule: HouseYeastRule;
-  body: string;
-  reviews: number;
-}
 
 const oneLine = (text: string): string => text.replace(/\s*\r?\n\s*/g, '; ');
 
@@ -61,33 +55,6 @@ export const readCandidates = (
       else read.invalid.push(`line ${i + 1}: ${oneLine(z.prettifyError(result.error))}`);
     });
   return read;
-};
-
-/**
- * The rule a lesson becomes once it was recorded from two reviews, or when it is asked for: the
- * newest occurrence's scope, kind and text, every occurrence's source.
- */
-export const proposeRule = (
-  candidates: readonly HouseYeastCandidate[],
-  lesson: string,
-  asked: boolean,
-): Proposal | undefined => {
-  const seen = candidates.filter((candidate) => candidate.lesson === lesson);
-  const newest = seen.at(-1);
-  const reviews = new Set(seen.map((candidate) => candidate.review)).size;
-  if (newest === undefined || (reviews < 2 && !asked)) return undefined;
-  return {
-    rule: {
-      id: lesson,
-      scope: newest.scope,
-      kind: newest.kind,
-      source: [...new Set(seen.map((candidate) => candidate.source))].join(', '),
-      created: newest.seen,
-      status: 'active',
-    },
-    body: newest.rule.trim(),
-    reviews,
-  };
 };
 
 /** The reviews after which a rule is listed as a candidate for a promotion review. */
@@ -146,7 +113,3 @@ export const recurringRules = (
     .sort(byCodeUnits);
   return { counted, unnamed };
 };
-
-/** The text of `.foedrum/house-yeast/<id>.md`: JSON frontmatter, then the rule. */
-export const formatRule = (rule: HouseYeastRule, body: string): string =>
-  `---\n${JSON.stringify(rule, null, 2)}\n---\n${body.trim()}\n`;

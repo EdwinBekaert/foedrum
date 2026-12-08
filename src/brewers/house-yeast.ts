@@ -3,7 +3,11 @@
 // are docs/design/house-yeast.md's.
 
 import { posix } from 'node:path';
-import { HouseYeastRule, type HouseYeastSelection } from '../schemas/house-yeast.ts';
+import {
+  type HouseYeastCandidate,
+  HouseYeastRule,
+  type HouseYeastSelection,
+} from '../schemas/house-yeast.ts';
 import { readDoc } from '../schemas/read.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -277,6 +281,44 @@ export const breweryRules = (
     repository: keptIn === 'brewery' ? files.filter(inFolder) : [],
   };
 };
+
+/** A lesson that became a rule: the rule file's frontmatter and body, and the reviews that saw it. */
+export interface Proposal {
+  rule: HouseYeastRule;
+  body: string;
+  reviews: number;
+}
+
+/**
+ * The rule a lesson becomes once `threshold` distinct reviews recorded it: the newest occurrence's
+ * scope, kind and text, every occurrence's source.
+ */
+export const proposeRule = (
+  candidates: readonly HouseYeastCandidate[],
+  lesson: string,
+  threshold: number,
+): Proposal | undefined => {
+  const seen = candidates.filter((candidate) => candidate.lesson === lesson);
+  const newest = seen.at(-1);
+  const reviews = new Set(seen.map((candidate) => candidate.review)).size;
+  if (newest === undefined || reviews < threshold) return undefined;
+  return {
+    rule: {
+      id: lesson,
+      scope: newest.scope,
+      kind: newest.kind,
+      source: [...new Set(seen.map((candidate) => candidate.source))].join(', '),
+      created: newest.seen,
+      status: 'active',
+    },
+    body: newest.rule.trim(),
+    reviews,
+  };
+};
+
+/** The text of `.foedrum/house-yeast/<id>.md`: JSON frontmatter, then the rule. */
+export const formatRule = (rule: HouseYeastRule, body: string): string =>
+  `---\n${JSON.stringify(rule, null, 2)}\n---\n${body.trim()}\n`;
 
 /** The rules one attempt gets: its inputs, and what it records. */
 export interface PickedRules {

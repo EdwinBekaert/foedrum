@@ -11,13 +11,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, posix, sep } from 'node:path';
+import { formatRule, proposeRule } from '../src/brewers/house-yeast.ts';
 import {
   changedFiles,
   defaultBudget,
   defaultSince,
-  formatRule,
   minReviews,
-  proposeRule,
   type Rule,
   readCandidates,
   readRules,
@@ -201,7 +200,7 @@ const record = ([store, file, dir]: string[], asked: boolean, deps: RunDeps): nu
   const proposal = proposeRule(
     [...readCandidates(before).candidates, candidate],
     candidate.lesson,
-    asked,
+    asked ? 1 : 2,
   );
   if (proposal === undefined) {
     deps.out(`recorded ${candidate.lesson}: seen in 1 review\n`);
