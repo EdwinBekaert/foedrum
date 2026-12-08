@@ -289,19 +289,36 @@ export interface Proposal {
   reviews: number;
 }
 
-/** Not implemented yet: the rule a lesson becomes once `threshold` distinct reviews saw it. */
+/**
+ * The rule a lesson becomes once `threshold` distinct reviews recorded it: the newest occurrence's
+ * scope, kind and text, every occurrence's source.
+ */
 export const proposeRule = (
-  _candidates: readonly HouseYeastCandidate[],
-  _lesson: string,
-  _threshold: number,
+  candidates: readonly HouseYeastCandidate[],
+  lesson: string,
+  threshold: number,
 ): Proposal | undefined => {
-  throw new Error('not implemented');
+  const seen = candidates.filter((candidate) => candidate.lesson === lesson);
+  const newest = seen.at(-1);
+  const reviews = new Set(seen.map((candidate) => candidate.review)).size;
+  if (newest === undefined || reviews < threshold) return undefined;
+  return {
+    rule: {
+      id: lesson,
+      scope: newest.scope,
+      kind: newest.kind,
+      source: [...new Set(seen.map((candidate) => candidate.source))].join(', '),
+      created: newest.seen,
+      status: 'active',
+    },
+    body: newest.rule.trim(),
+    reviews,
+  };
 };
 
-/** Not implemented yet: the text of `.foedrum/house-yeast/<id>.md`. */
-export const formatRule = (_rule: HouseYeastRule, _body: string): string => {
-  throw new Error('not implemented');
-};
+/** The text of `.foedrum/house-yeast/<id>.md`: JSON frontmatter, then the rule. */
+export const formatRule = (rule: HouseYeastRule, body: string): string =>
+  `---\n${JSON.stringify(rule, null, 2)}\n---\n${body.trim()}\n`;
 
 /** The rules one attempt gets: its inputs, and what it records. */
 export interface PickedRules {
