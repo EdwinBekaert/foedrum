@@ -1,6 +1,6 @@
 # 1660. A sub-order waits on the "blocked by" links of its Brewery issue
 
-Date: 2026-12-08 · Status: Accepted · Amends [0211](0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md) (a `code` dependency of the plan no longer holds a sub-order in the ready set; its Brewery issue's links do) and [0433](0433-the-intake-holds-an-issue-while-an-issue-it-is-blocked-by-on-github-is-open.md) (a sub-order is held by GitHub's links too, no longer left to the ledger). Keeps [0216](0216-a-release-blocker-is-done-once-its-repository-is-released-after-its-merge.md) and [1570](1570-foedrum-drop-records-that-a-sub-order-is-not-built-and-no-longer-keeps-its-order-open.md).
+Date: 2026-12-08 · Status: Accepted · Amends [0211](0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md) (a `code` dependency of the plan no longer holds a sub-order in the ready set; its Brewery issue's links do) and [0433](0433-the-intake-holds-an-issue-while-an-issue-it-is-blocked-by-on-github-is-open.md) (a sub-order is held by GitHub's links too, no longer left to the ledger), [0545](0545-a-claimed-order-s-approved-plan-opens-its-sub-orders-under-its-brewery-issue.md) (a claimed order's sub-orders start once the links of their Brewery issues are closed, a `code` blocker's merge no longer holds them) and [1570](1570-foedrum-drop-records-that-a-sub-order-is-not-built-and-no-longer-keeps-its-order-open.md) (a `code` dependant of a dropped sub-order starts once its link is removed, where it stayed held until a person dropped it too or planned the order again). Keeps [0216](0216-a-release-blocker-is-done-once-its-repository-is-released-after-its-merge.md).
 
 ## Context
 An approved plan becomes Brewery sub-issues with "blocked by" links (ADR 0285), and `order.decomposed` records each sub-order and every "waits on" link.
@@ -21,6 +21,7 @@ In Brewery #908's plan, sub-order `recipe-set` was dropped because its `offered`
 - A person can unlink a sub-order from a blocker the plan no longer needs, or hold one back, with no command.
 - A sub-order waits for a close where it waited for a merge, but the blocker's pull request closes its issue when it merges, and a merged blocker's open link holds nothing, so a sub-order starts at the first pass after the merge as before.
 - A sub-order held by a link is held with no record: the next pass reads GitHub again, so a restart holds the same. `foedrum status` reads the store alone and shows no line for it; the order's status comment still lists a dependant of a dropped sub-order as keeping the order open.
+- A `release` dependant of a dropped sub-order stays held, as ADR 1570 decided: no release of what was not built will come, and a person drops it too or plans the order again.
 - A sub-order whose plan names a dropped blocker costs one read of its links per pass while it waits.
 - Old logs fold as before: the recorded dependencies are unchanged, and nothing migrates.
 
