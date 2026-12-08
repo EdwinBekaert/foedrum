@@ -13,7 +13,9 @@ const iso = (seconds: number): string => new Date(T0 + seconds * 1000).toISOStri
 
 const batchId = '12-1';
 /** The fields of the Stuck of the blocked implement attempt, recorded `seconds` after T0. */
-const stuckAt = (seconds: number): Omit<Extract<Event, { type: 'batch.stuck' }>, 'type'> => ({
+const stuckAt = (
+  seconds: number,
+): Omit<Extract<Event, { type: 'batch.stuck' }>, 'type' | 'fingerprint'> => ({
   at: iso(seconds),
   batchId,
   reason: { kind: 'blocked', stepId: 'implement', blockerKind: 'findings', summary: 'denied' },

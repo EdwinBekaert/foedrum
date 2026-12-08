@@ -41,7 +41,7 @@ const stuck = (
   batchId: string,
   remindAt = at,
   options: Extract<Event, { type: 'batch.stuck' }>['options'] = ['retry', 'cancel'],
-): Omit<Extract<Event, { type: 'batch.stuck' }>, 'type'> => ({
+): Omit<Extract<Event, { type: 'batch.stuck' }>, 'type' | 'fingerprint'> => ({
   at: startedAt,
   batchId,
   reason: {

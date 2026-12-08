@@ -1,6 +1,7 @@
 // One builder per event type: a valid event with defaults for the required fields, and typed
 // overrides for the rest.
 
+import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import type { Event } from '../../src/schemas/events.ts';
 
 type ChosenByHuman = Extract<Event, { type: 'batch.recipe_chosen'; source: 'human' }>;
@@ -82,15 +83,20 @@ export const eventBuilders: EventBuilders = {
     answers: [{ q: 'Ship it?', answer: 'yes' }],
     ...overrides,
   }),
-  'batch.stuck': (overrides) => ({
-    type: 'batch.stuck',
-    batchId: 'b1',
-    reason: { kind: 'routing', deadlineAt: later },
-    options: ['retry'],
-    remindAt: later,
-    at,
-    ...overrides,
-  }),
+  'batch.stuck': (overrides) => {
+    const reason = overrides?.reason ?? { kind: 'routing', deadlineAt: later };
+    // The fingerprint decide records for the reason, so an event a test builds is the one decide makes.
+    return {
+      type: 'batch.stuck',
+      batchId: 'b1',
+      reason,
+      fingerprint: stopFingerprint(reason),
+      options: ['retry'],
+      remindAt: later,
+      at,
+      ...overrides,
+    } as Built<'batch.stuck'>;
+  },
   'batch.resumed': (overrides) => ({
     type: 'batch.resumed',
     batchId: 'b1',

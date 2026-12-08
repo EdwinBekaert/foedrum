@@ -67,6 +67,16 @@ export interface StoppedAttempt {
   attempt: number;
 }
 
+/**
+ * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
+ * reminder of a stop is no stop of its own, and `fingerprint` is the one its `batch.stuck` recorded.
+ */
+export interface Stop {
+  order: number;
+  fingerprint: string;
+  reason: StuckReason;
+}
+
 /** A person's choice that scheduled an attempt. */
 export interface Chosen {
   option: 'lauter';
@@ -599,6 +609,8 @@ export interface Batch {
    * finishes.
    */
   stoppedAt?: string;
+  /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
+  stops?: readonly Stop[];
   /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
