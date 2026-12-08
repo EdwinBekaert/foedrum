@@ -12,7 +12,16 @@ const at = '2026-10-15T12:00:00.000Z';
 const ordered = (batchId = 'b1'): Event =>
   eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: at });
 const stuck = (reason: StuckReason, batchId = 'b1'): Event =>
-  eventBuilders['batch.stuck']({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
+  ({
+    ...eventBuilders['batch.stuck']({
+      batchId,
+      reason,
+      options: ['retry', 'cancel'],
+      remindAt: at,
+      at,
+    }),
+    fingerprint: stopFingerprint(reason),
+  }) as Event;
 const retried = (batchId = 'b1'): Event =>
   eventBuilders['batch.resumed']({ batchId, by: 'ada', via: 'terminal', action: 'retry' });
 

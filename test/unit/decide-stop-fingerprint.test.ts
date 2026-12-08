@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
@@ -103,17 +103,18 @@ describe('the fingerprint decide records on a stop (ADR 1308a)', () => {
   });
 
   it('is the one of the reason on a reminder, whichever reason the batch is Stuck on', () => {
-    const stuck = eventBuilders['batch.stuck']({
-      batchId: 'b1',
-      reason: { kind: 'waiting_for_session', stepId: 'plan' },
-      options: ['retry', 'cancel'],
-      remindAt: '2026-10-15T11:00:00.000Z',
-      at: '2026-10-15T10:00:00.000Z',
-    });
+    const reason: StuckReason = { kind: 'waiting_for_session', stepId: 'plan' };
+    const stuck = {
+      ...eventBuilders['batch.stuck']({
+        batchId: 'b1',
+        reason,
+        options: ['retry', 'cancel'],
+        remindAt: '2026-10-15T11:00:00.000Z',
+        at: '2026-10-15T10:00:00.000Z',
+      }),
+      fingerprint: stopFingerprint(reason),
+    } as Event;
     const reminder = stuckBy([...brewing(), stuck], { kind: 'remind', batchId: 'b1' });
-    assert.equal(
-      reminder.fingerprint,
-      stopFingerprint({ kind: 'waiting_for_session', stepId: 'plan' }),
-    );
+    assert.equal(reminder.fingerprint, stopFingerprint(reason));
   });
 });
