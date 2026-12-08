@@ -2,6 +2,7 @@
 // how a run's Tasters are scored against its key, and the history line a run adds. Nothing here
 // starts a process. The set: docs/design/evaluation.md.
 
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from '../../src/schemas/zod.ts';
 import { type Key, onDefect, type RunRecord, type TasterAttempt, tokensOf } from './core.ts';
@@ -70,3 +71,7 @@ export const historyPathOf = (root: string, dryRun: boolean): string =>
   dryRun
     ? join(root, '.foedrum', 'tmp', 'tasting-compare', 'escaped-history.jsonl')
     : join(root, 'tasting-room', 'escaped', 'history.jsonl');
+
+/** Appends `lines` to the run's history file; a dry run's lines never reach the repository's own. */
+export const appendHistory = (root: string, dryRun: boolean, lines: readonly string[]): void =>
+  appendFileSync(historyPathOf(root, dryRun), lines.map((line) => `${line}\n`).join(''));

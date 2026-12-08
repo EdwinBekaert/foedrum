@@ -5,7 +5,7 @@
 // The decisions are in scripts/tasting-compare/, the options in options.ts, the brewing in harness.ts.
 
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveExecutable } from '../src/platform/executables.ts';
@@ -31,7 +31,7 @@ import {
   tableMarkdown,
   tasterLine,
 } from './tasting-compare/core.ts';
-import { historyLinesOf, historyPathOf, readCase } from './tasting-compare/escaped.ts';
+import { appendHistory, historyLinesOf, readCase } from './tasting-compare/escaped.ts';
 import {
   compare,
   type Mode,
@@ -506,7 +506,7 @@ const escapedRun = async (): Promise<void> => {
   const added = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) }).filter(
     (line) => !before.includes(line),
   );
-  appendFileSync(historyPathOf(root, dryRun), added.map((line) => `${line}\n`).join(''));
+  appendHistory(root, dryRun, added);
 };
 
 switch (chosen.kind) {
