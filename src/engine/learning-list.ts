@@ -57,7 +57,8 @@ const sameSource = (
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
  * shared counter of ADR 0908b. A proposal a person left out counts only the batches after the latest
- * list that left out its id or a source it cites, and a guidance change only batches with a sign.
+ * list that left out its id or a source it cites, never a batch that list cited, and a guidance
+ * change only batches with a sign.
  */
 export const checkProposals = (
   proposals: readonly LearningProposal[],
@@ -68,17 +69,20 @@ export const checkProposals = (
   const kept: LearningProposal[] = [];
   const refused: { id: string; why: string }[] = [];
   for (const proposal of proposals) {
-    const leftOut = facts.rejected
-      .filter(
-        ({ id, sources }) =>
-          id === proposal.id ||
-          sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
-      )
-      .map(({ batch }) => order.indexOf(batch));
-    const after = Math.max(-1, ...leftOut);
+    const leftOut = facts.rejected.filter(
+      ({ id, sources }) =>
+        id === proposal.id ||
+        sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
+    );
+    const after = Math.max(-1, ...leftOut.map(({ batch }) => order.indexOf(batch)));
+    // A batch a list may hold after its own, since it ran long, is old teaching once that list cited it.
+    const seen = new Set(leftOut.flatMap(({ sources }) => sources.map(({ batch }) => batch)));
     const counted = new Set(
       facts.batches
-        .filter(({ signed }, at) => at > after && (signed || proposal.kind === 'rule'))
+        .filter(
+          ({ id, signed }, at) =>
+            at > after && !seen.has(id) && (signed || proposal.kind === 'rule'),
+        )
         .map(({ id }) => id),
     );
     const candidates = proposal.sources

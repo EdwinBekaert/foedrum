@@ -11,7 +11,11 @@ import { wireDriver } from '../../src/cli/driver-wiring.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { learningQuestion } from '../../src/engine/learning-list.ts';
+import {
+  checkProposals,
+  type LessonFacts,
+  learningQuestion,
+} from '../../src/engine/learning-list.ts';
 import { lessonFactsOf } from '../../src/engine/learnings.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -56,6 +60,38 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
     assert.match(whyBlocking, /; 2 of 4 proposals left out: narrow \(1 of 2 batches/);
     assert.match(whyBlocking, /; thin \(0 of 2 batches that count cite it\)$/);
     assert.doesNotMatch(learningQuestion(proposals).whyBlocking, /left out/);
+  });
+});
+
+describe('checkProposals: a batch a left-out lesson cited is no new teaching (ADR 0908e)', () => {
+  const batches = ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false }));
+  const leftOut = (id: string, batch: string, cited: readonly string[]) => ({
+    id,
+    batch,
+    sources: cited.map((each) => cite(each)),
+  });
+  const refusedIds = (given: LearningProposal, rejected: LessonFacts['rejected']) =>
+    checkProposals([given], { batches, rejected }, 2).refused.map(({ id }) => id);
+
+  it('refuses a lesson whose batches the list cited although they came after the list', () => {
+    const rejected = [leftOut('wide', 'b2', ['b3', 'b4'])];
+    assert.deepEqual(refusedIds(proposal('wide', ['b3', 'b4']), rejected), ['wide']);
+  });
+
+  it('refuses a renamed lesson by the batches the left-out one cited, and counts a batch it did not', () => {
+    const rejected = [leftOut('wide', 'b2', ['b3', 'b4'])];
+    assert.deepEqual(refusedIds(proposal('wider', ['b3', 'b4', 'b5']), rejected), ['wider']);
+    assert.deepEqual(
+      checkProposals([proposal('wider', ['b3', 'b4', 'b5'])], { batches, rejected }, 1).kept.map(
+        ({ id }) => id,
+      ),
+      ['wider'],
+    );
+  });
+
+  it('keeps counting the batches of a lesson no left-out lesson matches', () => {
+    const rejected = [leftOut('other', 'b2', ['b1'])];
+    assert.deepEqual(refusedIds(proposal('fresh', ['b3', 'b4']), rejected), []);
   });
 });
 
