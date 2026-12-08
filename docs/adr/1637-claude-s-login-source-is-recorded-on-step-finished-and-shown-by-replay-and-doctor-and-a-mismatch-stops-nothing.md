@@ -20,7 +20,7 @@ Foedrum handles no billing (ADR 1597): what follows is information for the engin
   The fit rule: an agent whose `settings` name an `apiKeyHelper` expects `apiKeyHelper`, any other agent expects `none`.
   It is judged only when `models.jsonc`, merged over Foedrum's defaults, reads and defines the agent; an agent that file does not define, or a `models.jsonc` that does not load or cannot be read, gets the source and no verdict.
 - **Claude's text is a line of its own.** The source is passed through the printable and one-line filters in replay and doctor, so a source holding a line break forges no line.
-- **A mismatch stops no attempt and is no problem of doctor's.** The order asks whether it should stop the attempt, and that is the maintainer's to answer: nothing here stops, and a later record may add it.
+- **A mismatch stops no attempt and is no problem of doctor's.** The order asked whether it should stop the attempt, and the maintainer decided on 2026-12-08 that it is only shown, in `foedrum replay` and on doctor's `Agent:` line.
 
 ## Consequences
 - The last run's agent is not recorded, so doctor compares the source with the agent `foedrum.jsonc` names now: right after the engineer switches agents and before a new attempt runs, the line can show a mismatch for the agent that did not run.
@@ -31,6 +31,6 @@ Foedrum handles no billing (ADR 1597): what follows is information for the engin
 - A Brewery changes nothing by hand.
 
 ## Alternatives considered
-- **Stop an attempt whose source does not fit its agent.** Not decided: it needs the maintainer's answer, and nothing here depends on it.
+- **Stop an attempt whose source does not fit its agent.** The maintainer decided against it: Foedrum handles no billing (ADR 1597), so the engineer reads the line and decides.
 - **Leave the source optional in the init and the report.** Nothing is published yet, so a new field is required (ADR 1597 removed its old `claude` key the same way), and a report that could not hold the source would drop the model and the version with it.
 - **Record it beside `step.started`'s session.** The init comes after the start, so the finish is the first event that can hold it.
