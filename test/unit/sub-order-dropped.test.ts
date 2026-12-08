@@ -290,7 +290,7 @@ describe('foedrum drop in the engine (ADR 1570)', () => {
     assert.equal(state().subOrders.get(148)?.dropped?.closeOn, '136-2');
   });
 
-  it('keeps the record through a later breakdown that lists the sub-order again', () => {
+  it('keeps the record through a later breakdown that lists the sub-order again, and its code dependant ready', () => {
     append(split);
     dropped([148]);
     append(again);
