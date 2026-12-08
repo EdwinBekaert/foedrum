@@ -2419,7 +2419,7 @@ describe('loadRecipes: a step whose answer accepts proposals (ADR 0908a)', () =>
     assert.ok(names?.includes('pale'), JSON.stringify(names));
   });
 
-  it('refuses the step without "chooses", whose answer nothing would act on', () => {
+  it('refuses a learningList step without "chooses", whose answer nothing would act on', () => {
     assert.match(
       problemsOf(files({})).join('\n'),
       /step "crop" has the brewer "cropper", which answers with the out doc schema "learningList": give the step "chooses": "proposals"/,

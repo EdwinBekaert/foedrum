@@ -84,7 +84,7 @@ describe('learningListOutDocOf: the out doc of a step that chooses proposals (AD
     assert.ok(read.success, JSON.stringify(read.error?.issues));
   });
 
-  it('reads blocked and failed as for any brewer', () => {
+  it('reads blocked and failed of a cropper as for any brewer', () => {
     for (const doc of [
       { status: 'blocked', summary: 'No batch to learn from', blockerKind: 'environment' },
       { status: 'failed', summary: 'Could not read the batches' },
