@@ -205,7 +205,7 @@ describe('stop (ADR 0205)', () => {
   });
 
   describe("a stopped attempt's end (ADR 0302)", () => {
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
     const sessionId = '0f8fad5b-d9cb-469f-a165-708677289501';
     const worktree = {
       repo: 'acme/app',

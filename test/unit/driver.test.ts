@@ -2436,7 +2436,12 @@ describe('openDriver', () => {
           // The brewer resolved two files before its run crashed.
           leave({ tip: BASE, files: files.slice(2) });
           const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
-          const init = { sessionId: session, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+          const init = {
+            sessionId: session,
+            model: 'claude-sonnet-5-5',
+            claudeVersion: '2.1.301',
+            apiKeySource: 'none',
+          };
           hand.end(fix, crashed, { session: init });
           await driver.drive();
           const retry = { ...fix, attempt: 3 };
@@ -2471,7 +2476,12 @@ describe('openDriver', () => {
           leave(undefined);
           move('f'.repeat(40));
           const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
-          const init = { sessionId: session, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+          const init = {
+            sessionId: session,
+            model: 'claude-sonnet-5-5',
+            claudeVersion: '2.1.301',
+            apiKeySource: 'none',
+          };
           hand.end(fix, crashed, { session: init });
           await driver.drive();
           const retry = { ...fix, attempt: 3 };
@@ -2530,7 +2540,7 @@ describe('openDriver', () => {
           event.type === type ? [event as Extract<Event, { type: T }>] : [],
         );
     const implement = { batchId: 'b1', stepId: 'implement', attempt: 1 };
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'apiKeyHelper' };
 
     it("records each brewer attempt's session in its step.started: a new id, in its worktree", async () => {
       const { runner, end } = handRunner();
@@ -2596,15 +2606,19 @@ describe('openDriver', () => {
       assert.ok(second?.worktree, 'the check step still gets its worktree');
     });
 
-    it("records the version and model claude reported on step.finished, and none when claude's init never came", async () => {
+    it("records the version, model and login source claude reported on step.finished, and none when claude's init never came", async () => {
       const { runner, end } = handRunner();
       order('b1');
       const driver = await open({ runner, ...manager(), sessionId: ids() });
       await driver.drive();
       const sessionId = '0f8fad5b-d9cb-469f-a165-708677289500';
-      end(plan('b1'), succeeded, {
-        session: { sessionId, model: claude.model, claudeVersion: claude.version },
-      });
+      const session = {
+        sessionId,
+        model: claude.model,
+        claudeVersion: claude.version,
+        apiKeySource: claude.apiKeySource,
+      };
+      end(plan('b1'), succeeded, { session });
       await driver.drive();
       end(implement, { kind: 'failed', retryable: false, reason: 'claude was not found on PATH' });
       await driver.drive();
@@ -2701,7 +2715,27 @@ describe('openDriver', () => {
       const driver = await open({ runner, ...manager(), sessionId: ids() });
       await driver.drive();
       const sessionId = '0f8fad5b-d9cb-469f-a165-708677289500';
-      end(plan('b1'), succeeded, { session: { sessionId, model: ' ', claudeVersion: '' } });
+      const session = { sessionId, model: ' ', claudeVersion: '', apiKeySource: 'none' };
+      end(plan('b1'), succeeded, { session });
+      await driver.drive();
+      const [planned] = recorded('step.finished');
+      assert.equal(planned?.outcome.kind, 'succeeded');
+      assert.equal(planned?.claude, undefined);
+    });
+
+    it('records the ending without claude when its init reported a blank login source', async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner, ...manager(), sessionId: ids() });
+      await driver.drive();
+      const sessionId = '0f8fad5b-d9cb-469f-a165-708677289500';
+      const session = {
+        sessionId,
+        model: claude.model,
+        claudeVersion: claude.version,
+        apiKeySource: '',
+      };
+      end(plan('b1'), succeeded, { session });
       await driver.drive();
       const [planned] = recorded('step.finished');
       assert.equal(planned?.outcome.kind, 'succeeded');
@@ -2721,7 +2755,12 @@ describe('openDriver', () => {
       join('work', 'acme.app', 'attempts', 'b1', step, String(attempt));
     /** What claude reported in its init: the session it set up. */
     const inSession = (sessionId: string) => ({
-      session: { sessionId, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' },
+      session: {
+        sessionId,
+        model: 'claude-sonnet-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      },
     });
     const flaky: Ending = { kind: 'failed', retryable: true, reason: 'claude crashed' };
     // The pint recipe with a third attempt of each step, so a resumed attempt can fail too.
@@ -3025,7 +3064,7 @@ describe('openDriver', () => {
             stepId: 'plan',
             attempt: 1,
             outcome: { kind: 'cancelled' },
-            claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+            claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
             stopped: true,
           },
         ],
@@ -3584,7 +3623,12 @@ describe('openDriver', () => {
       });
       await driver.drive();
       const flaky: Ending = { kind: 'failed', retryable: true, reason: 'claude crashed' };
-      const session = { sessionId: first, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+      const session = {
+        sessionId: first,
+        model: 'claude-sonnet-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      };
       end(plan('b1'), flaky, { session });
       await driver.drive();
       const resumed = startedEvents().at(-1);
@@ -3630,7 +3674,12 @@ describe('openDriver', () => {
         recommended: 'sqlite',
         whyBlocking: 'It sets the schema',
       };
-      const session = { sessionId: first, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+      const session = {
+        sessionId: first,
+        model: 'claude-sonnet-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      };
       end(plan('b1'), { kind: 'needs_input', questions: [question] }, { session });
       await driver.drive();
       const answers = [{ q: 'Which cache?', answer: 'redis' }];
@@ -3719,7 +3768,12 @@ describe('openDriver', () => {
         .flatMap(({ event }) => (event.type === 'step.finished' ? [event.outcome] : []));
     const session = { sessionId: '0f8fad5b-d9cb-469f-a165-708677289500' };
     const inSession = {
-      session: { ...session, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' },
+      session: {
+        ...session,
+        model: 'claude-sonnet-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      },
     };
 
     it('fails the attempt retryably when a checkout cannot be made (regression test)', async () => {

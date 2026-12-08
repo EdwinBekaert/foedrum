@@ -24,6 +24,7 @@ import { readDoc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
@@ -1877,6 +1878,96 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
   });
 });
 
+// Which login the last run used is visible only in claude's init: the Agent line shows it, and shows
+// a run whose source does not fit the agent as such. Foedrum handles no billing: it only informs.
+describe('formatDiagnosis: the login of the last run (#1637, ADR 1597)', () => {
+  const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const agents = agentsFile({
+    claude_sub: light,
+    claude_api: { ...light, settings: { apiKeyHelper: 'node key-helper.mjs' } },
+  });
+  const at = new Date('2026-11-30T12:00:00.000Z');
+  const ran = (apiKeySource: string): ModelUsed =>
+    modelUsed({ model: 'claude-haiku-5-5', apiKeySource });
+  const diagnosis = (agent: string, ...sources: string[]) =>
+    diagnose({
+      ...linux(),
+      config: config({ agent }),
+      models: agents,
+      brewery: serveInputs().files.brewery,
+      ...(sources.length === 0 ? {} : { tasting: { used: sources.map(ran), at } }),
+    });
+  const lineOf = (agent: string, ...sources: string[]): string =>
+    formatDiagnosis(diagnosis(agent, ...sources))
+      .split('\n')
+      .find((line) => line.startsWith('Agent:')) ?? '';
+
+  it('shows the source claude_api ran on, and no mismatch', () => {
+    const line = lineOf('claude_api', 'apiKeyHelper');
+    assert.match(line, /^Agent: claude_api\b/);
+    assert.match(line, /last run.*apiKeyHelper/i);
+    assert.doesNotMatch(line, /mismatch/i);
+  });
+
+  it('shows the source claude_sub ran on, and no mismatch', () => {
+    const line = lineOf('claude_sub', 'none');
+    assert.match(line, /^Agent: claude_sub\b/);
+    assert.match(line, /last run.*\bnone\b/i);
+    assert.doesNotMatch(line, /mismatch/i);
+  });
+
+  it('shows the source of the last run the event log holds, not an earlier one', () => {
+    const line = lineOf('claude_api', '/login managed key', 'apiKeyHelper');
+    assert.match(line, /apiKeyHelper/);
+    assert.doesNotMatch(line, /\/login managed key/);
+  });
+
+  it('shows a claude_api run that reports a managed key login as a mismatch, naming the source', () => {
+    const line = lineOf('claude_api', '/login managed key');
+    assert.match(line, /last run.*\/login managed key/i);
+    assert.match(line, /mismatch/i);
+  });
+
+  it('shows a claude_sub run that reports an API key as a mismatch, naming the source', () => {
+    for (const source of ['ANTHROPIC_API_KEY', 'apiKeyHelper']) {
+      const line = lineOf('claude_sub', source);
+      assert.match(line, new RegExp(`last run.*${source}`, 'i'), source);
+      assert.match(line, /mismatch/i, source);
+    }
+  });
+
+  // Foedrum stores no key and checks nothing about billing: a mismatch is for the engineer to read.
+  it('is no problem when the source does not fit the agent: regression test', () => {
+    const fits = diagnosis('claude_api', 'apiKeyHelper');
+    const misfits = diagnosis('claude_api', '/login managed key');
+    assert.equal(misfits.ok, true);
+    assert.deepStrictEqual(misfits.problems, fits.problems);
+  });
+
+  const before =
+    'Agent: claude_api (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
+
+  it('keeps the Agent line as it was when doctor read no event log: regression test', () => {
+    assert.equal(lineOf('claude_api'), before);
+  });
+
+  it('keeps the Agent line as it was when the event log holds no run: regression test', () => {
+    const empty = formatDiagnosis(
+      diagnose({
+        ...linux(),
+        config: config({ agent: 'claude_api' }),
+        models: agents,
+        brewery: serveInputs().files.brewery,
+        tasting: { used: [], at },
+      }),
+    );
+    assert.equal(
+      empty.split('\n').find((line) => line.startsWith('Agent:')),
+      before,
+    );
+  });
+});
+
 describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const at = new Date('2026-11-30T12:00:00.000Z');
   const brewers = ['cellarman', 'gauger', 'maltster'].map((name) => ({
@@ -1892,12 +1983,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     ]),
   };
   const brewery: BreweryFiles = { recipes: [nip], brewers };
-  const used = (stepId: string, model: string): ModelUsed => ({
-    recipe: 'nip',
-    stepId,
-    model,
-    deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
-  });
+  const used = (stepId: string, model: string): ModelUsed => modelUsed({ stepId, model });
   const tasted = (brewer: string, model: string, level = 'standard', effort = 'moderate') => ({
     brewer,
     recipe: 'nip',

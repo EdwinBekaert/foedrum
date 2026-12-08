@@ -20,7 +20,7 @@ const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
 const prKey = effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1, effect: 'pr' });
 const session = { id: 's1', worktree: 'work/b1/plan' };
-const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
 const question = {
   q: 'Keep the v1 endpoint?',
   options: ['keep', 'remove'],

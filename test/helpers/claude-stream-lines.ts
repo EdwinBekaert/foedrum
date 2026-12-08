@@ -5,10 +5,14 @@
 export const streamSession = (n: number): string =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-/** The init line of session `sessionId`, with `tools` available. */
+/**
+ * The init line of session `sessionId`, with `tools` available, on the login `apiKeySource` names
+ * (the subscription's, `none`, by default).
+ */
 export const initLine = (
   tools: string[] = ['Read', 'Write', 'Bash'],
   sessionId: string = streamSession(1),
+  apiKeySource: string = 'none',
 ): string =>
   JSON.stringify({
     type: 'system',
@@ -21,6 +25,7 @@ export const initLine = (
     slash_commands: [],
     skills: [],
     claude_code_version: '2.1.301',
+    apiKeySource,
   });
 
 /** A message of the main thread, by its message id, with `content`; `more` adds to the line. */

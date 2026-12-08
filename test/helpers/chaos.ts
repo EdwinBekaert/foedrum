@@ -46,7 +46,12 @@ import { fakeBrewerRunner } from './fake-brewer-runner.ts';
 import { behaviourOf, isLive, recipes, reminderMs, routingMs, t0 } from './simulation.ts';
 
 /** What claude's init reports in a run with worktrees: a session a retry may resume. */
-const chaosSession = { sessionId: 'chaos', model: 'claude-chaos', claudeVersion: '2.1.301' };
+const chaosSession = {
+  sessionId: 'chaos',
+  model: 'claude-chaos',
+  claudeVersion: '2.1.301',
+  apiKeySource: 'none',
+};
 
 export const killPoints = [
   'in a transaction',

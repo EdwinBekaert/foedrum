@@ -1496,7 +1496,7 @@ describe('createAttemptPlans: plan', () => {
     const failed: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+      claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
     });
     const resumed: Event = eventBuilders['step.started']({
       ...second,
@@ -1839,7 +1839,7 @@ describe('createAttemptPlans: plan', () => {
     const asked: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'needs_input', questions: [{ q: 'Which flag?', ...question }] },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+      claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
     });
 
     it('gives a resumed retry after an answered round no answers: its session holds them (ADR 0118)', async () => {
@@ -1858,7 +1858,7 @@ describe('createAttemptPlans: plan', () => {
         eventBuilders['step.finished']({
           ...second,
           outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-          claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+          claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
         }),
         eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
         eventBuilders['step.started']({
@@ -2486,7 +2486,7 @@ describe('createAttemptPlans: limits', () => {
       eventBuilders['step.finished']({
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+        claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
       }),
       eventBuilders['step.scheduled']({
         ...second,
@@ -4298,6 +4298,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
               sessionId: plan.call.session.id,
               model: plan.call.model,
               claudeVersion: '2.1.301',
+              apiKeySource: 'none',
             },
           };
         }),
@@ -4388,6 +4389,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.deepEqual(finished?.type === 'step.finished' && finished.claude, {
       model: 'claude-haiku-5-5',
       version: '2.1.301',
+      apiKeySource: 'none',
     });
     assert.deepEqual(finished?.type === 'step.finished' && finished.outcome, {
       kind: 'succeeded',

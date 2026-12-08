@@ -30,6 +30,7 @@ interface StreamEvent {
   model?: string;
   permissionMode?: string;
   claude_code_version?: string;
+  apiKeySource?: string;
   tools?: string[];
   usage?: Record<string, unknown>;
 }
@@ -134,6 +135,7 @@ describe('claude stream fixtures', () => {
             'model',
             'permissionMode',
             'claude_code_version',
+            'apiKeySource',
           ] as const) {
             assert.equal(typeof init?.[key], 'string', key);
           }

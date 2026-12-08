@@ -1336,7 +1336,12 @@ describe('runBrew', () => {
           return brew;
         },
         {
-          session: () => ({ sessionId: 's', model: 'claude-haiku-5-5', claudeVersion: '2.1.301' }),
+          session: () => ({
+            sessionId: 's',
+            model: 'claude-haiku-5-5',
+            claudeVersion: '2.1.301',
+            apiKeySource: 'none',
+          }),
         },
       );
     const asking = shell(behave.needInput(), { runner: () => runnerOf(behave.needInput()) });

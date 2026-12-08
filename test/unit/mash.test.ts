@@ -166,7 +166,14 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const inner = fakeBrewerRunner(
         () => queue.shift(),
         // claude's init, so a retry and an answer can resume the session.
-        { session: () => ({ sessionId: 's', model: 'claude-opus-5-5', claudeVersion: '2.1.301' }) },
+        {
+          session: () => ({
+            sessionId: 's',
+            model: 'claude-opus-5-5',
+            claudeVersion: '2.1.301',
+            apiKeySource: 'none',
+          }),
+        },
       );
       return {
         start: (start) => {

@@ -7,7 +7,9 @@ import { plainReason } from '../engine/supervisor.ts';
 import { keptText } from '../engine/survivors.ts';
 import type { MutantVerdict } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
+import { oneLine } from './brew.ts';
 import { columns } from './columns.ts';
+import { printable } from './run.ts';
 import { describeLane, issueOf, pauseLine } from './status.ts';
 
 const outcomeOf = (outcome: StepOutcome): string => {
@@ -55,7 +57,11 @@ const attemptOf = (attempt: Attempt): string => {
     case 'started':
       return `${number} ${attempt.phase}${attempt.abandoned ? ', abandoned' : ''}`;
     case 'finished':
-      return `${number} finished: ${outcomeOf(attempt.outcome)}`;
+      return `${number} finished: ${outcomeOf(attempt.outcome)}${
+        attempt.claude === undefined
+          ? ''
+          : `, login ${oneLine(printable(attempt.claude.apiKeySource))}`
+      }`;
     default: {
       const unhandled: never = attempt;
       throw new Error(`Unhandled attempt ${JSON.stringify(unhandled)}`);

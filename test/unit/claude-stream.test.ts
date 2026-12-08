@@ -54,13 +54,28 @@ describe('readClaudeStream over the captured streams', () => {
     });
     assert.ok(answers.every((answer) => answer === 'go'));
     assert.deepEqual(facts, {
-      session: { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' },
+      session: {
+        sessionId: session(1),
+        model: 'claude-haiku-5-5',
+        claudeVersion: '2.1.301',
+        apiKeySource: 'none',
+      },
       denials: 0,
       deniedTools: [],
       turns: 1,
       usage: { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 },
       lines: 4,
     });
+  });
+
+  it('reads the login source of the init beside the model and the version', () => {
+    const { facts } = readAll([init(['Read'], session(1), 'apiKeyHelper'), result()], {
+      sessionId: session(1),
+      tools: ['Read'],
+    });
+    assert.equal(facts.session?.apiKeySource, 'apiKeyHelper');
+    assert.equal(facts.session?.model, 'claude-haiku-5-5');
+    assert.equal(facts.session?.claudeVersion, '2.1.301');
   });
 
   it('reads a resumed session as the same session', () => {

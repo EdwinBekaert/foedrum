@@ -212,12 +212,13 @@ export const HeardComments = z.strictObject({
 export type HeardComments = z.infer<typeof HeardComments>;
 
 /**
- * What claude reported in its init event: its version and the model it ran, for diagnosis. A run
- * that ended before the init has none.
+ * What claude reported in its init event: its version, the model it ran and the login it used
+ * (`apiKeySource`), for diagnosis. A run that ended before the init has none.
  */
 export const ClaudeReport = z.strictObject({
   version: NonEmpty,
   model: NonEmpty,
+  apiKeySource: NonEmpty,
 });
 export type ClaudeReport = z.infer<typeof ClaudeReport>;
 
