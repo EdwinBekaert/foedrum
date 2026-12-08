@@ -297,6 +297,7 @@ describe('decide answer: the answer to a step that chooses proposals (ADR 0908a)
     ['a number given twice', '1,1'],
     ['a word', 'one'],
     ['a number in hexadecimal', '0x1'],
+    ['a number with a leading zero', '01'],
   ];
   for (const [what, text] of refused) {
     it(`refuses ${what}, naming the answer, so the batch still asks`, () => {

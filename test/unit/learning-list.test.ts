@@ -84,6 +84,10 @@ describe('readAccepted: the numbers a person accepts (ADR 0908a)', () => {
     assert.deepEqual(readAccepted('3', 3), { accepted: [3] });
   });
 
+  it('reads numbers of one, two and three digits when there are that many proposals', () => {
+    assert.deepEqual(readAccepted('7,10,120', 120), { accepted: [7, 10, 120] });
+  });
+
   const refused: [string, string, number][] = [
     ['a number past the last proposal', '4', 3],
     ['a number past the last proposal in a list', '1,4', 3],
@@ -95,6 +99,8 @@ describe('readAccepted: the numbers a person accepts (ADR 0908a)', () => {
     ['none beside a number', 'none,1', 3],
     ['a negative number', '-1', 3],
     ['a number with a sign', '+1', 3],
+    ['a number with a leading zero', '01', 3],
+    ['a number with a leading zero in a list', '1,03', 3],
     ['a number in hexadecimal', '0x1', 3],
     ['a number in exponent form', '1e0', 3],
     ['a number with a fraction', '1.0', 3],
