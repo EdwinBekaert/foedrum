@@ -1,6 +1,7 @@
 // An issue "blocked by" an open issue on GitHub waits: the intake neither claims a target issue
 // nor orders a Brewery issue while a blocker is open, takes it at the first pass after the last one
-// closed, and leaves a sub-order to the ledger. A held issue keeps its place in the queue, holds no
+// closed, and holds a sub-order by the links of its Brewery issue too: a link a person added holds
+// it, a link a person removed no longer does. A held issue keeps its place in the queue, holds no
 // other issue and is said once; nothing is written for it. A fake tracker and a fake GitHub, no
 // network.
 
@@ -17,11 +18,13 @@ import {
 } from '../../src/engine/intake.ts';
 import type { Blocker, Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 
 const brewery = 'alice/brewery';
 const web = 'acme/web';
@@ -291,8 +294,61 @@ describe('an issue blocked by an open issue on GitHub (ADR 0433)', () => {
     });
   });
 
-  describe('a sub-order (ADR 0211)', () => {
-    it('is left to the ledger: it starts once its blockers merged, though GitHub still lists its blocker as open (regression test)', async () => {
+  describe('a sub-order held by the links of its Brewery issue', () => {
+    const routeBy = '2026-11-19T12:00:00.000Z';
+    const pr = (number: number): string => `https://github.com/acme/web/pull/${number}`;
+    /** Appends `events` and reads the log again, as the driver that recorded them would have. */
+    const recorded = (...events: Event[]): void => {
+      store.withTransaction((tx) => {
+        for (const event of events) tx.append(event);
+      });
+      log = createCommandLog({ store, recipes });
+    };
+    /** Order #1 split into `subOrders` of acme/web, blocked as `blocks` says: [sub-order, blocked by]. */
+    const planned = (
+      subOrders: readonly number[],
+      blocks: readonly (readonly [number, number])[],
+    ): Event[] => [
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+      eventBuilders['order.decomposed']({
+        batchId: '1-1',
+        subOrders: subOrders.map((issue) => ({ issue, repo: web })),
+        dependencies: blocks.map(([subOrder, blockedBy]) => ({
+          subOrder,
+          blockedBy,
+          kind: 'code' as const,
+        })),
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+    ];
+    /** The batch of sub-order `number`, ordered and brewing. */
+    const brewing = (number: number): Event =>
+      eventBuilders['batch.ordered']({
+        batchId: `${number}-1`,
+        order: { issue: number },
+        parentBatchId: '1-1',
+        routeBy,
+      });
+    /** The pull request of sub-order `number`'s batch, opened and merged. */
+    const merged = (number: number): Event[] => [
+      eventBuilders['batch.on_tap']({ batchId: `${number}-1`, pullRequests: [pr(number)] }),
+      eventBuilders['pull_request.ended']({
+        batchId: `${number}-1`,
+        pullRequest: pr(number),
+        state: 'merged',
+      }),
+    ];
+    /** The listing of a sub-order's Brewery issue, which counts the open issues it is blocked by. */
+    const subOrder = (number: number, blockedBy = 0): TargetIssue =>
+      labelled(number, { labels: ['recipe:half', 'foedrum:sub-order'], blockedBy });
+    const listSubOrders = (...entries: TargetIssue[]): void => {
+      listed[brewery] = [labelled(1), ...entries];
+    };
+    const ids = (): string[] => [...log.state().batches.keys()];
+    const since = (before: readonly string[]): string[] =>
+      ids().filter((id) => !before.includes(id));
+
+    it('is held while an issue its Brewery issue is blocked by is open, though its plan names none', async () => {
       accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
       accept({
         kind: 'route',
@@ -309,15 +365,122 @@ describe('an issue blocked by an open issue on GitHub (ADR 0433)', () => {
           dependencies: [],
         }),
       });
-      // The pull request of its blocker merged, which will close the blocker's issue: not yet.
-      listed[brewery] = [
-        labelled(1),
-        labelled(10, { labels: ['recipe:half', 'foedrum:sub-order'], blockedBy: 1 }),
-      ];
+      // A person linked it to an open issue the plan never named.
+      listSubOrders(subOrder(10, 1));
       links[`${brewery}#10`] = [open(brewery, 9)];
       await intake().poll();
-      assert.deepStrictEqual(lanes(), ['1-1 brewing', '10-1 brewing']);
-      assert.deepStrictEqual(reads, []);
+      assert.deepStrictEqual(lanes(), ['1-1 brewing']);
+      assert.deepStrictEqual(reads, [`${brewery}#10`]);
+      assert.deepStrictEqual(held(), [
+        { kind: 'held', repo: brewery, issue: 10, reason: 'blocked by #9 (open)' },
+      ]);
+    });
+
+    it('starts at the first pass after the issue its Brewery issue was blocked by closed', async () => {
+      recorded(...planned([10], []));
+      const before = ids();
+      listSubOrders(subOrder(10, 1));
+      links[`${brewery}#10`] = [open(brewery, 9)];
+      const pass = intake();
+      await pass.poll();
+      assert.deepStrictEqual(since(before), []);
+      listSubOrders(subOrder(10));
+      links[`${brewery}#10`] = [closed(brewery, 9)];
+      await pass.poll();
+      assert.deepStrictEqual(since(before), ['10-1']);
+    });
+
+    it('is held by a link a person added, though every blocker its plan named merged', async () => {
+      recorded(...planned([2, 3], [[3, 2]]), brewing(2), ...merged(2));
+      const before = ids();
+      listSubOrders(subOrder(3, 1));
+      links[`${brewery}#3`] = [closed(brewery, 2), open(brewery, 9)];
+      await intake().poll();
+      assert.deepStrictEqual(since(before), []);
+      assert.deepStrictEqual(held(), [
+        { kind: 'held', repo: brewery, issue: 3, reason: 'blocked by #9 (open)' },
+      ]);
+    });
+
+    it('starts once a person removed the link to the blocker its plan named, though that one never merged', async () => {
+      recorded(...planned([2, 3], [[3, 2]]), brewing(2));
+      const before = ids();
+      // The link is gone from GitHub: the plan's record still names #2.
+      listSubOrders(subOrder(3));
+      links[`${brewery}#3`] = [];
+      await intake().poll();
+      assert.deepStrictEqual(since(before), ['3-1']);
+      assert.deepStrictEqual(held(), []);
+    });
+
+    it('waits for the blockers still linked once a person removed the link to another: it starts when they are done', async () => {
+      recorded(
+        ...planned(
+          [2, 3, 4],
+          [
+            [4, 2],
+            [4, 3],
+          ],
+        ),
+        brewing(2),
+        brewing(3),
+      );
+      const before = ids();
+      // The link to #2 is gone; #3 is still linked and has not merged.
+      listSubOrders(subOrder(4, 1));
+      links[`${brewery}#4`] = [open(brewery, 3)];
+      await intake().poll();
+      assert.deepStrictEqual(since(before), []);
+      assert.deepStrictEqual(held(), [
+        { kind: 'held', repo: brewery, issue: 4, reason: 'blocked by #3 (open)' },
+      ]);
+      // #3 merged and its issue closed; #2 never merged and is still not linked.
+      recorded(...merged(3));
+      listSubOrders(subOrder(4));
+      links[`${brewery}#4`] = [closed(brewery, 3)];
+      await intake().poll();
+      assert.deepStrictEqual(since(before), ['4-1']);
+    });
+
+    it('keeps holding behind a dropped blocker that is still linked, says which link, and starts once it is unlinked', async () => {
+      // A drop closes the blocker's Brewery issue, so its link no longer counts as open.
+      recorded(...planned([2, 3], [[3, 2]]), subOrderDropped(2, 'not needed', '1-1'));
+      const before = ids();
+      listSubOrders(subOrder(3));
+      links[`${brewery}#3`] = [closed(brewery, 2)];
+      const pass = intake();
+      await pass.poll();
+      assert.deepStrictEqual(since(before), []);
+      assert.deepStrictEqual(
+        held().map(({ repo, issue, reason }) => ({ repo, issue, named: /#2\b/.test(reason) })),
+        [{ repo: brewery, issue: 3, named: true }],
+      );
+      assert.match(held()[0]?.reason ?? '', /dropped/);
+      links[`${brewery}#3`] = [];
+      await pass.poll();
+      assert.deepStrictEqual(since(before), ['3-1']);
+    });
+
+    it('is not started when the read of its links fails, and the pass goes on with the rest', async () => {
+      recorded(...planned([10, 11], []));
+      const before = ids();
+      listSubOrders(subOrder(10, 1), subOrder(11));
+      links[`${brewery}#10`] = new Error('502 reading the blockers');
+      await intake().poll();
+      assert.deepStrictEqual(since(before), ['11-1']);
+      const failures = notices.flatMap((notice) =>
+        notice.kind === 'failed' && notice.what.includes(`${brewery}#10`) ? [notice.what] : [],
+      );
+      assert.ok(failures.length > 0, JSON.stringify(notices));
+    });
+
+    it('starts once its blockers merged, though the link to one is open until its issue closes (regression test)', async () => {
+      recorded(...planned([2, 3], [[3, 2]]), brewing(2), ...merged(2));
+      const before = ids();
+      listSubOrders(subOrder(3, 1));
+      links[`${brewery}#3`] = [open(brewery, 2)];
+      await intake().poll();
+      assert.deepStrictEqual(since(before), ['3-1']);
       assert.deepStrictEqual(held(), []);
     });
   });

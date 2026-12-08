@@ -1,17 +1,17 @@
 // The ready set over generated breakdowns: one intake pass never orders a sub-order whose blocker
 // has not merged, or been released when it waits for a release, never more than the free capacity,
 // and every ready sub-order while a slot is free. The rules: docs/design/intake/work-breakdown.md.
-// The oracle below reads the generated plan, not the fold.
+// The oracle below reads the generated plan, not the fold. GitHub links each sub-order to the
+// blockers its plan named, so the blocked-by links hold none the plan's record does not.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { createIntake, type TargetTracker } from '../../src/engine/intake.ts';
-import type { TargetIssue } from '../../src/engine/issue-claims.ts';
+import type { Blocker, TargetIssue } from '../../src/engine/issue-claims.ts';
 import type { LatestRelease, ReleaseReader } from '../../src/engine/releases.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Dependency, Event } from '../../src/schemas/events.ts';
-import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
@@ -30,6 +30,8 @@ type Standing = 'none' | 'brewing' | 'open' | 'closed' | 'merged';
 interface Plan {
   events: Event[];
   listed: TargetIssue[];
+  /** What GitHub lists as blocking each sub-order's Brewery issue: the blockers its plan named. */
+  links: Map<number, Blocker[]>;
   capacity: number;
   /** Every sub-order, with its order, its repository and how it stands. */
   subOrders: Map<number, { order: number; repo: string; standing: Standing }>;
@@ -151,10 +153,24 @@ const generate = (seed: number): Plan => {
     const holds = new Set((mergedIn.get(repo) ?? []).filter(() => random.chance(0.7)));
     latest.set(repo, { release: { version: '9.0.0', published: now.toISOString() }, holds });
   }
+  // GitHub links every sub-order to the blockers its plan named: open until the blocker's issue
+  // closes with its merge, which its listing counts.
+  const links = new Map<number, Blocker[]>();
+  for (const { subOrder, blockedBy } of dependencies) {
+    const state = merges.has(blockedBy) ? 'closed' : 'open';
+    links.set(subOrder, [
+      ...(links.get(subOrder) ?? []),
+      { repo: brewery, number: blockedBy, state },
+    ]);
+  }
   return {
     latest,
     events,
-    listed,
+    listed: listed.map((found) => ({
+      ...found,
+      blockedBy: (links.get(found.number) ?? []).filter(({ state }) => state === 'open').length,
+    })),
+    links,
     capacity: random.int(8),
     subOrders,
     merges,
@@ -237,7 +253,7 @@ it('one pass orders only ready sub-orders, within the free capacity, and all of 
         issues: async (repo) => (repo === brewery ? plan.listed : []),
         pullRequest: async () => 'open',
         labelsAdded: addedByAuthor(() => []),
-        blockers: blockersNotRead,
+        blockers: async (_repo, issue) => plan.links.get(issue) ?? [],
       };
       const read: string[] = [];
       const releases: ReleaseReader = {
