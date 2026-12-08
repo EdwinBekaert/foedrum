@@ -60,7 +60,9 @@ const attemptOf = (attempt: Attempt): string => {
       return `${number} finished: ${outcomeOf(attempt.outcome)}${
         attempt.claude === undefined
           ? ''
-          : `, login ${oneLine(printable(attempt.claude.apiKeySource))}`
+          : attempt.claude.apiKeySource === undefined
+            ? ', login not recorded'
+            : `, login ${oneLine(printable(attempt.claude.apiKeySource))}`
       }`;
     default: {
       const unhandled: never = attempt;
