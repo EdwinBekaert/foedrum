@@ -25,10 +25,22 @@ export interface DueBatch {
   deadlineAt: Date;
 }
 
-/** One part of a serve loop that was timed: a poll, the tick, or the drive of one batch. */
+/**
+ * One part of a serve loop that was timed: a poll, the tick, a part of the tick (the state branch
+ * flush, the ends of the attempts a drive collects), or one batch's drive, effects or cleanup.
+ */
 export interface LoopPart {
-  part: 'intake poll' | 'rack poll' | 'merged checks poll' | 'tick' | 'drive';
-  /** The batch a drive was of. */
+  part:
+    | 'intake poll'
+    | 'rack poll'
+    | 'merged checks poll'
+    | 'tick'
+    | 'state branch flush'
+    | 'drive'
+    | 'effects'
+    | 'drive ends'
+    | 'cleanup';
+  /** The batch a drive, effects or cleanup part was of. */
   batchId?: string;
   ms: number;
 }

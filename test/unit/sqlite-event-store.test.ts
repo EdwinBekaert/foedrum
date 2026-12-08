@@ -595,6 +595,23 @@ describe('SqliteEventStore in memory', () => {
       assert.deepEqual(store.slowLoop()?.slowest, [{ part: 'rack poll', ms: 0 }]);
     });
 
+    describe('the parts of a tick (#1661)', () => {
+      const parts = [
+        { part: 'state branch flush' as const, ms: 61_000 },
+        { part: 'effects' as const, batchId: '12-1', ms: 40_000 },
+        { part: 'drive ends' as const, ms: 30_000 },
+        { part: 'cleanup' as const, batchId: '13-1', ms: 20_000 },
+      ];
+
+      for (const part of parts) {
+        it(`gives back a loop whose slowest part is ${part.part}${part.batchId === undefined ? '' : ' with its batch'}`, () => {
+          const loop = { ...slow, slowest: [part] };
+          store.withTransaction((tx) => tx.putSlowLoop(loop));
+          assert.deepEqual(store.slowLoop(), loop);
+        });
+      }
+    });
+
     it('rolls a loop back with its transaction', () => {
       assert.throws(
         () =>
