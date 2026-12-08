@@ -8,7 +8,6 @@ import { keptText } from '../engine/survivors.ts';
 import type { MutantVerdict } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { columns } from './columns.ts';
-import { printable } from './run.ts';
 import { describeLane, issueOf, pauseLine } from './status.ts';
 
 const outcomeOf = (outcome: StepOutcome): string => {
@@ -56,10 +55,7 @@ const attemptOf = (attempt: Attempt): string => {
     case 'started':
       return `${number} ${attempt.phase}${attempt.abandoned ? ', abandoned' : ''}`;
     case 'finished':
-      // claude's own text, so its control characters are shown, not sent to the terminal.
-      return `${number} finished: ${outcomeOf(attempt.outcome)}${
-        attempt.claude === undefined ? '' : `, login ${printable(attempt.claude.apiKeySource)}`
-      }`;
+      return `${number} finished: ${outcomeOf(attempt.outcome)}`;
     default: {
       const unhandled: never = attempt;
       throw new Error(`Unhandled attempt ${JSON.stringify(unhandled)}`);

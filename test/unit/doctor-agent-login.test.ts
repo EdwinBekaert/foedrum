@@ -31,6 +31,13 @@ const lineOf = (agent: string, models: string, withBrewery = true): string =>
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
+/** The lines a reader sees: every line break of Unicode, not only the line feed. */
+const linesOf = (text: string): string[] =>
+  text
+    .replaceAll(String.fromCodePoint(0x2028), '\n')
+    .replaceAll(String.fromCodePoint(0x2029), '\n')
+    .split(/\r\n|\n|\r/);
+
 describe('formatDiagnosis: the login of the last run, against an agent doctor cannot read (#1637)', () => {
   it('shows the source, with no mismatch, for an agent models.jsonc does not define', () => {
     const line = lineOf('ghost', agentsFile({ claude_sub: {} }));
@@ -51,4 +58,34 @@ describe('formatDiagnosis: the login of the last run, against an agent doctor ca
     const line = lineOf('claude_sub', agentsFile({ claude_sub: {} }), false);
     assert.match(line, /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/);
   });
+});
+
+// The source is claude's own text, which a person or a script reads line by line.
+describe('formatDiagnosis: a login source that holds a line break (#1637)', () => {
+  for (const [name, lineBreak] of [
+    ['a line feed', '\n'],
+    ['U+2028', String.fromCodePoint(0x2028)],
+    ['U+2029', String.fromCodePoint(0x2029)],
+  ] as const) {
+    it(`keeps a source holding ${name} on the Agent line, so it forges no line of its own`, () => {
+      const text = formatDiagnosis(
+        diagnose({
+          ...linux(),
+          config: config({ agent: 'claude_sub' }),
+          models: agentsFile({ claude_sub: {} }),
+          brewery: serveInputs().files.brewery,
+          tasting: { used: [{ ...ran, apiKeySource: `none${lineBreak}FORGED: a line` }], at },
+        }),
+      );
+      const lines = linesOf(text);
+      assert.match(
+        lines.find((line) => line.startsWith('Agent:')) ?? '',
+        /last run: login none.*FORGED: a line/,
+      );
+      assert.deepEqual(
+        lines.filter((line) => line.startsWith('FORGED')),
+        [],
+      );
+    });
+  }
 });

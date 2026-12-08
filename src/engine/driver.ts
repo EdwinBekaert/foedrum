@@ -356,8 +356,8 @@ const failingSummary = (error: unknown): string => {
 
 /**
  * The command that records how `ref` ended. The session id stays on its step.started; what claude
- * reported in its init goes on its step.finished, when the event can hold it: a blank version,
- * model or login source is left out rather than refusing the ending with it.
+ * reported in its init goes on its step.finished, when the event can hold it: a blank version or
+ * model is left out rather than refusing the ending with it.
  */
 const finishOf = (
   ref: AttemptRef,
@@ -366,11 +366,7 @@ const finishOf = (
   tip: string | undefined,
 ): EngineCommand => {
   const { session, receipt, ...rest } = end;
-  const report = ClaudeReport.safeParse({
-    version: session?.claudeVersion,
-    model: session?.model,
-    apiKeySource: session?.apiKeySource,
-  });
+  const report = ClaudeReport.safeParse({ version: session?.claudeVersion, model: session?.model });
   // Read from a stream the runner does not trust: one the event cannot hold is left out.
   const took = Receipt.safeParse(receipt);
   return {

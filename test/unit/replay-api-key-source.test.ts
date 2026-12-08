@@ -43,6 +43,13 @@ const replayOf = (...reported: Reported[]): string => {
 const stepLine = (replay: string): string =>
   replay.split('\n').find((line) => /^ {4}plan {2,}#1 /.test(line)) ?? '';
 
+/** The lines a reader sees: every line break of Unicode, not only the line feed. */
+const linesOf = (text: string): string[] =>
+  text
+    .replaceAll(String.fromCodePoint(0x2028), '\n')
+    .replaceAll(String.fromCodePoint(0x2029), '\n')
+    .split(/\r\n|\n|\r/);
+
 describe('foedrum replay, the login source of a finished attempt (#1637)', () => {
   it('shows the source claude named beside the attempt it ran', () => {
     assert.match(stepLine(replayOf('apiKeyHelper')), /#1 finished: succeeded.*apiKeyHelper/);
@@ -63,4 +70,23 @@ describe('foedrum replay, the login source of a finished attempt (#1637)', () =>
   it('names no source for an attempt that ended before claude’s init: regression test', () => {
     assert.match(stepLine(replayOf(undefined)), /^ {4}plan {2,}#1 finished: succeeded$/);
   });
+
+  // The source is claude's own text, which a person or a script reads line by line.
+  for (const [name, lineBreak] of [
+    ['a line feed', '\n'],
+    ['a carriage return', '\r'],
+    ['U+2028', String.fromCodePoint(0x2028)],
+    ['U+2029', String.fromCodePoint(0x2029)],
+  ] as const) {
+    it(`keeps a source holding ${name} on the attempt's line, so it forges no line of its own`, () => {
+      const replay = replayOf(`none${lineBreak}    FORGED  #9 finished: succeeded`);
+      assert.match(stepLine(replay), /#1 finished: succeeded.*\bnone\b.*FORGED/);
+      const lines = linesOf(replay);
+      const steps = lines.slice(lines.indexOf('  steps') + 1);
+      assert.deepEqual(
+        steps.filter((line) => line.trimStart().startsWith('FORGED')),
+        [],
+      );
+    });
+  }
 });
