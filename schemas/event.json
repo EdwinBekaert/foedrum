@@ -995,11 +995,16 @@
             "model": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "apiKeySource": {
+              "type": "string",
+              "pattern": "\\S"
             }
           },
           "required": [
             "version",
-            "model"
+            "model",
+            "apiKeySource"
           ],
           "additionalProperties": false
         },

@@ -15,6 +15,7 @@ export const ClaudeInit = z.looseObject({
   skills: z.array(z.unknown()),
   slash_commands: z.array(z.unknown()),
   claude_code_version: z.string(),
+  apiKeySource: z.string(),
 });
 export type ClaudeInit = z.infer<typeof ClaudeInit>;
 
