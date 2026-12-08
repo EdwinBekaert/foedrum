@@ -28,6 +28,7 @@ const overrides: OverrideTable = {
   'batch.recipe_chosen': {
     batchId: 'b-over',
     recipe: 'deep-brew',
+    offered: ['deep-brew', 'stout'],
     reason: 'the router found a deep change',
     source: 'router',
   },
@@ -386,6 +387,17 @@ describe('event builders', () => {
         assert.equal(built.recipe, 'deep-brew');
         assert.equal(built.reason, 'a deep change');
         assert.deepEqual(parsed(built), built);
+      }
+    });
+
+    it('builds every source’s choice with the names of the recipes offered, and takes others', () => {
+      for (const choose of [recipeChosenBy.label, recipeChosenBy.router, recipeChosenBy.human]) {
+        const built = choose();
+        assert.ok(built.offered.length > 0);
+        assert.deepEqual(parsed(built), built);
+        const given = choose({ offered: ['deep-brew', 'stout'] });
+        assert.deepEqual(given.offered, ['deep-brew', 'stout']);
+        assert.deepEqual(parsed(given), given);
       }
     });
 

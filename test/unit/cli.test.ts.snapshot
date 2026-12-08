@@ -64,7 +64,7 @@ Batch 12-1, issue #12
 
 Events
    2  batch.ordered        {"order":{"issue":12},"routeBy":"2026-12-31T00:00:00.000Z"}
-   3  batch.recipe_chosen  {"recipe":"feature","reason":"label recipe:feature","source":"label"}
+   3  batch.recipe_chosen  {"recipe":"feature","reason":"label recipe:feature","offered":["nip","deep-brew"],"source":"label"}
    4  step.scheduled       {"stepId":"plan","attempt":1,"deadlineAt":"2026-10-15T10:00:00.000Z"}
    5  step.started         {"stepId":"plan","attempt":1,"at":"2026-10-15T12:00:00.000Z"}
    6  step.finished        {"stepId":"plan","attempt":1,"at":"2026-10-15T12:00:00.000Z","outcome":{"kind":"failed","retryable":true,"reason":"the out doc is missing"}}
@@ -90,7 +90,7 @@ Batch 14-1, issue #14
 
 Events
   15  batch.ordered        {"order":{"issue":14},"parentBatchId":"12-1","routeBy":"2026-12-31T00:00:00.000Z"}
-  16  batch.recipe_chosen  {"recipe":"bugfix","reason":"a smaller fix will do","source":"human","by":"alice","via":"terminal"}
+  16  batch.recipe_chosen  {"recipe":"bugfix","reason":"a smaller fix will do","offered":["nip","deep-brew"],"source":"human","by":"alice","via":"terminal"}
   17  step.scheduled       {"stepId":"plan","attempt":1,"deadlineAt":"2026-10-15T10:00:00.000Z"}
   18  batch.stuck          {"reason":{"kind":"deadline_passed","stepId":"plan","deadlineAt":"2026-10-15T10:00:00.000Z"},"options":["retry","rewind","cancel"],"remindAt":"2026-10-17T09:00:00.000Z","at":"2026-10-15T12:00:00.000Z"}
   19  batch.rewound        {"toStepId":"plan","by":"alice","via":"plugin","shas":{"acme/app":"4b825dc642cb6eb9a060e54bf8d69288fbee4904"}}

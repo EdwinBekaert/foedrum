@@ -993,7 +993,7 @@ describe('foedrum status --watch: the command layer', () => {
     gatherDoctorFacts: async () => linux(),
     openStore: () => undefined,
     openWritableStore: () => undefined,
-    recipes: () => ({ find: () => undefined }),
+    recipes: () => ({ find: () => undefined, names: () => [] }),
     brewers: () => assert.fail('no brewer files to read'),
     lenses: () => assert.fail('no lens files to read'),
     user: () => 'ada',

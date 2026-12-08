@@ -76,6 +76,8 @@ const context: Context = {
     wort: fakeRecipe({ type: 'mash', steps: ['plan'], pullRequests: [] }),
   }),
 };
+// Every recipe choice records the names of the recipes the Brewery has.
+const offered = ['pint', 'nip', 'mash-in', 'wort'];
 const by = { by: 'octocat', via: 'comment' } as const;
 
 /** The fields of a `step.scheduled` a test sets beside its step, attempt and deadline. */
@@ -341,6 +343,7 @@ describe('decide order and unrouted: a routing deadline (ADR 0032)', () => {
         batchId: 'b1',
         recipe: 'pint',
         recipeType: 'brew',
+        offered,
         reason: 'r',
         ...by,
       }),
@@ -369,6 +372,7 @@ describe('decide route: ordered or conditioning → brewing', () => {
       batchId: 'b1',
       recipe: 'pint',
       recipeType: 'brew',
+      offered,
       reason: 'small',
     }),
     next('plan'),
@@ -388,6 +392,7 @@ describe('decide route: ordered or conditioning → brewing', () => {
         batchId: 'b1',
         recipe: 'wort',
         recipeType: 'mash',
+        offered,
         reason: 'small',
       }),
       next('plan'),
@@ -1371,6 +1376,7 @@ describe('decide answer: the answer to a step that chooses the recipe (ADR 0232)
       batchId: 'b1',
       recipe,
       recipeType,
+      offered,
       reason,
       ...by,
       askedBy: 'innkeep',
@@ -1450,6 +1456,7 @@ describe('decide recipe: a human chooses the recipe', () => {
       batchId: 'b1',
       recipe: chosenRecipe,
       recipeType: 'brew',
+      offered,
       reason: 'one file',
       by: 'octocat',
       via: 'comment',
@@ -2645,7 +2652,13 @@ describe('decide: a when that is false skips its step (ADR 0064)', () => {
   const inHalfAnHour = '2026-10-15T12:30:00.000Z';
   const planNext = scheduled('plan', 1, inHalfAnHour);
   const routed = (recipe: string) =>
-    recipeChosenBy.router({ batchId: 'b1', recipe, recipeType: 'brew', reason: 'small' });
+    recipeChosenBy.router({
+      batchId: 'b1',
+      recipe,
+      recipeType: 'brew',
+      offered: ['pale', 'mild'],
+      reason: 'small',
+    });
   const route = (recipe: string): Command => ({
     kind: 'route',
     batchId: 'b1',
@@ -2701,6 +2714,7 @@ describe('decide: a when that is false skips its step (ADR 0064)', () => {
           batchId: 'b1',
           recipe: 'pale',
           recipeType: 'brew',
+          offered: ['pale', 'mild'],
           reason: 'again',
           ...by,
         }),

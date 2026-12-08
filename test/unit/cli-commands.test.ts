@@ -43,6 +43,8 @@ const recipes = fakeRecipes({
   // One plan step and no pull request: its plan waits for review.
   mash: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
 });
+// Every recipe choice records the names of the recipes the Brewery has.
+const breweryRecipes = ['pint', 'stout', 'mash'];
 const questions: Question[] = [
   {
     q: 'Which database should the cache use?',
@@ -1765,6 +1767,7 @@ describe('foedrum: commands that change state', () => {
           batchId: '22-1',
           recipe: 'stout',
           recipeType: 'brew',
+          offered: breweryRecipes,
           reason: 'the plan needs an analysis',
           by: 'ada',
           via: 'terminal',
@@ -1796,6 +1799,7 @@ describe('foedrum: commands that change state', () => {
           batchId: '22-1',
           recipe: 'stout',
           recipeType: 'brew',
+          offered: breweryRecipes,
           reason: 'the plan needs an analysis',
           by: 'ada',
           via: 'terminal',
@@ -3286,6 +3290,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
           batchId: '21-2',
           recipe: 'stout',
           recipeType: 'brew',
+          offered: breweryRecipes,
           reason: 'the plan has one sub-order',
           by: 'ada',
           via: 'terminal',
@@ -3332,6 +3337,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
           batchId: '31-2',
           recipe: 'stout',
           recipeType: 'brew',
+          offered: breweryRecipes,
           reason: 'the plan has one sub-order',
           by: 'ada',
           via: 'terminal',

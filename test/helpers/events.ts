@@ -3,8 +3,14 @@
 
 import type { Event } from '../../src/schemas/events.ts';
 
-type ChosenByHuman = Extract<Event, { type: 'batch.recipe_chosen'; source: 'human' }>;
-type ChosenByMachine = Exclude<Extract<Event, { type: 'batch.recipe_chosen' }>, ChosenByHuman>;
+// Every recipe choice records the names of the Brewery's recipes at the choice.
+type Offered = { offered: string[] };
+type ChosenByHuman = Extract<Event, { type: 'batch.recipe_chosen'; source: 'human' }> & Offered;
+type ChosenByMachine = Exclude<
+  Extract<Event, { type: 'batch.recipe_chosen' }>,
+  Extract<Event, { type: 'batch.recipe_chosen'; source: 'human' }>
+> &
+  Offered;
 
 /** The event a builder of `type` builds: `batch.recipe_chosen` builds the label's and the router's. */
 type Built<Type extends Event['type']> = Type extends 'batch.recipe_chosen'
@@ -316,6 +322,7 @@ export const recipeChosenBy: {
     type: 'batch.recipe_chosen',
     batchId: 'b1',
     recipe: 'nip',
+    offered: ['nip', 'deep-brew'],
     reason: 'the label named it',
     source: 'label',
     ...overrides,
@@ -324,6 +331,7 @@ export const recipeChosenBy: {
     type: 'batch.recipe_chosen',
     batchId: 'b1',
     recipe: 'nip',
+    offered: ['nip', 'deep-brew'],
     reason: 'the router chose it',
     source: 'router',
     ...overrides,
@@ -332,6 +340,7 @@ export const recipeChosenBy: {
     type: 'batch.recipe_chosen',
     batchId: 'b1',
     recipe: 'nip',
+    offered: ['nip', 'deep-brew'],
     reason: 'a person chose it',
     source: 'human',
     ...who,

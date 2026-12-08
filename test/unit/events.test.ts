@@ -363,6 +363,33 @@ describe('Event', () => {
     });
   });
 
+  describe('batch.recipe_chosen records the names of the recipes offered (ADR 0908c)', () => {
+    const bySource = [
+      ['label', recipeChosenBy.label()],
+      ['router', recipeChosenBy.router()],
+      ['human', recipeChosenBy.human({ askedBy: 'innkeep', suggested: 'nip' })],
+    ] as const;
+
+    for (const [source, choice] of bySource) {
+      it(`accepts the names on a ${source} choice`, () => {
+        accepts(Event, { ...choice, offered: ['nip', 'deep-brew', 'mash'] });
+      });
+
+      it(`rejects a ${source} choice that records no names`, () => {
+        accepts(Event, choice);
+        rejects(Event, without(choice, 'offered'));
+      });
+
+      it(`rejects names that are not a list of recipe names on a ${source} choice`, () => {
+        accepts(Event, { ...choice, offered: ['nip'] });
+        rejects(Event, { ...choice, offered: 'nip' });
+        rejects(Event, { ...choice, offered: [''] });
+        rejects(Event, { ...choice, offered: ['nip', 7] });
+        rejects(Event, { ...choice, offered: null });
+      });
+    }
+  });
+
   it('accepts optional fields left out', () => {
     accepts(
       Event,

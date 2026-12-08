@@ -140,6 +140,8 @@ export interface Recipe {
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string): Recipe | undefined;
+  /** The names of the Brewery's recipes. */
+  names(): readonly string[];
 }
 
 /** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */

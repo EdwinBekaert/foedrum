@@ -166,4 +166,5 @@ export const fakeRecipe = ({
 
 export const fakeRecipes = (recipes: Readonly<Record<string, Recipe>>): Recipes => ({
   find: (name) => recipes[name],
+  names: () => Object.keys(recipes),
 });

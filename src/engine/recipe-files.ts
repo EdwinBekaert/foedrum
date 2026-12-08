@@ -1692,7 +1692,12 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       },
       stepLevels,
     },
-    recipes: { find: (name) => recipes.get(name) },
+    recipes: {
+      find: (name) => recipes.get(name),
+      names: () => {
+        throw new Error('not implemented');
+      },
+    },
     testFirst: testFirstRecipes,
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
