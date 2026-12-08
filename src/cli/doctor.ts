@@ -934,6 +934,7 @@ const agentLine = (facts: DoctorFacts, agent: string): string => {
   const line = `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
   const last = facts.tasting?.used.at(-1);
   if (last === undefined) return line;
+  if (last.apiKeySource === undefined) return `${line}; last run: login not recorded`;
   const shown = `${line}; last run: login ${oneLine(printable(last.apiKeySource))}`;
   if (facts.modelsUnreadable !== undefined) return shown;
   const defined = agentOf(
