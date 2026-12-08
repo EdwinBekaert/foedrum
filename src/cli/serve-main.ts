@@ -23,6 +23,7 @@ import {
   serveSetup,
   setupFileProblems,
 } from './serve-config.ts';
+import type { ServeLogOptions } from './serve-log.ts';
 import {
   listenWhileServing,
   type ServeShellOptions,
@@ -148,6 +149,7 @@ export const serveReady = async (
   options: StartOptions | undefined,
   host: ServeHost,
   run: typeof runServe,
+  _log?: Partial<Pick<ServeLogOptions, 'clock' | 'version'>>,
 ): Promise<CliResult> => {
   const listening = listenWhileServing(host);
   try {
