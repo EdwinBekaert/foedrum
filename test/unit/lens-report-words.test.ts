@@ -12,7 +12,7 @@ import {
 } from '../../src/cli/lens-report.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { blockedAndAnswered } from '../helpers/lens-answer.ts';
 import { attempt, blocked, type Found, finding, kept, ordered } from '../helpers/lens-events.ts';
 
 // nip: correctness and acceptance (one-lens steps), together (correctness and security in one Taster).
@@ -37,44 +37,6 @@ const report = (events: readonly Event[]): LensReport =>
 const wordsOf = (made: LensReport, name: string) =>
   made.lenses.find((each) => each.name === name)?.words;
 
-/** What a person answers: the fix and ignore numbers, and the fix numbers given a word. */
-interface Answer {
-  fix: number[];
-  ignore: number[];
-  words?: { context?: number[]; call?: number[]; engine?: number[] };
-}
-
-/**
- * Attempt `n` of `stepId` blocked by `found`, the batch Stuck with them open, and a person's
- * `answer` to them.
- */
-const stopAnswered = (
-  stepId: string,
-  n: number,
-  found: Found[],
-  answer: Answer,
-  batchId = 'b1',
-): Event[] => [
-  ...attempt(batchId, stepId, n, blocked, { findings: kept(0, ...found) }),
-  eventBuilders['batch.stuck']({
-    batchId,
-    reason: {
-      kind: 'blocked',
-      stepId,
-      blockerKind: 'findings',
-      summary: 'the Taster asks for changes',
-      roundsOut: { rounds: n, open: found, more: 0 },
-    },
-    options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-  }),
-  eventBuilders['batch.resumed']({
-    batchId,
-    by: 'octocat',
-    via: 'terminal',
-    action: 'answer',
-    findings: answer,
-  }),
-];
 const found = (count: number): Found[] =>
   Array.from({ length: count }, (_, at) => finding(`src/f${at + 1}.ts`, at + 1));
 
@@ -82,7 +44,7 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts the findings a person marked fix by the word given with each', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(3), {
+      ...blockedAndAnswered('correctness', 1, found(3), {
         fix: [1, 2, 3],
         ignore: [],
         words: { call: [1, 3], context: [2] },
@@ -99,7 +61,11 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts the engine word', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(1), { fix: [1], ignore: [], words: { engine: [1] } }),
+      ...blockedAndAnswered('correctness', 1, found(1), {
+        fix: [1],
+        ignore: [],
+        words: { engine: [1] },
+      }),
     ]);
     assert.deepStrictEqual(wordsOf(made, 'diff/correctness'), {
       context: 0,
@@ -112,7 +78,7 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts a fix with no word as no word, beside one with a word', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(3), {
+      ...blockedAndAnswered('correctness', 1, found(3), {
         fix: [1, 2],
         ignore: [3],
         words: { engine: [2] },
@@ -129,7 +95,7 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts a fix of an answer that gave no words as no word', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(2), { fix: [1, 2], ignore: [] }),
+      ...blockedAndAnswered('correctness', 1, found(2), { fix: [1, 2], ignore: [] }),
     ]);
     assert.deepStrictEqual(wordsOf(made, 'diff/correctness'), {
       context: 0,
@@ -142,7 +108,7 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts no finding the person marked ignore', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(3), {
+      ...blockedAndAnswered('correctness', 1, found(3), {
         fix: [1],
         ignore: [2, 3],
         words: { call: [1] },
@@ -159,14 +125,18 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('adds the words of two answers to the same lens, in two batches too', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(3), {
+      ...blockedAndAnswered('correctness', 1, found(3), {
         fix: [1, 2],
         ignore: [3],
         words: { call: [1] },
       }),
-      ...stopAnswered('correctness', 2, found(1), { fix: [1], ignore: [], words: { call: [1] } }),
+      ...blockedAndAnswered('correctness', 2, found(1), {
+        fix: [1],
+        ignore: [],
+        words: { call: [1] },
+      }),
       ...ordered('b2', 2, 'nip'),
-      ...stopAnswered(
+      ...blockedAndAnswered(
         'correctness',
         1,
         found(2),
@@ -185,7 +155,7 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('gives each finding of lenses together to the lens it names', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered(
+      ...blockedAndAnswered(
         'together',
         1,
         [finding('src/a.ts', 1, 'diff/correctness'), finding('src/b.ts', 2, 'diff/security')],
@@ -209,7 +179,11 @@ describe('lensReport: the words of the findings a person fixed (ADR 0837)', () =
   it('counts the words under the lens of the step that stopped, not another lens', () => {
     const made = report([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('acceptance', 1, found(1), { fix: [1], ignore: [], words: { call: [1] } }),
+      ...blockedAndAnswered('acceptance', 1, found(1), {
+        fix: [1],
+        ignore: [],
+        words: { call: [1] },
+      }),
     ]);
     assert.deepStrictEqual(wordsOf(made, 'diff/acceptance'), {
       context: 0,
@@ -237,7 +211,7 @@ describe('formatLensReport: the words of the fixed findings (ADR 0837)', () => {
   it('prints the non-zero counts of the words after how the findings ended, then no word', () => {
     const text = printed([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(6), {
+      ...blockedAndAnswered('correctness', 1, found(6), {
         fix: [1, 2, 3, 4, 5, 6],
         ignore: [],
         words: { context: [1], call: [2, 3], engine: [4] },
@@ -252,7 +226,7 @@ describe('formatLensReport: the words of the fixed findings (ADR 0837)', () => {
   it('leaves out the words that no finding was given', () => {
     const text = printed([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(2), {
+      ...blockedAndAnswered('correctness', 1, found(2), {
         fix: [1, 2],
         ignore: [],
         words: { call: [1, 2] },
@@ -264,7 +238,7 @@ describe('formatLensReport: the words of the fixed findings (ADR 0837)', () => {
   it('prints a lens whose fixes have no word with the count of no word only', () => {
     const text = printed([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(1), { fix: [1], ignore: [] }),
+      ...blockedAndAnswered('correctness', 1, found(1), { fix: [1], ignore: [] }),
     ]);
     assert.match(text, /\n {2}fixed by word: 1 no word\n/);
   });
@@ -272,8 +246,12 @@ describe('formatLensReport: the words of the fixed findings (ADR 0837)', () => {
   it('prints each lens its own count', () => {
     const text = printed([
       ...ordered('b1', 1, 'nip'),
-      ...stopAnswered('correctness', 1, found(1), { fix: [1], ignore: [], words: { call: [1] } }),
-      ...stopAnswered('acceptance', 1, found(1), {
+      ...blockedAndAnswered('correctness', 1, found(1), {
+        fix: [1],
+        ignore: [],
+        words: { call: [1] },
+      }),
+      ...blockedAndAnswered('acceptance', 1, found(1), {
         fix: [1],
         ignore: [],
         words: { context: [1] },

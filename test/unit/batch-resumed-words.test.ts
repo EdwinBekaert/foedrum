@@ -72,19 +72,16 @@ describe('the words of an answer in batch.resumed (ADR 0837)', () => {
     ]);
   });
 
-  it('takes the three words and refuses a fourth', () => {
+  it('takes the three words together', () => {
     assert.equal(
       taken({ fix: [1, 2, 3], ignore: [], words: { context: [1], call: [2], engine: [3] } }),
       true,
     );
-    assert.notEqual(
-      refusedAt({
-        fix: [1, 2, 3, 4],
-        ignore: [],
-        words: { context: [1], call: [2], engine: [3], luck: [4] },
-      }),
-      undefined,
-    );
+  });
+
+  it('takes a word of the three and refuses another word in its place, at the findings', () => {
+    assert.equal(taken({ fix: [1], ignore: [], words: { context: [1] } }), true);
+    assert.deepEqual(refusedAt({ fix: [1], ignore: [], words: { luck: [1] } }), ['findings']);
   });
 });
 
