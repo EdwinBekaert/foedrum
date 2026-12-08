@@ -5,7 +5,7 @@
 import { learningQuestion, leftOutLine, type ProposalCheck } from '../engine/learning-list.ts';
 import { PathSafeId } from './ids.ts';
 import { MOST_SOURCES, ProposalSource } from './lesson.ts';
-import { lineOf, OutDocFrontmatter } from './out-doc.ts';
+import { lineOf, OutDocFrontmatter, type ReadOutDoc } from './out-doc.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
@@ -52,7 +52,7 @@ const Listed = z.discriminatedUnion('status', [
 export const learningListOutDocOf = (
   recipes: readonly string[],
   check?: (proposals: readonly LearningProposal[]) => ProposalCheck,
-): z.ZodType<OutDocFrontmatter> =>
+): z.ZodType<ReadOutDoc> =>
   Listed.superRefine((doc, ctx) => {
     if (doc.status !== 'needs_input') return;
     doc.proposals.forEach(({ recipe }, at) => {
@@ -63,7 +63,7 @@ export const learningListOutDocOf = (
         path: ['proposals', at, 'recipe'],
       });
     });
-  }).transform((doc): OutDocFrontmatter => {
+  }).transform((doc): ReadOutDoc => {
     if (doc.status !== 'needs_input') return doc;
     const { proposals, ...rest } = doc;
     const { kept, refused } = check?.(proposals) ?? { kept: proposals, refused: [] };
