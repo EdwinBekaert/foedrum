@@ -3,6 +3,7 @@
 
 import { HouseYeastSelection } from './house-yeast.ts';
 import { PathSafeId } from './ids.ts';
+import { MOST_PROPOSALS } from './learning-list.ts';
 import {
   BlockerKind,
   MOST_DISPOSITIONS,
@@ -1005,13 +1006,17 @@ export const Event = z.discriminatedUnion('type', [
           gauger: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
         })
         .optional(),
+      // An answer to a list of proposals (ADR 0908a): their numbers in the list, none for `none`.
+      accepted: z.array(FindingNumber).max(MOST_PROPOSALS).optional(),
       note: NonEmpty.optional(),
     })
-    .superRefine(({ action, findings, note }, ctx) => {
+    .superRefine(({ action, findings, accepted, note }, ctx) => {
       const only = (path: string, message: string) =>
         ctx.addIssue({ code: 'custom', message, path: [path] });
       if (action !== 'answer' && findings !== undefined)
         only('findings', 'Only an answer takes findings');
+      if (action !== 'answer' && accepted !== undefined)
+        only('accepted', 'Only an answer takes accepted');
       if (action !== 'answer' && note !== undefined) only('note', 'Only an answer takes a note');
       if (findings?.fix.some((number) => findings.ignore.includes(number))) {
         only('findings', 'Must put each finding in one list, fix or ignore');

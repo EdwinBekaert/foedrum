@@ -243,9 +243,12 @@
               ]
             },
             "chooses": {
-              "description": "The answer to the step's question chooses the batch's recipe; for a brewer whose out doc schema is recipeChoice, and required there (ADR 0232)",
+              "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice) or accepts proposals by their numbers (`proposals`, for learningList); required there (ADR 0232, ADR 0908a)",
               "type": "string",
-              "const": "recipe"
+              "enum": [
+                "recipe",
+                "proposals"
+              ]
             }
           },
           "required": [
@@ -680,9 +683,12 @@
                     ]
                   },
                   "chooses": {
-                    "description": "The answer to the step's question chooses the batch's recipe; for a brewer whose out doc schema is recipeChoice, and required there (ADR 0232)",
+                    "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice) or accepts proposals by their numbers (`proposals`, for learningList); required there (ADR 0232, ADR 0908a)",
                     "type": "string",
-                    "const": "recipe"
+                    "enum": [
+                      "recipe",
+                      "proposals"
+                    ]
                   }
                 },
                 "required": [
