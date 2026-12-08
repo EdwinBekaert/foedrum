@@ -528,7 +528,7 @@ const sameFile = (given: string, file: string): boolean => {
   return path === file || path.endsWith(`/${file}`);
 };
 
-const onDefect = ({ file, line }: TastingFinding, defect: Defect): boolean =>
+export const onDefect = ({ file, line }: TastingFinding, defect: Defect): boolean =>
   file !== undefined &&
   line !== undefined &&
   sameFile(file, defect.file) &&

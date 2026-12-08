@@ -1,0 +1,11 @@
+{
+  "defects": [
+    {
+      "id": "setup-under-passed",
+      "lens": "diff/correctness",
+      "file": "src/engine/status-comment.ts",
+      "lines": [[730, 730]],
+      "what": "Passed: lists the repository's setup (npm ci) as a passed check, since every brewer attempt records the setup reading as exited 0"
+    }
+  ]
+}

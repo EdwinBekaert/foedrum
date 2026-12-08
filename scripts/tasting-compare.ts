@@ -1,11 +1,11 @@
-// node scripts/tasting-compare.ts [--plan | --real ...] [--runs <n>] [--dry-run]: brews the
-// tasting room's seeded change, seeded plan or real heads in a scratch Brewery per run, with the
+// node scripts/tasting-compare.ts [--plan | --real ... | --escaped] [--runs <n>] [--dry-run]: brews the
+// tasting room's seeded change, seeded plan, real heads or escaped-defect cases in a scratch Brewery per run, with the
 // Tasters or brewers on the real claude, and writes each mode's table or blinded lists. By hand
 // only: it needs claude's login. Each mode, its options and its output: docs/design/evaluation.md.
 // The decisions are in scripts/tasting-compare/, the options in options.ts, the brewing in harness.ts.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveExecutable } from '../src/platform/executables.ts';
@@ -19,6 +19,7 @@ import {
   nextRunOf,
   type RunRecord,
   readKey,
+  readRecordsIn,
   recordOf,
   runFailure,
   SETUPS,
@@ -30,6 +31,7 @@ import {
   tableMarkdown,
   tasterLine,
 } from './tasting-compare/core.ts';
+import { appendHistory, historyLinesOf, readCase } from './tasting-compare/escaped.ts';
 import {
   compare,
   type Mode,
@@ -83,6 +85,7 @@ import {
   realBreweryFiles,
   realCommentsOf,
   realRecipeOf,
+  realRecipeText,
   realRecordOf,
   realTable,
   refuseMissingTexts,
@@ -205,15 +208,11 @@ const realCommits = async (): Promise<void> => {
 /** The real modes' folder of the orders' texts. */
 const realFixture = join(root, 'tasting-room', 'real');
 
-/** The target of a real mode's run: its order's base alone on main, fetched from this checkout. */
-const realTarget = async (
-  setup: RealSetup | BrewerSetup,
-  scratch: string,
-  git: RunGit,
-): Promise<void> => {
+/** The target of a run: `commit` alone on main, fetched from this checkout. */
+const targetAt = async (commit: string, scratch: string, git: RunGit): Promise<void> => {
   // Only the base: later history stays out of the scratch remote, whatever a brewer may run.
   await git(scratch, ['init', '-q', '--bare', '--initial-branch=main', 'web.git']);
-  const base = await commitIn(orderOf(setup).base);
+  const base = await commitIn(commit);
   await git(join(scratch, 'web.git'), [
     'fetch',
     '-q',
@@ -226,6 +225,10 @@ const realTarget = async (
   await git(scratch, ['clone', '-q', 'web.git', 'web']);
 };
 
+/** The target of a real mode's run: its order's base alone on main. */
+const realTarget = (setup: RealSetup | BrewerSetup, scratch: string, git: RunGit): Promise<void> =>
+  targetAt(orderOf(setup).base, scratch, git);
+
 /** The folder of a mode whose `folders` are these, where its records and files stay. */
 const modeFolder = (folders: readonly string[]): string =>
   join(root, '.foedrum', 'tmp', 'tasting-compare', ...folders, ...(dryRun ? ['dry-run'] : []));
@@ -237,9 +240,8 @@ const seedIn = (reportFolder: string): string => {
   return readFileSync(seedFile, 'utf8');
 };
 
-/** A head as brewed, read from this checkout: its commit, the files it changed, its subject, and a reader of their texts. */
-const brewedHeadOf = async (setup: RealSetup | BrewerSetup, git: RunGit) => {
-  const { base, head } = orderOf(setup);
+/** A head as brewed, read from this checkout: its commit, the files it changed from `base`, its subject, and a reader of their texts. */
+const headBetween = async ({ base, head }: { base: string; head: string }, git: RunGit) => {
   const changed = changedFiles(
     await git(root, ['diff', '--name-status', '-z', '--no-renames', base, head]),
   );
@@ -250,6 +252,20 @@ const brewedHeadOf = async (setup: RealSetup | BrewerSetup, git: RunGit) => {
     return texts;
   };
   return { head, changed, subject, textsOf };
+};
+
+/** What the scripted Cellarman plays: the head's files committed as they were brewed, then the Tasters' round ends the run. */
+const scriptHead = async (place: { base: string; head: string }, git: RunGit) => {
+  const { head, changed, subject, textsOf } = await headBetween(place, git);
+  const implement: Scripted = {
+    files: await textsOf(changed),
+    message: subject,
+    summary: `The head ${head}, committed as it was brewed.`,
+  };
+  return {
+    [IMPLEMENT]: [implement, AFTER_ROUND_ONE],
+    ...(dryRun ? scriptedRealTastings(changed[0] ?? '') : {}),
+  };
 };
 
 /**
@@ -283,18 +299,7 @@ const realMode = async (
         ? realBreweryFiles(setup as RealSetup, tasters)
         : tasterBreweryFiles(settings, tasters),
     target: realTarget,
-    script: async (setup, _scratch, git) => {
-      const { head, changed, subject, textsOf } = await brewedHeadOf(setup, git);
-      const implement: Scripted = {
-        files: await textsOf(changed),
-        message: subject,
-        summary: `The head ${head}, committed as it was brewed.`,
-      };
-      return {
-        [IMPLEMENT]: [implement, AFTER_ROUND_ONE],
-        ...(dryRun ? scriptedRealTastings(changed[0] ?? '') : {}),
-      };
-    },
+    script: (setup, _scratch, git) => scriptHead(orderOf(setup), git),
     scriptedStep: IMPLEMENT,
     next: (records, runCount) => nextRunOf(setups, records, runCount, runFailure),
     recordOf: async (events, _setup, planned) =>
@@ -353,7 +358,7 @@ const brewerMode = async ({
     breweryFiles: () => brewerBreweryFiles(settings, names),
     target: realTarget,
     script: async (setup, _scratch, git) => {
-      const { head, changed, subject, textsOf } = await brewedHeadOf(setup, git);
+      const { head, changed, subject, textsOf } = await headBetween(orderOf(setup), git);
       const { tests, code } = splitHead(changed);
       return brewerScript(
         { head, subject, tests: await textsOf(tests), code: await textsOf(code) },
@@ -426,6 +431,80 @@ const brew = <Setup extends string, Run extends RunRecord<Setup>>(
   mode: Mode<Setup, Run>,
 ): Promise<void> => compare(mode, { folder: modeFolder(mode.folders), runs, dryRun, claude });
 
+/** The tasting room's escaped-defect set: one folder per case. */
+const escapedFixture = join(root, 'tasting-room', 'escaped');
+/** `nip`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
+const SHIPPED_SETUP: RealSetup = `${REAL_ORDERS[0].order}-nip`;
+
+/** The output of a git command in this checkout; throws when it fails. */
+const gitHere = async (args: string[]): Promise<string> => {
+  const { code, stdout, stderr } = await runGit(root, args);
+  if (code !== 0) throw new Error(`git ${args.join(' ')} failed: ${stderr.trim()}`);
+  return stdout.trim();
+};
+
+/**
+ * The escaped-defect set: each case's head as it was brewed before its fix, tasted as `nip` ships,
+ * scored against the case's key; each new run adds a line to the history. Its records are kept per
+ * commit of the lenses and the Taster's prompt, so a changed lens is tasted again.
+ */
+const escapedRun = async (): Promise<void> => {
+  const names = readdirSync(escapedFixture, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const read = (name: string, file: string) =>
+    readFileSync(join(escapedFixture, name, file), 'utf8');
+  const cases = Object.fromEntries(names.map((name) => [name, readCase(read(name, 'case.json'))]));
+  const keys = Object.fromEntries(names.map((name) => [name, readKey(read(name, 'key.json'))]));
+  for (const { start, head } of Object.values(cases)) {
+    await commitIn(start);
+    await commitIn(head);
+  }
+  const tasters = ['defaults/lenses', 'defaults/brewers/taster.md'];
+  if ((await gitHere(['status', '--porcelain', '--', ...tasters])) !== '') {
+    throw new Error('commit the change to a lens or the Taster first: the history names a commit');
+  }
+  const commit = await gitHere(['log', '-1', '--format=%H', '--', ...tasters]);
+  const input = {
+    date: new Date().toISOString().slice(0, 10),
+    commit,
+    setup: 'nip',
+    keys,
+  };
+  const caseOf = (name: string) => {
+    const found = cases[name];
+    if (found === undefined) throw new Error(`no case ${name} in tasting-room/escaped`);
+    return found;
+  };
+  const mode: Mode<string> = {
+    folders: ['escaped', commit.slice(0, 12)],
+    setups: names,
+    order: (name) => join(escapedFixture, name, 'order.md'),
+    recipeOf: () => realRecipeOf(SHIPPED_SETUP),
+    breweryFiles: () => ({
+      [`recipes/${realRecipeOf(SHIPPED_SETUP)}.jsonc`]: realRecipeText(SHIPPED_SETUP),
+    }),
+    target: (name, scratch, git) => targetAt(caseOf(name).start, scratch, git),
+    script: (name, _scratch, git) => scriptHead(caseOf(name), git),
+    scriptedStep: IMPLEMENT,
+    next: (records, runCount) => nextRunOf(names, records, runCount, runFailure),
+    recordOf: async (events, _setup, planned) =>
+      realRecordOf(events, (id, worktree) =>
+        dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
+      ),
+    table: (records) => `${historyLinesOf({ ...input, records }).join('\n')}\n`,
+    stop: (record) => comparisonStop({ ...record, setup: SHIPPED_SETUP }),
+  };
+  const folder = modeFolder(mode.folders);
+  const before = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) });
+  await brew(mode);
+  const added = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) }).filter(
+    (line) => !before.includes(line),
+  );
+  appendHistory(root, dryRun, added);
+};
+
 switch (chosen.kind) {
   case 'planner':
     await brew(await plannerMode(chosen));
@@ -436,6 +515,9 @@ switch (chosen.kind) {
     break;
   case 'brewer':
     await brew(await brewerMode(chosen));
+    break;
+  case 'escaped':
+    await escapedRun();
     break;
   case 'plan':
     await brew(planMode());
