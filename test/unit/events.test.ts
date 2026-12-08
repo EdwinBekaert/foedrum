@@ -930,12 +930,16 @@ describe("step.finished's claude (ADR 0116)", () => {
     it(`accepts the login source ${apiKeySource}`, () =>
       accepts(Event, finished({ ...claude, apiKeySource })));
   }
-  for (const field of ['version', 'model', 'apiKeySource'] as const) {
+  for (const field of ['version', 'model'] as const) {
     it(`rejects claude without its ${field}, or with an empty one`, () => {
       rejects(Event, finished(without(claude, field)));
       rejects(Event, finished({ ...claude, [field]: '' }));
     });
   }
+  it('accepts a report recorded before #1637, without a login source, and rejects an empty one', () => {
+    accepts(Event, finished(without(claude, 'apiKeySource')));
+    rejects(Event, finished({ ...claude, apiKeySource: '' }));
+  });
   it('rejects an unknown field', () => rejects(Event, finished({ ...claude, sessionId: 's1' })));
 });
 

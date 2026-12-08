@@ -213,12 +213,13 @@ export type HeardComments = z.infer<typeof HeardComments>;
 
 /**
  * What claude reported in its init event: its version, the model it ran and the login it used
- * (`apiKeySource`), for diagnosis. A run that ended before the init has none.
+ * (`apiKeySource`), for diagnosis. A run that ended before the init has none. The login is optional
+ * so that an event log holding reports recorded without it still loads (ADR 1657).
  */
 export const ClaudeReport = z.strictObject({
   version: NonEmpty,
   model: NonEmpty,
-  apiKeySource: NonEmpty,
+  apiKeySource: NonEmpty.optional(),
 });
 export type ClaudeReport = z.infer<typeof ClaudeReport>;
 

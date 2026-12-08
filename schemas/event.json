@@ -1003,8 +1003,7 @@
           },
           "required": [
             "version",
-            "model",
-            "apiKeySource"
+            "model"
           ],
           "additionalProperties": false
         },
