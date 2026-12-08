@@ -199,7 +199,7 @@ describe('runServe while the Brewery winds down (#1239)', () => {
           f.lines.push(line);
           screen.print(line);
         },
-        terminal: screen.terminal,
+        liveLines: screen.liveLines,
         runner: () => runner,
       });
       const code = await runServe(f.setup, shell);
@@ -213,6 +213,19 @@ describe('runServe while the Brewery winds down (#1239)', () => {
         screen.rewrites().some((line) => line.includes(LINE)),
         screen.rewrites().join('\n'),
       );
+    });
+
+    it('leads its lines with the wind-down as a line of its own above the line of each batch (#1667)', async () => {
+      const { code, screen } = await served(true);
+      assert.equal(code, 0, f.lines.join('\n'));
+      const winding = screen.frames().filter((frame) => frame.some((line) => line.includes(LINE)));
+      assert.ok(winding.length > 0, screen.rewrites().join('\n'));
+      for (const frame of winding) {
+        assert.equal(frame.length, 3, frame.join('\n'));
+        assert.equal(frame[0]?.slice(2), LINE);
+        assert.match(frame[1] ?? '', /^[|/\\-] #1[23] brewed /);
+        assert.match(frame[2] ?? '', /^[|/\\-] #1[23] brewed /);
+      }
     });
 
     it('counts only the batches that brew, not one that is Ordered or waits as a sibling', async () => {

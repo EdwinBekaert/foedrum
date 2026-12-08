@@ -7,7 +7,7 @@ import type { Doing } from '../engine/driver.ts';
 import type { Batch } from '../engine/fold.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
-import type { LiveTerminal, ServeShell } from './serve.ts';
+import type { LiveLinesTerminal, LiveTerminal, ServeShell } from './serve.ts';
 
 /** `ms` as whole seconds, minutes from one and hours from one: `30s`, `1m 0s`, `17h 22m`. */
 export const elapsed = (ms: number): string => {
@@ -148,6 +148,12 @@ interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> 
   lead?: () => string | undefined;
 }
 
+/** What the live lines need: the live line's, on a terminal that draws one line for each batch. */
+export interface LiveLinesOptions extends Omit<LiveLineOptions, 'terminal'> {
+  /** The terminal they are drawn on; none, and nothing is drawn. */
+  terminal: LiveLinesTerminal | undefined;
+}
+
 /** A turn of the event loop, so a call that needs no time ends before the live line waits beside it. */
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -159,6 +165,17 @@ export const doingWords = (what: Doing): string => {
   if (effect === orderEffects.open) return 'opening the Brewery issue';
   if (/^(?:push|pull_request|body)(?:\.|$)/.test(effect)) return 'opening the pull request';
   return `applying ${effect}`;
+};
+
+/** What `createLiveLine` and `createLiveLines` return: the calls the commands draw the lines with. */
+export type LiveLine = ReturnType<typeof createLiveLine>;
+
+/**
+ * The live lines of `options.terminal`, drawn from `start` to `stop`: one line for each batch, as
+ * `createLiveLine` returns its one line; with no terminal, nothing is drawn.
+ */
+export const createLiveLines = (_options: LiveLinesOptions): LiveLine => {
+  throw new Error('not implemented');
 };
 
 /** The live line of `options.terminal`, drawn from `start` to `stop`; with no terminal, nothing is. */

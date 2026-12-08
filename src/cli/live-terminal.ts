@@ -2,7 +2,7 @@
 // `tty.WriteStream` behind `LiveTerminal`, given only when standard output is a TTY, `TERM` is not
 // `dumb` and `CI` is not set.
 
-import type { LiveTerminal } from './serve.ts';
+import type { LiveLinesTerminal, LiveTerminal } from './serve.ts';
 
 /** The part of `tty.WriteStream` the live line and the board use. */
 export interface TerminalStream {
@@ -106,6 +106,21 @@ export interface StdoutTerminal extends LiveTerminal {
   /** Prints a lasting line: clears the live line, writes `line`, and draws the live line again. */
   print: (line: string) => void;
 }
+
+/** The live lines' terminal, and the way every lasting line reaches it. */
+export interface StdoutLinesTerminal extends LiveLinesTerminal {
+  /** Prints a lasting line: clears the live lines, writes `line`, and draws the live lines again. */
+  print: (line: string) => void;
+}
+
+/** The live lines' terminal over `stream` when the rule above holds in `env`, else none. */
+export const liveLinesTerminal = (
+  _stream: TerminalStream,
+  _env: Readonly<Record<string, string | undefined>>,
+  _platform: NodeJS.Platform = process.platform,
+): StdoutLinesTerminal | undefined => {
+  throw new Error('not implemented');
+};
 
 /** The live terminal over `stream` when the rule above holds in `env`, else none. */
 export const liveTerminal = (

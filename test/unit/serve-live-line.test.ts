@@ -43,8 +43,9 @@ const partOf = (number: number, turn: number, tool: string): RegExp =>
 const EDIT_PART = partOf(12, 14, String.raw`Edit src/schemas/primitives\.ts`);
 const GREP_PART = partOf(13, 9, String.raw`Grep src/engine/driver\.ts`);
 
-/** The parts of a live line: its mark and a space, then one part for each batch, joined by " ; ". */
-const partsOf = (line: string): string[] => line.slice(2).split(' ; ');
+/** The lines of a frame that tell a batch: its mark and a space, then `#<n> brewed …`. */
+const batchLines = (frame: readonly string[]): string[] =>
+  frame.filter((line) => /^\S #\d+ brewed /.test(line));
 
 describe('runServe', () => {
   const f = serveFixture();
@@ -54,10 +55,12 @@ describe('runServe', () => {
       /** How many seconds of the virtual clock serve runs before it is stopped. */
       seconds?: number;
       columns?: number;
+      /** The terminal's height in rows; unknown by default. */
+      rows?: number;
       /** Whether standard output is a terminal; it is by default. */
       terminal?: boolean;
-      /** How many batches are ordered: the fixture's one by default; none, or a second one beside it. */
-      batches?: 0 | 1 | 2;
+      /** How many batches are ordered: the fixture's one by default; none, or the ones beside it. */
+      batches?: 0 | 1 | 2 | 3;
       /** Whether the attempts hang, so that the batches are driven all along; they do by default. */
       hang?: boolean;
     }
@@ -66,20 +69,27 @@ describe('runServe', () => {
     const served = async ({
       seconds = 30,
       columns = 120,
+      rows,
       terminal = true,
       batches = 1,
       hang = true,
     }: Served = {}) => {
       if (batches === 0) f.store = { ...openSqliteEventStore(':memory:'), close: () => {} };
-      if (batches === 2) {
+      for (const issue of [13, 14].slice(0, Math.max(0, batches - 1))) {
         const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
-        log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+        log.issue({ kind: 'order', batchId: `${issue}-1`, order: { issue } }, t0);
         log.issue(
-          { kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' },
+          {
+            kind: 'route',
+            batchId: `${issue}-1`,
+            recipe: 'stout',
+            reason: 'label',
+            source: 'label',
+          },
           t0,
         );
       }
-      const screen = fakeScreen(columns);
+      const screen = fakeScreen(columns, undefined, rows);
       const timeline = virtualTimeline(t0, seconds * 1000);
       const runner = fakeBrewerRunner(({ ref }) => behave.hang(progressOf(ref.batchId)));
       const shell = f.shell({
@@ -90,7 +100,7 @@ describe('runServe', () => {
           f.lines.push(line);
           screen.print(line);
         },
-        ...(terminal ? { terminal: screen.terminal } : {}),
+        ...(terminal ? { liveLines: screen.liveLines } : {}),
         ...(hang ? { runner: () => runner } : {}),
       });
       const code = await runServe(f.setup, shell);
@@ -105,53 +115,130 @@ describe('runServe', () => {
       for (const line of drawn) assert.match(line, /^[|/\\-] #12 brewed /);
     });
 
-    it('draws one part for each batch it drives, side by side on the one line', async () => {
-      // Wide enough for both whole parts: each is about 70 characters, and the line fits to the width less one.
+    it('draws one line for each batch it drives, one under the other (#1667)', async () => {
       const { code, screen, started } = await served({ batches: 2, columns: 160 });
       assert.equal(code, 0, f.lines.join('\n'));
-      // Both batches are driven at once: the line has two parts to draw.
+      // Both batches are driven at once: the lines have two batches to draw.
       assert.deepStrictEqual(started.map(({ ref }) => ref.batchId).sort(), ['12-1', '13-1']);
-      const both = screen.rewrites().filter((line) => {
-        const parts = partsOf(line);
+      const both = screen.frames().filter((frame) => {
+        const lines = batchLines(frame).map((line) => line.slice(2));
         return (
-          parts.length === 2 &&
-          parts.some((part) => EDIT_PART.test(part)) &&
-          parts.some((part) => GREP_PART.test(part))
+          frame.length === 2 &&
+          lines.some((line) => EDIT_PART.test(line)) &&
+          lines.some((line) => GREP_PART.test(line))
         );
       });
       assert.ok(both.length > 0, screen.rewrites().join('\n'));
+      // Never both on one line, as one live line joined them before.
+      for (const line of screen.rewrites()) assert.ok(!line.includes(' ; '), line);
     });
 
-    it('lets the parts give up their last words together before any part is cut', async () => {
-      // Too narrow for both tools, wide enough for both parts without them.
-      const { screen } = await served({ batches: 2, columns: 100 });
-      const lines = screen.rewrites();
-      for (const line of lines) {
-        assert.equal(line.includes('Edit'), line.includes('Grep'), line);
+    it('draws a frame of three batches as three lines', async () => {
+      const { code, screen } = await served({ batches: 3, columns: 160 });
+      assert.equal(code, 0, f.lines.join('\n'));
+      const three = screen.frames().filter((frame) => batchLines(frame).length === 3);
+      assert.ok(three.length > 0, screen.rewrites().join('\n'));
+      for (const frame of three) {
+        assert.equal(frame.length, 3, frame.join('\n'));
+        assert.deepStrictEqual(
+          batchLines(frame)
+            .map((line) => line.slice(2, 5))
+            .sort(),
+          ['#12', '#13', '#14'],
+        );
       }
-      const shortened = lines.filter(
-        (line) =>
-          !line.includes('Edit') && /turn 14/.test(line) && /turn 9/.test(line) && / ; /.test(line),
-      );
-      assert.ok(shortened.length > 0, lines.join('\n'));
     });
 
-    it("fits every line to the terminal's width less one, and keeps both parts while they fit", async () => {
+    it("fits every line to the terminal's width less one on its own: a line that fits keeps its last words while another is cut", async () => {
+      // The Edit line is 75 characters from 10 s on, the Grep line 69: the first is cut, the second whole.
+      const { screen } = await served({ batches: 2, columns: 74, seconds: 30 });
+      const lines = screen.rewrites();
+      assert.ok(lines.length > 0, 'a live line is drawn');
+      for (const line of lines) assert.ok(line.length <= 73, `${line.length}: ${line}`);
+      const cutBesideWhole = screen.frames().filter((frame) => {
+        const shown = batchLines(frame).map((line) => line.slice(2));
+        return (
+          shown.length === 2 &&
+          shown.some((line) => line.startsWith('#12 ') && !line.endsWith('primitives.ts')) &&
+          shown.some((line) => GREP_PART.test(line))
+        );
+      });
+      assert.ok(cutBesideWhole.length > 0, screen.rewrites().join('\n'));
+    });
+
+    it("fits every line to the terminal's width less one, and keeps both lines whole while they fit", async () => {
       const { screen } = await served({ batches: 2, columns: 80 });
       const lines = screen.rewrites();
       assert.ok(lines.length > 0, 'a live line is drawn');
       for (const line of lines) assert.ok(line.length <= 79, `${line.length}: ${line}`);
       assert.ok(
-        lines.some((line) => partsOf(line).length === 2 && /brew #1.* ; .*brew #1/.test(line)),
+        screen
+          .frames()
+          .some(
+            (frame) =>
+              frame.some((line) => EDIT_PART.test(line.slice(2))) &&
+              frame.some((line) => GREP_PART.test(line.slice(2))),
+          ),
         lines.join('\n'),
       );
     });
 
-    it('cuts the line from its end when even the shortest parts do not fit', async () => {
+    it('cuts each line from its end when it does not fit', async () => {
       const { screen } = await served({ batches: 2, columns: 40 });
       const lines = screen.rewrites().filter((line) => line.includes('brew #1'));
       assert.ok(lines.length > 0, screen.rewrites().join('\n'));
       for (const line of lines) assert.equal(line.length, 39, line);
+      assert.ok(
+        screen
+          .frames()
+          .some((frame) => frame.length === 2 && frame.every((line) => line.length === 39)),
+        screen.rewrites().join('\n'),
+      );
+    });
+
+    it('ends the lines with how many more batches there are when they are more than the terminal has rows for (#1667)', async () => {
+      // A terminal of 3 rows: two lines, the last row stays free.
+      const { code, screen } = await served({ batches: 3, rows: 3, columns: 160 });
+      assert.equal(code, 0, f.lines.join('\n'));
+      const counted = screen
+        .frames()
+        .filter((frame) => frame.some((line) => line.includes('more')));
+      assert.ok(counted.length > 0, screen.rewrites().join('\n'));
+      for (const frame of counted) {
+        assert.equal(frame.length, 2, frame.join('\n'));
+        assert.match(frame[0] ?? '', /^[|/\\-] #1[234] brewed /);
+        assert.match(frame[1] ?? '', /^[|/\\-] and 2 more batches$/);
+      }
+      assert.ok(
+        screen.frames().every((frame) => frame.length <= 2),
+        screen.rewrites().join('\n'),
+      );
+    });
+
+    it('draws every batch when the lines are as many as the rows less one (#1667)', async () => {
+      const { code, screen } = await served({ batches: 3, rows: 4, columns: 160 });
+      assert.equal(code, 0, f.lines.join('\n'));
+      assert.ok(
+        screen.frames().some((frame) => batchLines(frame).length === 3),
+        screen.rewrites().join('\n'),
+      );
+      assert.deepStrictEqual(
+        screen.rewrites().filter((line) => line.includes('more batches')),
+        [],
+      );
+    });
+
+    it('redraws the lines in place: nothing clears them but a lasting line printed over them (#1667)', async () => {
+      const { screen } = await served({ batches: 2, seconds: 30 });
+      assert.ok(screen.frames().length > 20, `${screen.frames().length} frames`);
+      screen.events.forEach((event, at) => {
+        if (event === 'clear') {
+          assert.ok(
+            screen.events[at + 1]?.startsWith('out: '),
+            `a clear before ${screen.events[at + 1]}`,
+          );
+        }
+      });
     });
 
     it('redraws about each second, though a tick comes each 5 s: the times in the line move', async () => {
@@ -170,6 +257,17 @@ describe('runServe', () => {
       const { screen } = await served({ seconds: 10 });
       const shown = new Set(screen.rewrites().map((line) => line[0]));
       assert.deepStrictEqual([...shown].sort(), [...SPINNER].sort());
+    });
+
+    it('shows the one mark in the first column of every line of a frame (#1667)', async () => {
+      const { screen } = await served({ batches: 2, seconds: 10 });
+      const two = screen.frames().filter((frame) => frame.length === 2);
+      assert.ok(two.length > 0, screen.rewrites().join('\n'));
+      for (const frame of two) assert.equal(frame[0]?.[0], frame[1]?.[0], frame.join('\n'));
+      assert.deepStrictEqual(
+        [...new Set(two.map((frame) => frame[0]?.[0]))].sort(),
+        [...SPINNER].sort(),
+      );
     });
 
     it('shows that it waits for work while it has no batch to drive', async () => {

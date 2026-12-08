@@ -765,7 +765,7 @@ describe('runServe', () => {
     const screen = fakeScreen(120);
     const timeline = virtualTimeline(t0, 30_000);
     const live = shell({
-      terminal: screen.terminal,
+      liveLines: screen.liveLines,
       out: (line) => {
         f.lines.push(line);
         screen.print(line);

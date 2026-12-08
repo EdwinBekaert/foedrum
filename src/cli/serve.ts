@@ -64,6 +64,22 @@ export interface LiveTerminal {
   rewrite: (text: string) => void;
 }
 
+/** The terminal `foedrum serve` keeps its live lines on: one line for each batch it drives. */
+export interface LiveLinesTerminal {
+  /** The frames of the moving mark this terminal shows properly; a braille one may take two columns. */
+  marks: readonly string[];
+  /** The terminal's width in characters, when it is known. */
+  columns: () => number | undefined;
+  /** The terminal's height in lines, when it is known. */
+  rows: () => number | undefined;
+  /** Calls `handler` when the terminal is resized; the returned function stops it. */
+  onResize: (handler: () => void) => () => void;
+  /** Takes every line it drew off the screen and leaves the cursor at the start of the first. */
+  clear: () => void;
+  /** Draws `lines` in place over the lines it drew before, or as new lines the first time. */
+  redraw: (lines: readonly string[]) => void;
+}
+
 /** What serve needs from the machine. */
 export interface ServeShell {
   /** Prints one line. */
@@ -135,8 +151,10 @@ export interface ServeShell {
   intervalMs?: number;
   /** Holds the machine awake while an attempt runs; absent, nothing does. */
   awake?: AwakeHold;
-  /** Present only where `brew` and `serve` keep a live line. */
+  /** Present only where `brew` keeps a live line. */
   terminal?: LiveTerminal;
+  /** Present only where `serve` keeps its live lines, one for each batch. */
+  liveLines?: LiveLinesTerminal;
   /**
    * Fetches origin's main into the checkout of Foedrum's code and gives the line that says how far the
    * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
