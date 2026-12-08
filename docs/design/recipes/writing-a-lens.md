@@ -64,5 +64,5 @@ A lens that finds little costs its tokens and sends nothing back; a lens that fi
 
 ## What a lens costs
 
-`foedrum lenses` prints each lens with its file, then the rounds its steps took, its findings by severity, how they ended (fixed, dismissed, pre-existing, open) and the tokens its steps used, from the batches that ran it ([ADR 0221](../../adr/0221-foedrum-lenses-reports-each-lens-s-findings-their-ends-and-its-tokens.md)), then the same counts for each model its attempts ran on.
+`foedrum lenses` prints each lens with its file, then the rounds its steps took, its findings by severity, how they ended (fixed, dismissed, pre-existing, open), how many of the findings a person marked fix in an answer were given each word (`context`, `call`, `engine`, or none; [ADR 0837](../../adr/0837-a-person-gives-each-finding-they-mark-fix-one-of-three-words-for-where-the-fix-goes.md)) and the tokens its steps used, from the batches that ran it ([ADR 0221](../../adr/0221-foedrum-lenses-reports-each-lens-s-findings-their-ends-and-its-tokens.md)), then the same counts, the words apart, for each model its attempts ran on.
 When a lens still earns that cost on a model is a question of [lens cost](../lens-cost.md).

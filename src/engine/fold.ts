@@ -468,6 +468,17 @@ export interface Ignored {
   finding: OpenFinding;
 }
 
+/**
+ * A finding a person's answer to a findings stop marked fix, with the step and attempt that raised
+ * it and the word the person gave it; none when they gave it none (ADR 0837).
+ */
+export interface Fixed {
+  stepId: string;
+  attempt: number;
+  finding: OpenFinding;
+  word?: 'context' | 'call' | 'engine';
+}
+
 export interface Rewind {
   toStepId: string;
   by: string;
@@ -635,6 +646,8 @@ export interface Batch {
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
   ignored?: readonly Ignored[];
+  /** Every finding a person marked fix in an answer to a findings stop; absent while none was. */
+  fixed?: readonly Fixed[];
   /**
    * The latest attempt of each step blocked by its findings when a person answered a findings stop,
    * which a later skip does not go past: its findings were answered. Absent before one.
@@ -1999,7 +2012,13 @@ const withFindingsAnswer = (
     fix,
     ignore,
     gauger,
-  }: { fix: readonly number[]; ignore: readonly number[]; gauger?: readonly number[] | undefined },
+    words,
+  }: {
+    fix: readonly number[];
+    ignore: readonly number[];
+    gauger?: readonly number[] | undefined;
+    words?: { [word in NonNullable<Fixed['word']>]?: readonly number[] | undefined } | undefined;
+  },
   note: string | undefined,
   by: string,
 ): Batch => {
@@ -2013,15 +2032,36 @@ const withFindingsAnswer = (
     return latest?.phase === 'finished' && onFindings(latest.outcome) ? [{ step, latest }] : [];
   });
   // A parallel group's stop lists the findings of every blocked child: each finding goes with the
-  // child whose attempt recorded it, and with the stop's step when none did.
-  const raised = blocked.flatMap(({ step, latest }) =>
-    (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding })),
-  );
-  const ignored = open.flatMap((finding, at) => {
+  // child whose attempt recorded it, and with the stop's step when none did. The stop's own step
+  // comes first: a step an earlier answer closed may hold the same finding.
+  const raised = blocked
+    .flatMap(({ step, latest }) =>
+      (latest.findings?.kept ?? []).map((finding) => ({
+        stepId: step.id,
+        attempt: latest.attempt,
+        finding,
+      })),
+    )
+    .sort((a, b) => Number(b.stepId === stepId) - Number(a.stepId === stepId));
+  const ignored: Ignored[] = [];
+  const fixedNow: Fixed[] = [];
+  for (const [at, finding] of open.entries()) {
     const found = raised.findIndex((each) => isDeepStrictEqual(each.finding, finding));
     const [taken] = found < 0 ? [] : raised.splice(found, 1);
-    return ignore.includes(at + 1) ? [{ stepId: taken?.stepId ?? stepId, by, finding }] : [];
-  });
+    if (ignore.includes(at + 1)) ignored.push({ stepId: taken?.stepId ?? stepId, by, finding });
+    // A finding no attempt of the batch raised has no lens to count its word under.
+    if (fix.includes(at + 1) && taken !== undefined) {
+      const word = (['context', 'call', 'engine'] as const).find((each) =>
+        words?.[each]?.includes(at + 1),
+      );
+      fixedNow.push({
+        stepId: taken.stepId,
+        attempt: taken.attempt,
+        finding,
+        ...(word === undefined ? {} : { word }),
+      });
+    }
+  }
   const answered = new Map(batch.answered);
   for (const { step, latest } of blocked) answered.set(step.id, latest.attempt);
   return {
@@ -2038,6 +2078,7 @@ const withFindingsAnswer = (
           },
         }),
     ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
+    ...(fixedNow.length === 0 ? {} : { fixed: [...(batch.fixed ?? []), ...fixedNow] }),
   };
 };
 
