@@ -88,6 +88,22 @@ export const recordedSources = (
     ),
   }));
 
+/** Whether `taught` is a sign of a wrong recipe: a list only records what a person answered. */
+export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list' }> => {
+  switch (taught.kind) {
+    case 'not-suggested':
+    case 'recipe-command':
+    case 'rounds-out':
+      return true;
+    case 'list':
+      return false;
+    default: {
+      const unreachable: never = taught;
+      return unreachable;
+    }
+  }
+};
+
 /**
  * What `state` records for the check of a list's proposals (ADR 0908e): its batches in the store's
  * order, those with a sign on them, and each proposal an answered list offered and left out.
@@ -97,12 +113,11 @@ export const lessonFactsOf = (state: State): LessonFacts => {
   return {
     batches: batches.map(({ id, taught }) => ({
       id,
-      // Every kind but a list is a sign of a wrong recipe: a list only records what a person answered.
-      signed: (taught ?? []).some(({ kind }) => kind !== 'list'),
+      signed: (taught ?? []).some(isSign),
     })),
     rejected: batches.flatMap(({ id: batch, taught }) =>
       (taught ?? []).flatMap((each) =>
-        each.kind !== 'list'
+        isSign(each)
           ? []
           : each.lessons
               .filter((_, at) => !each.accepted.includes(at + 1))
