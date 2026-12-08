@@ -10,10 +10,7 @@ import type { Question } from '../schemas/step-outcome.ts';
 const NONE = 'none';
 
 /** The one line that says how many of `total` proposals the check left out, and why. */
-export const leftOutLine = (
-  refused: readonly { id: string; why: string }[],
-  total: number,
-): string =>
+export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
 
 /**
@@ -24,7 +21,7 @@ export const leftOutLine = (
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
-  refused: readonly { id: string; why: string }[] = [],
+  refused: ProposalCheck['refused'] = [],
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [

@@ -72,22 +72,6 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
   }
 };
 
-/** Whether `taught` is a sign of a wrong recipe: a list only records what a person answered. */
-const isSign = (taught: Taught): boolean => {
-  switch (taught.kind) {
-    case 'not-suggested':
-    case 'recipe-command':
-    case 'rounds-out':
-      return true;
-    case 'list':
-      return false;
-    default: {
-      const unhandled: never = taught;
-      throw new Error(`Unhandled taught ${JSON.stringify(unhandled)}`);
-    }
-  }
-};
-
 /**
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
  * attempt of that step, so a model cannot cite what never ran (ADR 0908e).
@@ -113,7 +97,8 @@ export const lessonFactsOf = (state: State): LessonFacts => {
   return {
     batches: batches.map(({ id, taught }) => ({
       id,
-      signed: (taught ?? []).some(isSign),
+      // Every kind but a list is a sign of a wrong recipe: a list only records what a person answered.
+      signed: (taught ?? []).some(({ kind }) => kind !== 'list'),
     })),
     rejected: batches.flatMap(({ id: batch, taught }) =>
       (taught ?? []).flatMap((each) =>
