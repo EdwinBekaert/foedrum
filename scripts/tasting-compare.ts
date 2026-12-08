@@ -254,10 +254,6 @@ const headBetween = async ({ base, head }: { base: string; head: string }, git: 
   return { head, changed, subject, textsOf };
 };
 
-/** The head of a real mode's order as brewed. */
-const brewedHeadOf = (setup: RealSetup | BrewerSetup, git: RunGit) =>
-  headBetween(orderOf(setup), git);
-
 /** What the scripted Cellarman plays: the head's files committed as they were brewed, then the Tasters' round ends the run. */
 const scriptHead = async (place: { base: string; head: string }, git: RunGit) => {
   const { head, changed, subject, textsOf } = await headBetween(place, git);
@@ -362,7 +358,7 @@ const brewerMode = async ({
     breweryFiles: () => brewerBreweryFiles(settings, names),
     target: realTarget,
     script: async (setup, _scratch, git) => {
-      const { head, changed, subject, textsOf } = await brewedHeadOf(setup, git);
+      const { head, changed, subject, textsOf } = await headBetween(orderOf(setup), git);
       const { tests, code } = splitHead(changed);
       return brewerScript(
         { head, subject, tests: await textsOf(tests), code: await textsOf(code) },
