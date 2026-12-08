@@ -34,17 +34,20 @@ export interface Limits {
   recipe(name: string): number | undefined;
 }
 
+/** A link that holds an issue: `#3` in its own repository, `owner/name#3` else. */
+export interface HoldingLink {
+  link: string;
+  state: 'open' | 'dropped';
+}
+
 /** Why the intake does not start an entry of its queue now, or route a batch. */
 export type Hold =
   | { kind: 'recipe'; recipe: string; limit: number }
   | { kind: 'open_orders'; limit: number }
   /** The sub-order `holder` is Ordered or Brewing, and its touches overlap the held sub-order's. */
   | { kind: 'touches'; holder: number }
-  /**
-   * The issues it is "blocked by" on GitHub that hold it, as `#3` in its own repository and
-   * `owner/name#3` else: open ones, and for a sub-order the dropped ones its plan names.
-   */
-  | { kind: 'blocked'; by: readonly { link: string; state: 'open' | 'dropped' }[] };
+  /** The issues it is "blocked by" on GitHub that hold it: open ones, and for a sub-order the dropped ones its plan names. */
+  | { kind: 'blocked'; by: readonly HoldingLink[] };
 
 /** The limits of `openOrders` and the recipes' own `concurrency`. */
 export const limitsOf = (openOrders: number, recipes: Recipes): Limits => ({

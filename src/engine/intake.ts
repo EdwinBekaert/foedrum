@@ -52,7 +52,7 @@ import {
   type TargetIssue,
   unapprovedLabels,
 } from './issue-claims.ts';
-import { type Hold, holdText, type Limits, routeHold, startTally } from './limits.ts';
+import { type HoldingLink, holdText, type Limits, routeHold, startTally } from './limits.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
@@ -251,8 +251,8 @@ const holdingLinks = (
   blockers: readonly Blocker[],
   home: string,
   planned: QueuedIssue['planned'],
-): Extract<Hold, { kind: 'blocked' }>['by'] =>
-  blockers.flatMap(({ repo, number, state }): Extract<Hold, { kind: 'blocked' }>['by'] => {
+): HoldingLink[] =>
+  blockers.flatMap(({ repo, number, state }): HoldingLink[] => {
     const here = same(repo, home);
     const link = `${here ? '' : repo}#${number}`;
     if (here && planned?.dropped.includes(number)) return [{ link, state: 'dropped' }];
