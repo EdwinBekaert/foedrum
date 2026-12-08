@@ -11,7 +11,7 @@ A proposal one batch cites is a guess, and a lesson a person already left out co
 - `checkProposals(proposals, facts, lessonRepeats)` keeps a proposal only when `lessonRepeats` distinct batches of the store cite it, counted through `proposeRule` ([0908b](0908b-a-lesson-is-proposed-at-a-threshold-its-caller-gives.md)); it returns the kept proposals in their order and the refused ones with a reason.
 - A source counts only when the store records that attempt of that step in its batch, so a batch the store lacks, or a step or attempt that never ran, counts for nothing and never matches a lesson a person left out; several attempts of one batch count once.
 - A proposal cites at most 50 sources, which the store keeps in the question's `lessons`.
-- A proposal a person left out counts only the batches after the latest list that left it out, matched by its id or by a source (batch, step and attempt) it shares with the left-out one. A batch the left-out lesson cited never counts again, though it came after that list's own batch.
+- A proposal a person left out counts only the batches the store gained after the answer of the latest list that left it out, matched by its id or by a source (batch, step and attempt) it shares with the left-out one; the fold keeps with an answered list how many batches the store held at its answer. A batch the left-out lesson cited never counts again, though it came after that list's own batch.
 - A guidance change counts only the batches a sign of a wrong recipe is on.
 
 - The check runs when the step's out doc is read, from the facts of the folded store: `lessonRepeats` reaches the attempt plans, which build the out doc schema with the check.

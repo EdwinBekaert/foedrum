@@ -544,6 +544,8 @@ export type Taught =
       /** The id and sources of each proposal, in the order of `proposals`. */
       lessons: readonly Lesson[];
       accepted: readonly number[];
+      /** How many batches the store held when the list was answered. */
+      answeredAt: number;
     };
 
 /** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
@@ -1399,7 +1401,14 @@ function apply(state: State, event: Event): State {
         // Each question's last option is `none`, which is no proposal.
         const proposals = asking.questions.flatMap(({ options }) => options.slice(0, -1));
         const lessons = asking.questions.flatMap((question) => question.lessons ?? []);
-        const list: Taught = { kind: 'list', stepId: asking.stepId, proposals, lessons, accepted };
+        const list: Taught = {
+          kind: 'list',
+          stepId: asking.stepId,
+          proposals,
+          lessons,
+          accepted,
+          answeredAt: state.batches.size,
+        };
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           ...taughtMore(batch, [list]),
