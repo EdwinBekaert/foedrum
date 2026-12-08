@@ -15,7 +15,9 @@ A later reader that counts how often a choice differed from a suggestion needs t
 ## Consequences
 - Every event builder and fixture of the choice carries `offered`.
 - The set at a choice stays after a recipe file changes.
-- A Brewery's event log is never rewritten, so a stored `batch.recipe_chosen` without `offered` no longer loads: an existing Brewery starts a new event log, and the history of its old log stays in the old file.
+- A Brewery's event log is never rewritten, so a stored `batch.recipe_chosen` without `offered` no longer loads, from the local store and from the state branch alike (a restore parses every event the branch holds, and the engine never rewrites the branch). 
+- An existing Brewery starts a new log by hand, with `foedrum serve` stopped: it moves the SQLite store aside, renames the remote `foedrum/state` branch (`git push origin foedrum/state:refs/heads/foedrum/state-old`, then `git push origin --delete foedrum/state`), and removes the state worktree and the local `foedrum/state` branch of its clone.
+- The next start finds neither the branch nor a pushed marker and begins an empty one; the old history stays in the moved store and in `foedrum/state-old`.
 
 ## Alternatives considered
 - **Only the options of the Innkeeper's question:** a route or a `foedrum recipe` change has no question, so the set would be missing for them.
