@@ -117,10 +117,10 @@ const BrewerStep = z
       "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step (ADR 0286)",
     ),
     chooses: z
-      .literal('recipe')
+      .enum(['recipe', 'proposals'])
       .optional()
       .describe(
-        "The answer to the step's question chooses the batch's recipe; for a brewer whose out doc schema is recipeChoice, and required there (ADR 0232)",
+        "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice) or accepts proposals by their numbers (`proposals`, for learningList); required there (ADR 0232, ADR 0908a)",
       ),
   })
   .refine(({ lens, lenses }) => lens === undefined || lenses === undefined, {

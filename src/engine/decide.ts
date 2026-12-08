@@ -75,6 +75,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
+import { readAccepted } from './learning-list.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
 import { latestPlan } from './plan-comment.ts';
@@ -1791,10 +1792,35 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     chooseRecipe(draft, command, reason);
     return;
   }
+  if (recipeOf(draft, draft.batch(batchId)).choosesProposals(stepId)) {
+    acceptProposals(draft, command, reason);
+    return;
+  }
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   schedule(draft, batchId, stepId, { answered: true });
   resumeGroup(draft, batchId, stepId);
+}
+
+/**
+ * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts,
+ * recorded on the answer, and the batch goes on to the step after, as a skip does. The question
+ * has an option for each proposal, then `none`.
+ */
+function acceptProposals(
+  draft: Draft,
+  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
+): void {
+  const proposals = questions.flatMap(({ options }) => options).length - questions.length;
+  const accepted = answers.flatMap(({ answer }) => {
+    const read = readAccepted(answer, proposals);
+    if ('refused' in read) throw new Refusal(`step ${stepId} accepts proposals: ${read.refused}`);
+    return read.accepted;
+  });
+  draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
+  draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer', accepted });
+  continueAfter(draft, batchId, stepId);
 }
 
 /**

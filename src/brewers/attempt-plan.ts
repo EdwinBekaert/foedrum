@@ -49,6 +49,7 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
+import { LEARNING_LIST, learningListOutDocOf } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -158,8 +159,8 @@ export interface PlanFacts {
  * `start`: a brewer that produces commits needs one after it for a `done`. A Taster's out doc is
  * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
- * `lenses`. A recipe choice's question offers only the step's `choices`, and a plan's sub-orders
- * run only with them.
+ * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
+ * only with them, and so does each proposal of a learning list.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -189,11 +190,13 @@ export function attemptLimits(
                 ? planOutDocOf(choices)
                 : name === RECIPE_CHOICE
                   ? recipeChoiceOutDocOf(choices)
-                  : name === SURVEY
-                    ? SurveyOutDoc
-                    : name === MUTANTS
-                      ? MutantsOutDoc
-                      : OutDocFrontmatter;
+                  : name === LEARNING_LIST
+                    ? learningListOutDocOf(choices)
+                    : name === SURVEY
+                      ? SurveyOutDoc
+                      : name === MUTANTS
+                        ? MutantsOutDoc
+                        : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

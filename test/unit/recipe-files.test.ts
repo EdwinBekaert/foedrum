@@ -2397,6 +2397,53 @@ describe('loadRecipes: a step whose answer chooses the recipe (ADR 0232)', () =>
   });
 });
 
+describe('loadRecipes: a step whose answer accepts proposals (ADR 0908a)', () => {
+  const cropper = brewer('cropper', { output: { doc: 'crop.md', schema: 'learningList' } });
+  const learn = (step: Record<string, unknown> = { chooses: 'proposals' }) =>
+    recipe('learn', [{ id: 'crop', brewer: 'cropper', ...step }]);
+  const files = (step?: Record<string, unknown>) =>
+    brewery({ recipes: [pale, learn(step)], brewers: [maltster, brewmaster, cropper] });
+
+  it('marks the step, and no other, as one whose answer accepts proposals', () => {
+    const result = loadRecipes(files());
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    assert.equal(result.recipes.find('learn')?.choosesProposals('crop'), true);
+    assert.equal(result.recipes.find('learn')?.choosesRecipe('crop'), false);
+    assert.equal(result.recipes.find('pale')?.choosesProposals('plan'), false);
+  });
+
+  it("gives its brewer the Brewery's recipes, the names a proposal's recipe is among", () => {
+    const result = loadRecipes(files());
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    const names = result.brewers.find('learn', 'crop')?.choices?.map(({ name }) => name);
+    assert.ok(names?.includes('pale'), JSON.stringify(names));
+  });
+
+  it('refuses a learningList step without "chooses", whose answer nothing would act on', () => {
+    assert.match(
+      problemsOf(files({})).join('\n'),
+      /step "crop" has the brewer "cropper", which answers with the out doc schema "learningList": give the step "chooses": "proposals"/,
+    );
+  });
+
+  it('refuses "chooses": "proposals" on a step whose brewer does not answer with learningList', () => {
+    const wrong = brewery({
+      recipes: [recipe('pale', [{ id: 'maltster', brewer: 'maltster', chooses: 'proposals' }])],
+    });
+    assert.match(
+      problemsOf(wrong).join('\n'),
+      /step "maltster" has "chooses", but its brewer "maltster" does not answer with the out doc schema "learningList"/,
+    );
+  });
+
+  it('refuses "chooses": "recipe" on a brewer that answers with learningList, saying what to give', () => {
+    assert.match(
+      problemsOf(files({ chooses: 'recipe' })).join('\n'),
+      /give the step "chooses": "proposals"/,
+    );
+  });
+});
+
 describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () => {
   const committing = { access: 'write', tree: 'task', git: { commit: true }, produces: 'commits' };
   const surveyor = brewer('surveyor', {

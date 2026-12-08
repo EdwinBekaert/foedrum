@@ -81,6 +81,11 @@ export interface Recipe {
   /** Whether the answer to the question of `stepId` chooses the batch's recipe (`chooses: "recipe"`). */
   choosesRecipe(stepId: string): boolean;
   /**
+   * Whether the answer to the question of `stepId` accepts proposals by their numbers
+   * (`chooses: "proposals"`).
+   */
+  choosesProposals(stepId: string): boolean;
+  /**
    * The step a person's `option` schedules (`chosenBy`), or `undefined` when the recipe has none;
    * no step continues to it.
    */

@@ -4,6 +4,7 @@
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
+import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
 import { MUTANTS, SURVEY, TASTING } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
@@ -104,12 +105,18 @@ export interface StepBrewer {
   /** On a step a person's choice schedules: that choice. */
   chosenBy?: ChosenBy;
   /**
-   * On a step that chooses the recipe: the Brewery's recipes but those that choose one, in order;
-   * on a step whose brewer names the recipes input or writes a plan, or that reviews a plan, those
-   * of type `brew`, the recipes a sub-order may run with (ADR 0365).
+   * On a step that chooses the recipe or accepts proposals: the Brewery's recipes but those with
+   * such a step, in order; on a step whose brewer names the recipes input or writes a plan, or that
+   * reviews a plan, those of type `brew`, the recipes a sub-order may run with (ADR 0365).
    */
   choices?: readonly RecipeChoice[];
 }
+
+/** What a step's `chooses` needs of its brewer: the out doc schema it answers with, and the record. */
+const CHOOSES = {
+  recipe: { schema: RECIPE_CHOICE, adr: 'ADR 0232' },
+  proposals: { schema: LEARNING_LIST, adr: 'ADR 0908a' },
+} as const;
 
 /** Why a recipe offered as a choice without guidance is refused, and the fix. */
 const unguidedLine = (name: string): string =>
@@ -393,8 +400,8 @@ interface LineStep {
   everyRound?: true;
   /** A brewer step whose attempts run as a person's session. */
   interactive?: true;
-  /** A brewer step whose answer chooses the batch's recipe. */
-  chooses?: true;
+  /** A brewer step whose answer chooses the batch's recipe, or accepts proposals by their numbers. */
+  chooses?: 'recipe' | 'proposals';
   /** The person's choice that schedules it, which no step continues to. */
   chosenBy?: ChosenBy;
 }
@@ -861,7 +868,8 @@ function lineRecipe(
     group: (id) => byId.get(id)?.group,
     everyRound: (id) => byId.get(id)?.everyRound === true,
     interactive: (id) => byId.get(id)?.interactive === true,
-    choosesRecipe: (id) => byId.get(id)?.chooses === true,
+    choosesRecipe: (id) => byId.get(id)?.chooses === 'recipe',
+    choosesProposals: (id) => byId.get(id)?.chooses === 'proposals',
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
     // A group is no check, and no step of the line.
@@ -1126,13 +1134,24 @@ function brewerLine(
       `step "${id}" is interactive and has a "${field}": a lens step is a Taster's headless review (ADR 0222)`,
     ];
   }
-  // Only a person's answer to a recipe choice's question chooses the recipe.
-  const choosing = brewer.output.schema === RECIPE_CHOICE;
-  if (choosing !== (step.chooses !== undefined)) {
+  // Only a person's answer to a recipe choice's question chooses the recipe, and only one to a
+  // learning list's accepts its proposals.
+  const choosing =
+    brewer.output.schema === RECIPE_CHOICE
+      ? 'recipe'
+      : brewer.output.schema === LEARNING_LIST
+        ? 'proposals'
+        : undefined;
+  if (choosing !== undefined && choosing !== step.chooses) {
+    const { schema, adr } = CHOOSES[choosing];
     return [
-      choosing
-        ? `step "${id}" has the brewer "${brewer.name}", which answers with the out doc schema "${RECIPE_CHOICE}": give the step "chooses": "recipe" (ADR 0232)`
-        : `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${RECIPE_CHOICE}" (ADR 0232)`,
+      `step "${id}" has the brewer "${brewer.name}", which answers with the out doc schema "${schema}": give the step "chooses": "${choosing}" (${adr})`,
+    ];
+  }
+  if (choosing === undefined && step.chooses !== undefined) {
+    const { schema, adr } = CHOOSES[step.chooses];
+    return [
+      `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${schema}" (${adr})`,
     ];
   }
   const refusedLens = [
@@ -1174,7 +1193,7 @@ function brewerLine(
     ...(group === undefined ? {} : { group }),
     ...(group !== undefined && step.everyRound === true ? { everyRound: true } : {}),
     ...(step.interactive === true ? { interactive: true } : {}),
-    ...(choosing ? { chooses: true as const } : {}),
+    ...(choosing === undefined ? {} : { chooses: choosing }),
     ...(step.chosenBy === undefined ? {} : { chosenBy: step.chosenBy }),
   };
   const [first] = stepLensFiles;
@@ -1616,7 +1635,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     );
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
-    const choosing = steps.flatMap(({ line }) => (line.chooses === true ? [line.id] : []));
+    const choosing = steps.flatMap(({ line }) => (line.chooses === undefined ? [] : [line.id]));
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
     stepBrewers.set(
       value.name,
@@ -1629,10 +1648,10 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       new Map(steps.flatMap(({ line, check }) => (check === undefined ? [] : [[line.id, check]]))),
     );
   }
-  // Every recipe but those that choose a recipe themselves: what a step that chooses offers. Of
-  // those, the `brew` ones: what the recipes input of any other brewer names, such as a plan's for
-  // its sub-orders, what a plan's out doc may name, and what a plan lens step judges those by
-  // (ADR 0365).
+  // Every recipe but those that choose a recipe or accept proposals themselves: what a step that
+  // chooses offers, and the names a proposal's recipe is among. Of those, the `brew` ones: what the
+  // recipes input of any other brewer names, such as a plan's for its sub-orders, what a plan's out
+  // doc may name, and what a plan lens step judges those by (ADR 0365).
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
