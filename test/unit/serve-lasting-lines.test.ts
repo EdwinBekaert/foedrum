@@ -199,8 +199,14 @@ describe('runServe', () => {
         after.every((event) => event.startsWith('rewrite: ')),
         screen.events.slice(at).join('\n'),
       );
-      assert.ok(after.some((event) => event.includes('#12 brewed ')), after.join('\n'));
-      assert.ok(after.some((event) => event.includes('#13 brewed ')), after.join('\n'));
+      assert.ok(
+        after.some((event) => event.includes('#12 brewed ')),
+        after.join('\n'),
+      );
+      assert.ok(
+        after.some((event) => event.includes('#13 brewed ')),
+        after.join('\n'),
+      );
       assert.deepStrictEqual(screen.printedOver, []);
     });
 

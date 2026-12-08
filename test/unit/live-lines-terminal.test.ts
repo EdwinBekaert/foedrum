@@ -111,15 +111,15 @@ const fakeRows = () => {
 };
 
 describe('liveLinesTerminal: when serve keeps live lines', () => {
-  it('is given on a TTY with TERM and CI unset, as on Windows', () => {
+  it('gives live lines on a TTY with TERM and CI unset, as on Windows', () => {
     assert.notEqual(liveLinesTerminal(fakeStream().stream, {}), undefined);
   });
 
-  it('is given on a TTY whose TERM is not dumb and whose CI is not set', () => {
+  it('gives live lines on a TTY whose TERM is not dumb and whose CI is not set', () => {
     assert.notEqual(liveLinesTerminal(fakeStream().stream, { TERM: 'xterm-256color' }), undefined);
   });
 
-  it('is not given when standard output is not a TTY: a pipe, a log, a plugin session', () => {
+  it('gives no live lines when standard output is not a TTY: a pipe, a log, a plugin session', () => {
     assert.equal(
       liveLinesTerminal(fakeStream({ isTTY: false }).stream, { TERM: 'xterm' }),
       undefined,
@@ -130,15 +130,15 @@ describe('liveLinesTerminal: when serve keeps live lines', () => {
     );
   });
 
-  it('is not given when TERM is dumb', () => {
+  it('gives no live lines when TERM is dumb', () => {
     assert.equal(liveLinesTerminal(fakeStream().stream, { TERM: 'dumb' }), undefined);
   });
 
-  it('is not given when CI is set', () => {
+  it('gives no live lines when CI is set', () => {
     assert.equal(liveLinesTerminal(fakeStream().stream, { TERM: 'xterm', CI: 'true' }), undefined);
   });
 
-  it('gives the marks of its environment', () => {
+  it('gives the live lines the marks of its environment', () => {
     const { stream } = fakeStream();
     assert.equal(liveLinesTerminal(stream, { WT_SESSION: 'x' }, 'win32')?.marks, BRAILLE_MARKS);
     assert.equal(liveLinesTerminal(stream, {}, 'win32')?.marks, ASCII_MARKS);
@@ -153,7 +153,7 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     return { ...fake, terminal };
   };
 
-  it('reads the width and the height of the stream each time, none while one is unknown', () => {
+  it('reads the width and the height of the stream for the live lines each time, none while one is unknown', () => {
     const fake = fakeStream({ columns: 120, rows: 40 });
     const terminal = liveLinesTerminal(fake.stream, {});
     assert.equal(terminal?.columns(), 120);
@@ -168,7 +168,7 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     assert.equal(terminal?.rows(), undefined);
   });
 
-  it('calls the handler when the stream is resized, until the returned function stops it', () => {
+  it('calls the live lines handler when the stream is resized, until the returned function stops it', () => {
     const { terminal, handlers } = terminalOf();
     let resized = 0;
     const stop = terminal.onResize(() => {
