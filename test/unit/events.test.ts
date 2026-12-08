@@ -302,6 +302,22 @@ const rejects = (
 ) => {
   assert.equal(schema.safeParse(value).success, false);
 };
+/** Refuses `value` with an issue at `path`, so a refusal for another reason does not pass. */
+const rejectsAt = (
+  schema: {
+    safeParse: (value: unknown) => {
+      success: boolean;
+      error?: { issues: { path: PropertyKey[] }[] };
+    };
+  },
+  value: unknown,
+  path: PropertyKey[],
+) => {
+  const result = schema.safeParse(value);
+  assert.equal(result.success, false);
+  const paths = (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
+  assert.ok(paths.includes(path.join('.')), `no issue at ${path.join('.')}: ${paths.join(' | ')}`);
+};
 
 // Each use sets its own dependencies.
 const threeSubOrders = eventBuilders['order.decomposed']({
@@ -377,15 +393,15 @@ describe('Event', () => {
 
       it(`rejects a ${source} choice that records no names`, () => {
         accepts(Event, choice);
-        rejects(Event, without(choice, 'offered'));
+        rejectsAt(Event, without(choice, 'offered'), ['offered']);
       });
 
       it(`rejects names that are not a list of recipe names on a ${source} choice`, () => {
         accepts(Event, { ...choice, offered: ['nip'] });
-        rejects(Event, { ...choice, offered: 'nip' });
-        rejects(Event, { ...choice, offered: [''] });
-        rejects(Event, { ...choice, offered: ['nip', 7] });
-        rejects(Event, { ...choice, offered: null });
+        rejectsAt(Event, { ...choice, offered: 'nip' }, ['offered']);
+        rejectsAt(Event, { ...choice, offered: [''] }, ['offered', 0]);
+        rejectsAt(Event, { ...choice, offered: ['nip', 7] }, ['offered', 1]);
+        rejectsAt(Event, { ...choice, offered: null }, ['offered']);
       });
     }
   });
