@@ -39,8 +39,16 @@ export const learningQuestion = (
 export interface LessonFacts {
   /** Every batch of the store in the store's order, and whether a sign of a wrong recipe is on it. */
   batches: readonly { id: string; signed: boolean }[];
-  /** A proposal an earlier list offered and its answer left out, with the batch that list was in. */
-  rejected: readonly { id: string; batch: string; sources: LearningProposal['sources'] }[];
+  /**
+   * A proposal an earlier list offered and its answer left out, with the batch that list was in and
+   * how many batches the store held when the list was answered.
+   */
+  rejected: readonly {
+    id: string;
+    batch: string;
+    answeredAt: number;
+    sources: LearningProposal['sources'];
+  }[];
 }
 
 /** The proposals of a list that reach a person, and those the check refused with the reason. */

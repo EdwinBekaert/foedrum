@@ -96,9 +96,16 @@ describe('checkProposals: a rule counts the batches that cite it', () => {
 });
 
 describe('checkProposals: a lesson a person left out counts only the batches after that list', () => {
-  const leftOut = (id: string, batch: string, cited: readonly string[]) => ({
+  /** A lesson the list of `batch` left out, answered as soon as `batch` was ordered unless `answeredAt` says later. */
+  const leftOut = (
+    id: string,
+    batch: string,
+    cited: readonly string[],
+    answeredAt = Number(batch.slice(1)),
+  ) => ({
     id,
     batch,
+    answeredAt,
     sources: cited.map((each) => cite(each)),
   });
 
@@ -157,6 +164,57 @@ describe('checkProposals: a lesson a person left out counts only the batches aft
   });
 });
 
+describe('checkProposals: a lesson a person left out counts only the batches after its answer', () => {
+  // b2's list was answered once b3 and b4 were in the store, so b3 and b4 are no teaching after it.
+  const leftOut = (cited: readonly string[], answeredAt: number, batch = 'b2') => ({
+    id: 'wide',
+    batch,
+    answeredAt,
+    sources: cited.map((each) => cite(each)),
+  });
+
+  it('refuses a lesson that cites two batches ordered between its list and the answer', () => {
+    const rejected = [leftOut(['b1'], 4)];
+    assert.deepEqual(refusedIds([proposal('wide', ['b3', 'b4'])], facts([], rejected), 1), [
+      'wide',
+    ]);
+  });
+
+  it('keeps that lesson once a batch ordered after the answer cites it, and counts one of them for one', () => {
+    const rejected = [leftOut(['b1'], 4)];
+    assert.deepEqual(keptIds([proposal('wide', ['b3', 'b4', 'b5'])], facts([], rejected), 1), [
+      'wide',
+    ]);
+    assert.deepEqual(refusedIds([proposal('wide', ['b3', 'b4', 'b5'])], facts([], rejected), 2), [
+      'wide',
+    ]);
+  });
+
+  it('counts a batch ordered just before the answer for nothing and the one just after it for one', () => {
+    const rejected = [leftOut(['b1'], 3)];
+    assert.deepEqual(refusedIds([proposal('wide', ['b3'])], facts([], rejected), 1), ['wide']);
+    assert.deepEqual(keptIds([proposal('wide', ['b4'])], facts([], rejected), 1), ['wide']);
+  });
+
+  it('holds a renamed lesson to the answer of the list that left out a source it cites', () => {
+    const rejected = [leftOut(['b1'], 4)];
+    assert.deepEqual(refusedIds([proposal('wider', ['b1', 'b3', 'b4'])], facts([], rejected), 1), [
+      'wider',
+    ]);
+    assert.deepEqual(keptIds([proposal('wider', ['b1', 'b3', 'b5'])], facts([], rejected), 1), [
+      'wider',
+    ]);
+  });
+
+  it('takes the latest answer, whatever the order of the lists that left the lesson out', () => {
+    const rejected = [leftOut(['b1'], 4, 'b3'), leftOut(['b1'], 2, 'b1')];
+    for (const order of [rejected, [...rejected].reverse()]) {
+      assert.deepEqual(refusedIds([proposal('wide', ['b3', 'b4'])], facts([], order), 1), ['wide']);
+      assert.deepEqual(keptIds([proposal('wide', ['b3', 'b5'])], facts([], order), 1), ['wide']);
+    }
+  });
+});
+
 describe('checkProposals: a guidance change counts only the batches a sign is on', () => {
   const guidance = (batches: readonly string[]) =>
     proposal('say-it', batches, { kind: 'guidance' });
@@ -174,7 +232,7 @@ describe('checkProposals: a guidance change counts only the batches a sign is on
   });
 
   it('holds a guidance change a person left out to the batches after that list that hold a sign', () => {
-    const rejected = [{ id: 'say-it', batch: 'b2', sources: [cite('b1')] }];
+    const rejected = [{ id: 'say-it', batch: 'b2', answeredAt: 2, sources: [cite('b1')] }];
     const given = facts(['b1', 'b3'], rejected);
     assert.deepEqual(refusedIds([guidance(['b1', 'b3', 'b4'])], given, 2), ['say-it']);
     assert.deepEqual(keptIds([guidance(['b3', 'b4', 'b5'])], facts(['b3', 'b5'], rejected), 2), [

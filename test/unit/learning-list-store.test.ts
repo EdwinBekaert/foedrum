@@ -68,6 +68,8 @@ describe('checkProposals: a batch a left-out lesson cited is no new teaching (AD
   const leftOut = (id: string, batch: string, cited: readonly string[]) => ({
     id,
     batch,
+    // Answered as soon as the batch was ordered.
+    answeredAt: Number(batch.slice(1)),
     sources: cited.map((each) => cite(each)),
   });
   const refusedIds = (given: LearningProposal, rejected: LessonFacts['rejected']) =>
@@ -92,7 +94,12 @@ describe('checkProposals: a batch a left-out lesson cited is no new teaching (AD
   it('keeps counting the batches of a lesson no left-out lesson matches', () => {
     // `other` names b3 under another step, so it shares no source with `fresh` and must not hide b3.
     const rejected: LessonFacts['rejected'] = [
-      { id: 'other', batch: 'b2', sources: [{ batch: 'b3', step: 'green', attempt: 1 }] },
+      {
+        id: 'other',
+        batch: 'b2',
+        answeredAt: 2,
+        sources: [{ batch: 'b3', step: 'green', attempt: 1 }],
+      },
     ];
     const checked = checkProposals([proposal('fresh', ['b3', 'b4'])], { batches, rejected }, 2);
     assert.deepEqual(checked.refused, []);
@@ -187,12 +194,48 @@ describe('lessonFactsOf: what the store records for the check (ADR 0908e)', () =
     ]);
   });
 
-  it('lists each proposal an answered list offered and its answer left out, with the list its batch', () => {
+  it('lists each proposal an answered list offered and its answer left out, with the list its batch and the batches the store held at its answer', () => {
     const { rejected } = lessonFactsOf(fold(events));
     assert.deepEqual(rejected, [
-      { id: 'first', batch: 'b2', sources: [cite('b1')] },
-      { id: 'third', batch: 'b2', sources: [cite('b3')] },
+      { id: 'first', batch: 'b2', answeredAt: 3, sources: [cite('b1')] },
+      { id: 'third', batch: 'b2', answeredAt: 3, sources: [cite('b3')] },
     ]);
+  });
+
+  it('counts the batches the store held when the list was answered, not when it was asked or at the end', () => {
+    const answeredWith = (before: string[], after: string[]) => {
+      const ids = (batchIds: string[]) =>
+        batchIds.flatMap((id) => ordered(id, Number(id.slice(1))));
+      const { rejected } = lessonFactsOf(
+        fold([...ids(before), ...answered('b2', learningQuestion(listed), [2]), ...ids(after)]),
+      );
+      return rejected.map(({ id, answeredAt }) => `${id}@${answeredAt}`);
+    };
+    assert.deepEqual(answeredWith(['b1', 'b2'], ['b3', 'b4']), ['first@2', 'third@2']);
+    assert.deepEqual(answeredWith(['b1', 'b2', 'b3'], ['b4']), ['first@3', 'third@3']);
+    assert.deepEqual(answeredWith(['b1', 'b2', 'b3', 'b4'], []), ['first@4', 'third@4']);
+  });
+
+  it('gives each list the place of its own answer when two lists are answered among later batches', () => {
+    const earlier = [proposal('fourth', ['b2']), proposal('fifth', ['b2'])];
+    const { rejected } = lessonFactsOf(
+      fold([
+        ...ordered('b1', 1),
+        ...ordered('b2', 2),
+        ...answered('b1', learningQuestion(earlier), [1]),
+        ...ordered('b3', 3),
+        ...answered('b2', learningQuestion(listed), [2]),
+        ...ordered('b4', 4),
+      ]),
+    );
+    assert.deepEqual(
+      rejected.map(({ id, batch, answeredAt }) => ({ id, batch, answeredAt })),
+      [
+        { id: 'fifth', batch: 'b1', answeredAt: 2 },
+        { id: 'first', batch: 'b2', answeredAt: 3 },
+        { id: 'third', batch: 'b2', answeredAt: 3 },
+      ],
+    );
   });
 
   it('lists none for a list whose question kept no proposal ids', () => {
