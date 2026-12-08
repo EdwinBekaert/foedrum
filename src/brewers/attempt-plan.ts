@@ -29,6 +29,7 @@ import {
   sinceRewind,
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
+import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
@@ -50,7 +51,11 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
-import { LEARNING_LIST, learningListOutDocOf } from '../schemas/learning-list.ts';
+import {
+  LEARNING_LIST,
+  type LearningProposal,
+  learningListOutDocOf,
+} from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -161,7 +166,8 @@ export interface PlanFacts {
  * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
  * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
- * only with them, and so does each proposal of a learning list.
+ * only with them, and so does each proposal of a learning list, which `check` also holds to the store
+ * (ADR 0908e).
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -169,6 +175,7 @@ export function attemptLimits(
   blocking = false,
   lenses?: readonly string[],
   choices: readonly string[] = [],
+  check?: (proposals: readonly LearningProposal[]) => ProposalCheck,
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -192,7 +199,7 @@ export function attemptLimits(
                 : name === RECIPE_CHOICE
                   ? recipeChoiceOutDocOf(choices)
                   : name === LEARNING_LIST
-                    ? learningListOutDocOf(choices)
+                    ? learningListOutDocOf(choices, check)
                     : name === SURVEY
                       ? SurveyOutDoc
                       : name === MUTANTS

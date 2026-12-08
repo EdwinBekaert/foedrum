@@ -4,6 +4,7 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Batch, State, Taught } from './fold.ts';
+import type { LessonFacts } from './learning-list.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 
@@ -68,6 +69,29 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
       ];
     }
   }
+};
+
+/**
+ * What `state` records for the check of a list's proposals (ADR 0908e): its batches in the store's
+ * order, those with a sign on them, and each proposal an answered list offered and left out.
+ */
+export const lessonFactsOf = (state: State): LessonFacts => {
+  const batches = [...state.batches.values()];
+  return {
+    batches: batches.map(({ id, taught }) => ({
+      id,
+      signed: (taught ?? []).some(({ kind }) => kind !== 'list'),
+    })),
+    rejected: batches.flatMap(({ id: batch, taught }) =>
+      (taught ?? []).flatMap((each) =>
+        each.kind !== 'list'
+          ? []
+          : each.lessons
+              .filter((_, at) => !each.accepted.includes(at + 1))
+              .map(({ id, sources }) => ({ id, batch, sources })),
+      ),
+    ),
+  };
 };
 
 /** The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds. */

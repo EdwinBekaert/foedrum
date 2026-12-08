@@ -1,5 +1,6 @@
 // Step outcome, the single contract every step ends with (docs/design/engine/step-outcome.md).
 
+import { Lesson } from './lesson.ts';
 import { z } from './zod.ts';
 
 export const NonEmpty = z.string().regex(/\S/, 'Must not be empty');
@@ -11,6 +12,8 @@ export const Question = z
     options: z.array(NonEmpty).min(2),
     recommended: NonEmpty,
     whyBlocking: NonEmpty,
+    // Only a learning list's question holds them: one per option but the last, in its order.
+    lessons: z.array(Lesson).exactOptional(),
   })
   .refine((question) => question.options.includes(question.recommended), {
     message: 'Must be one of the options',

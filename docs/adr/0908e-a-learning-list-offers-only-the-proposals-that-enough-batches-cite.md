@@ -13,6 +13,10 @@ A proposal one batch cites is a guess, and a lesson a person already left out co
 - A proposal a person left out counts only the batches after the latest list that left it out, matched by its id or by a source (batch, step and attempt) it shares with the left-out one.
 - A guidance change counts only the batches a sign of a wrong recipe is on.
 
+- The check runs when the step's out doc is read, from the facts of the folded store: `lessonRepeats` reaches the attempt plans, which build the out doc schema with the check.
+- The list offers the proposals the check keeps, and the last line of its question's `whyBlocking` says how many were left out and why; when it keeps none the step ends `done` with that line as its summary.
+- A question keeps `lessons`, the id and sources of each offered proposal in the order of its options, and the fold keeps them with the answered list, so a later list finds a lesson a person left out by id or by source.
+
 ## Consequences
 - A model's ids and sources decide nothing a person sees until the store backs them.
 - A renamed lesson does not return before new batches teach it again.
