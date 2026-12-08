@@ -266,7 +266,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     assert.deepStrictEqual(log.state().orders.get(7)?.subOrders, [8, 9, 10]);
   });
 
-  it('records order.decomposed after the last effect, and the ready set starts the unblocked sub-order', async () => {
+  it("records order.decomposed after the last effect, and the ready set leaves a code blocker to the Brewery issue's links", async () => {
     approved();
     // The last "blocked by" link fails and does not land: nothing is decomposed yet.
     const isLink = (method: string, path: string) =>
@@ -286,12 +286,19 @@ describe('planIssueEffects (ADR 0285)', () => {
       { subOrder: 10, blockedBy: 8, kind: 'release' },
     ]);
     assert.deepStrictEqual(log.state().subOrders.get(9)?.repo, 'acme/web');
+    // #9 waits on #8's code in the plan's record, which no longer holds it; #10 waits for #8's release.
     assert.deepStrictEqual(readySubOrders(log.state()), [
       {
         order: 7,
         issue: 8,
         parentBatchId: '7-1',
         plan: { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'api' },
+      },
+      {
+        order: 7,
+        issue: 9,
+        parentBatchId: '7-1',
+        plan: { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'ui' },
       },
     ]);
   });
@@ -715,7 +722,7 @@ describe('planIssueEffects (ADR 0285)', () => {
       assert.equal(state.batches.get('web-3')?.decomposed, true);
     });
 
-    it('lets the ready set start the unblocked sub-order at the claimed order, under its batch', async () => {
+    it("lets the ready set start the sub-orders no release holds at the claimed order, under its batch, the code blocker left to the Brewery issue's links", async () => {
       claimed();
       await (await open()).applyEffects();
       assert.deepStrictEqual(readySubOrders(log.state()), [
@@ -724,6 +731,12 @@ describe('planIssueEffects (ADR 0285)', () => {
           issue: 8,
           parentBatchId: 'web-3',
           plan: { batchId: 'web-3', stepId: 'plan', attempt: 1, entry: 'api' },
+        },
+        {
+          order: 7,
+          issue: 9,
+          parentBatchId: 'web-3',
+          plan: { batchId: 'web-3', stepId: 'plan', attempt: 1, entry: 'ui' },
         },
       ]);
     });

@@ -850,7 +850,7 @@ describe('foedrum rank (ADR 0208)', () => {
       });
     });
 
-    it("queues the ready sub-order at the Brewery issue's arrival, among the orders", () => {
+    it("queues the sub-orders at the Brewery issue's arrival, among the orders, the one waiting on a recorded blocker too", () => {
       const queued = intakeQueue(
         log.state(),
         { brewery: withOrder()[brewery] ?? [], repositories: [] },
@@ -859,11 +859,11 @@ describe('foedrum rank (ADR 0208)', () => {
       // Order #12 arrived at 3 and #13 at 5, the claimed order's Brewery issue #30 at 6.
       assert.deepStrictEqual(
         queued.map(({ order, subOrder }) => subOrder?.issue ?? order.issue),
-        [12, 13, 31],
+        [12, 13, 31, 32],
       );
     });
 
-    it("queues the ready sub-order where a rank put the claimed order, which the rank of its Brewery issue's number names", async () => {
+    it("queues the sub-orders where a rank put the claimed order, which the rank of its Brewery issue's number names", async () => {
       assert.deepStrictEqual(
         await run(['rank', '#30', 'first'], queue),
         ok('#30 marked to finish first: place 1 of 6 in the queue\n'),
@@ -879,7 +879,7 @@ describe('foedrum rank (ADR 0208)', () => {
       );
       assert.deepStrictEqual(
         queued.map(({ order, subOrder }) => subOrder?.issue ?? order.issue),
-        [31, 12, 13],
+        [31, 32, 12, 13],
       );
     });
 

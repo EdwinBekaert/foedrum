@@ -34,14 +34,20 @@ export interface Limits {
   recipe(name: string): number | undefined;
 }
 
+/** A link that holds an issue: `#3` in its own repository, `owner/name#3` else. */
+export interface HoldingLink {
+  link: string;
+  state: 'open' | 'dropped';
+}
+
 /** Why the intake does not start an entry of its queue now, or route a batch. */
 export type Hold =
   | { kind: 'recipe'; recipe: string; limit: number }
   | { kind: 'open_orders'; limit: number }
   /** The sub-order `holder` is Ordered or Brewing, and its touches overlap the held sub-order's. */
   | { kind: 'touches'; holder: number }
-  /** The open issues it is "blocked by" on GitHub: `#3` in its own repository, `owner/name#3` else. */
-  | { kind: 'blocked'; by: readonly string[] };
+  /** The issues it is "blocked by" on GitHub that hold it: open ones, and for a sub-order the dropped ones its plan names. */
+  | { kind: 'blocked'; by: readonly HoldingLink[] };
 
 /** The limits of `openOrders` and the recipes' own `concurrency`. */
 export const limitsOf = (openOrders: number, recipes: Recipes): Limits => ({
@@ -257,7 +263,7 @@ export const holdText = (hold: Hold): string => {
     case 'touches':
       return `its touches overlap sub-order #${hold.holder}'s, whose batch is ordered or brewing (touches)`;
     case 'blocked':
-      return `blocked by ${hold.by.map((issue) => `${issue} (open)`).join(', ')}`;
+      return `blocked by ${hold.by.map(({ link, state }) => `${link} (${state})`).join(', ')}`;
     default: {
       const unhandled: never = hold;
       throw new Error(`Unhandled hold ${JSON.stringify(unhandled)}`);

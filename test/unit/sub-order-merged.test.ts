@@ -120,9 +120,13 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.equal(recorded[0]?.type === 'sub_order.merged' && recorded[0].at, now.toISOString());
   });
 
-  it("counts the sub-order's pull request as merged, and readies its code dependant", () => {
+  it("counts the sub-order's pull request as merged, which leaves its code dependant to its Brewery issue's links, ready before and after", () => {
     append(split);
-    assert.ok(!readySubOrders(state()).some(({ issue }) => issue === 145), 'held before');
+    assert.deepEqual(mergedOf(state(), 144), []);
+    assert.ok(
+      readySubOrders(state()).some(({ issue }) => issue === 145),
+      'ready before',
+    );
     merged([144]);
     assert.deepEqual(mergedOf(state(), 144), [byHand]);
     assert.ok(
