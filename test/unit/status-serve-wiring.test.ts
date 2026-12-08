@@ -8,6 +8,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
+import type { SlowLoop } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
@@ -147,7 +148,7 @@ describe("cliFromCheckout: foedrum status, the serve of its Brewery and the chec
       'the last slow loop of serve ended 2026-12-03 15:26 UTC and took 61 s; slowest: tick 61 s, drive 12-1 60 s';
 
     /** A store as a serve left it: its heartbeat at `seen` and the loop it recorded as slow. */
-    const storeWithSlowLoop = (seen: Date, loop: typeof slow | undefined): void => {
+    const storeWithSlowLoop = (seen: Date, loop: SlowLoop | undefined): void => {
       const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
       try {
         writer.withTransaction((tx) => {
@@ -171,6 +172,28 @@ describe("cliFromCheckout: foedrum status, the serve of its Brewery and the chec
       assert.equal(lines[0], 'serve is not running (last seen 2026-12-03 15:28 UTC)');
       assert.equal(lines[1], SLOW_LINE, stdout);
       assert.ok(lines.indexOf('No batches.') > 1, stdout);
+    });
+
+    it('names the parts of a tick that a serve recorded as the slowest (#1661)', async () => {
+      storeWithSlowLoop(new Date('2026-12-03T15:28:41.000Z'), {
+        ...slow,
+        slowest: [
+          { part: 'state branch flush' as const, ms: 61_000 },
+          { part: 'effects' as const, batchId: '12-1', ms: 45_000 },
+          { part: 'cleanup' as const, batchId: '13-1', ms: 30_000 },
+        ],
+      });
+      const { exitCode, stdout, stderr } = await status(
+        gitAnswering(answer('0\n')),
+        () => undefined,
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      assert.equal(
+        stdout.split('\n')[1],
+        'the last slow loop of serve ended 2026-12-03 15:26 UTC and took 61 s; slowest: state branch flush 61 s, effects 12-1 45 s, cleanup 13-1 30 s',
+        stdout,
+      );
     });
 
     it('says nothing of a slow loop where a serve recorded none: regression test', async () => {
