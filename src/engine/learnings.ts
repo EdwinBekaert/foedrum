@@ -5,6 +5,7 @@
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Batch, State, Taught } from './fold.ts';
 import { receiptParts } from './receipt.ts';
+import { oneLine } from './stuck-text.ts';
 
 /** A house-yeast rule the base already holds: its frontmatter and its text. */
 export interface BaseRule {
@@ -16,8 +17,6 @@ export interface BaseRule {
 export interface LearningsInput {
   text: string;
 }
-
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** The lines of what an attempt of `batch` took and handed over, by step and then attempt number. */
 const attemptLines = (batch: Batch): string[] =>
