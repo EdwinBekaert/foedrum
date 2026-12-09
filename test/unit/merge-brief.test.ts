@@ -123,6 +123,15 @@ const recipes = fakeRecipes({
     routes: { [OPEN]: { pull_request: 'fix' } },
     pullRequests: [],
   }),
+  // Brett's findings go back to the Gauger once; the Taster comes after Brett.
+  gauged: fakeRecipe({
+    steps: ['gauge', 'red', 'implement', 'mutants', 'taste', OPEN],
+    checks: ['red'],
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { mutants: { findings: 'gauge' } },
+    maxRounds: 1,
+    pullRequests: [],
+  }),
   // A Brett step after the change, advisory.
   mutated: fakeRecipe({
     steps: ['implement', 'mutants', OPEN],
@@ -655,6 +664,54 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(
         await brief(),
         /`taste`: left open by a skip: its attempt 1 was blocked by its findings/,
+      );
+    });
+
+    it("lists Brett's finding as left open when a person skipped the Gauger round it sent, which went on to the Taster", async () => {
+      order('gauged');
+      run('gauge');
+      run('red', done, { readings: [redReading] });
+      run('implement');
+      run('mutants', {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'A mutant survives',
+        findings: [
+          { severity: 'major', why: 'The mutant is alive', introduced: true, file: 'src/a.ts' },
+        ],
+      });
+      // The Gauger's round that Brett's findings sent: it committed nothing, so its tip is its start.
+      const round = { batchId: 'web-7', stepId: 'gauge', attempt: 2 };
+      accept({
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          ...round,
+          worktree: { repo: 'acme/web', path: '/w/gauge', branch: 'gauge', commit: tip },
+        }),
+      });
+      accept({
+        kind: 'finish',
+        ...round,
+        ending: { kind: 'blocked', blockerKind: 'findings', summary: 'The mutant is equivalent' },
+        tip,
+      });
+      assert.equal(batch().lane.kind, 'stuck');
+      accept({ kind: 'skip', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      // The batch goes on after Brett, whose round sent it: no red proof runs on the unchanged tree.
+      assert.equal(batch().steps.get('taste')?.attempts.get(1)?.phase, 'scheduled');
+      assert.equal(batch().steps.get('red')?.attempts.size, 1);
+      run('taste');
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /- `mutants`: left open by a skip: its attempt 1 was blocked by its findings/,
+      );
+      assert.match(
+        body,
+        /- `mutants`: left open by a skip: major in src\/a\.ts: The mutant is alive/,
       );
     });
   });
