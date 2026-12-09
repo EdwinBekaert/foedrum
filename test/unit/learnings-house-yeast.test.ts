@@ -8,10 +8,8 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { learningsInput } from '../../src/engine/learnings.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
-import type { HouseYeastSelection } from '../../src/schemas/house-yeast.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-
-const at = '2026-10-15T12:00:00.000Z';
+import { finishedAttempt as attempt } from '../helpers/finished-attempt.ts';
+import { ordered as orderedWith } from '../helpers/lens-events.ts';
 
 const textOf = (events: readonly Event[]): string => learningsInput(fold([...events]), []).text;
 
@@ -19,25 +17,7 @@ const textOf = (events: readonly Event[]): string => learningsInput(fold([...eve
 const selectionLines = (text: string): string[] =>
   text.split('\n').filter((line) => line.includes('house-yeast'));
 
-const ordered = (batchId: string, issue: number): Event[] => [
-  eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId, recipe: 'pint', reason: 'label' }),
-];
-
-/** Attempt `n` of `stepId` in `batchId`, scheduled, started and finished with `more`. */
-const attempt = (
-  batchId: string,
-  stepId: string,
-  n: number,
-  more: { houseYeast?: HouseYeastSelection; receipt?: Receipt } = {},
-): Event[] => {
-  const ref = { batchId, stepId, attempt: n };
-  return [
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    eventBuilders['step.started']({ ...ref, at }),
-    eventBuilders['step.finished']({ ...ref, at, ...more }),
-  ];
-};
+const ordered = (batchId: string, issue: number): Event[] => orderedWith(batchId, issue, 'pint');
 
 describe('learningsInput: the house-yeast selection of each attempt (ADR 1189)', () => {
   it('writes the rules an attempt was given and those a budget cut, on a line with its place', () => {

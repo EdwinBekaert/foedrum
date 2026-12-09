@@ -20,7 +20,8 @@ import type { Event } from '../../src/schemas/events.ts';
 import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -28,7 +29,7 @@ const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
 
 /** A rule proposal that `batches` cite, as a cropper writes it. */
-const rule = (id: string, batches: readonly string[] = ['b1']) => ({
+const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal => ({
   id,
   kind: 'rule',
   text: `${id} text`,
@@ -37,9 +38,18 @@ const rule = (id: string, batches: readonly string[] = ['b1']) => ({
   sources: batches.map(cite),
 });
 
+/**
+ * A curation as a cropper writes it: the fields a rule proposal shares with it, its kind and the
+ * rules it is about. The engine's proposal type has no curation kind until the change adds it.
+ */
+type Curation = Pick<LearningProposal, 'id' | 'text' | 'scope'> & {
+  kind: 'retire' | 'merge' | 'combine';
+  rules: string[];
+};
+
 // A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
 // holds no rule id, so an option that shows an id shows it from `rules`.
-const retire = (fields: Record<string, unknown> = {}) => ({
+const retire = (fields: Partial<Curation> = {}): Curation => ({
   id: 'retire-old-poll-rule',
   kind: 'retire',
   text: 'No attempt was given it in 14 attempts of 6 batches',
@@ -47,7 +57,7 @@ const retire = (fields: Record<string, unknown> = {}) => ({
   rules: ['old-poll-rule'],
   ...fields,
 });
-const merge = (fields: Record<string, unknown> = {}) => ({
+const merge = (fields: Partial<Curation> = {}): Curation => ({
   id: 'merge-the-stub-rules',
   kind: 'merge',
   text: 'Both say a stub throws not implemented, in the same words',
@@ -55,7 +65,7 @@ const merge = (fields: Record<string, unknown> = {}) => ({
   rules: ['name-the-stub', 'stub-throws'],
   ...fields,
 });
-const combine = (fields: Record<string, unknown> = {}) => ({
+const combine = (fields: Partial<Curation> = {}): Curation => ({
   id: 'combine-the-deadline-rules',
   kind: 'combine',
   text: 'Both say a wait names its deadline, for a poll and for a retry',
@@ -64,9 +74,9 @@ const combine = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-/** A proposal in the type the engine takes: a curation is one of its kinds. */
-const proposalOf = (fields: Record<string, unknown>): LearningProposal =>
-  fields as unknown as LearningProposal;
+/** A curation in the type the engine takes, which is one of its kinds once the change is built. */
+const proposalOf = (curation: Curation): LearningProposal =>
+  curation as unknown as LearningProposal;
 
 const listing = (proposals: unknown[]) => ({
   status: 'needs_input',
@@ -160,7 +170,7 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
 });
 
 describe('learningQuestion: the option of a curation (ADR 1189)', () => {
-  const proposals = [proposalOf(retire()), proposalOf(merge()), proposalOf(combine())];
+  const proposals = [retire(), merge(), combine()].map((curation) => proposalOf(curation));
 
   it('numbers each curation as one line that starts with its kind, then shows its text, its scope and every rule it is about', () => {
     const { options } = learningQuestion(proposals);
@@ -184,7 +194,7 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
   });
 
   it('keeps no sources for a curation, and its id, in the order of the options', () => {
-    const { lessons } = learningQuestion([proposalOf(rule('a-rule')), ...proposals]);
+    const { lessons } = learningQuestion([rule('a-rule'), ...proposals]);
     assert.deepEqual(lessons, [
       { id: 'a-rule', sources: [cite('b1')] },
       { id: 'retire-old-poll-rule', sources: [] },
@@ -204,14 +214,15 @@ describe('checkProposals: a curation needs no batch that cites it (ADR 1189)', (
     batches: ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false })),
     rejected,
   });
-  const keptIds = (
-    proposals: Record<string, unknown>[],
-    given: LessonFacts,
-    lessonRepeats: number,
-  ) => checkProposals(proposals.map(proposalOf), given, lessonRepeats).kept.map(({ id }) => id);
+  const keptIds = (curations: Curation[], given: LessonFacts, lessonRepeats: number) =>
+    checkProposals(
+      curations.map((curation) => proposalOf(curation)),
+      given,
+      lessonRepeats,
+    ).kept.map(({ id }) => id);
 
   it('keeps a curation that cites nothing at a lessonRepeats of 2, and still refuses a rule one batch cites', () => {
-    const result = checkProposals([proposalOf(rule('narrow')), proposalOf(retire())], facts(), 2);
+    const result = checkProposals([rule('narrow'), proposalOf(retire())], facts(), 2);
     assert.deepEqual(
       result.kept.map(({ id }) => id),
       ['retire-old-poll-rule'],
@@ -262,11 +273,6 @@ describe('checkProposals: a curation needs no batch that cites it (ADR 1189)', (
 });
 
 describe('lessonFactsOf: a person decides a curation by its number in the same answer (ADR 1189)', () => {
-  const ordered = (batchId: string, issue: number): Event[] => [
-    eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe: 'pint', reason: 'label' }),
-  ];
-
   /** Batch `batchId`'s crop step asked `question`, and a person accepted `numbers`. */
   const answered = (batchId: string, question: Question, numbers: number[]): Event[] => {
     const ref = { batchId, stepId: 'crop', attempt: 1 };
@@ -294,14 +300,14 @@ describe('lessonFactsOf: a person decides a curation by its number in the same a
     ];
   };
 
-  const question = learningQuestion([
-    proposalOf(rule('a-rule')),
-    proposalOf(retire()),
-    proposalOf(merge()),
-  ]);
+  const question = learningQuestion([rule('a-rule'), proposalOf(retire()), proposalOf(merge())]);
   const left = (numbers: number[]) =>
     lessonFactsOf(
-      fold([...ordered('b1', 1), ...ordered('b2', 2), ...answered('b2', question, numbers)]),
+      fold([
+        ...ordered('b1', 1, 'pint'),
+        ...ordered('b2', 2, 'pint'),
+        ...answered('b2', question, numbers),
+      ]),
     ).rejected;
 
   it('lists a curation the answer left out, with no sources, as it lists a rule', () => {
@@ -356,12 +362,8 @@ describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 11
   const loaded = croppingBrewery('pale', 'nip');
   const ref = { batchId: '12-1', stepId: 'crop', attempt: 1 };
   const events: Event[] = [
-    ...['e1', 'e2'].flatMap((batchId, issue) => [
-      eventBuilders['batch.ordered']({ batchId, order: { issue: issue + 1 }, routeBy: at }),
-      recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
-    ]),
-    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
+    ...['e1', 'e2'].flatMap((batchId, issue) => ordered(batchId, issue + 1, 'nip')),
+    ...ordered('12-1', 12, 'pale'),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
     ...['e1', 'e2'].map((batchId) =>
       eventBuilders['step.scheduled']({ batchId, stepId: 'taste', attempt: 1, deadlineAt: at }),
