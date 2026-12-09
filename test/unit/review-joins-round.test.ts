@@ -102,6 +102,7 @@ const running = (
     attempt: n,
     session: {
       id: id(n),
+      agent: 'claude_sub',
       ...(resumes === undefined ? {} : { resumes: id(resumes) }),
       worktree: `work/b1/plan/${n}`,
     },

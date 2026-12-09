@@ -88,7 +88,7 @@ const proposing: Event[] = [
     stepId: 'brew',
     attempt: 1,
     at,
-    session: { id: sessionId, worktree },
+    session: { id: sessionId, agent: 'claude_sub', worktree },
     worktree: {
       repo: 'acme/api',
       path: worktree,

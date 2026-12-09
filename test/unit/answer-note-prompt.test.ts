@@ -53,7 +53,7 @@ const startedOf = (stepId: string, attempt: number): Event => {
   return eventBuilders['step.started']({
     ...refOf(stepId, attempt),
     at,
-    session: { id: sessionId, worktree: path },
+    session: { id: sessionId, agent: 'claude_sub', worktree: path },
     worktree: {
       repo: 'acme/api',
       path,

@@ -263,7 +263,7 @@ describe('an unaccepted proposal and later prompts', () => {
   const inTree = (at: typeof gauge, path: string) => ({
     at: '2026-10-15T12:00:00.000Z',
     ...at,
-    session: { id: sessionId, worktree: path },
+    session: { id: sessionId, agent: 'claude_sub', worktree: path },
     worktree: {
       repo: 'acme/api',
       path,

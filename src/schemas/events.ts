@@ -197,6 +197,10 @@ export type Surface = z.infer<typeof Surface>;
  */
 export const SessionRef = z.strictObject({
   id: Id,
+  // Stub: the agent is not recorded yet, and a session that names one is not read.
+  agent: PathSafeId.refine(() => {
+    throw new Error('not implemented');
+  }).optional(),
   resumes: Id.optional(),
   worktree: NonEmpty,
   fallback: NonEmpty.optional(),

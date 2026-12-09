@@ -177,6 +177,7 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
         ...ref,
         session: {
           id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
           worktree: join('/work', 'mutate-1'),
         },
         worktree: worktree('mutate-1', 'b'.repeat(40)),

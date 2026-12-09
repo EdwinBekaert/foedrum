@@ -20,7 +20,7 @@ export interface SessionFacts {
   model: string;
   claudeVersion: string;
   /** The login claude named: `apiKeyHelper`, `/login managed key`, `ANTHROPIC_API_KEY`, `none`, … */
-  apiKeySource: string;
+  apiKeySource?: string;
 }
 
 export type InitCheck =

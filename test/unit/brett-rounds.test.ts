@@ -70,7 +70,7 @@ const started = (stepId: string, attempt: number, commit: string) =>
   eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at(stepId, attempt),
-    session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
+    session: { id: SESSION, agent: 'claude_sub', worktree: join('/work', `${stepId}-${attempt}`) },
     worktree: worktree(`${stepId}-${attempt}`, commit),
   });
 

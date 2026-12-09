@@ -209,6 +209,8 @@ export interface DriverOptions {
   resumes?: (attempt: AttemptRef) => boolean;
   /** The id of a new session; default `randomUUID`. */
   sessionId?: () => string;
+  /** The agent every brewer attempt runs on, as foedrum.jsonc names it: not recorded yet. */
+  agent?: string;
   /**
    * Which of the batches its owner held at its start it drives on: every one by default. An
    * interactive driver keeps none, so a batch it left earlier lapses within a lease instead of

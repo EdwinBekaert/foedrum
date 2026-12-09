@@ -182,7 +182,7 @@ describe('renderStatus', () => {
       startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: at,
-      session: { id, resumes: id, worktree: 'work/7-1/brew/1' },
+      session: { id, agent: 'claude_sub', resumes: id, worktree: 'work/7-1/brew/1' },
     };
     const text = renderStatus(batch({ steps: new Map([step('brew', overran, resumed)]) }), steps);
     assert.equal(

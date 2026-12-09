@@ -89,7 +89,7 @@ const attempt = (batchId: string, n: number, more: object = {}): Event[] => {
     eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
-      session: { id: sessionId, worktree, ...more },
+      session: { id: sessionId, agent: 'claude_sub', worktree, ...more },
       worktree: {
         repo: 'acme/api',
         path: worktree,
@@ -409,7 +409,7 @@ describe('the order input holds the comments', () => {
 });
 
 describe('a resumed session hears the comments made since (ADR 0338)', () => {
-  const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
+  const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
   const failed: StepOutcome = { kind: 'failed', retryable: true, reason: 'it stopped' };
   const heard = (id: number, repo = 'acme/brewery', issue = 12) => ({ repo, issue, id });
   /** Attempt `n` of step brew of `batchId`, and when an attempt of it ended. */
@@ -422,7 +422,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
   };
@@ -602,7 +602,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: other, worktree },
+        session: { id: other, agent: 'claude_sub', worktree },
         worktree: {
           repo: 'acme/api',
           path: worktree,
@@ -622,7 +622,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 3,
-        session: { id: other, resumes: other, worktree },
+        session: { id: other, agent: 'claude_sub', resumes: other, worktree },
       }),
     ];
     const plans = resumedPlans(events, async () => [comment(700, 'New to this session.')]);
@@ -763,7 +763,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         batchId: '12-1',
         stepId: 'brew',
         attempt: 2,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
     const plans = resumedPlans(events, async () => [
@@ -967,7 +967,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...first,
-        session: { id: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', worktree },
         worktree: {
           repo: 'acme/api',
           path: worktree,
@@ -994,7 +994,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...second,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     });
     const plans = createAttemptPlans({
@@ -1184,7 +1184,7 @@ describe("a label-approved order's comments are those made before its approval (
   });
 
   it("a resumed session is not told that a stranger's approved comment is a maintainer's", async () => {
-    const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
+    const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
     const events = [
       ...claimed,
       eventBuilders['step.finished']({
@@ -1207,7 +1207,7 @@ describe("a label-approved order's comments are those made before its approval (
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
     const plans = plansWith(
@@ -1224,7 +1224,7 @@ describe("a label-approved order's comments are those made before its approval (
   });
 
   it('a resumed session is told only the comments the approval approved', async () => {
-    const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
+    const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
     const events = [
       ...claimed,
       eventBuilders['step.finished']({
@@ -1248,7 +1248,7 @@ describe("a label-approved order's comments are those made before its approval (
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
     const plans = plansWith(

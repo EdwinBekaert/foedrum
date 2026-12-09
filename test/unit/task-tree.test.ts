@@ -146,7 +146,7 @@ describe('attemptStart (ADR 0358)', () => {
 describe('attemptStart of a resumed success (ADR 0358, ADR 0117)', () => {
   it('starts at the branch of the worktree the resumed session ran in', () => {
     const sha = 'd'.repeat(40);
-    const session = { id: 's1', worktree: 'work/gauge/1' };
+    const session = { id: 's1', agent: 'claude_sub', worktree: 'work/gauge/1' };
     const first = {
       phase: 'finished',
       finishedAt: '2026-10-15T12:00:00.000Z',
@@ -168,7 +168,7 @@ describe('attemptStart of a resumed success (ADR 0358, ADR 0117)', () => {
       startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: '2026-11-08T12:00:00.000Z',
-      session: { id: 's1', resumes: 's1', worktree: 'work/gauge/1' },
+      session: { id: 's1', agent: 'claude_sub', resumes: 's1', worktree: 'work/gauge/1' },
       outcome: { kind: 'succeeded', output: null },
     } as const;
     const batch: Batch = {

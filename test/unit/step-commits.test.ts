@@ -145,7 +145,11 @@ describe('stepCommits (ADR 0478)', () => {
     recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
   ];
   const ids = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
-  const session = { id: 'gauge-session', worktree: '/work/acme.api/attempts/12-1/gauge/1' };
+  const session = {
+    id: 'gauge-session',
+    agent: 'claude_sub',
+    worktree: '/work/acme.api/attempts/12-1/gauge/1',
+  };
   /** The worktree of an attempt of the gauge step that started at `commit`, on its own branch. */
   const worktreeOf = (attempt: number, commit: string) => ({
     repo: 'acme/api',

@@ -122,7 +122,12 @@ describe('the retry of an attempt a limit stopped (ADR 0457)', () => {
       assert.equal(lane?.kind === 'stuck' && lane.reason.kind, reason);
       const resumed = await retried(driver);
       assert.equal(resumed?.attempt, 2);
-      assert.deepStrictEqual(resumed.session, { id: first, resumes: first, worktree: folder(1) });
+      assert.deepStrictEqual(resumed.session, {
+        id: first,
+        agent: 'claude_sub',
+        resumes: first,
+        worktree: folder(1),
+      });
       assert.deepStrictEqual(started, [attemptKey.encode(plan(1)), attemptKey.encode(plan(2))]);
     });
   }
@@ -148,7 +153,7 @@ describe('afterLimitStop', () => {
       batchId: 'b1',
       stepId,
       attempt: 1,
-      session: { id: first, worktree: worktree.path },
+      session: { id: first, agent: 'claude_sub', worktree: worktree.path },
       worktree,
     }),
   ];

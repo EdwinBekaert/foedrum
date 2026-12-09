@@ -708,6 +708,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
         attempt,
         session: {
           id: session.id,
+          agent: 'claude_sub',
           ...(session.resumes === undefined ? {} : { resumes: session.resumes }),
           worktree: path(own),
         },
