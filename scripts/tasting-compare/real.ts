@@ -711,6 +711,17 @@ export const transcriptReads = (transcript: string, worktree: string): Transcrip
   };
 };
 
+/** The session of each attempt that started with one, by its step's id and attempt. */
+const sessionsOf = (events: readonly { event: Event }[]) => {
+  const sessions = new Map<string, { id: string; worktree: string }>();
+  for (const { event } of events) {
+    if (event.type === 'step.started' && event.session !== undefined) {
+      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
+    }
+  }
+  return sessions;
+};
+
 /**
  * The out doc each finished attempt wrote, by its step's id and attempt, from its session's
  * transcript; undefined for an attempt with no session or no transcript, or whose calls left no doc.
@@ -719,12 +730,7 @@ export const docsOf = (
   events: readonly { event: Event }[],
   transcriptOf: (sessionId: string, worktree: string) => string | undefined,
 ): DocOf => {
-  const sessions = new Map<string, { id: string; worktree: string }>();
-  for (const { event } of events) {
-    if (event.type === 'step.started' && event.session !== undefined) {
-      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
-    }
-  }
+  const sessions = sessionsOf(events);
   return (stepId, attempt) => {
     const session = sessions.get(`${stepId}#${attempt}`);
     const transcript = session && transcriptOf(session.id, session.worktree);
@@ -747,14 +753,10 @@ export const realRecordOf = (
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
   const { ended, attempts } = recordIn(events, STEPS, docsOf(events, transcriptOf));
-  const sessions = new Map<string, { id: string; worktree: string }>();
+  const sessions = sessionsOf(events);
   const finished: { stepId: string; attempt: number }[] = [];
   for (const { event } of events) {
-    if (event.type === 'step.started' && event.session !== undefined) {
-      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
-    } else if (event.type === 'step.finished' && STEPS.has(event.stepId)) {
-      finished.push(event);
-    }
+    if (event.type === 'step.finished' && STEPS.has(event.stepId)) finished.push(event);
   }
   return {
     ended,
