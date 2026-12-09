@@ -1,5 +1,5 @@
-// Doctor's Agent line judges the last run's login only against an agent it can read from the
-// Brewery's models (#1637): without one it shows the source and claims no mismatch.
+// Doctor's Agent line shows no login of the last run and judges no mismatch, whatever the agent
+// models.jsonc defines or leaves undefined (ADR 1671, amending #1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -11,7 +11,11 @@ import { config, serveInputs } from '../helpers/serve-brewery.ts';
 import { linesOf } from '../helpers/unicode-lines.ts';
 
 const at = new Date('2026-11-30T12:00:00.000Z');
-const ran = modelUsed({ model: 'claude-haiku-5-5', apiKeySource: 'ANTHROPIC_API_KEY' });
+// A run whose claude report still holds a login: built apart, so the line could show it.
+const ran = { ...modelUsed({ model: 'claude-haiku-5-5' }), apiKeySource: 'ANTHROPIC_API_KEY' };
+
+const bare = (agent: string): string =>
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
 
 const lineOf = (agent: string, models: string, withBrewery = true): string =>
   formatDiagnosis(
@@ -26,53 +30,51 @@ const lineOf = (agent: string, models: string, withBrewery = true): string =>
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
-describe('formatDiagnosis: the login of the last run, against an agent doctor cannot read (#1637)', () => {
-  it('shows the source, with no mismatch, for an agent models.jsonc does not define', () => {
-    const line = lineOf('ghost', agentsFile({ claude_sub: {} }));
-    assert.match(line, /^Agent: ghost\b.*last run: login ANTHROPIC_API_KEY$/);
+describe('formatDiagnosis: the Agent line shows no login of the last run (ADR 1671)', () => {
+  it('ends at the tasted-list note for an agent models.jsonc does not define', () => {
+    assert.equal(lineOf('ghost', agentsFile({ claude_sub: {} })), bare('ghost'));
   });
 
-  it('shows the source, with no mismatch, when models.jsonc does not load', () => {
+  it('ends at the tasted-list note when models.jsonc does not load', () => {
     const line = lineOf('claude_sub', '{ "claude_sub": { "kind": "claude", "tasted": [{}] } }');
-    assert.match(line, /^Agent: claude_sub\b.*last run: login ANTHROPIC_API_KEY$/);
+    assert.equal(line, bare('claude_sub'));
   });
 
-  it('shows the mismatch for an agent it can read: the same source, as the other kind', () => {
-    const line = lineOf('claude_sub', agentsFile({ claude_sub: {} }));
-    assert.match(line, /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/);
+  it('judges no mismatch for an agent it can read, whose source is the other kind', () => {
+    assert.equal(lineOf('claude_sub', agentsFile({ claude_sub: {} })), bare('claude_sub'));
   });
 
-  it('judges the agent from models.jsonc alone when doctor read no Brewery files', () => {
-    const line = lineOf('claude_sub', agentsFile({ claude_sub: {} }), false);
-    assert.match(line, /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/);
+  it('judges no mismatch when doctor read no Brewery files', () => {
+    assert.equal(lineOf('claude_sub', agentsFile({ claude_sub: {} }), false), bare('claude_sub'));
   });
 });
 
-// The source is claude's own text, which a person or a script reads line by line.
-describe('formatDiagnosis: a login source that holds a line break (#1637)', () => {
+// The source is claude's own text: the report is not shown, so it forges no line of its own.
+describe('formatDiagnosis: a login source that holds a line break (ADR 1671)', () => {
   for (const [name, lineBreak] of [
     ['a line feed', '\n'],
     ['U+2028', String.fromCodePoint(0x2028)],
     ['U+2029', String.fromCodePoint(0x2029)],
   ] as const) {
-    it(`keeps a source holding ${name} on the Agent line, so it forges no line of its own`, () => {
+    it(`shows nothing of a source holding ${name}`, () => {
+      const forged = { ...ran, apiKeySource: `none${lineBreak}FORGED: a line` };
       const text = formatDiagnosis(
         diagnose({
           ...linux(),
           config: config({ agent: 'claude_sub' }),
           models: agentsFile({ claude_sub: {} }),
           brewery: serveInputs().files.brewery,
-          tasting: { used: [{ ...ran, apiKeySource: `none${lineBreak}FORGED: a line` }], at },
+          tasting: { used: [forged], at },
         }),
       );
       const lines = linesOf(text);
-      assert.match(
-        lines.find((line) => line.startsWith('Agent:')) ?? '',
-        /last run: login none.*FORGED: a line/,
+      assert.equal(
+        lines.find((line) => line.startsWith('Agent:')),
+        bare('claude_sub'),
       );
-      assert.deepEqual(
-        lines.filter((line) => line.startsWith('FORGED')),
-        [],
+      assert.equal(
+        lines.some((line) => line.includes('FORGED')),
+        false,
       );
     });
   }

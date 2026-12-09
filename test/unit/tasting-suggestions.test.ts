@@ -196,7 +196,7 @@ describe('modelsUsed', () => {
     apiKeySource,
   });
 
-  it('reads each attempt’s model and login source with the recipe and deadline it was scheduled under', () => {
+  it('reads each attempt’s model, without its login, with the recipe and deadline it was scheduled under (ADR 1671)', () => {
     const events: Event[] = [
       recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
       recipeChosenBy.label({ batchId: 'b2', recipe: 'stout', reason: 'label' }),
@@ -237,21 +237,18 @@ describe('modelsUsed', () => {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-6',
-        apiKeySource: 'none',
         deadlineAt: new Date('2026-11-20T10:00:00.000Z'),
       },
       {
         recipe: 'stout',
         stepId: 'brew',
         model: 'claude-sonnet-5-6',
-        apiKeySource: 'apiKeyHelper',
         deadlineAt: new Date('2026-11-21T10:00:00.000Z'),
       },
       {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-7',
-        apiKeySource: '/login managed key',
         deadlineAt: new Date('2026-11-22T10:00:00.000Z'),
       },
     ]);

@@ -1,5 +1,5 @@
-// Doctor's Agent line says nothing of a fit when models.jsonc exists but cannot be read (#1637):
-// the unread file may give the agent an apiKeyHelper that the defaults alone do not.
+// Doctor's Agent line is the same whether models.jsonc reads or cannot be read: it shows no login
+// and no verdict either way (ADR 1671, amending #1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -9,6 +9,9 @@ import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
+// A run whose claude report still holds a login: built apart, so the line could show it.
+const ran = { ...modelUsed(), apiKeySource: 'apiKeyHelper' };
+
 const agentLine = (modelsUnreadable: string | undefined): string =>
   formatDiagnosis(
     diagnose({
@@ -16,24 +19,21 @@ const agentLine = (modelsUnreadable: string | undefined): string =>
       config: config({ agent: 'claude_sub' }),
       models: agentsFile({ claude_sub: {} }),
       ...(modelsUnreadable === undefined ? {} : { modelsUnreadable }),
-      tasting: {
-        used: [modelUsed({ apiKeySource: 'apiKeyHelper' })],
-        at: new Date('2026-11-30T12:00:00.000Z'),
-      },
+      tasting: { used: [ran], at: new Date('2026-11-30T12:00:00.000Z') },
     }),
   )
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
-describe('formatDiagnosis: the login of the last run, with a models.jsonc that cannot be read (#1637)', () => {
-  it('shows the source and no verdict', () => {
-    assert.match(agentLine('EACCES: permission denied'), /last run: login apiKeyHelper$/);
+const bare =
+  'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
+
+describe('formatDiagnosis: the Agent line, with a models.jsonc that cannot be read (ADR 1671)', () => {
+  it('shows no source and no verdict', () => {
+    assert.equal(agentLine('EACCES: permission denied'), bare);
   });
 
-  it('judges the same run against the agent once the file reads', () => {
-    assert.match(
-      agentLine(undefined),
-      /last run: login apiKeyHelper \(mismatch: claude_sub expects none\)$/,
-    );
+  it('shows no source and no verdict once the file reads either', () => {
+    assert.equal(agentLine(undefined), bare);
   });
 });

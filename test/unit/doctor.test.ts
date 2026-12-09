@@ -1878,17 +1878,20 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
   });
 });
 
-// Which login the last run used is visible only in claude's init: the Agent line shows it, and shows
-// a run whose source does not fit the agent as such. Foedrum handles no billing: it only informs.
-describe('formatDiagnosis: the login of the last run (#1637, ADR 1597)', () => {
+// The login of the last run is not shown: the Agent line names the agent and nothing of the run's
+// source, and judges no fit (ADR 1671, amending #1637). Foedrum handles no billing.
+describe('formatDiagnosis: the login of the last run (ADR 1671, ADR 1597)', () => {
   const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
   const agents = agentsFile({
     claude_sub: light,
     claude_api: { ...light, settings: { apiKeyHelper: 'node key-helper.mjs' } },
   });
   const at = new Date('2026-11-30T12:00:00.000Z');
-  const ran = (apiKeySource: string): ModelUsed =>
-    modelUsed({ model: 'claude-haiku-5-5', apiKeySource });
+  // A run whose claude report holds a login, built apart so the line could show it.
+  const ran = (apiKeySource: string): ModelUsed => ({
+    ...modelUsed({ model: 'claude-haiku-5-5' }),
+    apiKeySource,
+  });
   const diagnosis = (agent: string, ...sources: string[]) =>
     diagnose({
       ...linux(),
@@ -1902,37 +1905,28 @@ describe('formatDiagnosis: the login of the last run (#1637, ADR 1597)', () => {
       .split('\n')
       .find((line) => line.startsWith('Agent:')) ?? '';
 
-  it('shows the source claude_api ran on, and no mismatch', () => {
-    const line = lineOf('claude_api', 'apiKeyHelper');
-    assert.match(line, /^Agent: claude_api\b/);
-    assert.match(line, /last run.*apiKeyHelper/i);
-    assert.doesNotMatch(line, /mismatch/i);
+  const bare = (agent: string) =>
+    `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+
+  it('shows no source of a claude_api run, and no verdict', () => {
+    assert.equal(lineOf('claude_api', 'apiKeyHelper'), bare('claude_api'));
   });
 
-  it('shows the source claude_sub ran on, and no mismatch', () => {
-    const line = lineOf('claude_sub', 'none');
-    assert.match(line, /^Agent: claude_sub\b/);
-    assert.match(line, /last run.*\bnone\b/i);
-    assert.doesNotMatch(line, /mismatch/i);
+  it('shows no source of a claude_sub run, and no verdict', () => {
+    assert.equal(lineOf('claude_sub', 'none'), bare('claude_sub'));
   });
 
-  it('shows the source of the last run the event log holds, not an earlier one', () => {
-    const line = lineOf('claude_api', '/login managed key', 'apiKeyHelper');
-    assert.match(line, /apiKeyHelper/);
-    assert.doesNotMatch(line, /\/login managed key/);
+  it('shows no source of the last run the event log holds, nor of an earlier one', () => {
+    assert.equal(lineOf('claude_api', '/login managed key', 'apiKeyHelper'), bare('claude_api'));
   });
 
-  it('shows a claude_api run that reports a managed key login as a mismatch, naming the source', () => {
-    const line = lineOf('claude_api', '/login managed key');
-    assert.match(line, /last run.*\/login managed key/i);
-    assert.match(line, /mismatch/i);
+  it('shows a claude_api run that reports a managed key login with no mismatch', () => {
+    assert.equal(lineOf('claude_api', '/login managed key'), bare('claude_api'));
   });
 
-  it('shows a claude_sub run that reports an API key as a mismatch, naming the source', () => {
+  it('shows a claude_sub run that reports an API key with no mismatch', () => {
     for (const source of ['ANTHROPIC_API_KEY', 'apiKeyHelper']) {
-      const line = lineOf('claude_sub', source);
-      assert.match(line, new RegExp(`last run.*${source}`, 'i'), source);
-      assert.match(line, /mismatch/i, source);
+      assert.equal(lineOf('claude_sub', source), bare('claude_sub'), source);
     }
   });
 
