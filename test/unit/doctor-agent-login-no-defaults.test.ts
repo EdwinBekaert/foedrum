@@ -11,6 +11,7 @@ import { config } from '../helpers/serve-brewery.ts';
 
 // A run whose claude report still holds a login: built apart, so the line could show it.
 const ran = { ...modelUsed({ model: 'claude-haiku-5-5' }), apiKeySource: 'ANTHROPIC_API_KEY' };
+const other = { ...ran, apiKeySource: 'none' };
 
 const agentLine = (text: string): string =>
   text.split('\n').find((l) => l.startsWith('Agent:')) ?? '';
@@ -38,7 +39,7 @@ describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () =
           },
         },
         tasting: {
-          used: [{ ...ran, apiKeySource: 'none' }],
+          used: [other],
           at: new Date('2026-11-30T12:00:00.000Z'),
         },
       }),

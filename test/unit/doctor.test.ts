@@ -1888,7 +1888,7 @@ describe('formatDiagnosis: the login of the last run (ADR 1671, ADR 1597)', () =
   });
   const at = new Date('2026-11-30T12:00:00.000Z');
   // A run whose claude report holds a login, built apart so the line could show it.
-  const ran = (apiKeySource: string): ModelUsed => ({
+  const ran = (apiKeySource: string) => ({
     ...modelUsed({ model: 'claude-haiku-5-5' }),
     apiKeySource,
   });
