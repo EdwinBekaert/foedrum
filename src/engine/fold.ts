@@ -78,6 +78,21 @@ export interface Stop {
   order: number;
   fingerprint: string;
   reason: StuckReason;
+  /** The command that moved the batch on from this stop; absent while the stop is open. */
+  resolution?: Resolution;
+}
+
+/**
+ * The command of a person that resolved a stop (ADR 1308b): `toStepId` is a rewind's step, and
+ * `worked` is absent while it is not yet known, true once the step the batch went on to succeeds,
+ * and false when the batch stops again at that step first.
+ */
+export interface Resolution {
+  command: 'retry' | 'skip' | 'answer' | 'recipe' | 'lauter' | 'rewind' | 'cancel';
+  toStepId?: string;
+  by: string;
+  via: Surface;
+  worked?: boolean;
 }
 
 /** A person's choice that scheduled an attempt. */

@@ -52,8 +52,19 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
     assert.deepEqual(
       stopsOf([ordered(), stuck(first), retried(), stuck(deadline), retried(), stuck(stopped)]),
       [
-        { order: 1, fingerprint: stopFingerprint(first), reason: first },
-        { order: 2, fingerprint: stopFingerprint(deadline), reason: deadline },
+        {
+          order: 1,
+          fingerprint: stopFingerprint(first),
+          reason: first,
+          resolution: { command: 'retry', by: 'ada', via: 'terminal' },
+        },
+        {
+          order: 2,
+          fingerprint: stopFingerprint(deadline),
+          reason: deadline,
+          // The batch stopped at the step it was retried at.
+          resolution: { command: 'retry', by: 'ada', via: 'terminal', worked: false },
+        },
         { order: 3, fingerprint: stopFingerprint(stopped), reason: stopped },
       ],
     );
@@ -131,5 +142,267 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
       stopsOf([ordered(), stuck(deadline), cancelled])?.map(({ order }) => order),
       [1],
     );
+  });
+});
+
+// The command of a person that resolved each stop, and whether it worked (ADR 1308b).
+
+/** An attempt of `stepId` that ends as it worked or failed. */
+const ran = (
+  stepId: string,
+  attempt: number,
+  worked = true,
+  how: { retry?: true } = {},
+  batchId = 'b1',
+): Event[] => {
+  const ref = { batchId, stepId, attempt };
+  return [
+    eventBuilders['step.scheduled']({ ...ref, ...how }),
+    eventBuilders['step.started'](ref),
+    eventBuilders['step.finished']({
+      ...ref,
+      outcome: worked
+        ? { kind: 'succeeded', output: null }
+        : { kind: 'failed', retryable: false, reason: 'the tests fail' },
+    }),
+  ];
+};
+const rewoundTo = (stepId: string, batchId = 'b1'): Event =>
+  eventBuilders['batch.rewound']({
+    batchId,
+    toStepId: stepId,
+    by: 'alice',
+    via: 'terminal',
+    shas: {},
+  });
+const resolutionOf = (events: readonly Event[], order = 1, batchId = 'b1') =>
+  stopsOf(events, batchId)?.[order - 1]?.resolution;
+
+// A batch whose implement step failed, and which stopped for it.
+const stoppedAtImplement = (): Event[] => [
+  ordered(),
+  ...ran('implement', 1, false),
+  stuck(blocked('the tests fail')),
+];
+
+describe('the resolution a stop keeps (ADR 1308b)', () => {
+  it('leaves a stop open with no resolution', () => {
+    assert.equal(resolutionOf(stoppedAtImplement()), undefined);
+    assert.equal(stopsOf(stoppedAtImplement())?.length, 1);
+  });
+
+  it('records a rewind with its step and who chose it and from where, not yet known to work', () => {
+    assert.deepEqual(resolutionOf([...stoppedAtImplement(), rewoundTo('implement')]), {
+      command: 'rewind',
+      toStepId: 'implement',
+      by: 'alice',
+      via: 'terminal',
+    });
+  });
+
+  it('records a rewind to an earlier step than the one that stopped', () => {
+    const events = [
+      ordered(),
+      ...ran('plan', 1),
+      ...ran('implement', 1, false),
+      stuck(blocked('the tests fail')),
+      rewoundTo('plan'),
+    ];
+    assert.deepEqual(resolutionOf(events), {
+      command: 'rewind',
+      toStepId: 'plan',
+      by: 'alice',
+      via: 'terminal',
+    });
+  });
+
+  it('marks a rewind as worked once the step it went back to succeeds', () => {
+    const events = [...stoppedAtImplement(), rewoundTo('implement'), ...ran('implement', 2)];
+    assert.deepEqual(resolutionOf(events), {
+      command: 'rewind',
+      toStepId: 'implement',
+      by: 'alice',
+      via: 'terminal',
+      worked: true,
+    });
+  });
+
+  it('leaves a rewind not yet known to work while the step it went back to fails', () => {
+    const events = [...stoppedAtImplement(), rewoundTo('implement'), ...ran('implement', 2, false)];
+    assert.equal(resolutionOf(events)?.worked, undefined);
+    assert.equal(resolutionOf(events)?.command, 'rewind');
+  });
+
+  it('leaves a rewind not yet known to work when another step succeeds', () => {
+    const events = [
+      ordered(),
+      ...ran('plan', 1),
+      ...ran('implement', 1, false),
+      stuck(blocked('the tests fail')),
+      rewoundTo('implement'),
+      ...ran('plan', 2),
+    ];
+    assert.equal(resolutionOf(events)?.worked, undefined);
+    assert.equal(resolutionOf(events)?.command, 'rewind');
+  });
+
+  it('marks a rewind as failed when the batch stops at the step it went back to again', () => {
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2, false),
+      stuck(blocked('two other tests fail')),
+    ];
+    assert.deepEqual(resolutionOf(events), {
+      command: 'rewind',
+      toStepId: 'implement',
+      by: 'alice',
+      via: 'terminal',
+      worked: false,
+    });
+    assert.equal(stopsOf(events)?.length, 2);
+    assert.equal(resolutionOf(events, 2), undefined);
+  });
+
+  it('marks a rewind as failed at a stop of another kind at the same step', () => {
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2, false),
+      stuck({
+        kind: 'attempts_exhausted',
+        stepId: 'implement',
+        attempts: 2,
+        lastReason: 'the tests fail',
+      }),
+    ];
+    assert.equal(resolutionOf(events)?.worked, false);
+  });
+
+  it('keeps a rewind that worked as worked when the batch stops at that step later', () => {
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2),
+      stuck(blocked('two other tests fail')),
+    ];
+    assert.equal(resolutionOf(events)?.worked, true);
+    assert.equal(resolutionOf(events, 2), undefined);
+  });
+
+  it('marks a retry as worked once the step it retried succeeds', () => {
+    const events = [
+      ...stoppedAtImplement(),
+      retried(),
+      ...ran('implement', 2, true, { retry: true }),
+    ];
+    assert.deepEqual(resolutionOf(events), {
+      command: 'retry',
+      by: 'ada',
+      via: 'terminal',
+      worked: true,
+    });
+  });
+
+  for (const action of ['skip', 'answer', 'recipe', 'lauter'] as const) {
+    it(`records a ${action} with who chose it and from where`, () => {
+      const resumed = eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        by: 'alice',
+        via: 'comment',
+        action,
+      });
+      assert.deepEqual(resolutionOf([...stoppedAtImplement(), resumed]), {
+        command: action,
+        by: 'alice',
+        via: 'comment',
+      });
+    });
+  }
+
+  it("records a person's cancel of a stopped batch, which has no worked", () => {
+    const cancelled = eventBuilders['batch.cancelled']({
+      batchId: 'b1',
+      by: 'alice',
+      via: 'dashboard',
+      at,
+    });
+    assert.deepEqual(resolutionOf([...stoppedAtImplement(), cancelled]), {
+      command: 'cancel',
+      by: 'alice',
+      via: 'dashboard',
+    });
+  });
+
+  it('records a resolution on the stop it resolved, not on a later one', () => {
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2),
+      stuck(deadline),
+      retried(),
+    ];
+    assert.deepEqual(
+      stopsOf(events)?.map(({ order, resolution }) => [order, resolution?.command]),
+      [
+        [1, 'rewind'],
+        [2, 'retry'],
+      ],
+    );
+  });
+
+  it('leaves the resolution of an earlier stop as it was when a person cancels a brewing batch', () => {
+    const cancelled = eventBuilders['batch.cancelled']({
+      batchId: 'b1',
+      by: 'alice',
+      via: 'dashboard',
+      at,
+    });
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2),
+      cancelled,
+    ];
+    assert.deepEqual(resolutionOf(events), {
+      command: 'rewind',
+      toStepId: 'implement',
+      by: 'alice',
+      via: 'terminal',
+      worked: true,
+    });
+    assert.equal(stopsOf(events)?.length, 1);
+  });
+
+  it('keeps the resolutions of each batch apart', () => {
+    const events = [
+      ordered('b1'),
+      ordered('b2'),
+      stuck(deadline, 'b1'),
+      stuck(deadline, 'b2'),
+      retried('b1'),
+    ];
+    assert.equal(resolutionOf(events, 1, 'b1')?.command, 'retry');
+    assert.equal(resolutionOf(events, 1, 'b2'), undefined);
+  });
+
+  it('writes the resolution into a new state and leaves the state it continued from as it was', () => {
+    const given = fold(stoppedAtImplement());
+    const before = structuredClone(given);
+    const next = fold([rewoundTo('implement')], given);
+    assert.deepEqual(given, before);
+    assert.equal(given.batches.get('b1')?.stops?.[0]?.resolution, undefined);
+    assert.equal(next.batches.get('b1')?.stops?.[0]?.resolution?.command, 'rewind');
+  });
+
+  // Behaviour that stays: a cancel with no stop to resolve adds no stop and no resolution.
+  it('keeps no stop for a batch that a person cancels while it brews', () => {
+    const cancelled = eventBuilders['batch.cancelled']({
+      batchId: 'b1',
+      by: 'alice',
+      via: 'dashboard',
+      at,
+    });
+    assert.deepEqual(stopsOf([ordered(), cancelled]), stopsOf([ordered()]));
   });
 });
