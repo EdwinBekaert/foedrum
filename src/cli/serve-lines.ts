@@ -2,18 +2,18 @@
 // between two ticks, the cleanup of a batch and a read of GitHub that failed, in a person's words.
 
 import { attemptKey } from '../engine/attempt-key.ts';
-import { calledAs, orderName } from '../engine/claim-orders.ts';
+import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
 import { messageOf } from '../platform/errors.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { type Event, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
-import { stuckOn, stuckOneLine } from './status.ts';
+import { cutOneLine, stuckOn, stuckOneLine } from './status.ts';
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -97,6 +97,154 @@ export const lastingLines = (
       );
     return [...endedLines(name, batch, earlier), ...stuck, ...opened, ...ended];
   });
+
+/**
+ * The lines for the commands a person typed, from the `events` they wrote, in the order they were
+ * written: one line for each command, naming its batch from `state`, what was done and by whom and
+ * from where. Nothing for an event that no person caused, such as one serve wrote.
+ */
+export const commandLines = (state: State, events: readonly Event[]): string[] =>
+  events.flatMap((event, i) => commandLine(state, event, events[i - 1]) ?? []);
+
+/** A person's text on a line: on one line and cut, in quotes or as it is. */
+const quoted = (text: string | undefined): string | undefined =>
+  text === undefined ? undefined : `"${cutOneLine(text)}"`;
+const plain = (text: string | undefined): string | undefined =>
+  text === undefined ? undefined : cutOneLine(text);
+
+/** What follows the colon of a line: the texts that are there, or no colon. */
+const after = (...texts: (string | undefined)[]): string => {
+  const told = texts.filter(Boolean);
+  return told.length === 0 ? '' : `: ${told.join(' ')}`;
+};
+
+/** The numbers of a list, after what they are: nothing for an empty list. */
+const numbered = (what: string, list: readonly number[]): string | undefined =>
+  list.length === 0 ? undefined : `${what} ${list.join(',')}`;
+
+/** Who did it and from where, as every command line ends. */
+const who = ({ by, via }: { by: string; via: string }): string => `by ${by} via ${via}`;
+
+/** An answer to a Stuck batch says what it answered by the event of its command before it. */
+const resumedLine = (
+  name: string,
+  event: Extract<Event, { type: 'batch.resumed' }>,
+  lead: Event | undefined,
+): string | undefined => {
+  switch (event.action) {
+    case 'retry':
+      return `${name} retried ${who(event)}`;
+    case 'skip':
+      return `${name} skipped ${who(event)}`;
+    case 'lauter':
+      return `${name} lauter's correction of the plan applied ${who(event)}`;
+    case 'recipe':
+      return undefined;
+    case 'answer': {
+      const { findings, accepted, note } = event;
+      if (findings !== undefined) {
+        const { fix, ignore } = findings;
+        const told = after(numbered('fix', fix), numbered('ignore', ignore), quoted(note));
+        return `${name} findings answered ${who(event)}${told}`;
+      }
+      if (lead?.type === 'input.received') {
+        const count = lead.answers.length;
+        const answers = `(${count} answer${count === 1 ? '' : 's'})`;
+        return `${name} answered ${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
+      }
+      const resumes = ['order.approved', 'push.allowed', 'batch.recipe_chosen'];
+      return lead !== undefined && resumes.includes(lead.type)
+        ? undefined
+        : `${name} answered ${who(event)}`;
+    }
+    default: {
+      const unhandled: never = event.action;
+      throw new Error(`Unhandled action ${JSON.stringify(unhandled)}`);
+    }
+  }
+};
+
+/**
+ * The line of one event, or undefined when no person caused it or its line comes from another
+ * event of the same command: the events of a command are written together, so `lead`, the event
+ * before this one, tells which of them speaks. The questions' answer and a recipe's choice are
+ * said once, by the last event that tells what they did.
+ */
+const commandLine = (state: State, event: Event, lead: Event | undefined): string | undefined => {
+  const named = (batchId: string): string => orderName(state, foldedBatch(state, batchId));
+  const ofOrder = (verb: string, order: OrderRef | undefined): string =>
+    order === undefined ? `${verb} all` : `${orderSaid(state, order)} ${verb}`;
+  switch (event.type) {
+    case 'batch.ordered':
+      return event.by === undefined || event.via === undefined
+        ? undefined
+        : `${named(event.batchId)} ordered ${who({ by: event.by, via: event.via })}`;
+    case 'batch.recipe_chosen':
+      return event.source === 'human'
+        ? `${named(event.batchId)} recipe set to ${event.recipe} ${who(event)}`
+        : undefined;
+    case 'batch.resumed':
+      return resumedLine(named(event.batchId), event, lead);
+    case 'batch.approved':
+      return `${named(event.batchId)} plan approved ${who(event)}`;
+    case 'order.ranked': {
+      const { place } = event;
+      const where = place.kind === 'first' ? 'first' : `to position ${place.position}`;
+      return `${ofOrder('ranked', event.order)} ${where} ${who(event)}${after(plain(event.why))}`;
+    }
+    case 'batch.rewound':
+      return `${named(event.batchId)} rewound to ${event.toStepId} ${who(event)}${after(quoted(event.note))}`;
+    case 'batch.cancelled':
+      return `${named(event.batchId)} cancelled ${who(event)}`;
+    case 'order.approved':
+      return `${named(event.batchId)} changes to its issue approved ${who(event)}`;
+    case 'push.allowed':
+      return `${named(event.batchId)} refused push allowed ${who(event)}${after(plain(event.why))}`;
+    case 'batch.taken_over':
+      return `${named(event.batchId)} taken over from ${event.from} to ${event.to} ${who(event)}`;
+    case 'sub_order.merged':
+      return `${named(event.batchId)} sub-order #${event.issue} recorded as merged ${who(event)}`;
+    case 'sub_order.dropped':
+      return `${named(event.batchId)} sub-order #${event.issue} dropped ${who(event)}${after(plain(event.reason))}`;
+    case 'order.paused':
+      return `${ofOrder('paused', event.order)} ${who(event)}${after(plain(event.why))}`;
+    case 'order.continued':
+      return `${ofOrder('continued', event.order)} ${who(event)}`;
+    case 'wind_down.started':
+      return `wind-down started ${who(event)}`;
+    // What the engine, serve or a brewer wrote, or what a command's other event already said.
+    case 'effect.applied':
+    case 'bottle.opened':
+    case 'release.observed':
+    case 'system.mapped':
+    case 'wind_down.ended':
+    case 'step.scheduled':
+    case 'step.skipped':
+    case 'step.started':
+    case 'step.finished':
+    case 'step.rescheduled':
+    case 'input.received':
+    case 'batch.stuck':
+    case 'order.decomposed':
+    case 'batch.waiting':
+    case 'batch.on_tap':
+    case 'batch.failing':
+    case 'batch.recovered':
+    case 'pull_request.ended':
+    case 'pull_request.base_checked':
+    case 'pull_request.base_check_slot':
+    case 'pull_request.pair_checked':
+    case 'pull_request.checks_pending':
+    case 'pull_request.checks_finished':
+    case 'pull_request.reviews_read':
+    case 'pull_request.checks_rerun':
+      return undefined;
+    default: {
+      const unhandled: never = event;
+      throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);
+    }
+  }
+};
 
 /**
  * The issues the intake holds, said on one line for each reason: `hold` takes
