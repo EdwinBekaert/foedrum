@@ -1825,6 +1825,10 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "choosesRecipe": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [

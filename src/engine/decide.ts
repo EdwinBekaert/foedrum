@@ -99,7 +99,7 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { answerForms, typedAnswers, whyNoAnswer } from './stuck-text.ts';
+import { answerForms, answerFormsOf, typedAnswers, whyNoAnswer } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -1031,7 +1031,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
       return;
     case 'needs_input':
-      stick(draft, batchId, { kind: 'needs_input', stepId, questions: ending.questions });
+      stick(draft, batchId, {
+        kind: 'needs_input',
+        stepId,
+        questions: ending.questions,
+        ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
+      });
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
@@ -1796,14 +1801,15 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
   }
   // No brewer reads the answer to a changed order, a refused push or a recipe choice, so a note
   // there is refused rather than lost.
-  if (
-    command.note !== undefined &&
-    (reason.kind === 'order_changed' ||
-      reason.kind === 'push_refused' ||
-      (reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)))
-  ) {
+  const noNote =
+    reason.kind === 'order_changed' || reason.kind === 'push_refused'
+      ? answerFormsOf(reason)
+      : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
+        ? [answerForms.recipe]
+        : undefined;
+  if (command.note !== undefined && noNote !== undefined) {
     throw new Refusal(
-      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice`,
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
     );
   }
   if (reason.kind === 'order_changed') {

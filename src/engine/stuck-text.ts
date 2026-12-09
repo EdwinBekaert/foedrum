@@ -34,6 +34,8 @@ export const answerForms = {
     `${Array.from({ length: count }, (_, n) => `"<answer ${n + 1}>"`).join(' ')} ${NOTE}`,
   findings: [`${FINDINGS_ANSWER} ${NOTE}`, `fix all ${NOTE}`],
   proposals: [ACCEPT_SOME, ACCEPT_NONE],
+  // The answer to a recipe choice takes no note: no brewer reads it.
+  recipe: '"<recipe>"',
 };
 
 /** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
@@ -50,6 +52,7 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'needs_input':
+      if (reason.choosesRecipe === true) return [answerForms.recipe];
       return listsProposals(reason)
         ? answerForms.proposals
         : [answerForms.questions(reason.questions.length)];
@@ -161,6 +164,11 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
   });
   switch (reason.kind) {
     case 'needs_input':
+      if (reason.choosesRecipe === true) {
+        return [
+          answer(answerForms.recipe, 'choose the recipe that brews the order, from its first step'),
+        ];
+      }
       return listsProposals(reason)
         ? [
             answer(ACCEPT_SOME, 'accept the proposals with these numbers, and no other'),

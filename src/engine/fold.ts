@@ -1150,7 +1150,7 @@ export function fold(
   copied = owned;
   return events.reduce((current, event, index) => {
     try {
-      return apply(current, event);
+      return apply(withoutIdleNote(current, event), event);
     } catch (error) {
       if (error instanceof Rejection) {
         throw new InvalidLogError(offset + index, event.type, error.message);
@@ -1162,6 +1162,19 @@ export function fold(
 
 /** Why `apply` refuses an event; `fold` adds where it happened. */
 class Rejection extends Error {}
+
+/**
+ * A choice's note belongs to the attempt the same decision schedules next, after the steps it
+ * skips; any other event of the batch ends the wait, so the note reaches no later attempt.
+ */
+const withoutIdleNote = (state: State, event: Event): State => {
+  if (!('batchId' in event) || event.type === 'step.scheduled' || event.type === 'step.skipped') {
+    return state;
+  }
+  const idle = state.batches.get(event.batchId)?.answerNote;
+  if (idle === undefined || idle.for !== undefined) return state;
+  return updateBatch(state, event.batchId, ({ answerNote: _, ...rest }) => rest);
+};
 
 function apply(state: State, event: Event): State {
   switch (event.type) {

@@ -613,6 +613,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     kind: z.literal('needs_input'),
     stepId: StepId,
     questions: z.array(Question).min(1),
+    // Only when the answer chooses the batch's recipe: it takes no note.
+    choosesRecipe: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('blocked'),
