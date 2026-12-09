@@ -16,6 +16,7 @@ import {
 } from '../schemas/events.ts';
 import type { CheckName, Command } from '../schemas/primitives.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
+import { quoted } from './quoted.ts';
 
 /**
  * The command behind each check of a repository, or null where it has none, and the test of the
@@ -145,15 +146,6 @@ export const isTestSupportFile = (path: string, own?: readonly string[]): boolea
     SUPPORT_FOLDER.test(path)
   );
 };
-
-const LINE_SEPARATOR = String.fromCodePoint(0x2028);
-const PARAGRAPH_SEPARATOR = String.fromCodePoint(0x2029);
-
-/** A name an outside party wrote, quoted so it stays on its line: as JSON, a line separator escaped too. */
-export const quoted = (text: string): string =>
-  JSON.stringify(text)
-    .replaceAll(LINE_SEPARATOR, '\\u2028')
-    .replaceAll(PARAGRAPH_SEPARATOR, '\\u2029');
 
 /** Why a test file's path cannot be listed. */
 export const unlistable = (path: string): string =>

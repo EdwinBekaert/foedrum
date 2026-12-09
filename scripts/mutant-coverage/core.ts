@@ -3,8 +3,9 @@
 // file. A test file with no coverage record counts as running every line.
 
 import { posix } from 'node:path';
-import { listable, quoted, unlistable } from '../../src/checks/gravity.ts';
+import { listable, unlistable } from '../../src/checks/gravity.ts';
 import { type Range, runsLine } from '../../src/checks/mutant-reach.ts';
+import { quoted } from '../../src/checks/quoted.ts';
 
 // The rule for a line that ran and the names a covered line can carry are the engine's,
 // so the review and the mutant step cannot read the same coverage differently.

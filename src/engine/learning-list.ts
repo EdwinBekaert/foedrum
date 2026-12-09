@@ -3,7 +3,7 @@
 // accepted. Pure: no process starts.
 
 import { proposeRule } from '../brewers/house-yeast.ts';
-import { quoted } from '../checks/gravity.ts';
+import { quoted } from '../checks/quoted.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { State } from './fold.ts';
