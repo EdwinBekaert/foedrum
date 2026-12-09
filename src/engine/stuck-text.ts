@@ -10,6 +10,7 @@ import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
+import type { Remedy } from './stop-history.ts';
 import { plainReason } from './supervisor.ts';
 
 /**
@@ -221,8 +222,9 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
  * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
  * model, or that it cannot tell which option is right, and what to read: `command` writes
  * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
- * shows one. The one rule: retry is not recommended when the step's last two attempts failed for the
- * same reason, since it runs the same step on the same code.
+ * shows one. The rules, in order: retry is not recommended when the step's last two attempts failed
+ * for the same reason, since it runs the same step on the same code; else the retry or rewind the
+ * stop offers that most often resolved the stops of its fingerprint, from `remedies` (ADR 1308c).
  */
 export const cannotTellText = (
   batch: Batch,
@@ -230,12 +232,26 @@ export const cannotTellText = (
   called: string,
   command: (text: string) => string,
   told: (text: string, stepId: string) => string = oneLine,
+  remedies: readonly Remedy[] = [],
 ): string => {
   if (reason.kind === 'attempts_exhausted') {
     const repeated = repeatedReason(batch, reason);
     if (repeated !== undefined) {
       return `Foedrum does not recommend ${command(`foedrum retry ${called}`)}: the last two attempts of ${command(reason.stepId)} failed for the same reason (${told(plainReason(repeated), reason.stepId)}), and a retry runs the same step on the same code.`;
     }
+  }
+  const offered = batch.lane.kind === 'stuck' ? batch.lane.options : [];
+  // A stable sort: of equal counts, the remedy the log holds first stays first.
+  const [best] = remedies
+    .filter(
+      ({ command: name, worked }) =>
+        (name === 'retry' || name === 'rewind') && offered.includes(name) && worked > 0,
+    )
+    .sort((a, b) => b.worked - a.worked);
+  if (best !== undefined) {
+    // The step is a person's word, possibly typed in a GitHub comment: it stays on one line.
+    const step = best.toStepId === undefined ? '' : ` ${oneLine(best.toStepId)}`;
+    return `Foedrum recommends ${command(`foedrum ${best.command} ${called}${step}`)}: it resolved a stop like this one and the batch got past it ${best.worked} of ${best.tried} times before.`;
   }
   const replay = `the batch's replay with ${command(`foedrum replay ${called}`)}`;
   const read = (): string => {
