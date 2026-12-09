@@ -77,7 +77,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     }
     case 'blocked':
       if (reason.blockerKind === 'unchanged') {
-        return `stopped at ${reason.stepId}: nothing to change: ${reason.summary}`;
+        // The reason leads the line, so no control character of it may act on the terminal.
+        const why = reason.summary.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+        return `stopped at ${reason.stepId}: nothing to change: ${why}`;
       }
       return `blocked at ${reason.stepId} (${reason.blockerKind}): ${reason.summary}`;
     case 'attempts_exhausted':

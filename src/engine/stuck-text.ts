@@ -187,8 +187,8 @@ export const stuckLines = (
 
 type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
 
-/** `text` on one line: whitespace and control characters of any kind, a line break too, become one space. */
-export const oneLine = (text: string): string => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+/** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
+export const oneLine = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
 /** The attempts of a step, latest first. */
 export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
