@@ -36,6 +36,12 @@
       "minimum": 1,
       "maximum": 20
     },
+    "lessonRepeats": {
+      "description": "How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
     "agent": {
       "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)",
       "type": "string",
