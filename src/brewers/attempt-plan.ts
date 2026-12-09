@@ -661,18 +661,25 @@ export function answersOf(
 }
 
 /**
- * A person's note as prompt text: read for secrets line by line, a commit hash being no secret in
- * them as in a review's, and cut to the route's limit.
+ * A person's note read for secrets line by line, a commit hash being no secret in them as in a
+ * review's: the text a brewer gets before it is cut, how many lines it leaves out, and whether any
+ * line with words is kept.
  */
+export const readNote = (note: string): { text: string; leftOut: number; seen: boolean } => {
+  const lines = note.split(/\r?\n/).map((line) => ({
+    line,
+    out: findSecrets(line, () => true).length > 0,
+  }));
+  return {
+    text: lines.map(({ line, out }) => (out ? leftOutLine : line)).join('\n'),
+    leftOut: lines.filter(({ out }) => out).length,
+    seen: lines.some(({ line, out }) => !out && line.trim() !== ''),
+  };
+};
+
+/** A person's note as prompt text: read as `readNote` does, and cut to the route's limit. */
 const noteText = (note: string, what: string): string =>
-  bounded(
-    note
-      .split(/\r?\n/)
-      .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
-      .join('\n'),
-    MAX_ROUTE_INPUT_BYTES,
-    what,
-  );
+  bounded(readNote(note).text, MAX_ROUTE_INPUT_BYTES, what);
 
 /**
  * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
