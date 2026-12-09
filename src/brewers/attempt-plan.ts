@@ -1979,6 +1979,15 @@ export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   };
 }
 
+/**
+ * What the retry of a guard hand-over is told of the Gauger's round in between: its step and
+ * attempt, its commit and its out doc's summary, and that the lines the refusal named are now the
+ * Gauger's to keep; none for any other attempt.
+ */
+export function handBackInputOf(_batch: Batch, _ref: AttemptRef): PromptInput | undefined {
+  throw new Error('not implemented');
+}
+
 /** A reading that did not pass, as the route input shows it: the check, how it ended, its tail. */
 function failedReading(reading: GravityReading): string[] {
   if (reading.result === 'skipped' || passed(reading)) return [];
