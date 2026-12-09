@@ -20,7 +20,7 @@ import { resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, stuckAsDecided } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -104,7 +104,7 @@ describe('stop (ADR 0205)', () => {
     start('b12');
     const events = accept({ kind: 'stop', order: { issue: 12 }, ...who, why: 'wrong way' });
     assert.deepStrictEqual(events, [
-      eventBuilders['batch.stuck']({
+      stuckAsDecided({
         at: t0.toISOString(),
         batchId: 'b12',
         reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'wrong way' },

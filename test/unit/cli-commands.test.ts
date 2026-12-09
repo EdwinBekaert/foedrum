@@ -25,7 +25,7 @@ import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy, stuckAsDecided } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
@@ -1228,7 +1228,7 @@ describe('foedrum: commands that change state', () => {
         ok('#23 stopped: #23 is Stuck at plan; foedrum retry continues it\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        eventBuilders['batch.stuck']({
+        stuckAsDecided({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '23-1',
           reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'lunch' },

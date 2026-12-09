@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy, stuckAsDecided } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -192,7 +192,7 @@ describe('a parallel group (ADR 0168)', () => {
         attempt: 1,
         outcome: blockedOutcome,
       }),
-      eventBuilders['batch.stuck']({
+      stuckAsDecided({
         at,
         batchId: 'b1',
         reason: { kind: 'blocked', stepId: 'security', blockerKind: 'findings', summary: changes },
@@ -467,7 +467,7 @@ describe('a parallel group (ADR 0168)', () => {
             attempt: 1,
             outcome: succeeded,
           }),
-          eventBuilders['batch.stuck']({
+          stuckAsDecided({
             at,
             batchId: 'b1',
             reason: { kind: 'blocked', stepId: 'style', blockerKind: 'divergence', summary },
@@ -659,7 +659,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
           outcome: blockedOutcome,
           findings: { kept: [found('a leak')], more: 0 },
         }),
-        eventBuilders['batch.stuck']({
+        stuckAsDecided({
           at,
           batchId: 'b1',
           reason: {
