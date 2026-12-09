@@ -18,6 +18,8 @@ The default Gauger and Cellarman, who write the tests of a target repository's c
   `npm run test:integration` keeps running them in CI and the nightly run on every leg.
 - **The default Gauger and Cellarman say it for a target repository.**
   `defaults/brewers/gauger.md` and `defaults/brewers/cellarman.md` say that a test starts no external tool (git, npm, a shell, gh, an agent CLI), that a thin shell over a tool is tested on the commands it builds and the tool's recorded answers, and that the repository's own rules win where they say otherwise.
+- **The messages that met a process start point at the fakes.**
+  The test-layer guard (`scripts/check-test-layers.ts`), the refusal of process starts in a test process (`scripts/refuse-process-starts.ts`) and the budget's advice (`scripts/test-budget-reporter.ts`) said to move such a test to `test/integration/`; they now say to use a fake runner or a recording `Spawner` on recorded tool answers.
 - The test-layer guard of `npm run check` stays as it is: it still refuses a file under `test/integration/` or `test/helpers/` that can start the real `gh` ([ADR 0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md)).
 
 ## Consequences
