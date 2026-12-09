@@ -1332,7 +1332,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(failedCheck
           ? { findingsRoute: failedCheck, answers: ['not-this-changes' as const] }
           : {}),
-        ...(cellarman && startsAfterCommittedRound(cellarman, ref, gauger)
+        // The retry of a guard hand-over keeps the lines the Gauger's round committed, so it may have
+        // nothing left to commit, whichever brewer it is (ADR 1683).
+        ...((cellarman && startsAfterCommittedRound(cellarman, ref, gauger)) ||
+        (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
       };

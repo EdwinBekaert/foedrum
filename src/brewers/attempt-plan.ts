@@ -2025,6 +2025,8 @@ function gaugerRoundOf(batch: Batch, refused: string, refusedAt: string) {
         route.why === 'failed' &&
         each.startedAt >= refusedAt &&
         each.tip !== undefined &&
+        // A success records its tip even when it made no commit.
+        each.tip !== ranIn(step, each)?.worktree.commit &&
         out.success
       ) {
         latest = { step: step.id, attempt: each.attempt, tip: each.tip, summary: out.data.summary };

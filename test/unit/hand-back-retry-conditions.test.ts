@@ -64,6 +64,17 @@ describe('the Gauger round a retry is told of (ADR 0552)', () => {
     assert.deepEqual(retryInputOf(batch, retry), oldInput);
   });
 
+  it('is none when the round ended on the commit it started at', () => {
+    const batch = afterRefusal(
+      gaugerRound(
+        handOver,
+        succeededWithOutput('gauge', 1, START, { status: 'done', summary: 'Ok' }),
+      ),
+    );
+    assert.equal(handBackInputOf(batch, retry), undefined);
+    assert.deepEqual(retryInputOf(batch, retry), oldInput);
+  });
+
   it('is none when the round failed', () => {
     const batch = afterRefusal(gaugerRound(handOver, failedBrewerAttempt('gauge', 1)));
     assert.equal(handBackInputOf(batch, retry), undefined);
@@ -120,6 +131,26 @@ describe('the Gauger round a retry is told of (ADR 0552)', () => {
     assert.equal(
       retryInputOf(batch, retry)?.text,
       'The attempt before this one, implement#1, failed: ran out of turns',
+    );
+  });
+
+  it('is none for a retry of an attempt that failed for another reason, after a Gauger round of an earlier refusal', () => {
+    const batch = roundBatchOf(
+      inOrder([
+        scheduledAttempt('implement', 1, tasteRoute),
+        startedAttempt('implement', 1, START),
+        guardRefusedAttempt('implement', 1),
+        ...gaugerRound(handOver, done('Ok')),
+        retriedAttempt('implement', 2),
+        startedAttempt('implement', 2, START),
+        failedBrewerAttempt('implement', 2),
+        retriedAttempt('implement', 3),
+      ]),
+    );
+    assert.equal(handBackInputOf(batch, roundRef('implement', 3)), undefined);
+    assert.equal(
+      retryInputOf(batch, roundRef('implement', 3))?.text,
+      'The attempt before this one, implement#2, failed: ran out of turns',
     );
   });
 
