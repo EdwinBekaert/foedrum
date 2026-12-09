@@ -97,10 +97,10 @@ describe('serveReady with its log', () => {
       undefined,
       host,
       async (_setup, shell) => {
-        seen = shell.terminal !== undefined;
-        shell.terminal?.rewrite('brewing 2 batches, live');
+        seen = shell.liveLines !== undefined;
+        shell.liveLines?.redraw(['brewing 2 batches, live']);
         shell.out('foedrum serve: a batch moved to review');
-        shell.terminal?.rewrite('brewing 1 batch, live');
+        shell.liveLines?.redraw(['brewing 1 batch, live']);
         return 0;
       },
       { clock, version: '1.2.3' },

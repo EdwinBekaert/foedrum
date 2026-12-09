@@ -8,12 +8,18 @@ import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 export interface FindingNumbers {
   fix: number[] | 'all';
   ignore: number[] | 'all';
+  /** The fix numbers given a word, by word; absent when no number was. */
+  words?: { context?: number[]; call?: number[]; engine?: number[] };
 }
+
+/** A fix number, with the word that says where its fix goes after a colon, when it has one. */
+const FIX_ITEM = /^(\d+)(?::(context|call|engine))?$/;
 
 /**
  * The lists `words` give, in whatever order, or why they are not the form `fix 1,3 ignore 2` or
- * `fix all`, with the line to type for the batch `called`. Whether each number is an open finding,
- * and each open finding is in a list, is the engine's to check.
+ * `fix all`, with the line to type for the batch `called`. A fix number may carry a word, as in
+ * `fix 1:call,3:context` (ADR 0837). Whether each number is an open finding, and each open finding
+ * is in a list, is the engine's to check.
  */
 export const findingsWords = (
   words: readonly string[],
@@ -28,14 +34,34 @@ export const findingsWords = (
       (word !== 'fix' && word !== 'ignore') ||
       given.has(word) ||
       numbers === undefined ||
-      !/^(?:all|\d+(?:,\d+)*)$/.test(numbers)
+      (!numbers.includes(':') && !/^(?:all|\d+(?:,\d+)*)$/.test(numbers))
     ) {
       return {
         refused: `answer fix and ignore, each once, with finding numbers separated by commas: foedrum answer ${called} ${FINDINGS_ANSWER}`,
       };
     }
     given.add(word);
-    lists[word] = numbers === 'all' ? 'all' : numbers.split(',').map(Number);
+    if (!numbers.includes(':')) {
+      lists[word] = numbers === 'all' ? 'all' : numbers.split(',').map(Number);
+      continue;
+    }
+    const items = numbers.split(',');
+    const read = items.map((item) => FIX_ITEM.exec(item)).filter((item) => item !== null);
+    if (word === 'ignore' || read.length < items.length) {
+      return {
+        refused: `give a word only to a fix number, as number:word with the word context, call or engine: foedrum answer ${called} fix 1:call,3:context ignore 2`,
+      };
+    }
+    lists.fix = [];
+    for (const [, number, each] of read) {
+      lists.fix.push(Number(number));
+      if (each === 'context' || each === 'call' || each === 'engine') {
+        lists.words = {
+          ...lists.words,
+          [each]: [...(lists.words?.[each] ?? []), Number(number)],
+        };
+      }
+    }
   }
   if (given.size > 1 && (lists.fix === 'all' || lists.ignore === 'all')) {
     return {

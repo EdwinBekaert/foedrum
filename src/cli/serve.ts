@@ -37,7 +37,7 @@ import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLine, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
+import { createLiveLines, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
@@ -51,7 +51,7 @@ import {
 } from './serve-lines.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
 
-/** The terminal `foedrum brew` and `foedrum serve` keep a live line on. */
+/** The terminal `foedrum brew` keeps its live line on. */
 export interface LiveTerminal {
   /** The frames of the moving mark this terminal shows properly; a braille one may take two columns. */
   marks: readonly string[];
@@ -63,6 +63,16 @@ export interface LiveTerminal {
   clear: () => void;
   /** Clears the current line and writes `text` on it, without a line feed. */
   rewrite: (text: string) => void;
+}
+
+/** The terminal `foedrum serve` keeps its live lines on: one line for each batch it drives. */
+export interface LiveLinesTerminal extends Omit<LiveTerminal, 'clear' | 'rewrite'> {
+  /** The terminal's height in lines, when it is known. */
+  rows: () => number | undefined;
+  /** Takes every line it drew off the screen and leaves the cursor at the start of the first. */
+  clear: () => void;
+  /** Draws `lines` in place over the lines it drew before, or as new lines the first time. */
+  redraw: (lines: readonly string[]) => void;
 }
 
 /** What serve needs from the machine. */
@@ -136,8 +146,10 @@ export interface ServeShell {
   intervalMs?: number;
   /** Holds the machine awake while an attempt runs; absent, nothing does. */
   awake?: AwakeHold;
-  /** Present only where `brew` and `serve` keep a live line. */
+  /** Present only where `brew` keeps a live line. */
   terminal?: LiveTerminal;
+  /** Present only where `serve` keeps its live lines, one for each batch. */
+  liveLines?: LiveLinesTerminal;
   /**
    * Fetches origin's main into the checkout of Foedrum's code and gives the line that says how far the
    * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
@@ -300,14 +312,14 @@ const baseChecks = (
 
 /** Runs the Cellar until `shell.signal` aborts; the exit code: 0 stopped, 1 failed. */
 export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<number> => {
-  const { out, signal, clock, wait, intervalMs = INTERVAL_MS, terminal } = shell;
+  const { out, signal, clock, wait, intervalMs = INTERVAL_MS, liveLines } = shell;
   const startedAt = clock().getTime();
-  // The live line, on a terminal: one part for each batch the driver drives.
+  // The live lines, on a terminal: one line for each batch the driver drives.
   let driving: () => LiveBatch[] = () => [];
-  // What the line says first while the Brewery winds down.
+  // What the lines say first while the Brewery winds down.
   let leading: () => string | undefined = () => undefined;
-  const drawing = createLiveLine({
-    terminal,
+  const drawing = createLiveLines({
+    terminal: liveLines,
     signal,
     clock,
     wait,
@@ -504,7 +516,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         if (notice.kind === 'ordered') holding.release(notice);
         say(
           notice.kind === 'failed'
-            ? readFailureLine(notice, terminal !== undefined)
+            ? readFailureLine(notice, liveLines !== undefined)
             : formatIntakeNotice(notice),
         );
       },
@@ -639,7 +651,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       // A quiet Cellar says it is alive now and then, never at each tick; where a live line moves,
       // it needs no such line.
-      if (terminal === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
+      if (liveLines === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
         say(`still running for ${setup.brewery}`);
       }
       await drawing.pause(intervalMs);
