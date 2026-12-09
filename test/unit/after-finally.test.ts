@@ -66,6 +66,21 @@ const swallowHits =
 const swallowBranches =
   'BRDA:1,0,0,1 BRDA:1,1,0,2 BRDA:8,2,0,1 BRDA:9,3,0,0 BRDA:11,4,0,0 BRDA:13,5,0,0';
 
+/** A try that returns with a finally and no catch at all, as the same untaken branch sits on its finally line. */
+const bare = [
+  'export const bare = (open: () => { read: () => string; close: () => void }): string => {',
+  '  const store = open();',
+  '  try {',
+  '    return store.read();',
+  '  } finally {',
+  '    store.close();',
+  '  }',
+  '};',
+  '',
+].join('\n');
+const bareHits = 'DA:1,1 DA:2,1 DA:3,1 DA:4,1 DA:5,1 DA:6,1 DA:8,1';
+const bareBranches = 'BRDA:1,0,0,1 BRDA:5,1,0,0';
+
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
@@ -128,6 +143,15 @@ describe('withoutAfterFinally: the finally of a try that never completes', () =>
       { line: 13, branch: true },
       { line: 14, branch: false },
     ]);
+  });
+
+  it('fails the finally line of a try that returns and has no catch, since only a try with a catch is explained', () => {
+    assert.deepEqual(failing(bare, bareHits, bareBranches, [5]), [{ line: 5, branch: true }]);
+  });
+
+  it('fails the finally line of a try with no catch whose finally block returns too', () => {
+    const returning = bare.replace('    store.close();', '    return store.close();');
+    assert.deepEqual(failing(returning, bareHits, bareBranches, [5]), [{ line: 5, branch: true }]);
   });
 
   it('does not take a finally written in a comment for the keyword', () => {
