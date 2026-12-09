@@ -185,6 +185,19 @@ describe('a brewer that ends with nothing to change (#1689)', () => {
         });
       });
 
+      it('is refused as a retryable failure when the brewer made commits, as the Finer is', () => {
+        assert.deepStrictEqual(settled(events, stepId, unchanged, 2), {
+          kind: 'failed',
+          retryable: true,
+          reason: `the out doc says nothing to change, but the brewer made 2 commits since ${start.slice(0, 7)}`,
+        });
+        assert.deepStrictEqual(settled(events, stepId, unchanged, 1), {
+          kind: 'failed',
+          retryable: true,
+          reason: `the out doc says nothing to change, but the brewer made 1 commit since ${start.slice(0, 7)}`,
+        });
+      });
+
       it('a done out doc with no commit stops the batch on the divergence with the same options: regression test', () => {
         const ending = settled(events, stepId, {
           status: 'done',
@@ -199,4 +212,14 @@ describe('a brewer that ends with nothing to change (#1689)', () => {
       });
     });
   }
+
+  it('is not refused for the commits of a step that is not held to a commit', () => {
+    const ending = settled(
+      implementing,
+      'taste-tests',
+      { status: 'blocked', blockerKind: 'unchanged', summary: REASON, assumptions: [] },
+      2,
+    );
+    assert.deepStrictEqual(ending, { kind: 'blocked', blockerKind: 'unchanged', summary: REASON });
+  });
 });

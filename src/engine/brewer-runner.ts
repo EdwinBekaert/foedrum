@@ -284,6 +284,11 @@ function dismissesEvery(
   });
 }
 
+/** The failure of an out doc that says `said` while its brewer made `count` commits since `since`. */
+function madeCommits(said: string, count: number, since: string): string {
+  return `the out doc says ${said}, but the brewer made ${count} commit${count === 1 ? '' : 's'} since ${since.slice(0, 7)}`;
+}
+
 /**
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`:
  * without one its work never reached the task tree, so a human sees why. No commit is due when a
@@ -303,10 +308,7 @@ function doneWithCommits(
   switch (seen.kind) {
     case 'counted':
       if (unchanged && seen.count > 0) {
-        return failed(
-          true,
-          `the out doc says nothing was simplified, but the brewer made ${seen.count} commit${seen.count === 1 ? '' : 's'} since ${start}`,
-        );
+        return failed(true, madeCommits('nothing was simplified', seen.count, since));
       }
       if (
         unchanged ||
@@ -459,6 +461,18 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };
     case 'blocked':
+      // A brewer that made commits has changed something, so it did not end with nothing to change.
+      if (
+        frontmatter.blockerKind === 'unchanged' &&
+        limits.commitsSince !== undefined &&
+        facts.commits?.kind === 'counted' &&
+        facts.commits.count > 0
+      ) {
+        return failed(
+          true,
+          madeCommits('nothing to change', facts.commits.count, limits.commitsSince),
+        );
+      }
       return {
         kind: 'blocked',
         blockerKind: frontmatter.blockerKind,

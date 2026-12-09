@@ -13,11 +13,13 @@ On 2026-12-09 four stops showed "divergence" for a brewer that honestly had noth
 - **The sentence leads with the reason.** `stopped at <step>: nothing to change: <reason>`, in `foedrum stuck`, `foedrum status` and serve's lasting line, where every other blocked kind reads `blocked at <step> (<kind>): <summary>`.
 - **One line.** The sentence of the stop turns whitespace, a line break too, and any control character of the reason into a space: the reason is a brewer's text, and the line leads with it. `oneLine`, which other stops share, is unchanged.
 - **`done` with no commit stays the divergence.** A brewer that claims work it did not do is still caught.
-- **The prompts say when.** The default Gauger, Cellarman, Blender, Finer-polish and Maltster-survey prompts name the kind: the work asked for is already in place, or the input does not say what to do. The out doc contract that every prompt ends with is unchanged, within its length limits.
+- **The prompts say when.** The default Gauger, Cellarman, Blender, Finer-polish and Maltster-survey prompts name the kind: the work asked for is already in place, or the input does not say what to do. The out doc contract that every prompt ends with says a brewer may use another kind its prompt names, so a brewer that follows the contract does not fall back to `divergence`; it stays within its length limits.
+- **Commits refute it.** An `unchanged` end of a brewer that made commits since its start is a retryable failure, as a Finer's done `unchanged` with commits is: it did change something.
 
 ## Consequences
 - A person sees the brewer's reason in the stop line, in `foedrum stuck` and in the serve log, and opens the replay only for what is behind it.
 - The status comment's line for the stop still reads `is blocked (unchanged): <reason>`.
+- An existing Brewery that overrides the Gauger, Cellarman, Blender, Finer-polish or Maltster-survey prompt copies the "Nothing to change" paragraph of Foedrum's default into its own copy, or its brewer never uses the kind and keeps the divergence stop. A Brewery that overrides none of them needs nothing.
 - The stop does not say the `foedrum` line that goes on: the Stuck reason holds only the step and the brewer's text, and no fact of the step is recorded that shows the next step.
 
 ## Alternatives considered

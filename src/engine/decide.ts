@@ -1092,7 +1092,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           }
           return;
         }
-        // Another round would hit the same wall, or the plan does not match reality.
+        // Another round would hit the same wall, the plan does not match reality, or the brewer has
+        // nothing to change.
         case 'environment':
         case 'divergence':
         case 'unchanged':
