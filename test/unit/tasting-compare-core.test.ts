@@ -39,8 +39,10 @@ import type { Event, Receipt, StuckReason } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { finding as found, kept as recordedFindings } from '../helpers/lens-events.ts';
 import { scriptedOutDoc } from '../helpers/nip-fixture.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { stored as withoutConfidence } from '../helpers/stored-finding.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const fixture = join(import.meta.dirname, '..', '..', 'tasting-room', 'seeded');
@@ -445,6 +447,7 @@ describe('recordOf', () => {
   });
 
   it("reads a Taster blocked by its findings as an attempt that reviewed, its findings from the event's record (ADR 0354)", () => {
+    // The engine's own recording: `kept` holds no confidence, as `Event` requires.
     const blocked = (more: number) =>
       stored(
         eventBuilders['step.finished']({
@@ -457,14 +460,19 @@ describe('recordOf', () => {
             retryable: false,
             reason: 'blocked (findings): the Taster asks for changes: One finding',
           },
-          findings: { kept: [finding('src/a.ts', 3)], more },
+          findings: recordedFindings(more, found('src/a.ts', 3)),
         }),
       );
     const [read] = recordOf([blocked(0)], 'together-7').attempts;
-    assert.deepEqual(read?.findings, [finding('src/a.ts', 3)]);
+    assert.deepEqual(read?.findings.map(withoutConfidence), [
+      withoutConfidence(found('src/a.ts', 3)),
+    ]);
     assert.equal(read?.failure, undefined);
     const [cut] = recordOf([blocked(2)], 'together-7').attempts;
     assert.equal(cut?.failure, 'blocked by its findings, 2 of them not recorded');
+    assert.deepEqual(cut?.findings.map(withoutConfidence), [
+      withoutConfidence(found('src/a.ts', 3)),
+    ]);
   });
 
   it("ends the scripted Cellarman's and Brewmaster's next turn blocked with the summary a record reads: regression test", () => {
