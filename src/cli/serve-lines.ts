@@ -7,7 +7,7 @@ import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
 import { messageOf } from '../platform/errors.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { type Event, pullRequestOf } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
@@ -97,6 +97,15 @@ export const lastingLines = (
       );
     return [...endedLines(name, batch, earlier), ...stuck, ...opened, ...ended];
   });
+
+/**
+ * The lines for the commands a person typed, from the `events` they wrote, in the order they were
+ * written: one line for each command, naming its batch from `state`, what was done and by whom and
+ * from where. Nothing for an event that no person caused, such as one serve wrote.
+ */
+export const commandLines = (_state: State, _events: readonly Event[]): string[] => {
+  throw new Error('not implemented');
+};
 
 /**
  * The issues the intake holds, said on one line for each reason: `hold` takes
