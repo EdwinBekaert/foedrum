@@ -352,6 +352,7 @@ export const wireDriver = async (
             // A repository with no intake filter has no label: no issue carries it, so a cancel
             // finds it removed already.
             intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
+            visibility: visibilities.of,
           }),
         ]
       : []),

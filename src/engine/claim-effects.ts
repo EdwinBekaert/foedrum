@@ -4,7 +4,7 @@
 // (`pull_request.ended`), never the code host. Each effect is found by its key before it is
 // applied. The Brewery issue that is the claimed issue's order is opened and closed the same way.
 
-import { cancelReleased, claimOrderOf } from './claim-orders.ts';
+import { cancelReleased, claimOrderOf, refReleased } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
@@ -16,8 +16,9 @@ import {
   releaseClaim,
   same,
 } from './issue-claims.ts';
-import { splitDropped, splitMerged } from './order-end.ts';
+import { splitDropped, splitMerged, splitPullRequests } from './order-end.ts';
 import { recipeLabels } from './recipe-labels.ts';
+import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
 /**
  * The code host side of an issue's marks, as the Brewery's own identity sees and makes them. Every
@@ -103,6 +104,11 @@ export interface ClaimEffectsOptions {
   claims: ClaimHost;
   /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue. */
   intakeLabel: (repo: string) => string;
+  /**
+   * Which repositories the release comment of a split order may name a pull request in, on the
+   * target issue (ADR 0300); every one when left out.
+   */
+  visibility?: VisibilityOf;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
 }
@@ -226,7 +232,7 @@ export const claimEffectTarget = (
  * every pull request it opened has a recorded end (`claimEffectsDue`).
  */
 export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
-  const { claimant, marks, claims, intakeLabel, deadlineMs } = options;
+  const { claimant, marks, claims, intakeLabel, visibility, deadlineMs } = options;
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
   const effects = new Map<string, ClaimEffect>();
   const targetOf = (key: string): EffectTarget => {
@@ -238,18 +244,25 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch?.repo === undefined || cancelReleased(state, batchId)) return [];
+      const at = batch.repo;
       const ends = batch.pullRequestEnds ?? {};
       const order = claimOrderOf(state, batchId);
       const due = claimEffectsDue(
         {
           batchId,
-          repo: batch.repo,
+          repo: at,
           issue: batch.issue,
           lane: batch.lane,
           order,
           intakeLabel: intakeLabel(batch.repo),
           splitMerged: splitMerged(state, batch),
           splitDropped: splitDropped(state, batch),
+          splitPullRequests: splitPullRequests(state, batch).map(({ repo, pullRequest }) =>
+            visibility === undefined || mayName(visibility, at, repo)
+              ? pullRequest
+              : 'a pull request in a private repository',
+          ),
+          refReleased: refReleased(state, batchId),
         },
         claimant,
         (url) => ends[url] ?? 'open',
