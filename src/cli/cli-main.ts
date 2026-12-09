@@ -31,7 +31,7 @@ import { foedrumVersion } from './foedrum-version.ts';
 import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
-import { boardTerminal, type TerminalStream } from './live-terminal.ts';
+import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
 import { resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
@@ -42,6 +42,7 @@ import {
   storePath,
   workRootOfFiles,
 } from './serve-config.ts';
+import { clearedOnStop, readFolded, waitMark } from './wait-mark.ts';
 
 /**
  * Runs one command (`argv`) of the command layer in the Brewery checkout `cwd`. doctor's and
@@ -55,6 +56,8 @@ export const cliFromCheckout = async (
   cwd: string,
   options?: Partial<Pick<DoctorShell, 'exec' | 'resolve' | 'denylist'>> & {
     board?: { stream: TerminalStream; env: Readonly<Record<string, string | undefined>> };
+    /** The terminal the mark of a command that reads the store is drawn on; default standard error and the process's environment. */
+    mark?: { stream: TerminalStream; env: Readonly<Record<string, string | undefined>> };
     /** Who a command that changes state is recorded as; default the account's name. */
     user?: () => string;
     /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */
@@ -70,6 +73,21 @@ export const cliFromCheckout = async (
     local: readText('.foedrum', 'local.jsonc'),
   });
   const now = () => new Date();
+  const wait = (ms: number, signal: AbortSignal) =>
+    sleep(ms, undefined, { signal }).catch(() => {});
+  const markTerminal = options?.mark ?? { stream: process.stderr, env: process.env };
+  const markOn = liveTerminal(markTerminal.stream, markTerminal.env);
+  // Never aborted: a mark ends when its call does, or when a stop signal ends the process.
+  const mark = clearedOnStop(
+    waitMark({
+      terminal: markOn,
+      clock: now,
+      wait,
+      signal: new AbortController().signal,
+    }),
+    markOn,
+    process,
+  );
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
   // The Brett steps the driver counts toward the cap on check steps (ADR 1399): status and the
   // watch board count the check slots with the same readers.
@@ -89,6 +107,7 @@ export const cliFromCheckout = async (
   try {
     return await runCli(argv, {
       cwd,
+      mark,
       gatherDoctorFacts: () => doctorFromCheckout(cwd, options),
       openStore,
       // A command that changes state never creates a store either; it opens the Brewery's.
@@ -172,7 +191,14 @@ export const cliFromCheckout = async (
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),
       // Loaded only for brew, as for serve.
       brew: async (input, issued) =>
-        (await import('./brew-main.ts')).brewFromCheckout(cwd, input, issued, options),
+        (await import('./brew-main.ts')).brewFromCheckout(
+          cwd,
+          input,
+          issued,
+          options,
+          process.env,
+          mark,
+        ),
       // Loaded only for status --watch: the board and the signals that stop it.
       watch: async () => {
         const board = options?.board ?? { stream: process.stdout, env: process.env };
@@ -198,9 +224,24 @@ export const cliFromCheckout = async (
           servedCheckConcurrency,
           now,
         });
+        const terminal = boardTerminal(board.stream, board.env);
         try {
+          // The first board needs the whole store folded: that read is marked, as a command's is.
+          const first = terminal === undefined ? undefined : openStore(storePath(cwd));
+          if (first !== undefined) {
+            try {
+              const { events, state, lastId } = await readFolded(mark, first);
+              kept.open = {
+                store: first,
+                state: boardState(first, { state, lastId, count: events.length }),
+              };
+            } catch {
+              // A read that fails ends no watch: each board tries it again and says so.
+              first.close();
+            }
+          }
           return await watchStatus({
-            terminal: boardTerminal(board.stream, board.env),
+            terminal,
             // The store as status reads it, folded from the events after the last board's; none yet
             // is no batch.
             state: () => {
@@ -214,7 +255,7 @@ export const cliFromCheckout = async (
             behind,
             signal: stopOnSignals(listening.listen),
             clock: now,
-            wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+            wait,
             // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
             // counts it.
             slots: (state) => countSlots({ state, leased }),
@@ -235,7 +276,7 @@ export const cliFromCheckout = async (
       },
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
-        (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options),
+        (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options, mark),
       // Loaded only for recipe and merged, once recorded: serve's setup and shell.
       applyEffects: async (batchId, waiting) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(

@@ -23,6 +23,7 @@ import { runResumeRunning } from './resume-running.ts';
 import type { CliResult } from './run.ts';
 import { readServeSetup, type StartOptions, serveSetupIn } from './serve-main.ts';
 import { listenWhileServing, serveShell } from './serve-shell.ts';
+import type { WaitMark } from './wait-mark.ts';
 
 // A folder's subfolders, none when it is missing.
 const folders = (path: string): string[] =>
@@ -87,11 +88,13 @@ export const resumeFromCheckout = async (
   input: ResumeInput,
   issued: { by: string; via: Surface },
   options?: StartOptions,
+  mark?: WaitMark,
 ): Promise<CliResult> => {
   // Ctrl+C is claude's while it runs; foedrum waits to let the lease go.
   const ignore = () => {};
   return runResume(input, {
     cwd,
+    mark,
     openStore: (path) => (existsSync(path) ? openSqliteEventStore(path) : undefined),
     setup: () => serveSetupIn(cwd, options),
     worktrees: async (repository, workRoot) => {
