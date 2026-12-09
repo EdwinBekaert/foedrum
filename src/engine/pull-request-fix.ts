@@ -257,8 +257,12 @@ export const sentBackFrom = (batch: Batch): ReadonlySet<string> => {
  * Whether the fix round of `batch` is over: it was sent back from at least one pull request, and
  * every pull request it was sent back from has an end recorded.
  */
-export const fixRoundEnded = (_batch: Batch): boolean => {
-  throw new Error('not implemented');
+export const fixRoundEnded = (batch: Batch): boolean => {
+  const sentBack = sentBackFrom(batch);
+  return (
+    sentBack.size > 0 &&
+    [...sentBack].every((pullRequest) => batch.pullRequestEnds?.[pullRequest] !== undefined)
+  );
 };
 
 /**

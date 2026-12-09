@@ -63,6 +63,7 @@ import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
+import { fixRoundEnded } from './pull-request-fix.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
@@ -1311,6 +1312,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       saidWaiting.delete(key);
       moved = true;
+      // The fix round's pull request ended while this attempt waited: it never starts, and decide
+      // sends the batch on to the action.
+      if (fixRoundEnded(batch) && actionOf(log.state(), recipes, ref) !== 'openPullRequest') {
+        const started = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+        if (
+          !recordStart(started) ||
+          !issue({ kind: 'finish', ...ref, ending: { kind: 'cancelled' } })
+        ) {
+          refused.add(key);
+        }
+        continue;
+      }
       // No attempt of a claimed order reads its issue once it changed since its approval.
       if (await changedOrder(batch, ref)) {
         // Stuck now: the rest of its steps wait for the answer, and read nothing more.

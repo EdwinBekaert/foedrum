@@ -83,6 +83,7 @@ import { openedPullRequest } from './pull-request.ts';
 import {
   causeOf,
   fixHeld,
+  fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
   neverRanAgain,
@@ -1027,7 +1028,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'cancelled':
-      retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+      // An attempt the end cancelled at its start spends no retry: the batch goes on to the action.
+      if (fixRoundEnded(batch)) schedule(draft, batchId, stepId);
+      else retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
       return;
     case 'needs_input':
       stick(draft, batchId, { kind: 'needs_input', stepId, questions: ending.questions });
@@ -1209,7 +1212,8 @@ function retryOrStick(
  */
 function goBack(draft: Draft, batchId: string, back: string, route: ScheduleRoute): void {
   const batch = draft.batch(batchId);
-  if (skippedByWhen(recipeOf(draft, batch), batch, back)) {
+  // A batch whose fix round ended goes on to its action, whatever the route's step did.
+  if (!fixRoundEnded(batch) && skippedByWhen(recipeOf(draft, batch), batch, back)) {
     const summary = `step ${route.from} routes back to step ${back}, which was skipped`;
     stick(draft, batchId, {
       kind: 'blocked',
@@ -1953,6 +1957,16 @@ function schedule(
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
+  // A fix round whose pull request ended runs no further than the action, which pushes nothing
+  // (ADR 0219). Each child of a parallel group comes here: the action is scheduled once.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipeOf(draft, batch)) : undefined;
+  if (action !== undefined && stepId !== action) {
+    const scheduledHere = draft.events.some(
+      (event) => event.type === 'step.scheduled' && event.stepId === action,
+    );
+    if (!scheduledHere) schedule(draft, batchId, action);
+    return;
+  }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   draft.push({
     type: 'step.scheduled',
