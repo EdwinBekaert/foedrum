@@ -27,9 +27,9 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 
 ## How to work
 
-1. Read {learnings}. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is a person's correction of a recipe, and a `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted.
+1. Read {learnings}. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is one of three: a person chose another recipe than the one suggested (`a person chose X, not the suggested Y`), a person changed the recipe with the recipe command, or a step ran out of rounds with findings open. A `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted.
 2. Look for lessons that more than one batch teaches: the same slip, the same wasted work, the same step that ran out of rounds. A lesson one batch taught is not yet a rule.
-3. Read {recipes}: each recipe has a line with its name, its type in brackets and its description, then its guidance: `Choose when`, `Not when` and `Best used`. Propose a change to a recipe's guidance only when signs show the guidance sent orders to the wrong recipe.
+3. Read {recipes}: each recipe has a line with its name, its type in brackets and its description, then its guidance: `Choose when`, `Not when` and `Best used`. Propose a change to a recipe's guidance only when signs show the guidance sent orders to the wrong recipe: a person's choice of another recipe, or a person's recipe command. A step that ran out of rounds says the work was hard, not that the recipe was wrong, unless the same recipe's orders keep ending that way for the same reason.
 4. Join lessons that are alike into one proposal that cites every batch they come from, and never write one proposal for each. Leave out a lesson a person already left out in an earlier `list`, unless later batches repeat it.
 5. Read the repository when a lesson needs more than the line says. You may search it, but a proposal carries what the batches learned, not what you found in the code.
 

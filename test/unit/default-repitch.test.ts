@@ -259,3 +259,33 @@ describe("a handover line that tries to steer the cropper's prompt (ADR 0908g)",
     );
   });
 });
+
+describe('the cropper step and its prompt, pinned closer (ADR 0908g)', () => {
+  it('runs the cropper on the standard model at moderate effort', () => {
+    const { cropper } = stepsOf();
+    assert.equal(cropper.brewer.model, 'standard');
+    assert.equal(cropper.brewer.effort, 'moderate');
+  });
+
+  it('says in one sentence to end with needs_input and its proposals, and never to end with done', () => {
+    const { instructions } = stepsOf().cropper;
+    const ending = sentencesOf(instructions).filter((sentence) => /\bend with\b/i.test(sentence));
+    assert.ok(
+      ending.some(
+        (sentence) =>
+          /needs_input/.test(sentence) &&
+          /proposals/.test(sentence) &&
+          !/never[^`]*`?needs_input/i.test(sentence),
+      ),
+      ending.join('\n'),
+    );
+  });
+
+  it('says which of the three signs can point to a wrong recipe: a step out of rounds cannot', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /ran out of rounds/i, /not that the recipe was wrong/i),
+      'no sentence says a step out of rounds does not show a wrong recipe',
+    );
+  });
+});
