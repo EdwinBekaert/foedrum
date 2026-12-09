@@ -146,6 +146,29 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stop\b/);
   });
 
+  it('sets the block off from the Stuck batch above it with a blank line', () => {
+    const lines = linesOf([...fiftySeven(), ...sixtyOneOpen()]);
+    const at = lineOf(lines, F);
+    assert.match(lines[at] ?? '', /3 stops, 2 batches/);
+    assert.equal(lines[at - 1], '', lines.join('\n'));
+  });
+
+  it('puts the block after the marked batches, which it ends the output past', () => {
+    // #61 is past its stop, and marked failing: its line comes below the Stuck count, above the block.
+    const lines = linesOf([
+      ...fiftySeven(),
+      ...sixtyOneWorked(),
+      eventBuilders['batch.failing']({ batchId: '61-1' }),
+    ]);
+    const marked = lines.findIndex((line) => /^61-1\b.*failing in drive/.test(line));
+    assert.notEqual(marked, -1, lines.join('\n'));
+    const at = lineOf(lines, F);
+    assert.match(lines[at] ?? '', /3 stops, 2 batches/);
+    assert.ok(marked < at, lines.join('\n'));
+    assert.equal(lines[at - 1], '', lines.join('\n'));
+    assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stop\b/);
+  });
+
   it('counts each fingerprint on its own, with its own batches under it', () => {
     const lines = linesOf([...fiftySeven(), ...sixtyOneOpen(), ...seventyRewound()]);
     const keys = [F, G];
