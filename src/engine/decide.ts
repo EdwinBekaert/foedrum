@@ -711,9 +711,14 @@ function run(draft: Draft, command: Command): Event[] {
       const { reason } = stuckLane(draft.batch(batchId), 'skip');
       if (reason.kind === 'routing') throw new Refusal(`batch ${batchId} has no step to skip`);
       draft.push({ type: 'batch.resumed', batchId, by, via, action: 'skip' });
+      const batch = draft.batch(batchId);
+      // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe order.
+      const recipe = recipeOf(draft, batch);
+      const sender =
+        reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
+      const from = sender ?? reason.stepId;
       // A skip of a child skips the rest of its group.
-      const group = recipeOf(draft, draft.batch(batchId)).group(reason.stepId);
-      continueAfter(draft, batchId, group ?? reason.stepId);
+      continueAfter(draft, batchId, recipe.group(from) ?? from);
       break;
     }
     case 'answer':
@@ -1131,6 +1136,43 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * The step a skip of `stepId` goes on after instead of `stepId`: the step whose findings sent the
+ * round `stepId` is Stuck in, when no attempt has committed since that step's latest attempt. Only a
+ * success moves the task tree and a blocked attempt never succeeds, so the tree is the one the sender
+ * checked, and recipe order after `stepId` would check it again (ADR 1682). A sibling of the sender's
+ * group that succeeded in between committed nothing. A sender the recipe no longer has leaves nothing
+ * to go on after: its file changed under the batch.
+ */
+function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  if (!step || !latest) return undefined;
+  const route = roundRouteOf(step, latest.attempt);
+  if (route?.why !== 'findings') return undefined;
+  const path = batch.path ?? [];
+  const later = path.slice(path.findLastIndex((each) => each.stepId === route.from) + 1);
+  const moved = [...batch.steps.values()].some((each) =>
+    [...each.attempts.values()].some(
+      (attempt) =>
+        later.some((at) => at.stepId === each.id && at.attempt === attempt.attempt) &&
+        attempt.phase === 'finished' &&
+        attempt.outcome.kind === 'succeeded' &&
+        attempt.tip !== undefined &&
+        attempt.tip !== ranIn(each, attempt)?.worktree.commit,
+    ),
+  );
+  return moved || !recipe.has(route.from) ? undefined : route.from;
+}
+
+/** The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. */
+function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const sender = skipSender(recipe, batch, stepId);
+  if (sender === undefined) return undefined;
+  const next = recipe.after(batch, recipe.group(sender) ?? sender);
+  return next.kind === 'step' ? next.stepId : undefined;
 }
 
 /**
@@ -2372,13 +2414,22 @@ function inRewound(batch: Batch, stepId: string): { rewound?: true } {
     : {};
 }
 
-/** Makes the batch Stuck with the options its reason offers and a reminder. */
+/**
+ * Makes the batch Stuck with the options its reason offers and a reminder. A blocked reason says
+ * where its skip goes, from the same rule the skip applies.
+ */
 function stick(draft: Draft, batchId: string, reason: StuckReason): void {
+  let stuck = reason;
+  if (reason.kind === 'blocked') {
+    const batch = draft.batch(batchId);
+    const goesTo = skipsTo(recipeOf(draft, batch), batch, reason.stepId);
+    if (goesTo !== undefined) stuck = { ...reason, skipsTo: goesTo };
+  }
   draft.push({
     type: 'batch.stuck',
     batchId,
-    reason,
-    options: stuckOptions(reason),
+    reason: stuck,
+    options: stuckOptions(stuck),
     remindAt: draft.after(draft.context.reminderMs),
     at: draft.after(0),
   });

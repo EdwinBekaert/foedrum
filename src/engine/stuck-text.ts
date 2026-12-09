@@ -79,7 +79,7 @@ export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
 type Moving = Exclude<StuckOption, 'answer'>;
 
 /** What each option that is not an answer does. */
-export const OPTION_DOES: Readonly<Record<Moving, string>> = {
+const OPTION_DOES: Readonly<Record<Moving, string>> = {
   approve: 'sign off the plan, or give your go at a gate',
   lauter: 'correct the plan in a session',
   retry: 'give the step another attempt',
@@ -88,6 +88,12 @@ export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   rewind: 'take the batch back to a step',
   cancel: 'end the batch',
 };
+
+/** What `option` does at a stop of `reason`: a skip names the step it goes on to when the stop knows it. */
+export const optionDoes = (reason: StuckReason, option: Moving): string =>
+  option === 'skip' && reason.kind === 'blocked' && reason.skipsTo !== undefined
+    ? `go on to ${reason.skipsTo}, after the step that sent this round`
+    : OPTION_DOES[option];
 
 /** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet. */
 export const ROUTING_DOES = {
@@ -242,7 +248,7 @@ export const stuckLines = (
             does:
               option === 'retry' && reason.kind === 'blocked' && reason.pushRejected === true
                 ? PUSH_AGAIN
-                : (DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option]),
+                : (DOES_IN[reason.kind]?.[option] ?? optionDoes(reason, option)),
           },
         ],
   );

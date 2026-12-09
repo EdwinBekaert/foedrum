@@ -625,6 +625,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     roundsOut: RoundsOut.optional(),
     // Only when the remote refused the push: a retry pushes it once more.
     pushRejected: z.literal(true).optional(),
+    // Only when a findings route sent a round and no attempt committed since: the step a skip goes on to.
+    skipsTo: StepId.optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),

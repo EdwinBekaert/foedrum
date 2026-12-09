@@ -301,6 +301,27 @@ describe('what a pull request says of a step a skip went past', () => {
   });
 
   it('does not count a step that ran again after the skip', async () => {
+    // The Cellarman's first round has no route, so a skip of it goes on in recipe order; the
+    // Taster's findings then send the Cellarman again and its second round passes.
+    const batch = await brewed({
+      implement: [behave.blocked('environment', 'No disk left'), cellar],
+      correctness: [changes('Round one: an Ordered sub-order holds nothing'), approve],
+      ...others(2),
+    });
+    const lane = batch.lane();
+    assert.ok(lane?.kind === 'stuck' && lane.reason.kind === 'blocked');
+    assert.equal(lane.reason.stepId, 'implement');
+    await batch.skip();
+    assert.equal(batch.lane()?.kind, 'on_tap');
+    assert.deepEqual([...(batch.state().steps.get('implement')?.attempts.keys() ?? [])], [1, 2]);
+    const body = batch.opened[0]?.body ?? '';
+    assert.match(body, /It works\./);
+    const line = /`implement` (is left open|did not pass)/;
+    assert.doesNotMatch(body, line);
+    assert.doesNotMatch(batch.comment(), line);
+  });
+
+  it('lists the Taster whose findings sent a Cellarman round that stopped, once a skip goes on after the Taster', async () => {
     const batch = await brewed({
       implement: [cellar, behave.blocked('environment', 'No disk left')],
       correctness: [changes('Round one: an Ordered sub-order holds nothing'), approve],
@@ -310,14 +331,18 @@ describe('what a pull request says of a step a skip went past', () => {
     assert.ok(lane?.kind === 'stuck' && lane.reason.kind === 'blocked');
     assert.equal(lane.reason.stepId, 'implement');
     await batch.skip();
+    assert.equal(batch.lane()?.kind, 'on_tap');
+    // The batch went on after the Taster that sent the round: it did not run again.
+    assert.equal(batch.state().steps.get('correctness')?.attempts.size, 1);
     const body = batch.opened[0]?.body ?? '';
+    const left = /`correctness` is left open by a skip: its attempt 1 was blocked by its findings/;
     assert.match(
       body,
       /`implement` did not pass: its attempt 2 failed, and a person's skip went past it/,
     );
-    const line = /`correctness` (is left open|did not pass)/;
-    assert.doesNotMatch(body, line);
-    assert.doesNotMatch(batch.comment(), line);
+    assert.match(body, left);
+    assert.match(body, /left open by a skip: major in src\/a\.ts: Round one: an Ordered/);
+    assert.match(batch.comment(), left);
   });
 
   it('keeps the How it works of a Cellarman left open by a skip', async () => {
