@@ -12,6 +12,7 @@ import {
   plantedConfidences,
   type RunRecord,
   readKey,
+  recordsIn,
   runFailure,
 } from './core.ts';
 import { codeOf, FAMILIES, isAsked, listedFinding, type TastedRecord } from './real.ts';
@@ -266,12 +267,6 @@ export interface ScoreFiles {
   read: (path: string) => string;
   write: (path: string, text: string) => void;
 }
-
-const recordsIn = <Run>(text: string): Run[] =>
-  text
-    .split(/\r?\n/)
-    .filter((line) => line !== '')
-    .map((line) => JSON.parse(line) as Run);
 
 /**
  * How confidence is spread over the planted hits of the seeded comparison and the findings the

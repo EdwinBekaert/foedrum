@@ -367,6 +367,13 @@ export interface RunRecord<Setup extends string = SetupName> {
   attempts: readonly TasterAttempt[];
 }
 
+/** The records of a results.jsonl's text, one per line. */
+export const recordsIn = <Run>(text: string): Run[] =>
+  text
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Run);
+
 /** The records of a comparison's folder, from its results.jsonl; none when it has no file. */
 export const readRecordsIn = <
   Setup extends string,
@@ -375,12 +382,7 @@ export const readRecordsIn = <
   folder: string,
 ): Run[] => {
   const file = join(folder, 'results.jsonl');
-  return existsSync(file)
-    ? readFileSync(file, 'utf8')
-        .split(/\r?\n/)
-        .filter((line) => line !== '')
-        .map((line) => JSON.parse(line) as Run)
-    : [];
+  return existsSync(file) ? recordsIn<Run>(readFileSync(file, 'utf8')) : [];
 };
 
 /** The findings of a succeeded Taster's output, and how many the schema refused. */
