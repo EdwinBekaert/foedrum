@@ -21,9 +21,7 @@ export const changedTestsFrom = async (
   reach: Reach,
 ): Promise<Affected> => {
   const { affectedByChange } = await import('./affected-tests.ts');
-  return affectedOrAll(async () =>
-    affectedByChange({ ...(await checkout(cwd)), base }, undefined, reach),
-  );
+  return affectedOrAll(async () => affectedByChange({ ...(await checkout(cwd)), base }, reach));
 };
 
 /** `changedTestsFrom` for the checkout at `cwd`, in the shape planTestChanged takes. */

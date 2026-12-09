@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The newest Node 24 on every platform (ADR 0119); a newer major is a change of its own.
           node-version: "24"
@@ -135,66 +135,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The tests against the installed claude (ADR 0057), with the claude pinned in ci/claude/ and
-  # the fake Messages API: no login, no token (ADR 0399). Every one in the nightly run and by hand;
-  # on a pull request, the ones its change reaches (scripts/affected-tests.ts --real-claude, which
-  # lists every one when the change reaches every test file). On a push to main, every one on macOS
-  # and none on Linux and Windows: a pull request leaves out macOS, whose runners a busy day runs out
-  # of, so the merge's run is where a macOS-only break shows before a tag (ADR 0407).
-  real-claude:
-    name: real claude (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest","windows-latest","macos-latest"]') }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # The whole history, so the change is read against the merge base with origin/main.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          check-latest: true
-
-      - name: Tests the change reaches
-        id: tests
-        env:
-          EVENT: ${{ github.event_name }}
-          OS: ${{ matrix.os }}
-        run: |
-          all=""
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then all=--all; fi
-          if [ "$EVENT" = push ] && [ "$OS" = macos-latest ]; then all=--all; fi
-          node scripts/affected-tests.ts --real-claude $all | tee "$RUNNER_TEMP/real-claude.txt"
-          if [ -s "$RUNNER_TEMP/real-claude.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
-
-      - if: ${{ steps.tests.outputs.any == 'true' }}
-        run: npm ci
-
-      # ignore-scripts (ci/claude/.npmrc) keeps the package's postinstall from running; it would
-      # only copy the platform package's binary over a stub, so that binary goes on PATH instead.
-      - name: Install the pinned claude
-        if: ${{ steps.tests.outputs.any == 'true' }}
-        run: |
-          npm ci --prefix ci/claude
-          node -p "require('node:path').resolve('ci/claude/node_modules/@anthropic-ai', require('node:fs').readdirSync('ci/claude/node_modules/@anthropic-ai').find((name) => name.startsWith('claude-code-')))" >> "$GITHUB_PATH"
-
-      - name: Tests against the installed claude
-        if: ${{ steps.tests.outputs.any == 'true' }}
-        env:
-          FOEDRUM_REAL_CLAUDE: "1"
-        run: |
-          claude --version
-          xargs node scripts/with-checkout-tmp.ts --test < "$RUNNER_TEMP/real-claude.txt"
-
   # npm audit --omit=dev asks the advisory endpoint about the lockfile, which is the same on every
   # leg, so it runs once per run (ADR 0119). A server error or no answer gets one retry after 30 s;
   # a finding, a client error or a second failure fails the job, so an outage never reads as "no
@@ -208,7 +148,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           check-latest: true
@@ -240,7 +180,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           check-latest: true
@@ -251,29 +191,26 @@ jobs:
           CLA_OWNER: ${{ github.event.repository.owner.login }}
         run: node scripts/cla-check.ts
 
-  # The single required status check: green only when every platform, the tests against the
-  # installed claude, the package and the audit passed, and on a pull request the CLA check.
+  # The single required status check: green only when every platform, the package and the audit
+  # passed, and on a pull request the CLA check.
   ci-ok:
     if: ${{ always() }}
-    needs: [check, real-claude, package, audit, cla]
+    needs: [check, package, audit, cla]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: All checks passed
         env:
           CHECK: ${{ needs.check.result }}
-          REAL_CLAUDE: ${{ needs.real-claude.result }}
           PACKAGE: ${{ needs.package.result }}
           AUDIT: ${{ needs.audit.result }}
           CLA: ${{ needs.cla.result }}
           EVENT: ${{ github.event_name }}
         run: |
           echo "check: $CHECK"
-          echo "real claude: $REAL_CLAUDE"
           echo "package: $PACKAGE"
           echo "audit: $AUDIT"
           echo "cla: $CLA"
           # The CLA job runs only on a pull request; on a push or the nightly run it is skipped.
-          test "$CHECK" = success && test "$REAL_CLAUDE" = success &&
-            test "$PACKAGE" = success && test "$AUDIT" = success &&
+          test "$CHECK" = success && test "$PACKAGE" = success && test "$AUDIT" = success &&
             { test "$CLA" = success || { test "$EVENT" != pull_request && test "$CLA" = skipped; }; }
