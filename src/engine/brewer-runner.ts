@@ -17,6 +17,7 @@ import {
   type Disposition,
   dispositionsOf,
   type OutDocFrontmatter,
+  type ReadOutDoc,
   readOutDoc,
   tastingOf,
 } from '../schemas/out-doc.ts';
@@ -38,7 +39,7 @@ interface RouteFinding {
 /** What the runner enforces for one attempt and where the brewer reports its outcome. */
 export interface AttemptLimits {
   /** The out doc the brewer must write (`output.doc`), and the schema of its frontmatter. */
-  outDoc: { file: string; schema: z.ZodType<OutDocFrontmatter> };
+  outDoc: { file: string; schema: z.ZodType<ReadOutDoc> };
   /**
    * Claude Code's `--max-turns`: the only turn limit, counted and enforced by claude, which stops
    * the session and says so. The runner compares no count of its own with it.

@@ -411,6 +411,16 @@ describe('serveSetup', () => {
     assert.equal(ready(inputs()).checkConcurrency, undefined);
   });
 
+  it('takes lessonRepeats from foedrum.jsonc, and 2 when it sets none (ADR 0908e)', () => {
+    const repeated = (lessonRepeats: number) =>
+      ready(
+        inputs({ files: { ...inputs().files, config: config({ lessonRepeats }) } }),
+      ) as unknown as { lessonRepeats?: number };
+    assert.equal(repeated(1).lessonRepeats, 1);
+    assert.equal(repeated(4).lessonRepeats, 4);
+    assert.equal((ready(inputs()) as unknown as { lessonRepeats?: number }).lessonRepeats, 2);
+  });
+
   it('refuses a Brewery without an allow-listed user: nothing could be ordered', () => {
     for (const users of [undefined, []]) {
       const problems = refused(inputs({ files: { ...inputs().files, config: config({ users }) } }));

@@ -627,6 +627,25 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal((parsed.data as { checkConcurrency?: number }).checkConcurrency, undefined);
   });
 
+  it('takes a lessonRepeats of 1 or more whole batches, and leaves it out when the file does (ADR 0908e)', () => {
+    for (const lessonRepeats of [1, 2, 5]) {
+      const parsed = BreweryConfig.safeParse(config({}, { lessonRepeats }));
+      assert.equal(parsed.success, true, String(lessonRepeats));
+      assert.equal((parsed.data as { lessonRepeats?: number }).lessonRepeats, lessonRepeats);
+    }
+    for (const lessonRepeats of [0, -1, 1.5, '2']) {
+      const parsed = BreweryConfig.safeParse(config({}, { lessonRepeats }));
+      assert.deepEqual(
+        parsed.error?.issues.map(({ path }) => path),
+        [['lessonRepeats']],
+        String(lessonRepeats),
+      );
+    }
+    const parsed = BreweryConfig.safeParse(config({}));
+    assert.equal(parsed.success, true);
+    assert.equal((parsed.data as { lessonRepeats?: number }).lessonRepeats, undefined);
+  });
+
   it('takes the name of the agent every brewer step runs on, and leaves it out when the file does (ADR 1597)', () => {
     for (const agent of ['claude_sub', 'claude_api', 'a']) {
       const parsed = BreweryConfig.safeParse(config({}, { agent }));

@@ -3,6 +3,8 @@
 **The end-to-end proof** is `npm run demo`, run by `test/integration/demo.test.ts` in `npm run test:integration` on every CI leg ([ADR 0551](../../adr/0551-nip-test-ts-goes-and-the-demo-is-the-end-to-end-proof.md)).
 A labelled issue in a throwaway Brewery becomes a pull request through serve's own Cellar, with Nip's steps from `defaults/` in the demo Brewery's own recipe, killed mid-attempt and started again.
 No recipe gets an end-to-end test of its own.
+`npm run demo -- ladder`, run by `test/integration/demo-ladder.test.ts`, brews one order across a library and an application the same way, through the release that bumps the application ([ADR 0294](../../adr/0294-npm-run-demo-ladder-walks-an-order-across-two-repositories.md)).
+These two are the only tests that start a real tool ([ADR 1673](../../adr/1673-only-the-demo-s-two-tests-start-a-real-tool.md)).
 
 - **Real:** git, the attempt worktrees, the target's own test command in the check steps, the red proof, the guard, the route input and the push.
 - **Faked:** GitHub is the demo's in-process code host.
