@@ -1347,8 +1347,14 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.stuck': {
-      const { reason, options, remindAt } = event;
+      const { reason, fingerprint, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
+        // A reminder of the batch's stop is no stop of its own.
+        const earlierStops = batch.stops ?? [];
+        const stops =
+          batch.lane.kind === 'stuck'
+            ? earlierStops
+            : [...earlierStops, { order: earlierStops.length + 1, fingerprint, reason }];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
@@ -1376,6 +1382,7 @@ function apply(state: State, event: Event): State {
             event.at,
           ),
           stoppedAt: event.at,
+          stops,
         };
       });
     }

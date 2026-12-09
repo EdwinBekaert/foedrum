@@ -978,6 +978,8 @@ export const Event = z.discriminatedUnion('type', [
     type: z.literal('batch.stuck'),
     batchId: BatchId,
     reason: StuckReason,
+    // The structure of the reason as decide recorded it, which a reminder repeats (ADR 1308a).
+    fingerprint: NonEmpty,
     options: z
       .array(StuckOption)
       .min(1)

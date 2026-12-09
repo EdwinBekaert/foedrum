@@ -2469,6 +2469,10 @@
             }
           ]
         },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "\\S"
+        },
         "options": {
           "minItems": 1,
           "type": "array",
@@ -2501,6 +2505,7 @@
         "type",
         "batchId",
         "reason",
+        "fingerprint",
         "options",
         "remindAt",
         "at"
