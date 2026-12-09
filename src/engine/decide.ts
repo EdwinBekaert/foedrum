@@ -711,11 +711,12 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push({ type: 'batch.resumed', batchId, by, via, action: 'skip' });
       const batch = draft.batch(batchId);
       // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe order.
+      const recipe = recipeOf(draft, batch);
       const sender =
-        reason.kind === 'blocked' ? unchangedRoundSender(batch, reason.stepId) : undefined;
+        reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
       const from = sender ?? reason.stepId;
       // A skip of a child skips the rest of its group.
-      continueAfter(draft, batchId, recipeOf(draft, batch).group(from) ?? from);
+      continueAfter(draft, batchId, recipe.group(from) ?? from);
       break;
     }
     case 'answer':
@@ -1147,12 +1148,18 @@ function unchangedRoundSender(batch: Batch, stepId: string): string | undefined 
 }
 
 /**
- * The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. A
- * sender the recipe no longer has leaves nothing to say: its file changed under the batch.
+ * The step a skip of `stepId` goes on after instead of `stepId`. A sender the recipe no longer has
+ * leaves nothing to go on after: its file changed under the batch.
  */
-function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
   const sender = unchangedRoundSender(batch, stepId);
-  if (sender === undefined || !recipe.has(sender)) return undefined;
+  return sender !== undefined && recipe.has(sender) ? sender : undefined;
+}
+
+/** The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. */
+function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const sender = skipSender(recipe, batch, stepId);
+  if (sender === undefined) return undefined;
   const next = recipe.after(batch, recipe.group(sender) ?? sender);
   return next.kind === 'step' ? next.stepId : undefined;
 }

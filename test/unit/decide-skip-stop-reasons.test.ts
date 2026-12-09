@@ -135,4 +135,18 @@ describe('the step a skip goes on to, recorded in a blocked stop (ADR 1682)', ()
     assert.equal(reason.kind, 'blocked');
     assert.equal('skipsTo' in reason, false);
   });
+
+  it('goes on in recipe order when the recipe no longer has the step that sent the round', () => {
+    const stuck = eventBuilders['batch.stuck']({
+      reason: { kind: 'blocked', stepId: 'implement', blockerKind: 'environment', summary: 'x' },
+      options: ['skip'],
+    });
+    const events = [
+      ...head('flight'),
+      scheduledAttempt('implement', 2, { from: 'ghost', why: 'findings' }),
+      startedAttempt('implement', 2, FIRST),
+      stuck,
+    ];
+    assert.deepStrictEqual(afterSkip(events), ['correctness#1', 'security#1']);
+  });
 });
