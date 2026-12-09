@@ -669,33 +669,28 @@ describe('the merge brief (ADR 0225)', () => {
 
     it("lists Brett's finding as left open when a person skipped the Gauger round it sent, which went on to the Taster", async () => {
       order('gauged');
-      run('gauge');
+      run('gauge', done, { commit: head });
       run('red', done, { readings: [redReading] });
-      run('implement');
-      run('mutants', {
-        kind: 'blocked',
-        blockerKind: 'findings',
-        summary: 'A mutant survives',
-        findings: [
-          { severity: 'major', why: 'The mutant is alive', introduced: true, file: 'src/a.ts' },
-        ],
-      });
-      // The Gauger's round that Brett's findings sent: it committed nothing, so its tip is its start.
-      const round = { batchId: 'web-7', stepId: 'gauge', attempt: 2 };
-      accept({
-        kind: 'record',
-        event: eventBuilders['step.started']({
-          at: '2026-10-15T12:00:00.000Z',
-          ...round,
-          worktree: { repo: 'acme/web', path: '/w/gauge', branch: 'gauge', commit: tip },
-        }),
-      });
-      accept({
-        kind: 'finish',
-        ...round,
-        ending: { kind: 'blocked', blockerKind: 'findings', summary: 'The mutant is equivalent' },
-        tip,
-      });
+      run('implement', done, { commit: tip });
+      run(
+        'mutants',
+        {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A mutant survives',
+          findings: [
+            { severity: 'major', why: 'The mutant is alive', introduced: true, file: 'src/a.ts' },
+          ],
+        },
+        { commit: tip },
+      );
+      // The Gauger's round that Brett's findings sent starts at the Gauger's own latest success, and
+      // its blocked end carries no tip, as the driver records it: no step succeeded after Brett's.
+      run(
+        'gauge',
+        { kind: 'blocked', blockerKind: 'findings', summary: 'The mutant is equivalent' },
+        { commit: head },
+      );
       assert.equal(batch().lane.kind, 'stuck');
       accept({ kind: 'skip', batchId: 'web-7', by: 'ann', via: 'terminal' });
       // The batch goes on after Brett, whose round sent it: no red proof runs on the unchanged tree.

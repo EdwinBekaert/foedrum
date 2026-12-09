@@ -14,6 +14,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import {
+  failedCheckAttempt,
   foundFindingsAttempt,
   roundRef,
   scheduledAttempt,
@@ -94,20 +95,15 @@ const decided = (events: Event[], command: Parameters<typeof decide>[1]): readon
 
 /**
  * The log of a batch Stuck at the Gauger's attempt `attempt`, which started at `startedAt` and ended
- * blocked by its findings with the branch tip `tip`, after `before`.
+ * blocked by its findings, after `before`. As the driver records a blocked end, it carries no tip:
+ * a blocked attempt never moves the batch's task tree.
  */
-const stuckAtGauge = (
-  before: Event[],
-  attempt: number,
-  startedAt: string,
-  tip: string,
-): Event[] => {
+const stuckAtGauge = (before: Event[], attempt: number, startedAt: string): Event[] => {
   const events = [...before, startedAttempt('gauge', attempt, startedAt)];
   const ended = decided(events, {
     kind: 'finish',
     ...roundRef('gauge', attempt),
     ending: { kind: 'blocked', blockerKind: 'findings', summary: 'The mutant is equivalent' },
-    tip,
   });
   const stuck = fold([...head, ...events, ...ended]).batches.get('b1')?.lane;
   assert.equal(stuck?.kind, 'stuck', JSON.stringify(stuck));
@@ -120,10 +116,12 @@ const afterSkip = (events: Event[]): string[] =>
     event.type === 'step.scheduled' ? [`${event.stepId}#${event.attempt}`] : [],
   );
 
+// A routed Gauger round starts at the Gauger's own latest success, FIRST, never at the commit of the
+// step that sent it, so no fixture below starts one anywhere else.
 describe('a skip of a Stuck Gauger round a findings route sent, which committed nothing (ADR 0064)', () => {
   it("goes on to the Tasters after Brett, not to the red proof, when Brett's findings sent the round", () => {
     const round = [...mutated, scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' })];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, SECOND, SECOND)), ['taste#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST)), ['taste#1']);
   });
 
   it("goes on to the Finer after the Cellarman, not to the red proof, when the Cellarman's findings sent the round", () => {
@@ -131,7 +129,7 @@ describe('a skip of a Stuck Gauger round a findings route sent, which committed 
       ...refused,
       scheduledAttempt('gauge', 2, { from: 'implement', why: 'findings' }),
     ];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST, FIRST)), ['fine#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST)), ['fine#1']);
   });
 });
 
@@ -145,19 +143,19 @@ describe('the status comment of a Stuck Gauger round a findings route sent', () 
   const sent = [...mutated, scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' })];
 
   it("names the step the batch goes to in the skip option's line, after Brett's findings sent the round", () => {
-    const lines = statusAfter(stuckAtGauge(sent, 2, SECOND, SECOND));
+    const lines = statusAfter(stuckAtGauge(sent, 2, FIRST));
     const option = lines.find((line) => line.startsWith('- `foedrum skip 100`'));
     assert.match(option ?? '', /taste/);
   });
 
   it("names the step the batch goes to in the skip option of the Next line, after Brett's findings sent the round", () => {
-    const lines = statusAfter(stuckAtGauge(sent, 2, SECOND, SECOND));
+    const lines = statusAfter(stuckAtGauge(sent, 2, FIRST));
     const next = lines.find((line) => line.startsWith('Next:'));
     assert.match(next ?? '', /`foedrum skip 100` \([^)]*taste/);
   });
 
   it('keeps the skip option as it is for a first round that no route sent (regression test)', () => {
-    const lines = statusAfter(stuckAtGauge([scheduledAttempt('gauge', 1)], 1, BASE, BASE));
+    const lines = statusAfter(stuckAtGauge([scheduledAttempt('gauge', 1)], 1, BASE));
     assert.ok(lines.includes('- `foedrum skip 100` (go on after the step)'), lines.join('\n'));
   });
 });
@@ -165,11 +163,35 @@ describe('the status comment of a Stuck Gauger round a findings route sent', () 
 describe('a skip of a Stuck Gauger round that goes on in recipe order', () => {
   it('goes to the red proof from a first round that no route sent (regression test)', () => {
     const first = [scheduledAttempt('gauge', 1)];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(first, 1, BASE, BASE)), ['red#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(first, 1, BASE)), ['red#1']);
   });
 
-  it("goes to the red proof from a round Brett's findings sent, when it committed (regression test)", () => {
-    const round = [...mutated, scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' })];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, SECOND, THIRD)), ['red#2']);
+  it("goes to the red proof from a round Brett's findings sent, when a step succeeded since Brett's attempt (regression test)", () => {
+    // The Gauger's first attempt of the round committed THIRD and the red proof passed on it, so the
+    // tree is no longer the one Brett found its survivor on; the round that follows starts at THIRD.
+    const round = [
+      ...mutated,
+      scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' }),
+      startedAttempt('gauge', 2, FIRST),
+      succeededAttempt('gauge', 2, THIRD),
+      scheduledAttempt('red', 2),
+      startedAttempt('red', 2, THIRD),
+      succeededAttempt('red', 2, undefined, true),
+      scheduledAttempt('gauge', 3, { from: 'mutants', why: 'findings' }),
+    ];
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 3, THIRD)), ['red#3']);
+  });
+
+  it('goes to the red proof from a round the red proof sent back by its failure (regression test)', () => {
+    const round = [
+      scheduledAttempt('gauge', 1),
+      startedAttempt('gauge', 1, BASE),
+      succeededAttempt('gauge', 1, FIRST),
+      scheduledAttempt('red', 1),
+      startedAttempt('red', 1, FIRST),
+      failedCheckAttempt('red', 1),
+      scheduledAttempt('gauge', 2, { from: 'red', why: 'failed' }),
+    ];
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST)), ['red#2']);
   });
 });
