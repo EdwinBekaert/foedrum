@@ -67,23 +67,34 @@ const drawOver = (
   stream.clearScreenDown();
 };
 
+/** Whether `stream` in `env` is a terminal that takes a live line: the rule at the top. */
+const takesLive = (
+  stream: TerminalStream,
+  env: Readonly<Record<string, string | undefined>>,
+): boolean => stream.isTTY === true && env.TERM !== 'dumb' && env.CI === undefined;
+
+/** Calls `handler` when `stream` is resized; the returned function stops it. */
+const resizing =
+  (stream: TerminalStream) =>
+  (handler: () => void): (() => void) => {
+    stream.on('resize', handler);
+    return () => {
+      stream.off('resize', handler);
+    };
+  };
+
 /** The board terminal over `stream` when the rule above holds in `env`, else none. */
 export const boardTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
 ): BoardTerminal | undefined => {
-  if (stream.isTTY !== true || env.TERM === 'dumb' || env.CI !== undefined) return undefined;
+  if (!takesLive(stream, env)) return undefined;
   // The lines of the board on screen now: the cursor rests at the end of the last one.
   let shown: readonly string[] = [];
   return {
     columns: () => stream.columns,
     rows: () => stream.rows,
-    onResize: (handler) => {
-      stream.on('resize', handler);
-      return () => {
-        stream.off('resize', handler);
-      };
-    },
+    onResize: resizing(stream),
     redraw: (lines) => {
       drawOver(stream, shown, lines);
       shown = lines;
@@ -136,7 +147,7 @@ export const liveLinesTerminal = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform,
 ): StdoutLinesTerminal | undefined => {
-  if (stream.isTTY !== true || env.TERM === 'dumb' || env.CI !== undefined) return undefined;
+  if (!takesLive(stream, env)) return undefined;
   // The lines on screen now, so a lasting line from anywhere can go above them.
   let shown: readonly string[] = [];
   const clear = (): void => {
@@ -152,12 +163,7 @@ export const liveLinesTerminal = (
     marks: marksOf(env, platform),
     columns: () => stream.columns,
     rows: () => stream.rows,
-    onResize: (handler) => {
-      stream.on('resize', handler);
-      return () => {
-        stream.off('resize', handler);
-      };
-    },
+    onResize: resizing(stream),
     clear,
     redraw,
     print: (line) => {
@@ -175,7 +181,7 @@ export const liveTerminal = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform,
 ): StdoutTerminal | undefined => {
-  if (stream.isTTY !== true || env.TERM === 'dumb' || env.CI !== undefined) return undefined;
+  if (!takesLive(stream, env)) return undefined;
   // The live line on screen now, so a lasting line from anywhere can go over it.
   let shown: string | undefined;
   const clear = (): void => {
@@ -194,12 +200,7 @@ export const liveTerminal = (
   return {
     marks: marksOf(env, platform),
     columns: () => stream.columns,
-    onResize: (handler) => {
-      stream.on('resize', handler);
-      return () => {
-        stream.off('resize', handler);
-      };
-    },
+    onResize: resizing(stream),
     clear,
     rewrite,
     print: (line) => {

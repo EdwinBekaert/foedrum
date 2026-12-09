@@ -203,14 +203,11 @@ export const doingWords = (what: Doing): string => {
   return `applying ${effect}`;
 };
 
-/** What `createLiveLine` and `createLiveLines` return: the calls the commands draw the lines with. */
-export type LiveLine = ReturnType<typeof createLiveLine>;
-
 /**
  * The live lines of `options.terminal`, drawn from `start` to `stop`: one line for each batch, as
  * `createLiveLine` returns its one line; with no terminal, nothing is drawn.
  */
-export const createLiveLines = ({ terminal, ...options }: LiveLinesOptions): LiveLine =>
+export const createLiveLines = ({ terminal, ...options }: LiveLinesOptions) =>
   createLive(
     terminal,
     lineEach(() => terminal?.rows()),
