@@ -2,7 +2,7 @@
 // its agent and strips the claude reports' apiKeySource. migrate-agents/core.ts decides; this shell
 // gathers the logs and the settings facts and carries the plan out. A dry run by default.
 
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { settingsFileOf } from '../src/brewers/attempt-plan.ts';
@@ -12,6 +12,7 @@ import { openSqliteEventStore } from '../src/engine/sqlite-event-store.ts';
 import { STATE_BRANCH } from '../src/engine/state-branch-git.ts';
 import { errorCode } from '../src/platform/errors.ts';
 import { takeFileLock } from '../src/platform/file-lock.ts';
+import { replaceFile } from '../src/platform/replace-file.ts';
 import { stateWorktreePath } from '../src/workspace/attempt-worktrees.ts';
 import {
   type AttemptRef,
@@ -128,22 +129,29 @@ export const migrateAgents = async (
     if (!plan.ok) return refuse(plan.reason);
     if (!write) return { ok: true, lines: [...plan.lines, 'dry run: nothing was written'] };
 
-    for (const { path, text } of plan.files) writeFileSync(join(state, path), text);
-    await must(['add', '--', ...plan.files.map(({ path }) => path)]);
-    await must([
-      'commit',
-      '--no-verify',
-      '-q',
-      '-m',
-      'chore(state): give each brewer attempt its agent',
-      '-m',
-      'Each step.started session gets its agent and each claude report loses apiKeySource, by scripts/migrate-agents.ts.',
-    ]);
+    if (plan.files.length > 0) {
+      for (const { path, text } of plan.files) writeFileSync(join(state, path), text);
+      await must(['add', '--', ...plan.files.map(({ path }) => path)]);
+      await must([
+        'commit',
+        '--no-verify',
+        '-q',
+        '-m',
+        'chore(state): give each brewer attempt its agent',
+        '-m',
+        'Each step.started session gets its agent and each claude report loses apiKeySource, by scripts/migrate-agents.ts.',
+      ]);
+    } else if (
+      (await must(['rev-list', '--count', `origin/${STATE_BRANCH}..HEAD`])).trim() === '0'
+    ) {
+      // A rerun after a failed push finds the rewrite committed and the branch ahead of origin.
+      return { ok: true, lines: [...plan.lines, 'nothing to rewrite or push'] };
+    }
     await must(['push', '--no-verify', 'origin', STATE_BRANCH]);
     // The next start rebuilds the store from the branch, which now holds the new shape.
     for (const suffix of ['', '-wal', '-shm']) {
       if (existsSync(`${indexPath}${suffix}`)) {
-        renameSync(`${indexPath}${suffix}`, `${indexPath}${suffix}${MOVED}`);
+        await replaceFile(`${indexPath}${suffix}`, `${indexPath}${suffix}${MOVED}`);
       }
     }
     return {

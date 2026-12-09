@@ -155,11 +155,13 @@ export const planMigration = (input: MigrationInput): MigrationPlan => {
       } catch {
         return { ok: false, reason: `id ${id}: its batch, step or attempt is no path segment` };
       }
-      const decision = agentOfFacts({
-        apiKeySource: logins.get(attemptKey(event)),
-        apiKeyHelperSet: input.apiKeyHelperSet(ref),
-        startedAt: String(event.at),
-      });
+      const apiKeySource = logins.get(attemptKey(event));
+      const startedAt = String(event.at);
+      // The settings file is read only when the login names no agent: it may be broken or hold a key.
+      // A start time at the cut-off is no fact, so the first call decides by the login alone.
+      const decision =
+        agentOfFacts({ apiKeySource, startedAt: CUT_OFF }) ??
+        agentOfFacts({ apiKeySource, apiKeyHelperSet: input.apiKeyHelperSet(ref), startedAt });
       if (decision === undefined) {
         return { ok: false, reason: `id ${id}: no fact gives the agent of its attempt` };
       }
