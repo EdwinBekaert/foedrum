@@ -1038,14 +1038,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
-      const goesTo = skipsTo(recipe, batch, stepId);
       const blocked: StuckReason = {
         kind: 'blocked',
         stepId,
         blockerKind,
         summary,
         ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
-        ...(goesTo === undefined ? {} : { skipsTo: goesTo }),
       };
       // A conflict at a check's base merge goes back along its onConflict route, else its onFail
       // route, for the step it goes back to to resolve; when the batch skipped that step, the batch
@@ -1148,10 +1146,13 @@ function unchangedRoundSender(batch: Batch, stepId: string): string | undefined 
   return moved ? undefined : route.from;
 }
 
-/** The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. */
+/**
+ * The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. A
+ * sender the recipe no longer has leaves nothing to say: its file changed under the batch.
+ */
 function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
   const sender = unchangedRoundSender(batch, stepId);
-  if (sender === undefined) return undefined;
+  if (sender === undefined || !recipe.has(sender)) return undefined;
   const next = recipe.after(batch, recipe.group(sender) ?? sender);
   return next.kind === 'step' ? next.stepId : undefined;
 }
@@ -2343,13 +2344,22 @@ function inRewound(batch: Batch, stepId: string): { rewound?: true } {
     : {};
 }
 
-/** Makes the batch Stuck with the options its reason offers and a reminder. */
+/**
+ * Makes the batch Stuck with the options its reason offers and a reminder. A blocked reason says
+ * where its skip goes, from the same rule the skip applies.
+ */
 function stick(draft: Draft, batchId: string, reason: StuckReason): void {
+  let stuck = reason;
+  if (reason.kind === 'blocked') {
+    const batch = draft.batch(batchId);
+    const goesTo = skipsTo(recipeOf(draft, batch), batch, reason.stepId);
+    if (goesTo !== undefined) stuck = { ...reason, skipsTo: goesTo };
+  }
   draft.push({
     type: 'batch.stuck',
     batchId,
-    reason,
-    options: stuckOptions(reason),
+    reason: stuck,
+    options: stuckOptions(stuck),
     remindAt: draft.after(draft.context.reminderMs),
     at: draft.after(0),
   });

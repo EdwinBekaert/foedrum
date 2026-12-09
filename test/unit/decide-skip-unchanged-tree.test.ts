@@ -124,12 +124,30 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
     assert.deepStrictEqual(afterSkip([stuck]), ['red#1']);
   });
 
+  it('goes to the red proof from a stop that is not blocked, though Brett sent the round', () => {
+    const exhausted = eventBuilders['batch.stuck']({
+      reason: { kind: 'attempts_exhausted', stepId: 'gauge', attempts: 2, lastReason: 'no turns' },
+      options: ['skip'],
+    });
+    const events = [
+      ...mutated,
+      scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' }),
+      startedAttempt('gauge', 2, FIRST),
+      exhausted,
+    ];
+    assert.deepStrictEqual(afterSkip(events), ['red#1']);
+  });
+
   it('goes on after Brett from a round a findings route sent that never started', () => {
     const stuck = eventBuilders['batch.stuck']({
       reason: { kind: 'blocked', stepId: 'gauge', blockerKind: 'environment', summary: 'No disk' },
       options: ['skip'],
     });
-    const events = [scheduledAttempt('gauge', 1, { from: 'mutants', why: 'findings' }), stuck];
+    const events = [
+      ...mutated,
+      scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' }),
+      stuck,
+    ];
     assert.deepStrictEqual(afterSkip(events), ['taste#1']);
   });
 });
