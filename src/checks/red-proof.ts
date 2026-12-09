@@ -352,19 +352,20 @@ const nameLiterals = (text: string): string[] =>
   });
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
-export const declarations = (_text: string, _name: string): number => {
-  throw new Error('not implemented');
-};
+export const declarations = (text: string, name: string): number =>
+  QUOTES.reduce((sum, quote) => sum + text.split(quote + name + quote).length - 1, 0) +
+  nameLiterals(text).filter((literal) => {
+    if (!literal.includes('${')) return false;
+    const parts = literal.split('${').map(afterHole);
+    // A literal of holes and marks alone would fit every name.
+    return /[\p{L}\p{N}]/u.test(parts.join('')) && fitsHoles(name, parts);
+  }).length;
 
 /**
  * Whether `text` declares `name`: quotes it whole, or opens a test call with a template literal
  * whose holes fit it. A template literal elsewhere, such as an assertion's message, declares nothing.
  */
-export const declares = (text: string, name: string): boolean =>
-  quotes(text, name) ||
-  nameLiterals(text).some(
-    (literal) => literal.includes('${') && fitsHoles(name, literal.split('${').map(afterHole)),
-  );
+export const declares = (text: string, name: string): boolean => declarations(text, name) > 0;
 
 /** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
 export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
@@ -379,7 +380,7 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
  * name a removed line of that file quotes is an older test whose declaration the round edited. A
  * test placed at no line is an older one when a file of `atStart`, the files the round changed and
  * the test files of the step's change that the round did not add, as they were at the round's
- * start, declares its name: a name built at run time by anything but a template literal is never
+ * start, declares its name once for each such test of the run: a name built at run time by anything but a template literal is never
  * quoted, so it counts as added.
  */
 export function roundAddsTest(
@@ -391,9 +392,12 @@ export function roundAddsTest(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): boolean {
-  if (unplacedNames(reports).some((name) => !atStart.some((text) => declares(text, name)))) {
-    return true;
-  }
+  const reported = new Map<string, number>();
+  for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
+  const declaredLess = [...reported].some(
+    ([name, count]) => count > atStart.reduce((sum, text) => sum + declarations(text, name), 0),
+  );
+  if (declaredLess) return true;
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],
