@@ -332,17 +332,34 @@ const fitsHoles = (name: string, parts: readonly string[]): boolean => {
 const afterHole = (part: string, at: number): string =>
   at === 0 ? part : part.slice(part.indexOf('}') + 1);
 
-/** Whether `text` declares `name`: quotes it whole, or holds a template literal whose holes fit it. */
+/** The calls whose first argument is a test's name. */
+const TEST_CALLS = ['test(', 'it('];
+
+/** The start of a template literal, after any space. */
+const LITERAL_START = /\s*`/y;
+
+/** The text of each template literal that is the first argument of a test call in `text`. */
+const nameLiterals = (text: string): string[] =>
+  TEST_CALLS.flatMap((call) => {
+    const literals: string[] = [];
+    for (let at = text.indexOf(call); at >= 0; at = text.indexOf(call, at + 1)) {
+      LITERAL_START.lastIndex = at + call.length;
+      const start = LITERAL_START.test(text) ? LITERAL_START.lastIndex : -1;
+      const end = start < 0 ? -1 : text.indexOf('`', start);
+      if (end >= 0 && !/[\w.$]/.test(text.charAt(at - 1))) literals.push(text.slice(start, end));
+    }
+    return literals;
+  });
+
+/**
+ * Whether `text` declares `name`: quotes it whole, or opens a test call with a template literal
+ * whose holes fit it. A template literal elsewhere, such as an assertion's message, declares nothing.
+ */
 export const declares = (text: string, name: string): boolean =>
   quotes(text, name) ||
-  text
-    .split('`')
-    .some(
-      (literal, at) =>
-        at % 2 === 1 &&
-        literal.includes('${') &&
-        fitsHoles(name, literal.split('${').map(afterHole)),
-    );
+  nameLiterals(text).some(
+    (literal) => literal.includes('${') && fitsHoles(name, literal.split('${').map(afterHole)),
+  );
 
 /** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
 export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
