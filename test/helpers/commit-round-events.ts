@@ -55,6 +55,7 @@ export const startedInSession = (
     ...roundRef(stepId, attempt),
     session: {
       id: session,
+      agent: 'claude_sub',
       worktree: join('/work', `${stepId}-${session}`),
       ...(commit === undefined ? { resumes: session } : {}),
     },

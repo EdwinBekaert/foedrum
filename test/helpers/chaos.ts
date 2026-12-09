@@ -50,7 +50,6 @@ const chaosSession = {
   sessionId: 'chaos',
   model: 'claude-chaos',
   claudeVersion: '2.1.301',
-  apiKeySource: 'none',
 };
 
 export const killPoints = [

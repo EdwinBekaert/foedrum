@@ -51,6 +51,7 @@ const retryAfter = (before: Event[]): Event[] => [
     at: '2026-10-15T13:00:00.000Z',
     session: {
       id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      agent: 'claude_sub',
       worktree: worktree('implement', 2).path,
     },
     worktree: worktree('implement', 2),

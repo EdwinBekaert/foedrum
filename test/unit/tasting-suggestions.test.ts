@@ -189,12 +189,8 @@ describe('modelsUsed', () => {
   const ref = (batchId: string, stepId: string, attempt: number) => ({ batchId, stepId, attempt });
   const at = '2026-10-15T12:00:00.000Z';
   const succeeded = { kind: 'succeeded', output: null } as const;
-  /** What claude's init event said of an attempt that ran on `model`, on the login `apiKeySource`. */
-  const ranOn = (model: string, apiKeySource = 'none') => ({
-    version: '2.1.301',
-    model,
-    apiKeySource,
-  });
+  /** What claude's init event said of an attempt that ran on `model`. */
+  const ranOn = (model: string) => ({ version: '2.1.301', model });
 
   it('reads each attempt’s model, without its login, with the recipe and deadline it was scheduled under (ADR 1671)', () => {
     const events: Event[] = [
@@ -223,13 +219,13 @@ describe('modelsUsed', () => {
         at,
         ...ref('b2', 'brew', 1),
         outcome: succeeded,
-        claude: ranOn('claude-sonnet-5-6', 'apiKeyHelper'),
+        claude: ranOn('claude-sonnet-5-6'),
       }),
       eventBuilders['step.finished']({
         at,
         ...ref('b1', 'brew', 2),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-7', '/login managed key'),
+        claude: ranOn('claude-opus-5-7'),
       }),
     ];
     assert.deepEqual(modelsUsed(events), [

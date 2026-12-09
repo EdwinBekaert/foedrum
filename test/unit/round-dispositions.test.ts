@@ -231,7 +231,7 @@ const toRun = (stepId: string, attempt: number, more: object = {}) => ({
 const inTree = (stepId: string, attempt: number) => ({
   at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
-  session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
+  session: { id: SESSION, agent: 'claude_sub', worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: {
     repo: 'acme/api',
     path: join('/work', `${stepId}-${attempt}`),

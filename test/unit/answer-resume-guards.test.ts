@@ -39,7 +39,7 @@ const started = (n: number, interactive = false) =>
   eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
-    session: { id: id(n), worktree: worktree(n).path },
+    session: { id: id(n), agent: 'claude_sub', worktree: worktree(n).path },
     worktree: worktree(n),
     ...(interactive ? { interactiveSince: '2026-10-15T12:00:00.000Z' } : {}),
   });
@@ -62,7 +62,12 @@ const resumedAnswer = (n: number, of: number, outcome: StepOutcome): Event[] => 
   eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
-    session: { id: id(of), resumes: id(of), worktree: worktree(of).path },
+    session: {
+      id: id(of),
+      agent: 'claude_sub',
+      resumes: id(of),
+      worktree: worktree(of).path,
+    },
   }),
   eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',

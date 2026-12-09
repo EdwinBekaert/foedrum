@@ -498,7 +498,6 @@ describe('claudeBrewerRunner', () => {
         sessionId: session(1),
         model: 'claude-haiku-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       },
       // Its text as read, for the state branch.
       outDoc: done,
@@ -509,13 +508,17 @@ describe('claudeBrewerRunner', () => {
     );
   });
 
-  it('ends with the login source claude named in its init, whatever it is', async () => {
+  it('ends with no login source, whatever claude named in its init', async () => {
     const [first = '', ...rest] = fixture('success.jsonl');
     const named = JSON.stringify({ ...JSON.parse(first), apiKeySource: 'apiKeyHelper' });
     const { runner } = setup({ lines: [named, ...rest], result: exited(0) });
     const end = await runner.start(attempt).ended;
     assert.equal(end.ending.kind, 'succeeded');
-    assert.equal(end.session?.apiKeySource, 'apiKeyHelper');
+    assert.deepEqual(end.session, {
+      sessionId: session(1),
+      model: 'claude-haiku-5-5',
+      claudeVersion: '2.1.301',
+    });
   });
 
   it('ends with the house-yeast rules its plan gave the brewer, however it ends (ADR 0169)', async () => {
@@ -623,7 +626,6 @@ describe('claudeBrewerRunner', () => {
           sessionId: session(1),
           model: 'claude-haiku-5-5',
           claudeVersion: '2.1.301',
-          apiKeySource: 'none',
         },
       });
     });

@@ -47,7 +47,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
   assert.ok(loaded.valid);
   const started = eventBuilders['step.started']({
     ...ref,
-    session: { id: sessionId, worktree },
+    session: { id: sessionId, agent: 'claude_sub', worktree },
     worktree: {
       repo: 'acme/api',
       path: worktree,
@@ -218,12 +218,12 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
       eventBuilders['step.finished']({
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       }),
       eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
       eventBuilders['step.started']({
         ...second,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
     const plan = await plansOf(events).plan({ ...start, ref: second });

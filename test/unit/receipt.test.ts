@@ -176,7 +176,7 @@ describe("a batch's receipts", () => {
   // A resumed run reports its session's cost so far, which no line shows; its tokens are its own
   // run's usage.
   it("shows a resumed attempt's own tokens, and no cost for its session", () => {
-    const sessionOf = { session: { id: 's1', worktree: '/work/7-1' } };
+    const sessionOf = { session: { id: 's1', agent: 'claude_sub', worktree: '/work/7-1' } };
     const ran = batch({
       orderedAt: at,
       steps: new Map([
@@ -221,11 +221,14 @@ describe("a batch's receipts", () => {
         step(
           'gauge',
           finished(1, {
-            session: { id, worktree: '/work/7-1' },
+            session: { id, agent: 'claude_sub', worktree: '/work/7-1' },
             receipt: receipt(),
             outcome: { kind: 'failed', retryable: true, reason: 'budget', overran: 'turns' },
           }),
-          finished(2, { session: { id, resumes: id, worktree: '/work/7-1' }, receipt: receipt() }),
+          finished(2, {
+            session: { id, agent: 'claude_sub', resumes: id, worktree: '/work/7-1' },
+            receipt: receipt(),
+          }),
         ),
       ]),
       path: [

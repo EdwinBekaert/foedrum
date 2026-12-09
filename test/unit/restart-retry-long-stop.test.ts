@@ -123,7 +123,12 @@ describe('the attempt a stop longer than its deadline cut off is started again b
       attempts.map(({ attempt }) => attempt),
       [1, 2],
     );
-    assert.deepStrictEqual(attempts[1]?.session, { id: first, resumes: first, worktree: folder });
+    assert.deepStrictEqual(attempts[1]?.session, {
+      id: first,
+      agent: 'claude_sub',
+      resumes: first,
+      worktree: folder,
+    });
     assert.deepStrictEqual(stuckEvents(), []);
     assert.equal(driver.state().batches.get('b1')?.lane.kind, 'brewing');
   });
@@ -339,7 +344,12 @@ describe('the attempt a stop longer than its deadline cut off is started again b
       attempts.map(({ attempt }) => attempt),
       [1, 2],
     );
-    assert.deepStrictEqual(attempts[1]?.session, { id: first, resumes: first, worktree: folder });
+    assert.deepStrictEqual(attempts[1]?.session, {
+      id: first,
+      agent: 'claude_sub',
+      resumes: first,
+      worktree: folder,
+    });
     assert.notEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
   });
 

@@ -31,14 +31,14 @@ const resumedStart: Event[] = [
   eventBuilders['step.started']({
     at,
     ...plan(2),
-    session: { id: id(1), resumes: id(1), worktree: worktree(1).path },
+    session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: worktree(1).path },
   }),
 ];
 const asked = fresh(1, { kind: 'needs_input', questions: [question] });
 const startedFresh = eventBuilders['step.started']({
   at,
   ...plan(3),
-  session: { id: id(3), worktree: worktree(3).path },
+  session: { id: id(3), agent: 'claude_sub', worktree: worktree(3).path },
   worktree: worktree(3),
 });
 const textOf = (events: Event[]) =>

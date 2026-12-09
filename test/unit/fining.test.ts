@@ -191,7 +191,11 @@ describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', 'fine-1') },
+        session: {
+          id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
+          worktree: join('/work', 'fine-1'),
+        },
         worktree: worktree('fine-1', 'b'.repeat(40)),
       }),
     ];

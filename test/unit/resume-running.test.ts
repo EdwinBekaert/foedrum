@@ -28,7 +28,7 @@ import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-23T12:00:00.000Z');
 const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const claude = { version: '2.1.301', model: 'claude-haiku-5-5', apiKeySource: 'none' };
+const claude = { version: '2.1.301', model: 'claude-haiku-5-5' };
 
 describe('runResumeRunning (ADR 0127)', () => {
   let dir: TempDir;
@@ -87,7 +87,7 @@ describe('runResumeRunning (ADR 0127)', () => {
       event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...brew1,
-        session: { id: session, worktree: path },
+        session: { id: session, agent: 'claude_sub', worktree: path },
         worktree: { repo: 'acme/web', path, branch: 'foedrum/12-1/brew/1', commit: FAKE_COMMIT },
       }),
     });
@@ -224,6 +224,7 @@ describe('runResumeRunning (ADR 0127)', () => {
     const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);
     assert.deepStrictEqual(resumed?.type === 'step.started' ? resumed.session : undefined, {
       id: session,
+      agent: 'claude_sub',
       resumes: session,
       worktree: folder(),
     });
@@ -428,6 +429,7 @@ describe('runResumeRunning (ADR 0127)', () => {
     const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);
     assert.deepStrictEqual(resumed?.type === 'step.started' ? resumed.session : undefined, {
       id: session,
+      agent: 'claude_sub',
       resumes: session,
       worktree: folder(),
     });

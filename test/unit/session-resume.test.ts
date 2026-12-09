@@ -193,7 +193,7 @@ describe('resumeOf', () => {
       const events = stopWith(
         eventBuilders['step.started']({
           ...plan(1),
-          session: { id: id(1), resumes: id(1), worktree: 'w' },
+          session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: 'w' },
         }),
       );
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
@@ -256,7 +256,7 @@ describe('resumeOf', () => {
         eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, retry: true }),
         eventBuilders['step.started']({
           ...plan(2),
-          session: { id: id(1), resumes: id(1), worktree: worktree(1).path },
+          session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: worktree(1).path },
         }),
         eventBuilders['step.finished']({ ...plan(2), outcome: stopped }),
       ];
@@ -274,7 +274,7 @@ describe('resumeOf', () => {
         eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
         eventBuilders['step.started']({
           ...plan(1),
-          session: { id: id(1), resumes: id(1), worktree: 'w' },
+          session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: 'w' },
         }),
         eventBuilders['step.finished']({ ...plan(1), outcome: stopped }),
         scheduled(2),
@@ -347,7 +347,7 @@ describe('resumeOf', () => {
       eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
       eventBuilders['step.started']({
         ...plan(1),
-        session: { id: id(1), resumes: id(1), worktree: 'w' },
+        session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: 'w' },
       }),
       eventBuilders['step.finished']({ ...plan(1), outcome: crashed, claude }),
       scheduled(2),
@@ -368,7 +368,7 @@ describe('ranIn', () => {
       scheduled(3),
       eventBuilders['step.started']({
         ...plan(3),
-        session: { id: id(2), resumes: id(2), worktree: 'w' },
+        session: { id: id(2), agent: 'claude_sub', resumes: id(2), worktree: 'w' },
       }),
     ]);
     const step = batch.steps.get('plan');

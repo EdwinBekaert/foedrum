@@ -70,7 +70,7 @@ describe('foedrum resume claim (#1623)', () => {
             batchId: '21-1',
             stepId: 'plan',
             attempt: 1,
-            session: { id: session, worktree: folder },
+            session: { id: session, agent: 'claude_sub', worktree: folder },
             worktree: {
               repo: 'acme/api',
               path: folder,

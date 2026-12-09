@@ -81,6 +81,9 @@ export interface BudgetOptions {
   // For how long after the first run alone another may start, in ms of `now`; one started just
   // before may still take its deadline.
   remeasureForMs?: number;
+  // The check step's deadline, in ms of `now`: no run alone starts when less time than one run
+  // alone may take is left before it.
+  deadlineMs?: number;
   // The time in ms; performance.now by default.
   now?: () => number;
   // Whether the run is in CI (runsInCi); outside it, a file over its limit is listed in the times
@@ -97,9 +100,12 @@ const REMEASURE_TIMEOUT_MS = 60_000;
 // How many times a file over the budget or the ceiling is run alone, at most.
 const REMEASURES = 3;
 
-// For how long runs alone may start: with one more that takes its 60 s and npm test's own run,
-// they stay within the check step's 300 s (scripts/check.ts).
+// For how long runs alone may start (ADR 0089).
 const REMEASURE_FOR_MS = 90_000;
+
+// The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter,
+// started by npm test inside that step, counts down to from its own start (ADR 1713).
+export const CI_STEP_DEADLINE_MS = 600_000;
 
 export interface RemeasureOptions {
   // The node that runs the file, and the folder it runs in.
@@ -181,6 +187,7 @@ export const budgetReporter = ({
   fail,
   remeasure,
   remeasureForMs = REMEASURE_FOR_MS,
+  deadlineMs,
   now = () => performance.now(),
   ci = true,
 }: BudgetOptions) =>
@@ -255,11 +262,17 @@ export const budgetReporter = ({
       // a time, once the run has ended, so they do not load each other; up to three runs, since
       // other sessions' load can outlast the run.
       let aloneMs: number | undefined;
-      let outOfTime = false;
+      let notRunWhy: string | undefined;
       for (let run = 0; cpuMs !== undefined && remeasure !== undefined && run < REMEASURES; run++) {
         remeasuresFrom ??= now();
-        outOfTime = now() - remeasuresFrom >= remeasureForMs;
-        if (outOfTime) break;
+        if (deadlineMs !== undefined && deadlineMs - now() < REMEASURE_TIMEOUT_MS) {
+          notRunWhy = `less than ${REMEASURE_TIMEOUT_MS / 1000} s left before the check step's deadline (ADR 1713)`;
+          break;
+        }
+        if (now() - remeasuresFrom >= remeasureForMs) {
+          notRunWhy = `the runs alone took their ${remeasureForMs / 1000} s (ADR 0089)`;
+          break;
+        }
         const reading = await remeasure(path);
         if (reading !== undefined) aloneMs = Math.min(reading, aloneMs ?? reading);
         if (aloneMs === undefined || aloneMs <= limit.ms) break;
@@ -273,8 +286,8 @@ export const budgetReporter = ({
           aloneMs <= cpuMs
             ? `used ${seconds(aloneMs)} of CPU time alone (${seconds(cpuMs)} in the run)`
             : `used ${seconds(cpuMs)} of CPU time in the run (${seconds(aloneMs)} alone)`;
-      } else if (outOfTime) {
-        used += `, not run alone: the runs alone took their ${remeasureForMs / 1000} s (ADR 0089)`;
+      } else if (notRunWhy !== undefined) {
+        used += `, not run alone: ${notRunWhy}`;
       }
       over = true;
       yield `✖ ${file} ${used}, ${overThe} ${limit.advice}\n`;
@@ -296,6 +309,7 @@ export const npmTestReporter = (
       process.exitCode = 1;
     },
     remeasure: nodeRemeasure(),
+    deadlineMs: CI_STEP_DEADLINE_MS,
     ci: runsInCi(env),
     ...overrides,
   });

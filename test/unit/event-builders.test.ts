@@ -45,7 +45,11 @@ const overrides: OverrideTable = {
     stepId: 'taste',
     attempt: 2,
     at: '2031-01-02T03:04:05.000Z',
-    session: { id: '9a8b7c6d-0000-4000-8000-000000000001', worktree: 'work/acme/b-over/web' },
+    session: {
+      id: '9a8b7c6d-0000-4000-8000-000000000001',
+      agent: 'claude_sub',
+      worktree: 'work/acme/b-over/web',
+    },
     interactiveSince: '2031-01-02T03:00:00.000Z',
   },
   'step.finished': {
