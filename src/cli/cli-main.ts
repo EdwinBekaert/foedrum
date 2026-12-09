@@ -55,6 +55,8 @@ export const cliFromCheckout = async (
   cwd: string,
   options?: Partial<Pick<DoctorShell, 'exec' | 'resolve' | 'denylist'>> & {
     board?: { stream: TerminalStream; env: Readonly<Record<string, string | undefined>> };
+    /** The terminal the mark of a command that reads the store is drawn on; default standard error and the process's environment. */
+    mark?: { stream: TerminalStream; env: Readonly<Record<string, string | undefined>> };
     /** Who a command that changes state is recorded as; default the account's name. */
     user?: () => string;
     /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */

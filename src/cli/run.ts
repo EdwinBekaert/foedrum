@@ -27,6 +27,7 @@ import type { DoctorFacts } from './doctor.ts';
 import type { BranchReading } from './kept-branches.ts';
 import type { LensSource } from './lens-report.ts';
 import type { ResolvedCommits, RewindCommit } from './rewind-commits.ts';
+import type { WaitMark } from './wait-mark.ts';
 
 /** What `rank` reads of GitHub to know the intake's queue. */
 export interface QueueReads {
@@ -137,6 +138,12 @@ export interface CliContext {
    * draws straight on the terminal, and refuses where there is none.
    */
   watch: () => Promise<CliResult>;
+  /**
+   * Draws a moving mark on standard error for the length of a call, on a terminal only: a command
+   * that reads or changes the Brewery's store runs its read and fold in one. A context without it
+   * draws none.
+   */
+  mark?: WaitMark;
   /** The environment, for the Claude Code session that names a driver. */
   env: Readonly<Record<string, string | undefined>>;
   /**
