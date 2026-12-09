@@ -74,7 +74,7 @@ describe('migrateAgents --write on logs that need no rewrite', () => {
     assert.ok(existsSync(`${indexPath}${MOVED}`));
   });
 
-  it('commits, pushes and moves nothing when the branch is level with origin', async () => {
+  it('commits and pushes nothing, and moves the store aside, when the branch is level with origin', async () => {
     const result = await migrateAgents({ root, workRoot, write: true, lockWaitMs: 0 }, git);
 
     assert.equal(result.ok, true, result.lines.join('\n'));
@@ -82,8 +82,8 @@ describe('migrateAgents --write on logs that need no rewrite', () => {
       verbs().filter((verb) => verb !== 'status'),
       ['rev-list'],
     );
-    assert.ok(existsSync(indexPath));
-    assert.ok(!existsSync(`${indexPath}${MOVED}`));
+    assert.ok(!existsSync(indexPath));
+    assert.ok(existsSync(`${indexPath}${MOVED}`));
   });
 });
 
