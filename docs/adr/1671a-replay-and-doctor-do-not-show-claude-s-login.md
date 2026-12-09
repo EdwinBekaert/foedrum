@@ -1,6 +1,6 @@
 # 1671a. Replay and doctor do not show claude's login
 
-Date: 2026-12-09 · Status: Accepted · Amends [1637](1637-claude-s-login-source-is-recorded-on-step-finished-and-shown-by-replay-and-doctor-and-a-mismatch-stops-nothing.md) (`foedrum replay` and doctor's `Agent:` line no longer show the login or judge a mismatch)
+Date: 2026-12-09 · Status: Accepted · Amends [1637](1637-claude-s-login-source-is-recorded-on-step-finished-and-shown-by-replay-and-doctor-and-a-mismatch-stops-nothing.md) (`foedrum replay` and doctor's `Agent:` line no longer show the login or judge a mismatch) and [1657](1657-claude-s-login-source-is-optional-and-replay-and-doctor-say-login-not-recorded.md) (the `login not recorded` parts of replay and doctor go)
 
 ## Context
 ADR 1637 made `foedrum replay` show the login source claude's init named after each finished attempt, and doctor's `Agent:` line show the last run's source with a `mismatch` verdict.
