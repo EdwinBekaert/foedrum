@@ -338,15 +338,26 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
     const judged = [...read, ...kindReports];
-    // A test the report places at no line is judged by the files the round changed, as they were at
-    // its start: read only then, and never a file the round added.
+    // A test the report places at no line is judged by the files as they were at the round's start:
+    // those the round changed, and the test files the step changed that the round did not add. They
+    // are read only then, each once.
     const atStart: string[] = [];
     if (sentBack !== undefined && unplacedNames(judged).length > 0) {
-      for (const { oldPath } of sentBack.diff) {
-        if (oldPath === undefined) continue;
-        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, oldPath, signal);
+      const added = new Set(
+        sentBack.diff.flatMap(({ oldPath, newPath }) =>
+          oldPath === undefined && newPath !== undefined ? [newPath] : [],
+        ),
+      );
+      const paths = new Set([
+        ...sentBack.diff.flatMap(({ oldPath }) => (oldPath === undefined ? [] : [oldPath])),
+        ...keptPaths(diff).filter(
+          (path) => !added.has(path) && areaOf(modules, path, foldCase)?.area === 'tests',
+        ),
+      ]);
+      for (const path of paths) {
+        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, signal);
         if ('error' in text) {
-          return stuck(`${oldPath} at ${sentBack.from} cannot be read: ${text.error}`);
+          return stuck(`${path} at ${sentBack.from} cannot be read: ${text.error}`);
         }
         atStart.push(text.text);
       }

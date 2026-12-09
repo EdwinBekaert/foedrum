@@ -320,9 +320,9 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
 /**
  * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
  * name a removed line of that file quotes is an older test whose declaration the round edited. A
- * test placed at no line is an older one when a file of `atStart`, the round's changed files as
- * they were at its start, quotes its name whole: a name built at run time is never quoted, so it
- * counts as added.
+ * test placed at no line is an older one when a file of `atStart`, the test files of the step's
+ * change that the round did not add, as they were at the round's start, quotes its name whole: a
+ * name built at run time is never quoted, so it counts as added.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],

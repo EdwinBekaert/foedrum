@@ -8,16 +8,16 @@ ADR 0474 proves a Gauger round that only updates older tests by passing when it 
 Node's TAP reporter writes a `location` only for a failing test, and its JUnit reporter a `file` with no `line`. In a node repository, such as Foedrum's own, every test of a run that passes is placed at no line, so every such round counted as adding a test and the proof by passing never applied. On Brewery #257 (foedrum#1671), gauge #3 changed one line inside an older test, ADR 1639's conditions all held, and red #3 still failed with "no test fails": 55 leaf tests, none placed. A person had to rewind again.
 
 ## Decision
-A leaf test the report places at no line is decided by its name. It is an older test when a test file the round changed quotes its exact name, in `'`, `"` or a backtick, in the file as it was at the round's start commit. Otherwise the round added it, as before. A name built at run time is never quoted whole, so it still counts as added, and so does a renamed test.
+A leaf test the report places at no line is decided by its name. It is an older test when a test file the round changed, or the step changed and the round did not add, quotes its exact name, in `'`, `"` or a backtick, in the file as it was at the round's start commit. Otherwise the round added it, as before. A name built at run time is never quoted whole, so it still counts as added, and so does a renamed test.
 
 A test the report places at a line is judged by its line, as before.
 
-The red proof reads each file the round changed, and that existed at the round's start, at the round's start commit in the repository's clone. It reads them only when the report leaves a test unplaced, and never a file the round added. A file it cannot read makes the step Stuck (`environment`), and the verdict says nothing of that file's content.
+The red proof reads, each once, at the round's start commit in the repository's clone: each file the round changed that existed at the round's start, and each file the step changed that lies in a test area of the test map and that the round did not add (the batch's own test file, which an earlier round added, is one). It reads them only when the report leaves a test unplaced, and never a file the round added. A file it cannot read makes the step Stuck (`environment`), and the verdict says nothing of that file's content.
 
 ## Consequences
 - A round like #257's gauge #3, one line changed inside an older test with every test passing, is proven by passing, with `shownBy` set to the red tests of the success before the rewind.
 - A round that adds or renames a test is still proven red: its new name is in no start file.
-- The rule stays fail-closed: a name the start files do not quote whole is taken as added. A test added under a name an older test file already quotes, in the file the round changed, is taken as older.
+- The rule stays fail-closed: a name the start files do not quote whole is taken as added. A test added under a name an older test file already quotes, in a file the red proof reads, is taken as older.
 
 ## Alternatives considered
 - **Read the names from the round's diff only.** A line changed inside a test body carries no declaration, so an older test would stay unplaced and the round would still be refused.
