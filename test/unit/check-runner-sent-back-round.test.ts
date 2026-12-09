@@ -693,6 +693,18 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
   });
 
+  it("reads a changed test file the round did not add at the round's start, and none the round added", async () => {
+    // The round added test/new.test.mjs, which has no content at its start.
+    const startReads: string[] = [];
+    await setup({
+      tap: unplacedOf('merges'),
+      roundAnswer: answer(roundWithNewFileDiff),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+      startReads,
+    });
+    assert.deepEqual(startReads, ['test/old.test.mjs']);
+  });
+
   it("refuses a round whose run places no test and reports a name its changed test files did not quote at the round's start", async () => {
     const end = await setup({
       tap: unplaced,
@@ -859,5 +871,16 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       blockerKind: 'environment',
       summary: `the files at ${baseCommit} cannot be read: fatal: not a tree object`,
     });
+  });
+
+  it("is Stuck when git cannot read a changed test file at the round's start", async () => {
+    // The fake answers a file it holds no text of at the round's start with git's own refusal.
+    const end = await setup({ tap: unplaced, atStart: {} });
+    assert.ok(end.ending.kind === 'blocked');
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(
+      end.ending.summary,
+      /test\/old\.test\.mjs.*cannot be read|cannot be read.*test\/old\.test\.mjs/,
+    );
   });
 });
