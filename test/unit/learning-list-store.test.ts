@@ -37,6 +37,10 @@ const proposal = (id: string, batches: readonly string[]): LearningProposal => (
   text: `${id} text`,
   scope: 'src',
   recipe: 'stout',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
+  ruleKind: 'semantic',
   sources: batches.map((batch) => cite(batch)),
 });
 
@@ -114,7 +118,7 @@ describe('the sources a proposal cites are capped, as the proposals of a list ar
   const many = (count: number) => Array.from({ length: count }, (_, at) => cite('b1', at + 1));
 
   it('takes a proposal with the most sources and refuses one more, at its sources', () => {
-    const schema = learningListOutDocOf(['stout']);
+    const schema = learningListOutDocOf(['stout'], []);
     const listing = (count: number) => ({
       status: 'needs_input',
       summary: 'Proposals to accept',

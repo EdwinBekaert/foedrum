@@ -218,7 +218,7 @@ const brewers: Record<string, Expected> = {
   // Its proposals' sources, text and scope; the engine builds the question, so no `questions` field.
   cropper: {
     name: LEARNING_LIST,
-    schema: learningListOutDocOf(['nip', 'mash']),
+    schema: learningListOutDocOf(['nip', 'mash'], []),
     stated: [
       ...handover,
       ['proposals', MOST_PROPOSALS, 'proposals'],

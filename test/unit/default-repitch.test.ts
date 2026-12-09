@@ -60,6 +60,11 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     assert.ok(froms.includes('recipes'), froms.join(', '));
   });
 
+  it("reads the Brewery's repositories too, which its proposals may name as their target", () => {
+    const froms = stepsOf().cropper.brewer.inputs.map(({ from }) => from);
+    assert.ok(froms.includes('repositories'), froms.join(', '));
+  });
+
   it('gives the cropper read access, and no tool but Read, Grep, Glob and the edit of its out doc', () => {
     const { cropper } = stepsOf();
     const { access, tools, output } = cropper.brewer;
@@ -82,7 +87,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
 
   it("names its inputs in the cropper's prompt, so the cropper knows where to read", () => {
     const { cropper } = stepsOf();
-    for (const from of ['learnings', 'recipes']) {
+    for (const from of ['learnings', 'recipes', 'repositories']) {
       const input = cropper.brewer.inputs.find((each) => each.from === from);
       assert.ok(input !== undefined, from);
       assert.ok(cropper.instructions.includes(`{${input.name}}`), `no {${input.name}}`);
@@ -139,6 +144,37 @@ describe("the cropper's prompt (ADR 0908g)", () => {
   it('asks that each proposal cites the batches it comes from, as the learnings text writes them', () => {
     const { instructions } = stepsOf().cropper;
     assert.ok(says(instructions, /sources/i, /batch/i), 'no sentence asks for sources by batch');
+  });
+
+  it('asks that each proposal names its target: the Brewery or one of its repositories', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(says(instructions, /`target`/, /brewery/i), 'no sentence explains the target');
+    assert.ok(says(instructions, /`target`/, /repositor/i), 'no sentence ties it to a repository');
+  });
+
+  it('asks that each proposal names its change, and what a merge, a combine and a retire replace', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /`change`/, /\bnew\b/, /\bmerge\b/),
+      'no sentence lists the changes',
+    );
+    assert.ok(
+      says(instructions, /`change`/, /\bcombine\b/, /\bretire\b/),
+      'no sentence lists them',
+    );
+    assert.ok(says(instructions, /`replaces`/, /\bids?\b/i), 'no sentence explains replaces');
+  });
+
+  it('asks that a rule says whether it is structural or semantic, and a guidance change says nothing of it', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /`ruleKind`/, /structural/, /semantic/),
+      'no sentence explains it',
+    );
+    assert.ok(
+      says(instructions, /`ruleKind`/, /\b(only|never|not|no)\b/i, /guidance/i),
+      'no sentence keeps the rule fields off a guidance change',
+    );
   });
 
   it('ends with needs_input and its proposals', () => {

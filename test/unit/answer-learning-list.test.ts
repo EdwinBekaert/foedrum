@@ -26,23 +26,40 @@ import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const recipes = ['nip', 'deep-brew', 'mash'];
+// The Brewery's repositories, by owner/name: the targets a proposal may name besides the Brewery.
+const repositories = ['acme/web', 'acme/api'];
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
 const proposal = (fields: Record<string, unknown> = {}) => ({
   id: 'poll-needs-a-deadline',
   kind: 'rule',
+  ruleKind: 'semantic',
   text: 'A poll names its deadline',
   scope: 'src/engine',
   recipe: 'nip',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
   sources: [source],
   ...fields,
 });
+// A guidance proposal: the fields only a rule has are left out.
+const guidance = (fields: Record<string, unknown> = {}) => {
+  const { ruleKind: _, ...rest } = proposal({ kind: 'guidance', recipe: 'deep-brew', ...fields });
+  return rest;
+};
+const omit = (fields: Record<string, unknown>, field: string) =>
+  Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field));
 const proposed: LearningProposal[] = [
   {
     id: 'poll-needs-a-deadline',
     kind: 'rule',
+    ruleKind: 'semantic',
     text: 'A poll names its deadline',
     scope: 'src/engine',
     recipe: 'nip',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source],
   },
   {
@@ -51,14 +68,21 @@ const proposed: LearningProposal[] = [
     text: 'Choose deep-brew for an order that changes a public interface',
     scope: 'recipes',
     recipe: 'deep-brew',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source],
   },
   {
     id: 'name-the-stub',
     kind: 'rule',
+    ruleKind: 'structural',
     text: 'A stub throws not implemented',
     scope: 'test',
     recipe: 'nip',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source],
   },
 ];
@@ -75,13 +99,142 @@ const ownQuestion = {
 };
 
 describe('learningListOutDocOf: the out doc of a step that chooses proposals (ADR 0908a)', () => {
-  const schema = () => learningListOutDocOf(recipes);
+  const schema = () => learningListOutDocOf(recipes, repositories);
 
   it('reads proposals of both kinds, each with a recipe the Brewery has, and no question', () => {
-    const read = schema().safeParse(
-      listed([proposal(), proposal({ id: 'wide', kind: 'guidance', recipe: 'deep-brew' })]),
-    );
+    const read = schema().safeParse(listed([proposal(), guidance({ id: 'wide' })]));
     assert.ok(read.success, JSON.stringify(read.error?.issues));
+  });
+
+  describe('where a proposal lands and what it changes', () => {
+    const reads: [string, unknown][] = [
+      ['a new rule for the Brewery', proposal()],
+      ['a new rule for a listed repository', proposal({ target: 'acme/web' })],
+      ['a structural rule', proposal({ ruleKind: 'structural' })],
+      ['a rule with a lens and a language', proposal({ lens: 'security', language: 'typescript' })],
+      ['a merge of one rule', proposal({ change: 'merge', replaces: ['old-rule'] })],
+      ['a combine of two rules', proposal({ change: 'combine', replaces: ['old-a', 'old-b'] })],
+      ['a combine of three rules', proposal({ change: 'combine', replaces: ['a', 'b', 'c'] })],
+      ['a retire of one rule', proposal({ change: 'retire', replaces: ['old-rule'] })],
+      ['a guidance change for a listed repository', guidance({ target: 'acme/api' })],
+    ];
+    for (const [what, one] of reads) {
+      it(`reads ${what}`, () => {
+        const read = schema().safeParse(listed([one]));
+        assert.ok(read.success, JSON.stringify(read.error?.issues));
+      });
+    }
+
+    it('reads the Brewery as a target when the Brewery lists no repository', () => {
+      const read = learningListOutDocOf(recipes, []).safeParse(listed([proposal()]));
+      assert.ok(read.success, JSON.stringify(read.error?.issues));
+    });
+
+    /** The paths of the issues a read of `doc` has, as dotted names. */
+    const issuePaths = (given: ReturnType<typeof schema>, doc: unknown) => {
+      const read = given.safeParse(doc);
+      assert.equal(read.success, false);
+      return (read.error?.issues ?? []).map(({ path }) => path.join('.'));
+    };
+
+    // Each is refused at the field named, not as an unknown key of the proposal.
+    const refusedFields: [string, unknown, string, RegExp?][] = [
+      ['a target that is not listed', proposal({ target: 'acme/ghost' }), 'target', /acme\/ghost/],
+      [
+        'a target that is not listed, though a repository of its owner is',
+        proposal({ target: 'acme/web2' }),
+        'target',
+        /acme\/web2/,
+      ],
+      ['a target that is a path', proposal({ target: '../outside' }), 'target', /outside/],
+      ['a target of a listed repository in capitals', proposal({ target: 'Acme/Web' }), 'target'],
+      ['a change that is not one of the four', proposal({ change: 'rewrite' }), 'change'],
+      ['a proposal without its change', omit(proposal(), 'change'), 'change'],
+      ['a proposal without its target', omit(proposal(), 'target'), 'target'],
+      ['a proposal without its replaces', omit(proposal(), 'replaces'), 'replaces'],
+      [
+        'a combine with one replaces',
+        proposal({ change: 'combine', replaces: ['old-a'] }),
+        'replaces',
+      ],
+      ['a combine with no replaces', proposal({ change: 'combine', replaces: [] }), 'replaces'],
+      ['a merge with no replaces', proposal({ change: 'merge', replaces: [] }), 'replaces'],
+      [
+        'a merge with two replaces',
+        proposal({ change: 'merge', replaces: ['old-a', 'old-b'] }),
+        'replaces',
+      ],
+      ['a retire with no replaces', proposal({ change: 'retire', replaces: [] }), 'replaces'],
+      [
+        'a retire with two replaces',
+        proposal({ change: 'retire', replaces: ['old-a', 'old-b'] }),
+        'replaces',
+      ],
+      ['a new proposal that replaces a rule', proposal({ replaces: ['old-rule'] }), 'replaces'],
+      [
+        'a replaces id that climbs out of its folder',
+        proposal({ change: 'merge', replaces: ['../old'] }),
+        'replaces.0',
+        /lower-case/,
+      ],
+      [
+        'a replaces id of a combine that climbs out of its folder',
+        proposal({ change: 'combine', replaces: ['old-a', '../../old-b'] }),
+        'replaces.1',
+        /lower-case/,
+      ],
+      [
+        'a replaces id with a slash',
+        proposal({ change: 'retire', replaces: ['acme/old'] }),
+        'replaces.0',
+        /lower-case/,
+      ],
+      [
+        'a replaces id with a capital',
+        proposal({ change: 'retire', replaces: ['Old'] }),
+        'replaces.0',
+        /lower-case/,
+      ],
+      [
+        'a rule kind that is neither structural nor semantic',
+        proposal({ ruleKind: 'syntactic' }),
+        'ruleKind',
+      ],
+      ['a lens that climbs out of its folder', proposal({ lens: '../../outside' }), 'lens'],
+      ['a language that is a path', proposal({ language: '../c' }), 'language'],
+      ['a rule kind on a guidance proposal', { ...guidance(), ruleKind: 'semantic' }, 'ruleKind'],
+      ['a lens on a guidance proposal', { ...guidance(), lens: 'security' }, 'lens'],
+      ['a language on a guidance proposal', { ...guidance(), language: 'typescript' }, 'language'],
+    ];
+    for (const [what, one, field, reason] of refusedFields) {
+      it(`refuses ${what}, naming the ${field}`, () => {
+        const read = schema().safeParse(listed([one]));
+        assert.equal(read.success, false);
+        const at = `proposals.0.${field}`;
+        const issues = (read.error?.issues ?? []).filter(({ path }) =>
+          path.join('.').startsWith(at),
+        );
+        assert.ok(issues.length > 0, issuePaths(schema(), listed([one])).join(', '));
+        if (reason !== undefined) assert.match(JSON.stringify(issues), reason);
+      });
+    }
+
+    it('refuses a repository of the Brewery as a target when the Brewery lists none', () => {
+      const paths = issuePaths(
+        learningListOutDocOf(recipes, []),
+        listed([proposal({ target: 'acme/web' })]),
+      );
+      assert.ok(paths.includes('proposals.0.target'), paths.join(', '));
+    });
+
+    it('names the place of the proposal that is refused, among proposals that are not', () => {
+      const paths = issuePaths(
+        schema(),
+        listed([proposal(), proposal({ id: 'other', target: 'acme/ghost' })]),
+      );
+      assert.ok(paths.includes('proposals.1.target'), paths.join(', '));
+      assert.ok(!paths.some((path) => path.startsWith('proposals.0')), paths.join(', '));
+    });
   });
 
   it('reads blocked and failed of a cropper as for any brewer', () => {
@@ -105,21 +258,13 @@ describe('learningListOutDocOf: the out doc of a step that chooses proposals (AD
     ['an id with a capital', listed([proposal({ id: 'Poll-Deadline' })]), /lower-case/],
     ['an id that climbs out of its folder', listed([proposal({ id: '../poll' })]), /lower-case/],
     ['an id with a slash', listed([proposal({ id: 'poll/deadline' })]), /lower-case/],
-    [
-      'a guidance recipe the Brewery lacks',
-      listed([proposal({ kind: 'guidance', recipe: 'stoutt' })]),
-      /stoutt/,
-    ],
+    ['a guidance recipe the Brewery lacks', listed([guidance({ recipe: 'stoutt' })]), /stoutt/],
     [
       'a guidance recipe that is a path',
-      listed([proposal({ kind: 'guidance', recipe: '../../outside' })]),
+      listed([guidance({ recipe: '../../outside' })]),
       /outside/,
     ],
-    [
-      'a proposal without its sources',
-      listed([Object.fromEntries(Object.entries(proposal()).filter(([key]) => key !== 'sources'))]),
-      /sources/,
-    ],
+    ['a proposal without its sources', listed([omit(proposal(), 'sources')]), /sources/],
   ];
   for (const [what, doc, reason] of refused) {
     it(`refuses ${what}, naming it`, () => {
@@ -157,7 +302,7 @@ describe("attemptLimits: a learning list's question (ADR 0908a)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(cropper(), undefined, false, undefined, recipes),
+      attemptLimits(cropper(), undefined, false, undefined, recipes, undefined, repositories),
     );
 
   it('ends needing input with the question the engine builds from the proposals', () => {
@@ -165,6 +310,51 @@ describe("attemptLimits: a learning list's question (ADR 0908a)", () => {
       kind: 'needs_input',
       questions: [learningQuestion(proposed)],
     });
+  });
+
+  it('shows where a valid proposal lands and what it changes in its option', () => {
+    const merge = proposal({
+      id: 'one-rule-for-deadlines',
+      text: 'Wait with a deadline',
+      target: 'acme/web',
+      change: 'merge',
+      replaces: ['poll-deadline'],
+    });
+    const ending = ended(listed([merge]));
+    assert.ok(ending.kind === 'needs_input', JSON.stringify(ending));
+    const option = ending.questions[0]?.options[0] ?? '';
+    assert.ok(option.includes('acme/web') && option.includes('merge'), option);
+  });
+
+  it('fails a crop.md that names a target the Brewery does not list retryably, naming it', () => {
+    const ending = ended(listed([proposal({ target: 'acme/ghost' })]));
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /^the out doc crop\.md is invalid: /);
+    assert.match(ending.reason, /acme\/ghost/);
+  });
+
+  it('fails a combine of one replaces retryably, naming it', () => {
+    const combine = (replaces: string[]) => proposal({ change: 'combine', replaces });
+    // Two replaces is a combine; the one the proposal names is not.
+    assert.equal(ended(listed([combine(['old-a', 'old-b'])])).kind, 'needs_input');
+    const ending = ended(listed([combine(['old-a'])]));
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /replaces/);
+  });
+
+  it('fails a replaces id that climbs out of its folder retryably, naming it', () => {
+    const merge = (replaces: string[]) => proposal({ change: 'merge', replaces });
+    assert.equal(ended(listed([merge(['old'])])).kind, 'needs_input');
+    const ending = ended(listed([merge(['../old'])]));
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /replaces/);
+  });
+
+  it('fails a rule field on a guidance proposal retryably, naming it', () => {
+    assert.equal(ended(listed([guidance()])).kind, 'needs_input');
+    const ending = ended(listed([{ ...guidance(), ruleKind: 'structural' }]));
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /ruleKind/);
   });
 
   it('fails a doc with a question of its own and no proposals retryably, naming the out doc', () => {

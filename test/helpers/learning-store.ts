@@ -76,6 +76,10 @@ export const proposalOf = (
   text,
   scope: 'src/engine',
   recipe: 'stout',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
+  ruleKind: 'semantic',
   sources,
   ...more,
 });

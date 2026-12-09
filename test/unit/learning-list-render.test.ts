@@ -70,6 +70,10 @@ const proposal = (
   text,
   scope: 'src/engine',
   recipe: 'stout',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
+  ruleKind: 'semantic',
   sources,
   ...more,
 });
@@ -276,8 +280,13 @@ describe('createAttemptPlans: the list a crop attempt wrote shows the evidence o
     ...finished('e2', 'taste', 1, { handover: [second] }),
   ];
 
-  const optionsOf = (sources: LearningProposal['sources']) => {
+  const readOf = (
+    sources: LearningProposal['sources'],
+    more: Partial<LearningProposal> = {},
+    repositories: { repo: string; base: string }[] = [],
+  ) => {
     const plans = createAttemptPlans({
+      repositories,
       state: () => fold(events),
       brewers: loaded.brewers,
       models: claudeModels({ standard: 'claude-sonnet-5-5' }),
@@ -291,15 +300,35 @@ describe('createAttemptPlans: the list a crop attempt wrote shows the evidence o
       orderComments: async () => [],
       lessonRepeats: 2,
     });
-    const read = plans.limits(ref).outDoc.schema.safeParse({
+    return plans.limits(ref).outDoc.schema.safeParse({
       status: 'needs_input',
       summary: 'Proposals to accept',
-      proposals: [proposal('wide', 'A stub throws not implemented', sources)],
+      proposals: [proposal('wide', 'A stub throws not implemented', sources, more)],
     });
+  };
+
+  const optionsOf = (sources: LearningProposal['sources']) => {
+    const read = readOf(sources);
     assert.ok(read.success, JSON.stringify(read.error?.issues));
     assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
     return read.data.questions[0]?.options ?? [];
   };
+
+  const bothSources = [cite('e1', 'taste'), cite('e2', 'taste')];
+  const listedRepositories = [{ repo: 'acme/web', base: 'main' }];
+
+  it("offers a proposal for a repository the Brewery lists, showing it on the option's line", () => {
+    const read = readOf(bothSources, { target: 'acme/web' }, listedRepositories);
+    assert.ok(read.success && read.data.status === 'needs_input', JSON.stringify(read));
+    const option = read.data.questions[0]?.options[0] ?? '';
+    assert.ok(option.includes('acme/web'), option);
+  });
+
+  it('refuses a proposal for a repository the Brewery does not list, naming it', () => {
+    const read = readOf(bothSources, { target: 'acme/ghost' }, listedRepositories);
+    assert.equal(read.success, false);
+    assert.match(JSON.stringify(read.error?.issues), /acme\/ghost/);
+  });
 
   it('quotes the handover line and the receipt counts of each source the store records', () => {
     const [option = ''] = optionsOf([cite('e1', 'taste'), cite('e2', 'taste')]);

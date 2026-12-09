@@ -12,9 +12,13 @@ const proposals: LearningProposal[] = [
   {
     id: 'poll-needs-a-deadline',
     kind: 'rule',
+    ruleKind: 'semantic',
     text: 'A poll names its deadline',
     scope: 'src/engine',
     recipe: 'nip',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source],
   },
   {
@@ -23,14 +27,21 @@ const proposals: LearningProposal[] = [
     text: 'Choose deep-brew for an order that changes a public interface',
     scope: 'recipes',
     recipe: 'deep-brew',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source, { ...source, attempt: 2 }],
   },
   {
     id: 'name-the-stub',
     kind: 'rule',
+    ruleKind: 'structural',
     text: 'A stub throws not implemented',
     scope: 'test',
     recipe: 'nip',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [source],
   },
 ];
@@ -64,6 +75,43 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
     assert.ok(first.startsWith('1. ') && first.includes('A stub throws'), first);
     assert.ok(second.startsWith('2. ') && second.includes('deep-brew'), second);
     assert.ok(third.startsWith('3. ') && third.includes('A poll names'), third);
+  });
+
+  describe('where a proposal lands and what it changes', () => {
+    const base = proposals[0] as LearningProposal;
+    const optionOf = (more: Partial<LearningProposal>) =>
+      learningQuestion([{ ...base, text: 'Wait with a deadline', ...more }]).options[0] ?? '';
+
+    it('shows the repository a proposal is for on its line', () => {
+      const line = optionOf({ target: 'acme/web' });
+      assert.ok(line.includes('acme/web'), line);
+    });
+
+    it('shows that a proposal is for the Brewery on its line', () => {
+      const line = optionOf({ target: 'brewery' });
+      assert.ok(line.includes('brewery'), line);
+    });
+
+    for (const [change, replaces] of [
+      ['new', []],
+      ['merge', ['old-rule']],
+      ['combine', ['old-a', 'old-b']],
+      ['retire', ['old-rule']],
+    ] as const) {
+      it(`shows a change of ${change} on its line, as one line`, () => {
+        const line = optionOf({ change, replaces: [...replaces] });
+        assert.ok(line.includes(change), line);
+        assert.doesNotMatch(line, /[\r\n]/);
+        assert.ok(line.startsWith('1. '), line);
+      });
+    }
+
+    it('tells a merge from a new proposal by its line', () => {
+      assert.notEqual(
+        optionOf({ change: 'merge', replaces: ['old-rule'] }),
+        optionOf({ change: 'new', replaces: [] }),
+      );
+    });
   });
 });
 

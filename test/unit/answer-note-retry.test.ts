@@ -20,9 +20,13 @@ const proposed: LearningProposal[] = [
   {
     id: 'poll-needs-a-deadline',
     kind: 'rule',
+    ruleKind: 'semantic',
     text: 'A poll names its deadline',
     scope: 'src/engine',
     recipe: 'nip',
+    target: 'brewery',
+    change: 'new',
+    replaces: [],
     sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
   },
 ];

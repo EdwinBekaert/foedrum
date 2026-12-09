@@ -17,9 +17,13 @@ const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, de
 const proposalOf = (attempts: number[]): LearningProposal => ({
   id: 'one',
   kind: 'rule',
+  ruleKind: 'semantic',
   text: 'A stub throws not implemented',
   scope: 'src/engine',
   recipe: 'stout',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
   sources: attempts.map((attempt) => ({ batch: '1-1', step: 'gauge', attempt })),
 });
 

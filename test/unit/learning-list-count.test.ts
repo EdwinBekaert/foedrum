@@ -21,6 +21,10 @@ const proposal = (
   text: `${id} text`,
   scope: 'src',
   recipe: 'nip',
+  target: 'brewery',
+  change: 'new',
+  replaces: [],
+  ruleKind: 'semantic',
   sources: batches.map((batch) => cite(batch)),
   ...more,
 });
@@ -212,6 +216,56 @@ describe('checkProposals: a lesson a person left out counts only the batches aft
       assert.deepEqual(refusedIds([proposal('wide', ['b3', 'b4'])], facts([], order), 1), ['wide']);
       assert.deepEqual(keptIds([proposal('wide', ['b3', 'b5'])], facts([], order), 1), ['wide']);
     }
+  });
+});
+
+describe('checkProposals: a proposal that replaces a lesson takes over its left-out record', () => {
+  // The list of `batch` left `id` out, answered as soon as that batch was ordered.
+  const leftOut = (id: string, batch: string, answeredAt = Number(batch.slice(1))) => ({
+    id,
+    batch,
+    answeredAt,
+    sources: [],
+  });
+  const merging = (replaces: string[], change: LearningProposal['change'] = 'merge') =>
+    proposal('merged', ['b1', 'b2', 'b4'], { change, replaces });
+
+  it('counts a merge that cites no new batch for nothing against the rule it replaces', () => {
+    const rejected = [leftOut('old-rule', 'b3')];
+    assert.deepEqual(refusedIds([merging(['old-rule'])], facts([], rejected), 2), ['merged']);
+  });
+
+  it('keeps that merge only once two batches after the list cite it', () => {
+    const rejected = [leftOut('old-rule', 'b3')];
+    const merged = (batches: string[]) =>
+      proposal('merged', batches, { change: 'merge', replaces: ['old-rule'] });
+    assert.deepEqual(refusedIds([merged(['b1', 'b2', 'b4'])], facts([], rejected), 2), ['merged']);
+    assert.deepEqual(keptIds([merged(['b1', 'b4', 'b5'])], facts([], rejected), 2), ['merged']);
+  });
+
+  it('holds a retire to the left-out record of the rule it retires', () => {
+    const rejected = [leftOut('old-rule', 'b3')];
+    assert.deepEqual(refusedIds([merging(['old-rule'], 'retire')], facts([], rejected), 2), [
+      'merged',
+    ]);
+  });
+
+  it('holds a combine to the latest answer among the rules it replaces', () => {
+    const rejected = [leftOut('old-a', 'b1'), leftOut('old-b', 'b3')];
+    const combined = merging(['old-a', 'old-b'], 'combine');
+    assert.deepEqual(refusedIds([combined], facts([], rejected), 2), ['merged']);
+    assert.deepEqual(refusedIds([combined], facts([], [...rejected].reverse()), 2), ['merged']);
+  });
+
+  it('leaves a merge alone when no list left out the rule it replaces: regression test', () => {
+    const rejected = [leftOut('unrelated', 'b3')];
+    assert.deepEqual(keptIds([merging(['old-rule'])], facts([], rejected), 2), ['merged']);
+  });
+
+  it('counts a new proposal against its own record only, whatever an earlier list left out: regression test', () => {
+    const rejected = [leftOut('old-rule', 'b3')];
+    const fresh = proposal('merged', ['b1', 'b2', 'b4']);
+    assert.deepEqual(keptIds([fresh], facts([], rejected), 2), ['merged']);
   });
 });
 
