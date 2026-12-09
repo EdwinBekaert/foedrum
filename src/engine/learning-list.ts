@@ -48,11 +48,45 @@ const evidenceOf = (
 };
 
 /**
+ * How many sources an option quotes, and how long a quoted part may be: a proposal cites up to 50
+ * sources, and an option reaches a terminal and a comment whole (ADR 0908g).
+ */
+const MOST_SOURCES_SHOWN = 5;
+const LONGEST_PART = 200;
+
+/** `part` cut at `LONGEST_PART` characters, ending in `…`, as the lines of a finding are. */
+const cutPart = (part: string): string => {
+  const chars = [...part];
+  return chars.length <= LONGEST_PART ? part : `${chars.slice(0, LONGEST_PART - 1).join('')}…`;
+};
+
+/**
+ * The evidence an option quotes for `sources`: each distinct source once, where it is first cited,
+ * the first `MOST_SOURCES_SHOWN` of them as one cut part each, then how many more there were.
+ */
+const evidenceOfSources = (state: State, sources: LearningProposal['sources']): string[] => {
+  const cited = new Set<string>();
+  const parts = sources
+    .filter(({ batch, step, attempt }) => {
+      const key = JSON.stringify([batch, step, attempt]);
+      if (cited.has(key)) return false;
+      cited.add(key);
+      return true;
+    })
+    .flatMap((source) => evidenceOf(state, source));
+  const more = parts.length - MOST_SOURCES_SHOWN;
+  return [
+    ...parts.slice(0, MOST_SOURCES_SHOWN).map(cutPart),
+    ...(more > 0 ? [`and ${more} more sources`] : []),
+  ];
+};
+
+/**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
  * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
- * evidence of its sources, on the same line.
+ * evidence of its first sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
@@ -64,7 +98,7 @@ export const learningQuestion = (
     ...proposals.map(({ kind, text, scope, sources }, at) =>
       [
         `${at + 1}. ${kind}: ${text} (${scope})`,
-        ...(state === undefined ? [] : sources.flatMap((source) => evidenceOf(state, source))),
+        ...(state === undefined ? [] : evidenceOfSources(state, sources)),
       ].join(' '),
     ),
     NONE,
