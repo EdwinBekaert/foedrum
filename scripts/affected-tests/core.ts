@@ -99,13 +99,11 @@ export const untestedFiles = (texts: ReadonlyMap<string, string>): string[] => {
 
 /**
  * The test files a change reaches: `changed` are the changed paths, relative to the checkout with
- * `/`; `texts` holds every TypeScript file of the working tree by such a path; `isTest` says which
- * of them are the test files to reach, npm run check's by default.
+ * `/`; `texts` holds every TypeScript file of the working tree by such a path.
  */
 export const affectedTests = (
   changed: readonly string[],
   texts: ReadonlyMap<string, string>,
-  isTest: (path: string, text: string) => boolean = isTestFile,
   reach: Reach = 'chain',
 ): Affected => {
   const everything = changed.find(reachesEverything);
@@ -137,7 +135,7 @@ export const affectedTests = (
   const testsIn = (paths: Iterable<string>): string[] =>
     [...paths].filter((path) => {
       const text = texts.get(path);
-      return text !== undefined && isTest(path, text);
+      return text !== undefined && isTestFile(path);
     });
   const code = changed.filter((path) => path.endsWith('.ts'));
   // The files that read the generated schemas reach their importers through the chain.

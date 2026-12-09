@@ -10,7 +10,6 @@ import {
   type Affected,
   affectedArgsOf,
   affectedTests,
-  isTestFile,
   type Reach,
   untestedFiles,
 } from './affected-tests/core.ts';
@@ -92,7 +91,7 @@ export const affectedByChange = async (
       output(git, cwd, ['ls-files', '-z', '--others', '--exclude-standard']),
       typescriptTexts({ cwd, git, read }),
     ]);
-    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTestFile, reach);
+    return affectedTests([...paths(changed), ...paths(untracked)], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { affectedTests, isTestFile } from '../../scripts/affected-tests/core.ts';
+import { affectedTests } from '../../scripts/affected-tests/core.ts';
 import { printedFor } from '../../scripts/affected-tests.ts';
 import {
   checkoutOf,
@@ -87,7 +87,7 @@ describe('printedFor', () => {
 describe('affectedTests at the direct reach', () => {
   it('reaches no test file for a changed helper that nothing imports', () => {
     const texts = new Map([['test/helpers/unused.ts', 'export const unused = 1;\n']]);
-    assert.deepEqual(affectedTests(['test/helpers/unused.ts'], texts, isTestFile, 'direct'), {
+    assert.deepEqual(affectedTests(['test/helpers/unused.ts'], texts, 'direct'), {
       kind: 'some',
       files: [],
     });

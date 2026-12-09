@@ -285,7 +285,7 @@ describe('affectedTests through the whole chain, as npm run check reads it (#138
   it('reaches a test file through the modules between, when asked for the chain: regression test', () => {
     const texts = tree({ 'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n" });
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'chain'),
+      affectedTests(['src/cli/format.ts'], texts, 'chain'),
       some('test/unit/format.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -293,7 +293,7 @@ describe('affectedTests through the whole chain, as npm run check reads it (#138
 
 describe('affectedTests for green, the files closest to the change (#1383)', () => {
   it('still reaches every test file when package.json changed: regression test', () => {
-    assert.equal(affectedTests(['package.json'], tree(), isTestFile, 'direct').kind, 'all');
+    assert.equal(affectedTests(['package.json'], tree(), 'direct').kind, 'all');
   });
   it('reaches the test file whose own imports name the changed file, and not one it reaches through another module', () => {
     const texts = tree({
@@ -301,11 +301,11 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/fixture.test.ts': "import '../helpers/status-fixture.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['src/cli/status.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/status.ts'], texts, 'direct'),
       some('test/unit/status.test.ts'),
     );
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -319,7 +319,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/through-src.test.ts': "import '../../src/cli/uses-helper.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['test/helpers/base.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts'),
     );
   });
@@ -334,7 +334,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/base.test.ts': "import '../helpers/base.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['test/helpers/base.ts'], texts, 'direct'),
       some('test/unit/base.test.ts', 'test/unit/deep.test.ts'),
     );
   });
@@ -348,7 +348,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     });
     // format.ts has no closest test; order.ts has one, so its chain (order-user) is not followed.
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts', 'test/unit/order.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -358,7 +358,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     const texts = tree();
     texts.delete('src/cli/format.ts');
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], texts, 'direct'),
       some('test/unit/status.test.ts'),
     );
   });
@@ -370,19 +370,14 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/schema-user.test.ts': "import '../../src/cli/schema-user.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['schemas/event.json'], texts, isTestFile, 'direct'),
+      affectedTests(['schemas/event.json'], texts, 'direct'),
       some('test/unit/schema-user.test.ts'),
     );
   });
 
   it("runs the batch's own test files, whatever they import", () => {
     assert.deepEqual(
-      affectedTests(
-        ['test/property/fold.test.ts', 'src/cli/status.ts'],
-        tree(),
-        isTestFile,
-        'direct',
-      ),
+      affectedTests(['test/property/fold.test.ts', 'src/cli/status.ts'], tree(), 'direct'),
       some('test/property/fold.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -457,7 +452,7 @@ describe('untestedFiles, the src files green finds no test for (#118)', () => {
   it('leaves green reaching the whole chain of a file it lists: regression test', () => {
     // format.ts is listed, and green still falls back to the tests of its chain.
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], tree(), 'direct'),
       some('test/unit/status.test.ts'),
     );
   });
