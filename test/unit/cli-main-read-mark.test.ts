@@ -12,9 +12,11 @@ import type { TerminalStream } from '../../src/cli/live-terminal.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { ttyStream } from '../helpers/tty-stream.ts';
 
 // A runner that starts nothing: every tool but gh, which cannedGhLogin answers, could not start.
 const startsNothing: ExecProcess = async (file) => {
@@ -161,5 +163,101 @@ describe('foedrum through cliFromCheckout, with the mark on standard error', () 
     const result = await foedrum(['--version'], { stream, env: { TERM: 'xterm' } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(ops, []);
+  });
+
+  it('listens for a stop signal while the mark is on screen, so Ctrl+C can take it off, and no longer after', async () => {
+    const { stream } = recordingStream(true);
+    const before = process.listenerCount('SIGINT');
+    let during = -1;
+    const watching: TerminalStream = {
+      ...stream,
+      write: (text) => {
+        during = process.listenerCount('SIGINT');
+        return stream.write(text);
+      },
+    };
+    const result = await foedrum(['status'], { stream: watching, env: { TERM: 'xterm' } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(
+      { during, after: process.listenerCount('SIGINT') },
+      { during: before + 1, after: before },
+    );
+  });
+
+  it('draws the mark while foedrum resume reads the store, and clears it before its answer', async () => {
+    const { stream, ops, writes, shown } = recordingStream(true);
+    const result = await foedrum(['resume', '12'], { stream, env: { TERM: 'xterm' } });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /is ordered: no step of it has run yet/);
+    assert.match(writes[0] ?? '', /^\S ?[A-Za-z]+ [A-Za-z]+/);
+    assert.equal(shown(), undefined, `still on screen: ${ops.join(' | ')}`);
+  });
+});
+
+describe('foedrum status --watch through cliFromCheckout, with the mark on standard error', () => {
+  let dir: TempDir;
+  beforeEach(() => {
+    dir = makeTempDir('cli-watch-mark');
+    mkdirSync(join(dir.path, '.foedrum'));
+  });
+  afterEach(() => removeTree(dir.path));
+
+  /** A store of `events`. */
+  const stored = (events: Event[]): void => {
+    const writer = openSqliteEventStore(join(dir.path, '.foedrum', 'index.db'));
+    writer.withTransaction((tx) => {
+      for (const event of events) tx.append(event);
+    });
+    writer.close();
+  };
+
+  /** What the mark and the board each wrote, in the order they wrote it, until the board says `stopsAt`. */
+  const watched = async (stopsAt: RegExp) => {
+    const order: string[] = [];
+    const mark = ttyStream((text) => order.push(`mark: ${text}`));
+    const board = ttyStream((text) => {
+      order.push(`board: ${text}`);
+      if (stopsAt.test(text)) process.emit('SIGBREAK', 'SIGBREAK');
+    });
+    const result = await cliFromCheckout(['status', '--watch'], dir.path, {
+      ...startingNothing,
+      board: { stream: board.stream, env: { TERM: 'xterm' } },
+      mark: { stream: mark.stream, env: { TERM: 'xterm' } },
+    });
+    return { order, result };
+  };
+
+  it('draws the mark before the first board, which comes after the store is read', async () => {
+    stored([eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })]);
+    const { order, result } = await watched(/#12/);
+    assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+    const firstMark = order.findIndex((line) => line.startsWith('mark: ') && /Brewery/.test(line));
+    const firstBoard = order.findIndex((line) => line.startsWith('board: '));
+    assert.ok(firstMark >= 0, `no mark: ${order.join(' | ')}`);
+    assert.ok(firstMark < firstBoard, order.join(' | '));
+  });
+
+  it('draws no mark in a Brewery without a store, and creates none', async () => {
+    const { order, result } = await watched(/No live batches/);
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(
+      order.filter((line) => line.startsWith('mark: ')),
+      [],
+    );
+  });
+
+  it('ends no watch on a log the fold refuses: the board says so and tries again', async () => {
+    // The fold refuses it: an attempt that was never scheduled starts.
+    stored([
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['step.started']({ batchId: '11-1', stepId: 'plan' }),
+    ]);
+    const { order, result } = await watched(/could not read the store: Invalid event log/);
+    assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+    assert.ok(
+      order.some((line) => line.startsWith('mark: ')),
+      'the read was marked',
+    );
+    assert.ok(order.some((line) => /could not read the store: Invalid event log/.test(line)));
   });
 });

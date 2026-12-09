@@ -4,9 +4,9 @@
 
 import type { Decision } from './admit.ts';
 import { type Command, decide } from './decide.ts';
-import type { EventStore, EventStoreTransaction, StoredEvent } from './event-store.ts';
+import type { EventStore, EventStoreTransaction } from './event-store.ts';
 import { emptyState, fold, type State } from './fold.ts';
-import { foldInSlices } from './fold-slices.ts';
+import { foldStore } from './fold-slices.ts';
 import type { Recipes } from './recipes.ts';
 
 /** Time between Conditioning and Stuck reminders: 2 days (architecture §4.3). */
@@ -49,36 +49,29 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
   const { store, recipes, reminderMs = defaultReminderMs, routingMs = defaultRoutingMs } = options;
   // The folded state, caught up with whatever was committed since it was last read.
   let folded = { state: emptyState, lastId: 0, forgets: store.forgotten() };
-  // The events committed since the folded state, which a forget since then has taken it back from.
-  const pending = (): StoredEvent[] => {
+  // The folded state, started again from the first event when a forget since then took events from it.
+  const current = () => {
     const forgets = store.forgotten();
     if (forgets !== folded.forgets) folded = { state: emptyState, lastId: 0, forgets };
-    return store.eventsAfter(folded.lastId);
-  };
-  const advance = (stored: readonly StoredEvent[], next: State): void => {
-    folded = { ...folded, state: next, lastId: stored.at(-1)?.id ?? folded.lastId };
+    return folded;
   };
   const state = (): State => {
-    const stored = pending();
-    if (stored.length === 0) return folded.state;
-    advance(
-      stored,
-      fold(
+    const stored = store.eventsAfter(current().lastId);
+    const last = stored.at(-1);
+    if (last === undefined) return folded.state;
+    folded = {
+      ...folded,
+      state: fold(
         stored.map(({ event }) => event),
         folded.state,
       ),
-    );
+      lastId: last.id,
+    };
     return folded.state;
   };
   const catchUp = async (): Promise<void> => {
-    const stored = pending();
-    advance(
-      stored,
-      await foldInSlices(
-        stored.map(({ event }) => event),
-        folded.state,
-      ),
-    );
+    const { state: next, lastId } = await foldStore(store, current());
+    folded = { ...folded, state: next, lastId };
   };
 
   const issue = (

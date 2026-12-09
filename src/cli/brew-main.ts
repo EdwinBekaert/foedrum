@@ -31,6 +31,7 @@ import type { CliResult } from './run.ts';
 import type { LiveTerminal, ServeShell } from './serve.ts';
 import { readServeSetup, type StartOptions, thisMachineAwake } from './serve-main.ts';
 import { listenWhileServing, serveShell } from './serve-shell.ts';
+import { readFolded, type WaitMark } from './wait-mark.ts';
 
 /**
  * Why brew opens no interactive step's session here: claude needs the terminal, which a
@@ -149,6 +150,23 @@ export const lauterTargetIn = (
   repositories: readonly { alias: string; repo: string }[],
 ): ReturnType<typeof lauterTarget> => lauterTarget(readState(storePath), named, repositories);
 
+/** `lauterTargetIn`, its store read and folded under `mark`. */
+export const lauterTargetUnder = async (
+  mark: WaitMark | undefined,
+  storePath: string,
+  named: BatchOrIssue,
+  repositories: readonly { alias: string; repo: string }[],
+): Promise<ReturnType<typeof lauterTarget>> => {
+  if (!existsSync(storePath)) return lauterTarget(emptyState, named, repositories);
+  const store = openSqliteEventStore(storePath, { readOnly: true });
+  try {
+    const { state } = await readFolded(mark, store);
+    return lauterTarget(state, named, repositories);
+  } finally {
+    store.close();
+  }
+};
+
 /** What `--new-window` starts the brew with: the machine's launcher facts, node and program. */
 export interface NewWindowDeps extends WindowFacts {
   /** This node. */
@@ -209,7 +227,8 @@ export const brewInNewWindow = async (
 /**
  * Brews the batch of `input.issue` in the Brewery checkout `cwd`, as the command layer `issued` it.
  * A session in `env` that names no driver, without `--as`, is a mistake of the command line
- * (exit 2); its lines go straight to the terminal.
+ * (exit 2); its lines go straight to the terminal. `foedrum lauter` reads the store under `mark`,
+ * before the live line is drawn.
  */
 export const brewFromCheckout = async (
   cwd: string,
@@ -217,6 +236,7 @@ export const brewFromCheckout = async (
   issued: { by: string; via: Surface },
   options?: StartOptions,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  mark?: WaitMark,
 ): Promise<CliResult> => {
   const owner = brewOwner(input.as, env);
   if ('refused' in owner) {
@@ -285,7 +305,12 @@ export const brewFromCheckout = async (
     );
     let found: LauterTarget | undefined;
     if (input.command === 'lauter') {
-      const named = lauterTargetIn(setup.store, input.issue, setup.intake.repositories);
+      const named = await lauterTargetUnder(
+        mark,
+        setup.store,
+        input.issue,
+        setup.intake.repositories,
+      );
       if ('refused' in named) {
         return {
           exitCode: 5,

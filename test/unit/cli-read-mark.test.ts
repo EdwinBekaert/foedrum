@@ -270,6 +270,28 @@ describe('a command that reads or changes the Brewery, with the mark it was give
   });
 });
 
+describe('the answer of a command that changes the Brewery, with a mark', () => {
+  it('is built from reads made after the mark ended, and the only read under it is the first', async () => {
+    const { log, store, mark } = traced();
+    const result = await runCli(
+      ['cancel', '12'],
+      context({ openWritableStore: () => store, mark }),
+    );
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /12/, 'the command answered');
+    const ended = log.indexOf('end');
+    assert.deepEqual(
+      log.slice(0, ended + 1),
+      ['begin', 'read', 'end'],
+      `the mark holds one read of the store: ${log.join(' ')}`,
+    );
+    assert.ok(
+      log.slice(ended + 1).includes('read'),
+      `the answer reads the store again once the mark ended: ${log.join(' ')}`,
+    );
+  });
+});
+
 describe('a command that does not read the Brewery, with a mark', () => {
   it('draws none for foedrum doctor: regression test', async () => {
     const { log, mark } = traced();
