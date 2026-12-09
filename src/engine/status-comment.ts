@@ -126,12 +126,12 @@ export const longest = 200;
 const scanned = 1_000;
 /**
  * How long an option of a question may be in the comment, after escaping: a learning list's proposal
- * whole, its five sources with each handover line cut at 160 characters, and their count, about
- * 1,700 characters (ADR 1688).
+ * whole (up to 620 characters), its five sources with up to three handover lines each cut at 160
+ * characters, and the count of more sources, about 3,400 characters (ADR 1688).
  * The options shown of all its questions share `optionsBudget`, so the comment stays within GitHub's
  * limit however many there are: at most 100, each with at least 300 characters.
  */
-const longestOption = 3_000;
+const longestOption = 4_000;
 const optionsBudget = 30_000;
 /** How many assumptions of one step the comment shows. */
 const mostAssumptions = 10;
