@@ -801,6 +801,82 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
+  /** A `${…}` hole as source text. */
+  const hole = `\${x}`;
+  /** A start file of the older test, opened by a line that declares it in `quote` around `name`. */
+  const declaring = (name: string, quote = '`'): string =>
+    [`test(${quote}${name}${quote}, () => {`, '  assert.equal(add(1, 2), 3);', '});', ''].join(
+      '\n',
+    );
+  /** The same, the name's `parts` apart by one hole each. */
+  const declaringByTemplate = (...parts: string[]): string => declaring(parts.join(hole));
+
+  it("proves a round whose run places no test when the changed test file declared its name by a template literal whose hole fits it at the round's start", async () => {
+    const end = await setup({
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': declaringByTemplate('adds ', ' numbers') },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it("proves a round whose run places no test when the changed test file declared its name by a template literal with several holes that fit it at the round's start", async () => {
+    const end = await setup({
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': declaringByTemplate('', ' ', ' numbers') },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it("refuses a round whose run places no test whose name does not start as the changed file's template literal does at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('sums two numbers'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('adds ', ' numbers') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name does not end as the changed file's template literal does at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds two digits'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('adds ', ' numbers') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name is shorter than the start and the end of the changed file's template literal together at the round's start: regression test", async () => {
+    // The start 'ab' and the end 'bc' would share the 'b' of 'abc'.
+    const end = await setup({
+      tap: unplacedOf('abc'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('ab', 'bc') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name lacks a part between two holes of the changed file's template literal at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds one three numbers'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('adds ', ' two ', ' numbers') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name holds a part between two holes only inside the end of the changed file's template literal at the round's start: regression test", async () => {
+    // The middle 'm' of the template 'x', hole, 'm', hole, 'mz' shows in 'xmz' only inside the end.
+    const end = await setup({
+      tap: unplacedOf('xmz'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('x', 'm', 'mz') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test when the changed file wrote a hole in a single-quoted string at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': declaring(`adds ${hole} numbers`, "'") },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
   it("refuses a round whose run places no test whose name is only part of a name the changed file quoted at the round's start: regression test", async () => {
     const end = await setup({
       tap: unplacedOf('adds'),
