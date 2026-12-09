@@ -9,7 +9,7 @@ Each boundary but the Flight's fairness proof, which a person runs by hand, is t
 - the commands a shell builds, as the calls a fake runner or a recording `Spawner` records;
 - the tool's answers, recorded once from the real tool as fixtures, which the folder's README, or the fixture file itself (`doctor/answers.json`, `claude-stream/manifest.json`), says how to record again by hand when the tool's output changes.
 
-They test Foedrum's code against a tool, never whether the tool itself works.
+These tests, and the demo's two, test Foedrum's code against a tool, never whether the tool itself works.
 What a tool does with what Foedrum hands it (git honouring an option, claude applying a rule, Windows honouring a Job Object) runs in no test; each record below says which.
 
 ## Where each tool boundary is tested
