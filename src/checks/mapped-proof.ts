@@ -42,11 +42,13 @@ import {
   needsTestMap,
   roundAddsTest,
   type SentBackRound,
+  unplacedNames,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
   keptPaths,
   readDiff,
+  readFileAt,
   readFilesAt,
   sentBackRound,
   stepCommits,
@@ -134,6 +136,15 @@ const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile
     return lines !== undefined && removed.some((line) => lines.has(line.trim()));
   });
 };
+
+/** The paths of the files `diff` adds: an edit names an older path, so it is not an addition. */
+const addedPaths = (diff: readonly DiffFile[]): string[] =>
+  diff.flatMap(({ oldPath, newPath }) =>
+    oldPath === undefined && newPath !== undefined ? [newPath] : [],
+  );
+
+/** A sent-back round before `roundAddsTest` answers: where its worktree started, and its change. */
+type StartedRound = { from: string } & Omit<SentBackRound, 'addsTest'>;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
@@ -242,7 +253,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     before: GravityReading[],
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
-    sentBack: Omit<SentBackRound, 'addsTest'> | undefined,
+    sentBack: StartedRound | undefined,
   ): Promise<AttemptEnd> => {
     const find = options.testMap?.reports ?? reportPaths;
     const patterns = modules.flatMap(({ module }) => [
@@ -336,6 +347,26 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
     const judged = [...read, ...kindReports];
+    // A test the report places at no line is judged by the files as they were at the round's start:
+    // those the round changed, and the test files the step changed that the round did not add. They
+    // are read only then, each once.
+    const atStart: string[] = [];
+    if (sentBack !== undefined && unplacedNames(judged).length > 0) {
+      const added = new Set(addedPaths(sentBack.diff));
+      const paths = new Set([
+        ...sentBack.diff.flatMap(({ oldPath }) => (oldPath === undefined ? [] : [oldPath])),
+        ...keptPaths(diff).filter(
+          (path) => !added.has(path) && areaOf(modules, path, foldCase)?.area === 'tests',
+        ),
+      ]);
+      for (const path of paths) {
+        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, signal);
+        if ('error' in text) {
+          return stuck(`${path} at ${sentBack.from} cannot be read: ${text.error}`);
+        }
+        atStart.push(text.text);
+      }
+    }
     const round =
       sentBack === undefined
         ? undefined
@@ -352,6 +383,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 sentBack.diff,
                 worktree.path,
                 foldCase,
+                atStart,
                 realRoot === worktree.path ? undefined : realRoot,
                 (path) => areaOf(modules, path, foldCase)?.module,
               ),
@@ -398,7 +430,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
-  ): Promise<Omit<SentBackRound, 'addsTest'> | AttemptEnd | undefined> => {
+  ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
     if (base === undefined || cellarman === undefined) return undefined;
     const round = sentBackRound(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
@@ -424,17 +456,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     // A file the batch itself added is as much its own to update as one the base holds; an edit
     // names an old path, so it is not an addition.
-    const files = new Set([
-      ...atBase.files,
-      ...whole.flatMap(({ oldPath, newPath }) =>
-        oldPath === undefined && newPath !== undefined ? [newPath] : [],
-      ),
-    ]);
+    const files = new Set([...atBase.files, ...addedPaths(whole)]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { diff: changed.files, held, redTests: round.redTests };
+    return { from: round.from, diff: changed.files, held, redTests: round.redTests };
   };
 
   /** A red proof of what step `of` committed. */
