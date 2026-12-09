@@ -5,6 +5,19 @@ import { eventBuilders } from './events.ts';
 
 export const stopAt = '2026-10-15T12:00:00.000Z';
 
+export const blocked = (summary: string): StuckReason => ({
+  kind: 'blocked',
+  stepId: 'implement',
+  blockerKind: 'findings',
+  summary,
+});
+
+export const deadline: StuckReason = {
+  kind: 'deadline_passed',
+  stepId: 'plan',
+  deadlineAt: stopAt,
+};
+
 export const ordered = (batchId = 'b1'): Event =>
   eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: stopAt });
 

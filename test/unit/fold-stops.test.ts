@@ -8,21 +8,23 @@ import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import { Event, type StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { stopAt as at, ordered, ran, retried, rewoundTo, stuck } from '../helpers/stop-events.ts';
+import {
+  stopAt as at,
+  blocked,
+  deadline,
+  ordered,
+  ran,
+  retried,
+  rewoundTo,
+  stuck,
+} from '../helpers/stop-events.ts';
 
-const blocked = (summary: string): StuckReason => ({
-  kind: 'blocked',
-  stepId: 'implement',
-  blockerKind: 'findings',
-  summary,
-});
 const exhausted: StuckReason = {
   kind: 'attempts_exhausted',
   stepId: 'implement',
   attempts: 2,
   lastReason: 'the tests fail',
 };
-const deadline: StuckReason = { kind: 'deadline_passed', stepId: 'plan', deadlineAt: at };
 const stopped: StuckReason = { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' };
 
 const stopsOf = (events: readonly Event[], batchId = 'b1') =>
