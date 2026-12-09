@@ -6,22 +6,13 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, stuckAsDecided } from '../helpers/events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ordered = (batchId = 'b1'): Event =>
   eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: at });
 const stuck = (reason: StuckReason, batchId = 'b1'): Event =>
-  ({
-    ...eventBuilders['batch.stuck']({
-      batchId,
-      reason,
-      options: ['retry', 'cancel'],
-      remindAt: at,
-      at,
-    }),
-    fingerprint: stopFingerprint(reason),
-  }) as Event;
+  stuckAsDecided({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
 const retried = (batchId = 'b1'): Event =>
   eventBuilders['batch.resumed']({ batchId, by: 'ada', via: 'terminal', action: 'retry' });
 
