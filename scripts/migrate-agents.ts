@@ -154,28 +154,45 @@ export const migrateAgents = async (
   }
 };
 
-if (import.meta.main) {
-  const command = readCommand(process.argv.slice(2));
-  if (!command.ok) {
-    console.error(
-      `migrate-agents: ${command.message}\nusage: node scripts/migrate-agents.ts [--write]`,
-    );
-    process.exitCode = 2;
-  } else {
-    const root = process.cwd();
-    const text = (...path: string[]): string | undefined =>
-      readOptional(() => readFileSync(join(root, ...path), 'utf8'), undefined);
-    const workRoot = workRootOfFiles(
-      { config: text('foedrum.jsonc'), local: text('.foedrum', 'local.jsonc') },
-      homedir(),
-    );
-    if (workRoot === undefined) {
-      console.error('migrate-agents: foedrum.jsonc and .foedrum/local.jsonc name no work root');
-      process.exitCode = 2;
-    } else {
-      const { ok, lines } = await migrateAgents({ root, workRoot, write: command.write });
-      for (const line of lines) console.log(`migrate-agents: ${line}`);
-      if (!ok) process.exitCode = 1;
-    }
-  }
+export interface CliDeps {
+  root: string;
+  home: string;
+  out: (line: string) => void;
+  err: (line: string) => void;
+  migrate: (options: MigrateOptions) => Promise<{ ok: boolean; lines: string[] }>;
 }
+
+/** The exit code of the script when it is the program that runs (`isMain`), else undefined. */
+export const exitCodeWhenMain = async (
+  isMain: boolean,
+  argv: string[],
+  { root, home, out, err, migrate }: CliDeps,
+): Promise<number | undefined> => {
+  if (!isMain) return undefined;
+  const command = readCommand(argv);
+  if (!command.ok) {
+    err(`migrate-agents: ${command.message}\nusage: node scripts/migrate-agents.ts [--write]`);
+    return 2;
+  }
+  const text = (...path: string[]): string | undefined =>
+    readOptional(() => readFileSync(join(root, ...path), 'utf8'), undefined);
+  const workRoot = workRootOfFiles(
+    { config: text('foedrum.jsonc'), local: text('.foedrum', 'local.jsonc') },
+    home,
+  );
+  if (workRoot === undefined) {
+    err('migrate-agents: foedrum.jsonc and .foedrum/local.jsonc name no work root');
+    return 2;
+  }
+  const { ok, lines } = await migrate({ root, workRoot, write: command.write });
+  for (const line of lines) out(`migrate-agents: ${line}`);
+  return ok ? 0 : 1;
+};
+
+process.exitCode = await exitCodeWhenMain(import.meta.main, process.argv.slice(2), {
+  root: process.cwd(),
+  home: homedir(),
+  out: console.log,
+  err: console.error,
+  migrate: migrateAgents,
+});
