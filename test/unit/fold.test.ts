@@ -19,8 +19,8 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
 const prKey = effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1, effect: 'pr' });
-const session = { id: 's1', worktree: 'work/b1/plan' };
-const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
+const session = { id: 's1', agent: 'claude_sub', worktree: 'work/b1/plan' };
+const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
 const question = {
   q: 'Keep the v1 endpoint?',
   options: ['keep', 'remove'],
@@ -1128,7 +1128,7 @@ describe('fold', () => {
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
-          session: { id, resumes: id, worktree: own.path },
+          session: { id, agent: 'claude_sub', resumes: id, worktree: own.path },
         }),
         eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
@@ -1151,7 +1151,7 @@ describe('fold', () => {
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
-          session: { id, worktree: own.path },
+          session: { id, agent: 'claude_sub', worktree: own.path },
           worktree: own,
         }),
         eventBuilders['step.finished']({

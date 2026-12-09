@@ -63,7 +63,7 @@ const mapped = (batchId: string): Event[] => {
     eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
-      session: { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', worktree: path },
+      session: { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', agent: 'claude_sub', worktree: path },
       worktree: {
         repo: 'acme/api',
         path,
@@ -1848,7 +1848,11 @@ describe('the default Gauger', () => {
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', 'gauge-1') },
+        session: {
+          id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
+          worktree: join('/work', 'gauge-1'),
+        },
         worktree: {
           repo: 'acme/api',
           path: join('/work', 'gauge-1'),
@@ -2159,7 +2163,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: sessionId, worktree: path },
+        session: { id: sessionId, agent: 'claude_sub', worktree: path },
         worktree: {
           repo: 'acme/api',
           path,
@@ -2292,7 +2296,7 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: sessionId, worktree: path },
+        session: { id: sessionId, agent: 'claude_sub', worktree: path },
         worktree: {
           repo: 'acme/api',
           path,

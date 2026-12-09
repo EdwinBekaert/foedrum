@@ -93,7 +93,7 @@ const started = (stepId: string, commit: string): Event[] => {
     eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...at(stepId),
-      session: { id: sessions[stepId] ?? '', worktree: worktree.path },
+      session: { id: sessions[stepId] ?? '', agent: 'claude_sub', worktree: worktree.path },
       worktree,
     }),
   ];

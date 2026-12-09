@@ -420,6 +420,10 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "agent": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+            },
             "resumes": {
               "type": "string",
               "pattern": "\\S"
@@ -435,6 +439,7 @@
           },
           "required": [
             "id",
+            "agent",
             "worktree"
           ],
           "additionalProperties": false
@@ -1038,10 +1043,6 @@
               "pattern": "\\S"
             },
             "model": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "apiKeySource": {
               "type": "string",
               "pattern": "\\S"
             }

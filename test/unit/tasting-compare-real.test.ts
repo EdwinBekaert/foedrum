@@ -145,7 +145,7 @@ const tasted = (stepId: string, output: unknown) => [
       batchId: '1-1',
       stepId,
       attempt: 1,
-      session: { id: `session-${stepId}`, worktree: WORKTREE },
+      session: { id: `session-${stepId}`, agent: 'claude_sub', worktree: WORKTREE },
     }),
   ),
   stored(
@@ -696,20 +696,20 @@ describe('tasting-compare --real', () => {
           stored(
             eventBuilders['step.started']({
               ...ref('implement', 1),
-              session: { id: 'session-implement', worktree: WORKTREE },
+              session: { id: 'session-implement', agent: 'claude_sub', worktree: WORKTREE },
             }),
           ),
           stored(eventBuilders['step.finished']({ ...ref('implement', 1), outcome: noFindings })),
           stored(
             eventBuilders['step.started']({
               ...ref('security', 1),
-              session: { id: 'session-first', worktree: WORKTREE },
+              session: { id: 'session-first', agent: 'claude_sub', worktree: WORKTREE },
             }),
           ),
           stored(
             eventBuilders['step.started']({
               ...ref('acceptance', 1),
-              session: { id: 'session-acceptance', worktree: WORKTREE },
+              session: { id: 'session-acceptance', agent: 'claude_sub', worktree: WORKTREE },
             }),
           ),
           stored(eventBuilders['step.finished']({ ...ref('security', 1), outcome: noFindings })),
@@ -717,7 +717,7 @@ describe('tasting-compare --real', () => {
           stored(
             eventBuilders['step.started']({
               ...ref('security', 2),
-              session: { id: 'session-second', worktree: other },
+              session: { id: 'session-second', agent: 'claude_sub', worktree: other },
             }),
           ),
           stored(eventBuilders['step.finished']({ ...ref('security', 2), outcome: noFindings })),

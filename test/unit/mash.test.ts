@@ -171,7 +171,6 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
             sessionId: 's',
             model: 'claude-opus-5-5',
             claudeVersion: '2.1.301',
-            apiKeySource: 'none',
           }),
         },
       );

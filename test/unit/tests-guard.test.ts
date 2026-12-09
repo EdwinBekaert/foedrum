@@ -250,10 +250,11 @@ describe('guardTests (ADR 0078)', () => {
   });
 
   it('reads the worktree and branch a resumed attempt ran in, for its own and the proven step (#327, ADR 0117)', async () => {
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
     const crashed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
     const session = (stepId: string) => ({
       id: `${stepId}-session`,
+      agent: 'claude_sub',
       worktree: join(root, stepId, '1'),
     });
     /** Attempt 1 of `stepId` crashed; attempt 2 resumed its session, with no worktree of its own. */
@@ -997,7 +998,11 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
 
   it("reads a resumed attempt's change after the merge it made, which the ledger keeps under it", async () => {
     const merge = 'f'.repeat(40);
-    const session = { id: 'implement-session', worktree: join(root, 'implement', '1') };
+    const session = {
+      id: 'implement-session',
+      agent: 'claude_sub',
+      worktree: join(root, 'implement', '1'),
+    };
     const resumed: Event[] = [
       eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
       eventBuilders['step.started']({
@@ -1010,7 +1015,7 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       }),
       eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
       eventBuilders['step.started']({

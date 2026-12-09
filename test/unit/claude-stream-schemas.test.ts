@@ -34,12 +34,18 @@ const init = {
   skills: [],
   slash_commands: ['compact'],
   claude_code_version: '2.1.0',
-  apiKeySource: 'none',
 };
 
 describe('ClaudeInit', () => {
   it('accepts an init event, and keeps a field claude added', () => {
     assert.deepEqual(ClaudeInit.parse({ ...init, cwd: '/work' }), { ...init, cwd: '/work' });
+  });
+
+  // claude still names its login in the init; nothing reads it, so it is neither required nor checked.
+  it('keeps an apiKeySource claude sent, of any kind, as a field it added', () => {
+    for (const apiKeySource of ['none', 'apiKeyHelper', 7]) {
+      assert.deepEqual(ClaudeInit.parse({ ...init, apiKeySource }), { ...init, apiKeySource });
+    }
   });
 
   it('accepts skills and slash commands of any kind', () => {
@@ -57,7 +63,6 @@ describe('ClaudeInit', () => {
       ['mcp_servers', 0, 'name'],
     ],
     ['a session id that is no string', { ...init, session_id: 7 }, ['session_id']],
-    ['an api key source that is no string', { ...init, apiKeySource: 7 }, ['apiKeySource']],
     ...(
       [
         'session_id',
@@ -68,7 +73,6 @@ describe('ClaudeInit', () => {
         'skills',
         'slash_commands',
         'claude_code_version',
-        'apiKeySource',
       ] as const
     ).map((key): Refused => [`a missing ${key}`, without(init, key), [key]]),
   ]);

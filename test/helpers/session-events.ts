@@ -9,7 +9,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders } from './events.ts';
 
 export const deadlineAt = '2026-10-22T13:00:00.000Z';
-export const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
+export const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
 export const id = (n: number) => `0f8fad5b-d9cb-469f-a165-70867728950${n}`;
 export const plan = (attempt: number) => ({ batchId: 'b1', stepId: 'plan', attempt });
 export const worktree = (attempt: number) => ({
@@ -30,7 +30,7 @@ export const fresh = (n: number, outcome: StepOutcome = crashed, retry = n > 1):
   eventBuilders['step.scheduled']({ ...plan(n), deadlineAt, ...(retry ? { retry: true } : {}) }),
   eventBuilders['step.started']({
     ...plan(n),
-    session: { id: id(n), worktree: worktree(n).path },
+    session: { id: id(n), agent: 'claude_sub', worktree: worktree(n).path },
     worktree: worktree(n),
   }),
   eventBuilders['step.finished']({ ...plan(n), outcome, claude }),

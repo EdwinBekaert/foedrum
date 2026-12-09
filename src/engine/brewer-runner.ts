@@ -118,7 +118,7 @@ export interface AttemptEnd {
   /** What its out doc handed over, read as the text comes off the end. */
   handover?: readonly string[];
   /** The session claude set up, when its init matched what was asked. */
-  session?: { sessionId: string; model: string; claudeVersion: string; apiKeySource: string };
+  session?: { sessionId: string; model: string; claudeVersion: string };
   /**
    * The out doc's text as the runner read it, valid or not; model output, which the state branch
    * keeps and nothing follows.

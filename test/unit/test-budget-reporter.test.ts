@@ -585,6 +585,163 @@ describe('budgetReporter with a re-measure (ADR 0089)', () => {
     assert.deepEqual(measured, [fileB, fileB, fileB]);
   });
 
+  // A run alone takes up to 60 s, and the step is killed at its deadline (#1713): with less time
+  // left than that before the deadline, a run alone would be killed with the step.
+  describe('near the check step deadline', () => {
+    const notRunAlone =
+      /^✖ test\/unit\/a\.test\.ts used 6\.00 s of CPU time, not run alone: .*deadline/;
+
+    it('starts no run alone with less than 60 s left before the deadline, and says so', async () => {
+      const { measured, remeasure } = alone({ [fileA]: 1300 });
+      const { lines, failed } = await report(timed(fileA, 9000, 6000), 5000, 5, {
+        remeasure,
+        now: () => 240_001,
+        deadlineMs: 300_000,
+      });
+      assert.deepEqual(measured, []);
+      assert.equal(failed, true);
+      assert.match(overLines(lines)[0] ?? '', notRunAlone);
+      assert.match(overLines(lines)[0] ?? '', /, over the 5 s budget/);
+    });
+
+    it('starts no run alone after the deadline', async () => {
+      const { measured, remeasure } = alone({ [fileA]: 1300 });
+      const { lines, failed } = await report(timed(fileA, 9000, 6000), 5000, 5, {
+        remeasure,
+        now: () => 310_000,
+        deadlineMs: 300_000,
+      });
+      assert.deepEqual(measured, []);
+      assert.equal(failed, true);
+      assert.match(overLines(lines)[0] ?? '', notRunAlone);
+    });
+
+    it('starts the next run alone of a file only when 60 s are left, not after a run that used them up', async () => {
+      let clock = 0;
+      const measured: string[] = [];
+      const remeasure = async (file: string) => {
+        measured.push(file);
+        clock += 50_000;
+        return 6000;
+      };
+      // The window of the runs alone is left wide, so only the deadline can stop them.
+      const { failed } = await report(timed(fileA, 9000, 6000), 5000, 5, {
+        remeasure,
+        now: () => clock,
+        remeasureForMs: 1_000_000,
+        deadlineMs: 130_000,
+      });
+      // At 0 s 130 s are left, at 50 s 80 s; at 100 s 30 s are left.
+      assert.deepEqual(measured, [fileA, fileA]);
+      assert.equal(failed, true);
+    });
+
+    it('starts no run alone of a second file when the first one used the time left', async () => {
+      let clock = 0;
+      const measured: string[] = [];
+      const remeasure = async (file: string) => {
+        measured.push(file);
+        clock += 100_000;
+        return 1000;
+      };
+      const { lines, failed } = await report(
+        [...timed(fileA, 9000, 6000), ...timed(fileB, 9000, 7000)],
+        5000,
+        5,
+        { remeasure, now: () => clock, remeasureForMs: 1_000_000, deadlineMs: 150_000 },
+      );
+      // b is the costlier file, so it runs first: at 100 s only 50 s are left.
+      assert.deepEqual(measured, [fileB]);
+      assert.equal(failed, true);
+      assert.deepEqual(
+        overLines(lines).map((line) => line.split(' used')[0]),
+        ['✖ test/unit/a.test.ts'],
+      );
+      assert.match(overLines(lines)[0] ?? '', notRunAlone);
+    });
+
+    // A reporter that runs in CI knows the step's deadline without being told (npm test starts it
+    // in the step), so a run that is long past any deadline starts nothing.
+    it("in CI, starts no run alone long past the check step's deadline", async () => {
+      let failed = false;
+      const measured: string[] = [];
+      const reporter = npmTestReporter(
+        {
+          cwd,
+          fail: () => {
+            failed = true;
+          },
+          now: () => 3_600_000,
+          remeasure: async (file) => {
+            measured.push(file);
+            return 1300;
+          },
+        },
+        { CI: 'true' },
+      );
+      const source = (async function* () {
+        yield* timed(fileA, 9000, 6000);
+      })();
+      let output = '';
+      for await (const chunk of reporter(source)) output += chunk;
+      assert.deepEqual(measured, []);
+      assert.equal(failed, true);
+      assert.match(output, /^✖ test\/unit\/a\.test\.ts used 6\.00 s of CPU time, not run alone: /m);
+    });
+
+    // Controls beside the tests above: with time left the run alone happens, as it always did.
+    describe('regression', () => {
+      it('runs a file alone with more than 60 s left before the deadline, and lets it pass', async () => {
+        const { measured, remeasure } = alone({ [fileA]: 1300 });
+        const { lines, failed } = await report(timed(fileA, 9000, 6000), 5000, 5, {
+          remeasure,
+          now: () => 200_000,
+          deadlineMs: 300_000,
+        });
+        assert.deepEqual(measured, [fileA]);
+        assert.equal(failed, false);
+        assert.deepEqual(overLines(lines), []);
+      });
+
+      // The suite of the order's done-when: 290 s in, one file over the budget, which passes alone.
+      it("in CI, still runs a file alone when the suite has taken 290 s of the step's deadline", async () => {
+        let failed = false;
+        const measured: string[] = [];
+        const reporter = npmTestReporter(
+          {
+            cwd,
+            fail: () => {
+              failed = true;
+            },
+            now: () => 290_000,
+            remeasure: async (file) => {
+              measured.push(file);
+              return 1300;
+            },
+          },
+          { CI: 'true' },
+        );
+        const source = (async function* () {
+          yield* timed(fileA, 9000, 6000);
+        })();
+        for await (const _chunk of reporter(source));
+        assert.deepEqual(measured, [fileA]);
+        assert.equal(failed, false);
+      });
+
+      it('runs a file alone with exactly 60 s left before the deadline', async () => {
+        const { measured, remeasure } = alone({ [fileA]: 1300 });
+        const { failed } = await report(timed(fileA, 9000, 6000), 5000, 5, {
+          remeasure,
+          now: () => 240_000,
+          deadlineMs: 300_000,
+        });
+        assert.deepEqual(measured, [fileA]);
+        assert.equal(failed, false);
+      });
+    });
+  });
+
   it('lets a file pass that uses exactly the budget alone, after one run alone', async () => {
     const { measured, remeasure } = alone({ [fileA]: 5000 });
     const { failed } = await report(timed(fileA, 9000, 6000), 5000, 5, { remeasure });

@@ -37,7 +37,7 @@ const blockedEvents = (
       batchId: '1-1',
       stepId,
       attempt,
-      session: { id: session, worktree: WORKTREE },
+      session: { id: session, agent: 'claude_sub', worktree: WORKTREE },
     }),
   ),
   stored(

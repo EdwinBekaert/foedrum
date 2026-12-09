@@ -440,7 +440,7 @@ describe('routeOf', () => {
         eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...first,
-          session: { id, worktree: ran },
+          session: { id, agent: 'claude_sub', worktree: ran },
           worktree: worktreeOf('implement-1'),
         }),
         eventBuilders['step.finished']({
@@ -452,7 +452,7 @@ describe('routeOf', () => {
         eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...second,
-          session: { id, resumes: id, worktree: ran },
+          session: { id, agent: 'claude_sub', resumes: id, worktree: ran },
         }),
         eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',

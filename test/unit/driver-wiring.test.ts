@@ -135,6 +135,20 @@ describe('wireDriver', () => {
       assert.deepStrictEqual(left.wired.driver.held(), []);
     });
 
+    it("agent: the setup's agent is the one a brewer attempt records in its session", async () => {
+      const opened: Opened = { lock: f.lock };
+      const wired = await wireDriver({ ...f.setup, agent: 'claude_api' }, f.shell(), opened, {
+        takes: () => true,
+        say: () => {},
+        report: () => {},
+      });
+      await wired.driver.tick();
+      const [step] = f.store
+        .eventsAfter(0)
+        .flatMap(({ event }) => (event.type === 'step.started' ? [event] : []));
+      assert.equal(step?.session?.agent, 'claude_api');
+    });
+
     it('report: a notice of the driver goes to it', async () => {
       const failing: Partial<ServeShell> = {
         stateBranch: () => ({
