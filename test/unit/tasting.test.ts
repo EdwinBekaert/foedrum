@@ -32,6 +32,7 @@ import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fak
 import { claudeModels } from '../helpers/models.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 // A Brewery with no files of its own but one recipe: the Taster, Cellarman and the default lenses
 // come from Foedrum's defaults.
@@ -250,7 +251,7 @@ describe('a lens step whose findings go back (#26, ADR 0161, ADR 0354)', () => {
       stepId: 'correctness',
       blockerKind: 'findings',
       summary: 'the Taster asks for changes: The poll has no deadline',
-      roundsOut: { rounds: 1, open: [PLANTED.correctness], more: 0 },
+      roundsOut: { rounds: 1, open: [stored({ ...PLANTED.correctness })], more: 0 },
     });
     assert.equal(told[0], undefined);
     assert.deepEqual(told[1]?.source, {
@@ -1154,7 +1155,7 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
       stepId: 'taste',
       blockerKind: 'findings',
       summary: 'the Taster asks for changes: The name is not checked',
-      roundsOut: { rounds: 1, open: [correctness, security], more: 0 },
+      roundsOut: { rounds: 1, open: [stored(correctness), stored(security)], more: 0 },
     });
     // The one step routed back by its findings, so the route input is its whole out doc, every
     // lens's findings at once; the fake runner records no worktree to read it from.
