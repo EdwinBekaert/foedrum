@@ -57,34 +57,13 @@ export const isRealClaudeTest = (path: string, text: string): boolean =>
 
 /** The options of `node scripts/affected-tests.ts`, each false when the command line leaves it out. */
 export interface AffectedArgs {
-  realClaude: boolean;
-  all: boolean;
   untested: boolean;
 }
 
-/**
- * The options of the command line, without node and the script; it throws on one it does not know,
- * and on --untested together with --real-claude or --all, which it would drop.
- */
+/** The options of the command line, without node and the script; it throws on one it does not know. */
 export const affectedArgsOf = (argv: readonly string[]): AffectedArgs => {
-  const { values } = parseArgs({
-    args: [...argv],
-    options: {
-      'real-claude': { type: 'boolean' },
-      all: { type: 'boolean' },
-      untested: { type: 'boolean' },
-    },
-  });
-  if (values.untested === true) {
-    for (const other of ['real-claude', 'all'] as const) {
-      if (values[other] === true) throw new Error(`--untested cannot go with --${other}`);
-    }
-  }
-  return {
-    realClaude: values['real-claude'] === true,
-    all: values.all === true,
-    untested: values.untested === true,
-  };
+  const { values } = parseArgs({ args: [...argv], options: { untested: { type: 'boolean' } } });
+  return { untested: values.untested === true };
 };
 
 // Who imports each file.

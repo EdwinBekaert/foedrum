@@ -141,10 +141,8 @@ const linesOf = (files: readonly string[]): string => files.map((file) => `${fil
 
 /**
  * What the command line `argv` (without node and the script) makes the script print for the
- * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
- * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
- * nightly run does. With --untested, the src/ files no unit, property or chaos test imports,
- * whatever the change.
+ * checkout at cwd, which `checkout` reads: the test files the change reaches, or with --untested
+ * the src/ files no unit, property or chaos test imports, whatever the change.
  */
 export const printedFor = async (
   argv: readonly string[],
@@ -153,7 +151,6 @@ export const printedFor = async (
 ): Promise<string> => {
   const args = affectedArgsOf(argv);
   const options = await checkout(cwd);
-  if (args.realClaude) return linesOf(await realClaudeByChange(options, args.all));
   if (args.untested) return linesOf(await untestedByTree(options));
   const affected = await affectedByChange(options);
   return affected.kind === 'all' ? `every test file: ${affected.why}\n` : linesOf(affected.files);
