@@ -99,7 +99,6 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { stopFingerprint } from './stop-fingerprint.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
@@ -1638,7 +1637,6 @@ function remind(draft: Draft, batchId: string): void {
         type: 'batch.stuck',
         batchId,
         reason: lane.reason,
-        fingerprint: stopFingerprint(lane.reason),
         options: [...lane.options],
         remindAt,
         at: draft.after(0),
@@ -2282,7 +2280,6 @@ function stick(draft: Draft, batchId: string, reason: StuckReason): void {
     type: 'batch.stuck',
     batchId,
     reason,
-    fingerprint: stopFingerprint(reason),
     options: stuckOptions(reason),
     remindAt: draft.after(draft.context.reminderMs),
     at: draft.after(0),

@@ -44,6 +44,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
+import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -70,7 +71,8 @@ export interface StoppedAttempt {
 
 /**
  * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
- * reminder of a stop is no stop of its own, and `fingerprint` is the one its `batch.stuck` recorded.
+ * reminder of a stop is no stop of its own, and `fingerprint` is the one of its stored reason, worked
+ * out as the fold reads the `batch.stuck`: the event stores none (ADR 1308a).
  */
 export interface Stop {
   order: number;
@@ -1357,14 +1359,17 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.stuck': {
-      const { reason, fingerprint, options, remindAt } = event;
+      const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
         // A reminder of the batch's stop is no stop of its own.
         const earlierStops = batch.stops ?? [];
         const stops =
           batch.lane.kind === 'stuck'
             ? earlierStops
-            : [...earlierStops, { order: earlierStops.length + 1, fingerprint, reason }];
+            : [
+                ...earlierStops,
+                { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
+              ];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
