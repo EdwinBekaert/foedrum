@@ -1034,7 +1034,9 @@ export const Event = z.discriminatedUnion('type', [
       if (findings?.gauger?.some((number) => !findings.fix.includes(number))) {
         only('findings', 'Must take the Gauger’s findings from the fix list');
       }
-      const worded = Object.values(findings?.words ?? {}).flatMap((numbers) => numbers ?? []);
+      const worded = Object.values(findings?.words ?? {})
+        .filter(Array.isArray)
+        .flat();
       if (
         worded.some((number, at) => !findings?.fix.includes(number) || worded.indexOf(number) < at)
       ) {
