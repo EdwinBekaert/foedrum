@@ -13,7 +13,7 @@ import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
-import { stuckOn, stuckOneLine } from './status.ts';
+import { markNewKind, stuckOn, stuckOneLine } from './status.ts';
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -77,7 +77,7 @@ export const lastingLines = (
       lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
         ? []
         : [
-            `${name} is stuck: ${[stuckOneLine(stuckOn(lane.reason, called, batch)), ...numberedFindings(after, batch)].join('; ')}`,
+            `${name} is stuck: ${[markNewKind(after, batch, stuckOneLine(stuckOn(lane.reason, called, batch))), ...numberedFindings(after, batch)].join('; ')}`,
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
