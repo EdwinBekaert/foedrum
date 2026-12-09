@@ -235,10 +235,6 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
     case 'pull_request.reviews_read':
     case 'pull_request.checks_rerun':
       return undefined;
-    default: {
-      const unhandled: never = event;
-      throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);
-    }
   }
 };
 
