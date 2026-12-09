@@ -1,13 +1,14 @@
 // The live line of the commands that drive batches on a terminal: what the batches' attempts do,
 // fitted to the terminal and redrawn each second, with a mark that turns on a timer of its own.
-// `foedrum brew` and `foedrum serve` draw it alike. The rules are docs/design/humans/brew.md's.
+// `foedrum brew` draws one line; `foedrum serve` draws one line for each batch. The rules are
+// docs/design/humans/brew.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { Doing } from '../engine/driver.ts';
 import type { Batch } from '../engine/fold.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
-import type { LiveTerminal, ServeShell } from './serve.ts';
+import type { LiveLinesTerminal, LiveTerminal, ServeShell } from './serve.ts';
 
 /** `ms` as whole seconds, minutes from one and hours from one: `30s`, `1m 0s`, `17h 22m`. */
 export const elapsed = (ms: number): string => {
@@ -95,9 +96,9 @@ interface BatchParts {
  * fitted to the terminal. Side by side, the attempts of every batch of the line give up their last
  * parts together before any of them is cut off.
  */
-const liveLine = (batches: readonly BatchParts[], columns: number | undefined, lead: string) => {
+const liveLine = (batches: readonly BatchParts[], columns: number | undefined) => {
   const joined = (keep: number): string =>
-    `${MARK_ROOM} ${lead}${batches
+    `${MARK_ROOM} ${batches
       .map(
         ({ time, attempts }) =>
           `${time} / ${attempts.map((parts) => parts.slice(0, keep).join(' / ')).join(' ; ')}`,
@@ -115,12 +116,45 @@ const liveLine = (batches: readonly BatchParts[], columns: number | undefined, l
   return fit(joined(keep), columns);
 };
 
+/** How the batches become the lines drawn, each fitted to `columns` and led by a column for the mark. */
+type Layout = (
+  batches: readonly BatchParts[],
+  leading: string | undefined,
+  columns: number | undefined,
+) => string[];
+
+/** All the batches on one line; brew has no wind-down to lead them, so `leading` is only for no batch. */
+const oneLine: Layout = (batches, _leading, columns) => [liveLine(batches, columns)];
+
+/**
+ * One line for each batch, after a line of its own for `leading`, each fitted on its own. The
+ * terminal's last row stays free: when the lines are more than its height less one, the last is
+ * how many batches more there are.
+ */
+const lineEach =
+  (rows: () => number | undefined): Layout =>
+  (batches, leading, columns) => {
+    const lead = leading === undefined ? [] : [`${MARK_ROOM} ${leading}`];
+    const lines = batches.map(
+      ({ time, attempts }) =>
+        `${MARK_ROOM} ${time} / ${attempts.map((parts) => parts.join(' / ')).join(' ; ')}`,
+    );
+    const height = rows();
+    const free = height === undefined ? lines.length : Math.max(1, height - 1) - lead.length;
+    const shown = Math.max(0, free - 1);
+    const kept =
+      lines.length > free
+        ? [...lines.slice(0, shown), `${MARK_ROOM} and ${lines.length - shown} more batches`]
+        : lines;
+    return [...lead, ...kept].map((line) => fit(line, columns));
+  };
+
 /**
  * The columns a line is fitted to on `terminal`: its width, less one where a mark is not ASCII. A
  * braille frame can take two columns, as in Windows Terminal drawing it from a fallback font, and a
  * line that filled the width would wrap, so each redraw would land on a new row.
  */
-const room = (terminal: LiveTerminal): number | undefined => {
+const room = (terminal: Pick<LiveTerminal, 'marks' | 'columns'>): number | undefined => {
   const columns = terminal.columns();
   if (!terminal.marks.some((mark) => /[^ -~]/.test(mark))) return columns;
   return (columns ?? UNKNOWN_COLUMNS) - 1;
@@ -148,6 +182,12 @@ interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> 
   lead?: () => string | undefined;
 }
 
+/** What the live lines need: the live line's, on a terminal that draws one line for each batch. */
+export interface LiveLinesOptions extends Omit<LiveLineOptions, 'terminal'> {
+  /** The terminal they are drawn on; none, and nothing is drawn. */
+  terminal: LiveLinesTerminal | undefined;
+}
+
 /** A turn of the event loop, so a call that needs no time ends before the live line waits beside it. */
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -161,22 +201,45 @@ export const doingWords = (what: Doing): string => {
   return `applying ${effect}`;
 };
 
+/**
+ * The live lines of `options.terminal`, drawn from `start` to `stop`: one line for each batch, as
+ * `createLiveLine` returns its one line; with no terminal, nothing is drawn.
+ */
+export const createLiveLines = ({ terminal, ...options }: LiveLinesOptions) =>
+  createLive(
+    terminal,
+    lineEach(() => terminal?.rows()),
+    options,
+  );
+
 /** The live line of `options.terminal`, drawn from `start` to `stop`; with no terminal, nothing is. */
-export const createLiveLine = ({
-  terminal,
-  signal,
-  clock,
-  wait,
-  batches,
-  lead = () => undefined,
-}: LiveLineOptions) => {
+export const createLiveLine = ({ terminal, ...options }: LiveLineOptions) =>
+  createLive(
+    terminal && {
+      ...terminal,
+      redraw: (lines) => {
+        for (const line of lines) terminal.rewrite(line);
+      },
+    },
+    oneLine,
+    options,
+  );
+
+/** What `createLive` draws on: the lines it is given, in place over the last ones it drew. */
+type Surface = Pick<LiveLinesTerminal, 'marks' | 'columns' | 'onResize' | 'clear' | 'redraw'>;
+
+const createLive = (
+  terminal: Surface | undefined,
+  layout: Layout,
+  { signal, clock, wait, batches, lead = () => undefined }: Omit<LiveLineOptions, 'terminal'>,
+) => {
   // When this driver first saw each running attempt run, and what the command does while a call
   // takes time, which its words say in place of the attempts'.
   const seenAt = new Map<string, number>();
   let doing: string | undefined;
   let frame = 0;
-  // The line last fitted to the terminal, with the column its mark goes in, and whether it shows.
-  let fitted: string | undefined;
+  // The lines last fitted to the terminal, each with the column its mark goes in, and whether they show.
+  let fitted: string[] | undefined;
   let onScreen = false;
   const clearLive = (): void => {
     if (!onScreen) return;
@@ -197,11 +260,11 @@ export const createLiveLine = ({
   const noticed = (attempts: readonly Running[], at: number): void => {
     for (const attempt of attempts) firstSeen(attempt, at);
   };
-  /** The line last fitted, with the mark's frame now in its first column, if it has one. */
+  /** The lines last fitted, with the mark's frame now in the first column of each. */
   const show = (): void => {
     if (terminal === undefined || fitted === undefined) return;
     const mark = terminal.marks[frame % terminal.marks.length] ?? MARK_ROOM;
-    terminal.rewrite(fitted.replace(/^./, () => mark));
+    terminal.redraw(fitted.map((line) => line.replace(/^./, () => mark)));
     onScreen = true;
   };
   /**
@@ -234,11 +297,16 @@ export const createLiveLine = ({
     });
     // With no batch to drive, it says what it does, else that it waits for one.
     const leading = lead();
-    const first = leading === undefined ? '' : `${leading} ; `;
+    const columns = room(terminal);
     fitted =
       shown.length === 0
-        ? fit(`${MARK_ROOM} ${first}${doing ?? 'waiting for work'}`, room(terminal))
-        : liveLine(shown, room(terminal), first);
+        ? [
+            fit(
+              `${MARK_ROOM} ${leading === undefined ? '' : `${leading} ; `}${doing ?? 'waiting for work'}`,
+              columns,
+            ),
+          ]
+        : layout(shown, leading, columns);
     show();
   };
   const draw = (): void => {

@@ -3,8 +3,11 @@
 // accepted. Pure: no process starts.
 
 import { proposeRule } from '../brewers/house-yeast.ts';
+import { quoted } from '../checks/quoted.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
+import type { State } from './fold.ts';
+import { receiptParts } from './receipt.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -14,18 +17,56 @@ export const leftOutLine = (refused: ProposalCheck['refused'], total: number): s
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
 
 /**
+ * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
+ * left, each JSON-quoted, since the model that wrote them must not pass for an option, then the
+ * counts of its receipt. None for an attempt that did not finish, or that the store does not hold.
+ */
+const evidenceOf = (
+  state: State,
+  { batch, step, attempt }: LearningProposal['sources'][number],
+) => {
+  const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+  if (found?.phase !== 'finished') return [];
+  const { receipt, usage, handover = [] } = found;
+  const counts =
+    receipt === undefined
+      ? []
+      : [
+          // A tool's name or a refused prefix is the stream's text: it keeps to one line.
+          ...receiptParts(receipt, usage, (text) => text.replace(/\s+/g, ' ')),
+          ...(receipt.toolErrors === 0
+            ? []
+            : [`${receipt.toolErrors} tool error${receipt.toolErrors === 1 ? '' : 's'}`]),
+        ];
+  return [
+    [
+      `evidence ${batch} ${step}#${attempt}:`,
+      ...handover.map(quoted),
+      ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
+    ].join(' '),
+  ];
+};
+
+/**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
- * out (`refused`) on its last line.
+ * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
+ * evidence of its sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
   refused: ProposalCheck['refused'] = [],
+  state?: State,
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [
-    ...proposals.map(({ kind, text, scope }, at) => `${at + 1}. ${kind}: ${text} (${scope})`),
+    ...proposals.map(({ kind, text, scope, sources }, at) =>
+      [
+        `${at + 1}. ${kind}: ${text} (${scope})`,
+        ...(state === undefined ? [] : sources.flatMap((source) => evidenceOf(state, source))),
+      ].join(' '),
+    ),
     NONE,
   ],
   recommended: NONE,
@@ -51,10 +92,14 @@ export interface LessonFacts {
   }[];
 }
 
-/** The proposals of a list that reach a person, and those the check refused with the reason. */
+/**
+ * The proposals of a list that reach a person, and those the check refused with the reason. The
+ * `store` is what the check read, which each kept proposal's option quotes the evidence of.
+ */
 export interface ProposalCheck {
   kept: readonly LearningProposal[];
   refused: readonly { id: string; why: string }[];
+  store?: State;
 }
 
 const sameSource = (

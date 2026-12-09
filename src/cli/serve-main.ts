@@ -14,7 +14,7 @@ import { runGit } from '../workspace/git.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
 import { foedrumVersion } from './foedrum-version.ts';
-import { liveTerminal, type TerminalStream } from './live-terminal.ts';
+import { liveLinesTerminal, type TerminalStream } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
 import {
@@ -154,10 +154,10 @@ export const serveReady = async (
 ): Promise<CliResult> => {
   const listening = listenWhileServing(host);
   try {
-    // A live line only where standard output is a terminal that takes it; on
-    // one, every lasting line, the state branch's too, goes over it.
-    const terminal = liveTerminal(host.stdout, host.env);
-    const print = terminal?.print ?? ((line: string) => host.stdout.write(`${line}\n`));
+    // Live lines only where standard output is a terminal that takes them; on
+    // one, every lasting line, the state branch's too, goes above them.
+    const liveLines = liveLinesTerminal(host.stdout, host.env);
+    const print = liveLines?.print ?? ((line: string) => host.stdout.write(`${line}\n`));
     const serveLog = openServeLog({
       checkout: cwd,
       clock: () => new Date(),
@@ -175,7 +175,7 @@ export const serveReady = async (
       keepAwake: thisMachineAwake(options),
     });
     return {
-      exitCode: await run(setup, terminal === undefined ? shell : { ...shell, terminal }),
+      exitCode: await run(setup, liveLines === undefined ? shell : { ...shell, liveLines }),
       stdout: '',
       stderr: '',
     };

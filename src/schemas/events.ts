@@ -1005,6 +1005,14 @@ export const Event = z.discriminatedUnion('type', [
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           gauger: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
+          // The fix numbers a person gave each word, which says where the fix goes (ADR 0837).
+          words: z
+            .strictObject({
+              context: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
+              call: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
+              engine: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
+            })
+            .optional(),
         })
         .optional(),
       // An answer to a list of proposals (ADR 0908a): their numbers in the list, none for `none`.
@@ -1026,6 +1034,14 @@ export const Event = z.discriminatedUnion('type', [
       }
       if (findings?.gauger?.some((number) => !findings.fix.includes(number))) {
         only('findings', 'Must take the Gauger’s findings from the fix list');
+      }
+      const worded = Object.values(findings?.words ?? {})
+        .filter(Array.isArray)
+        .flat();
+      if (
+        worded.some((number, at) => !findings?.fix.includes(number) || worded.indexOf(number) < at)
+      ) {
+        only('findings', 'Must give a word only to a fix finding, once');
       }
     }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its

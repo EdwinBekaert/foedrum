@@ -66,7 +66,7 @@ export const learningListOutDocOf = (
   }).transform((doc): ReadOutDoc => {
     if (doc.status !== 'needs_input') return doc;
     const { proposals, ...rest } = doc;
-    const { kept, refused } = check?.(proposals) ?? { kept: proposals, refused: [] };
+    const { kept, refused, store } = check?.(proposals) ?? { kept: proposals, refused: [] };
     if (kept.length === 0) {
       const { assumptions, dispositions } = rest;
       return {
@@ -76,5 +76,5 @@ export const learningListOutDocOf = (
         ...(dispositions === undefined ? {} : { dispositions }),
       };
     }
-    return { ...rest, questions: [learningQuestion(kept, refused)] };
+    return { ...rest, questions: [learningQuestion(kept, refused, store)] };
   });

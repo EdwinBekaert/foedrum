@@ -314,7 +314,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       ? undefined
       : (proposals: readonly LearningProposal[]) => {
           const now = state();
-          return checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats);
+          return {
+            ...checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats),
+            store: now,
+          };
         };
 
   /** An out doc as a later prompt reads it: without its handover, or why it cannot. */
