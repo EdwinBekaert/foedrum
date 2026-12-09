@@ -12,7 +12,7 @@ LCOV alone cannot tell that branch from a real one: a `try` whose catch falls th
 Only the file's text shows whether the statement can complete.
 
 ## Decision
-- Before it judges the lines, green's check reads each changed file of a measured change as the tip has it, and `withoutAfterFinally` (`src/checks/after-finally.ts`) counts one untaken branch as taken on a line that is the `finally` of such a `try`.
+- Before it judges the lines, green's check reads each changed file of a code area as the tip has it, and `withoutAfterFinally` (`src/checks/after-finally.ts`) counts one untaken branch as taken on a line that is the `finally` of such a `try`. It runs on each LCOV report before the reports merge, and on no Cobertura report.
 - A line is that when all of these hold: the `finally` keyword is on it (a comment, a string, a template or a regular expression holding the word does not count); the `try` has a catch; the try block and the catch block each have a `return` or `throw` statement of their own, not one inside a nested block or after an `if` or `else`, so that every path ends there; and exactly one branch on the line is untaken.
 - A line with two untaken branches, or whose try block or catch block can fall through, keeps failing, as does every other line, an `if` with an untaken arm included.
 - A file the check cannot read (missing, past 16 MiB, not a plain file) is judged as before.
@@ -22,7 +22,8 @@ Only the file's text shows whether the statement can complete.
 ## Consequences
 - A `finally` that no test can reach past no longer costs a batch its green attempts.
 - A `try` whose blocks end in an `if`/`else` that returns on each arm is not recognised: it fails as before, and the Cellarman rewrites the block to end in a `return` or `throw`, or adds the test the report shows is missing.
-- Only LCOV is read this way; coverlet's `condition-coverage` is not judged by it.
+- Only an LCOV report is read this way; coverlet's `condition-coverage` is not judged by it, since C# shares the syntax but not V8's branch.
+- An LCOV that another tool wrote (istanbul) is read the same way, though it adds no such branch: a single untaken branch on such a `finally` line is excused there too, which the report alone cannot tell apart.
 - The printout of `scripts/test-changed/core.ts` keeps its own copy of the branch rule and still names the line; the check step decides.
 - **Existing Brewery:** none; the check reads the files from the worktree it already has.
 

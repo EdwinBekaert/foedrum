@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { withoutAfterFinally } from '../../src/checks/after-finally.ts';
 import type { CoveredLine } from '../../src/formats/coverage-report.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
 
 const closed = [
   'try {',
@@ -27,23 +28,41 @@ const explains = (source: string, line = FINALLY): boolean => {
   return report.get('a.ts')?.get(line)?.branches?.taken === 1;
 };
 
+/**
+ * `explains` of a large `source`, with the CPU time it used: which a loaded machine leaves alone
+ * (ADR 0070). A linear scan takes tens of ms; a quadratic one minutes. The timeout of each test
+ * only ends a hang.
+ */
+const scanned = (source: string): { explained: boolean; used: number } => {
+  const t0 = cpuTimeMs();
+  const explained = explains(source, FINALLY + 1);
+  return { explained, used: cpuTimeMs() - t0 };
+};
+const MOST_CPU_MS = 2_000;
+
 describe('withoutAfterFinally: work in step with the size of the file', () => {
-  it('finds a finally after many words `try` that open no block', { timeout: 10_000 }, () => {
-    assert.equal(explains(`${'try;'.repeat(200_000)}\n${closed}`, FINALLY + 1), true);
+  it('finds a finally after many words `try` that open no block', { timeout: 60_000 }, () => {
+    const { explained, used } = scanned(`${'try;'.repeat(200_000)}\n${closed}`);
+    assert.equal(explained, true);
+    assert.ok(used < MOST_CPU_MS, `used ${Math.round(used)} ms of CPU time`);
   });
 
   it('finds a finally inside many blocks of a try that are never closed', {
-    timeout: 10_000,
+    timeout: 60_000,
   }, () => {
-    assert.equal(explains(`${'try {'.repeat(100_000)}\n${closed}`, FINALLY + 1), true);
+    const { explained, used } = scanned(`${'try {'.repeat(100_000)}\n${closed}`);
+    assert.equal(explained, true);
+    assert.ok(used < MOST_CPU_MS, `used ${Math.round(used)} ms of CPU time`);
   });
 
   it('finds a finally in a file whose blocks nest deeply and all close', {
-    timeout: 10_000,
+    timeout: 60_000,
   }, () => {
     const depth = 30_000;
     const nest = `${'try { '.repeat(depth)}${'} catch {} '.repeat(depth)}`;
-    assert.equal(explains(`${nest}\n${closed}`, FINALLY + 1), true);
+    const { explained, used } = scanned(`${nest}\n${closed}`);
+    assert.equal(explained, true);
+    assert.ok(used < MOST_CPU_MS, `used ${Math.round(used)} ms of CPU time`);
   });
 });
 

@@ -191,6 +191,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       }),
     );
     const reportsRead: CoverageReport[] = [];
+    const lcovRead: CoverageReport[] = [];
     for (const { module } of measured ? modules : []) {
       if (module.coverage === 'none') continue;
       if (changedOnly && !touched.has(module.name)) continue;
@@ -210,7 +211,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
           }
           return failed(`${cannot} be read: ${report.reason}`);
         }
-        reportsRead.push(report.report);
+        (format === 'lcov' ? lcovRead : reportsRead).push(report.report);
       }
     }
     // A kind's report is read beside the modules', so a line either run reached is tested.
@@ -229,23 +230,28 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
             `${cannot} be read: ${report.reason}`,
           );
         }
-        reportsRead.push(report.report);
+        (coverage.format === 'lcov' ? lcovRead : reportsRead).push(report.report);
       }
     }
-    // V8's unreachable branch is told from a real one by the text of the file as the tip has it.
+    // V8's unreachable branch is told from a real one by the text of the file as the tip has it:
+    // only the changed code files, and only for the LCOV reports, which are the ones V8 writes.
     const source = options.testMap?.source ?? readSource;
     const sources = new Map(
-      measured
-        ? changed.flatMap(({ path }) => {
+      lcovRead.length === 0
+        ? []
+        : changed.flatMap(({ path }) => {
+            if (areaOf(modules, path, foldCase)?.area !== 'code') return [];
             const text = source(path, worktree.path);
             return text === undefined ? [] : [[path, text] as const];
-          })
-        : [],
+          }),
     );
     const verdict = judgeCoverage({
       modules,
       changed,
-      report: withoutAfterFinally(mergeReports(reportsRead), sources, foldCase),
+      report: mergeReports([
+        ...reportsRead,
+        ...lcovRead.map((report) => withoutAfterFinally(report, sources, foldCase)),
+      ]),
       foldCase,
     });
     const listing = listingOf(verdict);
