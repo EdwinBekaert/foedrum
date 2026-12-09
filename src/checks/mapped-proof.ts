@@ -42,11 +42,13 @@ import {
   needsTestMap,
   roundAddsTest,
   type SentBackRound,
+  unplacedNames,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
   keptPaths,
   readDiff,
+  readFileAt,
   readFilesAt,
   sentBackRound,
   stepCommits,
@@ -242,7 +244,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     before: GravityReading[],
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
-    sentBack: Omit<SentBackRound, 'addsTest'> | undefined,
+    sentBack: ({ from: string } & Omit<SentBackRound, 'addsTest'>) | undefined,
   ): Promise<AttemptEnd> => {
     const find = options.testMap?.reports ?? reportPaths;
     const patterns = modules.flatMap(({ module }) => [
@@ -336,11 +338,26 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
     const judged = [...read, ...kindReports];
+    // A test the report places at no line is judged by the files the round changed, as they were at
+    // its start: read only then, and never a file the round added.
+    const atStart: string[] = [];
+    if (sentBack !== undefined && unplacedNames(judged).length > 0) {
+      for (const { oldPath } of sentBack.diff) {
+        if (oldPath === undefined) continue;
+        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, oldPath, signal);
+        if ('error' in text) {
+          return stuck(`${oldPath} at ${sentBack.from} cannot be read: ${text.error}`);
+        }
+        atStart.push(text.text);
+      }
+    }
     const round =
       sentBack === undefined
         ? undefined
         : {
-            ...sentBack,
+            diff: sentBack.diff,
+            held: sentBack.held,
+            redTests: sentBack.redTests,
             // A kind's run names no test: a round that changed a test file of a kind, even an older
             // one, is proven by the kind failing, never taken on trust.
             addsTest:
@@ -352,6 +369,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 sentBack.diff,
                 worktree.path,
                 foldCase,
+                atStart,
                 realRoot === worktree.path ? undefined : realRoot,
                 (path) => areaOf(modules, path, foldCase)?.module,
               ),
@@ -398,7 +416,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
-  ): Promise<Omit<SentBackRound, 'addsTest'> | AttemptEnd | undefined> => {
+  ): Promise<({ from: string } & Omit<SentBackRound, 'addsTest'>) | AttemptEnd | undefined> => {
     const { cellarman } = options;
     if (base === undefined || cellarman === undefined) return undefined;
     const round = sentBackRound(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
@@ -434,7 +452,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { diff: changed.files, held, redTests: round.redTests };
+    return { from: round.from, diff: changed.files, held, redTests: round.redTests };
   };
 
   /** A red proof of what step `of` committed. */

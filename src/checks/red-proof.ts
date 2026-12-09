@@ -305,22 +305,33 @@ function testsInAddedLines(
 /** The quotes a test's name is written in where its declaration holds it as a string literal. */
 const QUOTES = ["'", '"', '`'];
 
+/** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
+export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
+  reports.flatMap(({ tests }) =>
+    tests.flatMap(({ leaf, location, name }) =>
+      leaf && location?.line === undefined ? [name] : [],
+    ),
+  );
+
 /**
  * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
- * name a removed line of that file quotes is an older test whose declaration the round edited.
+ * name a removed line of that file quotes is an older test whose declaration the round edited. A
+ * test placed at no line is an older one when a file of `atStart`, the round's changed files as
+ * they were at its start, quotes its name whole: a name built at run time is never quoted, so it
+ * counts as added.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
   diff: readonly DiffFile[],
   root: string,
   foldCase: boolean,
+  atStart: readonly string[],
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): boolean {
-  const unplaced = reports.some(({ tests }) =>
-    tests.some(({ leaf, location }) => leaf && location?.line === undefined),
-  );
-  if (unplaced) return true;
+  const quoted = (name: string): boolean =>
+    atStart.some((text) => QUOTES.some((quote) => text.includes(quote + name + quote)));
+  if (unplacedNames(reports).some((name) => !quoted(name))) return true;
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],
