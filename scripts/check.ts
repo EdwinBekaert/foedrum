@@ -12,6 +12,7 @@ import type { ChangeOptions } from './affected-tests.ts';
 import { lowerOwnPriority } from './below-normal-priority.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
+import { CI_STEP_DEADLINE_MS, runsInCi } from './test-budget-reporter.ts';
 
 export interface CheckStep {
   // How the step is shown, as the command a contributor would type.
@@ -139,7 +140,7 @@ export interface CheckOptions {
   // system by default.
   read?: ReadText;
   write: (text: string) => void;
-  /** Each step's deadline. */
+  /** Each step's deadline; stepDeadlineMs by default. */
   stepTimeoutMs?: number;
   /** Stops the check: every step still running is killed with the processes it started. */
   signal?: AbortSignal;
@@ -165,9 +166,8 @@ const STEP_TIMEOUT_MS = 300_000;
  * The deadline of each step for a run in `env` of the given tests: longer for CI's full run (`npm
  * run check -- --all`), which the whole suite needs; STEP_TIMEOUT_MS otherwise.
  */
-export const stepDeadlineMs = (_env: NodeJS.ProcessEnv, _tests: TestRun): number => {
-  throw new Error('not implemented');
-};
+export const stepDeadlineMs = (env: NodeJS.ProcessEnv, tests: TestRun): number =>
+  runsInCi(env) && tests.kind === 'coverage' ? CI_STEP_DEADLINE_MS : STEP_TIMEOUT_MS;
 
 /**
  * Throws unless `base` is a full SHA-1 or SHA-256 commit id: git would read anything else as a
@@ -223,7 +223,7 @@ export const runCheck = async ({
   cwd,
   read,
   write,
-  stepTimeoutMs = STEP_TIMEOUT_MS,
+  stepTimeoutMs: givenTimeoutMs,
   signal,
   lowerPriority,
   affected,
@@ -245,6 +245,7 @@ export const runCheck = async ({
   }
   const tests: TestRun = noTests ? { kind: 'none' } : await findTests(affected);
   write(testsLine(tests));
+  const stepTimeoutMs = givenTimeoutMs ?? stepDeadlineMs(env, tests);
   // The runner kills a step's whole tree at the deadline or when the check is stopped. A runner
   // that rejects counts as a failed step, so the other steps are still waited for.
   const running = checkSteps(npmCli, tests, lcov).map(({ label, args }) => ({
