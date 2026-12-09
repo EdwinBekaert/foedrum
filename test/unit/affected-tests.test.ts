@@ -93,7 +93,7 @@ describe('affectedByChange', () => {
       [UNTRACKED]: ok(z('src/cli/new.ts', 'test/unit/new.test.ts')),
       [TYPESCRIPT]: ok(z(...Object.keys(near))),
     });
-    assert.deepEqual(await affectedByChange({ cwd, git, read: readNear }, undefined, 'direct'), {
+    assert.deepEqual(await affectedByChange({ cwd, git, read: readNear }, 'direct'), {
       kind: 'some',
       files: ['test/unit/format.test.ts', 'test/unit/new.test.ts'],
     });

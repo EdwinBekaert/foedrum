@@ -10,6 +10,7 @@ import {
   type Affected,
   affectedArgsOf,
   affectedTests,
+  isTestFile,
   type Reach,
   untestedFiles,
 } from './affected-tests/core.ts';
@@ -75,7 +76,6 @@ const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<s
 /** The test files the change in the checkout at cwd reaches. */
 export const affectedByChange = async (
   { cwd, git, read, base: given }: ChangeOptions,
-  isTest?: (path: string, text: string) => boolean,
   reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
@@ -92,7 +92,7 @@ export const affectedByChange = async (
       output(git, cwd, ['ls-files', '-z', '--others', '--exclude-standard']),
       typescriptTexts({ cwd, git, read }),
     ]);
-    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest, reach);
+    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTestFile, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
