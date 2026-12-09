@@ -97,10 +97,6 @@ export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list'
       return true;
     case 'list':
       return false;
-    default: {
-      const unreachable: never = taught;
-      return unreachable;
-    }
   }
 };
 
