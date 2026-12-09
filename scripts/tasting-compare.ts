@@ -54,6 +54,7 @@ import {
   summarizePlan,
 } from './tasting-compare/plan.ts';
 import {
+  askingConfidence,
   type BrewerRecord,
   type BrewerSetup,
   blinded,
@@ -287,7 +288,7 @@ const realMode = async (
   }
   const reads = readFileSync(join(realFixture, READS_TASTER), 'utf8');
   refuseSameTaster(today.stdout, reads);
-  const tasters = { today: today.stdout, reads };
+  const tasters = { today: askingConfidence(today.stdout), reads };
   return {
     folders: realFolderOf,
     setups,

@@ -116,7 +116,8 @@ export const Verdict = z.enum(['approve', 'changes']);
 
 /**
  * One finding of a Taster: where, how bad, and why; `introduced` is false for a defect that was
- * there before the change. A finding about the change as a whole has no file.
+ * there before the change; `confidence` is how sure the Taster is that it is a real problem, from 0
+ * to 1, and moves no verdict (ADR 0817). A finding about the change as a whole has no file.
  */
 export const TastingFinding = z.strictObject({
   file: OneLine.optional(),
@@ -124,6 +125,7 @@ export const TastingFinding = z.strictObject({
   severity: z.enum(['blocker', 'major', 'minor']),
   why: NonEmpty,
   introduced: z.boolean(),
+  confidence: z.number().min(0).max(1),
   // Optional: a one-lens step's findings are its lens's.
   lens: LensName.optional(),
   // The engine's, never the Taster's: its file, or its line, does not exist at the head the
@@ -131,6 +133,13 @@ export const TastingFinding = z.strictObject({
   missing: z.enum(['file', 'line']).optional(),
 });
 export type TastingFinding = z.infer<typeof TastingFinding>;
+
+/**
+ * A finding as the engine keeps and shows it: a Taster's without its confidence, which only the
+ * measurement reads (ADR 0817).
+ */
+export const KeptFinding = TastingFinding.omit({ confidence: true });
+export type KeptFinding = z.infer<typeof KeptFinding>;
 
 /** The most items a Taster's `riskLeft` lists, and the longest one. */
 export const MOST_RISKS_LEFT = 10;
@@ -223,7 +232,7 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
 
 /** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
-  finding: TastingFinding,
+  finding: KeptFinding,
   stepLens: string | undefined,
 ): string | undefined => finding.lens ?? stepLens;
 

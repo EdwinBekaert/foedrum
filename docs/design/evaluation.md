@@ -149,6 +149,9 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   node scripts/tasting-score.ts --folder <folder> --key <folder>/key.md --marks <folder>/marks.json
   ```
 
+  Given `--records <results.jsonl of the real comparison> --seeded <results.jsonl of the seeded comparison> --seeded-key tasting-room/seeded/key.json`, all three or none, it follows the table with how a Taster finding's `confidence` is spread over planted hits (the seeded comparison's findings on a planted defect), real others and noise (the real comparison's findings outside the key that the scorer marked `true` and `false`): the count, lowest, mean and highest of each.
+  The scorer's lists are the real comparison's, so the seeded comparison's other findings are not marked, and the scorer never sees a confidence ([ADR 0817](../adr/0817-a-taster-finding-carries-a-confidence-measured-over-planted-hits-real-others-and-noise.md)).
+
 - **The lens samples:** does the review skill or a lens still find what it should after its prompt changed?
   A change to the review skill or a lens is run by `/brew-review` against `lenses/planted-demo`.
   The acceptance lens is run against `lenses/planted-acceptance`.

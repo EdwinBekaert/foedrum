@@ -52,7 +52,7 @@ const tasting = (lens: string, file: string, line: number, why: string): Scripte
   summary: `One minor finding through ${lens}.`,
   tasting: {
     verdict: 'approve',
-    findings: [{ file, line, severity: 'minor', why, introduced: true }],
+    findings: [{ file, line, severity: 'minor', why, introduced: true, confidence: 0.5 }],
   },
 });
 
@@ -71,6 +71,7 @@ const SPACES = {
   severity: 'major',
   why: 'a name of only spaces is greeted as itself, not as a stranger',
   introduced: true,
+  confidence: 0.9,
 } as const;
 
 /** The Cellarman's fix of the finding, and its disposition. */
@@ -328,6 +329,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
             severity: 'major',
             why: 'readme: "one section" does not say where in the README it goes',
             introduced: true,
+            confidence: 0.9,
           },
         ],
       },

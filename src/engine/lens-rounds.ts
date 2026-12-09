@@ -5,7 +5,7 @@
 import {
   type Disposition,
   dispositionsOf,
-  type TastingFinding,
+  type KeptFinding,
   tastingOf,
 } from '../schemas/out-doc.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -131,7 +131,7 @@ export function keptRound(batch: Batch, stepId: string): number | undefined {
  * The findings a round of a Taster's step left: a success's from its out doc, a blocked round's
  * as `step.finished` recorded them.
  */
-export const roundFindings = (ran: LensRound['ran']): readonly TastingFinding[] =>
+export const roundFindings = (ran: LensRound['ran']): readonly KeptFinding[] =>
   ran.outcome.kind === 'succeeded'
     ? (tastingOf(ran.outcome.output)?.findings ?? [])
     : (ran.findings?.kept ?? []);

@@ -12,6 +12,7 @@ import { pathInside } from '../../src/platform/paths.ts';
 import { ClaudeToolResult, ClaudeToolUse } from '../../src/schemas/claude-stream.ts';
 import type { Event, GravityReading, Usage } from '../../src/schemas/events.ts';
 import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
+import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { planOf } from '../../src/schemas/plan.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { FakeApiComment } from '../../test/helpers/fake-github-api.ts';
@@ -315,7 +316,7 @@ const tastingRecipeText = (
 
 /** The two Taster texts the setups start from. */
 export interface Tasters {
-  /** `today`'s pinned text, the one at `TODAY_COMMIT`. */
+  /** `today`'s pinned text, the one at `TODAY_COMMIT`, through `askingConfidence`. */
   today: string;
   /** The Taster that reads the rules, the fixture's `READS_TASTER`. */
   reads: string;
@@ -470,6 +471,13 @@ export const realCommentsOf = (
         },
       ]
     : [];
+
+/**
+ * `today`'s pinned Taster text with the confidence the finding schema requires asked for: the text
+ * was written before the field, so each finding it taught would be refused (ADR 0817).
+ */
+export const askingConfidence = (text: string): string =>
+  `${text.trimEnd()}\n\nEvery finding in your out doc also has a required "confidence": a number from 0 to 1 for how sure you are that it is a real problem, 1 certain and 0 a guess. It moves nothing: your verdict follows from severity alone.\n`;
 
 /** Throws when `today`'s pinned Taster is the reading Taster's text: the comparison would be of nothing. */
 export const refuseSameTaster = (today: string, reads: string): void => {
@@ -855,15 +863,18 @@ const perLens = (attempt: TasterAttempt): TasterAttempt[] => {
   }));
 };
 
+/** A finding as a blinded list shows it, after its bullet: it shows no confidence. */
+export const listedFinding = (finding: TastingFinding): string => {
+  const before = finding.introduced ? '' : ', there before the change';
+  return escapeCell(`${finding.severity} in ${placeShown(finding)}${before}: ${finding.why}`);
+};
+
 const tasterLines = ({ stepId, lenses, findings, riskLeft = [] }: TasterAttempt): string[] => [
   `### ${stepId} (${lenses.join(', ')})`,
   '',
   ...(findings.length === 0
     ? ['No findings.']
-    : findings.map((finding) => {
-        const before = finding.introduced ? '' : ', there before the change';
-        return `- ${escapeCell(`${finding.severity} in ${placeShown(finding)}${before}: ${finding.why}`)}`;
-      })),
+    : findings.map((finding) => `- ${listedFinding(finding)}`)),
   '',
   ...(riskLeft.length === 0
     ? []
@@ -1032,6 +1043,7 @@ export const scriptedRealTastings = (file: string): Record<string, readonly Scri
               severity: 'minor',
               why: `scripted by the dry run, through ${lens}`,
               introduced: true,
+              confidence: 0.9,
             })),
           },
           doc: {

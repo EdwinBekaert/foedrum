@@ -16,6 +16,7 @@ import {
   GaugeOutDoc,
   type GaugeReport,
   gaugeOf,
+  type KeptFinding,
   lensFirst,
   MutantsOutDoc,
   missingNote,
@@ -27,7 +28,6 @@ import {
   type RemovedCheck,
   removedChecksOf,
   StoredTastingOutDoc,
-  type TastingFinding,
   type TastingReport,
   tastingOf,
 } from '../schemas/out-doc.ts';
@@ -337,9 +337,9 @@ export interface StepReport {
   /** A Brett step's mutants with the engine's verdicts, its survivors listed. */
   mutants?: readonly MutantRecord[];
   /** What a person's skip went past of this step, and its findings when they blocked it. */
-  past?: { line: string; findings: readonly TastingFinding[]; more: number; open: boolean };
+  past?: { line: string; findings: readonly KeptFinding[]; more: number; open: boolean };
   /** The findings a person ignored in their answer to this step's findings stop, and who. */
-  ignored?: readonly { by: string; finding: TastingFinding }[];
+  ignored?: readonly { by: string; finding: KeptFinding }[];
 }
 
 // A keyword after anything but an ASCII letter or digit, the word boundary GitHub reads: emphasis
@@ -598,7 +598,7 @@ const keptDispositions = <Kind extends Disposition['disposition']>(
  * Where a finding is, how bad, and whether it was there before the change, on one line, after its
  * lens when it names one.
  */
-export const findingText = (finding: TastingFinding): string => {
+export const findingText = (finding: KeptFinding): string => {
   const { file, severity, introduced } = finding;
   const where = file === undefined ? '' : ` in ${placeOf(finding)}${missingNote(finding)}`;
   // The lens it was found through, on a step of several lenses together.
@@ -1194,7 +1194,7 @@ export const pullRequestText = ({
     return withoutSecrets(read, stepId, isCommit);
   };
   const flat = (text: string, stepId: string) => shown(text, stepId).replace(/\s+/g, ' ');
-  const finding = (stepId: string, what: string, found: TastingFinding) =>
+  const finding = (stepId: string, what: string, found: KeptFinding) =>
     `${stepId}: ${what}: ${flat(findingText(found), stepId)}: ${flat(found.why, stepId)}`;
   const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
     `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;

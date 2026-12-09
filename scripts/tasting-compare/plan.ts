@@ -259,6 +259,7 @@ export const scriptedPlanTastings = (
         severity: 'major' as const,
         why: `${subOrders[0]}: ${what}`,
         introduced: true,
+        confidence: 0.9,
         ...(lenses.length > 1 ? { lens } : {}),
       }));
       const tasting = { verdict: findings.length === 0 ? 'approve' : 'changes', findings } as const;

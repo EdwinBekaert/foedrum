@@ -569,10 +569,15 @@ export const scoreRun = (record: RunRecord, key: Key) =>
 
 /**
  * The confidence of each finding of a run that is on a planted defect of its setup's lenses, in the
- * order the attempts report them (#817, ADR 1455).
+ * order the attempts report them (ADR 0817).
  */
-export const plantedConfidences = (_record: RunRecord, _key: Key): number[] => {
-  throw new Error('not implemented');
+export const plantedConfidences = (record: RunRecord, key: Key): number[] => {
+  const planted = defectsOf(key, SETUPS[record.setup].lenses);
+  return record.attempts.flatMap(({ findings }) =>
+    findings
+      .filter((finding) => planted.some((defect) => onDefect(finding, defect)))
+      .map(({ confidence }) => confidence),
+  );
 };
 
 /** The confidence of the findings of a comparison, by what the measurement says each one is. */
@@ -586,8 +591,20 @@ export interface ConfidenceGroups {
  * How confidence is spread over the three groups, as a markdown table of a row per group: how many
  * findings, and the lowest, mean and highest confidence to two decimals; `-` for a group with none.
  */
-export const confidenceSpread = (_groups: ConfidenceGroups): string => {
-  throw new Error('not implemented');
+export const confidenceSpread = (groups: ConfidenceGroups): string => {
+  const rows = (
+    [
+      ['planted found', groups.planted],
+      ['real other', groups.real],
+      ['noise', groups.noise],
+    ] as const
+  ).map(([name, values]) => {
+    if (values.length === 0) return `| ${name} | 0 | - | - | - |`;
+    const mean = values.reduce((sum, each) => sum + each, 0) / values.length;
+    const cells = [Math.min(...values), mean, Math.max(...values)].map((each) => each.toFixed(2));
+    return `| ${name} | ${values.length} | ${cells.join(' | ')} |`;
+  });
+  return `${['| Group | Findings | Lowest | Mean | Highest |', '|---|---|---|---|---|', ...rows].join('\n')}\n`;
 };
 
 /** A setup as the table shows it: the three that run, and Nip's three apart read from apart-7. */
@@ -933,6 +950,7 @@ export const scriptedTastings = (setup: SetupName, key: Key): Record<string, rea
         severity: 'major' as const,
         why: what,
         introduced: true,
+        confidence: 0.9,
         ...(lenses.length > 1 ? { lens } : {}),
       }));
       const tasting = { verdict: findings.length === 0 ? 'approve' : 'changes', findings } as const;

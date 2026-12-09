@@ -2097,11 +2097,13 @@ export const cutFindingText = (text: string): string =>
  * blank once cut.
  */
 const cutFindings = (findings: readonly TastingFinding[], most: number) => {
-  const kept = findings.slice(0, most).map(({ file, why, ...finding }) => ({
-    ...finding,
-    ...(file === undefined ? {} : { file: cutFindingText(file) }),
-    why: cutFindingText(why),
-  }));
+  const kept = findings
+    .slice(0, most)
+    .map(({ file, why, confidence: _confidence, ...finding }) => ({
+      ...finding,
+      ...(file === undefined ? {} : { file: cutFindingText(file) }),
+      why: cutFindingText(why),
+    }));
   return { kept, more: findings.length - kept.length };
 };
 

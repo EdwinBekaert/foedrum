@@ -4,7 +4,7 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import type { PlanOrigin, Surface } from '../schemas/events.ts';
-import type { Disposition, TastingFinding } from '../schemas/out-doc.ts';
+import type { Disposition, KeptFinding } from '../schemas/out-doc.ts';
 import {
   type PlanAlternatives,
   type PlannedSubOrder,
@@ -190,7 +190,7 @@ export interface ChangedInSession {
 export interface ReviewNote {
   stepId: string;
   attempt: number;
-  finding: TastingFinding;
+  finding: KeptFinding;
   left: 'advisory' | 'open' | Exclude<Disposition['disposition'], 'fixed'>;
   why?: string;
 }
