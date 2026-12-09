@@ -40,12 +40,13 @@ describe('refuseProcessStarts', () => {
   });
 
   for (const name of PROCESS_STARTS) {
-    it(`makes ${name} throw in a test process, naming ADR 0021 and test/integration/`, () => {
+    it(`makes ${name} throw in a test process, naming ADR 0021 and a recording Spawner, not test/integration/`, () => {
       const { childProcess } = refuse(IN_TEST_PROCESS);
       assert.throws(callOf(childProcess, name), (error: Error) => {
         assert.match(error.message, new RegExp(`\\b${name}\\b`));
         assert.match(error.message, /ADR 0021/);
-        assert.match(error.message, /test\/integration\//);
+        assert.match(error.message, /recording Spawner.*recorded.*ADR 1673/);
+        assert.doesNotMatch(error.message, /test\/integration\//);
         return true;
       });
     });
@@ -96,7 +97,8 @@ describe('refuseProcessStarts', () => {
       (error: Error) => {
         assert.match(error.message, /2 process starts/);
         assert.match(error.message, /ADR 0021/);
-        assert.match(error.message, /test\/integration\//);
+        assert.match(error.message, /recording Spawner.*recorded.*ADR 1673/);
+        assert.doesNotMatch(error.message, /test\/integration\//);
         // The first refused call's stack, so the file and import that started it show.
         assert.ok(caught?.stack !== undefined && error.message.includes(caught.stack));
         return true;

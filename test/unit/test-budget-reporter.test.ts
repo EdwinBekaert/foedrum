@@ -152,7 +152,7 @@ describe('budgetReporter', () => {
       over[0] ?? '',
       /^✖ test\/unit\/a\.test\.ts used 5\.10 s of CPU time, over the 5 s budget/,
     );
-    assert.match(over[0] ?? '', /test\/integration\//);
+    assert.match(over[0] ?? '', /fake runner on its recorded answers.*ADR 1673/);
   });
 
   // Threads (garbage collection, coverage) can use more CPU time than the wall time passed.
@@ -352,7 +352,7 @@ describe('budgetReporter outside CI and in CI (ADR 0136)', () => {
       'test file times (budget 5 s of CPU time per file in test/unit/, ADR 0036)',
       '  6.00 s CPU  6.50 s wall  test/unit/a.test.ts',
       '  0.80 s CPU  0.90 s wall  test/unit/b.test.ts',
-      '  ⚠ test/unit/a.test.ts used 6.00 s of CPU time, over the 5 s budget for one test file: make it cheaper, or move real tools and file system trees to test/integration/ (ADR 0021); it fails only in CI (ADR 0136)',
+      '  ⚠ test/unit/a.test.ts used 6.00 s of CPU time, over the 5 s budget for one test file: make it cheaper: a real tool goes behind a fake runner on its recorded answers, and a file system tree into a fake (ADR 0021, ADR 1673); it fails only in CI (ADR 0136)',
       'end of test file times',
     ]);
   });
@@ -369,7 +369,7 @@ describe('budgetReporter outside CI and in CI (ADR 0136)', () => {
       lines.filter((line) => line.startsWith('  ⚠')),
       [
         '  ⚠ test/chaos/d.test.ts used 15.50 s of CPU time, over the 15 s ceiling for a property or chaos file: lower its run count (#87); it fails only in CI (ADR 0136)',
-        '  ⚠ test/unit/a.test.ts took 5.10 s of wall time (no CPU time reported), over the 5 s budget for one test file: make it cheaper, or move real tools and file system trees to test/integration/ (ADR 0021); it fails only in CI (ADR 0136)',
+        '  ⚠ test/unit/a.test.ts took 5.10 s of wall time (no CPU time reported), over the 5 s budget for one test file: make it cheaper: a real tool goes behind a fake runner on its recorded answers, and a file system tree into a fake (ADR 0021, ADR 1673); it fails only in CI (ADR 0136)',
       ],
     );
     assert.equal(lines.at(-1), 'end of test file times');

@@ -26,7 +26,7 @@ export interface RefuseOptions {
 }
 
 const REFUSED =
-  'unit, property and chaos tests start no processes: inject a fake process runner, or move the test to test/integration/ (ADR 0021)';
+  'unit, property and chaos tests start no processes: inject a fake process runner, or a recording Spawner, on recorded tool answers (ADR 0021, ADR 1673)';
 
 // In a test process the runner started (it sets NODE_TEST_CONTEXT), replaces the functions that
 // start a process with ones that throw. The runner loads the preload too and must keep starting

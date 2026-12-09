@@ -2,7 +2,7 @@
 {
   "name": "gauger",
   "description": "Writes failing tests, and stubs that throw, from the order; no implementation.",
-  "version": 23,
+  "version": 24,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -37,6 +37,7 @@ Write the failing tests for the order in {order}. Your tests come first: another
 - **Tests go where the test map says.** The red proof reads the repository's test map (`.foedrum/test-map.jsonc` when the repository keeps it), never your tests' names: put your tests in its test areas, beside the existing tests of the module they test. A step that changes no file in a test area fails the red proof.
 - **Tests go where the test check reports them.** The red proof and the green check read one run, of the repository's `test` check, through the reports the test map names. A test area may hold tests that line does not run, such as integration tests under a command of their own: read the repository's scripts and CI, and put each test where its usual test command reaches it. A test you name that the run reports under no name is listed as not proven in the status comment and the merge brief; it fails nothing.
 - **Red for the right reason.** Every new test fails because the behaviour is missing: a failed assertion, or the `not implemented` error of a stub. A load, import, compile or syntax error anywhere in the run fails the red proof, and so does a new test that passes or is skipped.
+- **No test starts a tool.** A test starts no external tool (git, npm, a shell, gh, an agent CLI): test a thin shell over a tool on the commands it builds, as a fake records them, and on the tool's answers recorded once as fixtures. The repository's own rules (its CLAUDE.md or test docs) win where they say otherwise.
 - **Regression tests pass, and are named.** When the order says that something stays as it is, pin it with a test of its own that passes before the change, and name it in `regressionTests`, so the reviewers know it. A control test you write beside a red test, to show that behaviour next to the change stays as it is, is a regression test too: name it there. Never name a test of the new behaviour a regression test, and never make a regression test fail by mixing a new case into it: one test, one case.
 - **Older tests the order changes are yours.** An existing test that pins behaviour the order changes (a message, a value, an output it changes) fails once the behaviour is built, and nobody after you may change a test file that existed before the batch: update its expected values in your commit, so it fails now for the missing behaviour, and name it in `tests`.
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value, a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187).
