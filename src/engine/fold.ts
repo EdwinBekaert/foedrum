@@ -1287,7 +1287,8 @@ function apply(state: State, event: Event): State {
         const recipeType = batch.recipe?.type;
         const { choosing, answerNote, ...rest } = skipping(batch, stepId, false);
         // A retry of an attempt a person's choice scheduled, a session reopened, is theirs too.
-        const before = step.attempts.get(Math.max(0, ...step.attempts.keys()));
+        const latest = Math.max(0, ...step.attempts.keys());
+        const before = step.attempts.get(latest);
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
         // The round a person's fix answer sends back is this one.
         const { fixing } = rest;
@@ -1296,12 +1297,14 @@ function apply(state: State, event: Event): State {
         const joined = joinedBy(batch, step, retry === true || answered === true, route);
         // A person's note with their answer goes to this attempt when it is the answered one, among
         // the answers it resumes with; else it is the note of a choice of proposals, for this attempt,
-        // and for a retry or an answered attempt of the step it was for.
+        // and for a retry or an answered attempt of the attempt it was for, never a later round.
         const withAnswers =
           answered === true && answerNote?.for === undefined ? answerNote?.note : undefined;
         const reaches =
           answerNote?.for === undefined ||
-          (answerNote.for.stepId === stepId && (retry === true || answered === true));
+          (answerNote.for.stepId === stepId &&
+            answerNote.for.attempt === latest &&
+            (retry === true || answered === true));
         const noted =
           answerNote === undefined || !reaches
             ? answerNote

@@ -92,6 +92,16 @@ describe('answerNoteOf: the step after a proposal choice, scheduled again', () =
     assert.equal(answerNoteOf(batch, { ...ref, attempt: 2 }), undefined);
   });
 
+  it('gives a retry of a later round of the step nothing', () => {
+    const batch = batchAfter([scheduled(2, {}), scheduled(3, { retry: true })]);
+    assert.equal(answerNoteOf(batch, { ...ref, attempt: 3 }), undefined);
+  });
+
+  it('gives an answered attempt of a later round of the step nothing', () => {
+    const batch = batchAfter([scheduled(2, {}), scheduled(3, { answered: true })]);
+    assert.equal(answerNoteOf(batch, { ...ref, attempt: 3 }), undefined);
+  });
+
   it('gives a retry of another step nothing', () => {
     const other = { ...ref, stepId: 'other' };
     const batch = batchAfter([
