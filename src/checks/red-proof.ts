@@ -305,10 +305,6 @@ function testsInAddedLines(
 /** The quotes a test's name is written in where its declaration holds it as a string literal. */
 const QUOTES = ["'", '"', '`'];
 
-/** Whether `text` holds `name` whole, in one of the quotes. */
-const quotes = (text: string, name: string): boolean =>
-  QUOTES.some((quote) => text.includes(quote + name + quote));
-
 /**
  * Whether `name` fits a template literal whose text around its holes is `parts`, each hole any
  * text: the first part opens the name, the last closes it, and the others follow in order between.
@@ -380,8 +376,8 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
  * name a removed line of that file quotes is an older test whose declaration the round edited. A
  * test placed at no line is an older one when a file of `atStart`, the files the round changed and
  * the test files of the step's change that the round did not add, as they were at the round's
- * start, declares its name once for each such test of the run: a name built at run time by anything but a template literal is never
- * quoted, so it counts as added.
+ * start, declares its name once for each such test of the run: a name built at run time by
+ * anything but a template literal is never quoted, so it counts as added.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
@@ -404,7 +400,10 @@ export function roundAddsTest(
     ),
   );
   return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
-    ({ name, path }) => !removedIn.get(path)?.some((line) => quotes(line, name)),
+    ({ name, path }) =>
+      !removedIn
+        .get(path)
+        ?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote))),
   );
 }
 
