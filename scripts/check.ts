@@ -277,7 +277,6 @@ export const checkTestsFrom = async (
   const { affectedByChange } = await import('./affected-tests.ts');
   return affectedByChange(
     { ...(await checkout(cwd)), ...(base === undefined ? {} : { base }) },
-    undefined,
     'chain',
   );
 };

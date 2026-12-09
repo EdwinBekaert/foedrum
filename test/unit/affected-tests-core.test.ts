@@ -5,7 +5,6 @@ import { describe, it } from 'node:test';
 import {
   affectedArgsOf,
   affectedTests,
-  isRealClaudeTest,
   isTestFile,
   untestedFiles,
 } from '../../scripts/affected-tests/core.ts';
@@ -282,68 +281,11 @@ describe('affectedTests', () => {
   });
 });
 
-// The tests against the installed claude, which CI runs on a pull request when the
-// change reaches them.
-describe('isRealClaudeTest', () => {
-  const opted = "import { realClaude } from '../helpers/real-claude.ts';\n";
-
-  it('is an integration test that imports the real-claude helper, at any depth', () => {
-    assert.equal(isRealClaudeTest('test/integration/nip.test.ts', opted), true);
-    assert.equal(
-      isRealClaudeTest(
-        'test/integration/runner/settings.test.ts',
-        "import { realClaude } from '../../helpers/real-claude.ts';\n",
-      ),
-      true,
-    );
-  });
-
-  it('is not a test outside test/integration, nor one that does not import the helper', () => {
-    assert.equal(isRealClaudeTest('test/unit/real-claude.test.ts', opted), false);
-    assert.equal(isRealClaudeTest('test/integration/real-claude.ts', opted), false);
-    assert.equal(
-      isRealClaudeTest(
-        'test/integration/demo.test.ts',
-        "import { load } from '../helpers/real-claude-load.ts';\n// real-claude.ts\n",
-      ),
-      false,
-    );
-  });
-});
-
-describe('affectedTests with another kind of test file', () => {
-  it('reaches the integration tests that import the real-claude helper, and only those', () => {
-    const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
-    const texts = tree({
-      'test/integration/runner.test.ts': `${helper}import '../../src/cli/status.ts';\n`,
-      'test/integration/doctor.test.ts': "import '../../src/cli/status.ts';\n",
-      'test/integration/serve.test.ts': `${helper}import '../../src/schemas/order.ts';\n`,
-    });
-    assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isRealClaudeTest),
-      some('test/integration/runner.test.ts'),
-    );
-  });
-
-  it('reaches only the integration tests that import a changed real-claude helper', () => {
-    const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
-    const texts = tree({
-      'test/helpers/real-claude.ts': 'export const realClaude = 1;\n',
-      'test/integration/runner.test.ts': helper,
-      'test/integration/doctor.test.ts': "import '../../src/cli/status.ts';\n",
-    });
-    assert.deepEqual(
-      affectedTests(['test/helpers/real-claude.ts'], texts, isRealClaudeTest),
-      some('test/integration/runner.test.ts'),
-    );
-  });
-});
-
 describe('affectedTests through the whole chain, as npm run check reads it (#1383)', () => {
   it('reaches a test file through the modules between, when asked for the chain: regression test', () => {
     const texts = tree({ 'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n" });
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'chain'),
+      affectedTests(['src/cli/format.ts'], texts, 'chain'),
       some('test/unit/format.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -351,7 +293,7 @@ describe('affectedTests through the whole chain, as npm run check reads it (#138
 
 describe('affectedTests for green, the files closest to the change (#1383)', () => {
   it('still reaches every test file when package.json changed: regression test', () => {
-    assert.equal(affectedTests(['package.json'], tree(), isTestFile, 'direct').kind, 'all');
+    assert.equal(affectedTests(['package.json'], tree(), 'direct').kind, 'all');
   });
   it('reaches the test file whose own imports name the changed file, and not one it reaches through another module', () => {
     const texts = tree({
@@ -359,11 +301,11 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/fixture.test.ts': "import '../helpers/status-fixture.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['src/cli/status.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/status.ts'], texts, 'direct'),
       some('test/unit/status.test.ts'),
     );
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -377,7 +319,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/through-src.test.ts': "import '../../src/cli/uses-helper.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['test/helpers/base.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts'),
     );
   });
@@ -392,7 +334,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/base.test.ts': "import '../helpers/base.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['test/helpers/base.ts'], texts, 'direct'),
       some('test/unit/base.test.ts', 'test/unit/deep.test.ts'),
     );
   });
@@ -406,7 +348,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     });
     // format.ts has no closest test; order.ts has one, so its chain (order-user) is not followed.
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, 'direct'),
       some('test/unit/fixture.test.ts', 'test/unit/order.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -416,7 +358,7 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     const texts = tree();
     texts.delete('src/cli/format.ts');
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], texts, 'direct'),
       some('test/unit/status.test.ts'),
     );
   });
@@ -428,19 +370,14 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/unit/schema-user.test.ts': "import '../../src/cli/schema-user.ts';\n",
     });
     assert.deepEqual(
-      affectedTests(['schemas/event.json'], texts, isTestFile, 'direct'),
+      affectedTests(['schemas/event.json'], texts, 'direct'),
       some('test/unit/schema-user.test.ts'),
     );
   });
 
   it("runs the batch's own test files, whatever they import", () => {
     assert.deepEqual(
-      affectedTests(
-        ['test/property/fold.test.ts', 'src/cli/status.ts'],
-        tree(),
-        isTestFile,
-        'direct',
-      ),
+      affectedTests(['test/property/fold.test.ts', 'src/cli/status.ts'], tree(), 'direct'),
       some('test/property/fold.test.ts', 'test/unit/status.test.ts'),
     );
   });
@@ -515,7 +452,7 @@ describe('untestedFiles, the src files green finds no test for (#118)', () => {
   it('leaves green reaching the whole chain of a file it lists: regression test', () => {
     // format.ts is listed, and green still falls back to the tests of its chain.
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'direct'),
+      affectedTests(['src/cli/format.ts'], tree(), 'direct'),
       some('test/unit/status.test.ts'),
     );
   });
@@ -523,28 +460,11 @@ describe('untestedFiles, the src files green finds no test for (#118)', () => {
 
 describe('affectedArgsOf, the options of node scripts/affected-tests.ts (#118)', () => {
   it('has every option false when the command line has none', () => {
-    assert.deepEqual(affectedArgsOf([]), { realClaude: false, all: false, untested: false });
+    assert.deepEqual(affectedArgsOf([]), { untested: false });
   });
 
   it('reads --untested', () => {
-    assert.deepEqual(affectedArgsOf(['--untested']), {
-      realClaude: false,
-      all: false,
-      untested: true,
-    });
-  });
-
-  it('reads --real-claude, with --all or without it', () => {
-    assert.deepEqual(affectedArgsOf(['--real-claude']), {
-      realClaude: true,
-      all: false,
-      untested: false,
-    });
-    assert.deepEqual(affectedArgsOf(['--real-claude', '--all']), {
-      realClaude: true,
-      all: true,
-      untested: false,
-    });
+    assert.deepEqual(affectedArgsOf(['--untested']), { untested: true });
   });
 
   it('refuses an option it does not know, naming it', () => {
