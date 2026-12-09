@@ -1027,11 +1027,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       );
       return;
     }
-    case 'cancelled':
-      // An attempt the end cancelled at its start spends no retry: the batch goes on to the action.
-      if (fixRoundEnded(batch)) schedule(draft, batchId, stepId);
-      else retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+    case 'cancelled': {
+      // An attempt the end cancelled at its start spends no retry: the batch goes on to the action,
+      // a group's child once the group has nothing running.
+      if (!fixRoundEnded(batch)) {
+        retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+        return;
+      }
+      const group = recipe.group(stepId);
+      if (group === undefined) schedule(draft, batchId, stepId);
+      else settle(draft, batchId, group);
       return;
+    }
     case 'needs_input':
       stick(draft, batchId, { kind: 'needs_input', stepId, questions: ending.questions });
       return;
@@ -2239,6 +2246,12 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Never past the group while an attempt of the batch runs: a sibling, or a child its recipe
   // dropped, whose finish then makes the batch Stuck (`leftRecipe`).
   if ([...batch.steps.values()].some((step) => runningAttempt(step) !== undefined)) return;
+  // A fix round whose pull request ended waits for no child that was cancelled at its start.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipe) : undefined;
+  if (action !== undefined) {
+    schedule(draft, batchId, action);
+    return;
+  }
   // A child the batch never scheduled joined the group after the batch entered it: its file
   // changed under the batch, and the group would wait for it with nothing in flight.
   const added = children.find((child) => !batch.steps.has(child));
