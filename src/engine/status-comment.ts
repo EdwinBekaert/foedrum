@@ -827,7 +827,7 @@ const questionLines = (
   { stepId, questions: asked }: Extract<StuckReason, { kind: 'needs_input' }>,
   told: Told,
 ): string[] => {
-  const tell = (text: string, most = longest): string => told(text, stepId, most);
+  const tell = (text: string, most?: number): string => told(text, stepId, most);
   const shownQuestions = asked.slice(0, mostQuestions);
   const shownOptions = shownQuestions.reduce(
     (sum, { options }) => sum + Math.min(options.length, mostOptions),
