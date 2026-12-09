@@ -2,12 +2,12 @@
 
 `test/integration/` holds two tests, `demo.test.ts` and `demo-ladder.test.ts`, which `npm run test:integration` runs in CI and the nightly run.
 They are the only tests that start a real tool ([ADR 1673](../../adr/1673-only-the-demo-s-two-tests-start-a-real-tool.md)).
-They run `npm run demo` and `npm run demo -- ladder` as programs, with real git and node and no gh or claude, the one end-to-end proof ([end-to-end](end-to-end.md)).
+They run `npm run demo` and `npm run demo -- ladder` as programs, with real git, node and the check steps' own commands (inside the check sandbox outside native Windows) and no gh or claude, the one end-to-end proof ([end-to-end](end-to-end.md)).
 No tool boundary keeps an integration test of its own.
 
-Each boundary is tested without the tool, in a unit test:
+Each boundary but the Flight's fairness proof, which a person runs by hand, is tested without the tool, in a unit test:
 - the commands a shell builds, as the calls a fake runner or a recording `Spawner` records;
-- the tool's answers, recorded once from the real tool as fixtures, which each fixture folder's README says how to record again by hand when the tool's output changes.
+- the tool's answers, recorded once from the real tool as fixtures, which the folder's README, or the fixture file itself (`doctor/answers.json`, `claude-stream/manifest.json`), says how to record again by hand when the tool's output changes.
 
 They test Foedrum's code against a tool, never whether the tool itself works.
 What a tool does with what Foedrum hands it (git honouring an option, claude applying a rule, Windows honouring a Job Object) runs in no test; each record below says which.
