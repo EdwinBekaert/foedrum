@@ -97,7 +97,7 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
     const [question, ...more] = read.data.questions;
     assert.deepEqual(more, [], 'one question for the whole list');
     assert.deepEqual(
-      question?.options.map((line) => line.slice(0, line.indexOf(':'))),
+      question?.options.map((line) => line.split(':')[0]),
       ['1. rule', '2. retire', '3. merge', '4. combine', 'none'],
     );
   });
@@ -122,6 +122,17 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
 
   it('refuses a retire that names no rule, at its rules', () => {
     const read = schema().safeParse(listing([retire({ rules: [] })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('reads a merge that names 20 rules and refuses one that names 21, at its rules', () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, at) => `old-rule-${at + 1}`);
+    assert.equal(schema().safeParse(listing([merge({ rules: ids(20) })])).success, true);
+    const read = schema().safeParse(listing([merge({ rules: ids(21) })]));
     assert.equal(read.success, false);
     assert.ok(
       read.error?.issues.some(({ path }) => path.includes('rules')),
