@@ -253,13 +253,24 @@ for (const { name, lines } of surfaces) {
       assert.match(text, /^Foedrum recommends foedrum retry 9: it\b.* 1 of 1 times before\.$/);
     });
 
-    it(`${name}: counts the times the command was used, not the stops that are still open`, async () => {
+    it(`${name}: counts a rewind that failed as a time the command was used`, async () => {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3), ...rewoundAndFailed(4), ...stoppedAtImplement(NOW)]),
       );
       assert.match(
         text,
         /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 2 times before\.$/,
+      );
+    });
+
+    it(`${name}: leaves out of the times a command was used a resolution not yet known to work`, async () => {
+      // Batch 4's rewind has nothing after it, so it is in neither the worked nor the failed count.
+      const text = theRecommendation(
+        await lines([...rewoundAndWorked(3), ...rewoundOnly(4), ...stoppedAtImplement(NOW)]),
+      );
+      assert.match(
+        text,
+        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 1 times before\.$/,
       );
     });
 
