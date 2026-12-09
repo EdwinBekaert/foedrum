@@ -156,7 +156,6 @@ const tasted = (attempt = 1): Event[] => [
           severity: 'minor',
           why: 'Too bitter',
           introduced: true,
-          confidence: 0.9,
         },
       ],
       more: 0,
@@ -170,7 +169,7 @@ const tastedAsAWhole = (): Event[] =>
       ? ({
           ...event,
           findings: {
-            kept: [{ severity: 'minor', why: 'Too bitter', introduced: true, confidence: 0.9 }],
+            kept: [{ severity: 'minor', why: 'Too bitter', introduced: true }],
             more: 0,
           },
         } as Event)

@@ -64,7 +64,6 @@ describe('learningsInput: model text stays on its line', () => {
           severity: 'major',
           why: 'the poll\nhas no deadline and no cap at all',
           introduced: true,
-          confidence: 0.9,
         },
       ],
       more: 0,

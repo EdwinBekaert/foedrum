@@ -50,7 +50,6 @@ const events: Event[] = [
           severity: 'major',
           why: 'the hops are not halved',
           introduced: true,
-          confidence: 0.9,
         },
         {
           file: 'test/add.test.mjs',
@@ -58,7 +57,6 @@ const events: Event[] = [
           severity: 'major',
           why: 'the check cannot fail',
           introduced: true,
-          confidence: 0.9,
         },
       ],
       more: 0,

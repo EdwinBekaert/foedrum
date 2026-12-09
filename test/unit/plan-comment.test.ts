@@ -306,7 +306,7 @@ describe('renderPlan (ADR 0233)', () => {
     const note = (stepId: string, n: number): ReviewNote => ({
       stepId,
       attempt: 2,
-      finding: { severity: 'minor', why: `api: note ${n}`, introduced: true, confidence: 0.9 },
+      finding: { severity: 'minor', why: `api: note ${n}`, introduced: true },
       left: 'advisory',
     });
     // sizing's note comes between naive's: the section groups them by step.
@@ -335,7 +335,6 @@ describe('renderPlan (ADR 0233)', () => {
           severity: 'major',
           why: 'api: the endpoint is there already',
           introduced: true,
-          confidence: 0.9,
         },
         left: 'open',
       },
@@ -351,7 +350,7 @@ describe('renderPlan (ADR 0233)', () => {
       {
         stepId: 'naive',
         attempt: 1,
-        finding: { severity: 'major', why: `api: use ${token}`, introduced: true, confidence: 0.9 },
+        finding: { severity: 'major', why: `api: use ${token}`, introduced: true },
         left: 'dismissed',
         why: `the order names ${token}`,
       },
@@ -664,7 +663,6 @@ describe('renderPlan (ADR 0233)', () => {
         severity: 'major',
         why: 'api: the endpoint is there',
         introduced: true,
-        confidence: 0.9,
       },
       left: 'dismissed',
       why: 'it is not',
