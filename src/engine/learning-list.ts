@@ -17,9 +17,23 @@ export const leftOutLine = (refused: ProposalCheck['refused'], total: number): s
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
 
 /**
+ * How many sources an option quotes, and how long a handover line may be: a proposal cites up to 50
+ * sources, and an option reaches a terminal and a comment whole (ADR 1688).
+ */
+const MOST_SOURCES_SHOWN = 5;
+const LONGEST_LINE = 160;
+
+/** `line` cut at `LONGEST_LINE` characters, ending in `…`, as the lines of a finding are. */
+const cutLine = (line: string): string => {
+  const chars = [...line];
+  return chars.length <= LONGEST_LINE ? line : `${chars.slice(0, LONGEST_LINE - 1).join('')}…`;
+};
+
+/**
  * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
- * left, each JSON-quoted, since the model that wrote them must not pass for an option, then the
- * counts of its receipt. None for an attempt that did not finish, or that the store does not hold.
+ * left, each cut and then JSON-quoted, since the model that wrote them must not pass for an option,
+ * then the counts of its receipt. None for an attempt that did not finish, or that the store does
+ * not hold.
  */
 const evidenceOf = (
   state: State,
@@ -41,38 +55,26 @@ const evidenceOf = (
   return [
     [
       `evidence ${batch} ${step}#${attempt}:`,
-      ...handover.map(quoted),
+      ...handover.map((line) => quoted(cutLine(line))),
       ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
     ].join(' '),
   ];
 };
 
 /**
- * How many sources an option quotes, and how long a quoted part may be: a proposal cites up to 50
- * sources, and an option reaches a terminal and a comment whole (ADR 1688).
- */
-const MOST_SOURCES_SHOWN = 5;
-const LONGEST_PART = 200;
-
-/** `part` cut at `LONGEST_PART` characters, ending in `…`, as the lines of a finding are. */
-const cutPart = (part: string): string => {
-  const chars = [...part];
-  return chars.length <= LONGEST_PART ? part : `${chars.slice(0, LONGEST_PART - 1).join('')}…`;
-};
-
-/**
  * The evidence an option quotes for `sources`: each distinct source once, where it is first cited,
- * the first `MOST_SOURCES_SHOWN` of them as one cut part each, then how many more there were.
+ * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
+ * there were, those without evidence included.
  */
 const evidenceOfSources = (state: State, sources: LearningProposal['sources']): string[] => {
-  const parts = sources
-    .filter((source, at) => sources.findIndex((first) => sameSource(first, source)) === at)
-    .flatMap((source) => evidenceOf(state, source));
-  const more = parts.length - MOST_SOURCES_SHOWN;
-  return [
-    ...parts.slice(0, MOST_SOURCES_SHOWN).map(cutPart),
-    ...(more > 0 ? [`and ${more} more sources`] : []),
-  ];
+  const distinct = sources.filter(
+    (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
+  );
+  const shown = distinct
+    .flatMap((source) => evidenceOf(state, source))
+    .slice(0, MOST_SOURCES_SHOWN);
+  const more = distinct.length - shown.length;
+  return [...shown, ...(more > 0 ? [`and ${more} more source${more === 1 ? '' : 's'}`] : [])];
 };
 
 /**

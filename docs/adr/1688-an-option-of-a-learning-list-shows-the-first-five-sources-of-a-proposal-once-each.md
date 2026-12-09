@@ -10,7 +10,8 @@ A proposal that cites one source twice quoted its evidence twice.
 ## Decision
 - `learningQuestion` builds the bound once, so `foedrum stuck`, `foedrum brew` and the status comment show the same option: the proposal's text and scope whole, then the evidence of its first five distinct sources, in the order the proposal cites them, then `and <k> more sources` when there are more.
 - A source is the same when its batch, step and attempt are equal; a repeat is shown once, where it is first cited, and counted once.
-- Each part of a source's evidence is cut at 200 characters, ending in `…`, as a finding's line is, so one option is about 1,700 characters at most.
+- Each handover line of a source's evidence is cut at 160 characters, ending in `…`, as a finding's line is, and then quoted, so the quotes close and no escape is split; the receipt counts follow whole. One option is about 1,700 characters at most.
+- `<k>` is the distinct sources the proposal cites minus the sources shown, so a source with no finished attempt, or that the store does not hold, is counted; one more reads `and 1 more source`.
 - The status comment cuts an option at 3,000 characters after escaping, not 200, and reads that much for secrets (0088).
 - Serve's line and the watch board show only the count of questions and `(foedrum stuck)`, as before: they hold none of the evidence.
 
