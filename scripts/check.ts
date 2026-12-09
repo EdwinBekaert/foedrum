@@ -162,6 +162,14 @@ export interface CheckOptions {
 const STEP_TIMEOUT_MS = 300_000;
 
 /**
+ * The deadline of each step for a run in `env` of the given tests: longer for CI's full run (`npm
+ * run check -- --all`), which the whole suite needs; STEP_TIMEOUT_MS otherwise.
+ */
+export const stepDeadlineMs = (_env: NodeJS.ProcessEnv, _tests: TestRun): number => {
+  throw new Error('not implemented');
+};
+
+/**
  * Throws unless `base` is a full SHA-1 or SHA-256 commit id: git would read anything else as a
  * revision or an option.
  */

@@ -81,6 +81,9 @@ export interface BudgetOptions {
   // For how long after the first run alone another may start, in ms of `now`; one started just
   // before may still take its deadline.
   remeasureForMs?: number;
+  // The check step's deadline, in ms of `now`: no run alone starts when less time than one run
+  // alone may take is left before it.
+  deadlineMs?: number;
   // The time in ms; performance.now by default.
   now?: () => number;
   // Whether the run is in CI (runsInCi); outside it, a file over its limit is listed in the times

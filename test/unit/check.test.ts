@@ -6,7 +6,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
-import { checkMode, checkSteps, runCheck, TEST_COMMAND, TEST_GLOB } from '../../scripts/check.ts';
+import {
+  type CheckOptions,
+  checkMode,
+  checkSteps,
+  runCheck,
+  stepDeadlineMs,
+  TEST_COMMAND,
+  TEST_GLOB,
+} from '../../scripts/check.ts';
 import type { ReadText } from '../../scripts/deps-sync.ts';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
 
@@ -760,4 +768,110 @@ describe('runCheck', () => {
       assert.deepEqual(calls, []);
     });
   }
+});
+
+// CI's full run (`npm run check -- --all`) takes up to 300 s for the suite alone, and the run
+// alone of a file over the test budget comes on top (ADR 0089): its steps get a longer deadline,
+// well inside the CI job's 20 minutes. A local run keeps 300 s.
+describe('the step deadline per mode (#1713)', () => {
+  const ci = { ...env, CI: 'true' };
+
+  // The deadline each step of a run in `checkEnv` was given, before any step ends.
+  const deadlinesOf = async (checkEnv: NodeJS.ProcessEnv, options: Partial<CheckOptions> = {}) => {
+    const { calls, runProcess } = pendingProcesses();
+    const done = runCheck({
+      env: checkEnv,
+      execPath,
+      runProcess,
+      cwd,
+      read: upToDate,
+      write: () => {},
+      ...options,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const deadlines = calls.map(({ options: given }) => given?.timeoutMs);
+    for (const call of calls) call.finish(green(''));
+    assert.equal(await done, 0);
+    return deadlines;
+  };
+
+  // A suite of 290 s, 90 s of runs alone and one more run alone of 60 s: 440 s.
+  const fitsToday = (ms: number | undefined) => ms !== undefined && ms >= 450_000 && ms <= 900_000;
+
+  describe('stepDeadlineMs', () => {
+    it("gives CI's full run a deadline that fits today's suite with its runs alone", () => {
+      const ms = stepDeadlineMs({ CI: 'true' }, { kind: 'coverage' });
+      assert.ok(fitsToday(ms), `${ms}`);
+    });
+
+    it('keeps 300 s for the full run outside CI', () => {
+      assert.equal(stepDeadlineMs({}, { kind: 'coverage' }), 300_000);
+    });
+
+    it('keeps 300 s for the push gate, which runs no tests, even with CI set', () => {
+      assert.equal(stepDeadlineMs({ CI: 'true' }, { kind: 'none' }), 300_000);
+    });
+
+    it('reads an empty CI as unset, as the budget reporter does', () => {
+      assert.equal(stepDeadlineMs({ CI: '' }, { kind: 'coverage' }), 300_000);
+    });
+  });
+
+  it("gives every step of CI's full run the longer deadline", async () => {
+    const deadlines = await deadlinesOf(ci);
+    assert.equal(deadlines.length, labels().length);
+    assert.ok(
+      deadlines.every((ms) => ms === deadlines[0]),
+      `${deadlines}`,
+    );
+    assert.ok(fitsToday(deadlines[0]), `${deadlines[0]}`);
+  });
+
+  it('names the longer deadline when it kills a step of the full run in CI', async () => {
+    const { calls, runProcess } = pendingProcesses();
+    let written = '';
+    const done = runCheck({
+      env: ci,
+      execPath,
+      runProcess,
+      cwd,
+      read: upToDate,
+      write: (text) => {
+        written += text;
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const ms = calls[2]?.options?.timeoutMs;
+    assert.ok(fitsToday(ms), `${ms}`);
+    calls.forEach((call, index) => {
+      if (index === 2) call.finish({ exitCode: null, output: '', killed: 'timed-out' });
+      else call.finish(green(''));
+    });
+    assert.equal(await done, 1);
+    assert.match(
+      written,
+      new RegExp(
+        `✖ npm run check failed: npm test \\(timed out after ${(ms ?? 0) / 1000} s\\)\\n$`,
+      ),
+    );
+  });
+
+  describe('regression', () => {
+    it('gives every step of a local full run 300 s', async () => {
+      const deadlines = await deadlinesOf(env);
+      assert.deepEqual(
+        deadlines,
+        labels().map(() => 300_000),
+      );
+    });
+
+    it("gives every step of the push gate's check 300 s, even with CI set", async () => {
+      const deadlines = await deadlinesOf(ci, { noTests: true });
+      assert.ok(deadlines.length > 0);
+      assert.deepEqual(
+        deadlines,
+        deadlines.map(() => 300_000),
+      );
+    });
+  });
 });
