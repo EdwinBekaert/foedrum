@@ -31,17 +31,34 @@ export const runCiOk = async (env: NodeJS.ProcessEnv, readJobs: ReadJobs): Promi
   }
 };
 
-if (import.meta.main) {
-  const readJobs: ReadJobs = async () => {
-    const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GH_TOKEN } = process.env;
-    const response = await fetch(
-      `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100`,
-      { headers: { Authorization: `Bearer ${GH_TOKEN}`, Accept: 'application/vnd.github+json' } },
-    );
+export type Fetch = (
+  url: string,
+  init: { headers: Record<string, string> },
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+// The run's jobs from GitHub's API, with the job's own token.
+export const fetchJobs =
+  (env: NodeJS.ProcessEnv, fetchFn: Fetch): ReadJobs =>
+  async () => {
+    const run = `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
+    const response = await fetchFn(`${run}/jobs?per_page=100`, {
+      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
+    });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   };
-  const verdict = await runCiOk(process.env, readJobs);
-  console.log(verdict.line);
-  process.exitCode = verdict.ok ? 0 : 1;
-}
+
+// The exit code of the command, or undefined when the file is imported and not the script run.
+export const exitCodeWhenMain = async (
+  isMain: boolean,
+  env: NodeJS.ProcessEnv,
+  fetchFn: Fetch,
+  out: (line: string) => void,
+): Promise<number | undefined> => {
+  if (!isMain) return undefined;
+  const verdict = await runCiOk(env, fetchJobs(env, fetchFn));
+  out(verdict.line);
+  return verdict.ok ? 0 : 1;
+};
+
+process.exitCode = await exitCodeWhenMain(import.meta.main, process.env, fetch, console.log);
