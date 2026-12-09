@@ -88,7 +88,7 @@ export interface Stop {
  * and false when the batch stops again at that step first.
  */
 export interface Resolution {
-  command: 'retry' | 'skip' | 'answer' | 'recipe' | 'lauter' | 'rewind' | 'cancel';
+  command: 'retry' | 'skip' | 'answer' | 'recipe' | 'lauter' | 'rewind' | 'approve' | 'cancel';
   toStepId?: string;
   by: string;
   via: Surface;
@@ -1362,13 +1362,15 @@ function apply(state: State, event: Event): State {
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
         };
       });
-      if (event.outcome.kind !== 'succeeded' || ran === undefined) return next;
-      // The next attempt continues from the branch this one committed on.
+      if (event.outcome.kind !== 'succeeded') return next;
       const { stepId } = event;
+      const settled = updateBatch(next, event.batchId, (batch) => settle(batch, stepId, true));
+      if (ran === undefined) return settled;
+      // The next attempt continues from the branch this one committed on.
       const { attempt, worktree } = ran;
       const taskTree = { kind: 'attempt', stepId, attempt, repo: worktree.repo } as const;
       const { repo, commit } = worktree;
-      return updateBatch(next, event.batchId, (batch) => ({
+      return updateBatch(settled, event.batchId, (batch) => ({
         ...startAt(batch, { repo, commit }, true),
         taskTree,
       }));
@@ -1390,15 +1392,17 @@ function apply(state: State, event: Event): State {
     case 'batch.stuck': {
       const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
-        // A reminder of the batch's stop is no stop of its own.
-        const earlierStops = batch.stops ?? [];
-        const stops =
-          batch.lane.kind === 'stuck'
-            ? earlierStops
-            : [
-                ...earlierStops,
-                { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
-              ];
+        // A reminder of the batch's stop is no stop of its own; a new stop at the step the latest
+        // resolution went to says that resolution failed.
+        const reminder = batch.lane.kind === 'stuck';
+        const earlierStops =
+          (reminder ? batch : settle(batch, stepOfReason(reason), false)).stops ?? [];
+        const stops = reminder
+          ? earlierStops
+          : [
+              ...earlierStops,
+              { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
+            ];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
@@ -1433,9 +1437,13 @@ function apply(state: State, event: Event): State {
     case 'batch.resumed': {
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
+      const { action, by, via } = event;
+      const resolved = updateBatch(state, event.batchId, (batch) =>
+        resolving(batch, { command: action, by, via }),
+      );
       // A retry of a batch Stuck on routing waits to be routed again.
       const resumed = setLane(
-        withoutItsFailingMark(state, event.batchId),
+        withoutItsFailingMark(resolved, event.batchId),
         event.batchId,
         event.routeBy === undefined
           ? { kind: 'brewing' }
@@ -1443,7 +1451,6 @@ function apply(state: State, event: Event): State {
       );
       // A lauter's attempt is scheduled next, and carries who chose it.
       if (event.action === 'lauter') {
-        const { by, via } = event;
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           choosing: { option: 'lauter', by, via },
@@ -1603,7 +1610,7 @@ function apply(state: State, event: Event): State {
       return updateBatch(withoutItsFailingMark(state, batchId), batchId, (batch) => {
         const attempt = nextAttemptOf(stepOf(batch, toStepId));
         return {
-          ...batch,
+          ...resolving(batch, { command: 'rewind', toStepId, by, via }),
           lane: { kind: 'brewing' },
           rewinds: [
             ...batch.rewinds,
@@ -1620,7 +1627,10 @@ function apply(state: State, event: Event): State {
     case 'batch.approved': {
       const { batchId, stepId, attempt, plan, by, via, at } = event;
       // The decider puts it on tap in the same decision.
-      return updateBatch(setLane(state, batchId, { kind: 'brewing' }), batchId, (batch) => ({
+      const resolved = updateBatch(state, batchId, (batch) =>
+        resolving(batch, { command: 'approve', by, via }),
+      );
+      return updateBatch(setLane(resolved, batchId, { kind: 'brewing' }), batchId, (batch) => ({
         ...batch,
         approval: { stepId, attempt, plan, by, via, at },
       }));
@@ -1653,12 +1663,20 @@ function apply(state: State, event: Event): State {
         takeover: { by, via, from, to, until, ...(resumes === undefined ? {} : { resumes }) },
       }));
     }
-    case 'batch.cancelled':
-      return updateBatch(
-        setLane(state, event.batchId, { kind: 'cancelled', by: event.by, via: event.via }),
-        event.batchId,
-        (batch) => ({ ...batch, stoppedAt: event.at }),
+    case 'batch.cancelled': {
+      const { batchId, by, via } = event;
+      const resolved = updateBatch(state, batchId, (batch) =>
+        resolving(batch, { command: 'cancel', by, via }),
       );
+      return updateBatch(
+        setLane(resolved, batchId, { kind: 'cancelled', by, via }),
+        batchId,
+        (batch) => ({
+          ...batch,
+          stoppedAt: event.at,
+        }),
+      );
+    }
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end } = event;
       const ended = updateBatch(state, batchId, (batch) => {
@@ -2192,6 +2210,41 @@ function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Bat
   return {
     pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { ...rerun, ran: true } },
   };
+}
+
+/** `batch` with its latest stop changed by `change`, or as it was where `change` gives none. */
+function withLatestStop(batch: Batch, change: (stop: Stop) => Stop | undefined): Batch {
+  const stops = batch.stops ?? [];
+  const latest = stops.at(-1);
+  const changed = latest === undefined ? undefined : change(latest);
+  return changed === undefined ? batch : { ...batch, stops: [...stops.slice(0, -1), changed] };
+}
+
+/** `batch` with its open stop resolved by `resolution`: only a Stuck batch has an open stop. */
+function resolving(batch: Batch, resolution: Resolution): Batch {
+  return batch.lane.kind === 'stuck'
+    ? withLatestStop(batch, (stop) => ({ ...stop, resolution }))
+    : batch;
+}
+
+const stepOfReason = (reason: StuckReason): string | undefined =>
+  'stepId' in reason ? reason.stepId : undefined;
+
+/**
+ * `batch` with the result of its latest stop's resolution set, when that has none yet and went
+ * back to `stepId`: the rewind's step, or the step a retry schedules again.
+ */
+function settle(batch: Batch, stepId: string | undefined, worked: boolean): Batch {
+  return withLatestStop(batch, (stop) => {
+    const { reason, resolution } = stop;
+    if (resolution === undefined || resolution.worked !== undefined) return undefined;
+    const { command, toStepId } = resolution;
+    const went =
+      command === 'rewind' ? toStepId : command === 'retry' ? stepOfReason(reason) : undefined;
+    return went !== undefined && went === stepId
+      ? { ...stop, resolution: { ...resolution, worked } }
+      : undefined;
+  });
 }
 
 function setLane(state: State, batchId: string, lane: Lane): State {

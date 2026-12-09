@@ -12,7 +12,29 @@ export interface FingerprintHistory {
   failed: number;
 }
 
+type Counting = FingerprintHistory & { perBatch: Map<string, number> };
+
 /** The history of every fingerprint the batches of `state` stopped with, by fingerprint. */
-export function stopHistory(_state: State): ReadonlyMap<string, FingerprintHistory> {
-  throw new Error('not implemented');
+export function stopHistory(state: State): ReadonlyMap<string, FingerprintHistory> {
+  const history = new Map<string, Counting>();
+  for (const [batchId, { stops = [] }] of state.batches) {
+    for (const { fingerprint, resolution } of stops) {
+      const entry = history.get(fingerprint) ?? {
+        stops: 0,
+        perBatch: new Map<string, number>(),
+        resolved: 0,
+        worked: 0,
+        failed: 0,
+      };
+      entry.stops += 1;
+      entry.perBatch.set(batchId, (entry.perBatch.get(batchId) ?? 0) + 1);
+      if (resolution !== undefined) {
+        entry.resolved += 1;
+        if (resolution.worked === true) entry.worked += 1;
+        if (resolution.worked === false) entry.failed += 1;
+      }
+      history.set(fingerprint, entry);
+    }
+  }
+  return history;
 }
