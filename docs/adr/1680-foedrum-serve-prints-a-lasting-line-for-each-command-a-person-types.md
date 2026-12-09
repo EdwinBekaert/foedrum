@@ -16,7 +16,8 @@ The lines of ADR 0434 are found by comparing two folded states, which cannot say
 - A command that writes several events is said once, by the event that tells what it did: an answer to the questions of a step by the batch's resume, with its count of answers, and a recipe a person chose by its choice.
 - An event no person caused (serve's own, the engine's, a brewer's, a recipe a label or the router chose) prints nothing.
 - A note, a reason and an answer's text pass through the one-line cut of a Stuck sentence (120 characters, never inside a character outside the BMP), then through serve's printable filter.
-- The words are one switch over every event type, and a test lists each event type and fails until a new one says a line or says that it has none.
+- The words are one switch over every event type, with a `never` check: a new event type is a compile error until it gets a case that says a line or says that it has none.
+  A test lists each event type a person causes (one whose schema takes `by` and `via`) and fails until it has a line.
 
 ## Consequences
 - A command typed while serve runs shows its line in the terminal and in the day's log within one tick.

@@ -448,6 +448,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         timed: spend,
       },
     );
+    // The commands a person types are the events after this one: no line for the history. Taken
+    // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
+    let typedThrough = store.lastEventId();
     stateOf = () => driver.state();
     // The batches it drives are those it holds that brew; each is led by its Brewery number and the
     // time its attempts brewed.
@@ -592,8 +595,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const announced = new Set<string>();
-    // The commands a person types are the events after this one: no line for the history.
-    let typedThrough = store.lastEventId();
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.
