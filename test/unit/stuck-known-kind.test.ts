@@ -202,6 +202,57 @@ for (const { name, lines } of surfaces) {
       );
     });
 
+    it(`${name}: counts a rewind to one step apart from a rewind to another`, async () => {
+      // Out of order: the rewind to plan sits between the two rewinds to implement.
+      const text = theRecommendation(
+        await lines([
+          ...rewoundAndWorked(3),
+          ...rewoundAndWorked(4, 'plan'),
+          ...rewoundAndWorked(5),
+          ...stoppedAtImplement(NOW),
+        ]),
+      );
+      assert.match(
+        text,
+        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 2 of 2 times before\.$/,
+      );
+    });
+
+    it(`${name}: names the command whose resolution the store holds first when a rewind and a retry worked once each, the rewind first`, async () => {
+      // Batch 3 is ordered before batch 4, but batch 4's rewind is recorded before batch 3's retry,
+      // so neither the order of the batches nor the order of the command names gives the answer.
+      const [, ...rewound] = rewoundAndWorked(4);
+      const [, ...retriedThrough] = retriedAndWorked(3);
+      const text = theRecommendation(
+        await lines([
+          ordered(3),
+          ordered(4),
+          ...rewound,
+          ...retriedThrough,
+          ...stoppedAtImplement(NOW),
+        ]),
+      );
+      assert.match(
+        text,
+        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 1 times before\.$/,
+      );
+    });
+
+    it(`${name}: names the command whose resolution the store holds first when a rewind and a retry worked once each, the retry first`, async () => {
+      const [, ...rewound] = rewoundAndWorked(3);
+      const [, ...retriedThrough] = retriedAndWorked(4);
+      const text = theRecommendation(
+        await lines([
+          ordered(3),
+          ordered(4),
+          ...retriedThrough,
+          ...rewound,
+          ...stoppedAtImplement(NOW),
+        ]),
+      );
+      assert.match(text, /^Foedrum recommends foedrum retry 9: it\b.* 1 of 1 times before\.$/);
+    });
+
     it(`${name}: counts the times the command was used, not the stops that are still open`, async () => {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3), ...rewoundAndFailed(4), ...stoppedAtImplement(NOW)]),
