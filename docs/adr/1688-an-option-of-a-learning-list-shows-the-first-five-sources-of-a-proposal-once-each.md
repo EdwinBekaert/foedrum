@@ -1,4 +1,4 @@
-# 0908h. An option of a learning list shows the first five sources of a proposal, once each
+# 1688. An option of a learning list shows the first five sources of a proposal, once each
 
 Date: 2026-12-09 · Status: Accepted · Amends [0908f](0908f-an-option-of-a-learning-list-quotes-the-evidence-of-its-sources.md) (an option quoted the evidence of every source its proposal cites: it now quotes the first five distinct ones, each part cut)
 

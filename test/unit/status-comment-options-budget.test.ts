@@ -1,4 +1,4 @@
-// How long an option of a question is in the status comment (ADR 0908h): one option up to 3,000
+// How long an option of a question is in the status comment (ADR 1688): one option up to 3,000
 // characters, but the options shown of all its questions share 30,000, so the comment stays within
 // GitHub's limit when a brewer asks ten questions of ten long options. The expected lines are
 // written out here, not read back from the code under test.
@@ -27,7 +27,7 @@ const commentOf = (questions: { q: string; options: string[] }[]) =>
     ),
   );
 
-describe('the status comment: the options of its questions share a budget (ADR 0908h)', () => {
+describe('the status comment: the options of its questions share a budget (ADR 1688)', () => {
   it('cuts each of a hundred shown options to 300 characters, ending in an ellipsis', () => {
     // Words, since a long run of one character reads as a secret and is left out.
     const long = 'lorem ipsum '.repeat(100).trim();
