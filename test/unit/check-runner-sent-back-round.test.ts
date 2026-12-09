@@ -133,8 +133,39 @@ const tapAt = (line: number, name = 'adds two numbers', file = 'test/old.test.mj
 const green = tapAt(1);
 /** The same run, which places its test in the line the round added. */
 const placedInRound = tapAt(2);
+/** A passing run of tests, as node writes it: no test has a location, as only a failing one has. */
+const unplacedOf = (...names: string[]): string =>
+  [
+    'TAP version 13',
+    ...names.map((name, index) => `ok ${index + 1} - ${name}`),
+    `1..${names.length}`,
+    '',
+  ].join('\n');
 /** The same run, which places its test nowhere. */
-const unplaced = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
+const unplaced = unplacedOf('adds two numbers');
+
+/** The older test file at the round's start, whose one test does not quote `adds two numbers`. */
+const olderAtStart = ["test('merges', () => {", '  assert.equal(merge(1), 1);', '});', ''].join(
+  '\n',
+);
+/** The older test file at the round's start, quoting both names the run reports, in `quote`. */
+const olderQuotingBoth = (quote = "'"): string =>
+  [
+    `test(${quote}merges${quote}, () => {`,
+    '  assert.equal(merge(1), 1);',
+    '});',
+    `test(${quote}adds two numbers${quote}, () => {`,
+    '  assert.equal(add(1, 2), 3);',
+    '});',
+    '',
+  ].join('\n');
+/** The batch's own test file at the round's start, as its first round added it. */
+const ownAtStart = [
+  "test('adds two numbers', () => {",
+  '  assert.equal(add(1, 2), 3);',
+  '});',
+  '',
+].join('\n');
 
 /** A round that rewrote the line that declares an older test, whose name it keeps. */
 const declarationDiffIn = (quote: string): string =>
@@ -198,8 +229,28 @@ const setup = ({
   stepAnswer = answer(wholeDiff),
   /** The lines the red proof ran, in order. */
   ran = [] as string[],
+  /** The test files as the round's worktree started: a path to its text. */
+  atStart = { 'test/old.test.mjs': olderAtStart } as Record<string, string>,
+  /** The paths the red proof read at the round's start, in order. */
+  startReads = [] as string[],
 } = {}) => {
   const git: Git = (_cwd, args) => {
+    // A file read at the round's start, as `<commit>:<path>` whatever the git command that reads it.
+    const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
+    if (startRead !== undefined) {
+      const path = startRead.slice(roundStart.length + 1);
+      startReads.push(path);
+      const text = atStart[path];
+      return Promise.resolve(
+        text === undefined
+          ? {
+              code: 128,
+              stdout: '',
+              stderr: `fatal: path '${path}' does not exist in '${roundStart}'`,
+            }
+          : answer(text),
+      );
+    }
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
     if (args[0] === 'ls-tree') return Promise.resolve(atBase);
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
@@ -300,6 +351,20 @@ describe('the red proof of the round a rewind with a note scheduled (ADR 1639)',
   it("proves a round that only rewrote an older test by passing, naming the earlier run's red tests", async () => {
     const end = await setup({ events: afterRewind() });
     assert.deepEqual(end.ending, proven);
+  });
+
+  it('proves a rewind round with a note whose node-style report places no test', async () => {
+    const end = await setup({
+      events: afterRewind(),
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, proven);
+  });
+
+  it('refuses a rewind round whose node-style report places a test its changed file did not quote at the start: regression test', async () => {
+    const end = await setup({ events: afterRewind(), tap: unplaced });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it("proves a round that rewrote a line the first round added to the batch's own test file, as a rewrite must", async () => {
@@ -576,6 +641,123 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
   it('refuses a round whose run places no test, which may have added one', async () => {
     const end = await setup({ tap: unplaced });
     assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  const provenByPassing = {
+    kind: 'succeeded',
+    output: { shownBy: ['adds two numbers'] },
+  };
+
+  it("proves a round whose run places no test when the changed test file quoted every reported name at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('merges', 'adds two numbers'),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  for (const quote of ['"', '`']) {
+    it(`proves a round whose run places no test when the changed test file quoted its names in ${quote} at the round's start`, async () => {
+      const end = await setup({
+        tap: unplacedOf('merges', 'adds two numbers'),
+        atStart: { 'test/old.test.mjs': olderQuotingBoth(quote) },
+      });
+      assert.deepEqual(end.ending, provenByPassing);
+    });
+  }
+
+  it("proves a round whose run places no test when each reported name is quoted by one of the changed test files at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('merges', 'adds two numbers'),
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atStart: {
+        'test/old.test.mjs': olderAtStart,
+        'test/add.test.mjs': ownAtStart,
+      },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it("reads only the test files the round changed at the round's start, and each once", async () => {
+    const startReads: string[] = [];
+    await setup({
+      tap: unplacedOf('merges', 'adds two numbers'),
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atStart: {
+        'test/old.test.mjs': olderAtStart,
+        'test/add.test.mjs': ownAtStart,
+        'test/other.test.mjs': ownAtStart,
+      },
+      startReads,
+    });
+    assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
+  });
+
+  it("refuses a round whose run places no test and reports a name its changed test files did not quote at the round's start", async () => {
+    const end = await setup({
+      tap: unplaced,
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atStart: {
+        'test/old.test.mjs': olderAtStart,
+        'test/add.test.mjs': olderAtStart,
+      },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose run places no test and reports one name its changed test file quoted and one it did not: regression test', async () => {
+    const end = await setup({
+      tap: unplacedOf('merges', 'adds again'),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose run places no test and renamed a test', async () => {
+    // The round renamed the older test the start file quotes: the report holds the new name only.
+    const renamed = [
+      'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+      '--- a/test/old.test.mjs',
+      '+++ b/test/old.test.mjs',
+      '@@ -1 +1 @@',
+      "-test('adds two numbers', () => {",
+      "+test('sums two numbers', () => {",
+      '',
+    ].join('\n');
+    const end = await setup({
+      tap: unplacedOf('sums two numbers'),
+      roundAnswer: answer(renamed),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose run places no test whose name is built at run time', async () => {
+    // The start file declares the test under a name it joins from parts: no quote holds it whole.
+    const built = [
+      "const word = 'two';",
+      "test('adds ' + word + ' numbers', () => {",
+      '  assert.equal(add(1, 2), 3);',
+      '});',
+      '',
+    ].join('\n');
+    const end = await setup({ tap: unplaced, atStart: { 'test/old.test.mjs': built } });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name is only part of a name the changed file quoted at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds'),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("reads no file at the round's start when the report places every test: regression test", async () => {
+    const startReads: string[] = [];
+    const end = await setup({ startReads });
+    assert.deepEqual(end.ending, provenByPassing);
+    assert.deepEqual(startReads, []);
   });
 
   it('proves a round that edited the line declaring an older test, keeping its name', async () => {
