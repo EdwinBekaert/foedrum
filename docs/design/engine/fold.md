@@ -7,6 +7,8 @@ Breakdowns have one level ([work breakdown](../intake/work-breakdown.md)): only 
 Several sub-orders of one order may target the same repository; the fold orders nothing among them beyond the recorded dependencies.
 A new breakdown replaces the order's sub-order list and dependencies; the sub-orders it leaves out are marked `cancelled`, never deleted, and keep their batches, and a later breakdown that lists one again un-cancels it.
 
+A `fold()` call copies each map of the state once, on its first write, and records into the copy in place, so its cost does not grow with the square of the store; it never changes the state it was given, and a state it returned is never changed by a later call.
+
 The fold records what the events say and leaves the batch lifecycle to the state machine; it only requires attempts to go from scheduled to started to finished.
 It throws an `InvalidLogError`, naming the index and type of the event and the reason, when an event:
 
