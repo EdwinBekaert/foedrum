@@ -749,6 +749,9 @@ function answerHint(given: readonly string[], context: CliContext): string {
     if (typeof batch !== 'string') return '';
     const forms = answerFormsAt(state, batch);
     return forms.length === 0 ? '' : `; type ${typedAnswers(calledOf(state, batch), forms)}`;
+  } catch (error) {
+    if (error instanceof InvalidLogError) return '';
+    throw error;
   } finally {
     store.close();
   }

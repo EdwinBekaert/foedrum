@@ -180,6 +180,29 @@ describe('foedrum answer: what a missing or a wrong answer says of the stop of a
     assert.equal(closed.count, 1);
     store.close();
   });
+
+  it('does not hide a store that cannot be read, and closes it', async () => {
+    const store = storeOf([]);
+    const closed = { count: 0 };
+    const unreadable = new Error('disk I/O error');
+    const result = runCli(
+      ['answer', '100'],
+      storeCliContext(store, recipes, {
+        openStore: () => ({
+          ...store,
+          eventsAfter: () => {
+            throw unreadable;
+          },
+          close: () => {
+            closed.count += 1;
+          },
+        }),
+      }),
+    );
+    await assert.rejects(result, unreadable);
+    assert.equal(closed.count, 1);
+    store.close();
+  });
 });
 
 describe('answersOf: the notes of two rounds of answers (ADR 0908a)', () => {
