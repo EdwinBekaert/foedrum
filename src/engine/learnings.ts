@@ -20,6 +20,10 @@ export interface LearningsInput {
   text: string;
 }
 
+/** `items` joined by commas, or `none` for no item. */
+const listOrNone = (items: readonly (string | number)[]): string =>
+  items.length === 0 ? 'none' : items.join(', ');
+
 /** The lines of what an attempt of `batch` took and handed over, by step and then attempt number. */
 const attemptLines = (batch: Batch): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
@@ -33,7 +37,6 @@ const attemptLines = (batch: Batch): string[] =>
         const { receipt, usage, houseYeast } = attempt;
         const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
         for (const line of lines) seen.add(line);
-        const ids = (rules: readonly string[]) => (rules.length === 0 ? 'none' : rules.join(', '));
         return [
           ...(receipt === undefined
             ? []
@@ -41,7 +44,7 @@ const attemptLines = (batch: Batch): string[] =>
           ...(houseYeast === undefined
             ? []
             : [
-                `${place} house-yeast: selected ${ids(houseYeast.selected)}; cut ${ids(houseYeast.cut)}`,
+                `${place} house-yeast: selected ${listOrNone(houseYeast.selected)}; cut ${listOrNone(houseYeast.cut)}`,
               ]),
           ...lines.map((line) => `${place} handover: ${oneLine(line)}`),
         ];
@@ -72,7 +75,7 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
       const place = `${batchId} list ${taught.stepId}`;
       return [
         ...taught.proposals.map((proposal) => `${place}: ${oneLine(proposal)}`),
-        `${place} accepted: ${taught.accepted.length === 0 ? 'none' : taught.accepted.join(', ')}`,
+        `${place} accepted: ${listOrNone(taught.accepted)}`,
       ];
     }
   }

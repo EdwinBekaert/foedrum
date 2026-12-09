@@ -20,7 +20,7 @@ export const MAX_PROPOSAL_LINE = 300;
 export const MOST_PROPOSALS = 20;
 
 /** The most rules one curation names. */
-export const MOST_CURATION_RULES = 20;
+const MOST_CURATION_RULES = 20;
 
 const proposalLines = {
   // One path segment: a file is named by it.
@@ -52,10 +52,9 @@ const Curation = z.discriminatedUnion('kind', [
     rules: z.array(PathSafeId).min(1).max(MOST_CURATION_RULES),
   }),
 ]);
-export type LearningCuration = z.infer<typeof Curation>;
 
 /** Any proposal of a learning list. */
-export type Proposed = LearningProposal | LearningCuration;
+export type Proposed = LearningProposal | z.infer<typeof Curation>;
 const Proposal = z.discriminatedUnion('kind', [Sourced, ...Curation.options]);
 
 // The contract's needs_input without the questions the engine builds, then its blocked and failed.
