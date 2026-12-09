@@ -15,6 +15,9 @@ const CLOSERS = new Set([')', '}', ']']);
 /** The words a statement of a block can follow. */
 const STARTS = new Set([';', '}', '{']);
 
+/** The files the scanner reads: JavaScript and TypeScript, whose V8 adds the branch. */
+const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+
 /** Whether a `/` after the word `text` opens a regular expression, not a division. */
 const regexFollows = (text: string): boolean =>
   text === 'return' || text === 'typeof' || !/^[\w$"')\]}]/.test(text);
@@ -142,6 +145,8 @@ const pairsOf = (list: readonly Word[]): Map<number, Pair> => {
 const finallyLines = (list: readonly Word[]): Set<number> => {
   const pairs = pairsOf(list);
   const lines = new Set<number>();
+  /** The line of the word at `at`, none past the end of the file. */
+  const lineAt = (at: number): number => list[at]?.line ?? 0;
   list.forEach(({ text }, from) => {
     if (text !== 'try') return;
     const tried = pairs.get(from + 1);
@@ -156,7 +161,12 @@ const finallyLines = (list: readonly Word[]): Set<number> => {
     const caught = pairs.get(blockAt);
     if (caught === undefined) return;
     const keyword = list[caught.close + 1];
-    if (keyword?.text === 'finally' && tried.ends && caught.ends) lines.add(keyword.line);
+    if (keyword?.text !== 'finally' || !tried.ends || !caught.ends) return;
+    // A catch that never ran has its 0-hit range on the line it ends on, and V8 then writes no
+    // branch after the finally: the line must hold only the catch's `}`, `finally` and the `{`.
+    if (lineAt(caught.close - 1) < keyword.line && lineAt(caught.close + 3) > keyword.line) {
+      lines.add(keyword.line);
+    }
   });
   return lines;
 };
@@ -181,7 +191,7 @@ export function withoutAfterFinally(
   const texts = new Map([...sources].map(([path, text]) => [comparedPath(path, foldCase), text]));
   return new Map(
     [...report].map(([file, lines]) => {
-      const text = texts.get(comparedPath(file, foldCase));
+      const text = SCRIPT.test(file) ? texts.get(comparedPath(file, foldCase)) : undefined;
       const unreachable = text === undefined ? new Set<number>() : finallyLines(wordsOf(text));
       return [
         file,
