@@ -88,7 +88,7 @@ export type LensesCommand = z.infer<typeof LensesCommand>;
  * hyphen and no `#`, so `#<n>`, `<n>` and `<alias>#<n>` are never one.
  */
 const asIssue = (text: string): boolean => /^[0-9]*$|#/.test(text);
-const BatchOrIssue = z
+export const BatchOrIssue = z
   .string()
   .refine(
     (text) => (asIssue(text) ? splitIssue(text) !== undefined : PathSafeId.safeParse(text).success),
@@ -171,7 +171,7 @@ export type CancelCommand = z.infer<typeof CancelCommand>;
  * One answer per question the batch asked, in the order it asked them; or `allow` and the words of
  * its reason, which the answer to a refused push checks itself; or `fix` and `ignore` with the
  * numbers of the open findings of a findings stop, which the engine checks.
- * `note`: what the person wants from the fix round.
+ * `note`: what the person adds to any of these answers.
  */
 export const AnswerCommand = z.strictObject({
   command: z.literal('answer'),

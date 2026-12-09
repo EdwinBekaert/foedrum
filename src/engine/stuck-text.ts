@@ -18,6 +18,49 @@ import { plainReason } from './supervisor.ts';
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
 
+/** What a person may add to any answer: words for the session or the round that reads the answer. */
+const NOTE = '[--note "<text>"]';
+
+/**
+ * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
+ * note: a quoted answer for each of `count` questions, in order; the open findings by number or all
+ * of them; the proposals to accept by number, or none (ADR 0908a).
+ */
+const ACCEPT_SOME = `1,3 ${NOTE}`;
+const ACCEPT_NONE = `none ${NOTE}`;
+export const answerForms = {
+  questions: (count: number): string =>
+    `${Array.from({ length: count }, (_, n) => `"<answer ${n + 1}>"`).join(' ')} ${NOTE}`,
+  findings: [`${FINDINGS_ANSWER} ${NOTE}`, `fix all ${NOTE}`],
+  proposals: [ACCEPT_SOME, ACCEPT_NONE],
+};
+
+/** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
+const listsProposals = ({ questions }: Extract<StuckReason, { kind: 'needs_input' }>): boolean =>
+  questions.some(({ lessons }) => lessons !== undefined);
+
+/** The forms of `answer` at a stop of `reason` that takes typed words; none at another stop. */
+export const answerFormsOf = (reason: StuckReason): string[] => {
+  switch (reason.kind) {
+    case 'blocked':
+      return answerForms.findings;
+    case 'order_changed':
+      return ['continue', 'stop'];
+    case 'push_refused':
+      return ['allow "..."', 'stop'];
+    case 'needs_input':
+      return listsProposals(reason)
+        ? answerForms.proposals
+        : [answerForms.questions(reason.questions.length)];
+    default:
+      return [];
+  }
+};
+
+/** Each of `forms` as the line to type for the batch `called`, one or the other. */
+export const typedAnswers = (called: string, forms: readonly string[]): string =>
+  forms.map((form) => `foedrum answer ${called} ${form}`).join(' or ');
+
 /**
  * What heads the open findings of a findings stop that lists only findings under `.claude/`: no
  * brewer may change a file there, so another round would not help.
@@ -117,12 +160,17 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
   });
   switch (reason.kind) {
     case 'needs_input':
-      return [
-        answer(
-          reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' '),
-          'answer the questions above, one answer each, in order',
-        ),
-      ];
+      return listsProposals(reason)
+        ? [
+            answer(ACCEPT_SOME, 'accept the proposals with these numbers, and no other'),
+            answer(ACCEPT_NONE, 'accept no proposal'),
+          ]
+        : [
+            answer(
+              answerForms.questions(reason.questions.length),
+              'answer the questions above, one answer each, in order',
+            ),
+          ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
     case 'push_refused':
@@ -130,9 +178,13 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
         answer('allow "..."', 'let the push of this commit go, with your reason'),
         answer('stop', 'end the batch'),
       ];
+    // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
       return [
-        answer(FINDINGS_ANSWER, 'answer each open finding by its number: fix it or ignore it'),
+        answer(
+          reason.roundsOut === undefined ? FINDINGS_ANSWER : `${FINDINGS_ANSWER} ${NOTE}`,
+          'answer each open finding by its number: fix it or ignore it; fix all fixes every one',
+        ),
       ];
     // `stuckOptions` offers no answer at the other stops, so there is no line to write. Each is
     // named, so a new reason fails to compile here until it is placed.

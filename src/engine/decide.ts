@@ -99,7 +99,7 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { whyNoAnswer } from './stuck-text.ts';
+import { answerForms, typedAnswers, whyNoAnswer } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -117,10 +117,11 @@ export type HumanCommand =
   /**
    * `why`: the reason given with `allow` to a refused push. `findings`: the open findings of a
    * findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
-   * `answers`, or one list `all` for every open finding; `note`: what the person wants from the fix
-   * round. `findings.gauger`: the numbers of the open findings about a test file the batch's Gauger
-   * committed, as the reader of the batch's commits found them; a `fix` of one goes to the Gauger;
-   * none when none is.
+   * `answers`, or one list `all` for every open finding; `note`: what the person adds to an answer
+   * of questions, of proposals or of findings, which the fix round, the session that asked or the
+   * step after a choice of proposals is given. `findings.gauger`: the numbers of the open findings
+   * about a test file the batch's Gauger committed, as the reader of the batch's commits found them;
+   * a `fix` of one goes to the Gauger; none when none is.
    */
   | ({
       kind: 'answer';
@@ -1765,6 +1766,18 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     answerFindings(draft, command, command.findings, reason);
     return;
   }
+  // No brewer reads the answer to a changed order, a refused push or a recipe choice, so a note
+  // there is refused rather than lost.
+  if (
+    command.note !== undefined &&
+    (reason.kind === 'order_changed' ||
+      reason.kind === 'push_refused' ||
+      (reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)))
+  ) {
+    throw new Refusal(
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice`,
+    );
+  }
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
     return;
@@ -1797,29 +1810,49 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     return;
   }
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
-  draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    ...(command.note === undefined ? {} : { note: command.note }),
+  });
   schedule(draft, batchId, stepId, { answered: true });
   resumeGroup(draft, batchId, stepId);
 }
 
 /**
- * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts,
- * recorded on the answer, and the batch goes on to the step after, as a skip does. The question
- * has an option for each proposal, then `none`.
+ * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts
+ * and the person's note, recorded on the answer, and the batch goes on to the step after, as a skip
+ * does, whose attempt is given the note. The question has an option for each proposal, then `none`.
  */
 function acceptProposals(
   draft: Draft,
-  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { batchId, by, via, answers, note }: Extract<Command, { kind: 'answer' }>,
   { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
 ): void {
   const proposals = questions.flatMap(({ options }) => options).length - questions.length;
+  const called = calledAs(draft.state, draft.batch(batchId));
   const accepted = answers.flatMap(({ answer }) => {
     const read = readAccepted(answer, proposals);
-    if ('refused' in read) throw new Refusal(`step ${stepId} accepts proposals: ${read.refused}`);
+    if ('refused' in read) {
+      throw new Refusal(
+        `step ${stepId} accepts proposals: ${read.refused}; type ${typedAnswers(called, answerForms.proposals)}`,
+      );
+    }
     return read.accepted;
   });
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
-  draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer', accepted });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    accepted,
+    ...(note === undefined ? {} : { note }),
+  });
   continueAfter(draft, batchId, stepId);
 }
 

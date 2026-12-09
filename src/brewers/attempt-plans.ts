@@ -69,6 +69,7 @@ import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attemp
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
 import {
+  answerNoteOf,
   answersOf,
   attemptLimits,
   changeInput,
@@ -1079,6 +1080,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     if (joined !== undefined) inputs.push(routeInput(joined));
     const rewound = rewindNoteOf(batch, ref);
     if (rewound !== undefined) inputs.push(rewound);
+    const chosenWith = answerNoteOf(batch, ref);
+    if (chosenWith !== undefined) inputs.push(chosenWith);
     // Its commits are gone: it writes what the scan named another way.
     const scanned = scanRetryOf(batch, ref);
     if (scanned !== undefined) inputs.push(scanned);

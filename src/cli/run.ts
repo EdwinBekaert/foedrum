@@ -9,6 +9,7 @@ import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
 import type { ClaimHost } from '../engine/issue-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
+import { answerForms } from '../engine/stuck-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type {
@@ -253,12 +254,24 @@ const usage = (): CliResult => {
       ? []
       : ['', `${command.name} takes:`, ...optionsOf(command).map((option) => `  ${option}`)],
   );
+  // The forms of `answer` are the stop's, which the table's one row cannot show.
+  const stops: [string, readonly string[]][] = [
+    ['questions', [answerForms.questions(2)]],
+    ['findings', answerForms.findings],
+    ['proposals', answerForms.proposals],
+  ];
+  const answers = stops.flatMap(([stop, forms]) =>
+    forms.map((form, at) => `  ${(at === 0 ? stop : '').padEnd(12)}foedrum answer <issue> ${form}`),
+  );
   const lines = [
     'Usage: foedrum <command> [arguments]',
     '',
     'Commands:',
     ...columns([serve, ...rows]),
     ...below,
+    '',
+    'answer takes, by the stop the batch waits at:',
+    ...answers,
     '',
     `Every command takes --via <${VIA.join('|')}> but serve: the surface its events record.`,
     '',
@@ -380,7 +393,10 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       : restField !== undefined && listed.length === 0
         ? tail
         : undefined;
-  if (missing !== undefined) return usageError(`${prefix}: missing ${missing}`);
+  if (missing !== undefined) {
+    const hint = command.missingHint?.(values, context) ?? '';
+    return usageError(`${prefix}: missing ${missing}${hint}`);
+  }
   const input: Record<string, string | string[] | true> = Object.fromEntries(
     positionals.map((field, i) => [field, values[i] ?? '']),
   );
