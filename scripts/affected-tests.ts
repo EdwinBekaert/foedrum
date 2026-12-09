@@ -10,7 +10,6 @@ import {
   type Affected,
   affectedArgsOf,
   affectedTests,
-  isRealClaudeTest,
   type Reach,
   untestedFiles,
 } from './affected-tests/core.ts';
@@ -76,7 +75,6 @@ const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<s
 /** The test files the change in the checkout at cwd reaches. */
 export const affectedByChange = async (
   { cwd, git, read, base: given }: ChangeOptions,
-  isTest?: (path: string, text: string) => boolean,
   reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
@@ -93,32 +91,11 @@ export const affectedByChange = async (
       output(git, cwd, ['ls-files', '-z', '--others', '--exclude-standard']),
       typescriptTexts({ cwd, git, read }),
     ]);
-    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest, reach);
+    return affectedTests([...paths(changed), ...paths(untracked)], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
   }
-};
-
-/**
- * The tests against the installed `claude` that the change reaches, sorted: every one
- * when it reaches every test file, or with `every`.
- */
-export const realClaudeByChange = async (
-  options: ChangeOptions,
-  every = false,
-): Promise<string[]> => {
-  const affected = every ? undefined : await affectedByChange(options, isRealClaudeTest);
-  if (affected?.kind === 'some') return affected.files;
-  const { cwd, git, read } = options;
-  const listed = await output(git, cwd, ['ls-files', '-z', '--', 'test/integration/*.test.ts']);
-  const opted = await Promise.all(
-    paths(listed).map(async (path) => {
-      const text = await textOf(read, join(cwd, path));
-      return text !== undefined && isRealClaudeTest(path, text) ? [path] : [];
-    }),
-  );
-  return opted.flat().sort();
 };
 
 /** The `src/` files of the checkout at cwd that no unit, property or chaos test imports, sorted. */
@@ -141,10 +118,8 @@ const linesOf = (files: readonly string[]): string => files.map((file) => `${fil
 
 /**
  * What the command line `argv` (without node and the script) makes the script print for the
- * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
- * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
- * nightly run does. With --untested, the src/ files no unit, property or chaos test imports,
- * whatever the change.
+ * checkout at cwd, which `checkout` reads: the test files the change reaches, or with --untested
+ * the src/ files no unit, property or chaos test imports, whatever the change.
  */
 export const printedFor = async (
   argv: readonly string[],
@@ -153,7 +128,6 @@ export const printedFor = async (
 ): Promise<string> => {
   const args = affectedArgsOf(argv);
   const options = await checkout(cwd);
-  if (args.realClaude) return linesOf(await realClaudeByChange(options, args.all));
   if (args.untested) return linesOf(await untestedByTree(options));
   const affected = await affectedByChange(options);
   return affected.kind === 'all' ? `every test file: ${affected.why}\n` : linesOf(affected.files);
