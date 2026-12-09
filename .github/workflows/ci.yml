@@ -193,7 +193,8 @@ jobs:
 
   # The single required status check: green only when every platform, the package and the audit
   # passed, and on a pull request the CLA check. A macOS job that was cancelled because no runner
-  # was acquired does not block; scripts/ci-ok.ts decides, from the run's job list (ADR 1714).
+  # was acquired does not block; scripts/ci-ok.ts decides, from the run's job list and the
+  # annotations of its cancelled macOS jobs (ADR 1714).
   ci-ok:
     if: ${{ always() }}
     needs: [check, package, audit, cla]
@@ -202,6 +203,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     steps:
       # Only scripts/ is needed, so the job fetches that and nothing else.
       - name: Fetch the scripts

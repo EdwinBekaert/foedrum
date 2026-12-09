@@ -1,8 +1,15 @@
 // The last job of CI, `ci-ok`, the one required check. ci-ok/core.ts decides; this shell reads the
-// needed jobs' results and the event from the environment the job sets, and the run's job list
-// only when a result is not success.
+// needed jobs' results and the event from the environment the job sets, and the run's job list and
+// the annotations of its cancelled macOS legs only when a result is not success.
 
-import { type CiOkVerdict, ciOk, parseJobs } from './ci-ok/core.ts';
+import {
+  type CiOkVerdict,
+  ciOk,
+  isCancelledMacos,
+  isNotAcquired,
+  parseJobs,
+  type RunJob,
+} from './ci-ok/core.ts';
 
 // The jobs endpoint's answer for the run, as parsed JSON.
 type ReadJobs = () => Promise<unknown>;
@@ -15,7 +22,7 @@ const NAMES = ['CHECK', 'PACKAGE', 'AUDIT', 'CLA', 'EVENT'] as const;
 export const runCiOk = async (
   env: NodeJS.ProcessEnv,
   readJobs: ReadJobs,
-  _readAnnotations: ReadAnnotations,
+  readAnnotations: ReadAnnotations,
 ): Promise<CiOkVerdict> => {
   const missing = NAMES.filter((name) => env[name] === undefined || env[name] === '');
   if (missing.length > 0) {
@@ -31,11 +38,24 @@ export const runCiOk = async (
   if (results.check === 'success' && results.package === 'success') {
     return ciOk(event, results, [], new Set());
   }
+  let jobs: RunJob[];
   try {
-    return ciOk(event, results, parseJobs(await readJobs()), new Set());
+    jobs = parseJobs(await readJobs());
   } catch (error) {
     return { ok: false, line: `the run's job list could not be read: ${String(error)}` };
   }
+  const notAcquired = new Set<number>();
+  for (const job of jobs.filter(isCancelledMacos)) {
+    try {
+      if (isNotAcquired(await readAnnotations(job.id))) notAcquired.add(job.id);
+    } catch (error) {
+      return {
+        ok: false,
+        line: `the annotations of ${job.name} could not be read: ${String(error)}`,
+      };
+    }
+  }
+  return ciOk(event, results, jobs, notAcquired);
 };
 
 export type Fetch = (
@@ -57,9 +77,14 @@ export const fetchJobs =
 
 // The annotations of one job of the run from GitHub's API, with the job's own token.
 export const fetchAnnotations =
-  (_env: NodeJS.ProcessEnv, _fetchFn: Fetch): ReadAnnotations =>
-  async () => {
-    throw new Error('not implemented');
+  (env: NodeJS.ProcessEnv, fetchFn: Fetch): ReadAnnotations =>
+  async (jobId) => {
+    const url = `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/check-runs/${jobId}/annotations?per_page=100`;
+    const response = await fetchFn(url, {
+      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
   };
 
 // The exit code of the command, or undefined when the file is imported and not the script run.
