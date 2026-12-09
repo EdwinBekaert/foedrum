@@ -1297,8 +1297,8 @@ function apply(state: State, event: Event): State {
         // A person's note with their answer goes to this attempt when it is the answered one, among
         // the answers it resumes with; else it is the note of a choice of proposals, for this attempt,
         // and for a retry or an answered attempt of the step it was for.
-        const waiting = answerNote?.for === undefined ? answerNote : undefined;
-        const withAnswers = answered === true ? waiting?.note : undefined;
+        const withAnswers =
+          answered === true && answerNote?.for === undefined ? answerNote?.note : undefined;
         const reaches =
           answerNote?.for === undefined ||
           (answerNote.for.stepId === stepId && (retry === true || answered === true));
