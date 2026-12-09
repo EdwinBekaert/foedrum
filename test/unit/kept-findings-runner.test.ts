@@ -18,6 +18,7 @@ const found = (file: string | undefined, line: number | undefined) => ({
   severity: 'major' as const,
   why: 'the assertion cannot fail',
   introduced: true,
+  confidence: 0.9,
 });
 const findings = [
   found('src/add.ts', 7),

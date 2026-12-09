@@ -149,7 +149,15 @@ const tasted = (attempt = 1): Event[] => [
       reason: 'blocked (findings): the Taster asks for changes: Too bitter',
     },
     findings: {
-      kept: [{ file: 'src/a.ts', line: 1, severity: 'minor', why: 'Too bitter', introduced: true }],
+      kept: [
+        {
+          file: 'src/a.ts',
+          line: 1,
+          severity: 'minor',
+          why: 'Too bitter',
+          introduced: true,
+        },
+      ],
       more: 0,
     },
   }),
@@ -160,7 +168,10 @@ const tastedAsAWhole = (): Event[] =>
     event.type === 'step.finished'
       ? ({
           ...event,
-          findings: { kept: [{ severity: 'minor', why: 'Too bitter', introduced: true }], more: 0 },
+          findings: {
+            kept: [{ severity: 'minor', why: 'Too bitter', introduced: true }],
+            more: 0,
+          },
         } as Event)
       : event,
   );

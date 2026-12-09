@@ -2,6 +2,7 @@
 
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
+import { stored } from './stored-finding.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
 
@@ -19,6 +20,7 @@ export type Found = {
   severity: 'blocker' | 'major' | 'minor';
   why: string;
   introduced: boolean;
+  confidence: number;
   lens?: string;
 };
 
@@ -28,6 +30,7 @@ export const finding = (file: string, line: number, lens?: string): Found => ({
   severity: 'major',
   why: `why ${file}:${line}`,
   introduced: true,
+  confidence: 0.8,
   ...(lens === undefined ? {} : { lens }),
 });
 
@@ -59,9 +62,9 @@ export const failed: Outcome = {
   reason: 'the out doc is missing',
 };
 
-/** The findings a blocked round recorded, and how many more it did not keep. */
+/** The findings a blocked round recorded, without their confidence, and how many more it did not keep. */
 export const kept = (more: number, ...findings: Found[]): RecordedFindings => ({
-  kept: findings,
+  kept: findings.map(stored),
   more,
 });
 

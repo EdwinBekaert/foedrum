@@ -3,6 +3,7 @@
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';
 import { attempt, blocked, type Found, kept } from './lens-events.ts';
+import { stored } from './stored-finding.ts';
 
 /** What a person answers: the fix and ignore numbers, and the fix numbers given a word. */
 export interface Answer {
@@ -30,7 +31,7 @@ export const blockedAndAnswered = (
       stepId,
       blockerKind: 'findings',
       summary: 'the Taster asks for changes',
-      roundsOut: { rounds: n, open: found, more: 0 },
+      roundsOut: { rounds: n, open: found.map(stored), more: 0 },
     },
     options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
   }),

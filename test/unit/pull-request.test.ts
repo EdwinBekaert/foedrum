@@ -132,8 +132,14 @@ const blocker = {
   severity: 'blocker' as const,
   why: 'The poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 };
-const before = { severity: 'minor' as const, why: 'The module has no tests', introduced: false };
+const before = {
+  severity: 'minor' as const,
+  why: 'The module has no tests',
+  introduced: false,
+  confidence: 0.5,
+};
 
 describe("stepReports and the body: a Gauger's tests (ADR 0170)", () => {
   it("gives a Gauger's new tests and regression tests with its summary", () => {
@@ -963,7 +969,7 @@ describe('pullRequestText', () => {
   });
 
   it('lists a minor finding the change introduced beside a pre-existing one as open, and the pre-existing one as pre-existing (#1434)', () => {
-    const nit = { ...before, introduced: true, why: 'The name is long' };
+    const nit = { ...before, introduced: true, confidence: 0.9, why: 'The name is long' };
     const reports = [
       {
         stepId: 'correctness',

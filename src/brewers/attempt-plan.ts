@@ -63,6 +63,7 @@ import {
   FiningOutDoc,
   GAUGE,
   GaugeOutDoc,
+  type KeptFinding,
   lensFirst,
   MUTANTS,
   MutantsOutDoc,
@@ -76,7 +77,6 @@ import {
   SURVEY,
   SurveyOutDoc,
   TASTING,
-  type TastingFinding,
   TastingOutDoc,
   tastingOf,
   tastingOutDocOf,
@@ -813,7 +813,7 @@ export type EarlierRound = {
   /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
 } & (
-  | { findings: readonly TastingFinding[]; more?: number }
+  | { findings: readonly KeptFinding[]; more?: number }
   | { unread: string }
   /** A review round: each remark of the reviews that sent the batch back, and its answer. */
   | { remarks: ReviewAnswer['remarks'] }
@@ -890,7 +890,7 @@ const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
  * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
  * and why, the file and the why read as the stop cut them.
  */
-const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
+const sameFinding = (stopped: OpenFinding, round: KeptFinding): boolean =>
   stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
   stopped.line === round.line &&
   stopped.lens === round.lens &&
@@ -905,7 +905,7 @@ export type Reviewed = 'change' | 'plan';
  * not exist in the reviewed code, and why; one with no file is about the change, or the plan, as
  * a whole.
  */
-function findingLine(finding: TastingFinding, of: Reviewed): string {
+function findingLine(finding: KeptFinding, of: Reviewed): string {
   const where =
     finding.file === undefined
       ? `the ${of} as a whole`
@@ -919,7 +919,7 @@ function findingLine(finding: TastingFinding, of: Reviewed): string {
  * many more its event did not record.
  */
 function roundLines(
-  findings: readonly TastingFinding[],
+  findings: readonly KeptFinding[],
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
@@ -1006,7 +1006,7 @@ function togetherText(lenses: readonly string[]): string {
     `{lens} holds the lenses this step reviews through, together, in this order: ${lenses.join(', ')}.`,
     '',
     `- Review the ${plan ? 'plan' : 'change'} through each lens in turn.`,
-    `- Give every finding the key "lens", naming the lens it was found through, one of ${lenses.join(', ')}: { "lens": "${lenses[0]}", ${place}, "introduced": … }. A finding without it, or with another lens, makes the out doc invalid.`,
+    `- Give every finding the key "lens", naming the lens it was found through, one of ${lenses.join(', ')}: { "lens": "${lenses[0]}", ${place}, "introduced": …, "confidence": … }. A finding without it, or with another lens, makes the out doc invalid.`,
     '- Where the instructions or a lens file say to stay inside one lens, report under each lens only what it asks for.',
     `- Start each item of \`riskLeft\` with its lens, such as \`${lenses[0]}: …\`.`,
   ].join('\n');
@@ -1139,7 +1139,7 @@ export interface GroupStepFindings {
   lenses: readonly string[];
   /** Whether its Taster asked for changes, rather than approved. */
   asksChanges: boolean;
-  findings: readonly TastingFinding[];
+  findings: readonly KeptFinding[];
   more: number;
 }
 
@@ -1347,7 +1347,7 @@ export function findingsRouteOf(
   }
   if (route?.why !== 'findings') return undefined;
   const { from } = route;
-  const place = ({ file, line }: TastingFinding) => ({
+  const place = ({ file, line }: KeptFinding) => ({
     ...(file === undefined ? {} : { file }),
     ...(line === undefined ? {} : { line }),
   });

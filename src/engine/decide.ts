@@ -31,7 +31,7 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import { type BlockerKind, type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
@@ -176,7 +176,7 @@ export type Ending =
       kind: 'blocked';
       blockerKind: BlockerKind;
       summary: string;
-      findings?: readonly TastingFinding[];
+      findings?: readonly StoredFinding[];
       /**
        * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
@@ -2124,12 +2124,14 @@ export const cutFindingText = (text: string): string =>
  * a count of the rest. A text the schema took has a character that is not blank, so it is never
  * blank once cut.
  */
-const cutFindings = (findings: readonly TastingFinding[], most: number) => {
-  const kept = findings.slice(0, most).map(({ file, why, ...finding }) => ({
-    ...finding,
-    ...(file === undefined ? {} : { file: cutFindingText(file) }),
-    why: cutFindingText(why),
-  }));
+const cutFindings = (findings: readonly StoredFinding[], most: number) => {
+  const kept = findings
+    .slice(0, most)
+    .map(({ file, why, confidence: _confidence, ...finding }) => ({
+      ...finding,
+      ...(file === undefined ? {} : { file: cutFindingText(file) }),
+      why: cutFindingText(why),
+    }));
   return { kept, more: findings.length - kept.length };
 };
 
@@ -2143,7 +2145,7 @@ const everyUnderClaude = (summary: string): string =>
  * disposed of it yet, and a Taster never raises a disposed finding again as it was, only a contest
  * of it, which stays open.
  */
-const roundsOut = (rounds: number, findings: readonly TastingFinding[]): RoundsOut => {
+const roundsOut = (rounds: number, findings: readonly StoredFinding[]): RoundsOut => {
   const { kept, more } = cutFindings(findings, MOST_OPEN_FINDINGS);
   return { rounds, open: kept, more };
 };

@@ -9,6 +9,7 @@ export type TasterFinding = {
   severity: string;
   why: string;
   introduced: boolean;
+  confidence: number;
 };
 
 /** A minor finding the change introduced. */
@@ -18,6 +19,7 @@ export const minorFinding: TasterFinding = {
   severity: 'minor',
   why: 'a nit',
   introduced: true,
+  confidence: 0.5,
 };
 
 /** A Taster's `done` that approves, with `findings`. */

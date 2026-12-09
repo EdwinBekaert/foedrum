@@ -14,6 +14,7 @@ const onClaude = {
   severity: 'minor',
   why: 'the page still names four Tasters',
   introduced: true,
+  confidence: 0.9,
 } as const;
 const onCode = { ...onClaude, file: 'src/poll.ts', line: 3, why: 'the poll has no deadline' };
 

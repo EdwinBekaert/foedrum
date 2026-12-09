@@ -421,6 +421,7 @@ describe('createAttemptPlans: plan', () => {
       severity: 'minor',
       why: 'The help text does not name --json',
       introduced: true,
+      confidence: 0.9,
     };
     const events: Event[] = [
       ...ordered,
@@ -2526,6 +2527,7 @@ describe('createAttemptPlans: limits', () => {
       severity: 'minor' as const,
       why,
       introduced: true,
+      confidence: 0.9,
     });
     /** A taster's attempt 1 of `stepId`, which ran in its own worktree and ended `outcome`. */
     const tasted = (
@@ -3262,7 +3264,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     assert.doesNotMatch(text, /Review the change/);
     assert.match(
       text,
-      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": … \}/,
+      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
     );
     assert.doesNotMatch(text.slice(0, text.indexOf('When you finish')), /"file": …/);
   });

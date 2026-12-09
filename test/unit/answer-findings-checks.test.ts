@@ -17,6 +17,7 @@ import {
   longName,
   noDeadline,
 } from '../helpers/findings-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const recipe = (routes: FakeRecipe['routes'] = {}) =>
@@ -58,7 +59,7 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
   it('offers no answer for a stop that lists only some of its open findings', () => {
     const some: StuckReason = {
       ...findingsStopReason(),
-      roundsOut: { rounds: 1, open: [noDeadline, longName], more: 3 },
+      roundsOut: { rounds: 1, open: [stored(noDeadline), stored(longName)], more: 3 },
     };
     assert.deepStrictEqual(stuckOptions(some), ['retry', 'skip', 'recipe', 'rewind', 'cancel']);
   });
@@ -171,8 +172,8 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
       resumed('bob', [1], []),
     ]).batches.get('b1');
     assert.deepStrictEqual(batch?.ignored, [
-      { stepId: 'taste', by: 'ann', finding: longName },
-      { stepId: 'taste', by: 'bob', finding: noDeadline },
+      { stepId: 'taste', by: 'ann', finding: stored(longName) },
+      { stepId: 'taste', by: 'bob', finding: stored(noDeadline) },
     ]);
   });
 });
@@ -234,7 +235,7 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
         stepId: 'taste',
         summary: 'taste passed',
         assumptions: [],
-        ignored: [{ stepId: 'taste', by: 'octocat', finding: longName }],
+        ignored: [{ stepId: 'taste', by: 'octocat', finding: stored(longName) }],
       },
     ]);
   });
@@ -249,8 +250,10 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
     const batch = afterMixed(
       recipeChosenBy.label({ batchId: 'b1', recipe: 'stout', reason: 'a person chose' }),
     );
-    assert.deepStrictEqual(batch.ignored, [{ stepId: 'taste', by: 'octocat', finding: longName }]);
-    assert.deepStrictEqual(batch.fixing?.findings, [noDeadline]);
+    assert.deepStrictEqual(batch.ignored, [
+      { stepId: 'taste', by: 'octocat', finding: stored(longName) },
+    ]);
+    assert.deepStrictEqual(batch.fixing?.findings, [stored(noDeadline)]);
     assert.equal(stepReports(batch).filter(({ ignored }) => ignored !== undefined).length, 1);
   });
 

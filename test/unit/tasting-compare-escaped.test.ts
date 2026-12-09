@@ -58,6 +58,7 @@ const finding = (file: string | undefined, line: number | undefined, lens?: stri
   severity: 'major' as const,
   why: `a finding at ${file}:${line}`,
   introduced: true,
+  confidence: 0.9,
   ...(lens === undefined ? {} : { lens }),
 });
 

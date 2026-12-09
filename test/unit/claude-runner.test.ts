@@ -1408,7 +1408,14 @@ describe("claudeBrewerRunner: a Taster's findings at the head it reviewed (ADR 0
     summary: 'One finding',
     verdict: 'approve',
     findings: [
-      { file: 'src/login.ts', line: 34, severity: 'minor', why: 'No limit', introduced: true },
+      {
+        file: 'src/login.ts',
+        line: 34,
+        severity: 'minor',
+        why: 'No limit',
+        introduced: true,
+        confidence: 0.9,
+      },
     ],
   });
   const cited: FilesRead = { kind: 'read', files: new Map([['src/login.ts', 'one\ntwo\n']]) };
@@ -1435,6 +1442,7 @@ describe("claudeBrewerRunner: a Taster's findings at the head it reviewed (ADR 0
           severity: 'minor',
           why: 'No limit',
           introduced: true,
+          confidence: 0.9,
           missing: 'line',
         },
       ],

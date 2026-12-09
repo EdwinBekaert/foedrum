@@ -6,10 +6,10 @@ import { PathSafeId } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import {
   BlockerKind,
+  KeptFinding,
   MOST_DISPOSITIONS,
   MOST_HANDOVER_LINES,
   MOST_MUTANTS,
-  TastingFinding,
 } from './out-doc.ts';
 import { CheckName, RelativePath } from './primitives.ts';
 import { RecipeType } from './recipe.ts';
@@ -470,8 +470,8 @@ const FindingNumber = z.int().positive();
 export const MAX_OPEN_FINDING_TEXT = 1_000;
 
 /** An open finding of the last round, its texts cut to `MAX_OPEN_FINDING_TEXT`. */
-export const OpenFinding = TastingFinding.extend({
-  file: TastingFinding.shape.file.unwrap().max(MAX_OPEN_FINDING_TEXT).optional(),
+export const OpenFinding = KeptFinding.extend({
+  file: KeptFinding.shape.file.unwrap().max(MAX_OPEN_FINDING_TEXT).optional(),
   why: NonEmpty.max(MAX_OPEN_FINDING_TEXT),
 });
 export type OpenFinding = z.infer<typeof OpenFinding>;

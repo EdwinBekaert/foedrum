@@ -75,7 +75,7 @@ const tally = (counts: Partial<LensTally> = {}): LensTally => ({
 });
 
 /** A finding at a file and line: what an out doc holds, as JSON. */
-type Found = Pick<TastingFinding, 'severity' | 'why' | 'introduced'> & {
+type Found = Pick<TastingFinding, 'severity' | 'why' | 'introduced' | 'confidence'> & {
   file: string;
   line: number;
   lens?: string;
@@ -85,7 +85,7 @@ const finding = (
   line: number,
   severity: TastingFinding['severity'] = 'major',
   introduced = true,
-): Found => ({ file, line, severity, why: `why ${file}:${line}`, introduced });
+): Found => ({ file, line, severity, why: `why ${file}:${line}`, introduced, confidence: 0.9 });
 /** A finding a Taster of several lenses found through `lens`. */
 const through = (lens: string, found: Found): Found => ({ ...found, lens });
 
@@ -481,6 +481,7 @@ describe('lensReport', () => {
       severity,
       why: `the change as a whole: ${severity}`,
       introduced: true,
+      confidence: 0.9,
     });
     const events = [
       ...ordered('b1', 1),

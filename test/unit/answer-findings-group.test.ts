@@ -18,6 +18,7 @@ const asAWhole = {
   severity: 'minor',
   why: 'the change has no summary',
   introduced: true,
+  confidence: 0.9,
 } as const;
 
 /** Security's round 1: it raised the helper's name, the same place for another defect, and one about the whole. */

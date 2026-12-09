@@ -19,6 +19,7 @@ import { answerFindings } from '../helpers/answer-findings.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, longName, noDeadline } from '../helpers/findings-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const context: Context = {
@@ -82,7 +83,7 @@ describe('a recipe choice after a mixed answer keeps what a rewind keeps (ADR 04
     const batch = batchOf([...fixRound(), choice]);
     assert.deepStrictEqual(batch.fixing, {
       stepId: 'taste',
-      findings: [noDeadline],
+      findings: [stored(noDeadline)],
       note,
       scheduled: { stepId: 'implement', attempt: 3 },
     });
@@ -101,12 +102,14 @@ describe('a rewind after a mixed answer (ADR 0469, regression tests)', () => {
 
   it('keeps the findings a person ignored', () => {
     assert.deepStrictEqual(batchOf([...fixRound(), rewound]).ignored, [
-      { stepId: 'taste', by: 'octocat', finding: longName },
+      { stepId: 'taste', by: 'octocat', finding: stored(longName) },
     ]);
   });
 
   it('keeps the fix list', () => {
-    assert.deepStrictEqual(batchOf([...fixRound(), rewound]).fixing?.findings, [noDeadline]);
+    assert.deepStrictEqual(batchOf([...fixRound(), rewound]).fixing?.findings, [
+      stored(noDeadline),
+    ]);
   });
 });
 

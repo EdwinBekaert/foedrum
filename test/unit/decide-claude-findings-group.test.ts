@@ -12,6 +12,7 @@ import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const context = (maxRounds: number): Context => ({
@@ -36,6 +37,7 @@ const onClaude = (line: number) => ({
   severity: 'minor' as const,
   why: `the page still names four Tasters at ${line}`,
   introduced: true,
+  confidence: 0.9,
 });
 const onCode = {
   file: 'src/poll.ts',
@@ -43,6 +45,7 @@ const onCode = {
   severity: 'major' as const,
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 };
 
 const base: Event[] = [
@@ -109,7 +112,10 @@ describe('a parallel group whose findings are all under .claude/ (ADR 1266)', ()
     assert.ok(lane.options.includes('answer'), lane.options.join(', '));
     assert.equal(lane.reason.stepId, 'correctness');
     assert.match(lane.reason.summary, /no brewer can change a file under \.claude\//);
-    assert.deepStrictEqual(lane.reason.roundsOut?.open, [onClaude(11), onClaude(4)]);
+    assert.deepStrictEqual(lane.reason.roundsOut?.open, [
+      stored(onClaude(11)),
+      stored(onClaude(4)),
+    ]);
   });
 
   it('stops it too when the route has no round left', () => {

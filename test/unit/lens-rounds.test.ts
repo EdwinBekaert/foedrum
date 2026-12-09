@@ -49,6 +49,7 @@ const json = {
   severity: 'major',
   why: 'The order asks for --json',
   introduced: true,
+  confidence: 0.9,
 } as const;
 
 const tasted = (findings: readonly (typeof json)[]) => ({
