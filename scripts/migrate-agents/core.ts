@@ -3,7 +3,9 @@
 // apiKeySource. It works on the logs' raw JSON, never on the event schema, whose sessions have no
 // agent yet. No I/O: scripts/migrate-agents.ts gathers the logs and the settings facts and acts.
 
-import { attemptFolder } from '../../src/workspace/attempt-worktrees.ts';
+import { type AttemptRef, attemptFolder } from '../../src/workspace/attempt-worktrees.ts';
+
+export type { AttemptRef };
 
 /** The command line of the script: dry run unless `--write`, or the refusal that stops it. */
 export type MigrateCommand = { ok: true; write: boolean } | { ok: false; message: string };
@@ -57,13 +59,6 @@ export const agentOfFacts = (facts: AttemptFacts): AgentDecision | undefined => 
 export interface LogFile {
   path: string;
   text: string;
-}
-
-/** The attempt a settings fact is asked for. */
-export interface AttemptRef {
-  batchId: string;
-  stepId: string;
-  attempt: number;
 }
 
 export interface MigrationInput {
