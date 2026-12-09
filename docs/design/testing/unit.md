@@ -2,6 +2,8 @@
 
 **Unit tests** (`node:test`) for the fold, state machine, recipe parsing, GitHub client (an injected process runner standing in for `gh`).
 They start no processes: git, npm and other tools are reached through an injected process runner ([ADR 0021](../../adr/0021-unit-tests-spawn-no-processes.md)).
+Every tool boundary is tested here, on the commands its shell builds and the tool's answers recorded once as fixtures; [integration tests](integration.md) lists where each one is.
+Only the demo's two tests start a real tool ([ADR 1673](../../adr/1673-only-the-demo-s-two-tests-start-a-real-tool.md)).
 `npm run check` is meant to stay under 20 s, a goal no check measures.
 
 The check fails when:
