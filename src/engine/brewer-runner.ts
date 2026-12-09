@@ -288,7 +288,7 @@ function dismissesEvery(
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`:
  * without one its work never reached the task tree, so a human sees why. No commit is due when a
  * Finer says there was nothing to simplify, when a findings route brought it back and it dismissed
- * every finding, or right after a Gauger round that committed.
+ * every finding, or right after a Gauger round that committed, a guard hand-over's retry included.
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },

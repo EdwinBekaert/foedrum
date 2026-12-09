@@ -309,6 +309,9 @@ export const dispositionsOf = (output: unknown): Disposition[] => {
  */
 export const OutDocAssumptions = z.object({ assumptions: z.array(z.string()) });
 
+/** The summary of an out doc that succeeded, beside whatever else it holds. */
+export const OutDocSummary = z.object({ summary: z.string() });
+
 /**
  * The name of the out doc schema of a brewer that writes the pull request's sections
  * (`output.schema`, ADR 0167): the default Cellarman's.

@@ -80,6 +80,7 @@ import {
   failedCheckRouteOf,
   findingsRouteOf,
   groupOfStep,
+  handBackInputOf,
   type InputRead,
   inputsOf,
   joinedRouteOf,
@@ -1085,6 +1086,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     // Its commits are gone: it writes what the scan named another way.
     const scanned = scanRetryOf(batch, ref);
     if (scanned !== undefined) inputs.push(scanned);
+    // The Gauger's round a guard hand-over came back from: its lines are the ones to keep.
+    const handedBack = handBackInputOf(batch, ref);
+    if (handedBack !== undefined) inputs.push(handedBack);
     // Any other failure: its reason, which only the engine may know.
     const failed = retryInputOf(batch, ref);
     if (failed !== undefined) inputs.push(failed);
@@ -1328,7 +1332,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(failedCheck
           ? { findingsRoute: failedCheck, answers: ['not-this-changes' as const] }
           : {}),
-        ...(cellarman && startsAfterCommittedRound(cellarman, ref, gauger)
+        // The retry of a guard hand-over keeps the lines the Gauger's round committed, so it may have
+        // nothing left to commit, whichever brewer it is (ADR 1683).
+        ...((cellarman && startsAfterCommittedRound(cellarman, ref, gauger)) ||
+        (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
       };
