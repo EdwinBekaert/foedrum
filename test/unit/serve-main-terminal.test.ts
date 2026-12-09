@@ -46,12 +46,18 @@ describe('serveReady', () => {
   it('gives serve a terminal on a TTY, and prints every lasting line over its live line', async () => {
     const { host, events } = hostOf(true);
     let seen: ServeShell | undefined;
-    const result = await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
-      seen = shell;
-      shell.liveLines?.redraw(['live one', 'live two']);
-      shell.out('lasting');
-      return 3;
-    });
+    const result = await serveReady(
+      setup,
+      checkout.path,
+      undefined,
+      host,
+      async (_setup, shell) => {
+        seen = shell;
+        shell.liveLines?.redraw(['live one', 'live two']);
+        shell.out('lasting');
+        return 3;
+      },
+    );
     assert.ok(seen?.liveLines !== undefined);
     assert.equal(result.exitCode, 3);
     // The lines, then the lasting line, then the lines again: each text written once in its turn.
