@@ -9,7 +9,7 @@ This record is the third of the sub-orders of #1308: the recommendation reads wh
 
 ## Decision
 - **A second rule in `cannotTellText`**, after the rule that retry is not recommended twice: among the retry and rewind commands the stop offers, it names the one whose resolutions of stops with the same fingerprint worked most often, in the place of the line that says Foedrum cannot tell, after the options.
-  - The line reads `Foedrum recommends <command>: it resolved a stop like this one and the batch got past it N of M times before.`, with the rewind's step in the command.
+  - The line reads `Foedrum recommends <command>: it resolved a stop like this one and the batch got past it N of M times before.`, with the rewind's step in the command and the rest the option line above it takes: `<owner/name>=<commit>` for the person to fill in, or the repository and the full head recorded at a pull request that failed its checks, since a rewind with the step alone is refused.
   - A rewind to one step and a rewind to another count apart, since they are different commands.
   - M counts the resolutions of that command known to have worked or failed, and N those that worked. A stop still open, and a resolution not yet known, are in neither.
   - A stop with no resolution that worked, or whose command the stop does not offer, keeps the line that says Foedrum cannot tell.

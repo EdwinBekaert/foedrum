@@ -249,8 +249,13 @@ export const cannotTellText = (
     )
     .sort((a, b) => b.worked - a.worked);
   if (best !== undefined) {
-    // The step is a person's word, possibly typed in a GitHub comment: it stays on one line.
-    const step = best.toStepId === undefined ? '' : ` ${oneLine(best.toStepId)}`;
+    // A rewind takes what its option line takes, with the step filled in, since a rewind with the step
+    // alone is refused. The step is a person's word, possibly typed in a GitHub comment: it stays on one line.
+    const { toStepId } = best;
+    const step =
+      toStepId === undefined
+        ? ''
+        : takes(reason, 'rewind').replace('<step>', () => oneLine(toStepId));
     return `Foedrum recommends ${command(`foedrum ${best.command} ${called}${step}`)}: it resolved a stop like this one and the batch got past it ${best.worked} of ${best.tried} times before.`;
   }
   const replay = `the batch's replay with ${command(`foedrum replay ${called}`)}`;
