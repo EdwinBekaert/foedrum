@@ -1627,11 +1627,9 @@ function apply(state: State, event: Event): State {
     case 'batch.approved': {
       const { batchId, stepId, attempt, plan, by, via, at } = event;
       // The decider puts it on tap in the same decision.
-      const resolved = updateBatch(state, batchId, (batch) =>
-        resolving(batch, { command: 'approve', by, via }),
-      );
-      return updateBatch(setLane(resolved, batchId, { kind: 'brewing' }), batchId, (batch) => ({
-        ...batch,
+      return updateBatch(state, batchId, (batch) => ({
+        ...resolving(batch, { command: 'approve', by, via }),
+        lane: { kind: 'brewing' },
         approval: { stepId, attempt, plan, by, via, at },
       }));
     }
@@ -1664,18 +1662,12 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.cancelled': {
-      const { batchId, by, via } = event;
-      const resolved = updateBatch(state, batchId, (batch) =>
-        resolving(batch, { command: 'cancel', by, via }),
-      );
-      return updateBatch(
-        setLane(resolved, batchId, { kind: 'cancelled', by, via }),
-        batchId,
-        (batch) => ({
-          ...batch,
-          stoppedAt: event.at,
-        }),
-      );
+      const { batchId, by, via, at } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...resolving(batch, { command: 'cancel', by, via }),
+        lane: { kind: 'cancelled', by, via },
+        stoppedAt: at,
+      }));
     }
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end } = event;
