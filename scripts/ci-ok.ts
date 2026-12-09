@@ -63,29 +63,26 @@ export type Fetch = (
   init: { headers: Record<string, string> },
 ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
-// The run's jobs from GitHub's API, with the job's own token.
+// The answer of GitHub's API for a path of the repository, with the job's own token.
+const getJson = async (env: NodeJS.ProcessEnv, fetchFn: Fetch, path: string): Promise<unknown> => {
+  const response = await fetchFn(`${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/${path}`, {
+    headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+};
+
+// The run's jobs from GitHub's API.
 export const fetchJobs =
   (env: NodeJS.ProcessEnv, fetchFn: Fetch): ReadJobs =>
-  async () => {
-    const run = `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
-    const response = await fetchFn(`${run}/jobs?per_page=100`, {
-      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
-  };
+  () =>
+    getJson(env, fetchFn, `actions/runs/${env.GITHUB_RUN_ID}/jobs?per_page=100`);
 
-// The annotations of one job of the run from GitHub's API, with the job's own token.
+// The annotations of one job of the run from GitHub's API.
 export const fetchAnnotations =
   (env: NodeJS.ProcessEnv, fetchFn: Fetch): ReadAnnotations =>
-  async (jobId) => {
-    const url = `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/check-runs/${jobId}/annotations?per_page=100`;
-    const response = await fetchFn(url, {
-      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
-  };
+  (jobId) =>
+    getJson(env, fetchFn, `check-runs/${jobId}/annotations?per_page=100`);
 
 // The exit code of the command, or undefined when the file is imported and not the script run.
 export const exitCodeWhenMain = async (
