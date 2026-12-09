@@ -117,7 +117,7 @@ export const recipeText = (): string =>
           brewer: 'cellarman',
           model: 'standard',
           effort: 'larger',
-          onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+          onBlocked: { findings: { goto: 'gauge', maxRounds: 3 } },
         },
         { id: 'fine', brewer: 'finer-fine', model: 'standard', effort: 'larger' },
         {

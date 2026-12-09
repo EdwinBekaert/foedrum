@@ -62,7 +62,7 @@
       "model": "standard",
       "effort": "larger",
       // Cellarman may not change the Gauger's tests: one it finds wrong goes back to the Gauger.
-      "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
+      "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 3 } }
     },
     { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
     {

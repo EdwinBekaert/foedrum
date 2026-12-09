@@ -142,21 +142,18 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
 const ONE_LINE_LONGEST = 120;
 
 /**
- * The one line a Stuck batch gets where its full text does not fit: the sentence of
- * what happened, cut at `ONE_LINE_LONGEST` code points, never inside a character outside the BMP,
- * then where the rest is.
+ * A text on one line, cut at `ONE_LINE_LONGEST` code points with its ellipsis, never inside a
+ * character outside the BMP.
  */
-export const stuckOneLine = (sentence: string): string => {
-  const flat = oneLine(sentence);
+export const cutOneLine = (text: string): string => {
+  const flat = oneLine(text);
   const characters = Array.from(flat);
-  const kept =
-    characters.length <= ONE_LINE_LONGEST
-      ? flat
-      : `${characters
-          .slice(0, ONE_LINE_LONGEST - 1)
-          .join('')
-          .trimEnd()}…`;
-  return `${kept} (foedrum stuck)`;
+  return characters.length <= ONE_LINE_LONGEST
+    ? flat
+    : `${characters
+        .slice(0, ONE_LINE_LONGEST - 1)
+        .join('')
+        .trimEnd()}…`;
 };
 
 /**
@@ -180,6 +177,12 @@ export const markNewKind = (state: State, batch: Batch, line: string): string =>
   const stop = batch.stops?.at(-1);
   return stop !== undefined && isNewKind(state, batch, stop) ? `new kind: ${line}` : line;
 };
+
+/**
+ * The one line a Stuck batch gets where its full text does not fit: the sentence of
+ * what happened, cut as `cutOneLine` cuts it, then where the rest is.
+ */
+export const stuckOneLine = (sentence: string): string => `${cutOneLine(sentence)} (foedrum stuck)`;
 
 /** What a check that waits for a slot under the Brewery's cap says. */
 const CHECK_SLOT = 'waits for a check slot';
