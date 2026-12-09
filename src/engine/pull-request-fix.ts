@@ -254,6 +254,18 @@ export const sentBackFrom = (batch: Batch): ReadonlySet<string> => {
 };
 
 /**
+ * Whether the fix round of `batch` is over: it was sent back from at least one pull request, and
+ * every pull request it was sent back from has an end recorded.
+ */
+export const fixRoundEnded = (batch: Batch): boolean => {
+  const sentBack = sentBackFrom(batch);
+  return (
+    sentBack.size > 0 &&
+    [...sentBack].every((pullRequest) => batch.pullRequestEnds?.[pullRequest] !== undefined)
+  );
+};
+
+/**
  * Whether a person's pause holds the order of `batch` or the whole Brewery. `pauseOf` passes over a
  * batch on tap, which runs nothing; this is the pause of the fix it would start. A wind-down holds
  * it too: the fix round waits for the next serve.
