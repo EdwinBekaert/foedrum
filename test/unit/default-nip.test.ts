@@ -40,6 +40,7 @@ import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fak
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 // A Brewery with no recipes/, brewers/ or lenses/ of its own: a folder that does not exist has
 // none, so only Foedrum's defaults load.
@@ -1270,7 +1271,7 @@ describe('the default Nip', () => {
         stepId: 'acceptance',
         blockerKind: 'findings',
         summary: 'the Taster asks for changes: Done',
-        roundsOut: { rounds: 3, open: [defect('round four')], more: 0 },
+        roundsOut: { rounds: 3, open: [stored(defect('round four'))], more: 0 },
       });
     });
 

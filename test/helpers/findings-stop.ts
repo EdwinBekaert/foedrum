@@ -5,6 +5,7 @@
 import type { Ending } from '../../src/engine/decide.ts';
 import type { Event, ScheduleRoute, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
+import { stored } from './stored-finding.ts';
 
 /** Finding 1 of the stop. */
 export const noDeadline = {
@@ -42,7 +43,7 @@ export const findingsStopReason = (): Extract<StuckReason, { kind: 'blocked' }> 
   stepId: 'taste',
   blockerKind: 'findings',
   summary: 'the Taster asks for changes',
-  roundsOut: { rounds: 1, open: openFindings.map((finding) => ({ ...finding })), more: 0 },
+  roundsOut: { rounds: 1, open: openFindings.map(stored), more: 0 },
 });
 
 /**
@@ -87,7 +88,7 @@ export const findingsStopEvents = ({
         retryable: false,
         reason: 'blocked (findings): the Taster asks for changes',
       },
-      findings: { kept: openFindings.map((finding) => ({ ...finding })), more: 0 },
+      findings: { kept: openFindings.map(stored), more: 0 },
     });
   return [
     eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),

@@ -23,6 +23,7 @@ import {
   stopWithOpenFindings,
   withGauger,
 } from '../helpers/gauger-answer-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const on: Context = withGauger({}, 5);
 const succeeded = { kind: 'succeeded', output: null } as const;
@@ -48,8 +49,8 @@ describe('what an answer records of the Gauger’s fixes (ADR 0506)', () => {
     });
     assert.deepStrictEqual(batchOf(events).fixing, {
       stepId: 'taste',
-      findings: [onTest],
-      later: [onCode],
+      findings: [stored(onTest)],
+      later: [stored(onCode)],
       note: 'keep the poll’s deadline',
       scheduled: { stepId: 'gauge', attempt: 1 },
     });
@@ -87,7 +88,7 @@ describe('what an answer records of the Gauger’s fixes (ADR 0506)', () => {
       ['gauge'],
     );
     const batch = batchOf([...stop, ...events]);
-    assert.deepStrictEqual(batch.fixing?.findings, [onTest, onCode]);
+    assert.deepStrictEqual(batch.fixing?.findings, [stored(onTest), stored(onCode)]);
     assert.equal(batch.fixing?.later, undefined);
   });
 });
@@ -161,7 +162,7 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
     assert.deepStrictEqual(code?.route, { from: 'taste', why: 'findings' });
     const batch = batchOf(events);
     assert.equal(inFixRound(batch, 'implement', code?.attempt ?? 0), true);
-    assert.deepStrictEqual(batch.fixing?.findings, [onCode]);
+    assert.deepStrictEqual(batch.fixing?.findings, [stored(onCode)]);
   };
 
   it('hands the code findings on after a retry of the Gauger’s round that succeeds', () => {
@@ -169,7 +170,7 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
     const retry = scheduledBy(retried).findLast(({ stepId }) => stepId === 'gauge');
     assert.equal(retry?.retry, true);
     const batch = batchOf(retried);
-    assert.deepStrictEqual(batch.fixing?.later, [onCode]);
+    assert.deepStrictEqual(batch.fixing?.later, [stored(onCode)]);
     assert.equal(inFixRound(batch, 'gauge', retry?.attempt ?? 0), true);
     codeRoundAfter(ended(retried, 'gauge', succeeded, on));
   });
@@ -190,7 +191,7 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
     const events = [...asked, ...answer];
     const round = scheduledBy(events).findLast(({ stepId }) => stepId === 'gauge');
     assert.equal(round?.answered, true);
-    assert.deepStrictEqual(batchOf(events).fixing?.later, [onCode]);
+    assert.deepStrictEqual(batchOf(events).fixing?.later, [stored(onCode)]);
     codeRoundAfter(ended(events, 'gauge', succeeded, on));
   });
 
@@ -205,7 +206,7 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
         rewound: true,
       }),
     ];
-    assert.deepStrictEqual(batchOf(events).fixing?.later, [onCode]);
+    assert.deepStrictEqual(batchOf(events).fixing?.later, [stored(onCode)]);
     codeRoundAfter(ended(events, 'gauge', succeeded, on));
   });
 

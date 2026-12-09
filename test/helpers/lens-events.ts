@@ -2,6 +2,7 @@
 
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
+import { stored } from './stored-finding.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
 
@@ -61,9 +62,9 @@ export const failed: Outcome = {
   reason: 'the out doc is missing',
 };
 
-/** The findings a blocked round recorded, and how many more it did not keep. */
+/** The findings a blocked round recorded, without their confidence, and how many more it did not keep. */
 export const kept = (more: number, ...findings: Found[]): RecordedFindings => ({
-  kept: findings,
+  kept: findings.map(stored),
   more,
 });
 

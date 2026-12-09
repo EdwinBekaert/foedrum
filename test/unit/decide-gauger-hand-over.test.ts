@@ -34,6 +34,7 @@ import {
   OPEN,
   step as openedStep,
 } from '../helpers/open-pull-request.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -185,7 +186,7 @@ describe("the numbers of the Gauger's findings that a Taster's end records (ADR 
   it('records the numbers of the kept findings only, not the one past the last kept finding', () => {
     const last = MOST_RECORDED_FINDINGS - 1;
     assert.deepEqual(recordedBy([0, last, MOST_RECORDED_FINDINGS]), [
-      { kept: all.slice(0, MOST_RECORDED_FINDINGS), more: 1, ofGauger: [0, last] },
+      { kept: all.slice(0, MOST_RECORDED_FINDINGS).map(stored), more: 1, ofGauger: [0, last] },
     ]);
   });
 });
