@@ -67,6 +67,7 @@ import {
   changedFiles,
   codeDiffArgs,
   comparisonStop,
+  docsOf,
   keptFiles,
   nextBrewerRun,
   orderFileOf,
@@ -159,7 +160,14 @@ const diffMode = ({ taster }: ModeOf<'seeded'>): Mode<SetupName> => {
     },
     scriptedStep: IMPLEMENT,
     next: nextRun,
-    recordOf: async (events, setup) => recordOf(events, setup),
+    recordOf: async (events, setup, planned) =>
+      recordOf(
+        events,
+        setup,
+        docsOf(events, (id, worktree) =>
+          dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
+        ),
+      ),
     table: (records) => {
       const table = tableMarkdown(summarize(records, key), key);
       return taster === undefined ? table : `${tasterLine(taster, records)}\n\n${table}`;

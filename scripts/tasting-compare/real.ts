@@ -20,6 +20,7 @@ import type { Scripted } from '../../test/helpers/nip-fixture.ts';
 import { TARGET } from '../demo/core.ts';
 import {
   backTo,
+  type DocOf,
   escapeCell,
   IMPLEMENT,
   levelOf,
@@ -521,6 +522,8 @@ interface TranscriptReads {
   problem?: string;
   /** Its out doc's text past the frontmatter. */
   body?: string;
+  /** Its out doc as the last call left it, frontmatter and all. */
+  doc?: string;
   /** The models the session ran on, by what the model's own lines name. */
   models: readonly string[];
 }
@@ -704,6 +707,30 @@ export const transcriptReads = (transcript: string, worktree: string): Transcrip
     models: [...models],
     ...(problem === undefined ? {} : { problem }),
     ...(body === '' ? {} : { body }),
+    ...(doc === '' ? {} : { doc }),
+  };
+};
+
+/**
+ * The out doc each finished attempt wrote, by its step's id and attempt, from its session's
+ * transcript; undefined for an attempt with no session or no transcript, or whose calls left no doc.
+ */
+export const docsOf = (
+  events: readonly { event: Event }[],
+  transcriptOf: (sessionId: string, worktree: string) => string | undefined,
+): DocOf => {
+  const sessions = new Map<string, { id: string; worktree: string }>();
+  for (const { event } of events) {
+    if (event.type === 'step.started' && event.session !== undefined) {
+      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
+    }
+  }
+  return (stepId, attempt) => {
+    const session = sessions.get(`${stepId}#${attempt}`);
+    const transcript = session && transcriptOf(session.id, session.worktree);
+    return session === undefined || transcript === undefined
+      ? undefined
+      : transcriptReads(transcript, session.worktree).doc;
   };
 };
 
@@ -719,7 +746,7 @@ export const realRecordOf = (
   transcriptOf: (sessionId: string, worktree: string) => string | undefined,
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
-  const { ended, attempts } = recordIn(events, STEPS);
+  const { ended, attempts } = recordIn(events, STEPS, docsOf(events, transcriptOf));
   const sessions = new Map<string, { id: string; worktree: string }>();
   const finished: { stepId: string; attempt: number }[] = [];
   for (const { event } of events) {

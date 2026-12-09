@@ -5,7 +5,9 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
+import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
 import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
 import { KeptFinding, lensOfFinding, TastingFinding } from '../../src/schemas/out-doc.ts';
@@ -331,7 +333,7 @@ export interface FinishedAttempt {
 
 /**
  * A finding of a run. A Taster blocked by its findings is read from the event's record, which the
- * engine keeps without the confidence (ADR 0817), so only a succeeded Taster's findings have one.
+ * engine keeps without the confidence (ADR 0817): it has one only when the Taster's out doc gives it.
  */
 export type RecordedFinding = KeptFinding & { confidence?: number };
 
@@ -392,15 +394,15 @@ export const readRecordsIn = <
 };
 
 /** The findings of a Taster's output, read by `schema`, and how many it refused. */
-const findingsOf = (
+const findingsOf = <Finding extends RecordedFinding>(
   output: unknown,
-  schema: z.ZodType<RecordedFinding>,
-): { findings: RecordedFinding[]; refused: number } => {
+  schema: z.ZodType<Finding>,
+): { findings: Finding[]; refused: number } => {
   const listed =
     typeof output === 'object' && output !== null && 'findings' in output
       ? output.findings
       : undefined;
-  const findings: RecordedFinding[] = [];
+  const findings: Finding[] = [];
   let refused = 0;
   for (const item of Array.isArray(listed) ? listed : []) {
     const read = schema.safeParse(item);
@@ -410,19 +412,51 @@ const findingsOf = (
   return { findings, refused };
 };
 
+/**
+ * `kept` with the confidence the Taster's out doc `doc` gave each of them, which the engine's record
+ * of a Taster blocked by its findings lacks (ADR 0817). The record cuts a finding's text, so the doc's
+ * is cut the same way to find it; a finding the doc does not hold stays without one.
+ */
+const withConfidences = (kept: readonly RecordedFinding[], doc: string): RecordedFinding[] => {
+  let data: Record<string, unknown>;
+  try {
+    data = parseFrontmatter(doc).data;
+  } catch {
+    return [...kept];
+  }
+  const { findings } = findingsOf(data, TastingFinding);
+  return kept.map((finding) => {
+    const given = findings.find(
+      (each) =>
+        each.line === finding.line &&
+        each.severity === finding.severity &&
+        cutFindingText(each.why) === finding.why &&
+        (each.file === undefined ? undefined : cutFindingText(each.file)) === finding.file,
+    );
+    return given === undefined ? finding : { ...finding, confidence: given.confidence };
+  });
+};
+
 /** The risks a succeeded Taster's output left, none when it lists none. */
 const risksOf = (output: unknown): { riskLeft?: readonly string[] } => {
   const read = z.looseObject({ riskLeft: z.array(z.string()).min(1) }).safeParse(output);
   return read.success ? { riskLeft: read.data.riskLeft } : {};
 };
 
-/** The attempts of `steps`, the lenses of each Taster step by id, in the order they finished. */
+/** A Taster attempt's out doc, by its step's id and attempt; undefined when it cannot be had. */
+export type DocOf = (stepId: string, attempt: number) => string | undefined;
+
+/**
+ * The attempts of `steps`, the lenses of each Taster step by id, in the order they finished. A
+ * Taster blocked by its findings gets their confidence from its out doc, when `docOf` has it.
+ */
 const attemptsIn = (
   finished: readonly FinishedAttempt[],
   steps: ReadonlyMap<string, readonly string[]>,
+  docOf?: DocOf,
 ): TasterAttempt[] => {
   const attempts: TasterAttempt[] = [];
-  for (const { stepId, outcome, usage, receipt, findings: recorded } of finished) {
+  for (const { stepId, attempt, outcome, usage, receipt, findings: recorded } of finished) {
     const lenses = steps.get(stepId);
     if (lenses === undefined) continue;
     let failure: string | undefined;
@@ -444,7 +478,8 @@ const attemptsIn = (
           break;
         }
         const read = findingsOf({ findings: recorded?.kept ?? [] }, KeptFinding);
-        findings = read.findings;
+        const doc = docOf?.(stepId, attempt);
+        findings = doc === undefined ? read.findings : withConfidences(read.findings, doc);
         const more = recorded?.more ?? 0;
         if (more > 0) failure = `blocked by its findings, ${more} of them not recorded`;
         break;
@@ -483,6 +518,7 @@ export const attemptsOf = (
 export const recordIn = (
   events: readonly { event: Event }[],
   steps: ReadonlyMap<string, readonly string[]>,
+  docOf?: DocOf,
 ): Pick<RunRecord, 'ended' | 'attempts'> => {
   // The last end counts: a Stuck batch that was resumed may go on tap after all.
   let ended = 'not ended';
@@ -498,14 +534,15 @@ export const recordIn = (
     } else if (event.type === 'batch.cancelled') ended = 'cancelled';
     else if (event.type === 'step.finished') finished.push(event);
   }
-  return { ended, attempts: attemptsIn(finished, steps) };
+  return { ended, attempts: attemptsIn(finished, steps, docOf) };
 };
 
 /** A run's record from its store's events: how its batch ended, and its Taster attempts. */
 export const recordOf = (
   events: readonly { event: Event }[],
   setup: SetupName,
-): Pick<RunRecord, 'ended' | 'attempts'> => recordIn(events, tasterSteps(setup));
+  docOf?: DocOf,
+): Pick<RunRecord, 'ended' | 'attempts'> => recordIn(events, tasterSteps(setup), docOf);
 
 /** Why a run whose batch ended as it should failed all the same: one of its Taster attempts failed. */
 export const attemptFailure = (attempts: readonly TasterAttempt[]): string | undefined => {
