@@ -44,6 +44,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
+import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -66,6 +67,17 @@ export type Lane =
 export interface StoppedAttempt {
   stepId: string;
   attempt: number;
+}
+
+/**
+ * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
+ * reminder of a stop is no stop of its own, and `fingerprint` is the one of its stored reason, worked
+ * out as the fold reads the `batch.stuck`: the event stores none (ADR 1308a).
+ */
+export interface Stop {
+  order: number;
+  fingerprint: string;
+  reason: StuckReason;
 }
 
 /** A person's choice that scheduled an attempt. */
@@ -620,6 +632,8 @@ export interface Batch {
    * finishes.
    */
   stoppedAt?: string;
+  /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
+  stops?: readonly Stop[];
   /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
@@ -1102,6 +1116,7 @@ export class InvalidLogError extends Error {
  * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
+  copied = new WeakSet();
   return events.reduce((current, event, index) => {
     try {
       return apply(current, event);
@@ -1360,6 +1375,15 @@ function apply(state: State, event: Event): State {
     case 'batch.stuck': {
       const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
+        // A reminder of the batch's stop is no stop of its own.
+        const earlierStops = batch.stops ?? [];
+        const stops =
+          batch.lane.kind === 'stuck'
+            ? earlierStops
+            : [
+                ...earlierStops,
+                { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
+              ];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
@@ -1387,10 +1411,13 @@ function apply(state: State, event: Event): State {
             event.at,
           ),
           stoppedAt: event.at,
+          stops,
         };
       });
     }
     case 'batch.resumed': {
+      // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
+      const lane = state.batches.get(event.batchId)?.lane;
       // A retry of a batch Stuck on routing waits to be routed again.
       const resumed = setLane(
         withoutItsFailingMark(state, event.batchId),
@@ -1407,7 +1434,6 @@ function apply(state: State, event: Event): State {
           choosing: { option: 'lauter', by, via },
         }));
       }
-      const lane = state.batches.get(event.batchId)?.lane;
       const { findings, note, accepted } = event;
       const asking = askingOf(lane);
       if (accepted !== undefined && asking !== undefined) {
@@ -1477,7 +1503,7 @@ function apply(state: State, event: Event): State {
         throw reject(`batch ${id} brews sub-order ${issue}; only an order can be decomposed`);
       }
       const listed = new Set(event.subOrders.map((subOrder) => subOrder.issue));
-      const subOrders = new Map(state.subOrders);
+      const subOrders = own(state.subOrders);
       // Sub-orders the new breakdown leaves out are cancelled, never deleted; they
       // keep their batches.
       for (const [subIssue, subOrder] of state.subOrders) {
@@ -1903,8 +1929,22 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<Event, { type: 'step.started' | 'step.finished' }>;
 
+/**
+ * The maps the running `fold()` call copied: it writes into those in place and copies any other
+ * map once on its first write, so the state it was given and the states it returned stay as they
+ * were, and a copy never grows with the number of events.
+ */
+let copied = new WeakSet<ReadonlyMap<unknown, unknown>>();
+
+const own = <K, V>(map: ReadonlyMap<K, V>): Map<K, V> => {
+  if (copied.has(map)) return map as Map<K, V>;
+  const copy = new Map(map);
+  copied.add(copy);
+  return copy;
+};
+
 const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> =>
-  new Map(map).set(key, value);
+  own(map).set(key, value);
 
 const reject = (reason: string): Rejection => new Rejection(reason);
 
