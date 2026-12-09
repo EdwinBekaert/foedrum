@@ -24,6 +24,7 @@ import {
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { inOrder } from '../helpers/round-batch.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const START = 'c'.repeat(40);
@@ -47,6 +48,7 @@ const retryAfter = (before: Event[]): Event[] => [
   retriedAttempt('implement', 2),
   eventBuilders['step.started']({
     ...roundRef('implement', 2),
+    at: '2026-10-15T13:00:00.000Z',
     session: {
       id: '0f8fad5b-d9cb-469f-a165-70867728950e',
       worktree: worktree('implement', 2).path,
@@ -110,7 +112,7 @@ const promptAfter = async (events: Event[]): Promise<string> => {
 };
 
 /** The Cellarman's round refused by the guard under a route, then the Gauger's round that committed. */
-const refusedThenGauged: Event[] = [
+const refusedThenGauged: Event[] = inOrder([
   scheduledAttempt('implement', 1, { from: 'taste', why: 'findings' }),
   startedAttempt('implement', 1, START),
   guardRefusedAttempt('implement', 1),
@@ -120,7 +122,7 @@ const refusedThenGauged: Event[] = [
     status: 'done',
     summary: 'Moved two serveReady calls to checkout.path',
   }),
-];
+]);
 
 describe('createAttemptPlans: the retry after a guard hand-over (ADR 0552)', () => {
   it("gives it the Gauger's round, its commit and its summary", async () => {

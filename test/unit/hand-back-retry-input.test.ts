@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { handBackInputOf, retryInputOf } from '../../src/brewers/attempt-plan.ts';
-import { fold } from '../../src/engine/fold.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,
@@ -15,37 +14,22 @@ import {
   roundRef,
   scheduledAttempt,
   startedAttempt,
+  succeededAttempt,
   succeededWithOutput,
 } from '../helpers/commit-round-events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { inOrder, roundBatchOf } from '../helpers/round-batch.ts';
 
 const START = 'c'.repeat(40);
 const FIRST_TIP = 'a'.repeat(40);
 const SECOND_TIP = 'b'.repeat(40);
+const MIDDLE_TIP = 'd'.repeat(40);
 const tasteRoute: ScheduleRoute = { from: 'taste', why: 'findings' };
 const handOver: ScheduleRoute = { from: 'implement', why: 'failed' };
 
 const retry = (attempt: number) => roundRef('implement', attempt);
 
-/** The batch of `events`, after the order and its recipe choice. */
-const batchOf = (events: Event[]) => {
-  const batch = fold([
-    eventBuilders['batch.ordered']({
-      batchId: 'b1',
-      order: { issue: 100 },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    }),
-    recipeChosenBy.label({
-      batchId: 'b1',
-      recipe: 'deep-brew',
-      reason: 'a shared path',
-      source: 'label',
-    }),
-    ...events,
-  ]).batches.get('b1');
-  assert.ok(batch !== undefined);
-  return batch;
-};
+/** The batch of `events`, which happened in the order given. */
+const batchOf = (events: Event[]) => roundBatchOf(inOrder(events));
 
 /** The Gauger's round `attempt`, sent by the refusal of `implement`, which committed `tip`. */
 const gaugerRound = (attempt: number, tip: string, summary: string): Event[] => [
@@ -63,6 +47,14 @@ const handedBack: Event[] = [
   retriedAttempt('implement', 2),
 ];
 
+/** The hand-back retry refused by the guard again, which a pass does not hand over twice: a plain retry follows. */
+const refusedAgain: Event[] = [
+  ...handedBack,
+  startedAttempt('implement', 2, START),
+  guardRefusedAttempt('implement', 2),
+  retriedAttempt('implement', 3),
+];
+
 describe('handBackInputOf: what the retry after a guard hand-over is told of the Gauger (ADR 0552)', () => {
   it("names the Gauger's round, its commit and its out doc's summary", () => {
     const text = handBackInputOf(batchOf(handedBack), retry(2))?.text ?? '';
@@ -77,7 +69,8 @@ describe('handBackInputOf: what the retry after a guard hand-over is told of the
     assert.match(text, /as they are/);
   });
 
-  it('names the latest Gauger round when the step was handed over in two passes', () => {
+  it("names the Gauger round of the latest hand-over when the step's round was handed over before", () => {
+    // The first hand-over's retry succeeded; a later round of the step was refused and handed over again.
     const batch = batchOf([
       scheduledAttempt('implement', 1, tasteRoute),
       startedAttempt('implement', 1, START),
@@ -85,15 +78,25 @@ describe('handBackInputOf: what the retry after a guard hand-over is told of the
       ...gaugerRound(1, FIRST_TIP, 'First pass summary'),
       retriedAttempt('implement', 2),
       startedAttempt('implement', 2, START),
-      guardRefusedAttempt('implement', 2),
+      succeededAttempt('implement', 2, MIDDLE_TIP),
+      scheduledAttempt('implement', 3, tasteRoute),
+      startedAttempt('implement', 3, START),
+      guardRefusedAttempt('implement', 3),
       ...gaugerRound(2, SECOND_TIP, 'Second pass summary'),
-      retriedAttempt('implement', 3),
+      retriedAttempt('implement', 4),
     ]);
-    const text = handBackInputOf(batch, retry(3))?.text ?? '';
+    const text = handBackInputOf(batch, retry(4))?.text ?? '';
     assert.match(text, /gauge#2/);
     assert.ok(text.includes(SECOND_TIP), text);
     assert.ok(text.includes('Second pass summary'), text);
     assert.ok(!text.includes(FIRST_TIP), text);
+    assert.ok(!text.includes('First pass summary'), text);
+  });
+
+  it('gives none to the retry of the hand-back retry that the guard refused again, with no Gauger round after it', () => {
+    // A second refusal in a pass is not handed over: implement#3 is a plain retry of implement#2, and
+    // gauge#1 came before the attempt it follows.
+    assert.equal(handBackInputOf(batchOf(refusedAgain), retry(3)), undefined);
   });
 });
 
@@ -140,6 +143,14 @@ describe('retryInputOf: a retry no Gauger round came before is told as before (A
       name: 'retry',
       source: { kind: 'retry', step: 'implement', attempt: 1 },
       text: `The attempt before this one, implement#1, failed: ${guardRefusedOutcome.reason}`,
+    });
+  });
+
+  it("gives the retry of a second refusal, whose Gauger round came before the attempt, the refusal's reason as before: regression test", () => {
+    assert.deepEqual(retryInputOf(batchOf(refusedAgain), retry(3)), {
+      name: 'retry',
+      source: { kind: 'retry', step: 'implement', attempt: 2 },
+      text: `The attempt before this one, implement#2, failed: ${guardRefusedOutcome.reason}`,
     });
   });
 });
