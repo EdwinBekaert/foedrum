@@ -717,6 +717,7 @@ describe('runBrew', () => {
           severity: 'minor',
           why: 'The retry loop sleeps without a jitter',
           introduced: false,
+          confidence: 0.5,
         } as const;
         f.store.withTransaction((tx) => {
           tx.append(

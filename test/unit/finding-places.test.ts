@@ -27,6 +27,7 @@ const finding = (place: { file?: string; line?: number }): TastingFinding => ({
   severity: 'major',
   why: 'The poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 });
 
 /** A Taster's succeeded ending with these findings, each minor so that it approves. */

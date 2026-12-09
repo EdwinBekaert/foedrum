@@ -14,6 +14,7 @@ import { answerFindings } from '../helpers/answer-findings.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 // Two lenses side by side after implement, whose findings go back to implement once: with no round
@@ -82,7 +83,7 @@ const answered = (fix: number[], ignore: number[]) => {
     JSON.stringify(stuck),
   );
   assert.equal(stuck.reason.stepId, 'correctness');
-  assert.deepStrictEqual(stuck.reason.roundsOut?.open, [noDeadline, longName]);
+  assert.deepStrictEqual(stuck.reason.roundsOut?.open, [stored(noDeadline), stored(longName)]);
   const batch = fold(decided(stopped, answerFindings(fix, ignore))).batches.get('b1');
   assert.ok(batch !== undefined);
   return batch;

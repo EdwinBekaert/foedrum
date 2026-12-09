@@ -7,11 +7,13 @@ import {
   addedLines,
   attemptsOf,
   choiceOf,
+  confidenceSpread,
   escapeCell,
   type FinishedAttempt,
   type Key,
   keyProblems,
   nextRun,
+  plantedConfidences,
   ROUND_ONE_END,
   type RunRecord,
   readKey,
@@ -37,8 +39,10 @@ import type { Event, Receipt, StuckReason } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { finding as found, kept as recordedFindings } from '../helpers/lens-events.ts';
 import { scriptedOutDoc } from '../helpers/nip-fixture.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { stored as withoutConfidence } from '../helpers/stored-finding.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const fixture = join(import.meta.dirname, '..', '..', 'tasting-room', 'seeded');
@@ -62,12 +66,18 @@ const KEY: Key = {
 
 const USAGE = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 1000, cacheWriteTokens: 300 };
 
-const finding = (file: string | undefined, line: number | undefined, lens?: string) => ({
+const finding = (
+  file: string | undefined,
+  line: number | undefined,
+  lens?: string,
+  confidence = 0.8,
+) => ({
   ...(file === undefined ? {} : { file }),
   ...(line === undefined ? {} : { line }),
   severity: 'major' as const,
   why: `a finding at ${file}:${line}`,
   introduced: true,
+  confidence,
   ...(lens === undefined ? {} : { lens }),
 });
 
@@ -342,6 +352,40 @@ describe('attemptsOf', () => {
     assert.deepEqual(read?.findings, [finding('a.ts', 1)]);
     assert.equal(read?.failure, 'succeeded with 1 finding the schema refuses');
   });
+
+  it("keeps each finding's confidence in the attempt's record (#817)", () => {
+    const [read] = attemptsOf(
+      [
+        finished('taste', {
+          kind: 'succeeded',
+          output: {
+            findings: [finding('a.ts', 1, undefined, 0.25), finding('a.ts', 2, undefined, 1)],
+          },
+        }),
+      ],
+      'together-nip',
+    );
+    assert.equal(read?.failure, undefined);
+    assert.deepEqual(
+      read?.findings.map(({ confidence }) => confidence),
+      [0.25, 1],
+    );
+  });
+
+  it('drops a finding with no confidence, or one off the scale, and says so (#817)', () => {
+    const { confidence: _, ...without } = finding('a.ts', 2);
+    const [read] = attemptsOf(
+      [
+        finished('taste', {
+          kind: 'succeeded',
+          output: { findings: [finding('a.ts', 1), without, finding('a.ts', 3, undefined, 1.5)] },
+        }),
+      ],
+      'together-nip',
+    );
+    assert.deepEqual(read?.findings, [finding('a.ts', 1)]);
+    assert.equal(read?.failure, 'succeeded with 2 findings the schema refuses');
+  });
 });
 
 describe('recordOf', () => {
@@ -403,6 +447,7 @@ describe('recordOf', () => {
   });
 
   it("reads a Taster blocked by its findings as an attempt that reviewed, its findings from the event's record (ADR 0354)", () => {
+    // The engine's own recording: `kept` holds no confidence, as `Event` requires.
     const blocked = (more: number) =>
       stored(
         eventBuilders['step.finished']({
@@ -415,14 +460,19 @@ describe('recordOf', () => {
             retryable: false,
             reason: 'blocked (findings): the Taster asks for changes: One finding',
           },
-          findings: { kept: [finding('src/a.ts', 3)], more },
+          findings: recordedFindings(more, found('src/a.ts', 3)),
         }),
       );
     const [read] = recordOf([blocked(0)], 'together-7').attempts;
-    assert.deepEqual(read?.findings, [finding('src/a.ts', 3)]);
+    assert.deepEqual(read?.findings.map(withoutConfidence), [
+      withoutConfidence(found('src/a.ts', 3)),
+    ]);
     assert.equal(read?.failure, undefined);
     const [cut] = recordOf([blocked(2)], 'together-7').attempts;
     assert.equal(cut?.failure, 'blocked by its findings, 2 of them not recorded');
+    assert.deepEqual(cut?.findings.map(withoutConfidence), [
+      withoutConfidence(found('src/a.ts', 3)),
+    ]);
   });
 
   it("ends the scripted Cellarman's and Brewmaster's next turn blocked with the summary a record reads: regression test", () => {
@@ -563,6 +613,113 @@ describe('scoreRun', () => {
     );
     assert.deepEqual(found, []);
     assert.equal(others.length, 1);
+  });
+});
+
+describe('plantedConfidences (#817)', () => {
+  const lenses = ['diff/correctness', 'diff/acceptance'];
+
+  it("gives the confidence of each finding on a planted defect, in the attempts' order, one per finding", () => {
+    const record = run('together-nip', 1, [
+      attempt(
+        'taste',
+        lenses,
+        [
+          finding('src/a.ts', 3, undefined, 0.9),
+          finding('src/a.ts', 10, undefined, 0.6),
+          finding('src/b.ts', 6, 'diff/acceptance', 0.4),
+        ],
+        { durationMs: 1 },
+      ),
+      attempt('taste', lenses, [finding('src/a.ts', 4, undefined, 0)]),
+    ]);
+    assert.deepEqual(plantedConfidences(record, KEY), [0.9, 0.6, 0.4, 0]);
+  });
+
+  it('leaves out a finding that is on no planted defect, and gives none for a run with none', () => {
+    const record = run('together-nip', 1, [
+      attempt('taste', lenses, [
+        finding('src/a.ts', 5, undefined, 0.7),
+        finding('src/c.ts', 3, undefined, 0.2),
+        finding(undefined, undefined, undefined, 0.1),
+      ]),
+    ]);
+    assert.deepEqual(plantedConfidences(record, KEY), []);
+  });
+
+  it('leaves out a finding on a defect of a lens the setup does not have, as scoreRun lists it among the others', () => {
+    const only = {
+      defects: [
+        ...KEY.defects,
+        { ...KEY.defects[0], id: 'safe', lens: 'diff/necessity', lines: [[20, 20]] },
+      ],
+    } as Key;
+    const record = run('together-nip', 1, [
+      attempt('taste', lenses, [
+        finding('src/a.ts', 20, undefined, 0.5),
+        finding('src/a.ts', 3, undefined, 0.7),
+      ]),
+    ]);
+    assert.deepEqual(plantedConfidences(record, only), [0.7]);
+  });
+});
+
+describe('confidenceSpread (#817)', () => {
+  /** The cells of each row of the table, header and rule left out. */
+  const rowsOf = (text: string): string[][] =>
+    text
+      .trim()
+      .split('\n')
+      .slice(2)
+      .map((line) =>
+        line
+          .slice(1, -1)
+          .split('|')
+          .map((cell) => cell.trim()),
+      );
+
+  it('has a row per group, in the order planted, real, noise, with how many, the lowest, mean and highest confidence', () => {
+    const text = confidenceSpread({
+      planted: [0.9, 0.7, 0.8],
+      real: [0.5, 0.25],
+      noise: [0.1],
+    });
+    assert.deepEqual(
+      text
+        .trim()
+        .split('\n')[0]
+        ?.split('|')
+        .slice(1, -1)
+        .map((c) => c.trim()),
+      ['Group', 'Findings', 'Lowest', 'Mean', 'Highest'],
+    );
+    assert.deepEqual(rowsOf(text), [
+      ['planted found', '3', '0.70', '0.80', '0.90'],
+      ['real other', '2', '0.25', '0.38', '0.50'],
+      ['noise', '1', '0.10', '0.10', '0.10'],
+    ]);
+  });
+
+  it('shows a group with no finding as a count of 0 and dashes, not as a number', () => {
+    assert.deepEqual(rowsOf(confidenceSpread({ planted: [1], real: [], noise: [] })), [
+      ['planted found', '1', '1.00', '1.00', '1.00'],
+      ['real other', '0', '-', '-', '-'],
+      ['noise', '0', '-', '-', '-'],
+    ]);
+  });
+
+  it('keeps the same three rows when no group has a finding', () => {
+    assert.deepEqual(
+      rowsOf(confidenceSpread({ planted: [], real: [], noise: [] })).map(([group, count]) => [
+        group,
+        count,
+      ]),
+      [
+        ['planted found', '0'],
+        ['real other', '0'],
+        ['noise', '0'],
+      ],
+    );
   });
 });
 
@@ -768,6 +925,22 @@ describe('scriptedTastings', () => {
       'test-design',
     ]);
     assert.deepEqual(Object.keys(scriptedTastings('together-7', KEY)), ['taste']);
+  });
+
+  it('gives every finding the dry run scripts a confidence from 0 to 1, as the schema now requires (#817)', () => {
+    for (const setup of ['apart-7', 'together-7', 'together-nip'] as const) {
+      const findings = Object.values(scriptedTastings(setup, KEY)).flatMap((turns) =>
+        turns.flatMap((turn) => turn.tasting?.findings ?? []),
+      );
+      assert.ok(findings.length > 0, setup);
+      for (const each of findings) {
+        const { confidence } = each as { confidence?: unknown };
+        assert.ok(
+          typeof confidence === 'number' && confidence >= 0 && confidence <= 1,
+          `${setup}: ${JSON.stringify(each)}`,
+        );
+      }
+    }
   });
 
   it("reports each defect of the step's lenses, so the dry run finds them all by their own lens", () => {

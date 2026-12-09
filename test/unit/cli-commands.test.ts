@@ -2464,7 +2464,13 @@ describe('foedrum stuck', () => {
           summary: `the Taster asks for changes: ${commit} has no deadline`,
           roundsOut: {
             rounds: 1,
-            open: [{ severity: 'major', why: `${commit} has no deadline`, introduced: true }],
+            open: [
+              {
+                severity: 'major',
+                why: `${commit} has no deadline`,
+                introduced: true,
+              },
+            ],
             more: 0,
           },
         },

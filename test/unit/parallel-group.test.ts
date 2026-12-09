@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
 const inAnHour = '2026-10-15T13:00:00.000Z';
@@ -543,7 +544,14 @@ describe("a parallel group's findings, every child's along the group's route (AD
     }),
   };
   const found = (why: string) =>
-    ({ file: 'src/wait.ts', line: 3, severity: 'minor', why, introduced: true }) as const;
+    ({
+      file: 'src/wait.ts',
+      line: 3,
+      severity: 'minor',
+      why,
+      introduced: true,
+      confidence: 0.9,
+    }) as const;
   const finishAgain = (stepId: string, why: string) =>
     ({
       kind: 'finish',
@@ -605,7 +613,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
     stepId: 'correctness',
     attempt: 2,
     outcome: blockedOutcome,
-    findings: { kept: [found('a nit')], more: 0 },
+    findings: { kept: [stored(found('a nit'))], more: 0 },
   });
 
   it("waits for its siblings when a child's findings come after the group's rounds ran out", () => {
@@ -622,7 +630,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
         stepId: 'correctness',
         attempt: 2,
         outcome: blockedOutcome,
-        findings: { kept: many('a nit'), more: 2 },
+        findings: { kept: many('a nit').map(stored), more: 2 },
       }),
     ];
     const decision = decide(
@@ -640,7 +648,10 @@ describe("a parallel group's findings, every child's along the group's route (AD
     const stuck = decision.kind === 'accepted' ? decision.events.at(-1) : undefined;
     assert.ok(stuck?.type === 'batch.stuck' && stuck.reason.kind === 'blocked');
     const roundsOut = stuck.reason.roundsOut;
-    assert.deepEqual(roundsOut?.open, [...many('a nit'), ...many('a leak').slice(0, 4)]);
+    assert.deepEqual(roundsOut?.open, [
+      ...many('a nit').map(stored),
+      ...many('a leak').slice(0, 4).map(stored),
+    ]);
     // Two of the security child's six past the ten, and the two correctness recorded no more of.
     assert.equal(roundsOut?.more, 4);
   });
@@ -657,7 +668,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
           stepId: 'security',
           attempt: 2,
           outcome: blockedOutcome,
-          findings: { kept: [found('a leak')], more: 0 },
+          findings: { kept: [stored(found('a leak'))], more: 0 },
         }),
         eventBuilders['batch.stuck']({
           at,
@@ -667,7 +678,11 @@ describe("a parallel group's findings, every child's along the group's route (AD
             stepId: 'correctness',
             blockerKind: 'findings',
             summary: changes,
-            roundsOut: { rounds: 1, open: [found('a nit'), found('a leak')], more: 0 },
+            roundsOut: {
+              rounds: 1,
+              open: [stored(found('a nit')), stored(found('a leak'))],
+              more: 0,
+            },
           },
           options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
           remindAt,

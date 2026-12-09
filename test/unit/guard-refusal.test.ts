@@ -178,6 +178,7 @@ describe("the route input of a Gauger round a Taster's findings sent back (ADR 0
     severity: 'major' as const,
     why: `the check at ${file} cannot fail`,
     introduced: true,
+    confidence: 0.9,
   });
   const routeOfRound = (ofGauger?: readonly number[]) => {
     const batch = batchOf([

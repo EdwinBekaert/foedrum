@@ -84,6 +84,7 @@ const found = (file: string, line: number) => ({
   severity: 'major' as const,
   why: 'the assertion cannot fail',
   introduced: true,
+  confidence: 0.9,
 });
 
 describe('runServe, a Taster that names a test the Gauger wrote (ADR 0528)', () => {

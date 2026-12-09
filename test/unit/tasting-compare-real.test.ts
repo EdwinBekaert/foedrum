@@ -131,6 +131,7 @@ const finding = (why: string) => ({
   severity: 'major' as const,
   why,
   introduced: true,
+  confidence: 0.9,
 });
 
 /** An event as a run's store holds it. */
@@ -1065,8 +1066,8 @@ describe('tasting-compare --real', () => {
         ...record('855-today', 1, 'x'),
         attempts: [
           attempt('security', [
-            { ...finding('new one'), introduced: true },
-            { ...finding('old one'), introduced: false },
+            { ...finding('new one'), introduced: true, confidence: 0.9 },
+            { ...finding('old one'), introduced: false, confidence: 0.5 },
           ]),
         ],
       };

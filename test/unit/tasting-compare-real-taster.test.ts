@@ -137,6 +137,7 @@ const attempt = (stepId: string, lenses: string[], models: string[]): TasterAtte
       severity: 'major',
       why: `a finding through ${lenses[0]}`,
       introduced: true,
+      confidence: 0.9,
       ...(lenses.length === 1 ? {} : { lens: lenses[0] }),
     },
   ],
@@ -412,27 +413,24 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
   });
 
   describe('the fixed profiles', () => {
-    it("every fixed setup's recipe and Brewery files are as they were: regression test", () => {
-      const all = REAL_SETUPS.map((setup) => [
-        setup,
-        realRecipeOf(setup),
-        realBreweryFiles(setup, TASTERS),
-      ]);
-      // The digest a fixed profile's run keeps of the files it was made from, but for the Taster's
-      // stall rule, whose text differs from those files', so it is left out of what is hashed (the
-      // next test pins what it says).
-      const text = JSON.stringify(all).replace(/\\"stall\\": \{[^}]*\}/g, '\\"stall\\": {}');
-      assert.match(text, /\\"stall\\": \{\}/);
+    it("every fixed setup's recipe and Brewery files but its Taster's prompt are as they were: regression test", () => {
+      // The Taster's prompt is left out of what is hashed: it is the pinned copy or the old text,
+      // which the tests above hold to each setup, and it takes each finding's confidence (#817) now.
+      const all = REAL_SETUPS.map((setup) => {
+        const { 'brewers/taster.md': _taster, ...files } = realBreweryFiles(setup, TASTERS);
+        return [setup, realRecipeOf(setup), files];
+      });
+      const text = JSON.stringify(all);
       // Written in parts so that it is not taken for a secret.
       const digest = [
-        'bc264b9b',
-        'b75f7ca8',
-        'e495dfcf',
-        'cc076a53',
-        'e7b76e40',
-        'a7834010',
-        '433e89ad',
-        'ca95721e',
+        '5de28440',
+        '701ba597',
+        '6694fb8d',
+        '080d62b2',
+        '4354a45f',
+        '13f863d6',
+        '3576d663',
+        '52dcf33e',
       ].join('');
       assert.equal(createHash('sha256').update(text).digest('hex'), digest);
     });

@@ -9,6 +9,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';
 import { fakeRecipe, fakeRecipes, hour } from './fake-recipes.ts';
 import { findingsStopEvents } from './findings-stop.ts';
+import { stored } from './stored-finding.ts';
 
 export const at = '2026-10-15T12:00:00.000Z';
 
@@ -19,6 +20,7 @@ export const onTest = {
   severity: 'major',
   why: 'the test never fails when the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 /** Finding 2 of the stop: about code. */
 export const onCode = {
@@ -27,6 +29,7 @@ export const onCode = {
   severity: 'major',
   why: 'the poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 } as const;
 export const openFindings = [onTest, onCode] as const;
 
@@ -69,6 +72,7 @@ interface Finding {
   severity: 'major' | 'minor';
   why: string;
   introduced: boolean;
+  confidence: number;
 }
 interface StopOptions {
   batchId?: string;
@@ -82,20 +86,21 @@ interface StopOptions {
 export const stopWithOpenFindings = ({
   batchId = 'b1',
   repo,
-  open = openFindings,
+  open: asked = openFindings,
 }: StopOptions = {}): Event[] =>
   findingsStopEvents({ at, batchId }).map((event) => {
+    const open = asked.map(stored);
     if (event.type === 'step.started' && event.worktree !== undefined && repo !== undefined) {
       return { ...event, worktree: { ...event.worktree, repo } };
     }
     if (event.type === 'step.finished' && event.findings !== undefined) {
       return {
         ...event,
-        findings: { ...event.findings, kept: open.map((each) => ({ ...each })) },
+        findings: { ...event.findings, kept: open },
       };
     }
     if (event.type === 'batch.stuck' && event.reason.kind === 'blocked') {
-      const roundsOut = { rounds: 1, open: open.map((each) => ({ ...each })), more: 0 };
+      const roundsOut = { rounds: 1, open, more: 0 };
       return { ...event, reason: { ...event.reason, roundsOut } };
     }
     return event;

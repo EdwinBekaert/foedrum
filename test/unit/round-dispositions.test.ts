@@ -25,22 +25,26 @@ const deadline: TastingFinding = {
   severity: 'major',
   why: 'The poll has no deadline',
   introduced: true,
+  confidence: 0.9,
 };
 const cap: TastingFinding = {
   file: 'src/retry.ts',
   severity: 'minor',
   why: 'Five tries\nis too few',
   introduced: true,
+  confidence: 0.9,
 };
 const loop: TastingFinding = {
   severity: 'minor',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
+  confidence: 0.5,
 };
 const log: TastingFinding = {
   severity: 'blocker',
   why: 'The order asks for a log line',
   introduced: true,
+  confidence: 0.9,
 };
 
 const fixed: Disposition = { file: 'src/wait.ts', line: 12, disposition: 'fixed' };

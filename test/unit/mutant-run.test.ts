@@ -816,6 +816,7 @@ describe('mutated, on a blocking step (ADR 0319)', () => {
           severity: 'major',
           why: 'the tests let a mutant survive: - export const clamp = (n) => (n > 10 ? 10 : n); / + export const clamp = (n) => (n >= 10 ? 10 : n);: clamp at ten',
           introduced: true,
+          confidence: 1,
         },
         {
           file: 'src/add.mjs',
@@ -823,6 +824,7 @@ describe('mutated, on a blocking step (ADR 0319)', () => {
           severity: 'major',
           why: 'the tests let a mutant survive: - export const add = (a, b) => a + b; / + export const add = (a, b) => a - b;: add subtracts',
           introduced: true,
+          confidence: 1,
         },
       ],
     });
@@ -1287,6 +1289,7 @@ describe('mutated, a mutant no test covers is not covered (ADR 0489)', () => {
           severity: 'major',
           why: `the tests let a mutant survive: ${planted}`,
           introduced: true,
+          confidence: 1,
         },
       ],
     });

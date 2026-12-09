@@ -17,9 +17,23 @@ export const leftOutLine = (refused: ProposalCheck['refused'], total: number): s
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
 
 /**
+ * How many sources an option quotes, and how long a handover line may be: a proposal cites up to 50
+ * sources, and an option reaches a terminal and a comment whole (ADR 1688).
+ */
+const MOST_SOURCES_SHOWN = 5;
+const LONGEST_LINE = 160;
+
+/** `line` cut at `LONGEST_LINE` characters, ending in `…`, as the lines of a finding are. */
+const cutLine = (line: string): string => {
+  const chars = [...line];
+  return chars.length <= LONGEST_LINE ? line : `${chars.slice(0, LONGEST_LINE - 1).join('')}…`;
+};
+
+/**
  * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
- * left, each JSON-quoted, since the model that wrote them must not pass for an option, then the
- * counts of its receipt. None for an attempt that did not finish, or that the store does not hold.
+ * left, each cut and then JSON-quoted, since the model that wrote them must not pass for an option,
+ * then the counts of its receipt. None for an attempt that did not finish, or that the store does
+ * not hold.
  */
 const evidenceOf = (
   state: State,
@@ -41,10 +55,26 @@ const evidenceOf = (
   return [
     [
       `evidence ${batch} ${step}#${attempt}:`,
-      ...handover.map(quoted),
+      ...handover.map((line) => quoted(cutLine(line))),
       ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
     ].join(' '),
   ];
+};
+
+/**
+ * The evidence an option quotes for `sources`: each distinct source once, where it is first cited,
+ * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
+ * there were, those without evidence included.
+ */
+const evidenceOfSources = (state: State, sources: LearningProposal['sources']): string[] => {
+  const distinct = sources.filter(
+    (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
+  );
+  const shown = distinct
+    .flatMap((source) => evidenceOf(state, source))
+    .slice(0, MOST_SOURCES_SHOWN);
+  const more = distinct.length - shown.length;
+  return [...shown, ...(more > 0 ? [`and ${more} more source${more === 1 ? '' : 's'}`] : [])];
 };
 
 /**
@@ -52,7 +82,7 @@ const evidenceOf = (
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
  * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
- * evidence of its sources, on the same line.
+ * evidence of its first sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
@@ -64,7 +94,7 @@ export const learningQuestion = (
     ...proposals.map(({ kind, text, scope, sources }, at) =>
       [
         `${at + 1}. ${kind}: ${text} (${scope})`,
-        ...(state === undefined ? [] : sources.flatMap((source) => evidenceOf(state, source))),
+        ...(state === undefined ? [] : evidenceOfSources(state, sources)),
       ].join(' '),
     ),
     NONE,

@@ -31,7 +31,7 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import { type BlockerKind, type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
@@ -83,6 +83,7 @@ import { openedPullRequest } from './pull-request.ts';
 import {
   causeOf,
   fixHeld,
+  fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
   neverRanAgain,
@@ -177,7 +178,7 @@ export type Ending =
       kind: 'blocked';
       blockerKind: BlockerKind;
       summary: string;
-      findings?: readonly TastingFinding[];
+      findings?: readonly StoredFinding[];
       /**
        * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
@@ -1027,9 +1028,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       );
       return;
     }
-    case 'cancelled':
-      retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+    case 'cancelled': {
+      // An attempt the end cancelled at its start spends no retry: the batch goes on to the action,
+      // a group's child once the group has nothing running.
+      if (!fixRoundEnded(batch)) {
+        retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+        return;
+      }
+      const group = recipe.group(stepId);
+      if (group === undefined) schedule(draft, batchId, stepId);
+      else settle(draft, batchId, group);
       return;
+    }
     case 'needs_input':
       stick(draft, batchId, {
         kind: 'needs_input',
@@ -1215,7 +1225,8 @@ function retryOrStick(
  */
 function goBack(draft: Draft, batchId: string, back: string, route: ScheduleRoute): void {
   const batch = draft.batch(batchId);
-  if (skippedByWhen(recipeOf(draft, batch), batch, back)) {
+  // A batch whose fix round ended goes on to its action, whatever the route's step did.
+  if (!fixRoundEnded(batch) && skippedByWhen(recipeOf(draft, batch), batch, back)) {
     const summary = `step ${route.from} routes back to step ${back}, which was skipped`;
     stick(draft, batchId, {
       kind: 'blocked',
@@ -1992,6 +2003,16 @@ function schedule(
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
+  // A fix round whose pull request ended runs no further than the action, which pushes nothing
+  // (ADR 0219). Each child of a parallel group comes here: the action is scheduled once.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipeOf(draft, batch)) : undefined;
+  if (action !== undefined && stepId !== action) {
+    const scheduledHere = draft.events.some(
+      (event) => event.type === 'step.scheduled' && event.stepId === action,
+    );
+    if (!scheduledHere) schedule(draft, batchId, action);
+    return;
+  }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   draft.push({
     type: 'step.scheduled',
@@ -2163,12 +2184,14 @@ export const cutFindingText = (text: string): string =>
  * a count of the rest. A text the schema took has a character that is not blank, so it is never
  * blank once cut.
  */
-const cutFindings = (findings: readonly TastingFinding[], most: number) => {
-  const kept = findings.slice(0, most).map(({ file, why, ...finding }) => ({
-    ...finding,
-    ...(file === undefined ? {} : { file: cutFindingText(file) }),
-    why: cutFindingText(why),
-  }));
+const cutFindings = (findings: readonly StoredFinding[], most: number) => {
+  const kept = findings
+    .slice(0, most)
+    .map(({ file, why, confidence: _confidence, ...finding }) => ({
+      ...finding,
+      ...(file === undefined ? {} : { file: cutFindingText(file) }),
+      why: cutFindingText(why),
+    }));
   return { kept, more: findings.length - kept.length };
 };
 
@@ -2182,7 +2205,7 @@ const everyUnderClaude = (summary: string): string =>
  * disposed of it yet, and a Taster never raises a disposed finding again as it was, only a contest
  * of it, which stays open.
  */
-const roundsOut = (rounds: number, findings: readonly TastingFinding[]): RoundsOut => {
+const roundsOut = (rounds: number, findings: readonly StoredFinding[]): RoundsOut => {
   const { kept, more } = cutFindings(findings, MOST_OPEN_FINDINGS);
   return { rounds, open: kept, more };
 };
@@ -2264,6 +2287,12 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Never past the group while an attempt of the batch runs: a sibling, or a child its recipe
   // dropped, whose finish then makes the batch Stuck (`leftRecipe`).
   if ([...batch.steps.values()].some((step) => runningAttempt(step) !== undefined)) return;
+  // A fix round whose pull request ended waits for no child that was cancelled at its start.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipe) : undefined;
+  if (action !== undefined) {
+    schedule(draft, batchId, action);
+    return;
+  }
   // A child the batch never scheduled joined the group after the batch entered it: its file
   // changed under the batch, and the group would wait for it with nothing in flight.
   const added = children.find((child) => !batch.steps.has(child));
