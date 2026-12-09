@@ -2,11 +2,25 @@
 // open or closed, through conditional reads, and the opening of the next one with its label. Everything
 // it reads is untrusted input, checked field by field.
 
-import { RACK_LABEL, type RackIssues } from '../engine/rack-schedule.ts';
+import { type LearningIssues, RACK_LABEL, type RackIssues } from '../engine/rack-schedule.ts';
 import { GitHubIssue, GitHubListedIssue } from '../schemas/github.ts';
 import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
+
+/** The Brewery's learning issues on GitHub: those labelled recipe:repitch, and the opening of the next. */
+export const githubLearningIssues = (
+  _reads: GitHubReads,
+  _client: GitHubClient,
+  _brewery: string,
+): LearningIssues => ({
+  list: async () => {
+    throw new Error('not implemented');
+  },
+  open: async () => {
+    throw new Error('not implemented');
+  },
+});
 
 export const githubRackIssues = (
   reads: GitHubReads,

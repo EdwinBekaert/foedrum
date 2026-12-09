@@ -1,7 +1,9 @@
-// Serve opens a Brewery issue labelled recipe:rack every 4 weeks (ADR 0387): it reads the newest
-// one, open or closed, at its start and then at most once an hour, and opens one when there is
-// none and the oldest batch is 28 days old, or the newest was opened 28 days ago or more and none
-// is open. An in-memory store, fake worktrees and a fake GitHub.
+// Every 4 weeks serve opens a Brewery issue labelled recipe:repitch, the learning issue (ADR 0387):
+// it reads the rack issues, open or closed, at its start and then at most once an hour, and opens
+// the learning issue when there is no rack issue and the oldest batch is 28 days old, or the newest
+// rack issue was opened 28 days ago or more and none is open. Once that learning batch is Stuck
+// with its list, serve opens the rack issue, labelled recipe:rack. An in-memory store, fake
+// worktrees and a fake GitHub.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,8 +15,9 @@ import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeApiIssue, fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
-import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
+import { config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 const DAY = 86_400_000;
@@ -32,6 +35,9 @@ describe('runServe', () => {
     )
       .replace('"180d"', '"90d"')
       .replace('"2d"', '"36h"');
+    // The Brewery's repitch recipe: the one-step recipe of the other tests, under its name, whose
+    // brewer step can end with a question.
+    const repitch = JSON.stringify({ ...JSON.parse(recipe), name: 'repitch' });
     beforeEach(() => {
       const files = serveInputs().files;
       const result = serveSetup(
@@ -42,7 +48,11 @@ describe('runServe', () => {
             local: local({ workRoot: f.dir.path }),
             brewery: {
               ...files.brewery,
-              recipes: [...files.brewery.recipes, { path: 'recipes/rack.jsonc', text: rack }],
+              recipes: [
+                ...files.brewery.recipes,
+                { path: 'recipes/rack.jsonc', text: rack },
+                { path: 'recipes/repitch.jsonc', text: repitch },
+              ],
             },
           },
         }),
@@ -137,13 +147,81 @@ describe('runServe', () => {
       created: new Date(t0.getTime() - daysAgo * DAY).toISOString(),
     });
 
-    it('serve opens a rack issue when the Brewery has none', async () => {
+    const learningIssue = (
+      number: number,
+      daysAgo: number,
+      state: 'open' | 'closed',
+    ): FakeApiIssue => ({
+      ...rackIssue(number, daysAgo, state),
+      labels: ['recipe:repitch'],
+      title: 'Learn from the batches',
+      body: 'An older learning issue.',
+    });
+    /** A store whose only batch is the repitch batch of issue 8, ordered 2 days ago and Stuck with its list. */
+    const stuckOnItsList = () => {
+      f.store = openSqliteEventStore(':memory:');
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      const at = new Date(t0.getTime() - 2 * DAY);
+      const accepted = (command: Parameters<typeof log.issue>[0]) => {
+        const decision = log.issue(command, at);
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      };
+      accepted({ kind: 'order', batchId: '8-1', order: { issue: 8 } });
+      accepted({
+        kind: 'route',
+        batchId: '8-1',
+        recipe: 'repitch',
+        reason: 'label',
+        source: 'label',
+      });
+      const ref = { batchId: '8-1', stepId: 'brew', attempt: 1 };
+      accepted({
+        kind: 'record',
+        event: eventBuilders['step.started']({ ...ref, at: at.toISOString() }),
+      });
+      accepted({
+        kind: 'finish',
+        ...ref,
+        ending: {
+          kind: 'needs_input',
+          questions: [
+            {
+              q: 'Which proposals do you accept?',
+              options: ['1', 'none'],
+              recommended: 'none',
+              whyBlocking: 'A person accepts what the Brewery learns',
+            },
+          ],
+        },
+      });
+    };
+
+    it('serve opens a learning issue, and no rack issue, when the Brewery has none', async () => {
       const { opened, rackIssues } = await serve([
-        // An issue with another recipe, which is no rack issue.
+        // An issue with another recipe, which is no learning issue.
         { number: 7, labels: ['recipe:stout'], author: 'ann', state: 'closed', body: 'It.' },
       ]);
       assert.equal(opened.length, 1, f.lines.join('\n'));
       const made = rackIssues.find((issue) => issue.number === 8);
+      assert.ok(made !== undefined);
+      assert.deepStrictEqual(made.labels, ['recipe:repitch']);
+      assert.match(made.title ?? '', /learn/i);
+      assert.match(made.body ?? '', /foedrum approve <n>/);
+      assert.ok(
+        f.lines.includes('foedrum serve: opened the learning issue Acme/Brewery#8'),
+        f.lines.join('\n'),
+      );
+      assert.deepStrictEqual(
+        f.lines.filter((line) => line.includes('opened the rack issue')),
+        [],
+      );
+    });
+
+    it('serve opens the rack issue once the learning batch is Stuck with its list', async () => {
+      stuckOnItsList();
+      const { opened, rackIssues } = await serve([learningIssue(8, 2, 'open')]);
+      assert.equal(opened.length, 1, f.lines.join('\n'));
+      const made = rackIssues.find((issue) => issue.number === 9);
       assert.ok(made !== undefined);
       assert.deepStrictEqual(made.labels, ['recipe:rack']);
       assert.equal(made.title, 'Rack: clean up the Brewery');
@@ -157,9 +235,22 @@ describe('runServe', () => {
       assert.match(made.body ?? '', /foedrum approve <n>/);
       assert.match(made.body ?? '', /close the issue/);
       assert.ok(
-        f.lines.includes('foedrum serve: opened the rack issue Acme/Brewery#8'),
+        f.lines.includes('foedrum serve: opened the rack issue Acme/Brewery#9'),
         f.lines.join('\n'),
       );
+    });
+
+    it('serve opens no rack issue while the learning batch has not asked its list', async () => {
+      // The Brewery's oldest batch, ordered 30 days ago, is not the learning batch of issue 8.
+      const { reads, opened } = await serve([learningIssue(8, 2, 'open')]);
+      assert.ok(reads > 0, 'serve read the rack issues');
+      assert.deepStrictEqual(opened, []);
+    });
+
+    it('serve opens no second rack issue beside the one it opened for the learning batch', async () => {
+      stuckOnItsList();
+      const { opened } = await serve([learningIssue(8, 2, 'open'), rackIssue(9, 1, 'open')]);
+      assert.deepStrictEqual(opened, []);
     });
 
     it("serve opens no first rack issue before the Brewery's oldest batch is 28 days old", async () => {
@@ -171,9 +262,15 @@ describe('runServe', () => {
       assert.deepStrictEqual(opened, []);
     });
 
-    it('serve opens a rack issue when the newest is 28 days old and closed', async () => {
-      const { opened } = await serve([rackIssue(3, 60, 'closed'), rackIssue(5, 28, 'closed')]);
+    it('serve opens a learning issue when the newest rack issue is 28 days old and closed', async () => {
+      const { opened, rackIssues } = await serve([
+        rackIssue(3, 60, 'closed'),
+        rackIssue(5, 28, 'closed'),
+      ]);
       assert.equal(opened.length, 1, f.lines.join('\n'));
+      assert.deepStrictEqual(rackIssues.find((issue) => issue.number === 6)?.labels, [
+        'recipe:repitch',
+      ]);
     });
 
     it('serve opens no rack issue while one is open', async () => {
@@ -218,7 +315,7 @@ describe('runServe', () => {
       assert.ok(
         f.lines.some((line) =>
           line.startsWith(
-            'foedrum serve: the rack check failed: GitHub answered 403 to opening the rack issue in Acme/Brewery',
+            'foedrum serve: the rack check failed: GitHub answered 403 to opening the learning issue in Acme/Brewery',
           ),
         ),
         f.lines.join('\n'),
@@ -226,9 +323,14 @@ describe('runServe', () => {
       assert.ok(f.lines.includes('foedrum serve: stopped'), f.lines.join('\n'));
     });
 
-    it('serve opens a rack issue beside a pull request labelled recipe:rack', async () => {
-      const { opened } = await serve([{ ...rackIssue(5, 1, 'open'), pullRequest: true }]);
+    it('serve opens a learning issue beside a pull request labelled recipe:rack', async () => {
+      const { opened, rackIssues } = await serve([
+        { ...rackIssue(5, 1, 'open'), pullRequest: true },
+      ]);
       assert.equal(opened.length, 1, f.lines.join('\n'));
+      assert.deepStrictEqual(rackIssues.find((issue) => issue.number === 6)?.labels, [
+        'recipe:repitch',
+      ]);
     });
 
     it('serve neither reads nor opens a rack issue in a Brewery without a rack recipe', async () => {

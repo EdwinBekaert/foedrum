@@ -4,6 +4,7 @@
 // or more and none is open. Serve keeps no date: the issue it opened is its own record, found open
 // by the next read, so a crash after the open opens no second.
 
+import type { State } from './fold.ts';
 import type { Recipe } from './recipes.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -30,6 +31,24 @@ export interface RackIssues {
   /** Opens an issue labelled recipe:rack; its number. */
   open(title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
+
+/** A Brewery issue labelled recipe:repitch, as the code host lists it. */
+export interface LearningIssue extends RackIssue {
+  number: number;
+}
+
+/** The Brewery's learning issues on the code host. Every call stops when `signal` aborts. */
+export interface LearningIssues {
+  /** Every issue labelled recipe:repitch, open or closed, without pull requests. */
+  list(signal?: AbortSignal): Promise<readonly LearningIssue[]>;
+  /** Opens an issue labelled recipe:repitch; its number. */
+  open(title: string, body: string, signal?: AbortSignal): Promise<number>;
+}
+
+/** Whether the learning batch of Brewery issue `issue` has asked its list: it is Stuck with its question. */
+export const learningAsked = (_state: State, _issue: number): boolean => {
+  throw new Error('not implemented');
+};
 
 /** Whether `at` was 28 days or more before `now`. */
 const fourWeeksBefore = (at: string, now: Date): boolean =>
@@ -96,6 +115,10 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
 
 export interface RackScheduleOptions {
   issues: RackIssues;
+  /** The Brewery's learning issues. */
+  learning: LearningIssues;
+  /** Whether the learning batch of Brewery issue `issue` has asked its list. */
+  asked: (issue: number) => boolean;
   /** When the Brewery's oldest batch in the store was ordered, ISO 8601; undefined with none. */
   oldest: () => string | undefined;
   /** The Brewery's rack recipe, whose steps the issue names. */
@@ -103,8 +126,10 @@ export interface RackScheduleOptions {
   clock: () => Date;
   /** Stops a read or an open underway. */
   signal: AbortSignal;
-  /** The issue it opened. */
+  /** The rack issue it opened. */
   opened: (issue: number) => void;
+  /** The learning issue it opened. */
+  openedLearning: (issue: number) => void;
   /** A read or an open that failed: nothing opens, and the next read tries again. */
   failed: (error: unknown) => void;
 }
