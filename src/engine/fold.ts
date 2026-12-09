@@ -1102,6 +1102,7 @@ export class InvalidLogError extends Error {
  * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
+  copied = new WeakSet();
   return events.reduce((current, event, index) => {
     try {
       return apply(current, event);
@@ -1391,6 +1392,8 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
+      // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
+      const lane = state.batches.get(event.batchId)?.lane;
       // A retry of a batch Stuck on routing waits to be routed again.
       const resumed = setLane(
         withoutItsFailingMark(state, event.batchId),
@@ -1407,7 +1410,6 @@ function apply(state: State, event: Event): State {
           choosing: { option: 'lauter', by, via },
         }));
       }
-      const lane = state.batches.get(event.batchId)?.lane;
       const { findings, note, accepted } = event;
       const asking = askingOf(lane);
       if (accepted !== undefined && asking !== undefined) {
@@ -1477,7 +1479,7 @@ function apply(state: State, event: Event): State {
         throw reject(`batch ${id} brews sub-order ${issue}; only an order can be decomposed`);
       }
       const listed = new Set(event.subOrders.map((subOrder) => subOrder.issue));
-      const subOrders = new Map(state.subOrders);
+      const subOrders = own(state.subOrders);
       // Sub-orders the new breakdown leaves out are cancelled, never deleted; they
       // keep their batches.
       for (const [subIssue, subOrder] of state.subOrders) {
@@ -1903,8 +1905,22 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<Event, { type: 'step.started' | 'step.finished' }>;
 
+/**
+ * The maps the running `fold()` call copied: it writes into those in place and copies any other
+ * map once on its first write, so the state it was given and the states it returned stay as they
+ * were, and a copy never grows with the number of events.
+ */
+let copied = new WeakSet<ReadonlyMap<unknown, unknown>>();
+
+const own = <K, V>(map: ReadonlyMap<K, V>): Map<K, V> => {
+  if (copied.has(map)) return map as Map<K, V>;
+  const copy = new Map(map);
+  copied.add(copy);
+  return copy;
+};
+
 const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> =>
-  new Map(map).set(key, value);
+  own(map).set(key, value);
 
 const reject = (reason: string): Rejection => new Rejection(reason);
 
