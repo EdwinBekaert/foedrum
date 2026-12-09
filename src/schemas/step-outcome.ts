@@ -1,21 +1,33 @@
 // Step outcome, the single contract every step ends with (docs/design/engine/step-outcome.md).
 
+import { Lesson } from './lesson.ts';
 import { z } from './zod.ts';
 
 export const NonEmpty = z.string().regex(/\S/, 'Must not be empty');
 
+const asked = {
+  q: NonEmpty,
+  options: z.array(NonEmpty).min(2),
+  recommended: NonEmpty,
+  whyBlocking: NonEmpty,
+};
+const recommendedIsAnOption = (question: { options: string[]; recommended: string }) =>
+  question.options.includes(question.recommended);
+const recommendedIsAnOptionIssue = { message: 'Must be one of the options', path: ['recommended'] };
+
 /** A question a brewer cannot answer itself: options, a recommendation, why it blocks. */
+export const BrewerQuestion = z
+  .strictObject(asked)
+  .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
+
+/** A question as the store keeps it: a brewer's, and for a learning list the lessons the engine adds. */
 export const Question = z
   .strictObject({
-    q: NonEmpty,
-    options: z.array(NonEmpty).min(2),
-    recommended: NonEmpty,
-    whyBlocking: NonEmpty,
+    ...asked,
+    // Only a learning list's question holds them: one per option but the last, in its order.
+    lessons: z.array(Lesson).exactOptional(),
   })
-  .refine((question) => question.options.includes(question.recommended), {
-    message: 'Must be one of the options',
-    path: ['recommended'],
-  });
+  .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 export type Question = z.infer<typeof Question>;
 
 export const StepOutcome = z.discriminatedUnion('kind', [

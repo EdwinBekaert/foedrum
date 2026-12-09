@@ -26,7 +26,8 @@ import {
   type Step,
 } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
-import { learningsInput } from '../engine/learnings.ts';
+import { checkProposals } from '../engine/learning-list.ts';
+import { learningsInput, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
@@ -51,6 +52,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Agent } from '../schemas/models.ts';
 import {
   FINING,
@@ -175,6 +177,11 @@ export interface AttemptPlansOptions {
    * its base there.
    */
   fetchBase?: (repo: string) => Promise<void>;
+  /**
+   * How many distinct batches must cite a proposal of a learning list before it reaches a person
+   * (`foedrum.jsonc`); without it, the list offers every proposal.
+   */
+  lessonRepeats?: number;
   /** The Brewery's work root. */
   workRoot: string;
   /** The brewer's minimal base environment and the runner's forced variables. */
@@ -298,6 +305,19 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
+
+  // The store's word on a learning list's proposals, read when its out doc is.
+  const { lessonRepeats } = options;
+  const checkOfList =
+    lessonRepeats === undefined
+      ? undefined
+      : (proposals: readonly LearningProposal[]) => {
+          const now = state();
+          return {
+            ...checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats),
+            store: now,
+          };
+        };
 
   /** An out doc as a later prompt reads it: without its handover, or why it cannot. */
   const laterRead = (found: OutDocRead): OutDocRead => {
@@ -1301,7 +1321,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
       return {
-        ...attemptLimits(found.brewer, start, found.blocking, lenses, choices),
+        ...attemptLimits(found.brewer, start, found.blocking, lenses, choices, checkOfList),
         ...(batch === undefined || findingsRoute === undefined
           ? {}
           : { findingsRoute, answers: noCommitAnswersOf(batch, ref) }),

@@ -435,6 +435,8 @@ export const wireDriver = async (
       await fetch();
     },
     sandbox: setup.sandbox,
+    // A learning list offers the proposals this many batches cite.
+    lessonRepeats: setup.lessonRepeats,
     workRoot: setup.workRoot,
     env: setup.brewerEnv,
     orderText: githubOrderText(reads, setup.brewery),

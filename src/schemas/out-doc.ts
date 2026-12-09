@@ -4,7 +4,7 @@
 import { findSecrets } from '../formats/secrets.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { type DocResult, readDoc } from './read.ts';
-import { NonEmpty, Question } from './step-outcome.ts';
+import { BrewerQuestion, NonEmpty, type Question } from './step-outcome.ts';
 import { z } from './zod.ts';
 
 export const BlockerKind = z.enum(['findings', 'environment', 'divergence']);
@@ -66,7 +66,7 @@ const variants = [
   z.strictObject({
     status: z.literal('needs_input'),
     ...shared,
-    questions: z.array(Question).min(1),
+    questions: z.array(BrewerQuestion).min(1),
   }),
   z.strictObject({ status: z.literal('blocked'), ...shared, blockerKind: BlockerKind }),
   z.strictObject({ status: z.literal('failed'), ...shared }),
@@ -90,6 +90,16 @@ export const outDocFrontmatter = <Fields extends z.ZodRawShape>(fields: Fields) 
 
 export const OutDocFrontmatter = z.discriminatedUnion('status', [...variants]);
 export type OutDocFrontmatter = z.infer<typeof OutDocFrontmatter>;
+
+/**
+ * An out doc as a step reads it: the contract's, whose question may also hold the lessons the engine
+ * adds to a learning list's (a brewer's own never does).
+ */
+export type ReadOutDoc =
+  | Exclude<OutDocFrontmatter, { status: 'needs_input' }>
+  | (Omit<Extract<OutDocFrontmatter, { status: 'needs_input' }>, 'questions'> & {
+      questions: Question[];
+    });
 
 /** A frontmatter, always an object, without its handover. */
 const withoutHandoverField = (data: unknown): unknown => {

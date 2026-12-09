@@ -70,7 +70,7 @@ describe('runServe', () => {
         screen.print(line);
       },
       runner: () => runner,
-      ...(terminal ? { terminal: screen.terminal } : {}),
+      ...(terminal ? { liveLines: screen.liveLines } : {}),
       ...overrides,
     });
     const code = await runServe(f.setup, shell);
@@ -168,6 +168,48 @@ describe('runServe', () => {
   });
 
   describe('a lasting line goes over the live line (ADR 0434)', () => {
+    it('clears every live line of the other batches, prints, and draws each of them again at once (#1667)', async () => {
+      // Batches 12 and 13 hang; batch 14 ends at once, and its pull request is a lasting line.
+      for (const issue of [13, 14]) {
+        const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+        log.issue({ kind: 'order', batchId: `${issue}-1`, order: { issue } }, t0);
+        log.issue(
+          {
+            kind: 'route',
+            batchId: `${issue}-1`,
+            recipe: 'stout',
+            reason: 'label',
+            source: 'label',
+          },
+          t0,
+        );
+      }
+      const mixed: BrewerRunner = {
+        start: (start) => (start.ref.batchId === '14-1' ? brewed : hanging).start(start),
+        progress: () => undefined,
+      };
+      const { screen } = await served({ terminal: true, runner: mixed });
+      const at = screen.events.findIndex((event) =>
+        event.startsWith('out: foedrum serve: #14 opened pull request '),
+      );
+      assert.ok(at > 0, f.lines.join('\n'));
+      assert.equal(screen.events[at - 1], 'clear');
+      const after = screen.events.slice(at + 1, at + 3);
+      assert.ok(
+        after.every((event) => event.startsWith('rewrite: ')),
+        screen.events.slice(at).join('\n'),
+      );
+      assert.ok(
+        after.some((event) => event.includes('#12 brewed ')),
+        after.join('\n'),
+      );
+      assert.ok(
+        after.some((event) => event.includes('#13 brewed ')),
+        after.join('\n'),
+      );
+      assert.deepStrictEqual(screen.printedOver, []);
+    });
+
     it('clears the live line before it prints a line of a batch', async () => {
       const { screen } = await served({ terminal: true });
       const at = screen.events.findIndex((event) =>

@@ -13,7 +13,8 @@ import { execProcess } from '../platform/processes.ts';
 import { runGit } from '../workspace/git.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
-import { liveTerminal, type TerminalStream } from './live-terminal.ts';
+import { foedrumVersion } from './foedrum-version.ts';
+import { liveLinesTerminal, type TerminalStream } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
 import {
@@ -23,6 +24,7 @@ import {
   serveSetup,
   setupFileProblems,
 } from './serve-config.ts';
+import { openServeLog, type ServeLogOptions } from './serve-log.ts';
 import {
   listenWhileServing,
   type ServeShellOptions,
@@ -148,21 +150,32 @@ export const serveReady = async (
   options: StartOptions | undefined,
   host: ServeHost,
   run: typeof runServe,
+  log?: Partial<Pick<ServeLogOptions, 'clock' | 'version'>>,
 ): Promise<CliResult> => {
   const listening = listenWhileServing(host);
   try {
-    // A live line only where standard output is a terminal that takes it; on
-    // one, every lasting line, the state branch's too, goes over it.
-    const terminal = liveTerminal(host.stdout, host.env);
+    // Live lines only where standard output is a terminal that takes them; on
+    // one, every lasting line, the state branch's too, goes above them.
+    const liveLines = liveLinesTerminal(host.stdout, host.env);
+    const print = liveLines?.print ?? ((line: string) => host.stdout.write(`${line}\n`));
+    const serveLog = openServeLog({
+      checkout: cwd,
+      clock: () => new Date(),
+      version: foedrumVersion(),
+      ...log,
+    });
     const shell = serveShell(setup, {
       root: cwd,
       git: runGit,
-      out: terminal?.print ?? ((line) => host.stdout.write(`${line}\n`)),
+      out: (line) => {
+        print(line);
+        serveLog.write(line);
+      },
       listen: listening.listen,
       keepAwake: thisMachineAwake(options),
     });
     return {
-      exitCode: await run(setup, terminal === undefined ? shell : { ...shell, terminal }),
+      exitCode: await run(setup, liveLines === undefined ? shell : { ...shell, liveLines }),
       stdout: '',
       stderr: '',
     };

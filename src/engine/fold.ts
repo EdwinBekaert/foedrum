@@ -32,6 +32,7 @@ import type {
   WaitCondition,
   WorktreeRef,
 } from '../schemas/events.ts';
+import type { Lesson } from '../schemas/lesson.ts';
 import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
@@ -43,6 +44,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
+import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -65,6 +67,17 @@ export type Lane =
 export interface StoppedAttempt {
   stepId: string;
   attempt: number;
+}
+
+/**
+ * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
+ * reminder of a stop is no stop of its own, and `fingerprint` is the one of its stored reason, worked
+ * out as the fold reads the `batch.stuck`: the event stores none (ADR 1308a).
+ */
+export interface Stop {
+  order: number;
+  fingerprint: string;
+  reason: StuckReason;
 }
 
 /** A person's choice that scheduled an attempt. */
@@ -468,6 +481,17 @@ export interface Ignored {
   finding: OpenFinding;
 }
 
+/**
+ * A finding a person's answer to a findings stop marked fix, with the step and attempt that raised
+ * it and the word the person gave it; none when they gave it none (ADR 0837).
+ */
+export interface Fixed {
+  stepId: string;
+  attempt: number;
+  finding: OpenFinding;
+  word?: 'context' | 'call' | 'engine';
+}
+
 export interface Rewind {
   toStepId: string;
   by: string;
@@ -536,7 +560,16 @@ export type Taught =
   /** A findings route ran out of rounds with `open` findings. */
   | { kind: 'rounds-out'; stepId: string; open: readonly OpenFinding[] }
   /** An answer to the list of `proposals`, as the question numbered them, accepting `accepted`. */
-  | { kind: 'list'; stepId: string; proposals: readonly string[]; accepted: readonly number[] };
+  | {
+      kind: 'list';
+      stepId: string;
+      proposals: readonly string[];
+      /** The id and sources of each proposal, in the order of `proposals`. */
+      lessons: readonly Lesson[];
+      accepted: readonly number[];
+      /** How many batches the store held when the list was answered. */
+      answeredAt: number;
+    };
 
 /** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
 const askingOf = (
@@ -599,6 +632,8 @@ export interface Batch {
    * finishes.
    */
   stoppedAt?: string;
+  /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
+  stops?: readonly Stop[];
   /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
@@ -635,6 +670,8 @@ export interface Batch {
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
   ignored?: readonly Ignored[];
+  /** Every finding a person marked fix in an answer to a findings stop; absent while none was. */
+  fixed?: readonly Fixed[];
   /**
    * The latest attempt of each step blocked by its findings when a person answered a findings stop,
    * which a later skip does not go past: its findings were answered. Absent before one.
@@ -1079,6 +1116,7 @@ export class InvalidLogError extends Error {
  * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
+  copied = new WeakSet();
   return events.reduce((current, event, index) => {
     try {
       return apply(current, event);
@@ -1337,6 +1375,15 @@ function apply(state: State, event: Event): State {
     case 'batch.stuck': {
       const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
+        // A reminder of the batch's stop is no stop of its own.
+        const earlierStops = batch.stops ?? [];
+        const stops =
+          batch.lane.kind === 'stuck'
+            ? earlierStops
+            : [
+                ...earlierStops,
+                { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
+              ];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
@@ -1364,10 +1411,13 @@ function apply(state: State, event: Event): State {
             event.at,
           ),
           stoppedAt: event.at,
+          stops,
         };
       });
     }
     case 'batch.resumed': {
+      // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
+      const lane = state.batches.get(event.batchId)?.lane;
       // A retry of a batch Stuck on routing waits to be routed again.
       const resumed = setLane(
         withoutItsFailingMark(state, event.batchId),
@@ -1384,13 +1434,20 @@ function apply(state: State, event: Event): State {
           choosing: { option: 'lauter', by, via },
         }));
       }
-      const lane = state.batches.get(event.batchId)?.lane;
       const { findings, note, accepted } = event;
       const asking = askingOf(lane);
       if (accepted !== undefined && asking !== undefined) {
         // Each question's last option is `none`, which is no proposal.
         const proposals = asking.questions.flatMap(({ options }) => options.slice(0, -1));
-        const list: Taught = { kind: 'list', stepId: asking.stepId, proposals, accepted };
+        const lessons = asking.questions.flatMap((question) => question.lessons ?? []);
+        const list: Taught = {
+          kind: 'list',
+          stepId: asking.stepId,
+          proposals,
+          lessons,
+          accepted,
+          answeredAt: state.batches.size,
+        };
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           ...taughtMore(batch, [list]),
@@ -1446,7 +1503,7 @@ function apply(state: State, event: Event): State {
         throw reject(`batch ${id} brews sub-order ${issue}; only an order can be decomposed`);
       }
       const listed = new Set(event.subOrders.map((subOrder) => subOrder.issue));
-      const subOrders = new Map(state.subOrders);
+      const subOrders = own(state.subOrders);
       // Sub-orders the new breakdown leaves out are cancelled, never deleted; they
       // keep their batches.
       for (const [subIssue, subOrder] of state.subOrders) {
@@ -1872,8 +1929,22 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<Event, { type: 'step.started' | 'step.finished' }>;
 
+/**
+ * The maps the running `fold()` call copied: it writes into those in place and copies any other
+ * map once on its first write, so the state it was given and the states it returned stay as they
+ * were, and a copy never grows with the number of events.
+ */
+let copied = new WeakSet<ReadonlyMap<unknown, unknown>>();
+
+const own = <K, V>(map: ReadonlyMap<K, V>): Map<K, V> => {
+  if (copied.has(map)) return map as Map<K, V>;
+  const copy = new Map(map);
+  copied.add(copy);
+  return copy;
+};
+
 const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> =>
-  new Map(map).set(key, value);
+  own(map).set(key, value);
 
 const reject = (reason: string): Rejection => new Rejection(reason);
 
@@ -1999,7 +2070,13 @@ const withFindingsAnswer = (
     fix,
     ignore,
     gauger,
-  }: { fix: readonly number[]; ignore: readonly number[]; gauger?: readonly number[] | undefined },
+    words,
+  }: {
+    fix: readonly number[];
+    ignore: readonly number[];
+    gauger?: readonly number[] | undefined;
+    words?: { [word in NonNullable<Fixed['word']>]?: readonly number[] | undefined } | undefined;
+  },
   note: string | undefined,
   by: string,
 ): Batch => {
@@ -2013,15 +2090,36 @@ const withFindingsAnswer = (
     return latest?.phase === 'finished' && onFindings(latest.outcome) ? [{ step, latest }] : [];
   });
   // A parallel group's stop lists the findings of every blocked child: each finding goes with the
-  // child whose attempt recorded it, and with the stop's step when none did.
-  const raised = blocked.flatMap(({ step, latest }) =>
-    (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding })),
-  );
-  const ignored = open.flatMap((finding, at) => {
+  // child whose attempt recorded it, and with the stop's step when none did. The stop's own step
+  // comes first: a step an earlier answer closed may hold the same finding.
+  const raised = blocked
+    .flatMap(({ step, latest }) =>
+      (latest.findings?.kept ?? []).map((finding) => ({
+        stepId: step.id,
+        attempt: latest.attempt,
+        finding,
+      })),
+    )
+    .sort((a, b) => Number(b.stepId === stepId) - Number(a.stepId === stepId));
+  const ignored: Ignored[] = [];
+  const fixedNow: Fixed[] = [];
+  for (const [at, finding] of open.entries()) {
     const found = raised.findIndex((each) => isDeepStrictEqual(each.finding, finding));
     const [taken] = found < 0 ? [] : raised.splice(found, 1);
-    return ignore.includes(at + 1) ? [{ stepId: taken?.stepId ?? stepId, by, finding }] : [];
-  });
+    if (ignore.includes(at + 1)) ignored.push({ stepId: taken?.stepId ?? stepId, by, finding });
+    // A finding no attempt of the batch raised has no lens to count its word under.
+    if (fix.includes(at + 1) && taken !== undefined) {
+      const word = (['context', 'call', 'engine'] as const).find((each) =>
+        words?.[each]?.includes(at + 1),
+      );
+      fixedNow.push({
+        stepId: taken.stepId,
+        attempt: taken.attempt,
+        finding,
+        ...(word === undefined ? {} : { word }),
+      });
+    }
+  }
   const answered = new Map(batch.answered);
   for (const { step, latest } of blocked) answered.set(step.id, latest.attempt);
   return {
@@ -2038,6 +2136,7 @@ const withFindingsAnswer = (
           },
         }),
     ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
+    ...(fixedNow.length === 0 ? {} : { fixed: [...(batch.fixed ?? []), ...fixedNow] }),
   };
 };
 

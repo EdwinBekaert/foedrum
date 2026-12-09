@@ -3,11 +3,16 @@
 // fake `run` stand for the process and the Cellar: nothing starts.
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type ServeHost, serveReady } from '../../src/cli/serve-main.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
+
+// The checkout serve writes its log in (ADR 1666): a folder of the test's own, not the repository's.
+const checkout = makeTempDir('serve-main-terminal');
+after(checkout.remove);
 
 const setup: ServeSetup = (() => {
   const result = serveSetup(serveInputs());
@@ -41,25 +46,54 @@ describe('serveReady', () => {
   it('gives serve a terminal on a TTY, and prints every lasting line over its live line', async () => {
     const { host, events } = hostOf(true);
     let seen: ServeShell | undefined;
-    const result = await serveReady(setup, 'brewery', undefined, host, async (_setup, shell) => {
-      seen = shell;
-      shell.terminal?.rewrite('live');
-      shell.out('lasting');
-      return 3;
-    });
-    assert.ok(seen?.terminal !== undefined);
+    const result = await serveReady(
+      setup,
+      checkout.path,
+      undefined,
+      host,
+      async (_setup, shell) => {
+        seen = shell;
+        shell.liveLines?.redraw(['live one', 'live two']);
+        shell.out('lasting');
+        return 3;
+      },
+    );
+    assert.ok(seen?.liveLines !== undefined);
     assert.equal(result.exitCode, 3);
-    assert.deepStrictEqual(events, [
-      'cursorTo',
-      'write live',
-      'clearLine',
-      'cursorTo',
-      'clearLine',
-      'write lasting\n',
-      'cursorTo',
-      'write live',
-      'clearLine',
-    ]);
+    // The lines, then the lasting line, then the lines again: each text written once in its turn.
+    assert.deepStrictEqual(
+      events.filter((event) => event.startsWith('write ') && event !== 'write \n'),
+      ['write live one', 'write live two', 'write lasting\n', 'write live one', 'write live two'],
+    );
+  });
+
+  it('gives serve its live lines, not the one line of brew, on a TTY (#1667)', async () => {
+    const { host } = hostOf(true);
+    let seen: ServeShell | undefined;
+    await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
+      seen = shell;
+      return 0;
+    });
+    assert.equal(seen?.terminal, undefined);
+  });
+
+  it('gives serve no live lines where the rule of ADR 0174 fails, and prints plain lines: regression test', async () => {
+    const cases: [string, boolean, Record<string, string | undefined>][] = [
+      ['no TTY', false, {}],
+      ['TERM dumb', true, { TERM: 'dumb' }],
+      ['CI set', true, { CI: 'true' }],
+    ];
+    for (const [name, tty, env] of cases) {
+      const { host, events } = hostOf(tty, env);
+      let seen: ServeShell | undefined;
+      await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
+        seen = shell;
+        shell.out('lasting');
+        return 0;
+      });
+      assert.ok(seen !== undefined && seen.liveLines === undefined, name);
+      assert.deepStrictEqual(events, ['write lasting\n'], name);
+    }
   });
 
   it('gives serve no terminal where the rule of ADR 0174 fails, and prints plain lines', async () => {
@@ -71,7 +105,7 @@ describe('serveReady', () => {
     for (const [name, tty, env] of cases) {
       const { host, events } = hostOf(tty, env);
       let seen: ServeShell | undefined;
-      await serveReady(setup, 'brewery', undefined, host, async (_setup, shell) => {
+      await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
         seen = shell;
         shell.out('lasting');
         return 0;
@@ -83,13 +117,13 @@ describe('serveReady', () => {
 
   it('stops listening for signals once serve returns, or fails', async () => {
     const { host, listening } = hostOf(false);
-    await serveReady(setup, 'brewery', undefined, host, async () => {
+    await serveReady(setup, checkout.path, undefined, host, async () => {
       assert.ok(listening.size > 0);
       return 0;
     });
     assert.equal(listening.size, 0);
     await assert.rejects(
-      serveReady(setup, 'brewery', undefined, host, async () => {
+      serveReady(setup, checkout.path, undefined, host, async () => {
         throw new Error('serve failed');
       }),
       /serve failed/,

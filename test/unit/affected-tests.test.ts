@@ -3,15 +3,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  affectedByChange,
-  realClaudeByChange,
-  untestedByTree,
-} from '../../scripts/affected-tests.ts';
+import { affectedByChange, untestedByTree } from '../../scripts/affected-tests.ts';
 import type { OkGit, OkGitResult } from '../../src/workspace/worktree-removal-git.ts';
 import {
   checkoutOf,
-  INTEGRATION,
   MERGE_BASE,
   ok,
   TYPESCRIPT,
@@ -98,7 +93,7 @@ describe('affectedByChange', () => {
       [UNTRACKED]: ok(z('src/cli/new.ts', 'test/unit/new.test.ts')),
       [TYPESCRIPT]: ok(z(...Object.keys(near))),
     });
-    assert.deepEqual(await affectedByChange({ cwd, git, read: readNear }, undefined, 'direct'), {
+    assert.deepEqual(await affectedByChange({ cwd, git, read: readNear }, 'direct'), {
       kind: 'some',
       files: ['test/unit/format.test.ts', 'test/unit/new.test.ts'],
     });
@@ -244,89 +239,6 @@ describe('untestedByTree', () => {
     assert.deepEqual(await untestedByTree({ ...checkout, read: gone }), [
       'src/cli/format.ts',
       'src/cli/status.ts',
-    ]);
-  });
-});
-
-// The tests against the installed claude CI runs: the ones the change reaches, or all.
-describe('realClaudeByChange', () => {
-  const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
-  const opted: Record<string, string> = {
-    ...files,
-    'test/integration/runner.test.ts': `${helper}import '../../src/cli/status.ts';\n`,
-    'test/integration/nip.test.ts': helper,
-    'test/integration/doctor.test.ts': "import '../../src/cli/status.ts';\n",
-  };
-  const readOpted = async (path: string): Promise<string | undefined> =>
-    Object.entries(opted).find(([name]) => join(cwd, name) === path)?.[1];
-  const integration = ok(
-    z(
-      'test/integration/runner.test.ts',
-      'test/integration/nip.test.ts',
-      'test/integration/doctor.test.ts',
-    ),
-  );
-
-  it('lists the ones the change reaches', async () => {
-    const { git } = fakeGit({
-      [MERGE_BASE]: ok(`${base}\n`),
-      [DIFF]: ok(z('src/cli/format.ts')),
-      [UNTRACKED]: ok(''),
-      [TYPESCRIPT]: ok(z(...Object.keys(opted))),
-    });
-    assert.deepEqual(await realClaudeByChange({ cwd, git, read: readOpted }), [
-      'test/integration/runner.test.ts',
-    ]);
-  });
-
-  it('lists none when the change reaches only tests that do not opt in, so the job skips', async () => {
-    // No answer for the full listing: falling back to every opt-in test fails here.
-    const { git } = fakeGit({
-      [MERGE_BASE]: ok(`${base}\n`),
-      [DIFF]: ok(z('src/cli/new.ts')),
-      [UNTRACKED]: ok(''),
-      [TYPESCRIPT]: ok(z(...Object.keys(opted))),
-    });
-    assert.deepEqual(await realClaudeByChange({ cwd, git, read: readOpted }), []);
-  });
-
-  it('lists every one, sorted, when the change reaches every test file', async () => {
-    const { git } = fakeGit({
-      [MERGE_BASE]: ok(`${base}\n`),
-      [DIFF]: ok(z('package.json')),
-      [UNTRACKED]: ok(''),
-      [TYPESCRIPT]: ok(z(...Object.keys(opted))),
-      [INTEGRATION]: integration,
-    });
-    assert.deepEqual(await realClaudeByChange({ cwd, git, read: readOpted }), [
-      'test/integration/nip.test.ts',
-      'test/integration/runner.test.ts',
-    ]);
-  });
-
-  it('lists every one, asking git for no change, when asked for all', async () => {
-    const { git, calls } = fakeGit({ [INTEGRATION]: integration });
-    assert.deepEqual(await realClaudeByChange({ cwd, git, read: readOpted }, true), [
-      'test/integration/nip.test.ts',
-      'test/integration/runner.test.ts',
-    ]);
-    assert.deepEqual(calls, [INTEGRATION]);
-  });
-
-  it('fails, naming the test file and the error, when an integration test cannot be read', async () => {
-    const { git } = fakeGit({ [INTEGRATION]: integration });
-    const unreadable = readThrowing('test/integration/nip.test.ts', readError('EACCES'), readOpted);
-    await assert.rejects(
-      realClaudeByChange({ cwd, git, read: unreadable }, true),
-      namesFileAnd(/nip\.test\.ts/, /EACCES: the read was refused/),
-    );
-  });
-
-  it('leaves an integration test out when its read says it is not there (ENOENT)', async () => {
-    const { git } = fakeGit({ [INTEGRATION]: integration });
-    const gone = readThrowing('test/integration/nip.test.ts', readError('ENOENT'), readOpted);
-    assert.deepEqual(await realClaudeByChange({ cwd, git, read: gone }, true), [
-      'test/integration/runner.test.ts',
     ]);
   });
 });

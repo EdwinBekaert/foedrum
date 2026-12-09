@@ -2,7 +2,7 @@
 // off a line it drew.
 
 import assert from 'node:assert/strict';
-import type { LiveTerminal } from '../../src/cli/serve.ts';
+import type { LiveLinesTerminal, LiveTerminal } from '../../src/cli/serve.ts';
 
 const SPINNER = ['|', '/', '-', '\\'];
 
@@ -16,10 +16,18 @@ export const aborted = (signal: AbortSignal): Promise<void> =>
 /**
  * A terminal over a fake screen: it keeps what the live line shows now, every call and
  * every lasting line in order, and the lasting lines printed while the live line was on screen.
+ * `terminal` is brew's one line; `liveLines` is serve's, `height` rows tall: each line it draws is
+ * an event `rewrite: <line>` too, and `frames` holds the lines of each redraw.
  */
-export const fakeScreen = (width: number | 'unknown', marks: readonly string[] = SPINNER) => {
+export const fakeScreen = (
+  width: number | 'unknown',
+  marks: readonly string[] = SPINNER,
+  height?: number,
+) => {
   let columns = width === 'unknown' ? undefined : width;
+  let rows = height;
   let drawn: string | undefined;
+  const frames: string[][] = [];
   const events: string[] = [];
   const resizers = new Set<() => void>();
   const printedOver: string[] = [];
@@ -41,11 +49,28 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
       drawn = text;
     },
   };
+  const liveLines: LiveLinesTerminal = {
+    marks,
+    columns: () => columns,
+    rows: () => rows,
+    onResize: terminal.onResize,
+    clear: () => {
+      events.push('clear');
+      drawn = undefined;
+    },
+    redraw: (lines) => {
+      frames.push([...lines]);
+      for (const line of lines) events.push(`rewrite: ${line}`);
+      drawn = lines.join('\n');
+    },
+  };
   /** The live lines drawn, in order. */
   const rewrites = (): string[] =>
     events.filter((event) => event.startsWith('rewrite: ')).map((event) => event.slice(9));
   return {
     terminal,
+    liveLines,
+    frames: (): string[][] => frames,
     events,
     resizers,
     printedOver,
@@ -57,8 +82,10 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
       if (drawn !== undefined) printedOver.push(line);
       events.push(`out: ${line}`);
     },
-    resize: (to: number | undefined): void => {
+    /** Resizes to `to` columns, and to `tall` rows when it is given. */
+    resize: (to: number | undefined, ...tall: [] | [number | undefined]): void => {
       columns = to;
+      if (tall.length > 0) rows = tall[0];
       for (const handler of [...resizers]) handler();
     },
     /** The live lines drawn, each without its spinner and the batch's number and time. */

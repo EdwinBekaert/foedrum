@@ -174,6 +174,8 @@ export interface ServeSetup {
   keepAwake: boolean;
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
+  /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
+  lessonRepeats: number;
 }
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
@@ -212,6 +214,7 @@ export type ServeSetupResult =
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
 const DEFAULT_CONCURRENCY = 1;
+const DEFAULT_LESSON_REPEATS = 2;
 const DEFAULT_POLL = '60s';
 
 /** A reason's lines joined with spaces, as doctor prints it; brew's `oneLine` escapes them. */
@@ -558,6 +561,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       ...(config.checkConcurrency === undefined
         ? {}
         : { checkConcurrency: config.checkConcurrency }),

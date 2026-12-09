@@ -21,13 +21,13 @@ import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
-import { z } from '../schemas/zod.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
+import { foedrumVersion } from './foedrum-version.ts';
 import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
@@ -101,13 +101,7 @@ export const cliFromCheckout = async (
       surface: 'terminal',
       now,
       zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-      // Foedrum's own package.json, two folders up from src/cli/ and from the emitted dist/cli/
-      // alike, never the Brewery's in the working directory.
-      version: () =>
-        z
-          .object({ version: z.string() })
-          .parse(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')))
-          .version,
+      version: foedrumVersion,
       // Through the engine's git, in each repository's clone as serve finds it.
       readKeptBranches: (state, unpushed) => {
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);

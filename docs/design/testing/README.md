@@ -5,7 +5,7 @@ Stability is proven, not claimed.
 | Page | What it covers |
 |---|---|
 | [Unit tests](unit.md) | No processes, the CPU-time budget |
-| [Integration tests](integration.md) | A few per tool boundary |
+| [Integration tests](integration.md) | The demo's two tests, the only ones that start a real tool, and where each tool boundary is tested instead |
 | [Fake brewer runner](fake-runner.md) | Scripted brewer behaviours |
 | [Property tests](property.md) | Invariants I1–I6 on generated scenarios |
 | [Chaos tests](chaos.md) | The real driver, killed at random points |
@@ -39,17 +39,16 @@ flowchart LR
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):
   - on Linux and Windows ([ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md)): `npm run check -- --all` (every unit, property and chaos file, with coverage and its thresholds), `npm run test:integration` and `npm audit signatures`;
   - on Linux only: the dependency guard with publish dates, the property tests with 500 seeds and the chaos tests with 200 runs;
-  - on Linux and Windows: the tests against the installed `claude` that the change reaches, and the package built, installed and started;
+  - on Linux and Windows: the package built, installed and started;
   - once: `npm audit --omit=dev` and the CLA check;
   - a pull request that changes `release.yml` or `package.yml` also runs the release as a dry run.
 - **A push to `main`** (`.github/workflows/ci.yml`, [ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md)):
   - the same platform checks, extra seeds, dependency guard and audit as a pull request, with no CLA check and no release dry run;
-  - the package on all three systems;
-  - every test against the installed `claude` on macOS, and none on Linux and Windows.
-- **The nightly run, 03:17 UTC** (`.github/workflows/ci.yml`): as a push to `main`, with the property and chaos tests at 1,000 each on every leg, and every test against the installed `claude` on all three systems.
+  - the package on all three systems.
+- **The nightly run, 03:17 UTC** (`.github/workflows/ci.yml`): as a push to `main`, with the property and chaos tests at 1,000 each on every leg.
 - **A release** (`.github/workflows/release.yml`, [ADR 0388](../../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)): a tag `v*` on a merge commit of `main` whose CI run passed; the package built, installed and started on all three systems, then published.
 
-`ci-ok`, the one required check, passes only when the platform checks, the tests against the installed `claude`, the package and the audit passed, and on a pull request the CLA check.
+`ci-ok`, the one required check, passes only when the platform checks, the package and the audit passed, and on a pull request the CLA check.
 
 To run the same steps by hand:
 

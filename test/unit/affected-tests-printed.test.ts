@@ -4,11 +4,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { affectedTests, isTestFile } from '../../scripts/affected-tests/core.ts';
+import { affectedTests } from '../../scripts/affected-tests/core.ts';
 import { printedFor } from '../../scripts/affected-tests.ts';
 import {
   checkoutOf,
-  INTEGRATION,
   MERGE_BASE,
   ok,
   TYPESCRIPT,
@@ -23,7 +22,6 @@ const files: Record<string, string> = {
   'src/cli/tested.ts': 'export const tested = 1;\n',
   'src/cli/lonely.ts': 'export const lonely = 1;\n',
   'test/unit/tested.test.ts': "import '../../src/cli/tested.ts';\n",
-  'test/integration/opted.test.ts': "import '../helpers/real-claude.ts';\n",
   'test/integration/plain.test.ts': "import '../../src/cli/tested.ts';\n",
 };
 
@@ -46,17 +44,6 @@ describe('printedFor', () => {
       checkout({ [TYPESCRIPT]: ok(z('src/cli/tested.ts', 'test/unit/tested.test.ts')) }),
     );
     assert.equal(printed, '');
-  });
-
-  it('prints every opted-in integration test with --real-claude --all', async () => {
-    const printed = await printedFor(
-      ['--real-claude', '--all'],
-      cwd,
-      checkout({
-        [INTEGRATION]: ok(z('test/integration/plain.test.ts', 'test/integration/opted.test.ts')),
-      }),
-    );
-    assert.equal(printed, 'test/integration/opted.test.ts\n');
   });
 
   it('prints the test files the change reaches with no option', async () => {
@@ -88,26 +75,12 @@ describe('printedFor', () => {
   it('refuses an option it does not know', async () => {
     await assert.rejects(printedFor(['--nope'], cwd, checkout({})), /--nope/);
   });
-
-  it('refuses --untested together with --real-claude, which it would drop', async () => {
-    await assert.rejects(
-      printedFor(['--untested', '--real-claude'], cwd, checkout({})),
-      /--untested.*--real-claude/,
-    );
-  });
-
-  it('refuses --untested together with --all, which it would drop', async () => {
-    await assert.rejects(
-      printedFor(['--untested', '--all'], cwd, checkout({})),
-      /--untested.*--all/,
-    );
-  });
 });
 
 describe('affectedTests at the direct reach', () => {
   it('reaches no test file for a changed helper that nothing imports', () => {
     const texts = new Map([['test/helpers/unused.ts', 'export const unused = 1;\n']]);
-    assert.deepEqual(affectedTests(['test/helpers/unused.ts'], texts, isTestFile, 'direct'), {
+    assert.deepEqual(affectedTests(['test/helpers/unused.ts'], texts, 'direct'), {
       kind: 'some',
       files: [],
     });

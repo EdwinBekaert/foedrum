@@ -255,6 +255,13 @@ export const BreweryConfig = z
       .describe(
         'How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap (ADR 0526)',
       ),
+    lessonRepeats: z
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)',
+      ),
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)',
     ),

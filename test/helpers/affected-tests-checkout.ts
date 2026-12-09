@@ -11,7 +11,6 @@ export const z = (...paths: string[]): string => paths.map((path) => `${path}\0`
 export const MERGE_BASE = 'merge-base HEAD origin/main';
 export const UNTRACKED = 'ls-files -z --others --exclude-standard';
 export const TYPESCRIPT = 'ls-files -z --cached --others --exclude-standard -- *.ts';
-export const INTEGRATION = 'ls-files -z -- test/integration/*.test.ts';
 
 // The checkout the script reads at `where`; a git command not in `answers` fails the test.
 export const checkoutOf = (files: Record<string, string>, answers: Record<string, OkGitResult>) => {

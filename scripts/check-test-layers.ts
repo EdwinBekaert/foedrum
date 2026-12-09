@@ -19,8 +19,9 @@ export interface LayerProblem {
 }
 
 // Files in those folders that may import child_process or the real process runner anyway, by
-// path relative to test/ with forward slashes, each with the reason. Empty by default: move a
-// test that needs a real process to test/integration/ instead. An entry whose file imports
+// path relative to test/ with forward slashes, each with the reason. Empty by default: test it
+// through a fake runner or a recording Spawner on recorded tool answers instead (ADR 1673). An
+// entry whose file imports
 // neither is itself reported, so the list cannot go stale.
 export const EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   // ['unit/example.test.ts', 'why this test must start a process'],
@@ -51,9 +52,9 @@ const importsRealRunner = (source: string): boolean =>
   );
 
 const IMPORTS =
-  'imports child_process, but unit, property and chaos tests start no processes: move the test to test/integration/ (ADR 0021)';
+  'imports child_process, but unit, property and chaos tests start no processes: test it through a fake runner or a recording Spawner, on recorded tool answers (ADR 0021, ADR 1673)';
 const RUNNER =
-  'imports the real process runner, but unit, property and chaos tests start no processes: inject a fake runner, or move the test to test/integration/ (ADR 0021)';
+  'imports the real process runner, but unit, property and chaos tests start no processes: inject a fake runner, or a recording Spawner, on recorded tool answers (ADR 0021, ADR 1673)';
 const STALE =
   'is on the exception list but does not import child_process or the real process runner: remove the entry from scripts/check-test-layers.ts';
 

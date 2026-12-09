@@ -1,8 +1,8 @@
-// The terminal `foedrum brew` and `foedrum serve` keep a live line on: Node's
-// `tty.WriteStream` behind `LiveTerminal`, given only when standard output is a TTY, `TERM` is not
-// `dumb` and `CI` is not set.
+// The terminals `foedrum brew` keeps a live line on and `foedrum serve` keeps its live lines on:
+// Node's `tty.WriteStream` behind `LiveTerminal` and `LiveLinesTerminal`, given only when standard
+// output is a TTY, `TERM` is not `dumb` and `CI` is not set.
 
-import type { LiveTerminal } from './serve.ts';
+import type { LiveLinesTerminal, LiveTerminal } from './serve.ts';
 
 /** The part of `tty.WriteStream` the live line and the board use. */
 export interface TerminalStream {
@@ -32,43 +32,71 @@ export interface BoardTerminal {
   finish: () => void;
 }
 
+/**
+ * Moves the cursor from the end of the last of the `shown` lines on screen to the start of the
+ * first. A terminal that got narrower has rewrapped them, so the way up counts the screen rows each
+ * takes at the width now.
+ */
+const backUp = (stream: TerminalStream, shown: readonly string[]): void => {
+  const width = stream.columns;
+  const up = shown.reduce(
+    (sum, line) =>
+      sum + (width === undefined || width < 1 ? 1 : Math.max(1, Math.ceil(line.length / width))),
+    0,
+  );
+  if (up > 1) stream.moveCursor(0, 1 - up);
+  stream.cursorTo(0);
+};
+
+/**
+ * Draws `lines` over the `shown` ones: back up to the first, then each line over the old one with
+ * what is left to its right cleared, and everything below the last: never a blank frame between two
+ * draws.
+ */
+const drawOver = (
+  stream: TerminalStream,
+  shown: readonly string[],
+  lines: readonly string[],
+): void => {
+  backUp(stream, shown);
+  lines.forEach((line, i) => {
+    if (i > 0) stream.write('\n');
+    stream.write(line);
+    stream.clearLine(1);
+  });
+  stream.clearScreenDown();
+};
+
+/** Whether `stream` in `env` is a terminal that takes a live line: the rule at the top. */
+const takesLive = (
+  stream: TerminalStream,
+  env: Readonly<Record<string, string | undefined>>,
+): boolean => stream.isTTY === true && env.TERM !== 'dumb' && env.CI === undefined;
+
+/** Calls `handler` when `stream` is resized; the returned function stops it. */
+const resizing =
+  (stream: TerminalStream) =>
+  (handler: () => void): (() => void) => {
+    stream.on('resize', handler);
+    return () => {
+      stream.off('resize', handler);
+    };
+  };
+
 /** The board terminal over `stream` when the rule above holds in `env`, else none. */
 export const boardTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
 ): BoardTerminal | undefined => {
-  if (stream.isTTY !== true || env.TERM === 'dumb' || env.CI !== undefined) return undefined;
+  if (!takesLive(stream, env)) return undefined;
   // The lines of the board on screen now: the cursor rests at the end of the last one.
   let shown: readonly string[] = [];
   return {
     columns: () => stream.columns,
     rows: () => stream.rows,
-    onResize: (handler) => {
-      stream.on('resize', handler);
-      return () => {
-        stream.off('resize', handler);
-      };
-    },
-    // Back up to the first line, then each line over the old one and clear what is left to its
-    // right, and everything below the last: never a blank frame between two boards.
-    // A terminal that got narrower has rewrapped the old lines, so the way up counts the screen
-    // rows each takes at the width now.
+    onResize: resizing(stream),
     redraw: (lines) => {
-      const width = stream.columns;
-      const up = shown.reduce(
-        (sum, line) =>
-          sum +
-          (width === undefined || width < 1 ? 1 : Math.max(1, Math.ceil(line.length / width))),
-        0,
-      );
-      if (up > 1) stream.moveCursor(0, 1 - up);
-      stream.cursorTo(0);
-      lines.forEach((line, i) => {
-        if (i > 0) stream.write('\n');
-        stream.write(line);
-        stream.clearLine(1);
-      });
-      stream.clearScreenDown();
+      drawOver(stream, shown, lines);
       shown = lines;
     },
     finish: () => {
@@ -107,13 +135,53 @@ export interface StdoutTerminal extends LiveTerminal {
   print: (line: string) => void;
 }
 
+/** The live lines' terminal, and the way every lasting line reaches it. */
+export interface StdoutLinesTerminal extends LiveLinesTerminal {
+  /** Prints a lasting line: clears the live lines, writes `line`, and draws the live lines again. */
+  print: (line: string) => void;
+}
+
+/** The live lines' terminal over `stream` when the rule above holds in `env`, else none. */
+export const liveLinesTerminal = (
+  stream: TerminalStream,
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform,
+): StdoutLinesTerminal | undefined => {
+  if (!takesLive(stream, env)) return undefined;
+  // The lines on screen now, so a lasting line from anywhere can go above them.
+  let shown: readonly string[] = [];
+  const clear = (): void => {
+    backUp(stream, shown);
+    stream.clearScreenDown();
+    shown = [];
+  };
+  const redraw = (lines: readonly string[]): void => {
+    drawOver(stream, shown, lines);
+    shown = lines;
+  };
+  return {
+    marks: marksOf(env, platform),
+    columns: () => stream.columns,
+    rows: () => stream.rows,
+    onResize: resizing(stream),
+    clear,
+    redraw,
+    print: (line) => {
+      const live = shown;
+      if (live.length > 0) clear();
+      stream.write(`${line}\n`);
+      if (live.length > 0) redraw(live);
+    },
+  };
+};
+
 /** The live terminal over `stream` when the rule above holds in `env`, else none. */
 export const liveTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform,
 ): StdoutTerminal | undefined => {
-  if (stream.isTTY !== true || env.TERM === 'dumb' || env.CI !== undefined) return undefined;
+  if (!takesLive(stream, env)) return undefined;
   // The live line on screen now, so a lasting line from anywhere can go over it.
   let shown: string | undefined;
   const clear = (): void => {
@@ -132,12 +200,7 @@ export const liveTerminal = (
   return {
     marks: marksOf(env, platform),
     columns: () => stream.columns,
-    onResize: (handler) => {
-      stream.on('resize', handler);
-      return () => {
-        stream.off('resize', handler);
-      };
-    },
+    onResize: resizing(stream),
     clear,
     rewrite,
     print: (line) => {

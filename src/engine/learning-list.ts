@@ -2,25 +2,163 @@
 // engine builds the numbered question from the proposals, and reads the answer as the numbers
 // accepted. Pure: no process starts.
 
+import { proposeRule } from '../brewers/house-yeast.ts';
+import { quoted } from '../checks/quoted.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
+import type { State } from './fold.ts';
+import { receiptParts } from './receipt.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
 
+/** The one line that says how many of `total` proposals the check left out, and why. */
+export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
+  `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
+
+/**
+ * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
+ * left, each JSON-quoted, since the model that wrote them must not pass for an option, then the
+ * counts of its receipt. None for an attempt that did not finish, or that the store does not hold.
+ */
+const evidenceOf = (
+  state: State,
+  { batch, step, attempt }: LearningProposal['sources'][number],
+) => {
+  const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+  if (found?.phase !== 'finished') return [];
+  const { receipt, usage, handover = [] } = found;
+  const counts =
+    receipt === undefined
+      ? []
+      : [
+          // A tool's name or a refused prefix is the stream's text: it keeps to one line.
+          ...receiptParts(receipt, usage, (text) => text.replace(/\s+/g, ' ')),
+          ...(receipt.toolErrors === 0
+            ? []
+            : [`${receipt.toolErrors} tool error${receipt.toolErrors === 1 ? '' : 's'}`]),
+        ];
+  return [
+    [
+      `evidence ${batch} ${step}#${attempt}:`,
+      ...handover.map(quoted),
+      ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
+    ].join(' '),
+  ];
+};
+
 /**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
+ * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
+ * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
+ * evidence of its sources, on the same line.
  */
-export const learningQuestion = (proposals: readonly LearningProposal[]): Question => ({
+export const learningQuestion = (
+  proposals: readonly LearningProposal[],
+  refused: ProposalCheck['refused'] = [],
+  state?: State,
+): Question => ({
   q: 'Which proposals do you accept?',
   options: [
-    ...proposals.map(({ kind, text, scope }, at) => `${at + 1}. ${kind}: ${text} (${scope})`),
+    ...proposals.map(({ kind, text, scope, sources }, at) =>
+      [
+        `${at + 1}. ${kind}: ${text} (${scope})`,
+        ...(state === undefined ? [] : sources.flatMap((source) => evidenceOf(state, source))),
+      ].join(' '),
+    ),
     NONE,
   ],
   recommended: NONE,
-  whyBlocking: 'A person accepts what the Brewery learns, by the numbers of its proposals',
+  whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
+    refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
+  }`,
+  lessons: proposals.map(({ id, sources }) => ({ id, sources })),
 });
+
+/** What the store records of the batches a list's proposals cite and of the lists a person answered. */
+export interface LessonFacts {
+  /** Every batch of the store in the store's order, and whether a sign of a wrong recipe is on it. */
+  batches: readonly { id: string; signed: boolean }[];
+  /**
+   * A proposal an earlier list offered and its answer left out, with the batch that list was in and
+   * how many batches the store held when the list was answered.
+   */
+  rejected: readonly {
+    id: string;
+    batch: string;
+    answeredAt: number;
+    sources: LearningProposal['sources'];
+  }[];
+}
+
+/**
+ * The proposals of a list that reach a person, and those the check refused with the reason. The
+ * `store` is what the check read, which each kept proposal's option quotes the evidence of.
+ */
+export interface ProposalCheck {
+  kept: readonly LearningProposal[];
+  refused: readonly { id: string; why: string }[];
+  store?: State;
+}
+
+const sameSource = (
+  a: LearningProposal['sources'][number],
+  b: LearningProposal['sources'][number],
+) => a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
+/**
+ * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
+ * shared counter of ADR 0908b. A proposal a person left out counts only the batches the store gained
+ * after the latest answer of a list that left out its id or a source it cites, never a batch that list
+ * cited, and a guidance change only batches with a sign.
+ */
+export const checkProposals = (
+  proposals: readonly LearningProposal[],
+  facts: LessonFacts,
+  lessonRepeats: number,
+): ProposalCheck => {
+  const kept: LearningProposal[] = [];
+  const refused: { id: string; why: string }[] = [];
+  for (const proposal of proposals) {
+    const leftOut = facts.rejected.filter(
+      ({ id, sources }) =>
+        id === proposal.id ||
+        sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
+    );
+    const answered = Math.max(0, ...leftOut.map(({ answeredAt }) => answeredAt));
+    // A batch a list may hold after its own, since it ran long, is old teaching once that list cited it.
+    const seen = new Set(leftOut.flatMap(({ sources }) => sources.map(({ batch }) => batch)));
+    const counted = new Set(
+      facts.batches
+        .filter(
+          ({ id, signed }, at) =>
+            at >= answered && !seen.has(id) && (signed || proposal.kind === 'rule'),
+        )
+        .map(({ id }) => id),
+    );
+    const candidates = proposal.sources
+      .filter(({ batch }) => counted.has(batch))
+      .map(({ batch }) => ({
+        lesson: proposal.id,
+        review: batch,
+        source: batch,
+        seen: '1970-01-01',
+        kind: 'semantic' as const,
+        scope: {},
+        rule: proposal.text,
+      }));
+    if (proposeRule(candidates, proposal.id, lessonRepeats) !== undefined) kept.push(proposal);
+    else {
+      const batches = new Set(candidates.map(({ review }) => review)).size;
+      refused.push({
+        id: proposal.id,
+        why: `${batches} of ${lessonRepeats} batches that count cite it`,
+      });
+    }
+  }
+  return { kept, refused };
+};
 
 /**
  * The numbers a person's `answer` accepts among `count` proposals: numbers separated by commas, each

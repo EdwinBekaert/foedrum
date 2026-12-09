@@ -94,6 +94,12 @@ There is no `noPush` guard: a brewer that names it fails the load, and a brewer'
 The Cellarman's prompt asks for a failing test of its own, in a test file the batch added, before any line or branch the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), then the code, and leaves the line out otherwise; a test that belongs in an older test file stays a finding for the Gauger.
 It also says to run the `testChanged` input after its last code commit and fix each untested line it prints before it ends: `scripts/test-changed.ts` prints the changed lines no test ran, in green's words, and exits as the run does ([ADR 0541](../../adr/0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md)).
 
+## The tests a brewer writes start no tool
+
+The Gauger's and the Cellarman's prompts say that a test starts no external tool (git, npm, a shell, gh, an agent CLI).
+A thin shell over a tool is tested on the commands it builds, as a fake records them, and on the tool's answers recorded once as fixtures.
+The repository's own rules, in its CLAUDE.md or test docs, win where they say otherwise ([ADR 1673](../../adr/1673-only-the-demo-s-two-tests-start-a-real-tool.md)).
+
 ## Prompt assembly
 
 Every brewer prompt is built by one function, `assembleBrewerPrompt` (`src/brewers/prompt.ts`): the instructions, then the rule, then each input between `untrusted-input-<nonce>` tags with its source ([ADR 0041](../../adr/0041-untrusted-input-in-per-prompt-nonce-tags.md)).
