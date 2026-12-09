@@ -704,8 +704,8 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
 
 /**
  * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
- * the attempt of the step after the choice; none for another attempt, or when the answer had no
- * note.
+ * the attempt of the step after the choice, and its retries and answered attempts; none for another
+ * attempt, or when the answer had no note.
  */
 export function answerNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { note, for: after } = batch.answerNote ?? {};
