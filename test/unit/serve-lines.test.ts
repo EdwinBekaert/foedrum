@@ -210,6 +210,79 @@ describe('lastingLines', () => {
     });
   });
 
+  describe('a stop of a kind never seen (ADR 1308e)', () => {
+    const resumed = eventBuilders['batch.resumed']({
+      batchId: '12-1',
+      by: 'ann',
+      via: 'terminal',
+      action: 'retry',
+    });
+    /** A second stop of batch 12 at brew, for another reason than the blocker `stuck` gives. */
+    const missedDeadline = eventBuilders['batch.stuck']({
+      ...stuck('12-1'),
+      reason: { kind: 'deadline_passed', stepId: 'brew', deadlineAt: at },
+    });
+    const first = [...brewing, eventBuilders['batch.stuck'](stuck('12-1'))];
+    const again = [resumed, ...running('12-1', 'brew', 2)];
+    const other = [...ordered('13-1', 13), eventBuilders['batch.stuck'](stuck('13-1'))];
+
+    it('marks the line with new kind: when no earlier stop had its fingerprint', () => {
+      const lines = between(brewing, [eventBuilders['batch.stuck'](stuck('12-1'))]);
+      assert.equal(lines.length, 1, lines.join('\n'));
+      const [line = ''] = lines;
+      assert.match(line, /^#12 is stuck: new kind: blocked at brew/);
+      assert.match(line, /claude is not installed/);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
+    });
+
+    it('marks a stop of another kind than the batch had before', () => {
+      const [line = ''] = between(first, [...again, missedDeadline]).filter((each) =>
+        each.includes('is stuck'),
+      );
+      assert.match(line, /^#12 is stuck: new kind: deadline passed at brew/);
+    });
+
+    it('marks a cut sentence too, and still ends the line with (foedrum stuck)', () => {
+      const long = eventBuilders['batch.stuck']({
+        ...stuck('12-1'),
+        reason: {
+          kind: 'blocked',
+          stepId: 'brew',
+          blockerKind: 'environment',
+          summary: 'x'.repeat(300),
+        },
+      });
+      const [line = ''] = between(brewing, [long]);
+      assert.match(line, /^#12 is stuck: new kind: blocked at brew/);
+      assert.ok(line.includes('…'), line);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
+    });
+
+    it('adds no mark when an earlier stop of another batch had its fingerprint: regression test', () => {
+      const lines = between([...brewing, ...other], [eventBuilders['batch.stuck'](stuck('12-1'))]);
+      assert.equal(lines.length, 1, lines.join('\n'));
+      const [line = ''] = lines;
+      assert.match(line, /^#12 is stuck: blocked at brew/);
+      assert.ok(!line.includes('new kind'), line);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
+    });
+
+    it('adds no mark when an earlier stop of the same batch had its fingerprint: regression test', () => {
+      const [line = ''] = between(first, [...again, eventBuilders['batch.stuck'](stuck('12-1'))]);
+      assert.match(line, /^#12 is stuck: blocked at brew/);
+      assert.ok(!line.includes('new kind'), line);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
+    });
+
+    it('marks a stop that an earlier stop of another batch at the same step does not share a kind with', () => {
+      const [line = ''] = between(
+        [...brewing, ...ordered('13-1', 13), eventBuilders['batch.stuck'](stuck('13-1'))],
+        [missedDeadline],
+      );
+      assert.match(line, /^#12 is stuck: new kind: deadline passed at brew/);
+    });
+  });
+
   describe('a pull request (ADR 0434)', () => {
     const tapped = [...brewing, eventBuilders['step.finished'](succeeded('12-1', 'brew'))];
 

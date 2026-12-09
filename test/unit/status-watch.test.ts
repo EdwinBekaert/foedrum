@@ -367,10 +367,119 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         ),
         new Map([
           [2, '  reminder 2026-10-27 09:00 UTC'],
-          [3, '  blocked at review (findings): denied Bash(curl) (foedrum stuck)'],
+          [3, '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)'],
         ]),
       ),
     ]);
+  });
+
+  describe('the mark of a stop of a kind never seen (ADR 1308e)', () => {
+    /** `issue`'s first batch Stuck because its deadline passed at `review`. */
+    const deadlineStop = (issue: number) =>
+      eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: `${issue}-1`,
+        reason: { kind: 'deadline_passed', stepId: 'review', deadlineAt: DEADLINE },
+        options: ['retry', 'cancel'],
+        remindAt: REMIND,
+      });
+    const cancelled = (issue: number) =>
+      eventBuilders['batch.cancelled']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: `${issue}-1`,
+        by: 'bob',
+        via: 'comment',
+      });
+    const retried = (issue: number) =>
+      eventBuilders['batch.resumed']({
+        batchId: `${issue}-1`,
+        by: 'bob',
+        via: 'terminal',
+        action: 'retry',
+      });
+    /** The last line of the first board: the line under the row of the last batch. */
+    const lastLine = async (events: Event[]): Promise<string | undefined> => {
+      const { frames } = await watched({ states: [stateOf(events)] });
+      return frames[0]?.at(-1);
+    };
+
+    it('puts new kind: before the sentence of a Stuck row whose fingerprint no stop had before', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(14)),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
+
+    it('puts it on a stop of another kind than the stop of a batch that was cancelled, which the board no longer lists', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(13)),
+        deadlineStop(13),
+        cancelled(13),
+        eventBuilders['batch.ordered'](orderOf(14)),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
+
+    it('leaves it off a stop whose fingerprint a stop of a cancelled batch had, which the board no longer lists: regression test', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(13)),
+        eventBuilders['batch.stuck'](findingsBlock(13, 'tests fail')),
+        cancelled(13),
+        eventBuilders['batch.ordered'](orderOf(14)),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
+
+    it('leaves it off a stop whose fingerprint a stop of another live batch had before: regression test', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(13)),
+        eventBuilders['batch.stuck'](findingsBlock(13, 'tests fail')),
+        eventBuilders['batch.ordered'](orderOf(14)),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
+
+    it('leaves it off a stop whose fingerprint an earlier stop of the same batch had: regression test', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(14)),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'tests fail')),
+        retried(14),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
+
+    it('puts it on a stop of another kind than the earlier stop of the same batch', async () => {
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(14)),
+        deadlineStop(14),
+        retried(14),
+        eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      ];
+      assert.equal(
+        await lastLine(events),
+        '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      );
+    });
   });
 
   it("leads each row with its Brewery issue's number, its state and what it does, and ends it with the batch's brewed time, a dash while no attempt has started, the columns aligned (ADR 0456)", async () => {
@@ -469,7 +578,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     assert.equal(frames[0]?.[1], columns([rowOf('#12', 'running', '', '', '0s')], '')[0]);
   });
 
-  it('keeps the number, the state and the brewed time in view on a terminal of 68 columns, and the reason on a line under them', async () => {
+  it('keeps the number, the state and the brewed time in view on a terminal of 68 columns, and the reason on a line under them that the terminal cuts', async () => {
     const events: Event[] = [
       eventBuilders['batch.ordered'](orderOf(14)),
       eventBuilders['step.scheduled']({ ...stepOf(14, 'implement'), deadlineAt: DEADLINE }),
@@ -477,10 +586,12 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)', iso(T0))),
     ];
     const { frames } = await watched({ states: [stateOf(events)], columns: 68 });
+    const message = '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)';
     assert.deepEqual(frames[0]?.slice(1), [
       '#14  waiting for you  look at a failure    3h 23m',
-      '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      message.slice(0, 67),
     ]);
+    assert.equal(frames[0]?.[2]?.length, 67);
   });
 
   it('writes a brewed time of an hour or more in hours and minutes', async () => {
@@ -612,7 +723,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}blocked at review \(findings\): denied Bash\(curl\) \(foedrum stuck\); failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
+      /^ {2}new kind: blocked at review \(findings\): denied Bash\(curl\) \(foedrum stuck\); failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
     );
   });
 
@@ -655,7 +766,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}stalled at implement since 2026-10-25 09:55 UTC \(4 min\)[^;]* \(foedrum stuck\)$/,
+      /^ {2}new kind: stalled at implement since 2026-10-25 09:55 UTC \(4 min\)[^;]* \(foedrum stuck\)$/,
     );
   });
 
@@ -1154,7 +1265,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
     });
     const { frames } = await watched({ states: [stateOf(claimed([stuck]))], names });
     assert.equal(frames[0]?.[2], '  app #7');
-    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+    assert.match(frames[0]?.[3] ?? '', /^ {2}new kind: blocked at review/);
   });
 
   it("puts a Stuck batch's pause on a line of its own under its reason", async () => {
@@ -1176,7 +1287,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       via: 'terminal',
     });
     const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))], names });
-    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+    assert.match(frames[0]?.[3] ?? '', /^ {2}new kind: blocked at review/);
     assert.doesNotMatch(frames[0]?.[3] ?? '', /paused/);
     assert.equal(frames[0]?.[4], '  paused by ann');
   });
@@ -1418,7 +1529,7 @@ describe("foedrum status --watch: a running batch's few words (ADR 0558)", () =>
       running,
       '  implement #1 / 0s',
       stuck,
-      '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)',
     ]);
   });
 
