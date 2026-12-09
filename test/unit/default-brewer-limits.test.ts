@@ -27,6 +27,7 @@ const writers = ['gauger', 'cellarman', 'finer-fine', 'finer-polish', 'brewmaste
 // A turn count each of the others' maxTurns is at least twice, so it stays a far backstop.
 const others = {
   brett: 60,
+  cropper: 60,
   innkeeper: 30,
   'maltster-map': 60,
   'maltster-survey': 60,

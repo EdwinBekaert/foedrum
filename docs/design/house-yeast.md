@@ -42,7 +42,7 @@ A repository-layer rule ships in the same bottle as the fix that taught it.
 A human always approves a rule.
 
 **A brewer's handover** ([ADR 0340](../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)): an out doc's `handover` is what a brewer learned, kept on its `step.finished` as a proposal, in no later prompt but that of a brewer that asks for the `learnings` input ([ADR 0908d](../adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md)).
-It is not a candidate, and nothing makes a rule of it yet: how a person sorts a line is #908.
+It is not a candidate: a person sorts the lines through the `repitch` recipe, whose read-only cropper reads them in its `learnings` input, as data under the prompt's nonce, and proposes rules and guidance changes that a person accepts by number, so a proposal reaches a later prompt only by that answer ([ADR 0908g](../adr/0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md)).
 
 **Foedrum's own reviews** ([ADR 0122](../adr/0122-house-yeast-for-foedrum-s-own-reviews-candidates-in-the-main-checkout-rules-per-lens.md)): until the state branch carries them, `/brew-review` records candidates in `.foedrum/house-yeast-candidates.jsonl` of the main checkout, which every worktree shares.
 Each lens reads the rules at the base whose scope matches the change, within the budget, and the summary names the rules the budget cut and flags structural rules as promotion candidates.
