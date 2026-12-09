@@ -99,7 +99,7 @@ export const migrateAgents = async (
 
   // Held to the end: the state branch's other writer would race the rewrite.
   const writerLock = write ? takeFileLock(join(workRoot, 'state.lock'), lockWaitMs) : undefined;
-  try {
+  const carryOut = async (): Promise<{ ok: boolean; lines: string[] }> => {
     if (write) {
       if (writerLock === undefined)
         return refuse("another process holds the state branch's writer lock");
@@ -144,14 +144,21 @@ export const migrateAgents = async (
       ok: true,
       lines: [...plan.lines, `wrote ${plan.files.length} logs, pushed ${STATE_BRANCH}`],
     };
+  };
+
+  // Assigned, not returned from the try: coverage counts the code after a try whose paths all return as unrun.
+  let outcome: { ok: boolean; lines: string[] };
+  try {
+    outcome = await carryOut();
   } catch (error) {
-    return {
+    outcome = {
       ok: false,
       lines: [`failed: ${(error as Error).message}; the store is moved aside only after the push`],
     };
   } finally {
     writerLock?.release();
   }
+  return outcome;
 };
 
 export interface CliDeps {
