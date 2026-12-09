@@ -18,6 +18,7 @@ import { type HumanCommand, orderRefusal } from '../engine/decide.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
   emptyState,
+  fold,
   foldedBatch,
   InvalidLogError,
   orderKey,
@@ -49,6 +50,7 @@ import { stopAtText } from '../engine/pauses.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
+import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { worktreeClaims } from '../engine/worktree-claims.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -56,7 +58,7 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
   AnswerCommand,
   ApproveCommand,
-  type BatchOrIssue,
+  BatchOrIssue,
   BrewCommand,
   BrewersCommand,
   CancelCommand,
@@ -130,6 +132,11 @@ export interface RegisteredCommand {
   flags?: readonly string[];
   /** What `--help`'s row shows for its options and flags, which it then lists below the table. */
   synopsis?: string;
+  /**
+   * What follows "missing <...>" in the line for a command given too few arguments: the form to
+   * type, from the positionals given so far. Absent when the line says no more.
+   */
+  missingHint?: (given: readonly string[], context: CliContext) => string;
   /** Why the plugin does not carry it, when it does not; the parity test reads it. */
   terminalOnly?: string;
   /** Validates the input against the command's schema, then runs its handler. */
@@ -148,6 +155,7 @@ interface CommandDefinition<S extends z.ZodType> {
   repeated?: readonly string[];
   flags?: readonly string[];
   synopsis?: string;
+  missingHint?: (given: readonly string[], context: CliContext) => string;
   terminalOnly?: string;
   schema: S;
   handler: (input: z.output<S>, context: CliContext) => Promise<CliResult>;
@@ -718,6 +726,43 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 
+/** The forms of `answer` at the stop `batchId` waits at, when it offers `answer`; none otherwise. */
+const answerFormsAt = (state: State, batchId: string): string[] => {
+  const lane = state.batches.get(batchId)?.lane;
+  return lane?.kind === 'stuck' && lane.options.includes('answer')
+    ? answerFormsOf(lane.reason)
+    : [];
+};
+
+/**
+ * What `foedrum answer` adds to "missing <answers>" or "missing <issue>": the forms of the stop of
+ * the batch `given` names, or of every stop when none is named; nothing when the batch has no stop
+ * that takes an answer or no store.
+ */
+function answerHint(given: readonly string[], context: CliContext): string {
+  const [issue] = given;
+  if (issue === undefined) {
+    const every = [answerForms.questions(2), ...answerForms.findings, ...answerForms.proposals];
+    return `; type ${typedAnswers('<issue>', every)}`;
+  }
+  const store = context.openStore(storePath(context.cwd));
+  if (store === undefined) return '';
+  let state: State;
+  try {
+    state = fold(store.eventsAfter(0).map(({ event }) => event));
+  } catch (error) {
+    store.close();
+    if (error instanceof InvalidLogError) return '';
+    throw error;
+  }
+  store.close();
+  const target = BatchOrIssue.safeParse(issue);
+  const batch = target.success ? batchNamed(state, target.data, 'answer', context) : undefined;
+  if (typeof batch !== 'string') return '';
+  const forms = answerFormsAt(state, batch);
+  return forms.length === 0 ? '' : `; type ${typedAnswers(calledOf(state, batch), forms)}`;
+}
+
 /**
  * The open findings of `batch`'s findings stop when it offers the answer to them; none
  * for a batch that is not Stuck at one.
@@ -1052,6 +1097,7 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: ['issue'],
     rest: 'answers',
     options: { note: 'text' },
+    missingHint: answerHint,
     schema: AnswerCommand,
     handler: async ({ issue, answers, note }, context) =>
       changeBatch(
@@ -1060,6 +1106,7 @@ export const commands: readonly RegisteredCommand[] = [
         context,
         async (batch, issued, state) => {
           const asked = questionsOf(state(), batch);
+          const noted = note === undefined ? {} : { note };
           // The words after allow are its reason, which the engine checks.
           const [first, ...reason] = answers;
           const open = answerableFindings(state(), batch);
@@ -1079,13 +1126,7 @@ export const commands: readonly RegisteredCommand[] = [
               ...issued(batch),
               answers: [],
               findings: { ...findings, ...(gauger.length === 0 ? {} : { gauger }) },
-              ...(note === undefined ? {} : { note }),
-            };
-          }
-          // No other answer reads a note, so it is refused rather than lost.
-          if (note !== undefined) {
-            return {
-              refused: 'answer --note is for the fix round of a findings answer (ADR 0469)',
+              ...noted,
             };
           }
           if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
@@ -1094,6 +1135,7 @@ export const commands: readonly RegisteredCommand[] = [
               ...issued(batch),
               answers: [{ q: PUSH_REFUSED_QUESTION, answer: first }],
               why: reason.join(' '),
+              ...noted,
             };
           }
           // Only the reason of an allow may hold a blank word, which the schema let through.
@@ -1103,8 +1145,9 @@ export const commands: readonly RegisteredCommand[] = [
           // A batch that asks nothing is decide's to refuse, with its reason.
           if (asked.length > 0 && answers.length !== asked.length) {
             const questions = asked.length === 1 ? '1 question' : `${asked.length} questions`;
+            const typed = typedAnswers(calledOf(state(), batch), answerFormsAt(state(), batch));
             return {
-              refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order`,
+              refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
             };
           }
           return {
@@ -1114,6 +1157,7 @@ export const commands: readonly RegisteredCommand[] = [
             answers: asked.flatMap((q, i) =>
               answers.slice(i, i + 1).map((answer) => ({ q, answer })),
             ),
+            ...noted,
           };
         },
         true,

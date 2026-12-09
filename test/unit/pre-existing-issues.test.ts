@@ -75,6 +75,7 @@ const old: TastingFinding = {
   lens: 'diff/correctness',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
+  confidence: 0.5,
 };
 const made: TastingFinding = {
   file: 'src/new.ts',
@@ -82,6 +83,7 @@ const made: TastingFinding = {
   severity: 'major',
   why: 'The flag is read twice',
   introduced: true,
+  confidence: 0.9,
 };
 const leftAsIt: Disposition = {
   file: 'src/old.ts',

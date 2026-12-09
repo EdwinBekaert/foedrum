@@ -12,6 +12,7 @@ import { pathInside } from '../../src/platform/paths.ts';
 import { ClaudeToolResult, ClaudeToolUse } from '../../src/schemas/claude-stream.ts';
 import type { Event, GravityReading, Usage } from '../../src/schemas/events.ts';
 import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
+import type { KeptFinding } from '../../src/schemas/out-doc.ts';
 import { planOf } from '../../src/schemas/plan.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { FakeApiComment } from '../../test/helpers/fake-github-api.ts';
@@ -19,6 +20,7 @@ import type { Scripted } from '../../test/helpers/nip-fixture.ts';
 import { TARGET } from '../demo/core.ts';
 import {
   backTo,
+  type DocOf,
   escapeCell,
   IMPLEMENT,
   levelOf,
@@ -28,8 +30,10 @@ import {
   placeShown,
   type RunRecord,
   recordIn,
+  recordOf,
   runFailure,
   runsOfSetup,
+  type SetupName,
   stepIdOf,
   TASTE,
   type TasterAttempt,
@@ -315,7 +319,7 @@ const tastingRecipeText = (
 
 /** The two Taster texts the setups start from. */
 export interface Tasters {
-  /** `today`'s pinned text, the one at `TODAY_COMMIT`. */
+  /** `today`'s pinned text, the one at `TODAY_COMMIT`, through `askingConfidence`. */
   today: string;
   /** The Taster that reads the rules, the fixture's `READS_TASTER`. */
   reads: string;
@@ -471,6 +475,13 @@ export const realCommentsOf = (
       ]
     : [];
 
+/**
+ * `today`'s pinned Taster text with the confidence the finding schema requires asked for: the text
+ * was written before the field, so each finding it taught would be refused (ADR 0817).
+ */
+export const askingConfidence = (text: string): string =>
+  `${text.trimEnd()}\n\nEvery finding in your out doc also has a required "confidence": a number from 0 to 1 for how sure you are that it is a real problem, 1 certain and 0 a guess. It moves nothing: your verdict follows from severity alone.\n`;
+
 /** Throws when `today`'s pinned Taster is the reading Taster's text: the comparison would be of nothing. */
 export const refuseSameTaster = (today: string, reads: string): void => {
   const lines = (text: string): string => text.replaceAll('\r\n', '\n');
@@ -513,6 +524,8 @@ interface TranscriptReads {
   problem?: string;
   /** Its out doc's text past the frontmatter. */
   body?: string;
+  /** Its out doc as the last call left it, frontmatter and all. */
+  doc?: string;
   /** The models the session ran on, by what the model's own lines name. */
   models: readonly string[];
 }
@@ -696,8 +709,48 @@ export const transcriptReads = (transcript: string, worktree: string): Transcrip
     models: [...models],
     ...(problem === undefined ? {} : { problem }),
     ...(body === '' ? {} : { body }),
+    ...(doc === '' ? {} : { doc }),
   };
 };
+
+/** The session of each attempt that started with one, by its step's id and attempt. */
+const sessionsOf = (events: readonly { event: Event }[]) => {
+  const sessions = new Map<string, { id: string; worktree: string }>();
+  for (const { event } of events) {
+    if (event.type === 'step.started' && event.session !== undefined) {
+      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
+    }
+  }
+  return sessions;
+};
+
+/**
+ * The out doc each finished attempt wrote, by its step's id and attempt, from its session's
+ * transcript; undefined for an attempt with no session or no transcript, or whose calls left no doc.
+ */
+export const docsOf = (
+  events: readonly { event: Event }[],
+  transcriptOf: (sessionId: string, worktree: string) => string | undefined,
+): DocOf => {
+  const sessions = sessionsOf(events);
+  return (stepId, attempt) => {
+    const session = sessions.get(`${stepId}#${attempt}`);
+    const transcript = session && transcriptOf(session.id, session.worktree);
+    return session === undefined || transcript === undefined
+      ? undefined
+      : transcriptReads(transcript, session.worktree).doc;
+  };
+};
+
+/**
+ * The seeded comparison's record of a run: its Tasters' attempts, each blocked one with the
+ * confidence its out doc in the session's transcript gave.
+ */
+export const seededRecordOf = (
+  events: readonly { event: Event }[],
+  setup: SetupName,
+  transcriptOf: (sessionId: string, worktree: string) => string | undefined,
+): Pick<RunRecord, 'ended' | 'attempts'> => recordOf(events, setup, docsOf(events, transcriptOf));
 
 /**
  * A run's record from its store's events: how its batch ended, and its Tasters' attempts, each with
@@ -711,15 +764,11 @@ export const realRecordOf = (
   transcriptOf: (sessionId: string, worktree: string) => string | undefined,
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
-  const { ended, attempts } = recordIn(events, STEPS);
-  const sessions = new Map<string, { id: string; worktree: string }>();
+  const { ended, attempts } = recordIn(events, STEPS, docsOf(events, transcriptOf));
+  const sessions = sessionsOf(events);
   const finished: { stepId: string; attempt: number }[] = [];
   for (const { event } of events) {
-    if (event.type === 'step.started' && event.session !== undefined) {
-      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
-    } else if (event.type === 'step.finished' && STEPS.has(event.stepId)) {
-      finished.push(event);
-    }
+    if (event.type === 'step.finished' && STEPS.has(event.stepId)) finished.push(event);
   }
   return {
     ended,
@@ -855,15 +904,18 @@ const perLens = (attempt: TasterAttempt): TasterAttempt[] => {
   }));
 };
 
+/** A finding as a blinded list shows it, after its bullet: it shows no confidence. */
+export const listedFinding = (finding: KeptFinding): string => {
+  const before = finding.introduced ? '' : ', there before the change';
+  return escapeCell(`${finding.severity} in ${placeShown(finding)}${before}: ${finding.why}`);
+};
+
 const tasterLines = ({ stepId, lenses, findings, riskLeft = [] }: TasterAttempt): string[] => [
   `### ${stepId} (${lenses.join(', ')})`,
   '',
   ...(findings.length === 0
     ? ['No findings.']
-    : findings.map((finding) => {
-        const before = finding.introduced ? '' : ', there before the change';
-        return `- ${escapeCell(`${finding.severity} in ${placeShown(finding)}${before}: ${finding.why}`)}`;
-      })),
+    : findings.map((finding) => `- ${listedFinding(finding)}`)),
   '',
   ...(riskLeft.length === 0
     ? []
@@ -1032,6 +1084,7 @@ export const scriptedRealTastings = (file: string): Record<string, readonly Scri
               severity: 'minor',
               why: `scripted by the dry run, through ${lens}`,
               introduced: true,
+              confidence: 0.9,
             })),
           },
           doc: {

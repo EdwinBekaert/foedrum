@@ -7,7 +7,8 @@ import { type DocResult, readDoc } from './read.ts';
 import { BrewerQuestion, NonEmpty, type Question } from './step-outcome.ts';
 import { z } from './zod.ts';
 
-export const BlockerKind = z.enum(['findings', 'environment', 'divergence']);
+// `unchanged`: a brewer held to a commit has nothing to change, and its summary says why.
+export const BlockerKind = z.enum(['findings', 'environment', 'divergence', 'unchanged']);
 export type BlockerKind = z.infer<typeof BlockerKind>;
 
 /** The most dispositions an out doc lists, and the longest file and `why` of one. */
@@ -126,7 +127,8 @@ export const Verdict = z.enum(['approve', 'changes']);
 
 /**
  * One finding of a Taster: where, how bad, and why; `introduced` is false for a defect that was
- * there before the change. A finding about the change as a whole has no file.
+ * there before the change; `confidence` is how sure the Taster is that it is a real problem, from 0
+ * to 1, and moves no verdict (ADR 0817). A finding about the change as a whole has no file.
  */
 export const TastingFinding = z.strictObject({
   file: OneLine.optional(),
@@ -134,6 +136,7 @@ export const TastingFinding = z.strictObject({
   severity: z.enum(['blocker', 'major', 'minor']),
   why: NonEmpty,
   introduced: z.boolean(),
+  confidence: z.number().min(0).max(1),
   // Optional: a one-lens step's findings are its lens's.
   lens: LensName.optional(),
   // The engine's, never the Taster's: its file, or its line, does not exist at the head the
@@ -141,6 +144,19 @@ export const TastingFinding = z.strictObject({
   missing: z.enum(['file', 'line']).optional(),
 });
 export type TastingFinding = z.infer<typeof TastingFinding>;
+
+/**
+ * A finding as the engine keeps and shows it: a Taster's without its confidence, which only the
+ * measurement reads (ADR 0817).
+ */
+export const KeptFinding = TastingFinding.omit({ confidence: true });
+export type KeptFinding = z.infer<typeof KeptFinding>;
+
+/** A finding in an out doc as the engine reads it back: one stored before ADR 0817 has no confidence. */
+const StoredFinding = TastingFinding.extend({
+  confidence: TastingFinding.shape.confidence.optional(),
+});
+export type StoredFinding = z.infer<typeof StoredFinding>;
 
 /** The most items a Taster's `riskLeft` lists, and the longest one. */
 export const MOST_RISKS_LEFT = 10;
@@ -172,7 +188,7 @@ export const withinLimit = (line: string, max: number, field: string): string =>
  */
 export const StoredTastingOutDoc = outDocFrontmatter({
   verdict: Verdict.optional(),
-  findings: z.array(TastingFinding).default([]),
+  findings: z.array(StoredFinding).default([]),
   riskLeft: z
     .array(OneLine.transform((line) => withinLimit(line, MAX_RISK_LEFT, 'riskLeft')))
     .max(MOST_RISKS_LEFT)
@@ -198,9 +214,12 @@ export const StoredTastingOutDoc = outDocFrontmatter({
   }
 });
 
-/** A Taster's out doc as it writes it: no finding carries the engine's mark. */
+/** A Taster's out doc as it writes it: each finding has a confidence, none the engine's mark. */
 export const TastingOutDoc = StoredTastingOutDoc.superRefine((doc, ctx) => {
-  for (const [at, { missing }] of doc.findings.entries()) {
+  for (const [at, { missing, confidence }] of doc.findings.entries()) {
+    if (confidence === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Required', path: ['findings', at, 'confidence'] });
+    }
     if (missing === undefined) continue;
     ctx.addIssue({
       code: 'custom',
@@ -233,7 +252,7 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
 
 /** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
-  finding: TastingFinding,
+  finding: KeptFinding,
   stepLens: string | undefined,
 ): string | undefined => finding.lens ?? stepLens;
 
@@ -244,7 +263,7 @@ export const lensFirst = ({ lens }: { lens?: string | undefined }): string =>
 /** What a Taster reported in the out doc of an attempt that succeeded. */
 export interface TastingReport {
   verdict: z.infer<typeof Verdict>;
-  findings: readonly TastingFinding[];
+  findings: readonly StoredFinding[];
   /** The risk left after its review and what it could not verify; none when empty. */
   riskLeft?: readonly string[];
 }
@@ -290,6 +309,9 @@ export const dispositionsOf = (output: unknown): Disposition[] => {
  * fields): what the status comment shows.
  */
 export const OutDocAssumptions = z.object({ assumptions: z.array(z.string()) });
+
+/** The summary of an out doc that succeeded, beside whatever else it holds. */
+export const OutDocSummary = z.object({ summary: z.string() });
 
 /**
  * The name of the out doc schema of a brewer that writes the pull request's sections

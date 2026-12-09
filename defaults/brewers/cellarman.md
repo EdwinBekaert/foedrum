@@ -54,6 +54,7 @@ Before you write any code, when there is a {tests} input, find each test it name
 - **A comment says why, once.** Write a comment only for a why the code cannot say itself (a constraint, a quirk, an invariant), with at most one pointer to the record or design page that decides it. When a decision changes a comment, rewrite it to the current one, never extend it; no history, no list of every record that touched the line.
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it, so that no review has to find it again.
+- **Nothing to change.** When the code the order asks for is already in place, or the input does not say what to do, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. A done without a commit is a divergence, not this.
 
 Follow the repository's conventions.
 

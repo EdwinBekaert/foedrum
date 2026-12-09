@@ -119,7 +119,8 @@ export const mutantLines = (mutants: readonly MutantRecord[], told: Told): strin
 
 /**
  * A survivor as a blocking Brett step's finding: on a line the change added, so
- * introduced, and major, as a gap in the change's tests holds a blocking step up.
+ * introduced, and major, as a gap in the change's tests holds a blocking step up. No model is behind
+ * it: the tests ran and the mutant lived, so its confidence is 1.
  */
 export const survivorFinding = (survivor: MutantRecord): TastingFinding => ({
   file: survivor.file,
@@ -127,4 +128,5 @@ export const survivorFinding = (survivor: MutantRecord): TastingFinding => ({
   severity: 'major',
   why: `the tests let a mutant survive: ${plantedText(survivor)}`,
   introduced: true,
+  confidence: 1,
 });

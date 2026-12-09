@@ -1,5 +1,5 @@
 // The corners of the evidence an option quotes (ADR 0908a): a count of one, a line break JSON keeps,
-// and an attempt that never finished. Folded events; no process starts.
+// and an attempt that never finished (counted as a source not shown, ADR 1688). Folded events; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -58,7 +58,7 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
     assert.ok(option.endsWith(': "one\\u2028two\\u2029three"'), option);
   });
 
-  it('shows nothing of an attempt that has not finished', () => {
+  it('shows no evidence of an attempt that has not finished, and counts it as one more source', () => {
     const option = optionOf(
       [
         eventBuilders['step.scheduled']({ ...ref, attempt: 1, deadlineAt: at }),
@@ -66,6 +66,6 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
       ],
       [1],
     );
-    assert.equal(option, '1. rule: A stub throws not implemented (src/engine)');
+    assert.equal(option, '1. rule: A stub throws not implemented (src/engine) and 1 more source');
   });
 });

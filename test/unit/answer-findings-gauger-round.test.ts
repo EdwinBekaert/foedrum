@@ -19,6 +19,7 @@ import {
   stopWithOpenFindings,
   withGauger,
 } from '../helpers/gauger-answer-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const on: Context = withGauger({}, 5);
 const batchId = 'b1';
@@ -80,7 +81,7 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
     assert.deepStrictEqual(code.route, { from: 'taste', why: 'findings' });
     const batch = batchOf(events);
     assert.equal(inFixRound(batch, 'implement', code.attempt), true);
-    assert.deepStrictEqual(batch.fixing?.findings, [onCode]);
+    assert.deepStrictEqual(batch.fixing?.findings, [stored(onCode)]);
   });
 
   it('schedules no code round when the Gauger round the answer scheduled fails', () => {
@@ -171,7 +172,7 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
       const { fixing } = batchOf(events);
       const label = JSON.stringify(mark);
       // The unrelated attempt is no fix round: the answer's findings and round are as they were.
-      assert.deepStrictEqual(fixing?.findings, [onTest], label);
+      assert.deepStrictEqual(fixing?.findings, [stored(onTest)], label);
       assert.deepStrictEqual(fixing?.scheduled, { stepId: 'gauge', attempt: gauge.attempt }, label);
     }
   });

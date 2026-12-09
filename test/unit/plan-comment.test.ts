@@ -659,7 +659,11 @@ describe('renderPlan (ADR 0233)', () => {
     const note: ReviewNote = {
       stepId: 'naive',
       attempt: 1,
-      finding: { severity: 'major', why: 'api: the endpoint is there', introduced: true },
+      finding: {
+        severity: 'major',
+        why: 'api: the endpoint is there',
+        introduced: true,
+      },
       left: 'dismissed',
       why: 'it is not',
     };
@@ -1350,7 +1354,7 @@ describe('reviewNotes (ADR 0318)', () => {
     status: 'done',
     summary: 'Each entry reads alone',
     verdict: 'approve',
-    findings: [{ severity: 'minor', why: `api: ${why}`, introduced: true }],
+    findings: [{ severity: 'minor', why: `api: ${why}`, introduced: true, confidence: 0.9 }],
   });
 
   it("lists each step's latest round after the latest plan, in the order the steps ran, and none before it: regression test", () => {

@@ -3,7 +3,7 @@
 // the injected `ReadFiles`, so no model and no fold is involved.
 
 import { checkLine, isObject, isPlainPath } from '../checks/citations.ts';
-import { type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { z } from '../schemas/zod.ts';
 import type { Ending } from './decide.ts';
 
@@ -31,9 +31,9 @@ export type ReadFiles = (
 
 /** The finding marked where its file, or its line, is not in `files`; one with no file as it is. */
 const checked = (
-  finding: TastingFinding,
+  finding: StoredFinding,
   files: ReadonlyMap<string, string | undefined>,
-): TastingFinding => {
+): StoredFinding => {
   const { file, line } = finding;
   if (file === undefined) return finding;
   const content = isPlainPath(file) ? files.get(file) : undefined;
