@@ -997,9 +997,9 @@ export const Event = z.discriminatedUnion('type', [
       // A retry of a batch Stuck on routing sends it back to Ordered with this deadline.
       routeBy: Timestamp.optional(),
       // An answer to the open findings of a findings stop: their numbers in the stop's list, each
-      // in exactly one of the two. Only an answer has them. `gauger`: the numbers among `fix` about a test file the batch's Gauger committed,
-      // which go to its round first while the other `fix` numbers wait for the code round after it;
-      // only an answer that needs both rounds has it.
+      // in exactly one of the two. Only an answer has them. `gauger`: the numbers among `fix` about a
+      // test file the batch's Gauger committed, which go to its round first while the other `fix`
+      // numbers wait for the code round after it; only an answer that needs both rounds has it.
       findings: z
         .strictObject({
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),

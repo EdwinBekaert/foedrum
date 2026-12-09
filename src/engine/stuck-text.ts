@@ -21,13 +21,14 @@ export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
 /** What a person may add to any answer: words for the session or the round that reads the answer. */
 const NOTE = '[--note "<text>"]';
 
+const ACCEPT_SOME = `1,3 ${NOTE}`;
+const ACCEPT_NONE = `none ${NOTE}`;
+
 /**
  * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
  * note: a quoted answer for each of `count` questions, in order; the open findings by number or all
  * of them; the proposals to accept by number, or none (ADR 0908a).
  */
-const ACCEPT_SOME = `1,3 ${NOTE}`;
-const ACCEPT_NONE = `none ${NOTE}`;
 export const answerForms = {
   questions: (count: number): string =>
     `${Array.from({ length: count }, (_, n) => `"<answer ${n + 1}>"`).join(' ')} ${NOTE}`,
