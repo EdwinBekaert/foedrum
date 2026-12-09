@@ -523,28 +523,16 @@ describe('untestedFiles, the src files green finds no test for (#118)', () => {
 
 describe('affectedArgsOf, the options of node scripts/affected-tests.ts (#118)', () => {
   it('has every option false when the command line has none', () => {
-    assert.deepEqual(affectedArgsOf([]), { realClaude: false, all: false, untested: false });
+    assert.deepEqual(affectedArgsOf([]), { untested: false });
   });
 
   it('reads --untested', () => {
-    assert.deepEqual(affectedArgsOf(['--untested']), {
-      realClaude: false,
-      all: false,
-      untested: true,
-    });
+    assert.deepEqual(affectedArgsOf(['--untested']), { untested: true });
   });
 
-  it('reads --real-claude, with --all or without it', () => {
-    assert.deepEqual(affectedArgsOf(['--real-claude']), {
-      realClaude: true,
-      all: false,
-      untested: false,
-    });
-    assert.deepEqual(affectedArgsOf(['--real-claude', '--all']), {
-      realClaude: true,
-      all: true,
-      untested: false,
-    });
+  it('refuses --real-claude and --all, which listed the tests against the installed claude', () => {
+    assert.throws(() => affectedArgsOf(['--real-claude']), /--real-claude/);
+    assert.throws(() => affectedArgsOf(['--all']), /--all/);
   });
 
   it('refuses an option it does not know, naming it', () => {

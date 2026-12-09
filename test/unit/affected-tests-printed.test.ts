@@ -48,15 +48,17 @@ describe('printedFor', () => {
     assert.equal(printed, '');
   });
 
-  it('prints every opted-in integration test with --real-claude --all', async () => {
-    const printed = await printedFor(
-      ['--real-claude', '--all'],
-      cwd,
-      checkout({
-        [INTEGRATION]: ok(z('test/integration/plain.test.ts', 'test/integration/opted.test.ts')),
-      }),
+  it('refuses --real-claude --all, which listed the opted-in integration tests', async () => {
+    await assert.rejects(
+      printedFor(
+        ['--real-claude', '--all'],
+        cwd,
+        checkout({
+          [INTEGRATION]: ok(z('test/integration/plain.test.ts', 'test/integration/opted.test.ts')),
+        }),
+      ),
+      /--real-claude/,
     );
-    assert.equal(printed, 'test/integration/opted.test.ts\n');
   });
 
   it('prints the test files the change reaches with no option', async () => {
@@ -87,20 +89,6 @@ describe('printedFor', () => {
 
   it('refuses an option it does not know', async () => {
     await assert.rejects(printedFor(['--nope'], cwd, checkout({})), /--nope/);
-  });
-
-  it('refuses --untested together with --real-claude, which it would drop', async () => {
-    await assert.rejects(
-      printedFor(['--untested', '--real-claude'], cwd, checkout({})),
-      /--untested.*--real-claude/,
-    );
-  });
-
-  it('refuses --untested together with --all, which it would drop', async () => {
-    await assert.rejects(
-      printedFor(['--untested', '--all'], cwd, checkout({})),
-      /--untested.*--all/,
-    );
   });
 });
 
