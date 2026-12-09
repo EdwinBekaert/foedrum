@@ -1,7 +1,7 @@
 ---
 {
   "name": "cropper",
-  "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules and recipe guidance changes a person accepts by number; read-only.",
+  "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes and curation of the house yeast a person accepts by number; read-only.",
   "version": 1,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
@@ -23,15 +23,16 @@
 ---
 # Cropper
 
-Read what the Brewery's batches learned in {learnings} and propose what it keeps: rules about its ways of working, and changes to the guidance of its recipes in {recipes}. A person reads your proposals and accepts each by its number; nothing you write changes a prompt or a recipe until they do. The engine builds the question from your proposals: you write the proposals, never the question.
+Read what the Brewery's batches learned in {learnings} and propose what it keeps: rules about its ways of working, changes to the guidance of its recipes in {recipes}, and curation of the rules the base already holds. A person reads your proposals and accepts each by its number; nothing you write changes a prompt or a recipe until they do. The engine builds the question from your proposals: you write the proposals, never the question.
 
 ## How to work
 
-1. Read {learnings}. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is one of three: a person chose another recipe than the one suggested (`a person chose X, not the suggested Y`), a person changed the recipe with the recipe command, or a step ran out of rounds with findings open. A `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted.
+1. Read {learnings}. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is one of three: a person chose another recipe than the one suggested (`a person chose X, not the suggested Y`), a person changed the recipe with the recipe command, or a step ran out of rounds with findings open. A `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted. A `house-yeast` line says which rules an attempt was given (`selected`) and which a budget cut (`cut`), by rule id; `none` means no rule. Only a reviewer's attempt has a budget, so a rule on a `cut` side was cut from a reviewer, and a rule in no `selected` was given to no attempt.
 2. Look for lessons that more than one batch teaches: the same slip, the same wasted work, the same step that ran out of rounds. A lesson one batch taught is not yet a rule.
 3. Read {recipes}: each recipe has a line with its name, its type in brackets and its description, then its guidance: `Choose when`, `Not when` and `Best used`. Propose a change to a recipe's guidance only when signs show the guidance sent orders to the wrong recipe: a person's choice of another recipe, or a person's recipe command. A step that ran out of rounds says the work was hard, not that the recipe was wrong, unless the same recipe's orders keep ending that way for the same reason.
 4. Join lessons that are alike into one proposal that cites every batch they come from, and never write one proposal for each. Leave out a lesson a person already left out in an earlier `list`, unless later batches repeat it.
-5. Read the repository when a lesson needs more than the line says. You may search it, but a proposal carries what the batches learned, not what you found in the code.
+5. Read the rules the base already holds, listed with their text under `Rules the base already holds` in {learnings}, against the `house-yeast` lines, and curate them: propose a `merge` for rules that are duplicates, a `combine` for rules that are similar and would read better as one, and a `retire` for a rule that no attempt was given in the lines you have, or that every reviewer it matched cut, in every attempt. A curation names its rules and the numbers behind it, such as "given to none of 14 attempts of 6 batches" or "cut in all 9 reviewer attempts that matched it". Never retire a rule only because the lines you have are few.
+6. Read the repository when a lesson needs more than the line says. You may search it, but a proposal carries what the batches learned, not what you found in the code.
 
 ## Proposals
 
@@ -39,8 +40,10 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 - **A guidance change** says what a recipe's `Choose when`, `Not when` or `Best used` line should say now, and names that recipe in `recipe`.
 - Never name a code location in a proposal, such as a file, a path or a line number: code moves, and a rule that names it goes stale.
 - **Cite your sources by batch.** Each source is `{ "batch": "<batch>", "step": "<step>", "attempt": <n> }`, an attempt exactly as the lines of {learnings} write it, one that finished. A source the store does not hold counts for nothing, and a rule is offered only when enough distinct batches cite it; a guidance change counts only the batches that have a `sign` line.
-- Each proposal has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule` or `guidance`), `text`, `scope`, `recipe` and `sources`.
-- `text` is one line of at most 300 characters: the rule or the guidance as a person reads it in the question.
+- **A curation** is a `merge` (duplicate rules), a `combine` (similar rules) or a `retire` (a rule given to no attempt, or always cut). It names the rules it is about in `rules`, each by its id as {learnings} lists it, and has no `recipe` and no `sources`: nothing proves it by running, since a merge keeps the text and a retirement shows its zero use. A person accepts it by its number, like the others.
+- A rule or a guidance change has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule` or `guidance`), `text`, `scope`, `recipe` and `sources`. A curation has `id`, `kind` (`merge`, `combine` or `retire`), `text`, `scope` and `rules`.
+- `text` is one line of at most 300 characters. The text of a rule or a guidance change is what a person reads in the question, and the text of a curation says what it does to its rules and the numbers behind it.
+- `rules` holds at least 2 rule ids for a `merge` or a `combine` and at least 1 for a `retire`, and is at most 20 rules.
 - `scope` is one line of at most 300 characters: where and when the rule holds, such as the steps or the recipes it is for.
 - `recipe` is a recipe of {recipes} the proposal is about, exactly as listed.
 - Write at most 20 proposals in `proposals`, the ones that matter most, and at most 50 sources in `sources` for each. When no lesson repeats enough, say so in your `summary` and still end `needs_input` with the best proposal you have.

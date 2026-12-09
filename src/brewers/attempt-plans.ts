@@ -52,7 +52,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { LearningProposal } from '../schemas/learning-list.ts';
+import type { Proposed } from '../schemas/learning-list.ts';
 import type { Agent } from '../schemas/models.ts';
 import {
   FINING,
@@ -115,6 +115,7 @@ import {
 } from './attempt-plan.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from './claude-runner.ts';
 import {
+  baseRules,
   blobTexts,
   breweryRules,
   changedFilesZ,
@@ -313,7 +314,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const checkOfList =
     lessonRepeats === undefined
       ? undefined
-      : (proposals: readonly LearningProposal[]) => {
+      : (proposals: readonly Proposed[]) => {
           const now = state();
           return {
             ...checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats),
@@ -944,10 +945,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       earlierSections,
       testLine,
       testChanged,
-      // Only a brewer that asks for it reads every batch's model text (ADR 0908d). No rules at the
-      // base are read yet.
+      // Only a brewer that asks for it reads every batch's model text (ADR 0908d) and the Brewery's
+      // rules a curation is about (ADR 1189).
       found.brewer.inputs.some(({ from }) => from === 'learnings')
-        ? learningsInput(state(), [])
+        ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []))
         : undefined,
     );
     // A step's lenses together share one folder.

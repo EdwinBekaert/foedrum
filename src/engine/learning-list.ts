@@ -4,13 +4,20 @@
 
 import { proposeRule } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
-import type { LearningProposal } from '../schemas/learning-list.ts';
+import type { Proposed } from '../schemas/learning-list.ts';
+import type { Lesson } from '../schemas/lesson.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { State } from './fold.ts';
 import { receiptParts } from './receipt.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
+
+type Source = Lesson['sources'][number];
+
+/** The attempts `proposal` cites: none for a curation (ADR 1189). */
+const sourcesOf = (proposal: Proposed): Lesson['sources'] =>
+  'sources' in proposal ? proposal.sources : [];
 
 /** The one line that says how many of `total` proposals the check left out, and why. */
 export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
@@ -35,10 +42,7 @@ const cutLine = (line: string): string => {
  * then the counts of its receipt. None for an attempt that did not finish, or that the store does
  * not hold.
  */
-const evidenceOf = (
-  state: State,
-  { batch, step, attempt }: LearningProposal['sources'][number],
-) => {
+const evidenceOf = (state: State, { batch, step, attempt }: Source) => {
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
   const { receipt, usage, handover = [] } = found;
@@ -66,7 +70,7 @@ const evidenceOf = (
  * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
  * there were, those without evidence included.
  */
-const evidenceOfSources = (state: State, sources: LearningProposal['sources']): string[] => {
+const evidenceOfSources = (state: State, sources: Lesson['sources']): string[] => {
   const distinct = sources.filter(
     (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
   );
@@ -85,25 +89,27 @@ const evidenceOfSources = (state: State, sources: LearningProposal['sources']): 
  * evidence of its first sources, on the same line.
  */
 export const learningQuestion = (
-  proposals: readonly LearningProposal[],
+  proposals: readonly Proposed[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [
-    ...proposals.map(({ kind, text, scope, sources }, at) =>
-      [
+    ...proposals.map((proposal, at) => {
+      const { kind, text, scope } = proposal;
+      return [
         `${at + 1}. ${kind}: ${text} (${scope})`,
-        ...(state === undefined ? [] : evidenceOfSources(state, sources)),
-      ].join(' '),
-    ),
+        ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
+        ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
+      ].join(' ');
+    }),
     NONE,
   ],
   recommended: NONE,
   whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
     refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
   }`,
-  lessons: proposals.map(({ id, sources }) => ({ id, sources })),
+  lessons: proposals.map((proposal) => ({ id: proposal.id, sources: sourcesOf(proposal) })),
 });
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
@@ -118,7 +124,7 @@ export interface LessonFacts {
     id: string;
     batch: string;
     answeredAt: number;
-    sources: LearningProposal['sources'];
+    sources: Lesson['sources'];
   }[];
 }
 
@@ -127,35 +133,40 @@ export interface LessonFacts {
  * `store` is what the check read, which each kept proposal's option quotes the evidence of.
  */
 export interface ProposalCheck {
-  kept: readonly LearningProposal[];
+  kept: readonly Proposed[];
   refused: readonly { id: string; why: string }[];
   store?: State;
 }
 
-const sameSource = (
-  a: LearningProposal['sources'][number],
-  b: LearningProposal['sources'][number],
-) => a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+const sameSource = (a: Source, b: Source) =>
+  a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
 
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
  * shared counter of ADR 0908b. A proposal a person left out counts only the batches the store gained
  * after the latest answer of a list that left out its id or a source it cites, never a batch that list
- * cited, and a guidance change only batches with a sign.
+ * cited, and a guidance change only batches with a sign. A curation cites no batch: it is kept unless
+ * a person left it out, and then it counts every batch after that answer (ADR 1189).
  */
 export const checkProposals = (
-  proposals: readonly LearningProposal[],
+  proposals: readonly Proposed[],
   facts: LessonFacts,
   lessonRepeats: number,
 ): ProposalCheck => {
-  const kept: LearningProposal[] = [];
+  const kept: Proposed[] = [];
   const refused: { id: string; why: string }[] = [];
   for (const proposal of proposals) {
+    const cited = sourcesOf(proposal);
     const leftOut = facts.rejected.filter(
       ({ id, sources }) =>
         id === proposal.id ||
-        sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
+        sources.some((source) => cited.some((each) => sameSource(source, each))),
     );
+    const isCuration = !('sources' in proposal);
+    if (isCuration && leftOut.length === 0) {
+      kept.push(proposal);
+      continue;
+    }
     const answered = Math.max(0, ...leftOut.map(({ answeredAt }) => answeredAt));
     // A batch a list may hold after its own, since it ran long, is old teaching once that list cited it.
     const seen = new Set(leftOut.flatMap(({ sources }) => sources.map(({ batch }) => batch)));
@@ -163,13 +174,14 @@ export const checkProposals = (
       facts.batches
         .filter(
           ({ id, signed }, at) =>
-            at >= answered && !seen.has(id) && (signed || proposal.kind === 'rule'),
+            at >= answered && !seen.has(id) && (signed || proposal.kind !== 'guidance'),
         )
         .map(({ id }) => id),
     );
-    const candidates = proposal.sources
-      .filter(({ batch }) => counted.has(batch))
-      .map(({ batch }) => ({
+    const citing = isCuration ? [...counted] : cited.map(({ batch }) => batch);
+    const candidates = citing
+      .filter((batch) => counted.has(batch))
+      .map((batch) => ({
         lesson: proposal.id,
         review: batch,
         source: batch,
@@ -183,7 +195,9 @@ export const checkProposals = (
       const batches = new Set(candidates.map(({ review }) => review)).size;
       refused.push({
         id: proposal.id,
-        why: `${batches} of ${lessonRepeats} batches that count cite it`,
+        why: isCuration
+          ? `${batches} of ${lessonRepeats} batches came after the answer that left it out`
+          : `${batches} of ${lessonRepeats} batches that count cite it`,
       });
     }
   }
