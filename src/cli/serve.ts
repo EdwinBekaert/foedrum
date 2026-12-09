@@ -533,7 +533,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ordered: () =>
         stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
     });
-    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
+    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no learning or rack issue.
     const rack = setup.recipes.find('rack');
     racking =
       rack === undefined
@@ -552,9 +552,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             clock,
             signal,
             opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
-            openedLearning: () => {
-              throw new Error('not implemented');
-            },
+            openedLearning: (issue) => say(`opened the learning issue ${setup.brewery}#${issue}`),
             failed: (error) => {
               pausedBy(error);
               say(`the rack check failed: ${messageOf(error)}`);

@@ -589,7 +589,7 @@ export type Taught =
     };
 
 /** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
-const askingOf = (
+export const askingOf = (
   lane: Lane | undefined,
 ): Extract<StuckReason, { kind: 'needs_input' }> | undefined =>
   lane?.kind === 'stuck' && lane.reason.kind === 'needs_input' ? lane.reason : undefined;

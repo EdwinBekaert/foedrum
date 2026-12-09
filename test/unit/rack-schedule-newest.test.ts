@@ -1,0 +1,82 @@
+// The schedule takes the newest issue by its time, wherever the code host lists it.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  createRackSchedule,
+  type LearningIssue,
+  type RackIssue,
+} from '../../src/engine/rack-schedule.ts';
+import { fakeRecipe } from '../helpers/fake-recipes.ts';
+
+const DAY = 86_400_000;
+const t0 = new Date('2026-10-15T12:00:00.000Z');
+const before = (ageMs: number): string => new Date(t0.getTime() - ageMs).toISOString();
+const learningIssue = (number: number, ageMs: number): LearningIssue => ({
+  number,
+  state: 'open',
+  created: before(ageMs),
+});
+
+/** One poll over the issues as listed; the numbers asked about, and the titles opened. */
+const poll = async (racks: readonly RackIssue[], learnings: readonly LearningIssue[]) => {
+  const asked: number[] = [];
+  const opened: string[] = [];
+  const schedule = createRackSchedule({
+    issues: {
+      list: async () => racks,
+      open: async () => {
+        opened.push('rack');
+        return 43;
+      },
+    },
+    learning: {
+      list: async () => learnings,
+      open: async () => {
+        opened.push('learning');
+        return 42;
+      },
+    },
+    asked: (issue) => {
+      asked.push(issue);
+      return issue === 5;
+    },
+    oldest: () => undefined,
+    rack: fakeRecipe({ steps: ['archive'], actions: { archive: 'archive' } }),
+    clock: () => t0,
+    signal: new AbortController().signal,
+    opened: () => {},
+    openedLearning: () => {},
+    failed: (error) => {
+      throw error;
+    },
+  });
+  schedule.poll();
+  await schedule.settled();
+  return { asked, opened };
+};
+
+describe('the rack schedule with the newest issue listed first', () => {
+  it('asks of the newest learning issue when an older one is listed after it', async () => {
+    const { asked, opened } = await poll(
+      [],
+      [learningIssue(5, 2 * DAY), learningIssue(4, 60 * DAY)],
+    );
+    assert.deepStrictEqual(asked, [5]);
+    assert.deepStrictEqual(opened, ['rack']);
+  });
+
+  it('compares the learning issue with the newest rack issue, listed after an older one', async () => {
+    // The newest rack issue (2 days old) is listed last, the learning issue (10 days) is newer than
+    // the older one: the rack issue ends the cycle, so nothing opens though the learning batch asked.
+    const { asked, opened } = await poll(
+      [
+        { state: 'closed', created: before(2 * DAY) },
+        { state: 'closed', created: before(40 * DAY) },
+      ],
+      [learningIssue(5, 10 * DAY)],
+    );
+    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(opened, []);
+  });
+});

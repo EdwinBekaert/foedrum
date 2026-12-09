@@ -1,15 +1,21 @@
-// The rack issue every 4 weeks: serve reads the Brewery's issues labelled recipe:rack,
-// open or closed, at its start and then at most once an hour, and opens one when there is none and
-// the Brewery's oldest batch was ordered 28 days ago or more, or the newest was opened 28 days ago
-// or more and none is open. Serve keeps no date: the issue it opened is its own record, found open
-// by the next read, so a crash after the open opens no second.
+// The learning and rack issues every 4 weeks (ADR 1191): serve reads the Brewery's issues labelled
+// recipe:rack and recipe:repitch, open or closed, at its start and then at most once an hour. At the
+// 4-weekly time, when there is no rack issue and the Brewery's oldest batch was ordered 28 days ago
+// or more, or the newest rack issue was opened 28 days ago or more and none is open, it opens a
+// learning issue; once that learning batch has asked its list, it opens the rack issue. Serve keeps
+// no date: the issues it opened are its own record, found by the next read, so a crash after an open
+// opens no second.
 
-import type { State } from './fold.ts';
+import { askingOf, type State } from './fold.ts';
 import type { Recipe } from './recipes.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
 /** The label of the issue serve opens, which the intake routes to the rack recipe. */
 export const RACK_LABEL = 'recipe:rack';
+
+/** The recipe that learns from the batches, and the label of the issue serve opens for it. */
+const LEARNING_RECIPE = 'repitch';
+export const LEARNING_LABEL = `recipe:${LEARNING_RECIPE}`;
 
 /** How long after the newest rack issue serve opens the next one: 4 weeks, fixed. */
 const RACK_EVERY_MS = 28 * 86_400_000;
@@ -45,23 +51,69 @@ export interface LearningIssues {
   open(title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
 
-/** Whether the learning batch of Brewery issue `issue` has asked its list: it is Stuck with its question. */
-export const learningAsked = (_state: State, _issue: number): boolean => {
-  throw new Error('not implemented');
-};
+/**
+ * Whether the learning batch of Brewery issue `issue` has asked its list: it is Stuck with its
+ * question, or was and a person has answered since, which serve's hourly read may not have seen.
+ */
+export const learningAsked = (state: State, issue: number): boolean =>
+  [...state.batches.values()].some(
+    (batch) =>
+      batch.issue === issue &&
+      batch.repo === undefined &&
+      batch.recipe?.name === LEARNING_RECIPE &&
+      (askingOf(batch.lane) !== undefined ||
+        batch.stops?.some((stop) => stop.reason.kind === 'needs_input')),
+  );
 
 /** Whether `at` was 28 days or more before `now`. */
 const fourWeeksBefore = (at: string, now: Date): boolean =>
   now.getTime() - Date.parse(at) >= RACK_EVERY_MS;
 
 /**
- * Whether serve opens a rack issue now, given every one there is and when the Brewery's oldest
- * batch was ordered: the first waits until that batch is 4 weeks old, and none comes before a batch.
+ * Whether serve opens a learning issue at the 4-weekly time, given every rack issue there is and
+ * when the Brewery's oldest batch was ordered: the first waits until that batch is 4 weeks old, and
+ * none comes before a batch.
  */
 const rackDue = (issues: readonly RackIssue[], oldest: string | undefined, now: Date): boolean =>
   issues.length === 0
     ? oldest !== undefined && fourWeeksBefore(oldest, now)
     : issues.every((issue) => issue.state === 'closed' && fourWeeksBefore(issue.created, now));
+
+/** The issue opened last, by its time, wherever the code host lists it. */
+const newestOf = <T extends RackIssue>(issues: readonly T[]): T | undefined =>
+  issues.reduce<T | undefined>(
+    (newest, issue) =>
+      newest === undefined || Date.parse(issue.created) > Date.parse(newest.created)
+        ? issue
+        : newest,
+    undefined,
+  );
+
+/**
+ * What serve opens now. A learning issue newer than every rack issue is a cycle under way, while no
+ * rack issue is open: the rack issue comes once its batch has asked its list, and a closed one that
+ * never asked is skipped as a closed rack issue is. Otherwise the rack issues give the 4-weekly time.
+ */
+const dueNow = (
+  racks: readonly RackIssue[],
+  learnings: readonly LearningIssue[],
+  options: Pick<RackScheduleOptions, 'asked' | 'oldest'>,
+  now: Date,
+): 'learning' | 'rack' | undefined => {
+  const learning = newestOf(learnings);
+  const rack = newestOf(racks);
+  if (
+    learning !== undefined &&
+    (rack === undefined || Date.parse(learning.created) > Date.parse(rack.created))
+  ) {
+    if (racks.some((issue) => issue.state === 'open')) return undefined;
+    if (options.asked(learning.number)) return 'rack';
+    return learning.state === 'closed' && fourWeeksBefore(learning.created, now)
+      ? 'learning'
+      : undefined;
+  }
+  return rackDue(racks, options.oldest(), now) ? 'learning' : undefined;
+};
 
 const UNITS = [
   [86_400_000, 'day'],
@@ -113,6 +165,18 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
   return { title: 'Rack: clean up the Brewery', body };
 };
 
+/** The learning issue's title and body. */
+const learningIssueText = (): { title: string; body: string } => ({
+  title: 'Learn from the batches',
+  body: [
+    'Foedrum opens this issue every 4 weeks. Once you give your go, the repitch recipe reads the batches the Brewery holds and asks you which of its lessons the Brewery keeps.',
+    '',
+    'Once it has asked, Foedrum opens the rack issue: you may answer the list later, the cleanup does not wait for it.',
+    '',
+    "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this learning, close the issue: the next one opens 4 weeks after this one was opened.",
+  ].join('\n'),
+});
+
 export interface RackScheduleOptions {
   issues: RackIssues;
   /** The Brewery's learning issues. */
@@ -142,13 +206,19 @@ export interface RackSchedule {
 }
 
 export const createRackSchedule = (options: RackScheduleOptions): RackSchedule => {
-  const { issues, rack, clock, signal } = options;
+  const { issues, learning, rack, clock, signal } = options;
   let underway: Promise<void> | undefined;
   let next = Number.NEGATIVE_INFINITY;
   const check = async (): Promise<void> => {
-    if (!rackDue(await issues.list(signal), options.oldest(), clock())) return;
-    const { title, body } = rackIssueText(rack);
-    options.opened(await issues.open(title, body, signal));
+    const racks = await issues.list(signal);
+    const due = dueNow(racks, await learning.list(signal), options, clock());
+    if (due === 'learning') {
+      const { title, body } = learningIssueText();
+      options.openedLearning(await learning.open(title, body, signal));
+    } else if (due === 'rack') {
+      const { title, body } = rackIssueText(rack);
+      options.opened(await issues.open(title, body, signal));
+    }
   };
   return {
     poll: () => {
