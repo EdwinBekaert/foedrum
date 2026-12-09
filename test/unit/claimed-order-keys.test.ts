@@ -159,10 +159,17 @@ describe("a claimed order's split batch holds its claim (ADR 0545)", () => {
     assert.equal(standing([...base, ...merged21]), 'held');
     const both = [...base, ...merged21, subOrdered22, ...merged22];
     assert.equal(standing(both), 'releasing');
-    const applied = ['release.label', 'release.comment', 'release.order', 'release.ref'].map(
-      (effect) =>
-        eventBuilders['effect.applied']({ key: effectKey.encode({ batchId: 'web-3', effect }) }),
+    const applied = [
+      'release.label',
+      'release.comment',
+      'release.order',
+      'release.target',
+      'release.ref',
+    ].map((effect) =>
+      eventBuilders['effect.applied']({ key: effectKey.encode({ batchId: 'web-3', effect }) }),
     );
+    // The target issue's close is part of the release: without it the claim is still releasing.
+    assert.equal(standing([...both, ...applied.filter((_, index) => index !== 3)]), 'releasing');
     assert.equal(standing([...both, ...applied]), 'released');
   });
 

@@ -19,7 +19,13 @@ import {
 } from '../helpers/claimed-order-approval.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 
-const releases = ['release.label', 'release.comment', 'release.order', 'release.ref'];
+const releases = [
+  'release.label',
+  'release.comment',
+  'release.order',
+  'release.target',
+  'release.ref',
+];
 
 describe("a claimed order's approved plan holds its claim before the breakdown (ADR 0545)", () => {
   /** The log of batch web-3 with its plan approved and its Brewery issue opened, nothing applied. */
