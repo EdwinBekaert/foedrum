@@ -216,7 +216,7 @@ An event log in an older format is named by its schema version: the next `foedru
 - **`foedrum taste`** (#1143): a command that is to list the tasting suggestions and run a picked one: swap one brewer's model, run the Flight several times, compare with the baseline, record the entry into the Brewery's own `models.jsonc` and open the pull request itself, in place of the model watcher (#1085, [ADR 0416](../adr/0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md)).
   Until it comes, the comparisons above are its pieces.
 - **More tasting suggestions** (#1148): the other three kinds, a lower effort that might be enough, a level that could switch model, and a result older than its recipe, wait for tasting results from real Flights.
-- **The model watcher running the escaped set** for its upgrade pull request (M4's exit): the set exists, the run is by hand.
+- **The escaped set in a model-upgrade pull request** (M4's exit): the set exists, the run is by hand; the model watcher that was to run it was closed unbuilt (#1085).
 - **Real batches as samples:** a batch that went Stuck is to be exported into the tasting room as an order; the defects fixed by hand after the review are the `escaped/` cases, added by hand.
 - **Metrics per recipe, brewer and model:** hidden-test pass rate, first-attempt gravity pass rate, retries, Stuck rate, tokens, duration, diff size and planted-defect recall; today each comparison prints its own table, `foedrum lenses` splits each lens by model, and the seeded comparison shows which lens found each planted defect ([lens cost](lens-cost.md)).
 - Planted bugs for Infection check and pull requests with planted defects for Guest tasting.
