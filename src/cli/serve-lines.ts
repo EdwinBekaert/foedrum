@@ -104,10 +104,7 @@ export const lastingLines = (
  * from where. Nothing for an event that no person caused, such as one serve wrote.
  */
 export const commandLines = (state: State, events: readonly Event[]): string[] =>
-  events.flatMap((event, i) => {
-    const line = commandLine(state, event, events[i - 1]);
-    return line === undefined ? [] : [line];
-  });
+  events.flatMap((event, i) => commandLine(state, event, events[i - 1]) ?? []);
 
 /** A person's text on a line: on one line and cut, in quotes or as it is. */
 const quoted = (text: string | undefined): string | undefined =>
