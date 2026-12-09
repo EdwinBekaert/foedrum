@@ -16,8 +16,8 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 const note = 'Say in the ADR that a note rides with every answer';
 const at = '2026-10-15T12:00:00.000Z';
@@ -68,24 +68,8 @@ const recipes = fakeRecipes({
 });
 
 /** Batch `batchId` of issue 100 at its first step, `stepId` of `recipe`, Stuck on `questions`. */
-const stuckAt = (
-  recipe: string,
-  stepId: string,
-  questions: readonly Question[],
-  batchId = '100-1',
-): Event[] => [
-  eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
-  recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
-  eventBuilders['step.scheduled']({ batchId, stepId, attempt: 1, deadlineAt: at }),
-  eventBuilders['step.started']({ batchId, stepId, attempt: 1, at }),
-  eventBuilders['batch.stuck']({
-    batchId,
-    reason: { kind: 'needs_input', stepId, questions: [...questions] },
-    options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-    remindAt: '2026-10-17T12:00:00.000Z',
-    at,
-  }),
-];
+const stuckAt = (recipe: string, stepId: string, questions: readonly Question[]): Event[] =>
+  stuckAtEvents(recipe, { kind: 'needs_input', stepId, questions: [...questions] });
 const questioned = (): Event[] => stuckAt('pint', 'plan', asked);
 const learning = (): Event[] => stuckAt('learn', 'crop', [learningQuestion(proposed)]);
 
