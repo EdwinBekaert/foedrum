@@ -31,7 +31,7 @@ import { foedrumVersion } from './foedrum-version.ts';
 import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
-import { boardTerminal, type TerminalStream } from './live-terminal.ts';
+import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
 import { resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
@@ -42,6 +42,7 @@ import {
   storePath,
   workRootOfFiles,
 } from './serve-config.ts';
+import { waitMark } from './wait-mark.ts';
 
 /**
  * Runs one command (`argv`) of the command layer in the Brewery checkout `cwd`. doctor's and
@@ -72,6 +73,16 @@ export const cliFromCheckout = async (
     local: readText('.foedrum', 'local.jsonc'),
   });
   const now = () => new Date();
+  const wait = (ms: number, signal: AbortSignal) =>
+    sleep(ms, undefined, { signal }).catch(() => {});
+  const markTerminal = options?.mark ?? { stream: process.stderr, env: process.env };
+  // Never aborted: a mark ends when its call does.
+  const mark = waitMark({
+    terminal: liveTerminal(markTerminal.stream, markTerminal.env),
+    clock: now,
+    wait,
+    signal: new AbortController().signal,
+  });
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
   // The Brett steps the driver counts toward the cap on check steps (ADR 1399): status and the
   // watch board count the check slots with the same readers.
@@ -91,6 +102,7 @@ export const cliFromCheckout = async (
   try {
     return await runCli(argv, {
       cwd,
+      mark,
       gatherDoctorFacts: () => doctorFromCheckout(cwd, options),
       openStore,
       // A command that changes state never creates a store either; it opens the Brewery's.
@@ -216,7 +228,7 @@ export const cliFromCheckout = async (
             behind,
             signal: stopOnSignals(listening.listen),
             clock: now,
-            wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+            wait,
             // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
             // counts it.
             slots: (state) => countSlots({ state, leased }),
@@ -237,7 +249,7 @@ export const cliFromCheckout = async (
       },
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
-        (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options),
+        (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options, mark),
       // Loaded only for recipe and merged, once recorded: serve's setup and shell.
       applyEffects: async (batchId, waiting) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(

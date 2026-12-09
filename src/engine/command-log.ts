@@ -4,8 +4,9 @@
 
 import type { Decision } from './admit.ts';
 import { type Command, decide } from './decide.ts';
-import type { EventStore, EventStoreTransaction } from './event-store.ts';
+import type { EventStore, EventStoreTransaction, StoredEvent } from './event-store.ts';
 import { emptyState, fold, type State } from './fold.ts';
+import { foldInSlices } from './fold-slices.ts';
 import type { Recipes } from './recipes.ts';
 
 /** Time between Conditioning and Stuck reminders: 2 days (architecture §4.3). */
@@ -38,25 +39,46 @@ export interface CommandLog {
   issue(command: Issuable, now: Date, also?: (tx: EventStoreTransaction) => void): Decision;
 }
 
-export const createCommandLog = (options: CommandLogOptions): CommandLog => {
+/** The command log a command of the command layer opens: it can fold the store before it is used. */
+export interface FoldingCommandLog extends CommandLog {
+  /** Folds what was committed since the state was last read, in slices that give the event loop back. */
+  catchUp(): Promise<void>;
+}
+
+export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog => {
   const { store, recipes, reminderMs = defaultReminderMs, routingMs = defaultRoutingMs } = options;
   // The folded state, caught up with whatever was committed since it was last read.
   let folded = { state: emptyState, lastId: 0, forgets: store.forgotten() };
-  const state = (): State => {
-    // A forget took a batch's events away, so the fold starts again from the first.
+  // The events committed since the folded state, which a forget since then has taken it back from.
+  const pending = (): StoredEvent[] => {
     const forgets = store.forgotten();
     if (forgets !== folded.forgets) folded = { state: emptyState, lastId: 0, forgets };
-    const stored = store.eventsAfter(folded.lastId);
+    return store.eventsAfter(folded.lastId);
+  };
+  const advance = (stored: readonly StoredEvent[], next: State): void => {
+    folded = { ...folded, state: next, lastId: stored.at(-1)?.id ?? folded.lastId };
+  };
+  const state = (): State => {
+    const stored = pending();
     if (stored.length === 0) return folded.state;
-    folded = {
-      state: fold(
+    advance(
+      stored,
+      fold(
         stored.map(({ event }) => event),
         folded.state,
       ),
-      lastId: stored.at(-1)?.id ?? folded.lastId,
-      forgets,
-    };
+    );
     return folded.state;
+  };
+  const catchUp = async (): Promise<void> => {
+    const stored = pending();
+    advance(
+      stored,
+      await foldInSlices(
+        stored.map(({ event }) => event),
+        folded.state,
+      ),
+    );
   };
 
   const issue = (
@@ -81,5 +103,5 @@ export const createCommandLog = (options: CommandLogOptions): CommandLog => {
     });
   };
 
-  return { state, issue };
+  return { state, catchUp, issue };
 };

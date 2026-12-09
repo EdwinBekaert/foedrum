@@ -28,6 +28,7 @@ import {
   runningAttempt,
   type State,
 } from '../engine/fold.ts';
+import { foldInSlices } from '../engine/fold-slices.ts';
 import { resumeOf } from '../engine/session-resume.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -40,6 +41,7 @@ import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { CliResult } from './run.ts';
 import { type ServeRepository, type ServeSetup, storePath } from './serve-config.ts';
+import { reading, type WaitMark } from './wait-mark.ts';
 
 /** What resume needs of serve's setup: where the attempts ran and how their brewers are set up. */
 export type ResumeSetup = Pick<
@@ -51,6 +53,8 @@ export type ResumeSetup = Pick<
 export interface ResumeShell {
   /** The Brewery's root: the event store is `.foedrum/index.db` in it. */
   cwd: string;
+  /** The mark drawn while the store is read and folded; none, and nothing is drawn. */
+  mark?: WaitMark | undefined;
   /** Opens the event store for writing its leases, or `undefined` when there is none. */
   openStore: (path: string) => EventStore | undefined;
   /** Serve's setup of the Brewery, or serve's problems. */
@@ -352,8 +356,10 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
   const store = shell.openStore(path);
   if (store === undefined) return failed(`no event store at ${path}`);
   try {
-    const events = store.eventsAfter(0);
-    const state = fold(events.map(({ event }) => event));
+    const { events, state } = await reading(shell.mark, async () => {
+      const stored = store.eventsAfter(0);
+      return { events: stored, state: await foldInSlices(stored.map(({ event }) => event)) };
+    });
     const target = targetOf(events, state, input.batch, input.step);
     if ('refused' in target) return failed(target.refused);
     if ('open' in target) {

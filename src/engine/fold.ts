@@ -1087,13 +1087,16 @@ export class InvalidLogError extends Error {
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
  * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
  * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
+ * `offset` is the position of the first of `events` in the whole log, which the error names.
  */
-export function fold(events: readonly Event[], state: State = emptyState): State {
+export function fold(events: readonly Event[], state: State = emptyState, offset = 0): State {
   return events.reduce((current, event, index) => {
     try {
       return apply(current, event);
     } catch (error) {
-      if (error instanceof Rejection) throw new InvalidLogError(index, event.type, error.message);
+      if (error instanceof Rejection) {
+        throw new InvalidLogError(offset + index, event.type, error.message);
+      }
       throw error;
     }
   }, state);
