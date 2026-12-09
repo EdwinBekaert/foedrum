@@ -65,15 +65,9 @@ export interface LiveTerminal {
 }
 
 /** The terminal `foedrum serve` keeps its live lines on: one line for each batch it drives. */
-export interface LiveLinesTerminal {
-  /** The frames of the moving mark this terminal shows properly; a braille one may take two columns. */
-  marks: readonly string[];
-  /** The terminal's width in characters, when it is known. */
-  columns: () => number | undefined;
+export interface LiveLinesTerminal extends Omit<LiveTerminal, 'clear' | 'rewrite'> {
   /** The terminal's height in lines, when it is known. */
   rows: () => number | undefined;
-  /** Calls `handler` when the terminal is resized; the returned function stops it. */
-  onResize: (handler: () => void) => () => void;
   /** Takes every line it drew off the screen and leaves the cursor at the start of the first. */
   clear: () => void;
   /** Draws `lines` in place over the lines it drew before, or as new lines the first time. */
