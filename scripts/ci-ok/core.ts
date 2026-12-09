@@ -1,12 +1,11 @@
 // Decides whether the run is green for `ci-ok`, from the results of the jobs it needs and the
 // run's job list: a macOS job that was cancelled because no runner was acquired does not block.
 
-// One job of the run, as the jobs endpoint of the code host lists it: `runner_id` is null for a job
-// that no runner took.
+// One job of the run, as the jobs endpoint of the code host lists it.
 export interface RunJob {
+  id: number;
   name: string;
   conclusion: string | null;
-  runner_id: number | null;
 }
 
 // The `result` of each job `ci-ok` needs.
@@ -27,11 +26,12 @@ export const parseJobs = (body: unknown): RunJob[] => {
   if (typeof body !== 'object' || body === null || !('jobs' in body) || !Array.isArray(body.jobs)) {
     throw new Error('the answer has no jobs list');
   }
-  return (body.jobs as RunJob[]).map(({ name, conclusion, runner_id }) => ({
-    name,
-    conclusion,
-    runner_id,
-  }));
+  throw new Error('not implemented');
+};
+
+// Whether the check-run annotations of a job say that no runner was acquired for it.
+export const isNotAcquired = (_annotations: unknown): boolean => {
+  throw new Error('not implemented');
 };
 
 // The names of a needed job's legs: a matrix names each `<job> (<os>)`, and a reusable workflow's
@@ -40,10 +40,18 @@ const LEG_PREFIX = { check: 'check (', package: 'package / package (' } as const
 
 // Only a macOS leg that no runner took is let through: a leg that ran and was then cancelled (a
 // timeout) and a Linux or Windows leg that got no runner still fail the run.
-const isLostMacos = (job: RunJob): boolean =>
-  /\(macos[^)]*\)$/.test(job.name) && job.conclusion === 'cancelled' && job.runner_id === null;
+const isLostMacos = (job: RunJob, _notAcquired: ReadonlySet<number>): boolean => {
+  if (!/\(macos[^)]*\)$/.test(job.name) || job.conclusion !== 'cancelled') return false;
+  throw new Error('not implemented');
+};
 
-export const ciOk = (event: string, results: NeedResults, jobs: readonly RunJob[]): CiOkVerdict => {
+// `notAcquired` holds the ids of the jobs whose annotations say that no runner was acquired.
+export const ciOk = (
+  event: string,
+  results: NeedResults,
+  jobs: readonly RunJob[],
+  notAcquired: ReadonlySet<number>,
+): CiOkVerdict => {
   const lines = [
     `check: ${results.check}`,
     `package: ${results.package}`,
@@ -66,7 +74,7 @@ export const ciOk = (event: string, results: NeedResults, jobs: readonly RunJob[
       lines.push(`${need}: ${results[need]}, and no job of the run explains it`);
     }
     for (const job of unsuccessful) {
-      if (isLostMacos(job)) {
+      if (isLostMacos(job, notAcquired)) {
         lines.push(`${job.name}: no runner was acquired, not blocking`);
       } else {
         ok = false;
