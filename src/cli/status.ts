@@ -25,6 +25,7 @@ import {
   pauseOf,
   runningAttempt,
   type State,
+  type Stop,
   stuckOnFailing,
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
@@ -158,6 +159,28 @@ export const cutOneLine = (text: string): string => {
         .slice(0, ONE_LINE_LONGEST - 1)
         .join('')
         .trimEnd()}…`;
+};
+
+/**
+ * Whether no earlier stop in `state` has the fingerprint of `stop`, a stop of `batch`: an earlier stop
+ * is one of another batch or one of `batch` with a lower order, never `stop` itself.
+ */
+export const isNewKind = (state: State, batch: Batch, stop: Stop): boolean =>
+  ![...state.batches.values()].some((each) =>
+    (each.stops ?? []).some(
+      (earlier) =>
+        earlier.fingerprint === stop.fingerprint &&
+        (each.id !== batch.id || earlier.order < stop.order),
+    ),
+  );
+
+/**
+ * `line` with `new kind: ` before it when the stop that holds `batch` Stuck is of a kind never seen
+ * (docs/design/humans/states.md); a batch with no recorded stop gets none.
+ */
+export const markNewKind = (state: State, batch: Batch, line: string): string => {
+  const stop = batch.stops?.at(-1);
+  return stop !== undefined && isNewKind(state, batch, stop) ? `new kind: ${line}` : line;
 };
 
 /**
@@ -329,7 +352,12 @@ export const describeState = (
       if (lane.kind === 'stuck') {
         // What happened in one line that points to the rest, with no reminder.
         const message = stuckOneLine(stuckOn(lane.reason, calledAs(state, batch), batch, at));
-        return { state: words, detail: `${what}: ${message}`, short: what, message };
+        return {
+          state: words,
+          detail: `${what}: ${message}`,
+          short: what,
+          message: markNewKind(state, batch, message),
+        };
       }
       // The ones still open first, then how each other one ended.
       if (now.for.kind === 'merge' && lane.kind === 'on_tap') {
