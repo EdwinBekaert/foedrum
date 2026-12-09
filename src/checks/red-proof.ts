@@ -309,6 +309,41 @@ const QUOTES = ["'", '"', '`'];
 const quotes = (text: string, name: string): boolean =>
   QUOTES.some((quote) => text.includes(quote + name + quote));
 
+/**
+ * Whether `name` fits a template literal whose text around its holes is `parts`, each hole any
+ * text: the first part opens the name, the last closes it, and the others follow in order between.
+ */
+const fitsHoles = (name: string, parts: readonly string[]): boolean => {
+  const head = parts.slice(0, 1).join('');
+  const tail = parts.slice(-1).join('');
+  if (!name.startsWith(head) || !name.endsWith(tail) || name.length < head.length + tail.length) {
+    return false;
+  }
+  const between = name.slice(head.length, name.length - tail.length);
+  let from = 0;
+  return parts.slice(1, -1).every((part) => {
+    const at = between.indexOf(part, from);
+    from = at + part.length;
+    return at >= 0;
+  });
+};
+
+/** A part of a template literal's text after a `${`: what follows the hole's closing brace. */
+const afterHole = (part: string, at: number): string =>
+  at === 0 ? part : part.slice(part.indexOf('}') + 1);
+
+/** Whether `text` declares `name`: quotes it whole, or holds a template literal whose holes fit it. */
+export const declares = (text: string, name: string): boolean =>
+  quotes(text, name) ||
+  text
+    .split('`')
+    .some(
+      (literal, at) =>
+        at % 2 === 1 &&
+        literal.includes('${') &&
+        fitsHoles(name, literal.split('${').map(afterHole)),
+    );
+
 /** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
 export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   reports.flatMap(({ tests }) =>
@@ -321,8 +356,8 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
  * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
  * name a removed line of that file quotes is an older test whose declaration the round edited. A
  * test placed at no line is an older one when a file of `atStart`, the test files of the step's
- * change that the round did not add, as they were at the round's start, quotes its name whole: a
- * name built at run time is never quoted, so it counts as added.
+ * change that the round did not add, as they were at the round's start, declares its name: a name
+ * built at run time by anything but a template literal is never quoted, so it counts as added.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
@@ -333,7 +368,7 @@ export function roundAddsTest(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): boolean {
-  if (unplacedNames(reports).some((name) => !atStart.some((text) => quotes(text, name)))) {
+  if (unplacedNames(reports).some((name) => !atStart.some((text) => declares(text, name)))) {
     return true;
   }
   const removedIn = new Map(
