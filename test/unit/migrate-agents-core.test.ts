@@ -9,6 +9,7 @@ import {
   planMigration,
   readCommand,
 } from '../../scripts/migrate-agents/core.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 // The logs' raw JSON: a line is `{"id":<n>,"event":{…}}`, as the state branch keeps it.
 const SESSION = '0f8fad5b-d9cb-469f-a165-709f8fad5b01';
@@ -19,14 +20,23 @@ const BEFORE = '2026-12-06T10:00:00.000Z';
 const line = (id: number, event: unknown): string => JSON.stringify({ id, event });
 const log = (...lines: string[]): string => `${lines.join('\n')}\n`;
 
+const startedEvent = (
+  more: { batchId?: string; stepId?: string; attempt?: number; at?: string } = {},
+) => {
+  const { batchId = 'b1', stepId = 'plan', attempt = 1, at = AFTER } = more;
+  return eventBuilders['step.started']({
+    batchId,
+    stepId,
+    attempt,
+    at,
+    session: { id: SESSION, worktree: WORKTREE },
+  });
+};
+
 const started = (
   id: number,
-  more: { batchId?: string; stepId?: string; attempt?: number; at?: string; session?: object } = {},
-): string => {
-  const { batchId = 'b1', stepId = 'plan', attempt = 1, at = AFTER, ...rest } = more;
-  const session = rest.session ?? { id: SESSION, worktree: WORKTREE };
-  return line(id, { type: 'step.started', batchId, stepId, attempt, at, session });
-};
+  more: { batchId?: string; stepId?: string; attempt?: number; at?: string } = {},
+): string => line(id, startedEvent(more));
 
 const finished = (
   id: number,
@@ -38,15 +48,16 @@ const finished = (
     model: 'claude-sonnet-5-5',
     ...(apiKeySource === undefined ? {} : { apiKeySource }),
   };
-  return line(id, {
-    type: 'step.finished',
-    batchId,
-    stepId,
-    attempt,
-    at: AFTER,
-    outcome: { kind: 'succeeded' },
-    claude,
-  });
+  return line(
+    id,
+    eventBuilders['step.finished']({
+      batchId,
+      stepId,
+      attempt,
+      at: AFTER,
+      claude,
+    }),
+  );
 };
 
 const eventsOf = (file: LogFile | undefined): { id: number; event: Record<string, unknown> }[] =>
@@ -179,11 +190,7 @@ describe('planMigration', () => {
     assert.deepEqual(start, {
       id: 1,
       event: {
-        type: 'step.started',
-        batchId: 'b1',
-        stepId: 'plan',
-        attempt: 1,
-        at: AFTER,
+        ...startedEvent(),
         session: { id: SESSION, worktree: WORKTREE, agent: 'claude_api' },
       },
     });
@@ -194,7 +201,7 @@ describe('planMigration', () => {
   });
 
   it('keeps every other line byte for byte, and the final newline', () => {
-    const other = line(1, { type: 'wind_down.ended' });
+    const other = line(1, eventBuilders['wind_down.ended']());
     const text = log(other, started(2), finished(3, { apiKeySource: 'none' }), other);
 
     const result = planned(plan([b1(text)]));
@@ -247,13 +254,10 @@ describe('planMigration', () => {
   });
 
   it('leaves a step.started without a session alone, and prints nothing for it', () => {
-    const check = line(1, {
-      type: 'step.started',
-      batchId: 'b1',
-      stepId: 'test',
-      attempt: 1,
-      at: AFTER,
-    });
+    const check = line(
+      1,
+      eventBuilders['step.started']({ batchId: 'b1', stepId: 'test', attempt: 1, at: AFTER }),
+    );
 
     const result = planned(plan([b1(log(check))]));
 
@@ -269,7 +273,7 @@ describe('planMigration', () => {
   });
 
   it('lists only the logs that change', () => {
-    const other = line(1, { type: 'wind_down.ended' });
+    const other = line(1, eventBuilders['wind_down.ended']());
     const result = planned(
       plan([
         { path: 'events.jsonl', text: log(other) },

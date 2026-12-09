@@ -25,28 +25,31 @@ const MOVED = '.before-migrate-agents';
 const line = (id: number, event: unknown): string => JSON.stringify({ id, event });
 const log = (...lines: string[]): string => `${lines.join('\n')}\n`;
 const started = (id: number, batchId: string, stepId: string, at: string, session = true) =>
-  line(id, {
-    type: 'step.started',
-    batchId,
-    stepId,
-    attempt: 1,
-    at,
-    ...(session
-      ? { session: { id: SESSION, worktree: `/work/attempts/${batchId}/${stepId}/1` } }
-      : {}),
-  });
+  line(
+    id,
+    eventBuilders['step.started']({
+      batchId,
+      stepId,
+      attempt: 1,
+      at,
+      ...(session
+        ? { session: { id: SESSION, worktree: `/work/attempts/${batchId}/${stepId}/1` } }
+        : {}),
+    }),
+  );
 const finished = (id: number, batchId: string, stepId: string, apiKeySource?: string) =>
-  line(id, {
-    type: 'step.finished',
-    batchId,
-    stepId,
-    attempt: 1,
-    at: AFTER,
-    outcome: { kind: 'succeeded' },
-    ...(apiKeySource === undefined
-      ? {}
-      : { claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource } }),
-  });
+  line(
+    id,
+    eventBuilders['step.finished']({
+      batchId,
+      stepId,
+      attempt: 1,
+      at: AFTER,
+      ...(apiKeySource === undefined
+        ? {}
+        : { claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource } }),
+    }),
+  );
 
 // An archived batch whose attempts ended before the cut-off, and a batch that ran after it, one of
 // whose attempts never finished: its settings file is the only fact left of it.
