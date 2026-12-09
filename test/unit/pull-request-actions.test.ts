@@ -1051,6 +1051,7 @@ describe('pullRequestActions: the pull request', () => {
       severity: 'minor',
       why,
       introduced: true,
+      confidence: 0.9,
       file: 'src/a.ts',
     });
     const reported = brewed.map((event) =>

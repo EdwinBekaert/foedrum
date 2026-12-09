@@ -36,6 +36,7 @@ const old: TastingFinding = {
   severity: 'minor',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
+  confidence: 0.5,
 };
 const made: TastingFinding = {
   file: 'src/new.ts',
@@ -43,6 +44,7 @@ const made: TastingFinding = {
   severity: 'major',
   why: 'The flag is read twice',
   introduced: true,
+  confidence: 0.9,
 };
 const leftAsIt: Disposition = {
   step: 'taste',

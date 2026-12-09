@@ -1,5 +1,5 @@
-// `foedrum replay` shows, beside each finished attempt in its steps, the login source claude's init
-// named (`apiKeySource`): the one place a person can tell which login a run used (#1637).
+// `foedrum replay` shows no login source beside a finished attempt, though claude's init named one
+// (`apiKeySource`) and the report still holds it: the login is not shown (ADR 1671, amending #1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -44,37 +44,34 @@ const replayOf = (...reported: Reported[]): string => {
 const stepLine = (replay: string): string =>
   replay.split('\n').find((line) => /^ {4}plan {2,}#1 /.test(line)) ?? '';
 
-describe('foedrum replay, the login source of a finished attempt (#1637)', () => {
-  it('shows the source claude named beside the attempt it ran', () => {
-    assert.match(stepLine(replayOf('apiKeyHelper')), /#1 finished: succeeded.*apiKeyHelper/);
+describe('foedrum replay, the login source of a finished attempt (ADR 1671)', () => {
+  it('shows no source beside the attempt it ran, though claude named one', () => {
+    assert.match(stepLine(replayOf('apiKeyHelper')), /^ {4}plan {2,}#1 finished: succeeded$/);
   });
 
-  it('shows the source of each attempt of a step, in the order they ran', () => {
+  it('shows no source for any attempt of a step, each ending at its outcome', () => {
     const line = stepLine(replayOf('/login managed key', 'apiKeyHelper'));
-    assert.match(
-      line,
-      /#1 finished: succeeded[^;]*\/login managed key; #2 finished: succeeded[^;]*apiKeyHelper$/,
-    );
+    assert.match(line, /^ {4}plan {2,}#1 finished: succeeded; #2 finished: succeeded$/);
   });
 
-  it('shows the source the subscription logs in with, none, as it is', () => {
-    assert.match(stepLine(replayOf('none')), /#1 finished: succeeded.*\bnone\b/);
+  it('shows no source for the subscription login, none', () => {
+    assert.match(stepLine(replayOf('none')), /^ {4}plan {2,}#1 finished: succeeded$/);
   });
 
-  it('names no source for an attempt that ended before claude’s init: regression test', () => {
+  it('shows an attempt that ended before claude’s init as it did: regression test', () => {
     assert.match(stepLine(replayOf(undefined)), /^ {4}plan {2,}#1 finished: succeeded$/);
   });
 
-  // The source is claude's own text, which a person or a script reads line by line.
+  // The source is claude's own text: the steps section does not show it, so it forges no line there.
   for (const [name, lineBreak] of [
     ['a line feed', '\n'],
     ['a carriage return', '\r'],
     ['U+2028', String.fromCodePoint(0x2028)],
     ['U+2029', String.fromCodePoint(0x2029)],
   ] as const) {
-    it(`keeps a source holding ${name} on the attempt's line, so it forges no line of its own`, () => {
+    it(`shows nothing of a source holding ${name}`, () => {
       const replay = replayOf(`none${lineBreak}    FORGED  #9 finished: succeeded`);
-      assert.match(stepLine(replay), /#1 finished: succeeded.*\bnone\b.*FORGED/);
+      assert.match(stepLine(replay), /^ {4}plan {2,}#1 finished: succeeded$/);
       const lines = linesOf(replay);
       const steps = lines.slice(lines.indexOf('  steps') + 1);
       assert.deepEqual(

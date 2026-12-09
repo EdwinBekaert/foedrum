@@ -188,6 +188,24 @@ export async function readDiff(
 export const keptPaths = (diff: readonly DiffFile[]): string[] =>
   diff.flatMap(({ newPath }) => (newPath === undefined ? [] : [newPath]));
 
+/** The text of `path` at `commit`, read in `cwd`, the repository's clone; or why not. */
+export async function readFileAt(
+  git: Git,
+  cwd: string,
+  commit: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ text: string } | { error: string }> {
+  const result = await git(cwd, ['cat-file', 'blob', `${commit}:${path}`], {
+    maxOutputBytes: MAX_DIFF_BYTES,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (result.code !== 0) {
+    return { error: lastLine(result.stderr) ?? `git exited with ${result.code}` };
+  }
+  return { text: result.stdout };
+}
+
 /** The paths of every file at `commit`, read in `cwd`, the repository's clone; or why not. */
 export async function readFilesAt(
   git: Git,

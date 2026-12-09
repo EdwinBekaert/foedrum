@@ -11,8 +11,8 @@ import { lensRounds } from '../engine/lens-rounds.ts';
 import type { Usage } from '../schemas/events.ts';
 import {
   type Disposition,
+  type KeptFinding,
   lensOfFinding,
-  type TastingFinding,
   tastingOf,
 } from '../schemas/out-doc.ts';
 import { addUsage, byName, type LoadedBrewers, number, tokensLine } from './brewer-report.ts';
@@ -107,7 +107,7 @@ const samePlace = (a: Place, b: Place): boolean => fileOf(a) === fileOf(b) && a.
  * one, and the model's tally of the round that raised it first.
  */
 type Tracked = Place &
-  Pick<TastingFinding, 'severity' | 'introduced'> & {
+  Pick<KeptFinding, 'severity' | 'introduced'> & {
     end?: Exclude<Disposition['disposition'], 'not-this-changes'>;
     by: Counted;
   };
@@ -118,7 +118,7 @@ type Tracked = Place &
  */
 const findingsOf = (
   ran: Extract<Attempt, { phase: 'finished' }>,
-): { findings: readonly TastingFinding[]; more: number } | undefined => {
+): { findings: readonly KeptFinding[]; more: number } | undefined => {
   if (ran.outcome.kind === 'succeeded') {
     return { findings: tastingOf(ran.outcome.output)?.findings ?? [], more: 0 };
   }
@@ -139,7 +139,7 @@ const approved = (ran: Extract<Attempt, { phase: 'finished' }>): boolean =>
  */
 interface Target {
   tallies: readonly LensTally[];
-  of: (finding: TastingFinding) => LensTally | undefined;
+  of: (finding: KeptFinding) => LensTally | undefined;
   row: LensTally | SharedTally;
   shared?: SharedTally;
 }

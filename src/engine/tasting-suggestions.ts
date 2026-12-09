@@ -14,8 +14,6 @@ export interface ModelUsed {
   stepId: string;
   /** The exact model id claude's init event named. */
   model: string;
-  /** The login claude's init event named (`apiKeySource`); none when the report holds none (ADR 1657). */
-  apiKeySource: string | undefined;
   /** Its step's deadline when it was scheduled: the attempt started before it. */
   deadlineAt: Date;
 }
@@ -81,7 +79,6 @@ export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
           recipe: at.recipe,
           stepId: event.stepId,
           model: event.claude.model,
-          apiKeySource: event.claude.apiKeySource,
           deadlineAt: new Date(at.deadlineAt),
         });
         break;

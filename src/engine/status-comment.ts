@@ -72,6 +72,7 @@ import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
+import { type Remedy, remediesFor } from './stop-history.ts';
 import {
   cannotTellText,
   decidesWhat,
@@ -79,7 +80,7 @@ import {
   FOR_A_PERSON,
   latestFirst,
   leftForPerson,
-  OPTION_DOES,
+  optionDoes,
   PUSH_AGAIN,
   ROUTING_DOES,
   stuckLines,
@@ -124,6 +125,15 @@ export const longest = 200;
  * a match that starts there, so a token cut at `longest` is still found whole.
  */
 const scanned = 1_000;
+/**
+ * How long an option of a question may be in the comment, after escaping: a learning list's proposal
+ * whole (up to 620 characters), its five sources with up to three handover lines each cut at 160
+ * characters, and the count of more sources, about 3,400 characters (ADR 1688).
+ * The options shown of all its questions share `optionsBudget`, so the comment stays within GitHub's
+ * limit however many there are: at most 100, each with at least 300 characters.
+ */
+const longestOption = 4_000;
+const optionsBudget = 30_000;
 /** How many assumptions of one step the comment shows. */
 const mostAssumptions = 10;
 /** How many questions of a batch Stuck for input the comment shows, and options of each. */
@@ -196,7 +206,7 @@ const optionOffered = (option: string, called: string, batchId: string): string 
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number is `takes` and what it does is `OPTION_DOES`.
+ * takes after the batch's number is `takes` and what it does is `optionDoes`.
  */
 const movingOptions = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
@@ -446,6 +456,7 @@ const stuckSection = (
   told: Told,
   called: string,
   login: string | undefined,
+  remedies: readonly Remedy[],
   planComment?: string,
 ): string[] => {
   const { lane } = batch;
@@ -460,7 +471,7 @@ const stuckSection = (
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
     '',
-    cannotTellText(batch, reason, called, code, told),
+    cannotTellText(batch, reason, called, code, told, remedies),
   ];
 };
 
@@ -768,18 +779,7 @@ const laneText = (
       return [`⏳ ${head}: waiting for ${waitText(lane.on)}`];
     case 'stuck': {
       const { reason } = lane;
-      const asked = reason.kind === 'needs_input' ? reason.questions : [];
-      const tell = (text: string): string =>
-        told(text, reason.kind === 'needs_input' ? reason.stepId : '');
-      const questions = asked.slice(0, mostQuestions).map((question) => {
-        const options = question.options.slice(0, mostOptions).map(tell);
-        const more = question.options.length - options.length;
-        if (more > 0) options.push(`and ${more} more options`);
-        return `- ${tell(question.q)} Options: ${options.join(', ')} (recommended: ${tell(question.recommended)})`;
-      });
-      if (asked.length > questions.length) {
-        questions.push(`- and ${asked.length - questions.length} more questions`);
-      }
+      const questions = reason.kind === 'needs_input' ? questionLines(reason, told) : [];
       const what = state.kind === 'waiting' ? waitingWords(state.for, () => person(login)) : '';
       return [
         `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
@@ -822,6 +822,31 @@ const laneText = (
     default:
       return lane satisfies never;
   }
+};
+
+/** The questions a batch Stuck for input asked, each with its options, within the comment's bounds. */
+const questionLines = (
+  { stepId, questions: asked }: Extract<StuckReason, { kind: 'needs_input' }>,
+  told: Told,
+): string[] => {
+  const tell = (text: string, most?: number): string => told(text, stepId, most);
+  const shownQuestions = asked.slice(0, mostQuestions);
+  const shownOptions = shownQuestions.reduce(
+    (sum, { options }) => sum + Math.min(options.length, mostOptions),
+    0,
+  );
+  const optionLength = Math.min(longestOption, Math.floor(optionsBudget / shownOptions));
+  const lines = shownQuestions.map((question) => {
+    const options = question.options
+      .slice(0, mostOptions)
+      .map((option) => tell(option, optionLength));
+    const more = question.options.length - options.length;
+    if (more > 0) options.push(`and ${more} more options`);
+    return `- ${tell(question.q)} Options: ${options.join(', ')} (recommended: ${tell(question.recommended)})`;
+  });
+  if (asked.length > lines.length)
+    lines.push(`- and ${asked.length - lines.length} more questions`);
+  return lines;
 };
 
 /**
@@ -884,7 +909,7 @@ const nextLines = (
         .filter(isMovingOption)
         .map(
           (option) =>
-            `${code(`foedrum ${option} ${called}${takes(reason, option)}`)} (${own[option] ?? OPTION_DOES[option]})`,
+            `${code(`foedrum ${option} ${called}${takes(reason, option)}`)} (${own[option] ?? optionDoes(reason, option)})`,
         )
         .join(', ')}`;
     switch (reason.kind) {
@@ -1644,10 +1669,15 @@ export const renderStatus = (
   filed: readonly FiledIssue[] = [],
   /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
   login?: string,
+  /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
+  remedies: readonly Remedy[] = [],
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
-    const shown = text.replace(/\s+/g, ' ').trim().slice(0, scanned);
+    const shown = text
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, most + scanned - longest);
     const kept = withoutSecrets(shown, stepId, isCommit);
     return plainWithin(kept === shown ? cut(kept) : kept, most);
   };
@@ -1658,7 +1688,7 @@ export const renderStatus = (
   const stepIds = [
     ...new Set([...before, ...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])]),
   ];
-  const stuck = stuckSection(batch, told, called, login, planComment);
+  const stuck = stuckSection(batch, told, called, login, remedies, planComment);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
@@ -1822,6 +1852,7 @@ const statusDue = (
     calledAs(state, batch),
     filedIssues(state, batchId),
     login,
+    remediesFor(state, batch),
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;

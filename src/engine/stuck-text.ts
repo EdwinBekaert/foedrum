@@ -10,6 +10,7 @@ import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
+import type { Remedy } from './stop-history.ts';
 import { plainReason } from './supervisor.ts';
 
 /**
@@ -17,6 +18,53 @@ import { plainReason } from './supervisor.ts';
  * each finding by its number in exactly one of the two lists.
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
+
+/** What a person may add to any answer: words for the session or the round that reads the answer. */
+const NOTE = '[--note "<text>"]';
+
+const ACCEPT_SOME = `1,3 ${NOTE}`;
+const ACCEPT_NONE = `none ${NOTE}`;
+
+/**
+ * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
+ * note: a quoted answer for each of `count` questions, in order; the open findings by number or all
+ * of them; the proposals to accept by number, or none (ADR 0908a).
+ */
+export const answerForms = {
+  questions: (count: number): string =>
+    `${Array.from({ length: count }, (_, n) => `"<answer ${n + 1}>"`).join(' ')} ${NOTE}`,
+  findings: [`${FINDINGS_ANSWER} ${NOTE}`, `fix all ${NOTE}`],
+  proposals: [ACCEPT_SOME, ACCEPT_NONE],
+  // The answer to a recipe choice takes no note: no brewer reads it.
+  recipe: '"<recipe>"',
+};
+
+/** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
+const listsProposals = ({ questions }: Extract<StuckReason, { kind: 'needs_input' }>): boolean =>
+  questions.some(({ lessons }) => lessons !== undefined);
+
+/** The forms of `answer` at a stop of `reason` that takes typed words; none at another stop. */
+export const answerFormsOf = (reason: StuckReason): string[] => {
+  switch (reason.kind) {
+    case 'blocked':
+      return answerForms.findings;
+    case 'order_changed':
+      return ['continue', 'stop'];
+    case 'push_refused':
+      return ['allow "..."', 'stop'];
+    case 'needs_input':
+      if (reason.choosesRecipe === true) return [answerForms.recipe];
+      return listsProposals(reason)
+        ? answerForms.proposals
+        : [answerForms.questions(reason.questions.length)];
+    default:
+      return [];
+  }
+};
+
+/** Each of `forms` as the line to type for the batch `called`, one or the other. */
+export const typedAnswers = (called: string, forms: readonly string[]): string =>
+  forms.map((form) => `foedrum answer ${called} ${form}`).join(' or ');
 
 /**
  * What heads the open findings of a findings stop that lists only findings under `.claude/`: no
@@ -31,7 +79,7 @@ export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
 type Moving = Exclude<StuckOption, 'answer'>;
 
 /** What each option that is not an answer does. */
-export const OPTION_DOES: Readonly<Record<Moving, string>> = {
+const OPTION_DOES: Readonly<Record<Moving, string>> = {
   approve: 'sign off the plan, or give your go at a gate',
   lauter: 'correct the plan in a session',
   retry: 'give the step another attempt',
@@ -40,6 +88,12 @@ export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   rewind: 'take the batch back to a step',
   cancel: 'end the batch',
 };
+
+/** What `option` does at a stop of `reason`: a skip names the step it goes on to when the stop knows it. */
+export const optionDoes = (reason: StuckReason, option: Moving): string =>
+  option === 'skip' && reason.kind === 'blocked' && reason.skipsTo !== undefined
+    ? `go on to ${reason.skipsTo}, after the step that sent this round`
+    : OPTION_DOES[option];
 
 /** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet. */
 export const ROUTING_DOES = {
@@ -117,12 +171,22 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
   });
   switch (reason.kind) {
     case 'needs_input':
-      return [
-        answer(
-          reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' '),
-          'answer the questions above, one answer each, in order',
-        ),
-      ];
+      if (reason.choosesRecipe === true) {
+        return [
+          answer(answerForms.recipe, 'choose the recipe that brews the order, from its first step'),
+        ];
+      }
+      return listsProposals(reason)
+        ? [
+            answer(ACCEPT_SOME, 'accept the proposals with these numbers, and no other'),
+            answer(ACCEPT_NONE, 'accept no proposal'),
+          ]
+        : [
+            answer(
+              answerForms.questions(reason.questions.length),
+              'answer the questions above, one answer each, in order',
+            ),
+          ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
     case 'push_refused':
@@ -130,9 +194,13 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
         answer('allow "..."', 'let the push of this commit go, with your reason'),
         answer('stop', 'end the batch'),
       ];
+    // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
       return [
-        answer(FINDINGS_ANSWER, 'answer each open finding by its number: fix it or ignore it'),
+        answer(
+          reason.roundsOut === undefined ? FINDINGS_ANSWER : `${FINDINGS_ANSWER} ${NOTE}`,
+          'answer each open finding by its number: fix it or ignore it; fix all fixes every one',
+        ),
       ];
     // `stuckOptions` offers no answer at the other stops, so there is no line to write. Each is
     // named, so a new reason fails to compile here until it is placed.
@@ -180,7 +248,7 @@ export const stuckLines = (
             does:
               option === 'retry' && reason.kind === 'blocked' && reason.pushRejected === true
                 ? PUSH_AGAIN
-                : (DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option]),
+                : (DOES_IN[reason.kind]?.[option] ?? optionDoes(reason, option)),
           },
         ],
   );
@@ -221,8 +289,9 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
  * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
  * model, or that it cannot tell which option is right, and what to read: `command` writes
  * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
- * shows one. The one rule: retry is not recommended when the step's last two attempts failed for the
- * same reason, since it runs the same step on the same code.
+ * shows one. The rules, in order: retry is not recommended when the step's last two attempts failed
+ * for the same reason, since it runs the same step on the same code; else the retry or rewind the
+ * stop offers that most often resolved the stops of its fingerprint, from `remedies` (ADR 1308c).
  */
 export const cannotTellText = (
   batch: Batch,
@@ -230,12 +299,31 @@ export const cannotTellText = (
   called: string,
   command: (text: string) => string,
   told: (text: string, stepId: string) => string = oneLine,
+  remedies: readonly Remedy[] = [],
 ): string => {
   if (reason.kind === 'attempts_exhausted') {
     const repeated = repeatedReason(batch, reason);
     if (repeated !== undefined) {
       return `Foedrum does not recommend ${command(`foedrum retry ${called}`)}: the last two attempts of ${command(reason.stepId)} failed for the same reason (${told(plainReason(repeated), reason.stepId)}), and a retry runs the same step on the same code.`;
     }
+  }
+  const offered = batch.lane.kind === 'stuck' ? batch.lane.options : [];
+  // A stable sort: of equal counts, the remedy the log holds first stays first.
+  const [best] = remedies
+    .filter(
+      ({ command: name, worked }) =>
+        (name === 'retry' || name === 'rewind') && offered.includes(name) && worked > 0,
+    )
+    .sort((a, b) => b.worked - a.worked);
+  if (best !== undefined) {
+    // A rewind takes what its option line takes, with the step filled in, since a rewind with the step
+    // alone is refused. The step is a person's word, possibly typed in a GitHub comment: it stays on one line.
+    const { toStepId } = best;
+    const step =
+      toStepId === undefined
+        ? ''
+        : takes(reason, 'rewind').replace('<step>', () => oneLine(toStepId));
+    return `Foedrum recommends ${command(`foedrum ${best.command} ${called}${step}`)}: it resolved a stop like this one and the batch got past it ${best.worked} of ${best.tried} times before.`;
   }
   const replay = `the batch's replay with ${command(`foedrum replay ${called}`)}`;
   const read = (): string => {

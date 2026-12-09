@@ -306,21 +306,94 @@ function testsInAddedLines(
 const QUOTES = ["'", '"', '`'];
 
 /**
+ * Whether `name` fits a template literal whose text around its holes is `parts`, each hole any
+ * text: the first part opens the name, the last closes it, and the others follow in order between.
+ */
+const fitsHoles = (name: string, parts: readonly string[]): boolean => {
+  const head = parts.slice(0, 1).join('');
+  const tail = parts.slice(-1).join('');
+  if (!name.startsWith(head) || !name.endsWith(tail) || name.length < head.length + tail.length) {
+    return false;
+  }
+  const between = name.slice(head.length, name.length - tail.length);
+  let from = 0;
+  return parts.slice(1, -1).every((part) => {
+    const at = between.indexOf(part, from);
+    from = at + part.length;
+    return at >= 0;
+  });
+};
+
+/** A part of a template literal's text after a `${`: what follows the hole's closing brace. */
+const afterHole = (part: string, at: number): string =>
+  at === 0 ? part : part.slice(part.indexOf('}') + 1);
+
+/** The calls whose first argument is a test's name. */
+const TEST_CALLS = ['test(', 'it('];
+
+/** The start of a template literal, after any space. */
+const LITERAL_START = /\s*`/y;
+
+/** The text of each template literal that is the first argument of a test call in `text`. */
+const nameLiterals = (text: string): string[] =>
+  TEST_CALLS.flatMap((call) => {
+    const literals: string[] = [];
+    for (let at = text.indexOf(call); at >= 0; at = text.indexOf(call, at + 1)) {
+      LITERAL_START.lastIndex = at + call.length;
+      const start = LITERAL_START.test(text) ? LITERAL_START.lastIndex : -1;
+      const end = start < 0 ? -1 : text.indexOf('`', start);
+      if (end >= 0 && !/[\w.$]/.test(text.charAt(at - 1))) literals.push(text.slice(start, end));
+    }
+    return literals;
+  });
+
+/** How many times `text` declares `name`, each quoting and each fitting template literal once. */
+export const declarations = (text: string, name: string): number =>
+  QUOTES.reduce((sum, quote) => sum + text.split(quote + name + quote).length - 1, 0) +
+  nameLiterals(text).filter((literal) => {
+    if (!literal.includes('${')) return false;
+    const parts = literal.split('${').map(afterHole);
+    // A literal of holes and marks alone would fit every name.
+    return /[\p{L}\p{N}]/u.test(parts.join('')) && fitsHoles(name, parts);
+  }).length;
+
+/**
+ * Whether `text` declares `name`: quotes it whole, or opens a test call with a template literal
+ * whose holes fit it. A template literal elsewhere, such as an assertion's message, declares nothing.
+ */
+export const declares = (text: string, name: string): boolean => declarations(text, name) > 0;
+
+/** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
+export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
+  reports.flatMap(({ tests }) =>
+    tests.flatMap(({ leaf, location, name }) =>
+      leaf && location?.line === undefined ? [name] : [],
+    ),
+  );
+
+/**
  * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
- * name a removed line of that file quotes is an older test whose declaration the round edited.
+ * name a removed line of that file quotes is an older test whose declaration the round edited. A
+ * test placed at no line is an older one when a file of `atStart`, the files the round changed and
+ * the test files of the step's change that the round did not add, as they were at the round's
+ * start, declares its name once for each such test of the run: a name built at run time by
+ * anything but a template literal is never quoted, so it counts as added.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
   diff: readonly DiffFile[],
   root: string,
   foldCase: boolean,
+  atStart: readonly string[],
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): boolean {
-  const unplaced = reports.some(({ tests }) =>
-    tests.some(({ leaf, location }) => leaf && location?.line === undefined),
+  const reported = new Map<string, number>();
+  for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
+  const declaredLess = [...reported].some(
+    ([name, count]) => count > atStart.reduce((sum, text) => sum + declarations(text, name), 0),
   );
-  if (unplaced) return true;
+  if (declaredLess) return true;
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],

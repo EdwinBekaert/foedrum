@@ -6,10 +6,10 @@ import { PathSafeId } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import {
   BlockerKind,
+  KeptFinding,
   MOST_DISPOSITIONS,
   MOST_HANDOVER_LINES,
   MOST_MUTANTS,
-  TastingFinding,
 } from './out-doc.ts';
 import { CheckName, RelativePath } from './primitives.ts';
 import { RecipeType } from './recipe.ts';
@@ -470,8 +470,8 @@ const FindingNumber = z.int().positive();
 export const MAX_OPEN_FINDING_TEXT = 1_000;
 
 /** An open finding of the last round, its texts cut to `MAX_OPEN_FINDING_TEXT`. */
-export const OpenFinding = TastingFinding.extend({
-  file: TastingFinding.shape.file.unwrap().max(MAX_OPEN_FINDING_TEXT).optional(),
+export const OpenFinding = KeptFinding.extend({
+  file: KeptFinding.shape.file.unwrap().max(MAX_OPEN_FINDING_TEXT).optional(),
   why: NonEmpty.max(MAX_OPEN_FINDING_TEXT),
 });
 export type OpenFinding = z.infer<typeof OpenFinding>;
@@ -613,6 +613,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     kind: z.literal('needs_input'),
     stepId: StepId,
     questions: z.array(Question).min(1),
+    // Only when the answer chooses the batch's recipe: it takes no note.
+    choosesRecipe: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('blocked'),
@@ -623,6 +625,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     roundsOut: RoundsOut.optional(),
     // Only when the remote refused the push: a retry pushes it once more.
     pushRejected: z.literal(true).optional(),
+    // Only when a findings route sent a round and no attempt committed since: the step a skip goes on to.
+    skipsTo: StepId.optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),
@@ -997,10 +1001,9 @@ export const Event = z.discriminatedUnion('type', [
       // A retry of a batch Stuck on routing sends it back to Ordered with this deadline.
       routeBy: Timestamp.optional(),
       // An answer to the open findings of a findings stop: their numbers in the stop's list, each
-      // in exactly one of the two, and what the person wants from the fix round. Only an answer has
-      // them. `gauger`: the numbers among `fix` about a test file the batch's Gauger committed,
-      // which go to its round first while the other `fix` numbers wait for the code round after it;
-      // only an answer that needs both rounds has it.
+      // in exactly one of the two. Only an answer has them. `gauger`: the numbers among `fix` about a
+      // test file the batch's Gauger committed, which go to its round first while the other `fix`
+      // numbers wait for the code round after it; only an answer that needs both rounds has it.
       findings: z
         .strictObject({
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
@@ -1018,6 +1021,8 @@ export const Event = z.discriminatedUnion('type', [
         .optional(),
       // An answer to a list of proposals (ADR 0908a): their numbers in the list, none for `none`.
       accepted: z.array(FindingNumber).max(MOST_PROPOSALS).optional(),
+      // What the person added to an answer: for the fix round, the session that asked, or the step
+      // after a choice of proposals.
       note: NonEmpty.optional(),
     })
     .superRefine(({ action, findings, accepted, note }, ctx) => {

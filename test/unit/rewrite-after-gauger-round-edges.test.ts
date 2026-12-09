@@ -309,7 +309,7 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       eventBuilders['step.started'](inTree('taste', 1, I1)),
       eventBuilders['step.finished'](
         changesAsked('taste', 1, [
-          { severity: 'major', why: 'The poll has no deadline', introduced: true },
+          { severity: 'major', why: 'The poll has no deadline', introduced: true, confidence: 0.9 },
         ]),
       ),
       eventBuilders['step.scheduled'](
@@ -329,7 +329,12 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   });
 
   it("lists the rounds of several Tasters in the order they ran, not one Taster's rounds after another's", async () => {
-    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const finding = (why: string): TastingFinding => ({
+      severity: 'major',
+      why,
+      introduced: true,
+      confidence: 0.9,
+    });
     const events: Event[] = [
       ...CODED,
       eventBuilders['step.scheduled'](toRun('taste', 1)),
@@ -390,7 +395,12 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   });
 
   it("lists the rounds of every child of a Taster group, though its route names only the first blocked child's step", async () => {
-    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const finding = (why: string): TastingFinding => ({
+      severity: 'major',
+      why,
+      introduced: true,
+      confidence: 0.9,
+    });
     const events: Event[] = [
       ...ORDERED.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
@@ -445,7 +455,12 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   });
 
   it("leaves out the rounds of a Taster outside the group the route came from, as it lists the group's", async () => {
-    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const finding = (why: string): TastingFinding => ({
+      severity: 'major',
+      why,
+      introduced: true,
+      confidence: 0.9,
+    });
     const events: Event[] = [
       ...ORDERED.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
@@ -528,7 +543,12 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   });
 
   it("leaves out the rounds of a step that is no Taster, though its findings went back to the Cellarman, as it lists a Taster's", async () => {
-    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const finding = (why: string): TastingFinding => ({
+      severity: 'major',
+      why,
+      introduced: true,
+      confidence: 0.9,
+    });
     const events: Event[] = [
       ...CODED,
       eventBuilders['step.scheduled'](toRun('fine', 1)),

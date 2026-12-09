@@ -177,6 +177,13 @@ init takes:
   [--shim <n|number>]
   [--repoint <y|n>]
 
+answer takes, by the stop the batch waits at:
+  questions   foedrum answer <issue> "<answer 1>" "<answer 2>" [--note "<text>"]
+  findings    foedrum answer <issue> fix <numbers> ignore <numbers> [--note "<text>"]
+              foedrum answer <issue> fix all [--note "<text>"]
+  proposals   foedrum answer <issue> 1,3 [--note "<text>"]
+              foedrum answer <issue> none [--note "<text>"]
+
 Every command takes --via <plugin|terminal> but serve: the surface its events record.
 
 Copyright (C) 2026 Edwin Bekaert. AGPL-3.0, no warranty.

@@ -54,7 +54,7 @@ Tie every claim about what a test checks or what code does to a line you read th
 5. Commit, with a message that says what you changed. Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 6. When you end done with commits, Foedrum runs the repository's build, typecheck, lint and format before your session closes. When one fails, it sends you its output once, in this session: fix or undo what broke it, commit, and end again.
 
-An order with nothing to do is not done: end `blocked` and say why. A round back with nothing to commit is the one below.
+An order with nothing to do is not done: when its work is already in place, or the input does not say what to do, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. A done without a commit is a divergence, not this. A round back with nothing to commit is the one below.
 
 ## A Taster's findings
 
