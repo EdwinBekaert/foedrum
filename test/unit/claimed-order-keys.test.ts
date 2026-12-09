@@ -168,8 +168,9 @@ describe("a claimed order's split batch holds its claim (ADR 0545)", () => {
     ].map((effect) =>
       eventBuilders['effect.applied']({ key: effectKey.encode({ batchId: 'web-3', effect }) }),
     );
-    // The target issue's close is part of the release: without it the claim is still releasing.
-    assert.equal(standing([...both, ...applied.filter((_, index) => index !== 3)]), 'releasing');
+    // The claim ref goes last: while it is not recorded the claim is still releasing.
+    assert.equal(standing([...both, ...applied.slice(0, 3)]), 'releasing');
+    assert.equal(standing([...both, ...applied.slice(0, 4)]), 'releasing');
     assert.equal(standing([...both, ...applied]), 'released');
   });
 
