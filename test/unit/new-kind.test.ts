@@ -1,5 +1,7 @@
-// Whether a stop is of a kind never seen (ADR 1308e): no earlier stop in the store, of any batch and
-// of the same batch, has its fingerprint. The stop itself and a reminder of it are no earlier stop.
+// Whether a stop is of a kind never seen (ADR 1308e). Across batches the fold keeps no sequence, so any
+// stop of another batch in the store counts as earlier; only the stops of the same batch compare by their
+// order. The mark shows what the store knows now: a kind is new only until another stop shares it. The
+// stop itself and a reminder of it are no earlier stop.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
