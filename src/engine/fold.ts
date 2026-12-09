@@ -1114,14 +1114,25 @@ export class InvalidLogError extends Error {
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
  * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
  * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
+ * `offset` is the position of the first of `events` in the whole log, which the error names.
+ * `owned` holds the maps already copied: a caller that folds one log in several calls passes the
+ * same set to each, so the maps are copied once for the whole log; the next call then changes the
+ * state the last returned in place, so that caller keeps none but the state of its last call.
  */
-export function fold(events: readonly Event[], state: State = emptyState): State {
-  copied = new WeakSet();
+export function fold(
+  events: readonly Event[],
+  state: State = emptyState,
+  offset = 0,
+  owned: WeakSet<ReadonlyMap<unknown, unknown>> = new WeakSet(),
+): State {
+  copied = owned;
   return events.reduce((current, event, index) => {
     try {
       return apply(current, event);
     } catch (error) {
-      if (error instanceof Rejection) throw new InvalidLogError(index, event.type, error.message);
+      if (error instanceof Rejection) {
+        throw new InvalidLogError(offset + index, event.type, error.message);
+      }
       throw error;
     }
   }, state);
