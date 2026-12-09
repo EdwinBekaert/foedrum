@@ -225,6 +225,8 @@ export interface Input {
   answers: readonly Answer[];
   /** The attempt whose questions it answers: the step's latest when it came. */
   attempt: number;
+  /** What the person added to the answers, for the session that resumes. */
+  note?: string;
 }
 
 export interface Step {
@@ -785,6 +787,11 @@ export interface Batch {
    * carries it and clears it.
    */
   choosing?: Chosen;
+  /**
+   * The note of a person's choice among proposals (ADR 0908a): the next `step.scheduled` of the batch
+   * binds it to its attempt, the one the note is for.
+   */
+  answerNote?: { note: string; for?: { stepId: string; attempt: number } };
   /** The person's sign-off of its plan; absent while none was given. */
   approval?: Approval;
 }
@@ -1145,7 +1152,7 @@ export function fold(
   copied = owned;
   return events.reduce((current, event, index) => {
     try {
-      return apply(current, event);
+      return apply(withoutIdleNote(current, event), event);
     } catch (error) {
       if (error instanceof Rejection) {
         throw new InvalidLogError(offset + index, event.type, error.message);
@@ -1157,6 +1164,19 @@ export function fold(
 
 /** Why `apply` refuses an event; `fold` adds where it happened. */
 class Rejection extends Error {}
+
+/**
+ * A choice's note belongs to the attempt the same decision schedules next, after the steps it
+ * skips; any other event of the batch ends the wait, so the note reaches no later attempt.
+ */
+const withoutIdleNote = (state: State, event: Event): State => {
+  if (!('batchId' in event) || event.type === 'step.scheduled' || event.type === 'step.skipped') {
+    return state;
+  }
+  const idle = state.batches.get(event.batchId)?.answerNote;
+  if (idle === undefined || idle.for !== undefined) return state;
+  return updateBatch(state, event.batchId, ({ answerNote: _, ...rest }) => rest);
+};
 
 function apply(state: State, event: Event): State {
   switch (event.type) {
@@ -1267,17 +1287,35 @@ function apply(state: State, event: Event): State {
         if (step.attempts.has(attempt)) throw attemptError(event, 'was already scheduled');
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
-        const { choosing, ...rest } = skipping(batch, stepId, false);
+        const { choosing, answerNote, ...rest } = skipping(batch, stepId, false);
         // A retry of an attempt a person's choice scheduled, a session reopened, is theirs too.
-        const before = step.attempts.get(Math.max(0, ...step.attempts.keys()));
+        const latest = Math.max(0, ...step.attempts.keys());
+        const before = step.attempts.get(latest);
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
         // The round a person's fix answer sends back is this one.
         const { fixing } = rest;
         // A retry, an answer or a findings round of a review round takes on the reviews recorded while
         // it brewed.
         const joined = joinedBy(batch, step, retry === true || answered === true, route);
+        // A person's note with their answer goes to this attempt when it is the answered one, among
+        // the answers it resumes with; else it is the note of a choice of proposals, for this attempt,
+        // and for a retry or an answered attempt of the attempt it was for, never a later round.
+        const withAnswers =
+          answered === true && answerNote?.for === undefined ? answerNote?.note : undefined;
+        const reaches =
+          answerNote?.for === undefined ||
+          (answerNote.for.stepId === stepId &&
+            answerNote.for.attempt === latest &&
+            (retry === true || answered === true));
+        const noted =
+          answerNote === undefined || !reaches
+            ? answerNote
+            : withAnswers === undefined
+              ? { ...answerNote, for: { stepId, attempt } }
+              : undefined;
         return {
           ...rest,
+          ...(noted === undefined ? {} : { answerNote: noted }),
           ...(fixing === undefined
             ? {}
             : {
@@ -1293,6 +1331,12 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
+            inputs:
+              withAnswers === undefined
+                ? step.inputs
+                : step.inputs.map((input, at, all) =>
+                    at === all.length - 1 ? { ...input, note: withAnswers } : input,
+                  ),
             ...(joined === undefined
               ? {}
               : { joined: put(step.joined ?? new Map(), attempt, joined) }),
@@ -1449,6 +1493,7 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
+      const { findings, note, accepted } = event;
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
@@ -1456,13 +1501,18 @@ function apply(state: State, event: Event): State {
         resolving(batch, { command: action, by, via }),
       );
       // A retry of a batch Stuck on routing waits to be routed again.
-      const resumed = setLane(
+      const lifted = setLane(
         withoutItsFailingMark(resolved, event.batchId),
         event.batchId,
         event.routeBy === undefined
           ? { kind: 'brewing' }
           : { kind: 'ordered', routeBy: event.routeBy },
       );
+      // The note of an answer of questions or of proposals waits for the attempt scheduled next.
+      const resumed =
+        event.action === 'answer' && findings === undefined && note !== undefined
+          ? updateBatch(lifted, event.batchId, (batch) => ({ ...batch, answerNote: { note } }))
+          : lifted;
       // A lauter's attempt is scheduled next, and carries who chose it.
       if (event.action === 'lauter') {
         return updateBatch(resumed, event.batchId, (batch) => ({
@@ -1470,7 +1520,6 @@ function apply(state: State, event: Event): State {
           choosing: { option: 'lauter', by, via },
         }));
       }
-      const { findings, note, accepted } = event;
       const asking = askingOf(lane);
       if (accepted !== undefined && asking !== undefined) {
         // Each question's last option is `none`, which is no proposal.

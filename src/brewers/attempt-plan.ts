@@ -641,7 +641,8 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
 /**
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
  * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
- * the session that holds the rounds before. None when nobody answered.
+ * the session that holds the rounds before. None when nobody answered. A round's note follows its
+ * answers.
  */
 export function answersOf(
   batch: Batch,
@@ -649,13 +650,29 @@ export function answersOf(
   rounds: 'every' | 'latest' = 'every',
 ): PromptInput | undefined {
   const inputs = batch.steps.get(stepId)?.inputs ?? [];
-  const answers = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(
-    (input) => input.answers,
-  );
-  if (answers.length === 0) return undefined;
-  const text = answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`).join('\n\n');
-  return { name: 'answers', source: { kind: 'answers', step: stepId }, text };
+  const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
+    ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
+    ...(note === undefined
+      ? []
+      : [`A person's note with these answers:\n${noteText(note, 'answer note')}`]),
+  ]);
+  if (blocks.length === 0) return undefined;
+  return { name: 'answers', source: { kind: 'answers', step: stepId }, text: blocks.join('\n\n') };
 }
+
+/**
+ * A person's note as prompt text: read for secrets line by line, a commit hash being no secret in
+ * them as in a review's, and cut to the route's limit.
+ */
+const noteText = (note: string, what: string): string =>
+  bounded(
+    note
+      .split(/\r?\n/)
+      .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
+      .join('\n'),
+    MAX_ROUTE_INPUT_BYTES,
+    what,
+  );
 
 /**
  * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
@@ -679,16 +696,27 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   const note = answered ?? rewound;
   if (note === undefined) return undefined;
   const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
-  // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
-  // review's.
-  const text = note
-    .split(/\r?\n/)
-    .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
-    .join('\n');
   return {
     name: 'rewind',
     source: { kind: 'rewind', step: stepId, ...(later ? { later: true } : {}) },
-    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'rewind note'),
+    text: noteText(note, 'rewind note'),
+  };
+}
+
+/**
+ * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
+ * the attempt of the step after the choice, and its retries and answered attempts; none for another
+ * attempt, or when the answer had no note.
+ */
+export function answerNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { note, for: after } = batch.answerNote ?? {};
+  if (note === undefined || after?.stepId !== ref.stepId || after.attempt !== ref.attempt) {
+    return undefined;
+  }
+  return {
+    name: 'answer-note',
+    source: { kind: 'answer-note', step: ref.stepId },
+    text: noteText(note, 'answer note'),
   };
 }
 
