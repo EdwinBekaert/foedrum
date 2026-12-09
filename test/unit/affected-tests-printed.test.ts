@@ -8,7 +8,6 @@ import { affectedTests, isTestFile } from '../../scripts/affected-tests/core.ts'
 import { printedFor } from '../../scripts/affected-tests.ts';
 import {
   checkoutOf,
-  INTEGRATION,
   MERGE_BASE,
   ok,
   TYPESCRIPT,
@@ -23,7 +22,6 @@ const files: Record<string, string> = {
   'src/cli/tested.ts': 'export const tested = 1;\n',
   'src/cli/lonely.ts': 'export const lonely = 1;\n',
   'test/unit/tested.test.ts': "import '../../src/cli/tested.ts';\n",
-  'test/integration/opted.test.ts': "import '../helpers/real-claude.ts';\n",
   'test/integration/plain.test.ts': "import '../../src/cli/tested.ts';\n",
 };
 
@@ -50,13 +48,7 @@ describe('printedFor', () => {
 
   it('refuses --real-claude --all, which listed the opted-in integration tests', async () => {
     await assert.rejects(
-      printedFor(
-        ['--real-claude', '--all'],
-        cwd,
-        checkout({
-          [INTEGRATION]: ok(z('test/integration/plain.test.ts', 'test/integration/opted.test.ts')),
-        }),
-      ),
+      printedFor(['--real-claude', '--all'], cwd, checkout({})),
       /--real-claude/,
     );
   });

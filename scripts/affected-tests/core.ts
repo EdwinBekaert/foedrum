@@ -47,14 +47,6 @@ const SPECIFIER = /(?:\bfrom\s*|\bimport\s*|\bimport\s*\(\s*)(['"])(\.\.?\/[^'"\
 const importsOf = (path: string, text: string): string[] =>
   [...text.matchAll(SPECIFIER)].map((match) => posix.join(posix.dirname(path), match[2] as string));
 
-/**
- * Whether a file, by its path and text, is a test against the installed `claude`: an
- * integration test that imports the real-claude helper.
- */
-export const isRealClaudeTest = (path: string, text: string): boolean =>
-  /^test\/integration\/.+\.test\.ts$/.test(path) &&
-  importsOf(path, text).includes('test/helpers/real-claude.ts');
-
 /** The options of `node scripts/affected-tests.ts`, each false when the command line leaves it out. */
 export interface AffectedArgs {
   untested: boolean;

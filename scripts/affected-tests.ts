@@ -10,7 +10,6 @@ import {
   type Affected,
   affectedArgsOf,
   affectedTests,
-  isRealClaudeTest,
   type Reach,
   untestedFiles,
 } from './affected-tests/core.ts';
@@ -98,27 +97,6 @@ export const affectedByChange = async (
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
   }
-};
-
-/**
- * The tests against the installed `claude` that the change reaches, sorted: every one
- * when it reaches every test file, or with `every`.
- */
-export const realClaudeByChange = async (
-  options: ChangeOptions,
-  every = false,
-): Promise<string[]> => {
-  const affected = every ? undefined : await affectedByChange(options, isRealClaudeTest);
-  if (affected?.kind === 'some') return affected.files;
-  const { cwd, git, read } = options;
-  const listed = await output(git, cwd, ['ls-files', '-z', '--', 'test/integration/*.test.ts']);
-  const opted = await Promise.all(
-    paths(listed).map(async (path) => {
-      const text = await textOf(read, join(cwd, path));
-      return text !== undefined && isRealClaudeTest(path, text) ? [path] : [];
-    }),
-  );
-  return opted.flat().sort();
 };
 
 /** The `src/` files of the checkout at cwd that no unit, property or chaos test imports, sorted. */
