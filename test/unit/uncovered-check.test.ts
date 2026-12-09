@@ -119,6 +119,8 @@ const check = async ({
   coverageIn = undefined as
     | ((format: CoverageFormat, path: string, root: string) => ReadCoverage)
     | undefined,
+  /** The text of each changed file at the tip, by path: a path that holds none reads as no file. */
+  sources = {} as Record<string, string>,
   /** Why a pattern is refused, by pattern. */
   refused = {} as Record<string, string>,
   /** What each test report file reads, by file: none is there unless the test says so. */
@@ -171,6 +173,10 @@ const check = async ({
         return coverage[path] ?? { readable: false, reason: `no report at ${path}` };
       },
       ...(realPath === undefined ? {} : { realPath }),
+      source: (path) => {
+        asked.push(`source ${path}`);
+        return sources[path];
+      },
       isFolder,
     },
   });
@@ -351,6 +357,63 @@ describe('createUncoveredCheck: the changed lines no test ran (ADR 0274)', () =>
     const { end, asked } = await check({ end: ended, diff: adding('test/calc.test.ts', 1, 3) });
     assert.deepEqual(end, ended);
     assert.ok(!asked.some((line) => line.startsWith('coverage')), asked.join('\n'));
+  });
+});
+
+describe('createUncoveredCheck: the branch V8 adds after a try that never completes (ADR 1696)', () => {
+  // `hint` of after-finally.test.ts: the try returns, the catch returns or rethrows, and node's LCOV
+  // puts one untaken branch on the finally line, 8.
+  const hint = [
+    'export const hint = (open: () => { read: () => string; close: () => void }): string | undefined => {',
+    '  const store = open();',
+    '  try {',
+    '    return store.read();',
+    '  } catch (error) {',
+    '    if (error instanceof RangeError) return undefined;',
+    '    throw error;',
+    '  } finally {',
+    '    store.close();',
+    '  }',
+    '};',
+  ].join('\n');
+  const hits = { 1: 1, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 1, 8: 3, 9: 3, 10: 3, 11: 1 };
+  const unreachable = 'BRDA:1,0,0,1\nBRDA:1,1,0,3\nBRDA:5,2,0,2\nBRDA:6,3,0,1\nBRDA:8,4,0,0';
+
+  it('passes a changed finally line whose only untaken branch is the unreachable one, reading the file as the tip has it', async () => {
+    const { end, asked } = await check({
+      diff: adding('src/calc.ts', 1, 11),
+      coverage: { 'lcov.info': lcov(record('src/calc.ts', hits, unreachable)) },
+      sources: { 'src/calc.ts': hint },
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.ok(asked.includes('source src/calc.ts'), asked.join('\n'));
+  });
+
+  it('still fails a changed finally line whose catch falls through (regression)', async () => {
+    const falls = hint.replace('    throw error;', '    store.close();');
+    const { end } = await check({
+      diff: adding('src/calc.ts', 8, 1),
+      coverage: { 'lcov.info': lcov(record('src/calc.ts', hits, unreachable)) },
+      sources: { 'src/calc.ts': falls },
+    });
+    assert.equal(
+      reasonOf(end),
+      '1 changed line no test runs, all in src/calc.ts: line 8 (branch not taken)',
+    );
+  });
+
+  it('still fails an ordinary if with an untaken arm in a file that holds such a finally (regression)', async () => {
+    const { end } = await check({
+      diff: adding('src/calc.ts', 6, 1),
+      coverage: {
+        'lcov.info': lcov(record('src/calc.ts', hits, `${unreachable}\nBRDA:6,9,0,0`)),
+      },
+      sources: { 'src/calc.ts': hint },
+    });
+    assert.equal(
+      reasonOf(end),
+      '1 changed line no test runs, all in src/calc.ts: line 6 (branch not taken)',
+    );
   });
 });
 
