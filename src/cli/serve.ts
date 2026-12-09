@@ -43,6 +43,7 @@ import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
   cleanedLine,
+  commandLines,
   cutOffLine,
   heldIssues,
   lastingLines,
@@ -579,6 +580,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const announced = new Set<string>();
+    // The commands a person types are the events after this one: no line for the history.
+    let typedThrough = store.lastEventId();
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.
@@ -607,8 +610,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         settle(waited);
         parts.push({ part: 'tick', ms: clock().getTime() - tickFrom });
       }
+      // Read before the state: the state holds every batch these events name.
+      const typed = store.eventsAfter(typedThrough);
+      typedThrough = typed.at(-1)?.id ?? typedThrough;
       const now = driver.state();
-      for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
+      const lines = [
+        ...commandLines(
+          now,
+          typed.map(({ event }) => event),
+        ),
+        ...lastingLines(seen, now, announced),
+        ...cleanups.splice(0),
+      ];
+      for (const line of lines) say(line);
       seen = now;
       // The pause below is no part of the loop.
       parts.push(...spent.values());
