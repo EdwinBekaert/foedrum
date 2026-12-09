@@ -35,6 +35,16 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
     ]);
   });
 
+  it('keeps the fingerprint the event recorded, whatever the reason would give now', () => {
+    const recorded = {
+      ...eventBuilders['batch.stuck']({ reason: deadline, remindAt: at, at }),
+      fingerprint: 'recorded-by-an-earlier-rule',
+    };
+    assert.deepEqual(stopsOf([ordered(), recorded]), [
+      { order: 1, fingerprint: 'recorded-by-an-earlier-rule', reason: deadline },
+    ]);
+  });
+
   it("keeps each of a batch's stops, earlier ones first, after the batch moved on from them", () => {
     const first = blocked('the tests fail');
     assert.deepEqual(
