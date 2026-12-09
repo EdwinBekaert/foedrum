@@ -44,6 +44,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
+import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -66,6 +67,17 @@ export type Lane =
 export interface StoppedAttempt {
   stepId: string;
   attempt: number;
+}
+
+/**
+ * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
+ * reminder of a stop is no stop of its own, and `fingerprint` is the one of its stored reason, worked
+ * out as the fold reads the `batch.stuck`: the event stores none (ADR 1308a).
+ */
+export interface Stop {
+  order: number;
+  fingerprint: string;
+  reason: StuckReason;
 }
 
 /** A person's choice that scheduled an attempt. */
@@ -620,6 +632,8 @@ export interface Batch {
    * finishes.
    */
   stoppedAt?: string;
+  /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
+  stops?: readonly Stop[];
   /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
@@ -1361,6 +1375,15 @@ function apply(state: State, event: Event): State {
     case 'batch.stuck': {
       const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
+        // A reminder of the batch's stop is no stop of its own.
+        const earlierStops = batch.stops ?? [];
+        const stops =
+          batch.lane.kind === 'stuck'
+            ? earlierStops
+            : [
+                ...earlierStops,
+                { order: earlierStops.length + 1, fingerprint: stopFingerprint(reason), reason },
+              ];
         // A reminder makes the batch Stuck again for the same stop, which keeps what it abandoned.
         const earlier = batch.lane.kind === 'stuck' ? (batch.lane.stopped ?? []) : [];
         const stopped = reason.kind === 'stopped' ? [...earlier, ...unfinished(batch.steps)] : [];
@@ -1388,6 +1411,7 @@ function apply(state: State, event: Event): State {
             event.at,
           ),
           stoppedAt: event.at,
+          stops,
         };
       });
     }

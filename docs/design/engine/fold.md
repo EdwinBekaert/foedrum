@@ -20,6 +20,8 @@ Such a log is corrupt.
 The command layer refuses these events before they are appended; the fold's check is the last line of defence.
 Crash recovery is replay.
 
+The fold also keeps each batch's stops, `Batch.stops`: its reason, its fingerprint, which the fold works out from the stored reason as it reads each `batch.stuck` and no event stores, and its order, counted from 1 as the fold meets them, a reminder of a stop being no stop of its own ([ADR 1308a](../../adr/1308a-a-stop-s-fingerprint-is-its-structure-worked-out-on-read-and-the-fold-keeps-each-batch-s-stops.md)).
+
 The guard before append (`src/engine/admit.ts`) checks each event against the folded state: its schema, the lanes it may come from ([the batch lifecycle](../engine/lifecycle.md)), and then the fold itself.
 The fold marks the unfinished attempts of a batch abandoned when it gets Stuck, and the guard refuses a late start or finish of one, except the cancelled end of an attempt the stop that holds the batch abandoned, which the Stuck lane names and the fold records with `stopped` ([ADR 0302](../../adr/0302-a-stopped-attempt-s-end-is-recorded-and-its-retry-resumes-its-session-and-spends-no-attempt.md)).
 It also refuses two things the fold records as they come ([ADR 0025](../../adr/0025-batch-lifecycle-stuck-reminders-and-rewind.md)): a breakdown that moves a sub-order with batches to another repository, and a bottle that lists a sub-order that does not exist, targets another repository or has no batch on tap ([ADR 0013](../../adr/0013-single-repo-sub-orders-bottles-and-releases.md)).
