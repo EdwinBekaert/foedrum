@@ -11,7 +11,7 @@ On 2026-12-09 four stops showed "divergence" for a brewer that honestly had noth
 - **A new blocker kind, `unchanged`.** A brewer held to a commit ends `blocked` with `"blockerKind": "unchanged"`, and its reason is the out doc's `summary`, which is one line and required. It is not a `done` key, so the Finer's done `unchanged`, a success with no commit, stays as it is.
 - **The stop.** `decide` makes the batch Stuck on a `blocked` reason of that kind, with the options of any other blocked stop that is neither a findings stop nor a question: retry, skip, recipe, rewind and cancel. It is not retried: the brewer would find it again.
 - **The sentence leads with the reason.** `stopped at <step>: nothing to change: <reason>`, in `foedrum stuck`, `foedrum status` and serve's lasting line, where every other blocked kind reads `blocked at <step> (<kind>): <summary>`.
-- **One line.** The text a person reads of a Stuck batch is flattened by `oneLine`, which now turns a control character, as it did whitespace and a line break, into a space: the reason is a brewer's text.
+- **One line.** The sentence of the stop turns whitespace, a line break too, and any control character of the reason into a space: the reason is a brewer's text, and the line leads with it. `oneLine`, which other stops share, is unchanged.
 - **`done` with no commit stays the divergence.** A brewer that claims work it did not do is still caught.
 - **The prompts say when.** The default Gauger, Cellarman, Blender, Finer-polish and Maltster-survey prompts name the kind: the work asked for is already in place, or the input does not say what to do. The out doc contract that every prompt ends with is unchanged, within its length limits.
 
