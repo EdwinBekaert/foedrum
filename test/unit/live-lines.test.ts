@@ -342,19 +342,18 @@ describe('createLiveLines: the redraw and the lasting lines over it', () => {
 
   it('turns the one mark of every line through the frames of the terminal on a timer of its own', async () => {
     const screen = fakeScreen(200);
-    const controller = new AbortController();
-    let waits = 0;
     const line = createLiveLines({
       terminal: screen.liveLines,
-      signal: controller.signal,
+      signal: new AbortController().signal,
       clock: () => t0,
-      wait: async () => {
-        if (++waits > 12) controller.abort();
-      },
+      wait: async () => {},
       batches: () => [batch(12), batch(13)],
     });
     line.start();
-    await line.pause(1000);
+    // The mark's timer begins each beat with a turn of the event loop: hold a call open for a few.
+    await line.lively(undefined, async () => {
+      for (let each = 0; each < 12; each++) await new Promise<void>((done) => setImmediate(done));
+    });
     await line.stop();
     const marked = screen.frames().filter((frame) => frame.length === 2);
     assert.ok(marked.length >= 4, `${marked.length} frames of two lines`);
