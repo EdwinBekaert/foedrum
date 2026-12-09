@@ -2,6 +2,7 @@
 // command that changes state appends its events through the command log, with who issued it and
 // from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
+import { noteWarning } from '../brewers/note-warning.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
@@ -334,7 +335,12 @@ const changeBrewery = async (
     if (decision.kind === 'refused') return failed(command, decision.reason);
     const idle =
       saysIdle && noDriverRuns(context) ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
-    return done(`${laneLine(log.state(), human.batchId)}\n${idle}`);
+    // Only an answer or a rewind carries a note, which is recorded as typed.
+    const warning =
+      'note' in human && human.note !== undefined ? noteWarning(human.note) : undefined;
+    return done(
+      `${laneLine(log.state(), human.batchId)}\n${warning === undefined ? '' : `${warning}\n`}${idle}`,
+    );
   });
 
 /** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
