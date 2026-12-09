@@ -1,0 +1,21 @@
+// Repitch: a person's own recipe for what the Brewery's batches learned. It waits for a person's
+// foedrum approve, then the cropper proposes rules and guidance changes, and the answer accepts
+// them by number. docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "repitch",
+  "type": "brew",
+  "description": "Propose rules and guidance changes from what the batches handed over, for a person to accept by number",
+  "steps": [
+    // The batch waits Stuck for a person's foedrum approve; this deadline is only its own
+    // attempt's, which ends at once.
+    { "id": "approval", "gate": "human", "deadline": "1h" },
+    {
+      "id": "crop",
+      "brewer": "cropper",
+      "model": "standard",
+      "effort": "moderate",
+      "chooses": "proposals"
+    }
+  ]
+}

@@ -14,11 +14,15 @@ import { breweryCheckSlots } from './commands.ts';
 /**
  * The state of `store`, kept from one read to the next: each read folds the events after the last
  * one the state holds, and folds again from the first when events were taken away since, by a forget
- * of this connection or another's (rack's). A read that fails leaves the state as it was.
+ * of this connection or another's (rack's). A read that fails leaves the state as it was. It starts
+ * from `from`, the `count` events up to `lastId` already folded, or from the first event.
  */
-export const boardState = (store: EventStore): (() => State) => {
+export const boardState = (
+  store: EventStore,
+  from?: { state: State; lastId: number; count: number },
+): (() => State) => {
   const none = { state: emptyState, lastId: 0, count: 0 };
-  let folded = none;
+  let folded = from ?? none;
   return () => {
     // Fewer events up to the last one folded than were folded: a forget took some away.
     if (store.eventCount(folded.lastId) !== folded.count) folded = none;
