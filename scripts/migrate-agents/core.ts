@@ -3,6 +3,7 @@
 // apiKeySource. It works on the logs' raw JSON, never on the event schema, whose sessions have no
 // agent yet. No I/O: scripts/migrate-agents.ts gathers the logs and the settings facts and acts.
 
+import { isObject } from '../../src/checks/citations.ts';
 import { type AttemptRef, attemptFolder } from '../../src/workspace/attempt-worktrees.ts';
 
 export type { AttemptRef };
@@ -73,9 +74,6 @@ export type MigrationPlan =
   | { ok: false; reason: string };
 
 type Json = Record<string, unknown>;
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 type LogRecord = Json & { id: number; event: Json };
 
