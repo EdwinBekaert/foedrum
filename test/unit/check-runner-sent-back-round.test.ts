@@ -159,6 +159,13 @@ const olderQuotingBoth = (quote = "'"): string =>
     '});',
     '',
   ].join('\n');
+/** The batch's own test file at the round's start, whose one test is none the run reports. */
+const unrelatedAtStart = [
+  "test('subtracts', () => {",
+  '  assert.equal(sub(3, 1), 2);',
+  '});',
+  '',
+].join('\n');
 /** The batch's own test file at the round's start, as its first round added it. */
 const ownAtStart = [
   "test('adds two numbers', () => {",
@@ -229,18 +236,25 @@ const setup = ({
   stepAnswer = answer(wholeDiff),
   /** The lines the red proof ran, in order. */
   ran = [] as string[],
-  /** The test files as the round's worktree started: a path to its text. */
-  atStart = { 'test/old.test.mjs': olderAtStart } as Record<string, string>,
+  /**
+   * The test files as the round's worktree started: a path to its text. The batch's own test file
+   * is there too, unless a test sets it, with `undefined` for a file git cannot read.
+   */
+  atStart = { 'test/old.test.mjs': olderAtStart } as Record<string, string | undefined>,
   /** The paths the red proof read at the round's start, in order. */
   startReads = [] as string[],
 } = {}) => {
+  const filesAtStart: Record<string, string | undefined> = {
+    'test/add.test.mjs': unrelatedAtStart,
+    ...atStart,
+  };
   const git: Git = (_cwd, args) => {
     // A file read at the round's start, as `<commit>:<path>` whatever the git command that reads it.
     const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
     if (startRead !== undefined) {
       const path = startRead.slice(roundStart.length + 1);
       startReads.push(path);
-      const text = atStart[path];
+      const text = filesAtStart[path];
       return Promise.resolve(
         text === undefined
           ? {
@@ -678,7 +692,7 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, provenByPassing);
   });
 
-  it("reads only the test files the round changed at the round's start, and each once", async () => {
+  it("reads each test file the round changed at the round's start once, and none the step did not change", async () => {
     const startReads: string[] = [];
     await setup({
       tap: unplacedOf('merges', 'adds two numbers'),
@@ -693,16 +707,46 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
   });
 
-  it("reads a changed test file the round did not add at the round's start, and none the round added", async () => {
-    // The round added test/new.test.mjs, which has no content at its start.
+  it("reads each test file the step changed that the round did not add at the round's start, once, and none the round added", async () => {
+    // The round added test/new.test.mjs, which has no content at its start. test/old.test.mjs is in
+    // the round's change and in the step's, test/add.test.mjs in the step's only.
     const startReads: string[] = [];
     await setup({
       tap: unplacedOf('merges'),
       roundAnswer: answer(roundWithNewFileDiff),
+      stepAnswer: answer(wholeDiff + roundWithNewFileDiff),
       atStart: { 'test/old.test.mjs': olderQuotingBoth() },
       startReads,
     });
-    assert.deepEqual(startReads, ['test/old.test.mjs']);
+    assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
+  });
+
+  it("reads no file outside every test area at the round's start, though the step changed it", async () => {
+    const startReads: string[] = [];
+    await setup({
+      tap: unplaced,
+      stepAnswer: answer(wholeDiff + roundDiff + codeDiff),
+      startReads,
+    });
+    assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
+  });
+
+  it("proves a round whose run places no test when a test file the step changed and the round did not change quoted the other reported names at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('merges', 'adds two numbers'),
+      stepAnswer: answer(wholeDiff + roundDiff),
+      atStart: { 'test/old.test.mjs': olderAtStart, 'test/add.test.mjs': ownAtStart },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it("refuses a round whose run places no test and reports a name neither the changed test files nor a test file the step changed quoted at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('merges', 'adds two numbers'),
+      stepAnswer: answer(wholeDiff + roundDiff),
+      atStart: { 'test/old.test.mjs': olderAtStart, 'test/add.test.mjs': unrelatedAtStart },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it("refuses a round whose run places no test and reports a name its changed test files did not quote at the round's start", async () => {
@@ -881,6 +925,19 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.match(
       end.ending.summary,
       /test\/old\.test\.mjs.*cannot be read|cannot be read.*test\/old\.test\.mjs/,
+    );
+  });
+
+  it("is Stuck when git cannot read a test file the step changed and the round did not, at the round's start", async () => {
+    const end = await setup({
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': olderQuotingBoth(), 'test/add.test.mjs': undefined },
+    });
+    assert.ok(end.ending.kind === 'blocked');
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(
+      end.ending.summary,
+      /test\/add\.test\.mjs.*cannot be read|cannot be read.*test\/add\.test\.mjs/,
     );
   });
 });
