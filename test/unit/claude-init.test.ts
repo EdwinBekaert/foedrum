@@ -23,26 +23,39 @@ const mismatch = (event: unknown, of: AskedSession = asked): string => {
 };
 
 describe('checkInit', () => {
-  it('records the session, the full model id, the CLI version and the login of a session that matches', () => {
+  it('records the session, the full model id and the CLI version of a session that matches', () => {
     assert.deepEqual(checkInit(init, asked), {
       kind: 'matches',
       session: {
         sessionId: '00000000-0000-4000-8000-000000000032',
         model: 'claude-haiku-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       },
     });
   });
 
-  // The source tells which login the run used; whether it fits the agent is for the report to show.
-  for (const apiKeySource of ['apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {
-    it(`records the login source ${apiKeySource} of a session that matches`, () => {
-      const check = checkInit({ ...init, apiKeySource }, asked);
-      assert.equal(check.kind, 'matches');
-      assert.equal(check.kind === 'matches' ? check.session.apiKeySource : undefined, apiKeySource);
+  // The agent a brewer ran under comes from foedrum.jsonc, never from the login claude names.
+  for (const apiKeySource of ['apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY', 'none']) {
+    it(`records no login source of a session that names ${apiKeySource}`, () => {
+      assert.deepEqual(checkInit({ ...init, apiKeySource }, asked), {
+        kind: 'matches',
+        session: {
+          sessionId: '00000000-0000-4000-8000-000000000032',
+          model: 'claude-haiku-5-5',
+          claudeVersion: '2.1.301',
+        },
+      });
     });
   }
+
+  it('matches an init that has no apiKeySource', () => {
+    const { apiKeySource: _login, ...without } = init;
+    assert.equal(checkInit(without, asked).kind, 'matches');
+  });
+
+  it('matches an init whose apiKeySource is no string, since nothing reads it', () => {
+    assert.equal(checkInit({ ...init, apiKeySource: 7 }, asked).kind, 'matches');
+  });
 
   it('matches the captured inits of ADR 0042 with the tools each case asked for', () => {
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as {
@@ -125,8 +138,6 @@ describe('checkInit', () => {
       { type: 'result', subtype: 'error_during_execution' },
       Object.fromEntries(Object.entries(init).filter(([key]) => key !== 'tools')),
       { ...init, permissionMode: 7 },
-      Object.fromEntries(Object.entries(init).filter(([key]) => key !== 'apiKeySource')),
-      { ...init, apiKeySource: 7 },
     ]) {
       assert.match(mismatch(event), /init/, JSON.stringify(event)?.slice(0, 60));
     }

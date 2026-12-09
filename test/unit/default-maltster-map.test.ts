@@ -240,7 +240,7 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
       eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
-        session: { id: sessionId, worktree: path },
+        session: { id: sessionId, agent: 'claude_sub', worktree: path },
         worktree: {
           repo: 'acme/api',
           path,
@@ -330,7 +330,7 @@ const startedMap = (): Event[] => [
     batchId: '12-1',
     stepId: 'map',
     attempt: 1,
-    session: { id: sessionId, worktree: mapRoot },
+    session: { id: sessionId, agent: 'claude_sub', worktree: mapRoot },
     worktree: {
       repo: 'acme/api',
       path: mapRoot,

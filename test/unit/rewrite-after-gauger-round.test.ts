@@ -195,7 +195,7 @@ const toRun = (stepId: string, attempt: number, more: object = {}) => ({
 const inTree = (stepId: string, attempt: number, letter: string) => ({
   at: NOW,
   ...at(stepId, attempt),
-  session: { id: SESSION, worktree: pathOf(stepId, attempt) },
+  session: { id: SESSION, agent: 'claude_sub', worktree: pathOf(stepId, attempt) },
   worktree: {
     repo: 'acme/api',
     path: pathOf(stepId, attempt),

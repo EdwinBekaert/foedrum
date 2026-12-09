@@ -360,6 +360,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       ...ref,
       session: {
         id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+        agent: 'claude_sub',
         worktree: join('/work', 'correctness-1'),
       },
       worktree: worktree('correctness-1', 'b'.repeat(40)),

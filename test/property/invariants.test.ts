@@ -60,6 +60,7 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
               ...ref,
               session: {
                 id,
+                agent: 'claude_sub',
                 ...(resumed === undefined ? {} : { resumes: resumed.id }),
                 worktree,
               },

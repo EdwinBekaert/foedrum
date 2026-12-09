@@ -617,6 +617,7 @@ export const wireDriver = async (
     worktrees,
     // A check step runs no claude, so it has no session.
     brews: (ref) => !isCheck(ref),
+    agent: setup.agent,
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: attempts.reads,

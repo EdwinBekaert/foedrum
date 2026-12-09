@@ -73,11 +73,16 @@ describe('mergedBase', () => {
     const session = '0f8fad5b-d9cb-469f-a165-708677289500';
     const path = '/work/implement-1';
     const worktree = { repo: 'acme/app', path, branch: 'foedrum/b1/implement/1', commit: first };
-    const resumes = { session: { id: session, resumes: session, worktree: path } };
+    const resumes = {
+      session: { id: session, agent: 'claude_sub', resumes: session, worktree: path },
+    };
     const newer = 'f'.repeat(40);
     const state = fold([
       ...ordered,
-      ...attempt(1, kept(tip), failed, { session: { id: session, worktree: path }, worktree }),
+      ...attempt(1, kept(tip), failed, {
+        session: { id: session, agent: 'claude_sub', worktree: path },
+        worktree,
+      }),
       // The first resume merged a newer tip in the same worktree, then failed.
       ...attempt(2, kept(newer), failed, resumes),
       ...attempt(3, { base: newer }, succeeded, resumes),
@@ -105,10 +110,13 @@ describe('mergedBase', () => {
     const worktree = { repo: 'acme/app', path, branch: 'foedrum/b1/implement/1', commit: first };
     const state = fold([
       ...ordered,
-      ...attempt(1, kept(tip), failed, { session: { id: session, worktree: path }, worktree }),
+      ...attempt(1, kept(tip), failed, {
+        session: { id: session, agent: 'claude_sub', worktree: path },
+        worktree,
+      }),
       // The resumed attempt finds the tip in its HEAD already: nothing new to merge.
       ...attempt(2, { base: tip }, succeeded, {
-        session: { id: session, resumes: session, worktree: path },
+        session: { id: session, agent: 'claude_sub', resumes: session, worktree: path },
       }),
     ]);
     assert.equal(mergedBase(state, 'b1'), tip);

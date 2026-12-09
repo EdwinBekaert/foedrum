@@ -126,7 +126,9 @@ const ORDER: FlightOrder = readOrder('post-slugs', {
 const stored = (event: Event) => ({ event });
 const at = '2026-10-15T12:00:00.000Z';
 const succeeded = { kind: 'succeeded', output: {} } as const;
-const session = (id: string) => ({ session: { id, worktree: `work-${id}` } });
+const session = (id: string) => ({
+  session: { id, agent: 'claude_sub', worktree: `work-${id}` },
+});
 const greenRead = (commit: string, path = 'w') => ({
   worktree: { repo: TARGET, path, branch: 'b', commit },
 });

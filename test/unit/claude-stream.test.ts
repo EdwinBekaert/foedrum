@@ -58,7 +58,6 @@ describe('readClaudeStream over the captured streams', () => {
         sessionId: session(1),
         model: 'claude-haiku-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       },
       denials: 0,
       deniedTools: [],
@@ -68,14 +67,31 @@ describe('readClaudeStream over the captured streams', () => {
     });
   });
 
-  it('reads the login source of the init beside the model and the version', () => {
+  it('reads the model and the version of the init, and not the login source it names', () => {
     const { facts } = readAll([init(['Read'], session(1), 'apiKeyHelper'), result()], {
       sessionId: session(1),
       tools: ['Read'],
     });
-    assert.equal(facts.session?.apiKeySource, 'apiKeyHelper');
-    assert.equal(facts.session?.model, 'claude-haiku-5-5');
-    assert.equal(facts.session?.claudeVersion, '2.1.301');
+    assert.deepEqual(facts.session, {
+      sessionId: session(1),
+      model: 'claude-haiku-5-5',
+      claudeVersion: '2.1.301',
+    });
+  });
+
+  it('passes the start check with an init that names no login source, and reads its session', () => {
+    const { apiKeySource: _login, ...bare } = JSON.parse(init(['Read'], session(1)));
+    const { facts, answers } = readAll([JSON.stringify(bare), result()], {
+      sessionId: session(1),
+      tools: ['Read'],
+    });
+    assert.deepEqual(answers, ['go', 'go']);
+    assert.equal(facts.environment, undefined);
+    assert.deepEqual(facts.session, {
+      sessionId: session(1),
+      model: 'claude-haiku-5-5',
+      claudeVersion: '2.1.301',
+    });
   });
 
   it('reads a resumed session as the same session', () => {

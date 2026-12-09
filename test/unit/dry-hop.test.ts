@@ -234,6 +234,7 @@ describe("the polish's change input (ADR 1510)", () => {
               ...event,
               session: {
                 id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+                agent: 'claude_sub',
                 worktree: join('/work', 'polish-2'),
               },
             }
