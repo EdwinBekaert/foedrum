@@ -49,7 +49,7 @@ const evidenceOf = (
 
 /**
  * How many sources an option quotes, and how long a quoted part may be: a proposal cites up to 50
- * sources, and an option reaches a terminal and a comment whole (ADR 0908g).
+ * sources, and an option reaches a terminal and a comment whole (ADR 0908h).
  */
 const MOST_SOURCES_SHOWN = 5;
 const LONGEST_PART = 200;
