@@ -41,6 +41,12 @@ export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   cancel: 'end the batch',
 };
 
+/** What `option` does at a stop of `reason`: a skip names the step it goes on to when the stop knows it. */
+export const optionDoes = (reason: StuckReason, option: Moving): string =>
+  option === 'skip' && reason.kind === 'blocked' && reason.skipsTo !== undefined
+    ? `go on to ${reason.skipsTo}, after the step that sent this round`
+    : OPTION_DOES[option];
+
 /** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet. */
 export const ROUTING_DOES = {
   retry: 'route it again, by a new deadline',
@@ -180,7 +186,7 @@ export const stuckLines = (
             does:
               option === 'retry' && reason.kind === 'blocked' && reason.pushRejected === true
                 ? PUSH_AGAIN
-                : (DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option]),
+                : (DOES_IN[reason.kind]?.[option] ?? optionDoes(reason, option)),
           },
         ],
   );

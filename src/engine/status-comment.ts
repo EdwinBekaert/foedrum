@@ -79,7 +79,7 @@ import {
   FOR_A_PERSON,
   latestFirst,
   leftForPerson,
-  OPTION_DOES,
+  optionDoes,
   PUSH_AGAIN,
   ROUTING_DOES,
   stuckLines,
@@ -196,7 +196,7 @@ const optionOffered = (option: string, called: string, batchId: string): string 
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number is `takes` and what it does is `OPTION_DOES`.
+ * takes after the batch's number is `takes` and what it does is `optionDoes`.
  */
 const movingOptions = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
@@ -884,7 +884,7 @@ const nextLines = (
         .filter(isMovingOption)
         .map(
           (option) =>
-            `${code(`foedrum ${option} ${called}${takes(reason, option)}`)} (${own[option] ?? OPTION_DOES[option]})`,
+            `${code(`foedrum ${option} ${called}${takes(reason, option)}`)} (${own[option] ?? optionDoes(reason, option)})`,
         )
         .join(', ')}`;
     switch (reason.kind) {
