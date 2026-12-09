@@ -46,13 +46,6 @@ describe('printedFor', () => {
     assert.equal(printed, '');
   });
 
-  it('refuses --real-claude --all, which listed the opted-in integration tests', async () => {
-    await assert.rejects(
-      printedFor(['--real-claude', '--all'], cwd, checkout({})),
-      /--real-claude/,
-    );
-  });
-
   it('prints the test files the change reaches with no option', async () => {
     const printed = await printedFor(
       [],

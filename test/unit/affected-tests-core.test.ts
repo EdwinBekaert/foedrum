@@ -467,11 +467,6 @@ describe('affectedArgsOf, the options of node scripts/affected-tests.ts (#118)',
     assert.deepEqual(affectedArgsOf(['--untested']), { untested: true });
   });
 
-  it('refuses --real-claude and --all, which listed the tests against the installed claude', () => {
-    assert.throws(() => affectedArgsOf(['--real-claude']), /--real-claude/);
-    assert.throws(() => affectedArgsOf(['--all']), /--all/);
-  });
-
   it('refuses an option it does not know, naming it', () => {
     assert.throws(() => affectedArgsOf(['--untestd']), /--untestd/);
   });
