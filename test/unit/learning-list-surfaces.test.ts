@@ -10,6 +10,7 @@ import { lastingLines } from '../../src/cli/serve-lines.ts';
 import { boardRow } from '../../src/cli/status.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
+import type { Receipt } from '../../src/schemas/events.ts';
 import {
   cite,
   numberedRuns,
@@ -51,7 +52,7 @@ const FIVE_CUT_PARTS = [1, 2, 3, 4, 5].map(cutPart).join(' ');
 /** `text` as the status comment shows it: a `#` is escaped, as every Markdown character is. */
 const inComment = (text: string): string => text.replaceAll('#', '\\#');
 
-describe('foedrum stuck: the evidence of a proposal is bounded (ADR 0908f)', () => {
+describe('foedrum stuck: the evidence of a proposal is bounded (ADR 1688)', () => {
   const stuckText = (batch: ReturnType<typeof stuckBatch>) => formatStuck(stateOf(batch));
 
   it('prints a proposal of fifty sources as its text, its first five sources and the count of more', () => {
@@ -70,8 +71,9 @@ describe('foedrum stuck: the evidence of a proposal is bounded (ADR 0908f)', () 
   it('prints each handover line cut at 160 characters, so one proposal of fifty sources stays about a thousand characters', () => {
     const text = stuckText(stuckOnList([wide()], longStore()));
     const expected = `  1. Which proposals do you accept? (${HEAD} ${FIVE_CUT_PARTS} and 45 more sources, none; recommended: none)`;
-    assert.ok(text.split('\n').includes(expected), text);
-    assert.ok(expected.length < 1_200, `${expected.length} characters`);
+    const printed = text.split('\n').find((line) => line.startsWith('  1. Which proposals'));
+    assert.equal(printed, expected);
+    assert.ok((printed?.length ?? Number.POSITIVE_INFINITY) < 1_200, printed);
   });
 
   it('prints the evidence of a source cited twice once', () => {
@@ -92,7 +94,7 @@ describe('foedrum stuck: the evidence of a proposal is bounded (ADR 0908f)', () 
   });
 });
 
-describe('the status comment: the evidence of a proposal is bounded, not cut at 200 characters (ADR 0908f)', () => {
+describe('the status comment: the evidence of a proposal is bounded, not cut at 200 characters (ADR 1688)', () => {
   const commentOf = (
     proposals: ReturnType<typeof proposalOf>[],
     store: ReturnType<typeof storeOf>,
@@ -115,6 +117,33 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
     const text = commentOf([proposalOf('wide', long, numberedSources(50), { scope })], longStore());
     const option = `1. rule: ${long} (${scope}) ${FIVE_CUT_PARTS} and 45 more sources`;
     assert.ok(text.includes(`Options: ${inComment(option)}, none (recommended: none)`), text);
+  });
+
+  it('still ends the largest option the schema allows with the count of more sources', () => {
+    // A text and a scope of 300 characters, and five sources that each leave three lines of 300
+    // characters and a receipt: the part of each source is the most a source can leave.
+    // Words, since a long run of one character reads as a secret and is left out.
+    const words = (word: string) =>
+      `${word} `
+        .repeat(Math.ceil(300 / (word.length + 1)))
+        .slice(0, 299)
+        .trim();
+    const long = words('text');
+    const scope = words('scope');
+    const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
+    const largest = storeOf(
+      Array.from({ length: 50 }, (_, n) => ({
+        batch: `${n + 1}-1`,
+        handover: [words('alpha'), words('beta'), words('gamma')],
+        receipt,
+      })),
+    );
+    const text = commentOf([proposalOf('wide', long, numberedSources(50), { scope })], largest);
+    assert.ok(
+      text.includes(`Options: 1. rule: ${long} (${scope}) evidence 1-1 gauge\\#1: "`),
+      text,
+    );
+    assert.ok(text.includes(' and 45 more sources, none (recommended: none)'), text);
   });
 
   it('shows the evidence of a source cited twice once', () => {
@@ -154,6 +183,30 @@ describe("serve's line and the status --watch board: a proposal's evidence stays
 
   it("shows serve's lasting line as the count of questions and (foedrum stuck), with none of the evidence", () => {
     const [line = '', ...rest] = lastingLines(stateOf(), stateOf(batch()));
+    assert.equal(rest.length, 0, rest.join('\n'));
+    assert.match(line, /needs input at crop: the brewer asked 1 question \(foedrum stuck\)$/);
+    assert.doesNotMatch(line, /evidence|more sources/);
+  });
+
+  const twice = () =>
+    stuckOnList(
+      [
+        proposalOf('twice', 'A stub throws not implemented', [
+          cite('1-1'),
+          cite('2-1'),
+          cite('1-1'),
+        ]),
+      ],
+      shortStore(),
+    );
+
+  it("shows the board's message the same for a proposal that cites a source twice", () => {
+    const { message } = boardRow(stateOf(twice()), twice(), at);
+    assert.equal(message, 'needs input at crop: the brewer asked 1 question (foedrum stuck)');
+  });
+
+  it("shows serve's lasting line the same for a proposal that cites a source twice", () => {
+    const [line = '', ...rest] = lastingLines(stateOf(), stateOf(twice()));
     assert.equal(rest.length, 0, rest.join('\n'));
     assert.match(line, /needs input at crop: the brewer asked 1 question \(foedrum stuck\)$/);
     assert.doesNotMatch(line, /evidence|more sources/);

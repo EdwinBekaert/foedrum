@@ -30,7 +30,7 @@ const optionOf = (
   return options[0] ?? '';
 };
 
-describe('learningQuestion: how much evidence an option shows (ADR 0908f)', () => {
+describe('learningQuestion: how much evidence an option shows (ADR 1688)', () => {
   const store = storeOf(numberedRuns(50));
 
   it('shows the first five sources of a proposal that cites fifty, then how many more', () => {
@@ -120,7 +120,7 @@ describe('learningQuestion: how much evidence an option shows (ADR 0908f)', () =
   });
 });
 
-describe('learningQuestion: a source cited twice is shown once (ADR 0908f)', () => {
+describe('learningQuestion: a source cited twice is shown once (ADR 1688)', () => {
   const store = storeOf(numberedRuns(9));
 
   it('shows the evidence of a source once, where the proposal first cites it', () => {
