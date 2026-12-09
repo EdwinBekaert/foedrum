@@ -40,7 +40,7 @@ flowchart LR
 - `wind_down.started` carries who and from where, and is written to the store as `pause --all` is, so the serve that runs reads it at its next tick. It is refused with why while serve's own lock is not held, since an interactive brew is a driver but ends no wind-down, and while a wind-down is in force.
 - The intake claims no issue, orders no Brewery issue, starts no sub-order a release frees and routes no Ordered batch; the engine's `order` of a new batch is refused. A batch on tap whose checks fail starts no fix round until the next serve. Running batches are not held, and a person's commands on them work as before.
 - A batch that comes to wait for a person (Stuck, a question, a plan review or a gate) stays there, and so does a continued order that waits for a slot of the open-order limit. Serve stops after the tick in which no batch is brewing, records `wind_down.ended` and says on its last line that it stopped because nothing brews; Ctrl+C stops at once and records no end, and the next serve ends a wind-down it finds at its start and takes orders as usual.
-- `foedrum status`'s first line and serve's live line say `winding down: n batches still brewing, nothing new starts; serve stops when none brews`.
+- `foedrum status`'s first line and the first of serve's live lines say `winding down: n batches still brewing, nothing new starts; serve stops when none brews`.
 
 ## Stop
 

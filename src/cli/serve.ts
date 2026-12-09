@@ -37,7 +37,7 @@ import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLine, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
+import { createLiveLines, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
@@ -50,7 +50,7 @@ import {
 } from './serve-lines.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
 
-/** The terminal `foedrum brew` and `foedrum serve` keep a live line on. */
+/** The terminal `foedrum brew` keeps its live line on. */
 export interface LiveTerminal {
   /** The frames of the moving mark this terminal shows properly; a braille one may take two columns. */
   marks: readonly string[];
@@ -317,14 +317,14 @@ const baseChecks = (
 
 /** Runs the Cellar until `shell.signal` aborts; the exit code: 0 stopped, 1 failed. */
 export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<number> => {
-  const { out, signal, clock, wait, intervalMs = INTERVAL_MS, terminal } = shell;
+  const { out, signal, clock, wait, intervalMs = INTERVAL_MS, liveLines } = shell;
   const startedAt = clock().getTime();
-  // The live line, on a terminal: one part for each batch the driver drives.
+  // The live lines, on a terminal: one line for each batch the driver drives.
   let driving: () => LiveBatch[] = () => [];
-  // What the line says first while the Brewery winds down.
+  // What the lines say first while the Brewery winds down.
   let leading: () => string | undefined = () => undefined;
-  const drawing = createLiveLine({
-    terminal,
+  const drawing = createLiveLines({
+    terminal: liveLines,
     signal,
     clock,
     wait,
@@ -521,7 +521,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         if (notice.kind === 'ordered') holding.release(notice);
         say(
           notice.kind === 'failed'
-            ? readFailureLine(notice, terminal !== undefined)
+            ? readFailureLine(notice, liveLines !== undefined)
             : formatIntakeNotice(notice),
         );
       },
@@ -643,7 +643,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       // A quiet Cellar says it is alive now and then, never at each tick; where a live line moves,
       // it needs no such line.
-      if (terminal === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
+      if (liveLines === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
         say(`still running for ${setup.brewery}`);
       }
       await drawing.pause(intervalMs);
