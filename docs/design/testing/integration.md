@@ -25,12 +25,7 @@ The process runner (`src/platform/processes.ts`, `src/platform/executables.ts`, 
 `foedrum serve` brewing one step end to end is another: no test runs it as the real program with the real `gh`, the real `claude` and real worktrees of a clone, and `test/unit/serve-one-step.test.ts` brews it through `runServe` from a labelled issue to on tap and the state branch's remote on `fakeGitHubApi`, the fake brewer runner and `fakeWorktrees` ([ADR 1644](../../adr/1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)).
 They test Foedrum's code against a tool, never whether the tool itself works:
 - no test starts the real `gh` ([ADR 1644](../../adr/1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)), and none may reach github.com ([ADR 0073](../../adr/0073-github-only-through-gh-s-own-login.md));
-- a test against the real `claude` would run only with `FOEDRUM_REAL_CLAUDE=1` ([ADR 0057](../../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)), and none is left ([ADR 1644](../../adr/1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)).
-
-CI's `real-claude` job sets it with a `claude` pinned in `ci/claude/` ([ADR 0399](../../adr/0399-ci-runs-the-tests-against-the-installed-claude-with-a-claude-pinned-in-a-lockfile-of-its-own.md), [ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md)):
-- in the nightly run, every such test on every leg;
-- on a push to `main`, every such test on macOS only;
-- on a pull request, the ones its change reaches, on Linux and Windows only (`scripts/affected-tests.ts --real-claude`).
+- no test starts the real `claude`, and CI installs none ([ADR 1669](../../adr/1669-no-test-opts-in-to-the-real-claude-and-ci-installs-none.md)).
 
 `npm run check` refuses an integration test that can start the real `gh` ([ADR 0086](../../adr/0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md), [ADR 0362](../../adr/0362-the-canned-gh-answers-take-their-runner-and-the-cli-tests-that-start-nothing-are-unit-tests.md)):
 - `cliFromCheckout`, `doctorFromCheckout` and `serveFromCheckout` take the runner they start gh through;
