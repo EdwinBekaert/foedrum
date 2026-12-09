@@ -366,9 +366,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       sentBack === undefined
         ? undefined
         : {
-            diff: sentBack.diff,
-            held: sentBack.held,
-            redTests: sentBack.redTests,
+            ...sentBack,
             // A kind's run names no test: a round that changed a test file of a kind, even an older
             // one, is proven by the kind failing, never taken on trust.
             addsTest:
