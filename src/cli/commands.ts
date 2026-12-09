@@ -742,19 +742,20 @@ function answerHint(given: readonly string[], context: CliContext): string {
   }
   const store = context.openStore(storePath(context.cwd));
   if (store === undefined) return '';
+  let state: State;
   try {
-    const state = fold(store.eventsAfter(0).map(({ event }) => event));
-    const target = BatchOrIssue.safeParse(issue);
-    const batch = target.success ? batchNamed(state, target.data, 'answer', context) : undefined;
-    if (typeof batch !== 'string') return '';
-    const forms = answerFormsAt(state, batch);
-    return forms.length === 0 ? '' : `; type ${typedAnswers(calledOf(state, batch), forms)}`;
+    state = fold(store.eventsAfter(0).map(({ event }) => event));
   } catch (error) {
+    store.close();
     if (error instanceof InvalidLogError) return '';
     throw error;
-  } finally {
-    store.close();
   }
+  store.close();
+  const target = BatchOrIssue.safeParse(issue);
+  const batch = target.success ? batchNamed(state, target.data, 'answer', context) : undefined;
+  if (typeof batch !== 'string') return '';
+  const forms = answerFormsAt(state, batch);
+  return forms.length === 0 ? '' : `; type ${typedAnswers(calledOf(state, batch), forms)}`;
 }
 
 /**
