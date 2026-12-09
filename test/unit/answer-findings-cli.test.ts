@@ -41,8 +41,8 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
     assert.equal(store.lastEventId(), before);
   });
 
-  it('refuses a --note on an answer that is not for the open findings, appending nothing', async () => {
-    // The same batch Stuck on a question instead: its answer reads no note.
+  it('takes a --note on an answer that is not for the open findings, recording it on the answer', async () => {
+    // The same batch Stuck on a question instead: its answer takes the note too.
     store.close();
     store = openSqliteEventStore(':memory:');
     const events = findingsStopEvents({ batchId: '100-1' });
@@ -63,13 +63,14 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
       });
     });
     const before = store.lastEventId();
-    assert.deepStrictEqual(await run(['answer', '100', 'yes', '--note', 'keep the old API']), {
-      exitCode: 1,
-      stdout: '',
-      stderr:
-        'foedrum answer: answer --note is for the fix round of a findings answer (ADR 0469)\n',
-    });
-    assert.equal(store.lastEventId(), before);
+    const result = await run(['answer', '100', 'yes', '--note', 'keep the old API']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const resumed = store
+      .eventsAfter(before)
+      .map(({ event }) => event)
+      .find((event) => event.type === 'batch.resumed');
+    assert.ok(resumed?.type === 'batch.resumed', JSON.stringify(resumed));
+    assert.equal(resumed.note, 'keep the old API');
   });
 
   it('takes a --note with the open findings answered', async () => {

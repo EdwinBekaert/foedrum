@@ -691,6 +691,15 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   };
 }
 
+/**
+ * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
+ * the attempt of the step after the choice; none for another attempt, or when the answer had no
+ * note. Not implemented yet.
+ */
+export function answerNoteOf(_batch: Batch, _ref: AttemptRef): PromptInput | undefined {
+  throw new Error('not implemented');
+}
+
 const leftOutLine = '[left out: a line that looks like a secret]';
 
 /**

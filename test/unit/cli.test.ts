@@ -271,6 +271,19 @@ describe('foedrum: the command line', () => {
     assert.match(help.stdout, /^Every command takes --via <plugin\|terminal>/m);
   });
 
+  it('shows in --help the exact form of an answer for each stop, each with --note', async () => {
+    const { stdout } = await run(['--help']);
+    for (const line of [
+      'foedrum answer <issue> "<answer 1>" "<answer 2>" [--note "<text>"]',
+      'foedrum answer <issue> fix <numbers> ignore <numbers> [--note "<text>"]',
+      'foedrum answer <issue> fix all [--note "<text>"]',
+      'foedrum answer <issue> 1,3 [--note "<text>"]',
+      'foedrum answer <issue> none [--note "<text>"]',
+    ]) {
+      assert.ok(stdout.includes(line), `${line} is not in:\n${stdout}`);
+    }
+  });
+
   it("foedrum --version prints the package's version", async () => {
     const { exitCode, stdout, stderr } = await run(['--version'], { version: () => '1.2.3' });
     assert.deepEqual(

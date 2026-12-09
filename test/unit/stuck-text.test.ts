@@ -88,7 +88,7 @@ const SAYS: Readonly<Record<string, string>> = {
   'push_refused:answer allow': 'let the push of this commit go',
   'push_refused:answer stop': 'end the batch',
   'push_refused:cancel': 'end the batch',
-  'needs_input:answer <answer': 'answer the question',
+  'needs_input:answer "<answer': 'answer the question',
 };
 
 /** What the line of `command` must say it does, in a stop of `each`. */
@@ -104,7 +104,7 @@ const commandsOf = (each: StuckCase, called: string): string[] => {
   switch (each.name) {
     case 'needs_input':
       return [
-        `foedrum answer ${n} <answer 1> <answer 2>`,
+        `foedrum answer ${n} "<answer 1>" "<answer 2>" [--note "<text>"]`,
         `foedrum retry ${n}`,
         `foedrum skip ${n}`,
         `foedrum recipe ${n} <recipe> "..."`,
