@@ -886,6 +886,57 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
+  it("refuses a round whose run places no test whose name is built by a template literal of a hole alone in the changed file at the round's start", async () => {
+    const end = await setup({
+      tap: unplaced,
+      atStart: { 'test/old.test.mjs': declaring(hole) },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run places no test whose name is built by a template literal of holes and marks alone in the changed file at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds: two numbers'),
+      atStart: { 'test/old.test.mjs': declaring(`${hole}: ${hole}`) },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run reports a name twice when the changed test files declared it once at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds two numbers', 'adds two numbers'),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth() },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round whose run reports a name three times when two changed test files declared it once each at the round's start", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds two numbers', 'adds two numbers', 'adds two numbers'),
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth(), 'test/add.test.mjs': ownAtStart },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("proves a round whose run reports a name twice when the changed test file declared it twice at the round's start: regression test", async () => {
+    const twice = `${olderQuotingBoth()}${olderQuotingBoth('"')}`;
+    const end = await setup({
+      tap: unplacedOf('adds two numbers', 'adds two numbers'),
+      atStart: { 'test/old.test.mjs': twice },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it("proves a round whose run reports a name twice when two changed test files declared it once each at the round's start: regression test", async () => {
+    const end = await setup({
+      tap: unplacedOf('adds two numbers', 'adds two numbers'),
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atStart: { 'test/old.test.mjs': olderQuotingBoth(), 'test/add.test.mjs': ownAtStart },
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
   it("refuses a round whose run places no test whose name is only part of a name the changed file quoted at the round's start: regression test", async () => {
     const end = await setup({
       tap: unplacedOf('adds'),

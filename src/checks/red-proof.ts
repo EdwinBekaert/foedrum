@@ -351,6 +351,11 @@ const nameLiterals = (text: string): string[] =>
     return literals;
   });
 
+/** How many times `text` declares `name`, each quoting and each fitting template literal once. */
+export const declarations = (_text: string, _name: string): number => {
+  throw new Error('not implemented');
+};
+
 /**
  * Whether `text` declares `name`: quotes it whole, or opens a test call with a template literal
  * whose holes fit it. A template literal elsewhere, such as an assertion's message, declares nothing.
