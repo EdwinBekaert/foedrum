@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { type DocOf, recordOf } from '../../scripts/tasting-compare/core.ts';
-import { docsOf, realRecordOf } from '../../scripts/tasting-compare/real.ts';
+import { docsOf, realRecordOf, seededRecordOf } from '../../scripts/tasting-compare/real.ts';
 import type { Event, RecordedFindings } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { finding as found, kept as recordedFindings } from '../helpers/lens-events.ts';
@@ -177,5 +177,13 @@ describe('the out docs of a run, from its sessions’ transcripts', () => {
   it('puts the confidence on the findings of a real run’s blocked Taster', () => {
     const { attempts } = realRecordOf(events.slice(0, 2), (id) => transcripts.get(id));
     assert.equal(attempts[0]?.findings[0]?.confidence, 0.3);
+  });
+
+  it('puts the confidence on the findings of a seeded run’s blocked Taster', () => {
+    const taste = new Map([['s3', transcriptOf(docOf({ ...KEPT, confidence: 0.45 }))]]);
+    const { attempts } = seededRecordOf(blockedEvents('taste', 1, 's3'), 'together-7', (id) =>
+      taste.get(id),
+    );
+    assert.equal(attempts[0]?.findings[0]?.confidence, 0.45);
   });
 });

@@ -151,6 +151,12 @@ export type TastingFinding = z.infer<typeof TastingFinding>;
 export const KeptFinding = TastingFinding.omit({ confidence: true });
 export type KeptFinding = z.infer<typeof KeptFinding>;
 
+/** A finding in an out doc as the engine reads it back: one stored before ADR 0817 has no confidence. */
+const StoredFinding = TastingFinding.extend({
+  confidence: TastingFinding.shape.confidence.optional(),
+});
+export type StoredFinding = z.infer<typeof StoredFinding>;
+
 /** The most items a Taster's `riskLeft` lists, and the longest one. */
 export const MOST_RISKS_LEFT = 10;
 export const MAX_RISK_LEFT = 300;
@@ -181,7 +187,7 @@ export const withinLimit = (line: string, max: number, field: string): string =>
  */
 export const StoredTastingOutDoc = outDocFrontmatter({
   verdict: Verdict.optional(),
-  findings: z.array(TastingFinding).default([]),
+  findings: z.array(StoredFinding).default([]),
   riskLeft: z
     .array(OneLine.transform((line) => withinLimit(line, MAX_RISK_LEFT, 'riskLeft')))
     .max(MOST_RISKS_LEFT)
@@ -207,9 +213,12 @@ export const StoredTastingOutDoc = outDocFrontmatter({
   }
 });
 
-/** A Taster's out doc as it writes it: no finding carries the engine's mark. */
+/** A Taster's out doc as it writes it: each finding has a confidence, none the engine's mark. */
 export const TastingOutDoc = StoredTastingOutDoc.superRefine((doc, ctx) => {
-  for (const [at, { missing }] of doc.findings.entries()) {
+  for (const [at, { missing, confidence }] of doc.findings.entries()) {
+    if (confidence === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Required', path: ['findings', at, 'confidence'] });
+    }
     if (missing === undefined) continue;
     ctx.addIssue({
       code: 'custom',
@@ -253,7 +262,7 @@ export const lensFirst = ({ lens }: { lens?: string | undefined }): string =>
 /** What a Taster reported in the out doc of an attempt that succeeded. */
 export interface TastingReport {
   verdict: z.infer<typeof Verdict>;
-  findings: readonly TastingFinding[];
+  findings: readonly StoredFinding[];
   /** The risk left after its review and what it could not verify; none when empty. */
   riskLeft?: readonly string[];
 }

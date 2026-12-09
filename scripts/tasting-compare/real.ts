@@ -30,8 +30,10 @@ import {
   placeShown,
   type RunRecord,
   recordIn,
+  recordOf,
   runFailure,
   runsOfSetup,
+  type SetupName,
   stepIdOf,
   TASTE,
   type TasterAttempt,
@@ -739,6 +741,16 @@ export const docsOf = (
       : transcriptReads(transcript, session.worktree).doc;
   };
 };
+
+/**
+ * The seeded comparison's record of a run: its Tasters' attempts, each blocked one with the
+ * confidence its out doc in the session's transcript gave.
+ */
+export const seededRecordOf = (
+  events: readonly { event: Event }[],
+  setup: SetupName,
+  transcriptOf: (sessionId: string, worktree: string) => string | undefined,
+): Pick<RunRecord, 'ended' | 'attempts'> => recordOf(events, setup, docsOf(events, transcriptOf));
 
 /**
  * A run's record from its store's events: how its batch ended, and its Tasters' attempts, each with

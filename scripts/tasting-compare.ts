@@ -20,7 +20,6 @@ import {
   type RunRecord,
   readKey,
   readRecordsIn,
-  recordOf,
   runFailure,
   SETUPS,
   type SetupName,
@@ -67,7 +66,6 @@ import {
   changedFiles,
   codeDiffArgs,
   comparisonStop,
-  docsOf,
   keptFiles,
   nextBrewerRun,
   orderFileOf,
@@ -95,6 +93,7 @@ import {
   scriptedPlan,
   scriptedRealTastings,
   scriptedTranscript,
+  seededRecordOf,
   splitHead,
   TASTER_RECIPE,
   type TastedRecord,
@@ -161,12 +160,8 @@ const diffMode = ({ taster }: ModeOf<'seeded'>): Mode<SetupName> => {
     scriptedStep: IMPLEMENT,
     next: nextRun,
     recordOf: async (events, setup, planned) =>
-      recordOf(
-        events,
-        setup,
-        docsOf(events, (id, worktree) =>
-          dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
-        ),
+      seededRecordOf(events, setup, (id, worktree) =>
+        dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
       ),
     table: (records) => {
       const table = tableMarkdown(summarize(records, key), key);
