@@ -3,6 +3,7 @@
 // accepted. Pure: no process starts.
 
 import { proposeRule } from '../brewers/house-yeast.ts';
+import { quoted } from '../checks/gravity.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { State } from './fold.ts';
@@ -14,16 +15,6 @@ const NONE = 'none';
 /** The one line that says how many of `total` proposals the check left out, and why. */
 export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
-
-/** The Unicode line and paragraph separators, which JSON leaves in a string and a reader reads as a line end. */
-const SEPARATORS = new RegExp(`[${String.fromCodePoint(0x2028, 0x2029)}]`, 'g');
-
-/** `line` as a JSON string with its Unicode line breaks escaped too, so it stays on its line. */
-const quoted = (line: string): string =>
-  JSON.stringify(line).replace(
-    SEPARATORS,
-    (char) => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`,
-  );
 
 /**
  * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
