@@ -65,14 +65,8 @@ const cutPart = (part: string): string => {
  * the first `MOST_SOURCES_SHOWN` of them as one cut part each, then how many more there were.
  */
 const evidenceOfSources = (state: State, sources: LearningProposal['sources']): string[] => {
-  const cited = new Set<string>();
   const parts = sources
-    .filter(({ batch, step, attempt }) => {
-      const key = JSON.stringify([batch, step, attempt]);
-      if (cited.has(key)) return false;
-      cited.add(key);
-      return true;
-    })
+    .filter((source, at) => sources.findIndex((first) => sameSource(first, source)) === at)
     .flatMap((source) => evidenceOf(state, source));
   const more = parts.length - MOST_SOURCES_SHOWN;
   return [
