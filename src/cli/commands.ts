@@ -732,7 +732,7 @@ const answerFormsAt = (state: State, batchId: string): string[] => {
 /**
  * What `foedrum answer` adds to "missing <answers>" or "missing <issue>": the forms of the stop of
  * the batch `given` names, or of every stop when none is named; nothing when the batch has no stop
- * that takes an answer or its store cannot be read.
+ * that takes an answer or no store.
  */
 function answerHint(given: readonly string[], context: CliContext): string {
   const [issue] = given;
@@ -749,9 +749,6 @@ function answerHint(given: readonly string[], context: CliContext): string {
     if (typeof batch !== 'string') return '';
     const forms = answerFormsAt(state, batch);
     return forms.length === 0 ? '' : `; type ${typedAnswers(calledOf(state, batch), forms)}`;
-  } catch {
-    // A hint only: what cannot be read leaves it out, and the line says what is missing.
-    return '';
   } finally {
     store.close();
   }
