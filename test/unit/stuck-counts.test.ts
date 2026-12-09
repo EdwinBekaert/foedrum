@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
@@ -56,6 +58,31 @@ const sixtyOneWorked = (): Event[] => [
   ...ran('implement', 2, { retry: true, batchId: '61-1' }),
 ];
 
+/**
+ * The claimed batch `web-12` of the target issue acme/web#12 stops at F once, and a person retries it
+ * and the step succeeds.
+ */
+const claimedWeb = (): Event[] => [
+  eventBuilders['batch.ordered']({
+    batchId: 'web-12',
+    order: { issue: 12, repo: 'acme/web' },
+    routeBy: stopAt,
+  }),
+  ...ran('implement', 1, { worked: false, batchId: 'web-12' }),
+  stuck(blocked('the tests fail'), 'web-12'),
+  retried('web-12'),
+  ...ran('implement', 2, { retry: true, batchId: 'web-12' }),
+];
+
+/** ... and the ledger records the Brewery issue #40 that the driver opened for it. */
+const claimedWebOpened = (): Event[] => [
+  ...claimedWeb(),
+  eventBuilders['effect.applied']({
+    key: effectKey.encode({ batchId: 'web-12', effect: orderEffects.open }),
+    result: 40,
+  }),
+];
+
 /** Batch #70 stops at a missed plan deadline, and a person rewinds it, with nothing after it yet. */
 const seventyRewound = (): Event[] => [
   ordered(70),
@@ -100,12 +127,12 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     const under = underneath(lines, F, [F]);
     assert.equal(under.length, 2, lines.join('\n'));
     assert.match(under[0] ?? '', /^\s*#57\b.*\b2 stops\b/);
-    assert.match(under[1] ?? '', /^\s*#61\b.*\b1 stops?\b/);
+    assert.match(under[1] ?? '', /^\s*#61\b.*\b1 stop\b/);
   });
 
   it('ends with the block, so its last line is the last batch under the last fingerprint', () => {
     const lines = linesOf([...fiftySeven(), ...sixtyOneOpen()]);
-    assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stops?\b/);
+    assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stop\b/);
   });
 
   it('shows the block with no Stuck batch too', () => {
@@ -116,7 +143,7 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
       lines[lineOf(lines, F)] ?? '',
       /3 stops, 2 batches, 3 resolved by a person, 2 worked/,
     );
-    assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stops?\b/);
+    assert.match(lines.at(-1) ?? '', /^\s*#61\b.*\b1 stop\b/);
   });
 
   it('counts each fingerprint on its own, with its own batches under it', () => {
@@ -128,7 +155,7 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     );
     assert.match(
       lines[lineOf(lines, G)] ?? '',
-      /\b1 stops?, 1 batch(es)?, 1 resolved by a person, 0 worked/,
+      /\b1 stop, 1 batch, 1 resolved by a person, 0 worked/,
     );
     assert.equal(underneath(lines, F, keys).length, 2, lines.join('\n'));
     assert.equal(underneath(lines, G, keys).length, 1, lines.join('\n'));
@@ -142,7 +169,7 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     assert.match(underF, /#57\b/);
     assert.match(underF, /#61\b/);
     assert.doesNotMatch(underF, /#70\b/);
-    assert.match(underG, /#70\b.*\b1 stops?\b/);
+    assert.match(underG, /#70\b.*\b1 stop\b/);
     assert.doesNotMatch(underG, /#57\b|#61\b/);
   });
 
@@ -150,7 +177,7 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     const lines = linesOf(seventyRewound());
     assert.match(
       lines[lineOf(lines, G)] ?? '',
-      /\b1 stops?, 1 batch(es)?, 1 resolved by a person, 0 worked/,
+      /\b1 stop, 1 batch, 1 resolved by a person, 0 worked/,
     );
   });
 
@@ -158,7 +185,7 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     const lines = linesOf(sixtyOneOpen());
     assert.match(
       lines[lineOf(lines, F)] ?? '',
-      /\b1 stops?, 1 batch(es)?, 0 resolved by a person, 0 worked/,
+      /\b1 stop, 1 batch, 0 resolved by a person, 0 worked/,
     );
   });
 
@@ -175,6 +202,23 @@ describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
     const under = underneath(lines, F, [F]);
     assert.match(under.join('\n'), /#57\b/);
     assert.ok(!lines.some((line) => line.includes('57-2')), lines.join('\n'));
+  });
+
+  it("names a claimed batch by its Brewery issue, never by the target issue's number", () => {
+    // The target issue is acme/web#12; the Brewery issue the driver opened for it is #40.
+    const lines = linesOf(claimedWebOpened());
+    const under = underneath(lines, F, [F]);
+    assert.equal(under.length, 1, lines.join('\n'));
+    assert.match(under[0] ?? '', /^\s*#40\b.*\b1 stop\b/);
+    assert.ok(!lines.some((line) => /(?<!\w)#12\b/.test(line)), lines.join('\n'));
+  });
+
+  it('names a claimed batch whose Brewery issue is not open yet by its target issue, with the alias', () => {
+    const lines = linesOf(claimedWeb());
+    const under = underneath(lines, F, [F]);
+    assert.equal(under.length, 1, lines.join('\n'));
+    assert.match(under[0] ?? '', /^\s*web#12\b.*\b1 stop\b/);
+    assert.ok(!lines.some((line) => /(?<!\w)#12\b/.test(line)), lines.join('\n'));
   });
 });
 
