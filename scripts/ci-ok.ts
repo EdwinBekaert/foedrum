@@ -5,7 +5,7 @@
 import { type CiOkVerdict, ciOk, parseJobs } from './ci-ok/core.ts';
 
 // The jobs endpoint's answer for the run, as parsed JSON.
-export type ReadJobs = () => Promise<unknown>;
+type ReadJobs = () => Promise<unknown>;
 
 const NAMES = ['CHECK', 'PACKAGE', 'AUDIT', 'CLA', 'EVENT'] as const;
 
