@@ -156,6 +156,9 @@ const outsideCell = (verdicts: readonly string[]): string => {
   return parts.filter((part) => part !== '').join(', ') || 'none';
 };
 
+/** A file an editor saved with a BOM is the same marks (CLAUDE.md, Cross-platform). */
+const withoutBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
 /**
  * The table of a scored comparison: per setup, its catches of each key item, its findings outside
  * the key, its tokens per batch and the models its Tasters ran on; throws on marks that do not fit
@@ -165,11 +168,9 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
   const items = keyOf(key).sort((a, b) => a.order - b.order);
   const orders = new Set(items.map(({ order }) => order));
   const runs = runsOf(codes);
-  // A file an editor saved with a BOM is the same marks (CLAUDE.md, Cross-platform).
-  const bare = marks.charCodeAt(0) === 0xfeff ? marks.slice(1) : marks;
   const marked = (() => {
     try {
-      return Marks.parse(JSON.parse(bare)).runs;
+      return Marks.parse(JSON.parse(withoutBom(marks))).runs;
     } catch (error) {
       // A parser's message can quote the scorer's text, so it goes on one line too.
       throw new Error(
@@ -231,7 +232,7 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
  * The confidence of the findings the scorer marked outside the key, split by its verdict: `true` is
  * real, `false` is noise (ADR 0817). A mark names a finding of its run by the start of the
  * line the blinded list shows it as, after the bullet; a mark that names no finding of its run, or
- * more than one, throws, every problem at once.
+ * more than one, throws, every problem at once. A finding with no confidence is left out.
  */
 export const markedConfidences = (
   records: readonly TastedRecord[],
@@ -240,7 +241,7 @@ export const markedConfidences = (
 ): { real: number[]; noise: number[] } => {
   const groups: { real: number[]; noise: number[] } = { real: [], noise: [] };
   const problems: string[] = [];
-  for (const { code, outside } of Marks.parse(JSON.parse(marks)).runs) {
+  for (const { code, outside } of Marks.parse(JSON.parse(withoutBom(marks))).runs) {
     const run = records.find((each) => codeOf(seed, each.setup, each.run) === code);
     if (run === undefined) {
       problems.push(`the mark's code ${escapeCell(code)} is not a run`);
@@ -253,7 +254,7 @@ export const markedConfidences = (
         problems.push(
           `${escapeCell(code)}: ${named === undefined ? 'no finding' : 'more than one finding'} starts with ${escapeCell(finding)}`,
         );
-      } else {
+      } else if (named.confidence !== undefined) {
         groups[verdict === 'true' ? 'real' : 'noise'].push(named.confidence);
       }
     }

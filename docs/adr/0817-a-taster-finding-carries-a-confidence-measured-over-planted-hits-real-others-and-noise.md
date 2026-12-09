@@ -23,7 +23,7 @@ Decided on #817: the field is required now, with no bar and no filtering until t
 
 ## Consequences
 - A Taster out doc without a confidence, or with one outside 0 to 1, is invalid, so a Taster that does not follow the prompt fails its attempt.
-- **Migration: an existing Brewery changes nothing by hand.** No event and no state a Brewery holds has a confidence, so its event store reads as before. An out doc a Taster wrote before this change, and still waiting in the store, reads as a Taster's no more and shows no findings; a batch in flight at the upgrade runs its Tasters again. A comparison's `results.jsonl` from before the field counts its runs as failed, so the comparison is run again.
+- **Migration: an existing Brewery changes nothing by hand.** No event and no state a Brewery holds has a confidence, so its event store reads as before. An out doc a Taster wrote before this change, and still waiting in the store, reads as a Taster's no more and shows no findings; a batch in flight at the upgrade runs its Tasters again. A finding in a comparison's `results.jsonl` that has no confidence (one from before the field, or one of a Taster blocked by its findings, which the comparison reads from the event's record) is counted as a finding as before and left out of the spread.
 - The seeded comparison is run by hand after the merge, by the maintainer or the consultant, who reads whether confidence separates planted hits and real others from noise. The numbers, and whether the field stays, are added here after that run.
 - If it does not separate them, the field is removed again in one commit. A bar that shows or routes only findings above a score is a later issue, filed only if the numbers support it.
 

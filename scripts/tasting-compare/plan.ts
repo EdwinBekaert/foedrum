@@ -3,7 +3,7 @@
 // one table, on the diff mode's sums and rule (core.ts). Nothing here starts a process.
 
 import type { Event } from '../../src/schemas/events.ts';
-import type { TastingFinding } from '../../src/schemas/out-doc.ts';
+import type { KeptFinding } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { Scripted } from '../../test/helpers/nip-fixture.ts';
@@ -179,7 +179,7 @@ export const subOrdersOfWhy = (why: string): string[] => {
   return ids;
 };
 
-const onMistake = ({ why }: TastingFinding, { subOrders }: Mistake): boolean =>
+const onMistake = ({ why }: KeptFinding, { subOrders }: Mistake): boolean =>
   subOrdersOfWhy(why).some((id) => subOrders.includes(id));
 
 const mistakesOf = (key: PlanKey, lenses: readonly string[]): Mistake[] =>

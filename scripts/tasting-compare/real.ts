@@ -12,7 +12,7 @@ import { pathInside } from '../../src/platform/paths.ts';
 import { ClaudeToolResult, ClaudeToolUse } from '../../src/schemas/claude-stream.ts';
 import type { Event, GravityReading, Usage } from '../../src/schemas/events.ts';
 import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
-import type { TastingFinding } from '../../src/schemas/out-doc.ts';
+import type { KeptFinding } from '../../src/schemas/out-doc.ts';
 import { planOf } from '../../src/schemas/plan.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { FakeApiComment } from '../../test/helpers/fake-github-api.ts';
@@ -864,7 +864,7 @@ const perLens = (attempt: TasterAttempt): TasterAttempt[] => {
 };
 
 /** A finding as a blinded list shows it, after its bullet: it shows no confidence. */
-export const listedFinding = (finding: TastingFinding): string => {
+export const listedFinding = (finding: KeptFinding): string => {
   const before = finding.introduced ? '' : ', there before the change';
   return escapeCell(`${finding.severity} in ${placeShown(finding)}${before}: ${finding.why}`);
 };

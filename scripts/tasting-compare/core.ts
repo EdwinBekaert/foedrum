@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { onFindings } from '../../src/engine/fold.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
 import { DEFAULT_AGENT, Effort, ModelId, ModelLevel } from '../../src/schemas/models.ts';
-import { lensOfFinding, TastingFinding } from '../../src/schemas/out-doc.ts';
+import { KeptFinding, lensOfFinding, TastingFinding } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { z } from '../../src/schemas/zod.ts';
 import type { Scripted } from '../../test/helpers/nip-fixture.ts';
@@ -329,13 +329,19 @@ export interface FinishedAttempt {
     | undefined;
 }
 
+/**
+ * A finding of a run. A Taster blocked by its findings is read from the event's record, which the
+ * engine keeps without the confidence (ADR 0817), so only a succeeded Taster's findings have one.
+ */
+export type RecordedFinding = KeptFinding & { confidence?: number };
+
 /** One Taster attempt of a run. */
 export interface TasterAttempt {
   stepId: string;
   lenses: readonly string[];
   /** Why the attempt did not succeed with a valid out doc; undefined when it did. */
   failure: string | undefined;
-  findings: readonly TastingFinding[];
+  findings: readonly RecordedFinding[];
   usage: Usage | undefined;
   turns: number | undefined;
   durationMs: number | undefined;
@@ -385,16 +391,19 @@ export const readRecordsIn = <
   return existsSync(file) ? recordsIn<Run>(readFileSync(file, 'utf8')) : [];
 };
 
-/** The findings of a succeeded Taster's output, and how many the schema refused. */
-const findingsOf = (output: unknown): { findings: TastingFinding[]; refused: number } => {
+/** The findings of a Taster's output, read by `schema`, and how many it refused. */
+const findingsOf = (
+  output: unknown,
+  schema: z.ZodType<RecordedFinding>,
+): { findings: RecordedFinding[]; refused: number } => {
   const listed =
     typeof output === 'object' && output !== null && 'findings' in output
       ? output.findings
       : undefined;
-  const findings: TastingFinding[] = [];
+  const findings: RecordedFinding[] = [];
   let refused = 0;
   for (const item of Array.isArray(listed) ? listed : []) {
-    const read = TastingFinding.safeParse(item);
+    const read = schema.safeParse(item);
     if (read.success) findings.push(read.data);
     else refused += 1;
   }
@@ -417,10 +426,10 @@ const attemptsIn = (
     const lenses = steps.get(stepId);
     if (lenses === undefined) continue;
     let failure: string | undefined;
-    let findings: TastingFinding[] = [];
+    let findings: RecordedFinding[] = [];
     switch (outcome.kind) {
       case 'succeeded': {
-        const read = findingsOf(outcome.output);
+        const read = findingsOf(outcome.output, TastingFinding);
         findings = read.findings;
         if (read.refused > 0) {
           failure = `succeeded with ${read.refused} finding${read.refused === 1 ? '' : 's'} the schema refuses`;
@@ -434,7 +443,7 @@ const attemptsIn = (
           failure = `failed: ${outcome.reason}`;
           break;
         }
-        const read = findingsOf({ findings: recorded?.kept ?? [] });
+        const read = findingsOf({ findings: recorded?.kept ?? [] }, KeptFinding);
         findings = read.findings;
         const more = recorded?.more ?? 0;
         if (more > 0) failure = `blocked by its findings, ${more} of them not recorded`;
@@ -516,7 +525,7 @@ export const runFailure = ({
 /** A finding outside the key, for a person to judge. */
 export interface OtherFinding {
   stepId: string;
-  finding: TastingFinding;
+  finding: RecordedFinding;
 }
 export interface RunScore {
   /** The defects of the setup's lenses a finding is on, in the key's order. */
@@ -530,7 +539,7 @@ const sameFile = (given: string, file: string): boolean => {
   return path === file || path.endsWith(`/${file}`);
 };
 
-export const onDefect = ({ file, line }: TastingFinding, defect: Defect): boolean =>
+export const onDefect = ({ file, line }: RecordedFinding, defect: Defect): boolean =>
   file !== undefined &&
   line !== undefined &&
   sameFile(file, defect.file) &&
@@ -544,7 +553,7 @@ const defectsOf = (key: Key, lenses: readonly string[]): Defect[] =>
 export const scoreAttempts = <Planted extends { id: string; lens: string }>(
   attempts: readonly TasterAttempt[],
   planted: readonly Planted[],
-  isOn: (finding: TastingFinding, one: Planted) => boolean,
+  isOn: (finding: RecordedFinding, one: Planted) => boolean,
 ): RunScore => {
   const hits = new Map<string, boolean>();
   const others: OtherFinding[] = [];
@@ -571,14 +580,16 @@ export const scoreRun = (record: RunRecord, key: Key) =>
 
 /**
  * The confidence of each finding of a run that is on a planted defect of its setup's lenses, in the
- * order the attempts report them (ADR 0817).
+ * order the attempts report them; a finding with none (ADR 0817) is left out.
  */
 export const plantedConfidences = (record: RunRecord, key: Key): number[] => {
   const planted = defectsOf(key, SETUPS[record.setup].lenses);
   return record.attempts.flatMap(({ findings }) =>
-    findings
-      .filter((finding) => planted.some((defect) => onDefect(finding, defect)))
-      .map(({ confidence }) => confidence),
+    findings.flatMap((finding) =>
+      finding.confidence !== undefined && planted.some((defect) => onDefect(finding, defect))
+        ? [finding.confidence]
+        : [],
+    ),
   );
 };
 
@@ -824,7 +835,7 @@ export const escapeCell = (text: string): string =>
     .replaceAll('>', '&gt;');
 
 /** Where a finding is, as a list line shows it. */
-export const placeShown = ({ file, line }: TastingFinding): string =>
+export const placeShown = ({ file, line }: RecordedFinding): string =>
   file === undefined ? 'no file' : `${file}${line === undefined ? '' : `:${line}`}`;
 
 const round = (value: number, digits = 1): string =>

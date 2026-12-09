@@ -259,3 +259,54 @@ describe('markedConfidences (#817)', () => {
     assert.throws(() => markedConfidences(twice, SEED, marks), /more than one finding starts with/);
   });
 });
+
+describe('a finding of a Taster blocked by its findings, which the engine records without a confidence (#817)', () => {
+  const { confidence: _kept, ...recorded } = found(3, 'the recorded one', 0.5);
+  const blocked = (record: RunRecord): RunRecord => ({
+    ...record,
+    attempts: [
+      ...record.attempts,
+      attemptOf('together', ['diff/together'], [recorded, found(3, 'the planted twin', 0.7)]),
+    ],
+  });
+
+  it('is left out of the planted group, beside the planted finding that has one', () => {
+    const { files } = filesOf({ ...TEXTS, 'seeded.jsonl': jsonl([blocked(seededRun('on_tap'))]) });
+    const result = scoreRun({ ...GIVEN, ...MEASURED }, files);
+    assert.ok(result.kind === 'scored');
+    assert.match(result.table, /^\| planted found \| 2 \| 0\.70 \| 0\.80 \| 0\.90 \|$/m);
+  });
+
+  it('is left out of the real and noise groups, though the scorer marked it', () => {
+    const withRecorded = [
+      {
+        ...real[0],
+        attempts: [
+          attemptOf('together', ['diff/together'], [recorded, found(2, 'a nitpick', 0.2)]),
+        ],
+      },
+    ] as TastedRecord[];
+    const listed = (why: string): string => {
+      const line = (blinded(withRecorded, SEED).lists['855'] ?? '')
+        .split('\n')
+        .find((each) => each.startsWith('- ') && each.includes(why));
+      assert.ok(line !== undefined, why);
+      return line.slice(2);
+    };
+    const marks = marksOf(CODE, [
+      { finding: listed('the recorded one'), verdict: 'true' },
+      { finding: listed('a nitpick'), verdict: 'false' },
+    ]);
+    assert.deepEqual(markedConfidences(withRecorded, SEED, marks), { real: [], noise: [0.2] });
+  });
+});
+
+describe('marks saved with a byte order mark (#817)', () => {
+  it('are read for the spread as for the table', () => {
+    // The marks' text below starts with the U+FEFF an editor writes.
+    const { files } = filesOf({ ...TEXTS, 'marks.json': `﻿${MARKS}` });
+    const result = scoreRun({ ...GIVEN, ...MEASURED }, files);
+    assert.ok(result.kind === 'scored');
+    assert.match(result.table, /^\| noise \| 1 \| 0\.20 /m);
+  });
+});
