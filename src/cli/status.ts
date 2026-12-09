@@ -25,6 +25,7 @@ import {
   pauseOf,
   runningAttempt,
   type State,
+  type Stop,
   stuckOnFailing,
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
@@ -156,6 +157,14 @@ export const stuckOneLine = (sentence: string): string => {
           .join('')
           .trimEnd()}…`;
   return `${kept} (foedrum stuck)`;
+};
+
+/**
+ * Whether no earlier stop in `state` has the fingerprint of `stop`, a stop of `batch`: an earlier stop
+ * is one of another batch or one of `batch` with a lower order, never `stop` itself.
+ */
+export const isNewKind = (_state: State, _batch: Batch, _stop: Stop): boolean => {
+  throw new Error('not implemented');
 };
 
 /** What a check that waits for a slot under the Brewery's cap says. */
