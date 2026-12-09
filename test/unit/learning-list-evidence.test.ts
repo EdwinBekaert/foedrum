@@ -70,6 +70,9 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
       ],
       [1],
     );
-    assert.equal(option, '1. rule: A stub throws not implemented (src/engine) and 1 more source');
+    assert.equal(
+      option,
+      '1. rule: A stub throws not implemented (src/engine) [new on brewery] and 1 more source',
+    );
   });
 });
