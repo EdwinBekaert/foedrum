@@ -886,7 +886,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
-    ...(read?.valid ? { agent: agentLine(facts, agent) } : {}),
+    ...(read?.valid ? { agent: agentLine(agent) } : {}),
     isolation,
     advice,
     problems,
@@ -924,29 +924,9 @@ const denylistLine = (denylist: DenylistFact): string => {
   }
 };
 
-/**
- * The agent every brewer step runs on and, when the event log holds a run, the login claude's init
- * named for the last one (ADR 1637). The fit is judged against the agent foedrum.jsonc names now,
- * as `apiKeyHelper` in its settings, and only when models.jsonc reads and defines it: an agent
- * doctor cannot read gets the source and no verdict.
- */
-const agentLine = (facts: DoctorFacts, agent: string): string => {
-  const line = `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
-  const last = facts.tasting?.used.at(-1);
-  if (last === undefined) return line;
-  if (last.apiKeySource === undefined) return `${line}; last run: login not recorded`;
-  const shown = `${line}; last run: login ${oneLine(printable(last.apiKeySource))}`;
-  if (facts.modelsUnreadable !== undefined) return shown;
-  const defined = agentOf(
-    mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {},
-    agent,
-  );
-  if (defined === undefined) return shown;
-  const expected = defined.settings?.apiKeyHelper === undefined ? 'none' : 'apiKeyHelper';
-  return last.apiKeySource === expected
-    ? shown
-    : `${shown} (mismatch: ${agent} expects ${expected})`;
-};
+/** The agent every brewer step runs on; it never shows claude's login (ADR 1671a). */
+const agentLine = (agent: string): string =>
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
 
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged
