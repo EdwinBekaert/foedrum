@@ -183,6 +183,65 @@ describe('a command that changes the Brewery, with a mark', () => {
   });
 });
 
+/** `count` more batches after batch 12, ordered one after another, so the fold of the log has real work. */
+const crowded = (count: number): Event[] => [
+  ...ordered,
+  ...Array.from({ length: count }, (_, n) =>
+    eventBuilders['batch.ordered']({ batchId: `${100 + n}-1`, order: { issue: 100 + n } }),
+  ),
+];
+
+/**
+ * A mark that counts the turns the event loop takes while its call runs: a timer that moves the
+ * real mark turns only when the call hands the loop back, and a read and fold that never does
+ * leave the mark still. `turns` has the count of each call that was marked.
+ */
+const turning = () => {
+  const turns: number[] = [];
+  const mark: WaitMark = async <T>(_said: string, call: () => Promise<T>): Promise<T> => {
+    let count = 0;
+    let running = true;
+    const turn = (): void => {
+      if (!running) return;
+      count++;
+      setImmediate(turn);
+    };
+    setImmediate(turn);
+    try {
+      return await call();
+    } finally {
+      running = false;
+      turns.push(count);
+    }
+  };
+  return { mark, turns };
+};
+
+describe('a command that reads or changes the Brewery, over a store that takes long to fold', () => {
+  const MANY = 2_000;
+
+  it('hands the event loop back at least three times while foedrum replay 12 reads and folds it', async () => {
+    const { store } = traced(crowded(MANY));
+    const { mark, turns } = turning();
+    const result = await runCli(['replay', '12'], context({ openStore: () => store, mark }));
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(turns.length > 0, 'the read was marked');
+    assert.ok(Math.max(...turns) >= 3, `the loop turned ${turns.join(', ')} times`);
+  });
+
+  it('hands the event loop back at least three times while foedrum cancel 12 reads and folds it', async () => {
+    const { store } = traced(crowded(MANY));
+    const { mark, turns } = turning();
+    const result = await runCli(
+      ['cancel', '12'],
+      context({ openWritableStore: () => store, mark }),
+    );
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(turns.length > 0, 'the change was marked');
+    assert.ok(Math.max(...turns) >= 3, `the loop turned ${turns.join(', ')} times`);
+  });
+});
+
 describe('a command that reads or changes the Brewery, with the mark it was given', () => {
   const answered = async (argv: string[], withMark: boolean): Promise<CliResult> => {
     const { store, mark } = traced();

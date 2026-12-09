@@ -99,6 +99,8 @@ describe('waitMark', () => {
   it('draws nothing more after the call, and leaves no timer running', async () => {
     const { mark, screen, timeline, waits } = marked();
     await mark(WORDS, () => timeline.lag(3_000));
+    assert.ok(screen.rewrites().length > 0, 'a line was drawn while the call ran');
+    assert.ok(waits.length > 0, 'a timer was asked for while the call ran');
     const events = screen.events.length;
     const asked = waits.length;
     await settle();
