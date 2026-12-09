@@ -48,7 +48,7 @@ flowchart LR
 - **The nightly run, 03:17 UTC** (`.github/workflows/ci.yml`): as a push to `main`, with the property and chaos tests at 1,000 each on every leg.
 - **A release** (`.github/workflows/release.yml`, [ADR 0388](../../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)): a tag `v*` on a merge commit of `main` whose CI run passed; the package built, installed and started on all three systems, then published.
 
-`ci-ok`, the one required check, passes only when the platform checks, the package and the audit passed, and on a pull request the CLA check.
+`ci-ok`, the one required check, passes only when the platform checks, the package and the audit passed, and on a pull request the CLA check; a macOS leg that was cancelled because no runner was acquired does not block it, and a macOS leg that ran and failed does ([ADR 1714](../../adr/1714-ci-ok-passes-a-macos-job-no-runner-was-acquired-for-and-fails-one-that-ran-and-failed.md)).
 
 To run the same steps by hand:
 

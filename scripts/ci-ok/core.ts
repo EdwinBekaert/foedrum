@@ -23,14 +23,56 @@ export interface CiOkVerdict {
 }
 
 // The jobs of the endpoint's answer, `{ jobs: [...] }`, and only the fields the decision reads.
-export const parseJobs = (_body: unknown): RunJob[] => {
-  throw new Error('not implemented');
+export const parseJobs = (body: unknown): RunJob[] => {
+  if (typeof body !== 'object' || body === null || !('jobs' in body) || !Array.isArray(body.jobs)) {
+    throw new Error('the answer has no jobs list');
+  }
+  return (body.jobs as RunJob[]).map(({ name, conclusion, runner_id }) => ({
+    name,
+    conclusion,
+    runner_id,
+  }));
 };
 
-export const ciOk = (
-  _event: string,
-  _results: NeedResults,
-  _jobs: readonly RunJob[],
-): CiOkVerdict => {
-  throw new Error('not implemented');
+// The names of a needed job's legs: a matrix names each `<job> (<os>)`, and a reusable workflow's
+// job is prefixed with the calling job's id.
+const LEG_PREFIX = { check: 'check (', package: 'package / package (' } as const;
+
+// Only a macOS leg that no runner took is let through: a leg that ran and was then cancelled (a
+// timeout) and a Linux or Windows leg that got no runner still fail the run.
+const isLostMacos = (job: RunJob): boolean =>
+  /\(macos[^)]*\)$/.test(job.name) && job.conclusion === 'cancelled' && job.runner_id === null;
+
+export const ciOk = (event: string, results: NeedResults, jobs: readonly RunJob[]): CiOkVerdict => {
+  const lines = [
+    `check: ${results.check}`,
+    `package: ${results.package}`,
+    `audit: ${results.audit}`,
+    `cla: ${results.cla}`,
+  ];
+  let ok = true;
+  // The CLA job runs only on a pull request; on a push or the nightly run it is skipped.
+  if (results.cla !== 'success' && !(event !== 'pull_request' && results.cla === 'skipped')) {
+    ok = false;
+  }
+  if (results.audit !== 'success') ok = false;
+  for (const need of ['check', 'package'] as const) {
+    if (results[need] === 'success') continue;
+    const unsuccessful = jobs.filter(
+      (job) => job.name.startsWith(LEG_PREFIX[need]) && job.conclusion !== 'success',
+    );
+    if (unsuccessful.length === 0) {
+      ok = false;
+      lines.push(`${need}: ${results[need]}, and no job of the run explains it`);
+    }
+    for (const job of unsuccessful) {
+      if (isLostMacos(job)) {
+        lines.push(`${job.name}: no runner was acquired, not blocking`);
+      } else {
+        ok = false;
+        lines.push(`${job.name}: ${job.conclusion}`);
+      }
+    }
+  }
+  return { ok, line: lines.join('\n') };
 };

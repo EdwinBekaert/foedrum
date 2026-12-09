@@ -192,13 +192,35 @@ jobs:
         run: node scripts/cla-check.ts
 
   # The single required status check: green only when every platform, the package and the audit
-  # passed, and on a pull request the CLA check.
+  # passed, and on a pull request the CLA check. A macOS job that was cancelled because no runner
+  # was acquired does not block; scripts/ci-ok.ts decides, from the run's job list (ADR 1714).
   ci-ok:
     if: ${{ always() }}
     needs: [check, package, audit, cla]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # Only scripts/ is needed, so the job fetches that and nothing else.
+      - name: Fetch the scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          gh auth setup-git
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD -- scripts
+
+      # The script is TypeScript that node runs as it is, which needs Node 24 (engines in package.json).
+      - name: Node 24 from the runner's tool cache
+        run: |
+          dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64/bin | sort -V | tail -n 1)
+          test -n "$dir"
+          echo "$dir" >> "$GITHUB_PATH"
+
       - name: All checks passed
         env:
           CHECK: ${{ needs.check.result }}
@@ -206,11 +228,5 @@ jobs:
           AUDIT: ${{ needs.audit.result }}
           CLA: ${{ needs.cla.result }}
           EVENT: ${{ github.event_name }}
-        run: |
-          echo "check: $CHECK"
-          echo "package: $PACKAGE"
-          echo "audit: $AUDIT"
-          echo "cla: $CLA"
-          # The CLA job runs only on a pull request; on a push or the nightly run it is skipped.
-          test "$CHECK" = success && test "$PACKAGE" = success && test "$AUDIT" = success &&
-            { test "$CLA" = success || { test "$EVENT" != pull_request && test "$CLA" = skipped; }; }
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-ok.ts
