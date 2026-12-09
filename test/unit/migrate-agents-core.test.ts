@@ -244,7 +244,8 @@ describe('planMigration', () => {
 
     assert.deepEqual(asked, [{ batchId: 'b1', stepId: 'build', attempt: 2 }]);
     const [start] = eventsOf(result.files[0]);
-    assert.equal((start?.event.session as { agent?: string }).agent, 'claude_api');
+    const session = (start?.event.session as { agent?: string } | undefined) ?? {};
+    assert.equal(session.agent, 'claude_api');
   });
 
   it('gives an attempt that never finished the agent its settings file says', () => {
