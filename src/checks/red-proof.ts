@@ -305,6 +305,10 @@ function testsInAddedLines(
 /** The quotes a test's name is written in where its declaration holds it as a string literal. */
 const QUOTES = ["'", '"', '`'];
 
+/** Whether `text` holds `name` whole, in one of the quotes. */
+const quotes = (text: string, name: string): boolean =>
+  QUOTES.some((quote) => text.includes(quote + name + quote));
+
 /** The names of the leaf tests `reports` place at no line, as node does for every passing test. */
 export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   reports.flatMap(({ tests }) =>
@@ -329,19 +333,16 @@ export function roundAddsTest(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): boolean {
-  const quoted = (name: string): boolean =>
-    atStart.some((text) => QUOTES.some((quote) => text.includes(quote + name + quote)));
-  if (unplacedNames(reports).some((name) => !quoted(name))) return true;
+  if (unplacedNames(reports).some((name) => !atStart.some((text) => quotes(text, name)))) {
+    return true;
+  }
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],
     ),
   );
   return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
-    ({ name, path }) =>
-      !removedIn
-        .get(path)
-        ?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote))),
+    ({ name, path }) => !removedIn.get(path)?.some((line) => quotes(line, name)),
   );
 }
 
