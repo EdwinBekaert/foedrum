@@ -39,19 +39,19 @@ export interface AgentDecision {
 // The Brewery's brewers all ran on claude_sub before agents were named, up to this time.
 const CUT_OFF = '2026-12-07T00:00Z';
 
-/** The agent the first fact that names one gives, in the order login, settings file, start time. */
+/** The agent the first fact that names one gives, in the order login, start time, settings file. */
 export const agentOfFacts = (facts: AttemptFacts): AgentDecision | undefined => {
   if (facts.apiKeySource === 'apiKeyHelper') {
     return { agent: 'claude_api', fact: 'apiKeySource apiKeyHelper' };
   }
   if (facts.apiKeySource === 'none') return { agent: 'claude_sub', fact: 'apiKeySource none' };
+  if (Date.parse(facts.startedAt) < Date.parse(CUT_OFF)) {
+    return { agent: 'claude_sub', fact: `step.started before ${CUT_OFF}` };
+  }
   if (facts.apiKeyHelperSet !== undefined) {
     return facts.apiKeyHelperSet
       ? { agent: 'claude_api', fact: 'settings apiKeyHelper set' }
       : { agent: 'claude_sub', fact: 'settings apiKeyHelper not set' };
-  }
-  if (Date.parse(facts.startedAt) < Date.parse(CUT_OFF)) {
-    return { agent: 'claude_sub', fact: `step.started before ${CUT_OFF}` };
   }
   return undefined;
 };
@@ -157,10 +157,10 @@ export const planMigration = (input: MigrationInput): MigrationPlan => {
       }
       const apiKeySource = logins.get(attemptKey(event));
       const startedAt = String(event.at);
-      // The settings file is read only when the login names no agent: it may be broken or hold a key.
-      // A start time at the cut-off is no fact, so the first call decides by the login alone.
+      // The settings file is read only when the login and the start time name no agent: it may be
+      // broken or hold a key.
       const decision =
-        agentOfFacts({ apiKeySource, startedAt: CUT_OFF }) ??
+        agentOfFacts({ apiKeySource, startedAt }) ??
         agentOfFacts({ apiKeySource, apiKeyHelperSet: input.apiKeyHelperSet(ref), startedAt });
       if (decision === undefined) {
         return { ok: false, reason: `id ${id}: no fact gives the agent of its attempt` };
