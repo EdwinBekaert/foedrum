@@ -31,6 +31,12 @@ export interface MigrateOptions {
   lockWaitMs?: number;
 }
 
+/** Whether the run went through, and what it prints, in order. */
+export interface MigrateResult {
+  ok: boolean;
+  lines: string[];
+}
+
 const MOVED = '.before-migrate-agents';
 
 // A missing folder or file is no log; any other error is the run's.
@@ -84,7 +90,7 @@ const unflushed = (indexPath: string): boolean => {
 export const migrateAgents = async (
   options: MigrateOptions,
   git: Git = runGit,
-): Promise<{ ok: boolean; lines: string[] }> => {
+): Promise<MigrateResult> => {
   const { root, workRoot, write, lockWaitMs = 0 } = options;
   const state = stateWorktreePath(workRoot);
   const indexPath = join(root, '.foedrum', 'index.db');
@@ -99,7 +105,7 @@ export const migrateAgents = async (
 
   // Held to the end: the state branch's other writer would race the rewrite.
   const writerLock = write ? takeFileLock(join(workRoot, 'state.lock'), lockWaitMs) : undefined;
-  const carryOut = async (): Promise<{ ok: boolean; lines: string[] }> => {
+  const carryOut = async (): Promise<MigrateResult> => {
     if (write) {
       if (writerLock === undefined)
         return refuse("another process holds the state branch's writer lock");
@@ -147,7 +153,7 @@ export const migrateAgents = async (
   };
 
   // Assigned, not returned from the try: coverage counts the code after a try whose paths all return as unrun.
-  let outcome: { ok: boolean; lines: string[] };
+  let outcome: MigrateResult;
   try {
     outcome = await carryOut();
   } catch (error) {
@@ -166,7 +172,7 @@ export interface CliDeps {
   home: string;
   out: (line: string) => void;
   err: (line: string) => void;
-  migrate: (options: MigrateOptions) => Promise<{ ok: boolean; lines: string[] }>;
+  migrate: (options: MigrateOptions) => Promise<MigrateResult>;
 }
 
 /** The exit code of the script when it is the program that runs (`isMain`), else undefined. */
