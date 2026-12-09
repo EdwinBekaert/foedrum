@@ -232,6 +232,15 @@ describe('createRackSchedule', () => {
       await fixture.poll();
       assert.deepStrictEqual(fixture.opens, []);
     });
+
+    it('opens none beside an open rack issue, though the newest learning issue is closed and 28 days old', async () => {
+      const fixture = setup([rackIssue('open', 40 * DAY)], {
+        learning: [learningIssue(5, 'closed', 28 * DAY)],
+      });
+      await fixture.poll();
+      assert.equal(fixture.learningLists.length, 1);
+      assert.deepStrictEqual(fixture.opens, []);
+    });
   });
 
   describe('when it opens the rack issue', () => {
@@ -282,6 +291,17 @@ describe('createRackSchedule', () => {
       });
       await fixture.poll();
       assert.deepStrictEqual(fixture.opens, []);
+    });
+
+    it('opens none beside an open rack issue older than the learning issue, though it asked', async () => {
+      const fixture = setup([rackIssue('open', 10 * DAY)], {
+        learning: [learningIssue(5, 'open', 2 * DAY)],
+        asked: [5],
+      });
+      await fixture.poll();
+      assert.equal(fixture.learningLists.length, 1);
+      assert.deepStrictEqual(fixture.opens, []);
+      assert.deepStrictEqual(fixture.opened, []);
     });
   });
 
