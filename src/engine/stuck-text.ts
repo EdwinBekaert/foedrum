@@ -31,7 +31,7 @@ export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
 type Moving = Exclude<StuckOption, 'answer'>;
 
 /** What each option that is not an answer does. */
-export const OPTION_DOES: Readonly<Record<Moving, string>> = {
+const OPTION_DOES: Readonly<Record<Moving, string>> = {
   approve: 'sign off the plan, or give your go at a gate',
   lauter: 'correct the plan in a session',
   retry: 'give the step another attempt',
