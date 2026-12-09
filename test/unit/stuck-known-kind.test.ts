@@ -153,6 +153,31 @@ const theRecommendation = (lines: readonly string[]): string => {
   return found[0] ?? '';
 };
 
+/**
+ * The recommendation of a rewind to `step` at a findings stop, which leaves the repository and the
+ * commit to the person, as the option above it does: `foedrum rewind 9 <step> <owner/name>=<commit>`,
+ * since `foedrum rewind 9 <step>` alone is refused. `counts` reads `<worked> of <tried>`.
+ */
+const rewindRecommended = (step: string, counts: string): RegExp =>
+  new RegExp(
+    `^Foedrum recommends foedrum rewind 9 ${step} <owner/name>=<commit>: it\\b.* ${counts} times before\\.$`,
+  );
+
+/** A batch of issue `issue` stopped at its failed pull request, whose head is `head`. */
+const pullRequestStop = (issue: number, head: string): Event[] => [
+  ordered(issue),
+  ...ran('implement', 1, { batchId: batchOf(issue) }),
+  stoppedFor(issue, {
+    kind: 'pull_request_failed',
+    stepId: 'open-pull-request',
+    pullRequest: 'https://github.com/acme/api/pull/12',
+    head,
+    rounds: 2,
+    failed: [{ name: 'ci / test', conclusion: 'failure' }],
+    more: 0,
+  }),
+];
+
 const keepsCannotTell = (lines: readonly string[]): void => {
   assert.deepEqual(recommendationOf(lines), [], lines.join('\n'));
   assert.ok(
@@ -167,17 +192,33 @@ for (const { name, lines } of surfaces) {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3), ...stoppedAtImplement(NOW)]),
       );
+      assert.match(text, rewindRecommended('implement', '1 of 1'));
+    });
+
+    it(`${name}: keeps the repository and the head of a failed pull request on the rewind it names, as the option does`, async () => {
+      const earlierHead = 'b'.repeat(40);
+      const head = 'c'.repeat(40);
+      const earlier: Event[] = [
+        ...pullRequestStop(3, earlierHead),
+        rewoundTo('implement', batchOf(3)),
+        ...ran('implement', 2, { batchId: batchOf(3) }),
+      ];
+      const all = await lines([...earlier, ...pullRequestStop(NOW, head)]);
+      const text = theRecommendation(all);
       assert.match(
         text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 1 times before\.$/,
+        new RegExp(
+          `^Foedrum recommends foedrum rewind 9 implement acme/api=${head}: it\\b.* 1 of 1 times before\\.$`,
+        ),
       );
+      assert.ok(!all.some((line) => line.includes(earlierHead)), all.join('\n'));
     });
 
     it(`${name}: names the step the earlier rewind went back to`, async () => {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3, 'plan'), ...stoppedAtImplement(NOW)]),
       );
-      assert.match(text, /^Foedrum recommends foedrum rewind 9 plan: it\b/);
+      assert.match(text, rewindRecommended('plan', '1 of 1'));
     });
 
     it(`${name}: names a retry that worked before, with no step`, async () => {
@@ -196,10 +237,7 @@ for (const { name, lines } of surfaces) {
           ...stoppedAtImplement(NOW),
         ]),
       );
-      assert.match(
-        text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 2 of 2 times before\.$/,
-      );
+      assert.match(text, rewindRecommended('implement', '2 of 2'));
     });
 
     it(`${name}: counts a rewind to one step apart from a rewind to another`, async () => {
@@ -212,10 +250,7 @@ for (const { name, lines } of surfaces) {
           ...stoppedAtImplement(NOW),
         ]),
       );
-      assert.match(
-        text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 2 of 2 times before\.$/,
-      );
+      assert.match(text, rewindRecommended('implement', '2 of 2'));
     });
 
     it(`${name}: names the command whose resolution the store holds first when a rewind and a retry worked once each, the rewind first`, async () => {
@@ -232,10 +267,7 @@ for (const { name, lines } of surfaces) {
           ...stoppedAtImplement(NOW),
         ]),
       );
-      assert.match(
-        text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 1 times before\.$/,
-      );
+      assert.match(text, rewindRecommended('implement', '1 of 1'));
     });
 
     it(`${name}: names the command whose resolution the store holds first when a rewind and a retry worked once each, the retry first`, async () => {
@@ -257,10 +289,7 @@ for (const { name, lines } of surfaces) {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3), ...rewoundAndFailed(4), ...stoppedAtImplement(NOW)]),
       );
-      assert.match(
-        text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 2 times before\.$/,
-      );
+      assert.match(text, rewindRecommended('implement', '1 of 2'));
     });
 
     it(`${name}: leaves out of the times a command was used a resolution not yet known to work`, async () => {
@@ -268,10 +297,7 @@ for (const { name, lines } of surfaces) {
       const text = theRecommendation(
         await lines([...rewoundAndWorked(3), ...rewoundOnly(4), ...stoppedAtImplement(NOW)]),
       );
-      assert.match(
-        text,
-        /^Foedrum recommends foedrum rewind 9 implement: it\b.* 1 of 1 times before\.$/,
-      );
+      assert.match(text, rewindRecommended('implement', '1 of 1'));
     });
 
     it(`${name}: writes the recommendation after the options, in place of the line that says Foedrum cannot tell`, async () => {
