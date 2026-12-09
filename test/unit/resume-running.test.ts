@@ -224,6 +224,7 @@ describe('runResumeRunning (ADR 0127)', () => {
     const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);
     assert.deepStrictEqual(resumed?.type === 'step.started' ? resumed.session : undefined, {
       id: session,
+      agent: 'claude_sub',
       resumes: session,
       worktree: folder(),
     });
@@ -428,6 +429,7 @@ describe('runResumeRunning (ADR 0127)', () => {
     const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);
     assert.deepStrictEqual(resumed?.type === 'step.started' ? resumed.session : undefined, {
       id: session,
+      agent: 'claude_sub',
       resumes: session,
       worktree: folder(),
     });
