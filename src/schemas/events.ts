@@ -192,15 +192,13 @@ export type Surface = z.infer<typeof Surface>;
 
 /**
  * The Claude Code session of a brewer's attempt, so any action can resume the right session: the
- * id the driver chose before claude started, and the worktree it runs in. `resumes`: the session it
+ * id the driver chose before claude started, the agent of foedrum.jsonc it ran as (the setup's, also
+ * when it resumes an older session), and the worktree it runs in. `resumes`: the session it
  * continues; `fallback`: why it started a new session where its brewer would have resumed one.
  */
 export const SessionRef = z.strictObject({
   id: Id,
-  // Stub: the agent is not recorded yet, and a session that names one is not read.
-  agent: PathSafeId.refine(() => {
-    throw new Error('not implemented');
-  }).optional(),
+  agent: PathSafeId,
   resumes: Id.optional(),
   worktree: NonEmpty,
   fallback: NonEmpty.optional(),
@@ -216,14 +214,12 @@ export const HeardComments = z.strictObject({
 export type HeardComments = z.infer<typeof HeardComments>;
 
 /**
- * What claude reported in its init event: its version, the model it ran and the login it used
- * (`apiKeySource`), for diagnosis. A run that ended before the init has none. The login is optional
- * so that an event log holding reports recorded without it still loads (ADR 1657).
+ * What claude reported in its init event: its version and the model it ran, for diagnosis. A run
+ * that ended before the init has none.
  */
 export const ClaudeReport = z.strictObject({
   version: NonEmpty,
   model: NonEmpty,
-  apiKeySource: NonEmpty.optional(),
 });
 export type ClaudeReport = z.infer<typeof ClaudeReport>;
 

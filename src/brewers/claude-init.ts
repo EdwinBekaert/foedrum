@@ -19,8 +19,6 @@ export interface SessionFacts {
   /** The full model id. */
   model: string;
   claudeVersion: string;
-  /** The login claude named: `apiKeyHelper`, `/login managed key`, `ANTHROPIC_API_KEY`, `none`, … */
-  apiKeySource?: string;
 }
 
 export type InitCheck =
@@ -84,7 +82,6 @@ export function checkInit(event: unknown, asked: AskedSession): InitCheck {
       sessionId: init.session_id,
       model: init.model,
       claudeVersion: init.claude_code_version,
-      apiKeySource: init.apiKeySource,
     },
   };
 }
