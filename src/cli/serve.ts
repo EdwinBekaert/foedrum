@@ -43,6 +43,7 @@ import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
   cleanedLine,
+  commandLines,
   cutOffLine,
   heldIssues,
   lastingLines,
@@ -447,6 +448,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         timed: spend,
       },
     );
+    // The commands a person types are the events after this one: no line for the history. Taken
+    // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
+    let typedThrough = store.lastEventId();
     stateOf = () => driver.state();
     // The batches it drives are those it holds that brew; each is led by its Brewery number and the
     // time its attempts brewed.
@@ -619,8 +623,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         settle(waited);
         parts.push({ part: 'tick', ms: clock().getTime() - tickFrom });
       }
+      // Read before the state: the state holds every batch these events name.
+      const typed = store.eventsAfter(typedThrough);
+      typedThrough = typed.at(-1)?.id ?? typedThrough;
       const now = driver.state();
-      for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
+      const lines = [
+        ...commandLines(
+          now,
+          typed.map(({ event }) => event),
+        ),
+        ...lastingLines(seen, now, announced),
+        ...cleanups.splice(0),
+      ];
+      for (const line of lines) say(line);
       seen = now;
       // The pause below is no part of the loop.
       parts.push(...spent.values());

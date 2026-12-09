@@ -105,6 +105,7 @@ import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
+import { readFolded, reading } from './wait-mark.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
 export interface RegisteredCommand {
@@ -267,7 +268,7 @@ export const formatHandovers = (batchId: string, handovers: readonly Handover[])
 // The store closes once `show` is done.
 const readBrewery = async (
   command: string,
-  { cwd, openStore }: CliContext,
+  { cwd, openStore, mark }: CliContext,
   show: (
     events: readonly StoredEvent[],
     state: State,
@@ -279,10 +280,11 @@ const readBrewery = async (
   const store = openStore(path);
   if (store === undefined) return none ?? failed(command, `no event store at ${path}`);
   try {
-    const events = store.eventsAfter(0);
+    let events: StoredEvent[];
     let state: State;
     try {
-      state = fold(events.map(({ event }) => event));
+      // The mark is cleared before `show` answers.
+      ({ events, state } = await readFolded(mark, store));
     } catch (error) {
       if (error instanceof InvalidLogError) return failed(command, error.message);
       throw error;
@@ -366,18 +368,21 @@ const laneLine = (state: State, batchId: string): string => {
   return `${saidAs(state, batch)} ${lane}${detail === '' ? '' : `: ${detail}`}`;
 };
 
-// Runs `use` on the command log of the Brewery's store, opened for writing and closed after; one
-// line when there is no store or the fold refuses the log. Never creates a store.
+// Runs `use` on the command log of the Brewery's store, opened for writing and closed after, once
+// the log has folded every event under the mark; one line when there is no store or the fold
+// refuses the log. Never creates a store.
 const writeBrewery = async (
   command: string,
-  { cwd, openWritableStore, recipes }: CliContext,
+  { cwd, openWritableStore, recipes, mark }: CliContext,
   use: (log: CommandLog) => Promise<CliResult>,
 ): Promise<CliResult> => {
   const path = storePath(cwd);
   const store = openWritableStore(path);
   if (store === undefined) return failed(command, `no event store at ${path}`);
   try {
-    return await use(createCommandLog({ store, recipes: recipes() }));
+    const log = createCommandLog({ store, recipes: recipes() });
+    await reading(mark, () => log.catchUp());
+    return await use(log);
   } catch (error) {
     if (error instanceof InvalidLogError) return failed(command, error.message);
     throw error;

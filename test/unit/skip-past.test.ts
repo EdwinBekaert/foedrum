@@ -320,13 +320,18 @@ describe('what a pull request says of a step a skip went past', () => {
         cellar,
         behave.blocked('findings', 'The test is wrong'),
         behave.blocked('findings', 'Still wrong'),
+        behave.blocked('findings', 'Wrong again'),
+        behave.blocked('findings', 'Wrong a fourth time'),
       ],
       gauge: [done, done, done],
       red: [done, done, done],
       correctness: [changes('Round one: an Ordered sub-order holds nothing'), approve],
       ...others(2),
     });
-    assert.equal(batch.lane()?.kind, 'stuck');
+    // The fourth block in the run: the route's three rounds back to the Gauger are used.
+    const lane = batch.lane();
+    assert.ok(lane?.kind === 'stuck' && lane.reason.kind === 'blocked');
+    assert.equal(lane.reason.roundsOut?.rounds, 3);
     await batch.skip();
     const body = batch.opened[0]?.body ?? '';
     assert.match(body, /`implement` is left open by a skip/);
