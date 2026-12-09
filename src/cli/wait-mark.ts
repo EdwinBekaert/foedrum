@@ -29,12 +29,9 @@ export const waitMark =
     }
   };
 
-/** What the mark says while a command reads the store and folds it. */
-export const READING_WORDS = 'reading the Brewery…';
-
-/** Runs `call` under `mark` saying `READING_WORDS`, or alone when there is no mark. */
+/** Runs `call` under `mark` saying `reading the Brewery…`, or alone when there is no mark. */
 export const reading = <T>(mark: WaitMark | undefined, call: () => Promise<T>): Promise<T> =>
-  mark === undefined ? call() : mark(READING_WORDS, call);
+  mark === undefined ? call() : mark('reading the Brewery…', call);
 
 /** Every event of `store` and the state they fold to, read and folded under `mark`. */
 export const readFolded = (mark: WaitMark | undefined, store: EventStore): Promise<Folded> =>
