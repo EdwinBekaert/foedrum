@@ -22,7 +22,7 @@ import type {
 } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy, stuckAsDecided } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
 import {
@@ -125,7 +125,7 @@ const brewing = (stepId = 'plan', attempt = 1, recipe = 'pint'): Event[] => [
   started(stepId, attempt),
 ];
 const stuckEvent = (reason: StuckReason, options: readonly StuckOption[] = all) =>
-  stuckAsDecided({
+  eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason,
@@ -191,7 +191,7 @@ const stuckOn = (
   reason: StuckReason,
   options: readonly StuckOption[] = reason.kind === 'needs_input' ? all : withoutAnswer,
 ) =>
-  stuckAsDecided({
+  eventBuilders['batch.stuck']({
     batchId: 'b1',
     reason,
     options: [...options],
@@ -1044,7 +1044,7 @@ describe('decide remind (ADR 0025)', () => {
     const events = [
       ...brewing(),
       // Made Stuck earlier than now: the reminder records its own time.
-      stuckAsDecided({
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T10:00:00.000Z',
         batchId: 'b1',
         reason: needsInput,

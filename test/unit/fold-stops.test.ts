@@ -1,18 +1,19 @@
 // The stops the fold keeps of a batch for its fingerprints (ADR 1308a): each one with its fold
-// order, and no reminder of a stop among them.
+// order and the fingerprint the fold works out from its stored reason, and no reminder of a stop
+// among them.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
-import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders, stuckAsDecided } from '../helpers/events.ts';
+import { Event, type StuckReason } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ordered = (batchId = 'b1'): Event =>
   eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: at });
 const stuck = (reason: StuckReason, batchId = 'b1'): Event =>
-  stuckAsDecided({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
+  eventBuilders['batch.stuck']({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
 const retried = (batchId = 'b1'): Event =>
   eventBuilders['batch.resumed']({ batchId, by: 'ada', via: 'terminal', action: 'retry' });
 
@@ -35,13 +36,14 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
     ]);
   });
 
-  it('keeps the fingerprint the event recorded, whatever the reason would give now', () => {
-    const recorded = {
-      ...eventBuilders['batch.stuck']({ reason: deadline, remindAt: at, at }),
-      fingerprint: 'recorded-by-an-earlier-rule',
-    };
-    assert.deepEqual(stopsOf([ordered(), recorded]), [
-      { order: 1, fingerprint: 'recorded-by-an-earlier-rule', reason: deadline },
+  it('gives a stop stored before fingerprints existed the fingerprint of its reason', () => {
+    const stored = Event.parse(
+      JSON.parse(
+        '{"type":"batch.stuck","batchId":"b1","reason":{"kind":"deadline_passed","stepId":"plan","deadlineAt":"2026-10-15T12:00:00.000Z"},"options":["retry","cancel"],"remindAt":"2026-10-15T12:00:00.000Z","at":"2026-10-15T12:00:00.000Z"}',
+      ),
+    );
+    assert.deepEqual(stopsOf([ordered(), stored]), [
+      { order: 1, fingerprint: 'deadline_passed:plan', reason: deadline },
     ]);
   });
 

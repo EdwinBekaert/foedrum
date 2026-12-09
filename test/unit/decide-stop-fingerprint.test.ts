@@ -1,13 +1,14 @@
-// The fingerprint every `batch.stuck` that decide makes carries (ADR 1308a): the one of its reason,
-// on the stop and on each reminder of it.
+// The fingerprint of a stop decide makes (ADR 1308a): decide stores none on the `batch.stuck`, and
+// the fold gives the stop the fingerprint of the reason decide recorded, on the stop and after
+// each reminder of it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
-import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy, stuckAsDecided } from '../helpers/events.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const day = 24 * hour;
@@ -47,71 +48,59 @@ const stuckBy = (events: Event[], command: Command) => {
   const [event, ...rest] = decision.kind === 'accepted' ? decision.events : [];
   assert.equal(rest.length, 0);
   assert.equal(event?.type, 'batch.stuck');
-  return event as Extract<Event, { type: 'batch.stuck' }> & { fingerprint?: unknown };
+  return event as Extract<Event, { type: 'batch.stuck' }>;
 };
 
-describe('the fingerprint decide records on a stop (ADR 1308a)', () => {
-  it('is the fingerprint of the reason of a deadline that passed', () => {
-    const event = stuckBy(brewing(), { kind: 'expire', batchId: 'b1', stepId: 'plan', attempt: 1 });
-    assert.equal(event.reason.kind, 'deadline_passed');
-    assert.equal(event.fingerprint, stopFingerprint(event.reason));
+const expire: Command = { kind: 'expire', batchId: 'b1', stepId: 'plan', attempt: 1 };
+const stall: Command = {
+  kind: 'stall',
+  batchId: 'b1',
+  stepId: 'plan',
+  attempt: 1,
+  lastProgressAt: new Date('2026-10-15T11:40:00.000Z'),
+  turnsWithoutProgress: 60,
+};
+
+const stopsAfter = (events: Event[]) => fold(events).batches.get('b1')?.stops;
+
+describe('the fingerprint of a stop decide makes (ADR 1308a)', () => {
+  it('is not stored on the batch.stuck decide makes', () => {
+    const event = stuckBy(brewing(), expire);
+    assert.equal(Object.hasOwn(event, 'fingerprint'), false);
   });
 
-  it('is the fingerprint of the reason of an attempt that stalled', () => {
-    const event = stuckBy(brewing(), {
-      kind: 'stall',
-      batchId: 'b1',
-      stepId: 'plan',
-      attempt: 1,
-      lastProgressAt: new Date('2026-10-15T11:40:00.000Z'),
-      turnsWithoutProgress: 60,
-    });
+  it('is the fingerprint of the reason of a deadline that passed, once folded', () => {
+    const event = stuckBy(brewing(), expire);
+    assert.equal(event.reason.kind, 'deadline_passed');
+    assert.deepEqual(
+      stopsAfter([...brewing(), event])?.map(({ fingerprint }) => fingerprint),
+      [stopFingerprint(event.reason)],
+    );
+  });
+
+  it('is the fingerprint of the reason of an attempt that stalled, once folded', () => {
+    const event = stuckBy(brewing(), stall);
     assert.equal(event.reason.kind, 'stalled');
-    assert.equal(event.fingerprint, stopFingerprint(event.reason));
+    assert.deepEqual(
+      stopsAfter([...brewing(), event])?.map(({ fingerprint }) => fingerprint),
+      [stopFingerprint(event.reason)],
+    );
   });
 
   it('differs between stops of another kind', () => {
-    const expired = stuckBy(brewing(), {
-      kind: 'expire',
-      batchId: 'b1',
-      stepId: 'plan',
-      attempt: 1,
-    });
-    const stalled = stuckBy(brewing(), {
-      kind: 'stall',
-      batchId: 'b1',
-      stepId: 'plan',
-      attempt: 1,
-      lastProgressAt: new Date('2026-10-15T11:40:00.000Z'),
-      turnsWithoutProgress: 60,
-    });
-    assert.equal(typeof expired.fingerprint, 'string');
-    assert.notEqual(expired.fingerprint, stalled.fingerprint);
+    const [expired] = stopsAfter([...brewing(), stuckBy(brewing(), expire)]) ?? [];
+    const [stalled] = stopsAfter([...brewing(), stuckBy(brewing(), stall)]) ?? [];
+    assert.equal(typeof expired?.fingerprint, 'string');
+    assert.notEqual(expired?.fingerprint, stalled?.fingerprint);
   });
 
-  it('stays the one of the stop on each reminder of it', () => {
-    const stop = stuckBy(brewing(), { kind: 'expire', batchId: 'b1', stepId: 'plan', attempt: 1 });
-    const due = {
-      ...stop,
-      options: [...stop.options],
-      remindAt: '2026-10-15T11:00:00.000Z',
-    } as Event;
+  it('stays the one of the stop after a reminder of it, which stores none either', () => {
+    const stop = stuckBy(brewing(), expire);
+    const due = { ...stop, options: [...stop.options], remindAt: '2026-10-15T11:00:00.000Z' };
     const reminder = stuckBy([...brewing(), due], { kind: 'remind', batchId: 'b1' });
-    assert.deepEqual(reminder.reason, stop.reason);
-    assert.equal(typeof stop.fingerprint, 'string');
-    assert.equal(reminder.fingerprint, stop.fingerprint);
-  });
-
-  it('is the one of the reason on a reminder, whichever reason the batch is Stuck on', () => {
-    const reason: StuckReason = { kind: 'waiting_for_session', stepId: 'plan' };
-    const stuck = stuckAsDecided({
-      batchId: 'b1',
-      reason,
-      options: ['retry', 'cancel'],
-      remindAt: '2026-10-15T11:00:00.000Z',
-      at: '2026-10-15T10:00:00.000Z',
-    });
-    const reminder = stuckBy([...brewing(), stuck], { kind: 'remind', batchId: 'b1' });
-    assert.equal(reminder.fingerprint, stopFingerprint(reason));
+    assert.equal(Object.hasOwn(reminder, 'fingerprint'), false);
+    assert.deepEqual(stopsAfter([...brewing(), due, reminder]), [
+      { order: 1, fingerprint: stopFingerprint(stop.reason), reason: stop.reason },
+    ]);
   });
 });

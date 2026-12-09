@@ -124,6 +124,17 @@ describe('stopFingerprint (ADR 1308a)', () => {
       assert.notEqual(stopFingerprint(blocked({ roundsOut })), stopFingerprint(blocked()));
     });
 
+    it('differs when only one of the two had its push rejected', () => {
+      assert.notEqual(stopFingerprint(blocked({ pushRejected: true })), stopFingerprint(blocked()));
+    });
+
+    it('marks a rejected push after the rounds, as blocked:<step>:<blockerKind>:<open|rounds-out>:push-rejected', () => {
+      assert.equal(
+        stopFingerprint(blocked({ roundsOut, pushRejected: true })),
+        'blocked:implement:findings:rounds-out:push-rejected',
+      );
+    });
+
     it('differs when the step differs', () => {
       assert.notEqual(
         stopFingerprint(blocked({ stepId: 'implement' })),
