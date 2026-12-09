@@ -120,6 +120,8 @@ export interface CheckRunnerOptions {
     isFolder?: (path: string) => boolean;
     /** Whether a file a test's location may name is there. Default the file system's. */
     exists?: (path: string) => boolean;
+    /** A changed file's text in a worktree, by its path in the repository. Default the file system's. */
+    source?: (path: string, root: string) => string | undefined;
   };
 }
 
