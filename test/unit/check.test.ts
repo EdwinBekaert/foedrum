@@ -795,13 +795,12 @@ describe('the step deadline per mode (#1713)', () => {
     return deadlines;
   };
 
-  // A suite of 290 s, 90 s of runs alone and one more run alone of 60 s: 440 s.
-  const fitsToday = (ms: number | undefined) => ms !== undefined && ms >= 450_000 && ms <= 900_000;
+  // Room for a suite of 290 s, 90 s of runs alone and one more run alone of 60 s: 440 s.
+  const CI_STEP_DEADLINE_MS = 600_000;
 
   describe('stepDeadlineMs', () => {
-    it("gives CI's full run a deadline that fits today's suite with its runs alone", () => {
-      const ms = stepDeadlineMs({ CI: 'true' }, { kind: 'coverage' });
-      assert.ok(fitsToday(ms), `${ms}`);
+    it("gives CI's full run a deadline of 600 s, which fits today's suite with its runs alone", () => {
+      assert.equal(stepDeadlineMs({ CI: 'true' }, { kind: 'coverage' }), CI_STEP_DEADLINE_MS);
     });
 
     it('keeps 300 s for the full run outside CI', () => {
@@ -824,7 +823,7 @@ describe('the step deadline per mode (#1713)', () => {
       deadlines.every((ms) => ms === deadlines[0]),
       `${deadlines}`,
     );
-    assert.ok(fitsToday(deadlines[0]), `${deadlines[0]}`);
+    assert.equal(deadlines[0], CI_STEP_DEADLINE_MS);
   });
 
   it('names the longer deadline when it kills a step of the full run in CI', async () => {
@@ -842,7 +841,7 @@ describe('the step deadline per mode (#1713)', () => {
     });
     await new Promise((resolve) => setImmediate(resolve));
     const ms = calls[2]?.options?.timeoutMs;
-    assert.ok(fitsToday(ms), `${ms}`);
+    assert.equal(ms, CI_STEP_DEADLINE_MS);
     calls.forEach((call, index) => {
       if (index === 2) call.finish({ exitCode: null, output: '', killed: 'timed-out' });
       else call.finish(green(''));
