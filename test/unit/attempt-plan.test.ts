@@ -1152,7 +1152,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
-        session: { id, resumes: id, worktree: join('/work', 'malt-2') },
+        session: { id, agent: 'claude_sub', resumes: id, worktree: join('/work', 'malt-2') },
       }),
       eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',

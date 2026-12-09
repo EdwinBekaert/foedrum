@@ -402,8 +402,8 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
     const [scheduled, started] = gauged;
     assert.ok(started?.type === 'step.started');
     const gauge = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
-    const session = { id: 'gauge-session', worktree: gaugeTree };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
+    const session = { id: 'gauge-session', agent: 'claude_sub', worktree: gaugeTree };
     const resumed: Event[] = [
       ...(scheduled === undefined ? [] : [scheduled]),
       { ...started, session },

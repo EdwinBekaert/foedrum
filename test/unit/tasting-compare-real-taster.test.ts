@@ -345,7 +345,7 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
             batchId: '1-1',
             stepId: 'together',
             attempt: 1,
-            session: { id: 'session-together', worktree: 'w' },
+            session: { id: 'session-together', agent: 'claude_sub', worktree: 'w' },
           }),
         },
         {

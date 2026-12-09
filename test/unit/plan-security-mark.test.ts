@@ -101,7 +101,7 @@ const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
     eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
-      session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: path },
+      session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', agent: 'claude_sub', worktree: path },
       worktree: {
         repo: 'acme/api',
         path,

@@ -56,7 +56,7 @@ const ordered: Event[] = [
 const started = eventBuilders['step.started']({
   at: '2026-10-15T12:00:00.000Z',
   ...ref,
-  session: { id: sessionId, worktree },
+  session: { id: sessionId, agent: 'claude_sub', worktree },
   worktree: {
     repo: 'acme/api',
     path: worktree,
@@ -80,7 +80,7 @@ const retried: Event[] = [
   eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...second,
-    session: { id: sessionId, resumes: sessionId, worktree },
+    session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
   }),
 ];
 

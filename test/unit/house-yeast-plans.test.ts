@@ -69,7 +69,11 @@ const inTree = (stepId: string, commit: string, repo?: string) => ({
   batchId: '12-1',
   stepId,
   attempt: 1,
-  session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', stepId) },
+  session: {
+    id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    agent: 'claude_sub',
+    worktree: join('/work', stepId),
+  },
   worktree: worktree(stepId, commit, repo),
 });
 const ordered: Event[] = [
@@ -348,7 +352,7 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
         batchId: '12-1',
         stepId: 'correctness',
         attempt: 2,
-        session: { id, resumes: id, worktree: join('/work', 'correctness') },
+        session: { id, agent: 'claude_sub', resumes: id, worktree: join('/work', 'correctness') },
       }),
     ];
     const { plan, calls } = await planOf(

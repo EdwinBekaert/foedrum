@@ -141,7 +141,9 @@ const ref = (stepId: string, attempt: number) => ({
   attempt,
 });
 const succeeded = { kind: 'succeeded', output: {} } as const;
-const session = (id: string) => ({ session: { id, worktree: `work-${id}` } });
+const session = (id: string) => ({
+  session: { id, agent: 'claude_sub', worktree: `work-${id}` },
+});
 const worktree = (commit: string) => ({
   worktree: { repo: TARGET, path: 'w', branch: 'b', commit },
 });

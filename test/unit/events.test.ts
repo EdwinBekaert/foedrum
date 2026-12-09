@@ -33,6 +33,7 @@ const question = {
 };
 const session = {
   id: '3f2c9a1e-0b7d-4c55-9e1a-2d8f6b4c0a11',
+  agent: 'claude_sub',
   worktree: 'work/acme/batches/b1/lib-core',
 };
 
@@ -902,15 +903,48 @@ describe('SessionRef', () => {
     accepts(SessionRef, { ...session, resumes: '0c1d2e3f-0000-4000-8000-000000000000' });
   });
 
-  for (const field of ['id', 'worktree'] as const) {
-    it(`rejects a session without ${field}`, () =>
-      rejects(SessionRef, { ...session, [field]: undefined }));
+  // Each refusal below is paired with the same session accepted, so that it can only pass when the
+  // session is read and then refused for the one thing it names.
+  for (const field of ['id', 'agent', 'worktree'] as const) {
+    it(`rejects a session without ${field}, and accepts it with`, () => {
+      accepts(SessionRef, session);
+      rejects(SessionRef, { ...session, [field]: undefined });
+    });
   }
-  it('rejects an empty resumed session id', () => rejects(SessionRef, { ...session, resumes: '' }));
-  it('rejects an unknown field', () => rejects(SessionRef, { ...session, model: 'opus' }));
+  // The agent is foedrum.jsonc's agent name, which becomes a path segment like a step id.
+  for (const agent of ['claude_sub', 'claude_api', 'agent-2']) {
+    it(`accepts the agent ${agent}, with or without the session it resumes`, () => {
+      accepts(SessionRef, { ...session, agent });
+      accepts(SessionRef, {
+        ...session,
+        agent,
+        resumes: '0c1d2e3f-0000-4000-8000-000000000000',
+      });
+    });
+  }
+  for (const agent of ['', 'Claude_Sub', 'claude sub', 'a/b', '..', '-claude', 'con']) {
+    it(`rejects the agent ${JSON.stringify(agent)}, which is no path-safe id`, () => {
+      accepts(SessionRef, session);
+      rejects(SessionRef, { ...session, agent });
+    });
+  }
+  it('rejects an agent that is no string', () => {
+    accepts(SessionRef, session);
+    rejects(SessionRef, { ...session, agent: 7 });
+  });
+  it('rejects an empty resumed session id', () => {
+    accepts(SessionRef, { ...session, resumes: '0c1d2e3f-0000-4000-8000-000000000000' });
+    rejects(SessionRef, { ...session, resumes: '' });
+  });
+  it('rejects a session with a field it does not know, and accepts it without', () => {
+    accepts(SessionRef, session);
+    rejects(SessionRef, { ...session, model: 'opus' });
+  });
   // What claude reported goes on step.finished, once its init came.
-  it("rejects claude's version", () =>
-    rejects(SessionRef, { ...session, claudeVersion: '2.1.300' }));
+  it("rejects claude's version", () => {
+    accepts(SessionRef, session);
+    rejects(SessionRef, { ...session, claudeVersion: '2.1.300' });
+  });
   // Why it started fresh where its brewer would have resumed.
   it('accepts a fallback, and rejects an empty one', () => {
     accepts(SessionRef, { ...session, fallback: 'plan#1 has no session claude started' });
@@ -919,16 +953,19 @@ describe('SessionRef', () => {
 });
 
 describe("step.finished's claude (ADR 0116)", () => {
-  const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
+  const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
   const finished = (value: unknown) => ({ ...valid['step.finished'], claude: value });
 
-  it('accepts the version, the model and the login source claude reported, or none of them', () => {
+  it('accepts the version and the model claude reported, or none of them', () => {
     accepts(Event, finished(claude));
     accepts(Event, valid['step.finished']);
   });
-  for (const apiKeySource of ['apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {
-    it(`accepts the login source ${apiKeySource}`, () =>
-      accepts(Event, finished({ ...claude, apiKeySource })));
+  // The login claude named is not recorded: the agent a brewer ran under is on step.started.
+  for (const apiKeySource of ['none', 'apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {
+    it(`rejects a report that holds the login source ${apiKeySource}`, () => {
+      accepts(Event, finished(claude));
+      rejects(Event, finished({ ...claude, apiKeySource }));
+    });
   }
   for (const field of ['version', 'model'] as const) {
     it(`rejects claude without its ${field}, or with an empty one`, () => {
@@ -936,10 +973,6 @@ describe("step.finished's claude (ADR 0116)", () => {
       rejects(Event, finished({ ...claude, [field]: '' }));
     });
   }
-  it('accepts a report recorded before #1637, without a login source, and rejects an empty one', () => {
-    accepts(Event, finished(without(claude, 'apiKeySource')));
-    rejects(Event, finished({ ...claude, apiKeySource: '' }));
-  });
   it('rejects an unknown field', () => rejects(Event, finished({ ...claude, sessionId: 's1' })));
 });
 

@@ -1340,7 +1340,6 @@ describe('runBrew', () => {
             sessionId: 's',
             model: 'claude-haiku-5-5',
             claudeVersion: '2.1.301',
-            apiKeySource: 'none',
           }),
         },
       );
@@ -1367,6 +1366,7 @@ describe('runBrew', () => {
     assert.equal(second?.attempt, 2);
     assert.deepStrictEqual(second.session, {
       id: first?.session?.id,
+      agent: 'claude_sub',
       resumes: first?.session?.id,
       worktree: first?.worktree?.path,
     });
@@ -1378,6 +1378,7 @@ describe('runBrew', () => {
     assert.equal(second?.attempt, 2);
     assert.deepStrictEqual(second.session, {
       id: first?.session?.id,
+      agent: 'claude_sub',
       resumes: first?.session?.id,
       worktree: first?.worktree?.path,
     });
