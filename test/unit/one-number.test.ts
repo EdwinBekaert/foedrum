@@ -338,7 +338,7 @@ describe('one number per piece of work (ADR 0329)', () => {
     const result = await run(['answer', '41', 'sqlite', 'more']);
     assert.equal(
       result.stderr,
-      'foedrum answer: #41 asked 1 question; give one answer to each, in order\n',
+      'foedrum answer: #41 asked 1 question; give one answer to each, in order: foedrum answer 41 "<answer 1>" [--note "<text>"]\n',
     );
   });
 

@@ -40,6 +40,7 @@ import {
   secondHead,
 } from '../helpers/open-pull-request.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const day = 24 * hour;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -642,11 +643,11 @@ describe('decide finish', () => {
     it('with findings and no route makes the batch Stuck, as it did before ADR 0192', () => {
       const withFindings = {
         ...blocked('findings'),
-        findings: [{ severity: 'major', why: 'no deadline', introduced: true }],
+        findings: [{ severity: 'major', why: 'no deadline', introduced: true, confidence: 0.9 }],
       } as const;
       accepts(brewing(), finish(withFindings), [
         finished(recorded('findings'), 'plan', 1, {
-          findings: { kept: [...withFindings.findings], more: 0 },
+          findings: { kept: withFindings.findings.map(stored), more: 0 },
         }),
         stuckOn({
           kind: 'blocked',
@@ -2373,12 +2374,16 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       severity: 'major',
       why: `no deadline ${n}`,
       introduced: true,
+      confidence: 0.9,
     }) as const;
   const blocked = {
     kind: 'blocked',
     blockerKind: 'findings',
     summary: 'the test is wrong',
-    findings: [finding(1), { severity: 'minor', why: 'a long name', introduced: false }],
+    findings: [
+      finding(1),
+      { severity: 'minor', why: 'a long name', introduced: false, confidence: 0.5 },
+    ],
   } as const;
   const finish = (attempt: number, ending: Ending = blocked): Command => ({
     kind: 'finish',
@@ -2399,7 +2404,7 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
         retryable: false,
         reason: 'blocked (findings): the test is wrong',
       },
-      findings: { kept: blocked.findings.map((each) => ({ ...each })), more: 0 },
+      findings: { kept: blocked.findings.map(stored), more: 0 },
     });
   const findings = { from: 'implement', why: 'findings' } as const;
   const inHalfAnHour = '2026-10-15T12:30:00.000Z';
@@ -2438,7 +2443,7 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
             stepId: 'implement',
             blockerKind: 'findings',
             summary: 'the test is wrong',
-            roundsOut: { rounds: 1, open: blocked.findings.map((each) => ({ ...each })), more: 0 },
+            roundsOut: { rounds: 1, open: blocked.findings.map(stored), more: 0 },
           },
           all,
         ),
@@ -2512,7 +2517,7 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
     };
     assert.deepStrictEqual(roundsOutOf({ ...blocked, findings: [padded] }), {
       rounds: 1,
-      open: [{ ...padded, file: 'src/poll.ts', why: 'no deadline at all' }],
+      open: [{ ...stored(padded), file: 'src/poll.ts', why: 'no deadline at all' }],
       more: 0,
     });
   });
@@ -2547,8 +2552,8 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
     assert.deepStrictEqual(stuck.reason.roundsOut, {
       rounds: 1,
       open: [
-        { ...long, file: long.file.slice(0, 1_000), why: long.why.slice(0, 1_000) },
-        ...many.slice(1, 10),
+        { ...stored(long), file: long.file.slice(0, 1_000), why: long.why.slice(0, 1_000) },
+        ...many.slice(1, 10).map(stored),
       ],
       more: 2,
     });
@@ -2575,8 +2580,8 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
     const many = [long, ...Array.from({ length: 100 }, (_, n) => finding(n + 2))];
     assert.deepStrictEqual(finishedOf({ ...blocked, findings: many }).findings, {
       kept: [
-        { ...long, file: long.file.trim().slice(0, 1_000), why: 'x '.repeat(500) },
-        ...many.slice(1, 100),
+        { ...stored(long), file: long.file.trim().slice(0, 1_000), why: 'x '.repeat(500) },
+        ...many.slice(1, 100).map(stored),
       ],
       more: 1,
     });

@@ -62,6 +62,7 @@ describe('a Taster whose route goes to the Gauger (ADR 0528)', () => {
               severity: 'major',
               why: 'the assertion cannot fail',
               introduced: true,
+              confidence: 0.9,
             },
           ],
           ofGauger: [0],

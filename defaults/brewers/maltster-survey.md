@@ -31,6 +31,8 @@ Survey this repository and write its test map, `.foedrum/test-map.jsonc`. Foedru
 - **The Brewery's test line is what runs.** Your input `testLine` is the line the Brewery's `foedrum.jsonc` runs for this repository's `test` check, which may differ from the repository's own scripts and CI. When it saves no test report (JUnit or TAP), end blocked on the environment and say what to add to that line in the Brewery's `foedrum.jsonc`, such as `--test-reporter=junit --test-reporter-destination=junit.xml` right after `node --test`, or `--junit-xml=junit.xml` after `pytest`; never change the repository's files for it. When it saves a test report but no coverage report (LCOV or Cobertura), map the module with `"coverage": "none"` and say in your out doc which package and flags would measure it, such as `@vitest/coverage-v8` for vitest or `pytest-cov` for pytest.
 - **Where the run writes, not where you wish.** The paths of the reports are where that test line, with the scripts it runs, writes them today. Foedrum runs that command once after you: a module that writes no report where the map says, or a report written outside every module's paths, sends the map back to you once, with what disagreed, and then stops the batch.
 
+- **Nothing to change.** When the map is already in place and still holds, or the input does not say what to do, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. A done without a commit is a divergence, not this.
+
 ## How to work
 
 1. Read `.foedrum/test-map.jsonc` when there is one: keep what still holds, and update what the manifests changed.

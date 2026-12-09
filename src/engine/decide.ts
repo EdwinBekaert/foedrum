@@ -31,7 +31,7 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import { type BlockerKind, type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
@@ -83,6 +83,7 @@ import { openedPullRequest } from './pull-request.ts';
 import {
   causeOf,
   fixHeld,
+  fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
   neverRanAgain,
@@ -99,7 +100,7 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { whyNoAnswer } from './stuck-text.ts';
+import { answerForms, answerFormsOf, typedAnswers, whyNoAnswer } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -117,10 +118,11 @@ export type HumanCommand =
   /**
    * `why`: the reason given with `allow` to a refused push. `findings`: the open findings of a
    * findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
-   * `answers`, or one list `all` for every open finding; `note`: what the person wants from the fix
-   * round. `findings.gauger`: the numbers of the open findings about a test file the batch's Gauger
-   * committed, as the reader of the batch's commits found them; a `fix` of one goes to the Gauger;
-   * none when none is.
+   * `answers`, or one list `all` for every open finding; `note`: what the person adds to an answer
+   * of questions, of proposals or of findings, which the fix round, the session that asked or the
+   * step after a choice of proposals is given. `findings.gauger`: the numbers of the open findings
+   * about a test file the batch's Gauger committed, as the reader of the batch's commits found them;
+   * a `fix` of one goes to the Gauger; none when none is.
    */
   | ({
       kind: 'answer';
@@ -176,7 +178,7 @@ export type Ending =
       kind: 'blocked';
       blockerKind: BlockerKind;
       summary: string;
-      findings?: readonly TastingFinding[];
+      findings?: readonly StoredFinding[];
       /**
        * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
@@ -709,9 +711,14 @@ function run(draft: Draft, command: Command): Event[] {
       const { reason } = stuckLane(draft.batch(batchId), 'skip');
       if (reason.kind === 'routing') throw new Refusal(`batch ${batchId} has no step to skip`);
       draft.push({ type: 'batch.resumed', batchId, by, via, action: 'skip' });
+      const batch = draft.batch(batchId);
+      // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe order.
+      const recipe = recipeOf(draft, batch);
+      const sender =
+        reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
+      const from = sender ?? reason.stepId;
       // A skip of a child skips the rest of its group.
-      const group = recipeOf(draft, draft.batch(batchId)).group(reason.stepId);
-      continueAfter(draft, batchId, group ?? reason.stepId);
+      continueAfter(draft, batchId, recipe.group(from) ?? from);
       break;
     }
     case 'answer':
@@ -1026,11 +1033,25 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       );
       return;
     }
-    case 'cancelled':
-      retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+    case 'cancelled': {
+      // An attempt the end cancelled at its start spends no retry: the batch goes on to the action,
+      // a group's child once the group has nothing running.
+      if (!fixRoundEnded(batch)) {
+        retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+        return;
+      }
+      const group = recipe.group(stepId);
+      if (group === undefined) schedule(draft, batchId, stepId);
+      else settle(draft, batchId, group);
       return;
+    }
     case 'needs_input':
-      stick(draft, batchId, { kind: 'needs_input', stepId, questions: ending.questions });
+      stick(draft, batchId, {
+        kind: 'needs_input',
+        stepId,
+        questions: ending.questions,
+        ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
+      });
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
@@ -1092,9 +1113,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           }
           return;
         }
-        // Another round would hit the same wall, or the plan does not match reality.
+        // Another round would hit the same wall, the plan does not match reality, or the brewer has
+        // nothing to change.
         case 'environment':
         case 'divergence':
+        case 'unchanged':
           // A push the secret scan refused waits with what it found.
           stick(
             draft,
@@ -1113,6 +1136,43 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * The step a skip of `stepId` goes on after instead of `stepId`: the step whose findings sent the
+ * round `stepId` is Stuck in, when no attempt has committed since that step's latest attempt. Only a
+ * success moves the task tree and a blocked attempt never succeeds, so the tree is the one the sender
+ * checked, and recipe order after `stepId` would check it again (ADR 1682). A sibling of the sender's
+ * group that succeeded in between committed nothing. A sender the recipe no longer has leaves nothing
+ * to go on after: its file changed under the batch.
+ */
+function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  if (!step || !latest) return undefined;
+  const route = roundRouteOf(step, latest.attempt);
+  if (route?.why !== 'findings') return undefined;
+  const path = batch.path ?? [];
+  const later = path.slice(path.findLastIndex((each) => each.stepId === route.from) + 1);
+  const moved = [...batch.steps.values()].some((each) =>
+    [...each.attempts.values()].some(
+      (attempt) =>
+        later.some((at) => at.stepId === each.id && at.attempt === attempt.attempt) &&
+        attempt.phase === 'finished' &&
+        attempt.outcome.kind === 'succeeded' &&
+        attempt.tip !== undefined &&
+        attempt.tip !== ranIn(each, attempt)?.worktree.commit,
+    ),
+  );
+  return moved || !recipe.has(route.from) ? undefined : route.from;
+}
+
+/** The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. */
+function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const sender = skipSender(recipe, batch, stepId);
+  if (sender === undefined) return undefined;
+  const next = recipe.after(batch, recipe.group(sender) ?? sender);
+  return next.kind === 'step' ? next.stepId : undefined;
 }
 
 /**
@@ -1209,7 +1269,8 @@ function retryOrStick(
  */
 function goBack(draft: Draft, batchId: string, back: string, route: ScheduleRoute): void {
   const batch = draft.batch(batchId);
-  if (skippedByWhen(recipeOf(draft, batch), batch, back)) {
+  // A batch whose fix round ended goes on to its action, whatever the route's step did.
+  if (!fixRoundEnded(batch) && skippedByWhen(recipeOf(draft, batch), batch, back)) {
     const summary = `step ${route.from} routes back to step ${back}, which was skipped`;
     stick(draft, batchId, {
       kind: 'blocked',
@@ -1793,6 +1854,19 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     answerFindings(draft, command, command.findings, reason);
     return;
   }
+  // No brewer reads the answer to a changed order, a refused push or a recipe choice, so a note
+  // there is refused rather than lost.
+  const noNote =
+    reason.kind === 'order_changed' || reason.kind === 'push_refused'
+      ? answerFormsOf(reason)
+      : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
+        ? [answerForms.recipe]
+        : undefined;
+  if (command.note !== undefined && noNote !== undefined) {
+    throw new Refusal(
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
+    );
+  }
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
     return;
@@ -1825,29 +1899,49 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     return;
   }
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
-  draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    ...(command.note === undefined ? {} : { note: command.note }),
+  });
   schedule(draft, batchId, stepId, { answered: true });
   resumeGroup(draft, batchId, stepId);
 }
 
 /**
- * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts,
- * recorded on the answer, and the batch goes on to the step after, as a skip does. The question
- * has an option for each proposal, then `none`.
+ * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts
+ * and the person's note, recorded on the answer, and the batch goes on to the step after, as a skip
+ * does, whose attempt is given the note. The question has an option for each proposal, then `none`.
  */
 function acceptProposals(
   draft: Draft,
-  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { batchId, by, via, answers, note }: Extract<Command, { kind: 'answer' }>,
   { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
 ): void {
   const proposals = questions.flatMap(({ options }) => options).length - questions.length;
+  const called = calledAs(draft.state, draft.batch(batchId));
   const accepted = answers.flatMap(({ answer }) => {
     const read = readAccepted(answer, proposals);
-    if ('refused' in read) throw new Refusal(`step ${stepId} accepts proposals: ${read.refused}`);
+    if ('refused' in read) {
+      throw new Refusal(
+        `step ${stepId} accepts proposals: ${read.refused}; type ${typedAnswers(called, answerForms.proposals)}`,
+      );
+    }
     return read.accepted;
   });
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
-  draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer', accepted });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    accepted,
+    ...(note === undefined ? {} : { note }),
+  });
   continueAfter(draft, batchId, stepId);
 }
 
@@ -1953,6 +2047,16 @@ function schedule(
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
+  // A fix round whose pull request ended runs no further than the action, which pushes nothing
+  // (ADR 0219). Each child of a parallel group comes here: the action is scheduled once.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipeOf(draft, batch)) : undefined;
+  if (action !== undefined && stepId !== action) {
+    const scheduledHere = draft.events.some(
+      (event) => event.type === 'step.scheduled' && event.stepId === action,
+    );
+    if (!scheduledHere) schedule(draft, batchId, action);
+    return;
+  }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   draft.push({
     type: 'step.scheduled',
@@ -2124,12 +2228,14 @@ export const cutFindingText = (text: string): string =>
  * a count of the rest. A text the schema took has a character that is not blank, so it is never
  * blank once cut.
  */
-const cutFindings = (findings: readonly TastingFinding[], most: number) => {
-  const kept = findings.slice(0, most).map(({ file, why, ...finding }) => ({
-    ...finding,
-    ...(file === undefined ? {} : { file: cutFindingText(file) }),
-    why: cutFindingText(why),
-  }));
+const cutFindings = (findings: readonly StoredFinding[], most: number) => {
+  const kept = findings
+    .slice(0, most)
+    .map(({ file, why, confidence: _confidence, ...finding }) => ({
+      ...finding,
+      ...(file === undefined ? {} : { file: cutFindingText(file) }),
+      why: cutFindingText(why),
+    }));
   return { kept, more: findings.length - kept.length };
 };
 
@@ -2143,7 +2249,7 @@ const everyUnderClaude = (summary: string): string =>
  * disposed of it yet, and a Taster never raises a disposed finding again as it was, only a contest
  * of it, which stays open.
  */
-const roundsOut = (rounds: number, findings: readonly TastingFinding[]): RoundsOut => {
+const roundsOut = (rounds: number, findings: readonly StoredFinding[]): RoundsOut => {
   const { kept, more } = cutFindings(findings, MOST_OPEN_FINDINGS);
   return { rounds, open: kept, more };
 };
@@ -2225,6 +2331,12 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Never past the group while an attempt of the batch runs: a sibling, or a child its recipe
   // dropped, whose finish then makes the batch Stuck (`leftRecipe`).
   if ([...batch.steps.values()].some((step) => runningAttempt(step) !== undefined)) return;
+  // A fix round whose pull request ended waits for no child that was cancelled at its start.
+  const action = fixRoundEnded(batch) ? pullRequestRoute(recipe) : undefined;
+  if (action !== undefined) {
+    schedule(draft, batchId, action);
+    return;
+  }
   // A child the batch never scheduled joined the group after the batch entered it: its file
   // changed under the batch, and the group would wait for it with nothing in flight.
   const added = children.find((child) => !batch.steps.has(child));
@@ -2302,13 +2414,22 @@ function inRewound(batch: Batch, stepId: string): { rewound?: true } {
     : {};
 }
 
-/** Makes the batch Stuck with the options its reason offers and a reminder. */
+/**
+ * Makes the batch Stuck with the options its reason offers and a reminder. A blocked reason says
+ * where its skip goes, from the same rule the skip applies.
+ */
 function stick(draft: Draft, batchId: string, reason: StuckReason): void {
+  let stuck = reason;
+  if (reason.kind === 'blocked') {
+    const batch = draft.batch(batchId);
+    const goesTo = skipsTo(recipeOf(draft, batch), batch, reason.stepId);
+    if (goesTo !== undefined) stuck = { ...reason, skipsTo: goesTo };
+  }
   draft.push({
     type: 'batch.stuck',
     batchId,
-    reason,
-    options: stuckOptions(reason),
+    reason: stuck,
+    options: stuckOptions(stuck),
     remindAt: draft.after(draft.context.reminderMs),
     at: draft.after(0),
   });

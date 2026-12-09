@@ -20,7 +20,6 @@ import {
   type RunRecord,
   readKey,
   readRecordsIn,
-  recordOf,
   runFailure,
   SETUPS,
   type SetupName,
@@ -54,6 +53,7 @@ import {
   summarizePlan,
 } from './tasting-compare/plan.ts';
 import {
+  askingConfidence,
   type BrewerRecord,
   type BrewerSetup,
   blinded,
@@ -93,6 +93,7 @@ import {
   scriptedPlan,
   scriptedRealTastings,
   scriptedTranscript,
+  seededRecordOf,
   splitHead,
   TASTER_RECIPE,
   type TastedRecord,
@@ -158,7 +159,10 @@ const diffMode = ({ taster }: ModeOf<'seeded'>): Mode<SetupName> => {
     },
     scriptedStep: IMPLEMENT,
     next: nextRun,
-    recordOf: async (events, setup) => recordOf(events, setup),
+    recordOf: async (events, setup, planned) =>
+      seededRecordOf(events, setup, (id, worktree) =>
+        dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
+      ),
     table: (records) => {
       const table = tableMarkdown(summarize(records, key), key);
       return taster === undefined ? table : `${tasterLine(taster, records)}\n\n${table}`;
@@ -287,7 +291,7 @@ const realMode = async (
   }
   const reads = readFileSync(join(realFixture, READS_TASTER), 'utf8');
   refuseSameTaster(today.stdout, reads);
-  const tasters = { today: today.stdout, reads };
+  const tasters = { today: askingConfidence(today.stdout), reads };
   return {
     folders: realFolderOf,
     setups,

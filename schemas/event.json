@@ -1825,6 +1825,10 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "choosesRecipe": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -1850,7 +1854,8 @@
                   "enum": [
                     "findings",
                     "environment",
-                    "divergence"
+                    "divergence",
+                    "unchanged"
                   ]
                 },
                 "summary": {
@@ -1940,6 +1945,10 @@
                 "pushRejected": {
                   "type": "boolean",
                   "const": true
+                },
+                "skipsTo": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                 }
               },
               "required": [

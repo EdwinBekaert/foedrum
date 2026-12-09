@@ -217,6 +217,7 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
     severity: 'major',
     why: 'the test never checks a negative sum',
     introduced: true,
+    confidence: 0.9,
   } as const;
   const codeFinding = {
     file: 'src/add.ts',
@@ -224,6 +225,7 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
     severity: 'major',
     why: 'add ignores a negative number',
     introduced: true,
+    confidence: 0.9,
   } as const;
   const handedOn: Event[] = [
     ...head,

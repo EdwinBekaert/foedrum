@@ -18,6 +18,7 @@ const found = (file: string, line: number) => ({
   severity: 'major' as const,
   why: `the check at ${file} cannot fail`,
   introduced: true,
+  confidence: 0.9,
 });
 
 /** The route input of the code round that follows a Taster whose end named `ofGauger`. */

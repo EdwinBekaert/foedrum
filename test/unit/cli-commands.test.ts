@@ -1473,7 +1473,10 @@ describe('foedrum: commands that change state', () => {
       const before = lastId();
       assert.deepStrictEqual(
         await run(['answer', '27', 'stop', 'now']),
-        refused('answer', '#27 asked 1 question; give one answer to each, in order'),
+        refused(
+          'answer',
+          '#27 asked 1 question; give one answer to each, in order: foedrum answer 27 allow "..." or foedrum answer 27 stop',
+        ),
       );
       assert.equal(lastId(), before);
       assert.equal((await run(['answer', '27', 'stop'])).exitCode, 0);
@@ -1576,7 +1579,8 @@ describe('foedrum: commands that change state', () => {
 
     it('refuses too few or too many answers, appending nothing', async () => {
       const before = lastId();
-      const reason = '#21 asked 2 questions; give one answer to each, in order';
+      const reason =
+        '#21 asked 2 questions; give one answer to each, in order: foedrum answer 21 "<answer 1>" "<answer 2>" [--note "<text>"]';
       assert.deepStrictEqual(await run(['answer', '21', 'sqlite']), refused('answer', reason));
       assert.deepStrictEqual(
         await run(['answer', '21', 'sqlite', 'no', 'and more']),
@@ -1597,16 +1601,37 @@ describe('foedrum: commands that change state', () => {
     });
 
     it('refuses a missing or blank answer as a command line error', async () => {
-      assert.deepStrictEqual(await run(['answer', '21']), {
-        exitCode: 2,
-        stdout: '',
-        stderr: 'foedrum answer: missing <answers>\n',
-      });
+      const missing = await run(['answer', '21']);
+      assert.equal(missing.exitCode, 2);
+      assert.equal(missing.stdout, '');
+      // It says what is missing, and the line of the stop batch 21 waits at.
+      assert.match(missing.stderr, /^foedrum answer: missing <answers>/);
+      assert.ok(
+        missing.stderr.includes('foedrum answer 21 "<answer 1>" "<answer 2>" [--note "<text>"]'),
+        missing.stderr,
+      );
       assert.deepStrictEqual(await run(['answer', '21', 'sqlite', ' ']), {
         exitCode: 2,
         stdout: '',
         stderr: 'foedrum answer: invalid <answers> " ": Must not be empty\n',
       });
+    });
+
+    it('shows the form of every stop when no batch is named, each with --note', async () => {
+      const before = lastId();
+      const result = await run(['answer']);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /^foedrum answer: missing <issue>/);
+      for (const line of [
+        'foedrum answer <issue> "<answer 1>" "<answer 2>" [--note "<text>"]',
+        'foedrum answer <issue> fix <numbers> ignore <numbers> [--note "<text>"]',
+        'foedrum answer <issue> 1,3 [--note "<text>"]',
+        'foedrum answer <issue> none [--note "<text>"]',
+      ]) {
+        assert.ok(result.stderr.includes(line), `${line} is not in:\n${result.stderr}`);
+      }
+      assert.equal(lastId(), before);
     });
 
     describe('the open findings of a findings stop (ADR 0469)', () => {
@@ -1714,6 +1739,23 @@ describe('foedrum: commands that change state', () => {
             stderr: 'foedrum answer: invalid <note> " ": Must not be empty\n',
           },
         );
+      });
+
+      it('shows the form of this stop when no answer is given, appending nothing', async () => {
+        findingsStop();
+        const before = lastId();
+        const result = await run(['answer', '31'], withAle);
+        assert.equal(result.exitCode, 2);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, /^foedrum answer: missing <answers>/);
+        assert.ok(
+          result.stderr.includes(
+            'foedrum answer 31 fix <numbers> ignore <numbers> [--note "<text>"]',
+          ),
+          result.stderr,
+        );
+        assert.ok(!result.stderr.includes('<answer 1>'), 'the form of a question');
+        assert.equal(lastId(), before);
       });
 
       it('refuses a finding in neither list, in both, or that is not open, with the line to type, appending nothing', async () => {
@@ -2422,7 +2464,13 @@ describe('foedrum stuck', () => {
           summary: `the Taster asks for changes: ${commit} has no deadline`,
           roundsOut: {
             rounds: 1,
-            open: [{ severity: 'major', why: `${commit} has no deadline`, introduced: true }],
+            open: [
+              {
+                severity: 'major',
+                why: `${commit} has no deadline`,
+                introduced: true,
+              },
+            ],
             more: 0,
           },
         },

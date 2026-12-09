@@ -386,11 +386,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     severity: 'major',
     why: 'writer: the guide the order asks for is built by no sub-order',
     introduced: true,
+    confidence: 0.9,
   };
   const big = {
     severity: 'major',
     why: 'schema: its entry holds two mechanisms',
     introduced: true,
+    confidence: 0.9,
   };
   const asksChanges = (finding: Record<string, unknown>): Behaviour =>
     behave.succeedWith({ verdict: 'changes', findings: [finding] }, 'Changes asked for');

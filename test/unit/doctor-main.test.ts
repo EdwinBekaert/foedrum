@@ -173,7 +173,6 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
           recipe: 'nip',
           stepId: 'brew',
           model: 'claude-opus-5-6',
-          apiKeySource: 'apiKeyHelper',
           deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
         },
       ]);

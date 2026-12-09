@@ -6,8 +6,16 @@
 import { join } from 'node:path';
 import { ModelLevel } from '../../src/schemas/models.ts';
 import { z } from '../../src/schemas/zod.ts';
-import { escapeCell } from './core.ts';
-import { FAMILIES, isAsked } from './real.ts';
+import {
+  confidenceSpread,
+  escapeCell,
+  plantedConfidences,
+  type RunRecord,
+  readKey,
+  recordsIn,
+  runFailure,
+} from './core.ts';
+import { codeOf, FAMILIES, isAsked, listedFinding, type TastedRecord } from './real.ts';
 
 /** The texts the table is made of: the key's markdown, the comparison's codes.md and the marks' JSON. */
 export interface ScoreInput {
@@ -148,6 +156,9 @@ const outsideCell = (verdicts: readonly string[]): string => {
   return parts.filter((part) => part !== '').join(', ') || 'none';
 };
 
+/** A file an editor saved with a BOM is the same marks (CLAUDE.md, Cross-platform). */
+const withoutBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
 /**
  * The table of a scored comparison: per setup, its catches of each key item, its findings outside
  * the key, its tokens per batch and the models its Tasters ran on; throws on marks that do not fit
@@ -157,11 +168,9 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
   const items = keyOf(key).sort((a, b) => a.order - b.order);
   const orders = new Set(items.map(({ order }) => order));
   const runs = runsOf(codes);
-  // A file an editor saved with a BOM is the same marks (CLAUDE.md, Cross-platform).
-  const bare = marks.charCodeAt(0) === 0xfeff ? marks.slice(1) : marks;
   const marked = (() => {
     try {
-      return Marks.parse(JSON.parse(bare)).runs;
+      return Marks.parse(JSON.parse(withoutBom(marks))).runs;
     } catch (error) {
       // A parser's message can quote the scorer's text, so it goes on one line too.
       throw new Error(
@@ -219,6 +228,41 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
   return `${[`| ${header.join(' | ')} |`, `|${'---|'.repeat(header.length)}`, ...rows].join('\n')}\n`;
 };
 
+/**
+ * The confidence of the findings the scorer marked outside the key, split by its verdict: `true` is
+ * real, `false` is noise (ADR 0817). A mark names a finding of its run by the start of the
+ * line the blinded list shows it as, after the bullet; a mark that names no finding of its run, or
+ * more than one, throws, every problem at once. A finding with no confidence is left out.
+ */
+export const markedConfidences = (
+  records: readonly TastedRecord[],
+  seed: string,
+  marks: string,
+): { real: number[]; noise: number[] } => {
+  const groups: { real: number[]; noise: number[] } = { real: [], noise: [] };
+  const problems: string[] = [];
+  for (const { code, outside } of Marks.parse(JSON.parse(withoutBom(marks))).runs) {
+    const run = records.find((each) => codeOf(seed, each.setup, each.run) === code);
+    if (run === undefined) {
+      problems.push(`the mark's code ${escapeCell(code)} is not a run`);
+      continue;
+    }
+    const findings = run.attempts.flatMap((each) => each.findings);
+    for (const { finding, verdict } of outside) {
+      const [named, ...others] = findings.filter((each) => listedFinding(each).startsWith(finding));
+      if (named === undefined || others.length > 0) {
+        problems.push(
+          `${escapeCell(code)}: ${named === undefined ? 'no finding' : 'more than one finding'} starts with ${escapeCell(finding)}`,
+        );
+      } else if (named.confidence !== undefined) {
+        groups[verdict === 'true' ? 'real' : 'noise'].push(named.confidence);
+      }
+    }
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  return groups;
+};
+
 /** What tasting-score.ts reads and writes: a file's text by its path, and a file written. */
 export interface ScoreFiles {
   read: (path: string) => string;
@@ -226,22 +270,67 @@ export interface ScoreFiles {
 }
 
 /**
+ * How confidence is spread over the planted hits of the seeded comparison and the findings the
+ * scorer marked real or noise in the real one: the scorer's lists are the real comparison's, so the
+ * seeded comparison's other findings are not marked (ADR 0817).
+ */
+const spreadOf = (
+  { records, seeded, 'seeded-key': seededKey }: Measured,
+  { read }: ScoreFiles,
+  seed: string,
+  marks: string,
+): string => {
+  const key = readKey(read(seededKey));
+  const planted = recordsIn<RunRecord>(read(seeded))
+    .filter((each) => runFailure(each) === undefined)
+    .flatMap((each) => plantedConfidences(each, key));
+  return confidenceSpread({
+    planted,
+    ...markedConfidences(recordsIn<TastedRecord>(read(records)), seed, marks),
+  });
+};
+
+/** The three files of a confidence spread: the real comparison's records, the seeded's, its key. */
+interface Measured {
+  records: string;
+  seeded: string;
+  'seeded-key': string;
+}
+
+/**
  * tasting-score.ts's command line: the table of `--folder`'s codes.md, `--key` and
- * `--marks`, written to the folder's scored.md, or the refusal that stops it with exit 2.
+ * `--marks`, written to the folder's scored.md, or the refusal that stops it with exit 2. With
+ * `--records` (the real comparison's results.jsonl; its codes' seed is the folder's seed.txt),
+ * `--seeded` (the seeded comparison's) and `--seeded-key` (its key.json), the table is followed by
+ * how confidence is spread over planted hits, real others and noise (ADR 0817).
  */
 export const scoreRun = (
-  { folder, key, marks }: { folder?: string; key?: string; marks?: string },
-  { read, write }: ScoreFiles,
+  options: { folder?: string; key?: string; marks?: string } & Partial<Measured>,
+  files: ScoreFiles,
 ): { kind: 'scored'; table: string } | { kind: 'refused'; message: string } => {
+  const { folder, key, marks, records, seeded, 'seeded-key': seededKey } = options;
+  const { read, write } = files;
   if (folder === undefined || key === undefined || marks === undefined) {
     return { kind: 'refused', message: 'give --folder, --key and --marks' };
   }
+  const measured =
+    records !== undefined && seeded !== undefined && seededKey !== undefined
+      ? { records, seeded, 'seeded-key': seededKey }
+      : undefined;
+  if (measured === undefined && (records ?? seeded ?? seededKey) !== undefined) {
+    return { kind: 'refused', message: 'give --records, --seeded and --seeded-key together' };
+  }
   try {
-    const table = scoredTable({
+    const marked = read(marks);
+    const scored = scoredTable({
       key: read(key),
       codes: read(join(folder, 'codes.md')),
-      marks: read(marks),
+      marks: marked,
     });
+    const table =
+      measured === undefined
+        ? scored
+        : `${scored}\n${spreadOf(measured, files, read(join(folder, 'seed.txt')), marked)}`;
     write(join(folder, 'scored.md'), table);
     return { kind: 'scored', table };
   } catch (error) {

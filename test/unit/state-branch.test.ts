@@ -726,6 +726,7 @@ describe('planFlush', () => {
         severity: 'major',
         why: 'no deadline',
         introduced: true,
+        confidence: 0.9,
       };
       const tasting = (findings: Finding[], verdict = 'changes'): string =>
         `---\n${JSON.stringify({ status: 'done', summary: 'Reviewed', assumptions: [], verdict, findings })}\n---\nNotes by lens.\n`;
@@ -750,13 +751,19 @@ describe('planFlush', () => {
         );
 
       it("numbers each finding from 1 in the out doc's order, with its severity, file:line and why", () => {
-        const first: Finding = { severity: 'minor', why: 'a long name', introduced: false };
+        const first: Finding = {
+          severity: 'minor',
+          why: 'a long name',
+          introduced: false,
+          confidence: 0.5,
+        };
         const third: Finding = {
           file: 'src/c.ts',
           line: 40,
           severity: 'blocker',
           why: 'drops the lock',
           introduced: true,
+          confidence: 0.9,
         };
         const text = tasting([first, major, third]);
         const items = numbered(flushed(text));
@@ -772,7 +779,13 @@ describe('planFlush', () => {
 
       it('names a finding that has a file and no line by its file alone', () => {
         const text = tasting([
-          { file: 'src/b.ts', severity: 'major', why: 'no test', introduced: true },
+          {
+            file: 'src/b.ts',
+            severity: 'major',
+            why: 'no test',
+            introduced: true,
+            confidence: 0.9,
+          },
         ]);
         const item = numbered(flushed(text)).get(1) ?? '';
         assert.match(item, /major.*src\/b\.ts.*no test/);
@@ -788,7 +801,7 @@ describe('planFlush', () => {
         const leaked = ['ghp', 'a1B2c3D4e5'.repeat(4)].join('_');
         const text = tasting([
           { ...major, why: `it logs ${leaked}` },
-          { severity: 'minor', why: 'a long name', introduced: false },
+          { severity: 'minor', why: 'a long name', introduced: false, confidence: 0.5 },
         ]);
         const out = flushed(text);
         assert.ok(!out.includes(leaked), out);

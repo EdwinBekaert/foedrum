@@ -4,7 +4,7 @@
 // is applied, with the label that marks it and no recipe (docs/design/recipes/tasting.md).
 
 import { pullRequestOf } from '../schemas/events.ts';
-import { type Disposition, lensFirst, placeOf, type TastingFinding } from '../schemas/out-doc.ts';
+import { type Disposition, type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectMarker } from './claim-effects.ts';
@@ -41,7 +41,7 @@ export interface PreExistingIssueEffectsOptions {
 export interface FiledIssue {
   number: number;
   stepId: string;
-  finding: TastingFinding;
+  finding: KeptFinding;
 }
 
 /** A pre-existing finding: the Taster's step and round, the finding, and what was said of it. */
@@ -49,7 +49,7 @@ interface PreExisting {
   key: BatchEffectKey;
   stepId: string;
   attempt: number;
-  finding: TastingFinding;
+  finding: KeptFinding;
   /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
   left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
   /** The step that left it as pre-existing. */

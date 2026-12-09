@@ -17,6 +17,7 @@ const found = (file: string, line: number) => ({
   severity: 'minor' as const,
   why: 'Too bitter',
   introduced: true,
+  confidence: 0.9,
 });
 const blockedBy = {
   kind: 'failed',

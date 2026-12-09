@@ -14,6 +14,7 @@ import {
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
+import { remediesFor } from '../engine/stop-history.ts';
 import {
   cannotTellText,
   decidesWhat,
@@ -144,7 +145,7 @@ export const formatStuck = (state: State): string => {
             : []),
           `  you decide: ${decidesWhat(reason)}`,
           ...offered,
-          `  ${cannotTellText(batch, reason, called, (text) => text)}`,
+          `  ${cannotTellText(batch, reason, called, (text) => text, undefined, remediesFor(state, batch))}`,
         ],
         () => offered,
       ),

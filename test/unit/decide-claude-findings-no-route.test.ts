@@ -16,6 +16,7 @@ import {
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { accepted, scheduledBy } from '../helpers/gauger-answer-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const tip = 'c'.repeat(40);
 const at = '2026-10-15T12:00:00.000Z';
@@ -49,6 +50,7 @@ const ending: Ending = {
       severity: 'minor',
       why: 'the page still names four Tasters',
       introduced: true,
+      confidence: 0.9,
     },
   ],
 };
@@ -65,7 +67,11 @@ describe('a finding under .claude/ at a Taster step with no findings route (ADR 
     assert.ok(lane?.kind === 'stuck' && lane.options.includes('answer'));
     assert.deepStrictEqual(
       lane?.kind === 'stuck' && lane.reason.kind === 'blocked' && lane.reason.roundsOut,
-      { rounds: 0, open: ending.kind === 'blocked' ? ending.findings : [], more: 0 },
+      {
+        rounds: 0,
+        open: ending.kind === 'blocked' ? (ending.findings ?? []).map(stored) : [],
+        more: 0,
+      },
     );
   });
 

@@ -76,6 +76,8 @@ export type InputSource =
   | { kind: 'scan'; step: string; attempt: number }
   /** Why a retry runs: the attempt before it, `attempt`, failed. */
   | { kind: 'retry'; step: string; attempt: number }
+  /** Why a retry runs: the tests guard refused the attempt before it and the Gauger's round `gauger#attempt` took over. */
+  | { kind: 'hand-back'; step: string; gauger: string; attempt: number }
   /** The Brewery's repositories and their bases, an input `from: "repositories"`. */
   | { kind: 'repositories' }
   /** The earlier rounds' findings of a lens step, with their dispositions. */
@@ -86,6 +88,8 @@ export type InputSource =
   | { kind: 'send-back' }
   /** What a person wants from a step they rewound the batch to, as the rewind recorded it. */
   | { kind: 'rewind'; step: string; later?: true }
+  /** What a person wants from the step after their choice of proposals, as the answer recorded it. */
+  | { kind: 'answer-note'; step: string }
   /** That an answered attempt got no session to continue: it starts again from the task tree. */
   | { kind: 'starts-again'; step: string };
 
@@ -182,6 +186,8 @@ function describeSource(source: InputSource): string {
       return `why step ${source.step} runs again: the secret scan of ${source.step}#${source.attempt}`;
     case 'retry':
       return `why step ${source.step} runs again: the failure of ${source.step}#${source.attempt}`;
+    case 'hand-back':
+      return `why step ${source.step} runs again: the Gauger's round ${source.gauger}#${source.attempt} took over from the tests guard's refusal`;
     case 'repositories':
       return "the Brewery's repositories";
     case 'findings':
@@ -192,6 +198,8 @@ function describeSource(source: InputSource): string {
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind':
       return `why step ${source.step} runs again: a person rewound the batch to it${source.later === true ? ' in an earlier round' : ''}, with this note`;
+    case 'answer-note':
+      return `a person's note with their choice of proposals, for step ${source.step}`;
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {

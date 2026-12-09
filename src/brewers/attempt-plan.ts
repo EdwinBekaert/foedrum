@@ -28,7 +28,7 @@ import {
   type Step,
   sinceRewind,
 } from '../engine/fold.ts';
-import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
+import { refusedByGuard, TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -63,11 +63,13 @@ import {
   FiningOutDoc,
   GAUGE,
   GaugeOutDoc,
+  type KeptFinding,
   lensFirst,
   MUTANTS,
   MutantsOutDoc,
   missingNote,
   OutDocFrontmatter,
+  OutDocSummary,
   POLISHING,
   PolishingOutDoc,
   PULL_REQUEST,
@@ -76,7 +78,6 @@ import {
   SURVEY,
   SurveyOutDoc,
   TASTING,
-  type TastingFinding,
   TastingOutDoc,
   tastingOf,
   tastingOutDocOf,
@@ -640,7 +641,8 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
 /**
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
  * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
- * the session that holds the rounds before. None when nobody answered.
+ * the session that holds the rounds before. None when nobody answered. A round's note follows its
+ * answers.
  */
 export function answersOf(
   batch: Batch,
@@ -648,13 +650,29 @@ export function answersOf(
   rounds: 'every' | 'latest' = 'every',
 ): PromptInput | undefined {
   const inputs = batch.steps.get(stepId)?.inputs ?? [];
-  const answers = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(
-    (input) => input.answers,
-  );
-  if (answers.length === 0) return undefined;
-  const text = answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`).join('\n\n');
-  return { name: 'answers', source: { kind: 'answers', step: stepId }, text };
+  const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
+    ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
+    ...(note === undefined
+      ? []
+      : [`A person's note with these answers:\n${noteText(note, 'answer note')}`]),
+  ]);
+  if (blocks.length === 0) return undefined;
+  return { name: 'answers', source: { kind: 'answers', step: stepId }, text: blocks.join('\n\n') };
 }
+
+/**
+ * A person's note as prompt text: read for secrets line by line, a commit hash being no secret in
+ * them as in a review's, and cut to the route's limit.
+ */
+const noteText = (note: string, what: string): string =>
+  bounded(
+    note
+      .split(/\r?\n/)
+      .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
+      .join('\n'),
+    MAX_ROUTE_INPUT_BYTES,
+    what,
+  );
 
 /**
  * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
@@ -678,16 +696,27 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   const note = answered ?? rewound;
   if (note === undefined) return undefined;
   const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
-  // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
-  // review's.
-  const text = note
-    .split(/\r?\n/)
-    .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
-    .join('\n');
   return {
     name: 'rewind',
     source: { kind: 'rewind', step: stepId, ...(later ? { later: true } : {}) },
-    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'rewind note'),
+    text: noteText(note, 'rewind note'),
+  };
+}
+
+/**
+ * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
+ * the attempt of the step after the choice, and its retries and answered attempts; none for another
+ * attempt, or when the answer had no note.
+ */
+export function answerNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { note, for: after } = batch.answerNote ?? {};
+  if (note === undefined || after?.stepId !== ref.stepId || after.attempt !== ref.attempt) {
+    return undefined;
+  }
+  return {
+    name: 'answer-note',
+    source: { kind: 'answer-note', step: ref.stepId },
+    text: noteText(note, 'answer note'),
   };
 }
 
@@ -813,7 +842,7 @@ export type EarlierRound = {
   /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
 } & (
-  | { findings: readonly TastingFinding[]; more?: number }
+  | { findings: readonly KeptFinding[]; more?: number }
   | { unread: string }
   /** A review round: each remark of the reviews that sent the batch back, and its answer. */
   | { remarks: ReviewAnswer['remarks'] }
@@ -890,7 +919,7 @@ const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
  * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
  * and why, the file and the why read as the stop cut them.
  */
-const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
+const sameFinding = (stopped: OpenFinding, round: KeptFinding): boolean =>
   stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
   stopped.line === round.line &&
   stopped.lens === round.lens &&
@@ -905,7 +934,7 @@ export type Reviewed = 'change' | 'plan';
  * not exist in the reviewed code, and why; one with no file is about the change, or the plan, as
  * a whole.
  */
-function findingLine(finding: TastingFinding, of: Reviewed): string {
+function findingLine(finding: KeptFinding, of: Reviewed): string {
   const where =
     finding.file === undefined
       ? `the ${of} as a whole`
@@ -919,7 +948,7 @@ function findingLine(finding: TastingFinding, of: Reviewed): string {
  * many more its event did not record.
  */
 function roundLines(
-  findings: readonly TastingFinding[],
+  findings: readonly KeptFinding[],
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
@@ -1006,7 +1035,7 @@ function togetherText(lenses: readonly string[]): string {
     `{lens} holds the lenses this step reviews through, together, in this order: ${lenses.join(', ')}.`,
     '',
     `- Review the ${plan ? 'plan' : 'change'} through each lens in turn.`,
-    `- Give every finding the key "lens", naming the lens it was found through, one of ${lenses.join(', ')}: { "lens": "${lenses[0]}", ${place}, "introduced": … }. A finding without it, or with another lens, makes the out doc invalid.`,
+    `- Give every finding the key "lens", naming the lens it was found through, one of ${lenses.join(', ')}: { "lens": "${lenses[0]}", ${place}, "introduced": …, "confidence": … }. A finding without it, or with another lens, makes the out doc invalid.`,
     '- Where the instructions or a lens file say to stay inside one lens, report under each lens only what it asks for.',
     `- Start each item of \`riskLeft\` with its lens, such as \`${lenses[0]}: …\`.`,
   ].join('\n');
@@ -1139,7 +1168,7 @@ export interface GroupStepFindings {
   lenses: readonly string[];
   /** Whether its Taster asked for changes, rather than approved. */
   asksChanges: boolean;
-  findings: readonly TastingFinding[];
+  findings: readonly KeptFinding[];
   more: number;
 }
 
@@ -1225,7 +1254,7 @@ export function routeOf(
   const { outcome, readings = [] } = routing;
   const reason = outcome.kind === 'failed' ? outcome.reason : outcome.kind;
   // A red proof's reason quotes its test run, whose tail alone was filtered.
-  const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
+  const said = unlessSecret(reason);
   // The findings it recorded whose place does not exist in the reviewed code: its out doc, which
   // the route input quotes, does not say so.
   const missing = (routing.findings?.kept ?? []).filter((found) => found.missing !== undefined);
@@ -1347,7 +1376,7 @@ export function findingsRouteOf(
   }
   if (route?.why !== 'findings') return undefined;
   const { from } = route;
-  const place = ({ file, line }: TastingFinding) => ({
+  const place = ({ file, line }: KeptFinding) => ({
     ...(file === undefined ? {} : { file }),
     ...(line === undefined ? {} : { line }),
   });
@@ -1927,13 +1956,17 @@ export function keptMergeInput(
 
 const leftOutReason = '[left out: a reason that looks like a secret]';
 
+/** `text`, or a note that it was left out when it looks like a secret. */
+const unlessSecret = (text: string): string =>
+  findSecrets(text, () => false).length > 0 ? leftOutReason : text;
+
 /** The attempt before `ref`, when `ref` is a retry of it and it failed. */
 function failedBefore(batch: Batch, ref: AttemptRef) {
   const step = batch.steps.get(ref.stepId);
   if (step?.attempts.get(ref.attempt)?.retry !== true) return undefined;
   const before = step.attempts.get(ref.attempt - 1);
   if (before?.phase !== 'finished' || before.outcome.kind !== 'failed') return undefined;
-  return { attempt: before.attempt, outcome: before.outcome };
+  return { attempt: before.attempt, outcome: before.outcome, finishedAt: before.finishedAt };
 }
 
 /**
@@ -1946,7 +1979,7 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
   const { reason, secrets } = before.outcome;
   if (secrets !== true) return undefined;
   // Engine text naming commit, kind and place only, but a path can still look like a secret.
-  const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
+  const said = unlessSecret(reason);
   const name = `${ref.stepId}#${before.attempt}`;
   return {
     source: { kind: 'scan', step: ref.stepId, attempt: before.attempt },
@@ -1970,13 +2003,65 @@ export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undef
     return undefined;
   }
   // The engine's text, which can quote what the brewer wrote.
-  const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
-  const text = `The attempt before this one, ${ref.stepId}#${before.attempt}, failed: ${said}`;
+  const said = unlessSecret(reason);
+  const text =
+    handBackInputOf(batch, ref) !== undefined
+      ? `The attempt before this one, ${ref.stepId}#${before.attempt}, was handed over to the Gauger. This is the reason for the hand-over, not a list of lines to restore: ${said}`
+      : `The attempt before this one, ${ref.stepId}#${before.attempt}, failed: ${said}`;
   return {
     name: 'retry',
     source: { kind: 'retry', step: ref.stepId, attempt: before.attempt },
     text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'retry input'),
   };
+}
+
+/**
+ * What the retry of a guard hand-over is told of the Gauger's round in between: its step and
+ * attempt, its commit and its out doc's summary, and that the lines the refusal named are now the
+ * Gauger's to keep; none for any other attempt.
+ */
+export function handBackInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const before = failedBefore(batch, ref);
+  if (before === undefined || !refusedByGuard(before.outcome)) return undefined;
+  const round = gaugerRoundOf(batch, ref.stepId, before.finishedAt);
+  if (round === undefined) return undefined;
+  // The Gauger's out doc is model text.
+  const text = [
+    `The tests guard refused the attempt before this one, ${ref.stepId}#${before.attempt}, and the Gauger's round ${round.step}#${round.attempt} took over: it committed ${round.tip}. Its summary: ${unlessSecret(round.summary)}`,
+    "The lines of the tests the refusal named are now the Gauger's. Keep them as they are at the start of this attempt; do not put the old lines back.",
+  ].join('\n\n');
+  return {
+    source: { kind: 'hand-back', step: ref.stepId, gauger: round.step, attempt: round.attempt },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'hand-back input'),
+  };
+}
+
+/**
+ * The latest round that succeeded on a commit after a failed route from `refused` sent it, started
+ * once the attempt of `refused` that ended at `refusedAt` was over: the Gauger's round of that
+ * attempt's guard hand-over, never one an attempt before it had.
+ */
+function gaugerRoundOf(batch: Batch, refused: string, refusedAt: string) {
+  let latest: { step: string; attempt: number; tip: string; summary: string } | undefined;
+  for (const step of batch.steps.values()) {
+    for (const each of step.attempts.values()) {
+      if (each.phase !== 'finished' || each.outcome.kind !== 'succeeded') continue;
+      const route = roundRouteOf(step, each.attempt);
+      const out = OutDocSummary.safeParse(each.outcome.output);
+      if (
+        route?.from === refused &&
+        route.why === 'failed' &&
+        each.startedAt >= refusedAt &&
+        each.tip !== undefined &&
+        // A success records its tip even when it made no commit.
+        each.tip !== ranIn(step, each)?.worktree.commit &&
+        out.success
+      ) {
+        latest = { step: step.id, attempt: each.attempt, tip: each.tip, summary: out.data.summary };
+      }
+    }
+  }
+  return latest;
 }
 
 /** A reading that did not pass, as the route input shows it: the check, how it ended, its tail. */
@@ -2156,7 +2241,8 @@ export function outDocContract(file: string, commits = false): string {
     ),
     '',
     'Something stops the work. "blockerKind" is "findings" (problems to fix),',
-    '"environment" (a wall you cannot fix) or "divergence" (the plan does not match reality):',
+    '"environment" (a wall you cannot fix), "divergence" (the plan does not match reality)',
+    'or another kind your prompt names:',
     ...example('blocked', '"blockerKind": "findings"'),
     '',
     'You could not finish:',

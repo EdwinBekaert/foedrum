@@ -421,6 +421,7 @@ describe('createAttemptPlans: plan', () => {
       severity: 'minor',
       why: 'The help text does not name --json',
       introduced: true,
+      confidence: 0.9,
     };
     const events: Event[] = [
       ...ordered,
@@ -2012,6 +2013,87 @@ describe('createAttemptPlans: plan', () => {
       assert.equal(plan.outDocFrom, undefined, 'the needs_input it left goes (ADR 0118)');
     });
 
+    describe("the note of a question's answer, given beside the answers", () => {
+      const note = 'Keep the flag off by default, and say so in the help';
+      /** brew#1 asked, a person answered it with `text` as the note when given, and brew#2 resumes it. */
+      const answeredWith = (text?: string): Event[] => [
+        ...ordered,
+        started,
+        asked,
+        eventBuilders['input.received']({
+          ...answering,
+          answers: [{ q: 'Which flag?', answer: '--json' }],
+        }),
+        eventBuilders['batch.resumed']({
+          batchId: '12-1',
+          action: 'answer',
+          ...(text === undefined ? {} : { note: text }),
+        }),
+        eventBuilders['step.scheduled']({ ...second, deadlineAt, answered: true }),
+        resumed,
+      ];
+
+      it("resumes the session with the note after the answers, as the person's words", async () => {
+        const { plans } = setup(answeredWith(note));
+        const { prompt } = await plans.plan({ ...start, ref: second });
+        assert.match(prompt, /name="answers">\nQ: Which flag\?\nA: --json\n/);
+        assert.equal(prompt.split(note).length - 1, 1, 'the note is told once');
+        assert.ok(prompt.indexOf(note) > prompt.indexOf('A: --json'), prompt);
+      });
+
+      it('leaves out a line of the note that looks like a secret, and keeps the others', async () => {
+        // Built at run time: the scan reads this file's lines as any other's.
+        const looksLikeKey = ['ghp', 'a1B2c3D4e5'.repeat(4)].join('_');
+        const text = ['Use the flag', `Push with ${looksLikeKey}`, 'Then run the tests'].join('\n');
+        const { plans } = setup(answeredWith(text));
+        const { prompt } = await plans.plan({ ...start, ref: second });
+        assert.ok(!prompt.includes(looksLikeKey), 'the secret reached the prompt');
+        assert.ok(prompt.includes('Use the flag'), prompt);
+        assert.ok(prompt.includes('Then run the tests'), prompt);
+      });
+
+      it('cuts a long note, never half a character', async () => {
+        const long = `${'€'.repeat(100_000)} the end`;
+        const { plans } = setup(answeredWith(long));
+        const { prompt } = await plans.plan({ ...start, ref: second });
+        assert.ok(prompt.includes('€'.repeat(100)), 'the start of the note stays');
+        assert.ok(!prompt.includes(String.fromCharCode(0xfffd)), 'no character is cut in half');
+        assert.ok(!prompt.includes('the end'), 'the end of the note is cut');
+      });
+
+      it('gives an answer with no note the answers alone: regression test (note)', async () => {
+        const { plans } = setup(answeredWith());
+        const { prompt } = await plans.plan({ ...start, ref: second });
+        assert.match(prompt, /name="answers">\nQ: Which flag\?\nA: --json\n<\//);
+      });
+
+      it("does not tell the note of an earlier round again: its session holds it, and this round's answer had none: regression test", async () => {
+        const third = { ...ref, attempt: 3 };
+        const events: Event[] = [
+          ...answeredWith(note),
+          eventBuilders['step.finished']({
+            ...second,
+            outcome: { kind: 'needs_input', questions: [{ q: 'Which file?', ...question }] },
+            claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+          }),
+          eventBuilders['input.received']({
+            ...answering,
+            answers: [{ q: 'Which file?', answer: 'cli.ts' }],
+          }),
+          eventBuilders['batch.resumed']({ batchId: '12-1', action: 'answer' }),
+          eventBuilders['step.scheduled']({ ...third, deadlineAt, answered: true }),
+          eventBuilders['step.started']({
+            ...third,
+            session: { id: sessionId, resumes: sessionId, worktree: recreated },
+          }),
+        ];
+        const { plans } = setup(events);
+        const { prompt } = await plans.plan({ ...start, ref: third });
+        assert.match(prompt, /A: cli\.ts/);
+        assert.ok(!prompt.includes(note), prompt);
+      });
+    });
+
     it('gives a fresh retry after a resume that found no session every round of answers (ADR 0118)', async () => {
       const third = { ...ref, attempt: 3 };
       const own = join('/work', 'brew-3');
@@ -2526,6 +2608,7 @@ describe('createAttemptPlans: limits', () => {
       severity: 'minor' as const,
       why,
       introduced: true,
+      confidence: 0.9,
     });
     /** A taster's attempt 1 of `stepId`, which ran in its own worktree and ended `outcome`. */
     const tasted = (
@@ -3262,7 +3345,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     assert.doesNotMatch(text, /Review the change/);
     assert.match(
       text,
-      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": … \}/,
+      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
     );
     assert.doesNotMatch(text.slice(0, text.indexOf('When you finish')), /"file": …/);
   });

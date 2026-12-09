@@ -75,6 +75,7 @@ The pair counts as two rounds of the Taster's route; a round a person's answer s
 A Taster in a parallel group keeps to its group's route, which settles the findings of its children together.
 An attempt the guard refused (`the guard testsUnchanged: …`) goes once in each pass to the proven step along a failed route from the refused step, with the refused attempt's out doc in the Gauger's route input; a second refusal in the same pass ends the batch as before, the step's attempts running out.
 When the Gauger's round of that hand-over succeeds, the batch goes back at once, with no red proof between, to the refused step as a retry of the refused round, so it carries that round's route and its route input and counts as one round with it, in its own session ([ADR 0552](../../adr/0552-the-gauger-s-success-after-a-guard-hand-over-goes-back-along-the-refused-round-s-route.md)); a refused attempt that had no route goes on in recipe order.
+That retry is also told what the Gauger's round did, its commit and its summary, and that the lines of the refusal are now the Gauger's to keep, and the refusal's reason as the hand-over's and no longer as a failure ([ADR 1683](../../adr/1683-the-retry-after-a-guard-hand-over-is-told-what-the-gauger-s-round-did.md)).
 
 ## With a test map
 
