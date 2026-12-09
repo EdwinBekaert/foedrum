@@ -6,6 +6,7 @@ import { proposeRule } from '../brewers/house-yeast.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { State } from './fold.ts';
+import { receiptParts } from './receipt.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -13,6 +14,47 @@ const NONE = 'none';
 /** The one line that says how many of `total` proposals the check left out, and why. */
 export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
+
+/** The Unicode line and paragraph separators, which JSON leaves in a string and a reader reads as a line end. */
+const SEPARATORS = new RegExp(`[${String.fromCodePoint(0x2028, 0x2029)}]`, 'g');
+
+/** `line` as a JSON string with its Unicode line breaks escaped too, so it stays on its line. */
+const quoted = (line: string): string =>
+  JSON.stringify(line).replace(
+    SEPARATORS,
+    (char) => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`,
+  );
+
+/**
+ * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
+ * left, each JSON-quoted, since the model that wrote them must not pass for an option, then the
+ * counts of its receipt. None for an attempt that did not finish, or that the store does not hold.
+ */
+const evidenceOf = (
+  state: State,
+  { batch, step, attempt }: LearningProposal['sources'][number],
+) => {
+  const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+  if (found?.phase !== 'finished') return [];
+  const { receipt, usage, handover = [] } = found;
+  const counts =
+    receipt === undefined
+      ? []
+      : [
+          // A tool's name or a refused prefix is the stream's text: it keeps to one line.
+          ...receiptParts(receipt, usage, (text) => text.replace(/\s+/g, ' ')),
+          ...(receipt.toolErrors === 0
+            ? []
+            : [`${receipt.toolErrors} tool error${receipt.toolErrors === 1 ? '' : 's'}`]),
+        ];
+  return [
+    [
+      `evidence ${batch} ${step}#${attempt}:`,
+      ...handover.map(quoted),
+      ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
+    ].join(' '),
+  ];
+};
 
 /**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
@@ -25,21 +67,23 @@ export const learningQuestion = (
   proposals: readonly LearningProposal[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
-): Question => {
-  if (state !== undefined) throw new Error('not implemented');
-  return {
-    q: 'Which proposals do you accept?',
-    options: [
-      ...proposals.map(({ kind, text, scope }, at) => `${at + 1}. ${kind}: ${text} (${scope})`),
-      NONE,
-    ],
-    recommended: NONE,
-    whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
-      refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
-    }`,
-    lessons: proposals.map(({ id, sources }) => ({ id, sources })),
-  };
-};
+): Question => ({
+  q: 'Which proposals do you accept?',
+  options: [
+    ...proposals.map(({ kind, text, scope, sources }, at) =>
+      [
+        `${at + 1}. ${kind}: ${text} (${scope})`,
+        ...(state === undefined ? [] : sources.flatMap((source) => evidenceOf(state, source))),
+      ].join(' '),
+    ),
+    NONE,
+  ],
+  recommended: NONE,
+  whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
+    refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
+  }`,
+  lessons: proposals.map(({ id, sources }) => ({ id, sources })),
+});
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
 export interface LessonFacts {
@@ -57,10 +101,14 @@ export interface LessonFacts {
   }[];
 }
 
-/** The proposals of a list that reach a person, and those the check refused with the reason. */
+/**
+ * The proposals of a list that reach a person, and those the check refused with the reason. The
+ * `store` is what the check read, which each kept proposal's option quotes the evidence of.
+ */
 export interface ProposalCheck {
   kept: readonly LearningProposal[];
   refused: readonly { id: string; why: string }[];
+  store?: State;
 }
 
 const sameSource = (
