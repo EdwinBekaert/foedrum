@@ -359,9 +359,9 @@ describe('createLiveLines: the redraw and the lasting lines over it', () => {
     assert.ok(marked.length >= 4, `${marked.length} frames of two lines`);
     for (const frame of marked) assert.equal(frame[0]?.[0], frame[1]?.[0], frame.join('\n'));
     assert.deepStrictEqual([...new Set(marked.map((frame) => frame[0]?.[0]))].sort(), [
-      '\\',
       '-',
       '/',
+      '\\',
       '|',
     ]);
   });
