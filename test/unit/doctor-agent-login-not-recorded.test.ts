@@ -1,5 +1,5 @@
-// Doctor's Agent line says the last run's login was not recorded when its claude report holds no
-// source, and judges no mismatch on it (ADR 1657).
+// Doctor's Agent line says nothing of the last run's login, recorded or not: no "last run: login
+// not recorded" and no source (ADR 1671, amending ADR 1657).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -10,26 +10,33 @@ import { agentsFile } from '../helpers/models.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
 
 const at = new Date('2026-11-30T12:00:00.000Z');
+const bare =
+  'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
 
-const agentLineOf = (apiKeySource: string | undefined): string =>
-  formatDiagnosis(
-    diagnose({
-      ...linux(),
-      config: config({ agent: 'claude_sub' }),
-      models: agentsFile({ claude_sub: {} }),
-      brewery: serveInputs().files.brewery,
-      tasting: { used: [modelUsed({ apiKeySource })], at },
-    }),
-  )
-    .split('\n')
-    .find((line) => line.startsWith('Agent:')) ?? '';
+const agentLineOf = (apiKeySource: string | undefined): string => {
+  // Built apart from the helper's own fields: a run whose report holds a source, or none.
+  const ran = { ...modelUsed(), apiKeySource };
+  return (
+    formatDiagnosis(
+      diagnose({
+        ...linux(),
+        config: config({ agent: 'claude_sub' }),
+        models: agentsFile({ claude_sub: {} }),
+        brewery: serveInputs().files.brewery,
+        tasting: { used: [ran], at },
+      }),
+    )
+      .split('\n')
+      .find((line) => line.startsWith('Agent:')) ?? ''
+  );
+};
 
-describe('formatDiagnosis: a last run whose login was not recorded (ADR 1657)', () => {
-  it('ends the Agent line with "last run: login not recorded", and no mismatch', () => {
-    assert.match(agentLineOf(undefined), /^Agent: claude_sub\b.*; last run: login not recorded$/);
+describe('formatDiagnosis: a last run whose login was not recorded (ADR 1671)', () => {
+  it('ends the Agent line at the tasted-list note, with no "login not recorded"', () => {
+    assert.equal(agentLineOf(undefined), bare);
   });
 
-  it('shows a recorded source as it is: regression test', () => {
-    assert.match(agentLineOf('none'), /; last run: login none$/);
+  it('shows no recorded source either', () => {
+    assert.equal(agentLineOf('none'), bare);
   });
 });

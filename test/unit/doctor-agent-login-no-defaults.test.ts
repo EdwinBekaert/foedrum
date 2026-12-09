@@ -1,5 +1,5 @@
-// Doctor's Agent line judges the last run's login from models.jsonc alone when the Brewery's files
-// were read but hold no Foedrum defaults, and from the merge over defaults/models.jsonc when they do (#1637).
+// Doctor's Agent line carries no verdict on the last run's login, whether the Brewery's files hold
+// Foedrum defaults that models.jsonc merges over or none (ADR 1671, amending #1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -9,13 +9,18 @@ import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
-const ran = modelUsed({ model: 'claude-haiku-5-5', apiKeySource: 'ANTHROPIC_API_KEY' });
+// A run whose claude report still holds a login: built apart, so the line could show it.
+const ran = { ...modelUsed({ model: 'claude-haiku-5-5' }), apiKeySource: 'ANTHROPIC_API_KEY' };
+const other = { ...ran, apiKeySource: 'none' };
 
 const agentLine = (text: string): string =>
   text.split('\n').find((l) => l.startsWith('Agent:')) ?? '';
 
-describe('formatDiagnosis: the login of the last run, with a Brewery read (#1637)', () => {
-  it('takes the agent from a Foedrum default models.jsonc that models.jsonc merges over', () => {
+const bare = (agent: string): string =>
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+
+describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () => {
+  it('judges no mismatch from a Foedrum default models.jsonc that models.jsonc merges over', () => {
     const text = formatDiagnosis(
       diagnose({
         ...linux(),
@@ -34,18 +39,15 @@ describe('formatDiagnosis: the login of the last run, with a Brewery read (#1637
           },
         },
         tasting: {
-          used: [{ ...ran, apiKeySource: 'none' }],
+          used: [other],
           at: new Date('2026-11-30T12:00:00.000Z'),
         },
       }),
     );
-    assert.match(
-      agentLine(text),
-      /last run: login none \(mismatch: claude_api expects apiKeyHelper\)$/,
-    );
+    assert.equal(agentLine(text), bare('claude_api'));
   });
 
-  it('shows the mismatch for an agent models.jsonc defines, with no defaults read', () => {
+  it('judges no mismatch for an agent models.jsonc defines, with no defaults read', () => {
     const text = formatDiagnosis(
       diagnose({
         ...linux(),
@@ -55,9 +57,6 @@ describe('formatDiagnosis: the login of the last run, with a Brewery read (#1637
         tasting: { used: [ran], at: new Date('2026-11-30T12:00:00.000Z') },
       }),
     );
-    assert.match(
-      agentLine(text),
-      /last run: login ANTHROPIC_API_KEY \(mismatch: claude_sub expects none\)$/,
-    );
+    assert.equal(agentLine(text), bare('claude_sub'));
   });
 });
