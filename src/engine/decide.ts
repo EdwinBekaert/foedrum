@@ -1121,12 +1121,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
 }
 
 /**
- * The step whose findings sent the round `stepId` is Stuck in, when no attempt has committed since
- * that step's latest attempt: only a success moves the task tree and a blocked attempt never
- * succeeds, so the tree is the one the sender checked, and recipe order after `stepId` would check it
- * again (ADR 1682). A sibling of the sender's group that succeeded in between committed nothing.
+ * The step a skip of `stepId` goes on after instead of `stepId`: the step whose findings sent the
+ * round `stepId` is Stuck in, when no attempt has committed since that step's latest attempt. Only a
+ * success moves the task tree and a blocked attempt never succeeds, so the tree is the one the sender
+ * checked, and recipe order after `stepId` would check it again (ADR 1682). A sibling of the sender's
+ * group that succeeded in between committed nothing. A sender the recipe no longer has leaves nothing
+ * to go on after: its file changed under the batch.
  */
-function unchangedRoundSender(batch: Batch, stepId: string): string | undefined {
+function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
   const step = batch.steps.get(stepId);
   const latest = step && latestAttempt(step);
   if (!step || !latest) return undefined;
@@ -1144,16 +1146,7 @@ function unchangedRoundSender(batch: Batch, stepId: string): string | undefined 
         attempt.tip !== ranIn(each, attempt)?.worktree.commit,
     ),
   );
-  return moved ? undefined : route.from;
-}
-
-/**
- * The step a skip of `stepId` goes on after instead of `stepId`. A sender the recipe no longer has
- * leaves nothing to go on after: its file changed under the batch.
- */
-function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
-  const sender = unchangedRoundSender(batch, stepId);
-  return sender !== undefined && recipe.has(sender) ? sender : undefined;
+  return moved || !recipe.has(route.from) ? undefined : route.from;
 }
 
 /** The step a skip of `stepId` goes on to, when it does not go on in recipe order from `stepId`. */
