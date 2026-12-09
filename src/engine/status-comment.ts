@@ -776,26 +776,7 @@ const laneText = (
       return [`⏳ ${head}: waiting for ${waitText(lane.on)}`];
     case 'stuck': {
       const { reason } = lane;
-      const asked = reason.kind === 'needs_input' ? reason.questions : [];
-      const tell = (text: string, most = longest): string =>
-        told(text, reason.kind === 'needs_input' ? reason.stepId : '', most);
-      const shownQuestions = asked.slice(0, mostQuestions);
-      const shownOptions = shownQuestions.reduce(
-        (sum, { options }) => sum + Math.min(options.length, mostOptions),
-        0,
-      );
-      const optionLength = Math.min(longestOption, Math.floor(optionsBudget / shownOptions));
-      const questions = shownQuestions.map((question) => {
-        const options = question.options
-          .slice(0, mostOptions)
-          .map((option) => tell(option, optionLength));
-        const more = question.options.length - options.length;
-        if (more > 0) options.push(`and ${more} more options`);
-        return `- ${tell(question.q)} Options: ${options.join(', ')} (recommended: ${tell(question.recommended)})`;
-      });
-      if (asked.length > questions.length) {
-        questions.push(`- and ${asked.length - questions.length} more questions`);
-      }
+      const questions = reason.kind === 'needs_input' ? questionLines(reason, told) : [];
       const what = state.kind === 'waiting' ? waitingWords(state.for, () => person(login)) : '';
       return [
         `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
@@ -838,6 +819,31 @@ const laneText = (
     default:
       return lane satisfies never;
   }
+};
+
+/** The questions a batch Stuck for input asked, each with its options, within the comment's bounds. */
+const questionLines = (
+  { stepId, questions: asked }: Extract<StuckReason, { kind: 'needs_input' }>,
+  told: Told,
+): string[] => {
+  const tell = (text: string, most = longest): string => told(text, stepId, most);
+  const shownQuestions = asked.slice(0, mostQuestions);
+  const shownOptions = shownQuestions.reduce(
+    (sum, { options }) => sum + Math.min(options.length, mostOptions),
+    0,
+  );
+  const optionLength = Math.min(longestOption, Math.floor(optionsBudget / shownOptions));
+  const lines = shownQuestions.map((question) => {
+    const options = question.options
+      .slice(0, mostOptions)
+      .map((option) => tell(option, optionLength));
+    const more = question.options.length - options.length;
+    if (more > 0) options.push(`and ${more} more options`);
+    return `- ${tell(question.q)} Options: ${options.join(', ')} (recommended: ${tell(question.recommended)})`;
+  });
+  if (asked.length > lines.length)
+    lines.push(`- and ${asked.length - lines.length} more questions`);
+  return lines;
 };
 
 /**
