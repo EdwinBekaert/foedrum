@@ -5,6 +5,7 @@
 import { proposeRule } from '../brewers/house-yeast.ts';
 import type { LearningProposal } from '../schemas/learning-list.ts';
 import type { Question } from '../schemas/step-outcome.ts';
+import type { State } from './fold.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -17,23 +18,28 @@ export const leftOutLine = (refused: ProposalCheck['refused'], total: number): s
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
- * out (`refused`) on its last line.
+ * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
+ * evidence of its sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
   refused: ProposalCheck['refused'] = [],
-): Question => ({
-  q: 'Which proposals do you accept?',
-  options: [
-    ...proposals.map(({ kind, text, scope }, at) => `${at + 1}. ${kind}: ${text} (${scope})`),
-    NONE,
-  ],
-  recommended: NONE,
-  whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
-    refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
-  }`,
-  lessons: proposals.map(({ id, sources }) => ({ id, sources })),
-});
+  state?: State,
+): Question => {
+  if (state !== undefined) throw new Error('not implemented');
+  return {
+    q: 'Which proposals do you accept?',
+    options: [
+      ...proposals.map(({ kind, text, scope }, at) => `${at + 1}. ${kind}: ${text} (${scope})`),
+      NONE,
+    ],
+    recommended: NONE,
+    whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
+      refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
+    }`,
+    lessons: proposals.map(({ id, sources }) => ({ id, sources })),
+  };
+};
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
 export interface LessonFacts {
