@@ -96,9 +96,9 @@ interface BatchParts {
  * fitted to the terminal. Side by side, the attempts of every batch of the line give up their last
  * parts together before any of them is cut off.
  */
-const liveLine = (batches: readonly BatchParts[], columns: number | undefined, lead: string) => {
+const liveLine = (batches: readonly BatchParts[], columns: number | undefined) => {
   const joined = (keep: number): string =>
-    `${MARK_ROOM} ${lead}${batches
+    `${MARK_ROOM} ${batches
       .map(
         ({ time, attempts }) =>
           `${time} / ${attempts.map((parts) => parts.slice(0, keep).join(' / ')).join(' ; ')}`,
@@ -123,10 +123,8 @@ type Layout = (
   columns: number | undefined,
 ) => string[];
 
-/** All the batches on one line, after `leading`. */
-const oneLine: Layout = (batches, leading, columns) => [
-  liveLine(batches, columns, leading === undefined ? '' : `${leading} ; `),
-];
+/** All the batches on one line; brew has no wind-down to lead them, so `leading` is only for no batch. */
+const oneLine: Layout = (batches, _leading, columns) => [liveLine(batches, columns)];
 
 /**
  * One line for each batch, after a line of its own for `leading`, each fitted on its own. The
