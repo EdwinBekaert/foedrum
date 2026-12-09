@@ -8,14 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import { Event, type StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
-
-const at = '2026-10-15T12:00:00.000Z';
-const ordered = (batchId = 'b1'): Event =>
-  eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: at });
-const stuck = (reason: StuckReason, batchId = 'b1'): Event =>
-  eventBuilders['batch.stuck']({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
-const retried = (batchId = 'b1'): Event =>
-  eventBuilders['batch.resumed']({ batchId, by: 'ada', via: 'terminal', action: 'retry' });
+import { stopAt as at, ordered, ran, retried, rewoundTo, stuck } from '../helpers/stop-events.ts';
 
 const blocked = (summary: string): StuckReason => ({
   kind: 'blocked',
@@ -23,6 +16,12 @@ const blocked = (summary: string): StuckReason => ({
   blockerKind: 'findings',
   summary,
 });
+const exhausted: StuckReason = {
+  kind: 'attempts_exhausted',
+  stepId: 'implement',
+  attempts: 2,
+  lastReason: 'the tests fail',
+};
 const deadline: StuckReason = { kind: 'deadline_passed', stepId: 'plan', deadlineAt: at };
 const stopped: StuckReason = { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' };
 
@@ -50,20 +49,21 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
   it("keeps each of a batch's stops, earlier ones first, after the batch moved on from them", () => {
     const first = blocked('the tests fail');
     assert.deepEqual(
-      stopsOf([ordered(), stuck(first), retried(), stuck(deadline), retried(), stuck(stopped)]),
+      stopsOf([ordered(), stuck(first), retried(), stuck(exhausted), retried(), stuck(stopped)]),
       [
         {
           order: 1,
           fingerprint: stopFingerprint(first),
           reason: first,
-          resolution: { command: 'retry', by: 'ada', via: 'terminal' },
+          // The batch stopped again at implement, the step the retry went back to.
+          resolution: { command: 'retry', by: 'ada', via: 'terminal', worked: false },
         },
         {
           order: 2,
-          fingerprint: stopFingerprint(deadline),
-          reason: deadline,
-          // The batch stopped at the step it was retried at.
-          resolution: { command: 'retry', by: 'ada', via: 'terminal', worked: false },
+          fingerprint: stopFingerprint(exhausted),
+          reason: exhausted,
+          // The next stop is at plan, another step, so the retry is not yet known to work.
+          resolution: { command: 'retry', by: 'ada', via: 'terminal' },
         },
         { order: 3, fingerprint: stopFingerprint(stopped), reason: stopped },
       ],
@@ -147,41 +147,13 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
 
 // The command of a person that resolved each stop, and whether it worked (ADR 1308b).
 
-/** An attempt of `stepId` that ends as it worked or failed. */
-const ran = (
-  stepId: string,
-  attempt: number,
-  worked = true,
-  how: { retry?: true } = {},
-  batchId = 'b1',
-): Event[] => {
-  const ref = { batchId, stepId, attempt };
-  return [
-    eventBuilders['step.scheduled']({ ...ref, ...how }),
-    eventBuilders['step.started'](ref),
-    eventBuilders['step.finished']({
-      ...ref,
-      outcome: worked
-        ? { kind: 'succeeded', output: null }
-        : { kind: 'failed', retryable: false, reason: 'the tests fail' },
-    }),
-  ];
-};
-const rewoundTo = (stepId: string, batchId = 'b1'): Event =>
-  eventBuilders['batch.rewound']({
-    batchId,
-    toStepId: stepId,
-    by: 'alice',
-    via: 'terminal',
-    shas: {},
-  });
 const resolutionOf = (events: readonly Event[], order = 1, batchId = 'b1') =>
   stopsOf(events, batchId)?.[order - 1]?.resolution;
 
 // A batch whose implement step failed, and which stopped for it.
 const stoppedAtImplement = (): Event[] => [
   ordered(),
-  ...ran('implement', 1, false),
+  ...ran('implement', 1, { worked: false }),
   stuck(blocked('the tests fail')),
 ];
 
@@ -204,7 +176,7 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
     const events = [
       ordered(),
       ...ran('plan', 1),
-      ...ran('implement', 1, false),
+      ...ran('implement', 1, { worked: false }),
       stuck(blocked('the tests fail')),
       rewoundTo('plan'),
     ];
@@ -228,7 +200,11 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
   });
 
   it('leaves a rewind not yet known to work while the step it went back to fails', () => {
-    const events = [...stoppedAtImplement(), rewoundTo('implement'), ...ran('implement', 2, false)];
+    const events = [
+      ...stoppedAtImplement(),
+      rewoundTo('implement'),
+      ...ran('implement', 2, { worked: false }),
+    ];
     assert.equal(resolutionOf(events)?.worked, undefined);
     assert.equal(resolutionOf(events)?.command, 'rewind');
   });
@@ -237,7 +213,7 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
     const events = [
       ordered(),
       ...ran('plan', 1),
-      ...ran('implement', 1, false),
+      ...ran('implement', 1, { worked: false }),
       stuck(blocked('the tests fail')),
       rewoundTo('implement'),
       ...ran('plan', 2),
@@ -250,7 +226,7 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
     const events = [
       ...stoppedAtImplement(),
       rewoundTo('implement'),
-      ...ran('implement', 2, false),
+      ...ran('implement', 2, { worked: false }),
       stuck(blocked('two other tests fail')),
     ];
     assert.deepEqual(resolutionOf(events), {
@@ -268,13 +244,8 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
     const events = [
       ...stoppedAtImplement(),
       rewoundTo('implement'),
-      ...ran('implement', 2, false),
-      stuck({
-        kind: 'attempts_exhausted',
-        stepId: 'implement',
-        attempts: 2,
-        lastReason: 'the tests fail',
-      }),
+      ...ran('implement', 2, { worked: false }),
+      stuck(exhausted),
     ];
     assert.equal(resolutionOf(events)?.worked, false);
   });
@@ -291,17 +262,26 @@ describe('the resolution a stop keeps (ADR 1308b)', () => {
   });
 
   it('marks a retry as worked once the step it retried succeeds', () => {
-    const events = [
-      ...stoppedAtImplement(),
-      retried(),
-      ...ran('implement', 2, true, { retry: true }),
-    ];
+    const events = [...stoppedAtImplement(), retried(), ...ran('implement', 2, { retry: true })];
     assert.deepEqual(resolutionOf(events), {
       command: 'retry',
       by: 'ada',
       via: 'terminal',
       worked: true,
     });
+  });
+
+  it('leaves a retry not yet known to work when the batch stops at another step', () => {
+    const events = [...stoppedAtImplement(), retried(), stuck(deadline)];
+    assert.equal(stopsOf(events)?.length, 2);
+    assert.equal(resolutionOf(events)?.command, 'retry');
+    assert.equal(resolutionOf(events)?.worked, undefined);
+  });
+
+  it('marks a retry as failed when the batch stops at the step it retried again', () => {
+    const events = [...stoppedAtImplement(), retried(), stuck(exhausted)];
+    assert.equal(resolutionOf(events)?.command, 'retry');
+    assert.equal(resolutionOf(events)?.worked, false);
   });
 
   for (const action of ['skip', 'answer', 'recipe', 'lauter'] as const) {

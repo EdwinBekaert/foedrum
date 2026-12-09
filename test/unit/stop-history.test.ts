@@ -8,12 +8,8 @@ import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import { stopHistory } from '../../src/engine/stop-history.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { stopAt as at, ordered, ran, retried, rewoundTo, stuck } from '../helpers/stop-events.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
-const ordered = (batchId: string): Event =>
-  eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy: at });
-const stuck = (reason: StuckReason, batchId: string): Event =>
-  eventBuilders['batch.stuck']({ batchId, reason, options: ['retry', 'cancel'], remindAt: at, at });
 const blocked = (summary: string): StuckReason => ({
   kind: 'blocked',
   stepId: 'implement',
@@ -24,45 +20,21 @@ const deadline: StuckReason = { kind: 'deadline_passed', stepId: 'plan', deadlin
 const blockedPrint = stopFingerprint(blocked('x'));
 const deadlinePrint = stopFingerprint(deadline);
 
-const ran = (
-  stepId: string,
-  attempt: number,
-  batchId: string,
-  worked = true,
-  how: { retry?: true } = {},
-): Event[] => {
-  const ref = { batchId, stepId, attempt };
-  return [
-    eventBuilders['step.scheduled']({ ...ref, ...how }),
-    eventBuilders['step.started'](ref),
-    eventBuilders['step.finished']({
-      ...ref,
-      outcome: worked
-        ? { kind: 'succeeded', output: null }
-        : { kind: 'failed', retryable: false, reason: 'the tests fail' },
-    }),
-  ];
-};
-const rewoundTo = (stepId: string, batchId: string, by = 'alice'): Event =>
-  eventBuilders['batch.rewound']({ batchId, toStepId: stepId, by, via: 'terminal', shas: {} });
-const retried = (batchId: string, by = 'bob'): Event =>
-  eventBuilders['batch.resumed']({ batchId, by, via: 'comment', action: 'retry' });
-
 // Batch b1 stops three times: a person rewinds it for the first and the step fails again, a person
 // retries it for the second and the step succeeds, and the third is for a deadline and is still
 // open. Batch b2 stops once, the same way as b1's first, and is still open.
 const twoBatches = (): Event[] => [
   ordered('b1'),
   ordered('b2'),
-  ...ran('implement', 1, 'b1', false),
+  ...ran('implement', 1, { worked: false, batchId: 'b1' }),
   stuck(blocked('the tests fail'), 'b1'),
   rewoundTo('implement', 'b1'),
-  ...ran('implement', 2, 'b1', false),
+  ...ran('implement', 2, { worked: false, batchId: 'b1' }),
   stuck(blocked('two other tests fail'), 'b1'),
   retried('b1'),
-  ...ran('implement', 3, 'b1', true, { retry: true }),
+  ...ran('implement', 3, { retry: true, batchId: 'b1' }),
   stuck(deadline, 'b1'),
-  ...ran('implement', 1, 'b2', false),
+  ...ran('implement', 1, { worked: false, batchId: 'b2' }),
   stuck(blocked('the tests fail'), 'b2'),
 ];
 const historyOf = (events: readonly Event[]) => stopHistory(fold([...events]));
@@ -111,7 +83,7 @@ describe('the history of stops by fingerprint (ADR 1308b)', () => {
   it('counts a resolved stop whose result is not yet known as resolved, not worked or failed', () => {
     const events = [
       ordered('b1'),
-      ...ran('implement', 1, 'b1', false),
+      ...ran('implement', 1, { worked: false, batchId: 'b1' }),
       stuck(blocked('the tests fail'), 'b1'),
       rewoundTo('implement', 'b1'),
     ];
