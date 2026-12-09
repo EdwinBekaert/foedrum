@@ -121,9 +121,21 @@ describe('isNewKind (ADR 1308e)', () => {
     assert.equal(isNew(events, '2-1'), true);
   });
 
-  it('counts a reminder of a stop as no earlier stop of its own kind', () => {
+  it('is true for a stop that a reminder of it follows: the reminder is no earlier stop', () => {
     const events = [ordered('1-1'), stuck('1-1', deadline()), stuck('1-1', deadline())];
+    assert.equal(fold([...events]).batches.get('1-1')?.stops?.length, 1);
     assert.equal(isNew(events, '1-1'), true);
+  });
+
+  it('is false for a stop of a kind that only a stop before a reminder had, the reminder taking no number', () => {
+    const events = [
+      ordered('1-1'),
+      stuck('1-1', deadline()),
+      stuck('1-1', deadline()),
+      retried('1-1'),
+      stuck('1-1', deadline('plan', '2026-10-17T12:00:00.000Z')),
+    ];
+    assert.equal(isNew(events, '1-1', 2), false);
   });
 
   it('counts an earlier stop of a batch that a person cancelled', () => {
