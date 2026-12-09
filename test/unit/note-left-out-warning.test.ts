@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
 import { noteWarning } from '../../src/brewers/note-warning.ts';
 import { type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -81,6 +82,16 @@ describe('noteWarning: what the brewer will not see of a note', () => {
     assert.match(warning, /cut/i);
     assert.match(warning, /will not see/i);
     assert.doesNotMatch(warning, /no note at all/i);
+  });
+
+  it('says a note one byte past the limit was cut', () => {
+    const warning = warningOf('x'.repeat(MAX_ROUTE_INPUT_BYTES + 1));
+    assert.match(warning, /too long/i);
+    assert.match(warning, /cut/i);
+  });
+
+  it('says nothing about a note of exactly the limit in bytes, which is not cut: regression test', () => {
+    assert.equal(noteWarning('x'.repeat(MAX_ROUTE_INPUT_BYTES)), undefined);
   });
 
   it('says both when a long note also has a line left out', () => {
