@@ -72,6 +72,7 @@ import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
+import { type Remedy, remediesFor } from './stop-history.ts';
 import {
   cannotTellText,
   decidesWhat,
@@ -455,6 +456,7 @@ const stuckSection = (
   told: Told,
   called: string,
   login: string | undefined,
+  remedies: readonly Remedy[],
   planComment?: string,
 ): string[] => {
   const { lane } = batch;
@@ -469,7 +471,7 @@ const stuckSection = (
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
     '',
-    cannotTellText(batch, reason, called, code, told),
+    cannotTellText(batch, reason, called, code, told, remedies),
   ];
 };
 
@@ -1667,6 +1669,8 @@ export const renderStatus = (
   filed: readonly FiledIssue[] = [],
   /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
   login?: string,
+  /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
+  remedies: readonly Remedy[] = [],
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1684,7 +1688,7 @@ export const renderStatus = (
   const stepIds = [
     ...new Set([...before, ...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])]),
   ];
-  const stuck = stuckSection(batch, told, called, login, planComment);
+  const stuck = stuckSection(batch, told, called, login, remedies, planComment);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
@@ -1848,6 +1852,7 @@ const statusDue = (
     calledAs(state, batch),
     filedIssues(state, batchId),
     login,
+    remediesFor(state, batch),
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;

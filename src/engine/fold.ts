@@ -1005,6 +1005,8 @@ export interface State {
   ranks: ReadonlyMap<string, Rank>;
   /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
+  /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
+  resolved?: readonly { batchId: string; order: number; recipe?: string }[];
 }
 
 export const emptyState: State = {
@@ -2187,7 +2189,24 @@ function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
 }
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {
-  return { ...state, batches: put(state.batches, batchId, update(batchOf(state, batchId))) };
+  const before = batchOf(state, batchId);
+  const after = update(before);
+  const stop = after.stops?.at(-1);
+  // A stop that this update resolved, and `before` held open, takes the next place in `resolved`.
+  const resolved =
+    stop?.resolution !== undefined && before.stops?.at(-1)?.resolution === undefined
+      ? {
+          resolved: [
+            ...(state.resolved ?? []),
+            {
+              batchId,
+              order: stop.order,
+              ...(after.recipe === undefined ? {} : { recipe: after.recipe.name }),
+            },
+          ],
+        }
+      : {};
+  return { ...state, ...resolved, batches: put(state.batches, batchId, after) };
 }
 
 /**
