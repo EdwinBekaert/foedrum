@@ -90,7 +90,7 @@ describe('noteWarning: what the brewer will not see of a note', () => {
     assert.match(warning, /cut/i);
   });
 
-  it('says nothing about a note of exactly the limit in bytes, which is not cut: regression test', () => {
+  it('says nothing about a note of exactly the limit in bytes, which is not cut', () => {
     assert.equal(noteWarning('x'.repeat(MAX_ROUTE_INPUT_BYTES)), undefined);
   });
 

@@ -2,7 +2,6 @@
 // command that changes state appends its events through the command log, with who issued it and
 // from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
-import { noteWarning } from '../brewers/note-warning.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
@@ -316,7 +315,6 @@ const changeBrewery = async (
     issued: Issued,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
-  note?: string,
 ): Promise<CliResult> =>
   writeBrewery(command, context, async (log) => {
     const human = await build(() => log.state(), issuedBy(context));
@@ -336,11 +334,7 @@ const changeBrewery = async (
     if (decision.kind === 'refused') return failed(command, decision.reason);
     const idle =
       saysIdle && noDriverRuns(context) ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
-    const warning = note === undefined ? undefined : noteWarning(note);
-    // Before the idle line, which stays the last.
-    return done(
-      `${laneLine(log.state(), human.batchId)}\n${warning === undefined ? '' : `${warning}\n`}${idle}`,
-    );
+    return done(`${laneLine(log.state(), human.batchId)}\n${idle}`);
   });
 
 /** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
@@ -529,7 +523,6 @@ const changeBatch = (
     state: () => State,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
-  note?: string,
 ): Promise<CliResult> =>
   changeBrewery(
     command,
@@ -539,7 +532,6 @@ const changeBatch = (
       return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
     },
     saysIdle,
-    note,
   );
 
 /** The refusal of `command` with each problem of the Brewery's own files, none when they pass. */
@@ -1169,7 +1161,6 @@ export const commands: readonly RegisteredCommand[] = [
           };
         },
         true,
-        note,
       ),
   }),
   define({
@@ -1294,20 +1285,13 @@ export const commands: readonly RegisteredCommand[] = [
       // Before the store opens, so a commit git cannot resolve records nothing.
       const resolved = await context.resolveRewindCommits(commits);
       if ('refused' in resolved) return failed('rewind', resolved.refused);
-      return changeBatch(
-        'rewind',
-        issue,
-        context,
-        (batch, issued) => ({
-          kind: 'rewind',
-          ...issued(batch),
-          toStepId: step,
-          shas: Object.fromEntries(resolved.commits),
-          ...(note === undefined ? {} : { note }),
-        }),
-        false,
-        note,
-      );
+      return changeBatch('rewind', issue, context, (batch, issued) => ({
+        kind: 'rewind',
+        ...issued(batch),
+        toStepId: step,
+        shas: Object.fromEntries(resolved.commits),
+        ...(note === undefined ? {} : { note }),
+      }));
     },
   }),
   define({
