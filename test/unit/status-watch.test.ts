@@ -721,7 +721,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}blocked at review \(findings\): denied Bash\(curl\) \(foedrum stuck\); failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
+      /^ {2}new kind: blocked at review \(findings\): denied Bash\(curl\) \(foedrum stuck\); failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
     );
   });
 
@@ -764,7 +764,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}stalled at implement since 2026-10-25 09:55 UTC \(4 min\)[^;]* \(foedrum stuck\)$/,
+      /^ {2}new kind: stalled at implement since 2026-10-25 09:55 UTC \(4 min\)[^;]* \(foedrum stuck\)$/,
     );
   });
 
@@ -1263,7 +1263,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
     });
     const { frames } = await watched({ states: [stateOf(claimed([stuck]))], names });
     assert.equal(frames[0]?.[2], '  app #7');
-    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+    assert.match(frames[0]?.[3] ?? '', /^ {2}new kind: blocked at review/);
   });
 
   it("puts a Stuck batch's pause on a line of its own under its reason", async () => {
@@ -1285,7 +1285,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       via: 'terminal',
     });
     const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))], names });
-    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+    assert.match(frames[0]?.[3] ?? '', /^ {2}new kind: blocked at review/);
     assert.doesNotMatch(frames[0]?.[3] ?? '', /paused/);
     assert.equal(frames[0]?.[4], '  paused by ann');
   });
