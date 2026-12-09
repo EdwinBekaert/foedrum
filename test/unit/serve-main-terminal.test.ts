@@ -53,24 +53,47 @@ describe('serveReady', () => {
       host,
       async (_setup, shell) => {
         seen = shell;
-        shell.terminal?.rewrite('live');
+        shell.liveLines?.redraw(['live one', 'live two']);
         shell.out('lasting');
         return 3;
       },
     );
-    assert.ok(seen?.terminal !== undefined);
+    assert.ok(seen?.liveLines !== undefined);
     assert.equal(result.exitCode, 3);
-    assert.deepStrictEqual(events, [
-      'cursorTo',
-      'write live',
-      'clearLine',
-      'cursorTo',
-      'clearLine',
-      'write lasting\n',
-      'cursorTo',
-      'write live',
-      'clearLine',
-    ]);
+    // The lines, then the lasting line, then the lines again: each text written once in its turn.
+    assert.deepStrictEqual(
+      events.filter((event) => event.startsWith('write ') && event !== 'write \n'),
+      ['write live one', 'write live two', 'write lasting\n', 'write live one', 'write live two'],
+    );
+  });
+
+  it('gives serve its live lines, not the one line of brew, on a TTY (#1667)', async () => {
+    const { host } = hostOf(true);
+    let seen: ServeShell | undefined;
+    await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
+      seen = shell;
+      return 0;
+    });
+    assert.equal(seen?.terminal, undefined);
+  });
+
+  it('gives serve no live lines where the rule of ADR 0174 fails, and prints plain lines: regression test', async () => {
+    const cases: [string, boolean, Record<string, string | undefined>][] = [
+      ['no TTY', false, {}],
+      ['TERM dumb', true, { TERM: 'dumb' }],
+      ['CI set', true, { CI: 'true' }],
+    ];
+    for (const [name, tty, env] of cases) {
+      const { host, events } = hostOf(tty, env);
+      let seen: ServeShell | undefined;
+      await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
+        seen = shell;
+        shell.out('lasting');
+        return 0;
+      });
+      assert.ok(seen !== undefined && seen.liveLines === undefined, name);
+      assert.deepStrictEqual(events, ['write lasting\n'], name);
+    }
   });
 
   it('gives serve no terminal where the rule of ADR 0174 fails, and prints plain lines', async () => {

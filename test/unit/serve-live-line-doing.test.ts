@@ -27,7 +27,7 @@ describe('runServe: the live line says what the driver does (#1661)', () => {
         f.lines.push(line);
         screen.print(line);
       },
-      terminal: screen.terminal,
+      liveLines: screen.liveLines,
     });
     const code = await runServe(f.setup, shell);
     assert.equal(code, 0, f.lines.join('\n'));
