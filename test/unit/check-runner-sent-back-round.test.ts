@@ -869,6 +869,15 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
+  it("refuses a round whose run places no test whose name holds the parts between two holes of the changed file's template literal in the wrong order at the round's start: regression test", async () => {
+    // Both middle parts 'X' and 'Y' show in 'a Y X b', but 'Y' comes before 'X'.
+    const end = await setup({
+      tap: unplacedOf('a Y X b'),
+      atStart: { 'test/old.test.mjs': declaringByTemplate('a ', 'X', 'Y', ' b') },
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
   it("refuses a round whose run places no test when the changed file wrote a hole in a single-quoted string at the round's start: regression test", async () => {
     const end = await setup({
       tap: unplaced,
