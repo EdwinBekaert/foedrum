@@ -176,12 +176,6 @@ const define = <S extends z.ZodType>({
 
 const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
 
-/** `result` of a command that took `note`, with what the brewer will not see of it, once recorded. */
-const withNoteWarning = (result: CliResult, note: string | undefined): CliResult => {
-  const warning = result.exitCode === 0 && note !== undefined ? noteWarning(note) : undefined;
-  return warning === undefined ? result : { ...result, stdout: `${result.stdout}${warning}\n` };
-};
-
 const failed = (command: string, message: string): CliResult => ({
   exitCode: 1,
   stdout: '',
@@ -322,6 +316,7 @@ const changeBrewery = async (
     issued: Issued,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
+  note?: string,
 ): Promise<CliResult> =>
   writeBrewery(command, context, async (log) => {
     const human = await build(() => log.state(), issuedBy(context));
@@ -341,7 +336,11 @@ const changeBrewery = async (
     if (decision.kind === 'refused') return failed(command, decision.reason);
     const idle =
       saysIdle && noDriverRuns(context) ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
-    return done(`${laneLine(log.state(), human.batchId)}\n${idle}`);
+    const warning = note === undefined ? undefined : noteWarning(note);
+    // Before the idle line, which stays the last.
+    return done(
+      `${laneLine(log.state(), human.batchId)}\n${warning === undefined ? '' : `${warning}\n`}${idle}`,
+    );
   });
 
 /** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
@@ -530,6 +529,7 @@ const changeBatch = (
     state: () => State,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
+  note?: string,
 ): Promise<CliResult> =>
   changeBrewery(
     command,
@@ -539,6 +539,7 @@ const changeBatch = (
       return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
     },
     saysIdle,
+    note,
   );
 
 /** The refusal of `command` with each problem of the Brewery's own files, none when they pass. */
@@ -1107,72 +1108,67 @@ export const commands: readonly RegisteredCommand[] = [
     missingHint: answerHint,
     schema: AnswerCommand,
     handler: async ({ issue, answers, note }, context) =>
-      withNoteWarning(
-        await changeBatch(
-          'answer',
-          issue,
-          context,
-          async (batch, issued, state) => {
-            const asked = questionsOf(state(), batch);
-            const noted = note === undefined ? {} : { note };
-            // The words after allow are its reason, which the engine checks.
-            const [first, ...reason] = answers;
-            const open = answerableFindings(state(), batch);
-            // A findings stop asks no question: its open findings are answered by their numbers, and
-            // the engine checks each is in exactly one list. At a stop that offers the
-            // answer, other words are refused with the line to type.
-            if (
-              asked.length === 0 &&
-              (first === 'fix' || first === 'ignore' || open !== undefined)
-            ) {
-              const findings = findingsWords(answers, calledOf(state(), batch));
-              if ('refused' in findings) return findings;
-              // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger:
-              // git says which, and the engine runs none.
-              const fixed =
-                findings.fix === 'all' ? (open ?? []).map((_, at) => at + 1) : findings.fix;
-              const gauger = (await context.gaugerFixes?.(state(), batch, open ?? [], fixed)) ?? [];
-              return {
-                kind: 'answer',
-                ...issued(batch),
-                answers: [],
-                findings: { ...findings, ...(gauger.length === 0 ? {} : { gauger }) },
-                ...noted,
-              };
-            }
-            if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
-              return {
-                kind: 'answer',
-                ...issued(batch),
-                answers: [{ q: PUSH_REFUSED_QUESTION, answer: first }],
-                why: reason.join(' '),
-                ...noted,
-              };
-            }
-            // Only the reason of an allow may hold a blank word, which the schema let through.
-            if (answers.some((answer) => !NonEmpty.safeParse(answer).success)) {
-              return { refused: 'an answer must not be empty' };
-            }
-            // A batch that asks nothing is decide's to refuse, with its reason.
-            if (asked.length > 0 && answers.length !== asked.length) {
-              const questions = asked.length === 1 ? '1 question' : `${asked.length} questions`;
-              const typed = typedAnswers(calledOf(state(), batch), answerFormsAt(state(), batch));
-              return {
-                refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
-              };
-            }
+      changeBatch(
+        'answer',
+        issue,
+        context,
+        async (batch, issued, state) => {
+          const asked = questionsOf(state(), batch);
+          const noted = note === undefined ? {} : { note };
+          // The words after allow are its reason, which the engine checks.
+          const [first, ...reason] = answers;
+          const open = answerableFindings(state(), batch);
+          // A findings stop asks no question: its open findings are answered by their numbers, and
+          // the engine checks each is in exactly one list. At a stop that offers the
+          // answer, other words are refused with the line to type.
+          if (asked.length === 0 && (first === 'fix' || first === 'ignore' || open !== undefined)) {
+            const findings = findingsWords(answers, calledOf(state(), batch));
+            if ('refused' in findings) return findings;
+            // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger:
+            // git says which, and the engine runs none.
+            const fixed =
+              findings.fix === 'all' ? (open ?? []).map((_, at) => at + 1) : findings.fix;
+            const gauger = (await context.gaugerFixes?.(state(), batch, open ?? [], fixed)) ?? [];
             return {
               kind: 'answer',
               ...issued(batch),
-              // One answer to each question: the check above leaves no question without one.
-              answers: asked.flatMap((q, i) =>
-                answers.slice(i, i + 1).map((answer) => ({ q, answer })),
-              ),
+              answers: [],
+              findings: { ...findings, ...(gauger.length === 0 ? {} : { gauger }) },
               ...noted,
             };
-          },
-          true,
-        ),
+          }
+          if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
+            return {
+              kind: 'answer',
+              ...issued(batch),
+              answers: [{ q: PUSH_REFUSED_QUESTION, answer: first }],
+              why: reason.join(' '),
+              ...noted,
+            };
+          }
+          // Only the reason of an allow may hold a blank word, which the schema let through.
+          if (answers.some((answer) => !NonEmpty.safeParse(answer).success)) {
+            return { refused: 'an answer must not be empty' };
+          }
+          // A batch that asks nothing is decide's to refuse, with its reason.
+          if (asked.length > 0 && answers.length !== asked.length) {
+            const questions = asked.length === 1 ? '1 question' : `${asked.length} questions`;
+            const typed = typedAnswers(calledOf(state(), batch), answerFormsAt(state(), batch));
+            return {
+              refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
+            };
+          }
+          return {
+            kind: 'answer',
+            ...issued(batch),
+            // One answer to each question: the check above leaves no question without one.
+            answers: asked.flatMap((q, i) =>
+              answers.slice(i, i + 1).map((answer) => ({ q, answer })),
+            ),
+            ...noted,
+          };
+        },
+        true,
         note,
       ),
   }),
@@ -1298,14 +1294,20 @@ export const commands: readonly RegisteredCommand[] = [
       // Before the store opens, so a commit git cannot resolve records nothing.
       const resolved = await context.resolveRewindCommits(commits);
       if ('refused' in resolved) return failed('rewind', resolved.refused);
-      const rewound = await changeBatch('rewind', issue, context, (batch, issued) => ({
-        kind: 'rewind',
-        ...issued(batch),
-        toStepId: step,
-        shas: Object.fromEntries(resolved.commits),
-        ...(note === undefined ? {} : { note }),
-      }));
-      return withNoteWarning(rewound, note);
+      return changeBatch(
+        'rewind',
+        issue,
+        context,
+        (batch, issued) => ({
+          kind: 'rewind',
+          ...issued(batch),
+          toStepId: step,
+          shas: Object.fromEntries(resolved.commits),
+          ...(note === undefined ? {} : { note }),
+        }),
+        false,
+        note,
+      );
     },
   }),
   define({
