@@ -152,7 +152,7 @@ describe('budgetReporter', () => {
       over[0] ?? '',
       /^✖ test\/unit\/a\.test\.ts used 5\.10 s of CPU time, over the 5 s budget/,
     );
-    assert.match(over[0] ?? '', /test\/integration\//);
+    assert.match(over[0] ?? '', /fake runner on its recorded answers.*ADR 1673/);
   });
 
   // Threads (garbage collection, coverage) can use more CPU time than the wall time passed.
