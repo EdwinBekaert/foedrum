@@ -27,6 +27,7 @@ import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
 import { describeState, failingParts, issueOf, stuckOn, unreadable } from './status.ts';
+import { stuckCounts } from './stuck-counts.ts';
 
 /** A Stuck batch's state and what it waits for; what happened is under it. */
 const stuckHead = (state: State, batch: Batch): string => {
@@ -75,7 +76,8 @@ export const formatStuck = (state: State): string => {
         ),
   );
   const also = marked.length === 0 ? [] : ['', ...marked];
-  if (stuck.length === 0) return `${['No Stuck batches.', ...also].join('\n')}\n`;
+  const counts = stuckCounts(state);
+  if (stuck.length === 0) return `${['No Stuck batches.', ...also, ...counts].join('\n')}\n`;
   // One whose rendering throws is still listed, with what it offers.
   const read = <T>(reading: () => T, instead: (error: unknown) => T): T => {
     try {
@@ -152,5 +154,5 @@ export const formatStuck = (state: State): string => {
     ];
   });
   const count = `${stuck.length} Stuck ${stuck.length === 1 ? 'batch' : 'batches'}`;
-  return `${[count, '', ...lines, ...also].join('\n')}\n`;
+  return `${[count, '', ...lines, ...also, ...counts].join('\n')}\n`;
 };
