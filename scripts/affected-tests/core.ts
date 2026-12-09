@@ -47,44 +47,15 @@ const SPECIFIER = /(?:\bfrom\s*|\bimport\s*|\bimport\s*\(\s*)(['"])(\.\.?\/[^'"\
 const importsOf = (path: string, text: string): string[] =>
   [...text.matchAll(SPECIFIER)].map((match) => posix.join(posix.dirname(path), match[2] as string));
 
-/**
- * Whether a file, by its path and text, is a test against the installed `claude`: an
- * integration test that imports the real-claude helper.
- */
-export const isRealClaudeTest = (path: string, text: string): boolean =>
-  /^test\/integration\/.+\.test\.ts$/.test(path) &&
-  importsOf(path, text).includes('test/helpers/real-claude.ts');
-
 /** The options of `node scripts/affected-tests.ts`, each false when the command line leaves it out. */
 export interface AffectedArgs {
-  realClaude: boolean;
-  all: boolean;
   untested: boolean;
 }
 
-/**
- * The options of the command line, without node and the script; it throws on one it does not know,
- * and on --untested together with --real-claude or --all, which it would drop.
- */
+/** The options of the command line, without node and the script; it throws on one it does not know. */
 export const affectedArgsOf = (argv: readonly string[]): AffectedArgs => {
-  const { values } = parseArgs({
-    args: [...argv],
-    options: {
-      'real-claude': { type: 'boolean' },
-      all: { type: 'boolean' },
-      untested: { type: 'boolean' },
-    },
-  });
-  if (values.untested === true) {
-    for (const other of ['real-claude', 'all'] as const) {
-      if (values[other] === true) throw new Error(`--untested cannot go with --${other}`);
-    }
-  }
-  return {
-    realClaude: values['real-claude'] === true,
-    all: values.all === true,
-    untested: values.untested === true,
-  };
+  const { values } = parseArgs({ args: [...argv], options: { untested: { type: 'boolean' } } });
+  return { untested: values.untested === true };
 };
 
 // Who imports each file.
@@ -128,13 +99,11 @@ export const untestedFiles = (texts: ReadonlyMap<string, string>): string[] => {
 
 /**
  * The test files a change reaches: `changed` are the changed paths, relative to the checkout with
- * `/`; `texts` holds every TypeScript file of the working tree by such a path; `isTest` says which
- * of them are the test files to reach, npm run check's by default.
+ * `/`; `texts` holds every TypeScript file of the working tree by such a path.
  */
 export const affectedTests = (
   changed: readonly string[],
   texts: ReadonlyMap<string, string>,
-  isTest: (path: string, text: string) => boolean = isTestFile,
   reach: Reach = 'chain',
 ): Affected => {
   const everything = changed.find(reachesEverything);
@@ -166,7 +135,7 @@ export const affectedTests = (
   const testsIn = (paths: Iterable<string>): string[] =>
     [...paths].filter((path) => {
       const text = texts.get(path);
-      return text !== undefined && isTest(path, text);
+      return text !== undefined && isTestFile(path);
     });
   const code = changed.filter((path) => path.endsWith('.ts'));
   // The files that read the generated schemas reach their importers through the chain.

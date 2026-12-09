@@ -32,6 +32,7 @@ import type {
   WaitCondition,
   WorktreeRef,
 } from '../schemas/events.ts';
+import type { Lesson } from '../schemas/lesson.ts';
 import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
@@ -547,7 +548,16 @@ export type Taught =
   /** A findings route ran out of rounds with `open` findings. */
   | { kind: 'rounds-out'; stepId: string; open: readonly OpenFinding[] }
   /** An answer to the list of `proposals`, as the question numbered them, accepting `accepted`. */
-  | { kind: 'list'; stepId: string; proposals: readonly string[]; accepted: readonly number[] };
+  | {
+      kind: 'list';
+      stepId: string;
+      proposals: readonly string[];
+      /** The id and sources of each proposal, in the order of `proposals`. */
+      lessons: readonly Lesson[];
+      accepted: readonly number[];
+      /** How many batches the store held when the list was answered. */
+      answeredAt: number;
+    };
 
 /** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
 const askingOf = (
@@ -1403,7 +1413,15 @@ function apply(state: State, event: Event): State {
       if (accepted !== undefined && asking !== undefined) {
         // Each question's last option is `none`, which is no proposal.
         const proposals = asking.questions.flatMap(({ options }) => options.slice(0, -1));
-        const list: Taught = { kind: 'list', stepId: asking.stepId, proposals, accepted };
+        const lessons = asking.questions.flatMap((question) => question.lessons ?? []);
+        const list: Taught = {
+          kind: 'list',
+          stepId: asking.stepId,
+          proposals,
+          lessons,
+          accepted,
+          answeredAt: state.batches.size,
+        };
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           ...taughtMore(batch, [list]),
