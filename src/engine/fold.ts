@@ -1393,10 +1393,11 @@ function apply(state: State, event: Event): State {
       const { reason, options, remindAt } = event;
       return updateBatch(state, event.batchId, (batch) => {
         // A reminder of the batch's stop is no stop of its own; a new stop at the step the latest
-        // resolution went to says that resolution failed.
+        // resolution went to says that resolution failed, unless it is not about the step's work.
         const reminder = batch.lane.kind === 'stuck';
+        const judges = !reminder && !NOT_THE_STEPS_WORK.has(reason.kind);
         const earlierStops =
-          (reminder ? batch : settle(batch, stepOfReason(reason), false)).stops ?? [];
+          (judges ? settle(batch, stepOfReason(reason), false) : batch).stops ?? [];
         const stops = reminder
           ? earlierStops
           : [
@@ -2218,6 +2219,13 @@ function resolving(batch: Batch, resolution: Resolution): Batch {
     ? withLatestStop(batch, (stop) => ({ ...stop, resolution }))
     : batch;
 }
+
+/** Stops that say nothing of whether a step's work held: a person's stop, a wait, a parked attempt. */
+const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
+  'stopped',
+  'order_changed',
+  'waiting_for_session',
+]);
 
 const stepOfReason = (reason: StuckReason): string | undefined =>
   'stepId' in reason ? reason.stepId : undefined;

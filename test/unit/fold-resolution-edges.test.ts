@@ -6,7 +6,16 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { blocked, ordered, ran, retried, stuck } from '../helpers/stop-events.ts';
+import {
+  blocked,
+  deadline,
+  ordered,
+  ran,
+  retried,
+  rewoundTo,
+  stopAt,
+  stuck,
+} from '../helpers/stop-events.ts';
 
 const routing: StuckReason = { kind: 'routing', deadlineAt: '2026-10-15T12:00:00.000Z' };
 
@@ -52,5 +61,58 @@ describe('the resolution of a stop a person approved, and of one with no step to
   it('leaves a retry of a stop with no step with no result, when a step succeeds', () => {
     const events = [ordered(), stuck(routing), retried(), ...ran('implement', 1)];
     assert.deepEqual(resolutionOf(events), { command: 'retry', by: 'ada', via: 'terminal' });
+  });
+});
+
+// Stops that come from something other than the step's own result say nothing of the retry.
+const notTheStepsResult: StuckReason[] = [
+  { kind: 'stopped', stepId: 'implement', by: 'ada', via: 'terminal' },
+  { kind: 'waiting_for_session', stepId: 'implement' },
+  {
+    kind: 'order_changed',
+    stepId: 'implement',
+    changes: [{ what: 'title', at: stopAt }],
+    more: 0,
+    upTo: stopAt,
+  },
+];
+
+describe('the result of a retry, when the batch stops again at its step for another cause (ADR 1308b)', () => {
+  for (const reason of notTheStepsResult) {
+    it(`leaves a retry with no result at a ${reason.kind} stop at the same step`, () => {
+      const events = [
+        ordered(),
+        ...ran('implement', 1, { worked: false }),
+        stuck(blocked('the tests fail')),
+        retried(),
+        stuck(reason),
+      ];
+      assert.equal(fold(events).batches.get('b1')?.stops?.length, 2);
+      assert.deepEqual(resolutionOf(events), { command: 'retry', by: 'ada', via: 'terminal' });
+    });
+  }
+});
+
+describe('the result of a rewind to a step other than the one that stopped (ADR 1308b)', () => {
+  const rewoundToPlan = (): Event[] => [
+    ordered(),
+    ...ran('plan', 1),
+    ...ran('implement', 1, { worked: false }),
+    stuck(blocked('the tests fail')),
+    rewoundTo('plan'),
+  ];
+
+  it("is worked once the rewind's own step succeeds", () => {
+    assert.equal(resolutionOf([...rewoundToPlan(), ...ran('plan', 2)])?.worked, true);
+  });
+
+  it("is failed when the batch stops at the rewind's own step again", () => {
+    assert.equal(resolutionOf([...rewoundToPlan(), stuck(deadline)])?.worked, false);
+  });
+
+  it('is not yet known when the batch stops at the step that stopped before', () => {
+    const events = [...rewoundToPlan(), stuck(blocked('the tests fail again'))];
+    assert.equal(resolutionOf(events)?.command, 'rewind');
+    assert.equal(resolutionOf(events)?.worked, undefined);
   });
 });
