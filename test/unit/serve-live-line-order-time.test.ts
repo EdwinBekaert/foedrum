@@ -45,7 +45,7 @@ describe('runServe', () => {
         f.lines.push(line);
         screen.print(line);
       },
-      terminal: screen.terminal,
+      liveLines: screen.liveLines,
       runner: () => runner,
     });
     assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));

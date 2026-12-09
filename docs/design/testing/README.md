@@ -5,7 +5,7 @@ Stability is proven, not claimed.
 | Page | What it covers |
 |---|---|
 | [Unit tests](unit.md) | No processes, the CPU-time budget |
-| [Integration tests](integration.md) | A few per tool boundary |
+| [Integration tests](integration.md) | The demo's two tests, the only ones that start a real tool, and where each tool boundary is tested instead |
 | [Fake brewer runner](fake-runner.md) | Scripted brewer behaviours |
 | [Property tests](property.md) | Invariants I1–I6 on generated scenarios |
 | [Chaos tests](chaos.md) | The real driver, killed at random points |

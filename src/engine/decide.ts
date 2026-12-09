@@ -130,6 +130,11 @@ export type HumanCommand =
         fix: readonly number[] | 'all';
         ignore: readonly number[] | 'all';
         gauger?: readonly number[];
+        words?: {
+          context?: readonly number[];
+          call?: readonly number[];
+          engine?: readonly number[];
+        };
       };
       note?: string;
     } & Issuer)
@@ -1693,6 +1698,18 @@ function answerFindings(
       `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
     );
   }
+  const worded = Object.values(lists.words ?? {}).flat();
+  const wordProblems: string[] = [];
+  for (const number of [...new Set(worded)].sort((a, b) => a - b)) {
+    if (!fix.includes(number)) wordProblems.push(`finding ${number} is not marked fix`);
+    else if (worded.filter((each) => each === number).length > 1)
+      wordProblems.push(`finding ${number} is given more than one word`);
+  }
+  if (wordProblems.length > 0) {
+    throw new Refusal(
+      `${wordProblems.join('; ')}: a word goes with a finding marked fix, once, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER} (ADR 0837)`,
+    );
+  }
   if (note !== undefined && !/\S/.test(note)) {
     throw new Refusal('answer --note takes text: the note is blank (ADR 0469)');
   }
@@ -1742,7 +1759,18 @@ function answerFindings(
     by,
     via,
     action: 'answer',
-    findings: { fix: [...fix], ignore: [...ignore], ...(split ? { gauger: toGauger } : {}) },
+    findings: {
+      fix: [...fix],
+      ignore: [...ignore],
+      ...(split ? { gauger: toGauger } : {}),
+      ...(worded.length === 0
+        ? {}
+        : {
+            words: Object.fromEntries(
+              Object.entries(lists.words ?? {}).map(([word, numbers]) => [word, [...numbers]]),
+            ),
+          }),
+    },
     ...(note === undefined ? {} : { note }),
   });
   if (first !== undefined) {

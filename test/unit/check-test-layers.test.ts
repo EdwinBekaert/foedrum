@@ -40,7 +40,8 @@ describe('checkTestLayer', () => {
     );
     for (const { problem } of problems) {
       assert.match(problem, /imports child_process/);
-      assert.match(problem, /test\/integration\//);
+      assert.match(problem, /recording Spawner.*recorded.*ADR 1673/);
+      assert.doesNotMatch(problem, /test\/integration\//);
     }
   });
 
@@ -123,7 +124,8 @@ describe('checkTestLayer and the real process runner', () => {
     for (const { problem } of problems) {
       assert.match(problem, /imports the real process runner/);
       assert.match(problem, /fake/);
-      assert.match(problem, /test\/integration\//);
+      assert.match(problem, /recording Spawner.*recorded.*ADR 1673/);
+      assert.doesNotMatch(problem, /test\/integration\//);
     }
   });
 

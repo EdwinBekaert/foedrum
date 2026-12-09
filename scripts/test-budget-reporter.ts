@@ -217,7 +217,7 @@ export const budgetReporter = ({
         ? {
             ms: budgetMs,
             name: 'budget',
-            advice: `for one test file: make it cheaper, or move real tools and file system trees to test/integration/ (ADR 0021)`,
+            advice: `for one test file: make it cheaper: a real tool goes behind a fake runner on its recorded answers, and a file system tree into a fake (ADR 0021, ADR 1673)`,
           }
         : CEILING_DIRS.some((dir) => file.startsWith(dir))
           ? {
