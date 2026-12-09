@@ -91,6 +91,21 @@ describe('foedrum through cliFromCheckout, with the mark on standard error', () 
     terminal: { stream: TerminalStream; env: Record<string, string | undefined> },
   ) => cliFromCheckout(argv, brewery(), { ...startingNothing, mark: terminal });
 
+  /**
+   * The same run with the folder of its own Brewery taken out of the output: each run changes or
+   * reads a store of its own, and some commands print the folder they looked in.
+   */
+  const foedrumWithoutFolder = async (
+    argv: string[],
+    terminal: { stream: TerminalStream; env: Record<string, string | undefined> },
+  ) => {
+    const folder = brewery();
+    const result = await cliFromCheckout(argv, folder, { ...startingNothing, mark: terminal });
+    const without = (text: string): string =>
+      text.split(folder).join('<folder>').split(folder.replaceAll('\\', '/')).join('<folder>');
+    return { ...result, stdout: without(result.stdout), stderr: without(result.stderr) };
+  };
+
   for (const argv of COMMANDS) {
     it(`draws a mark with words on the terminal while foedrum ${argv.join(' ')} reads the store, and clears it`, async () => {
       const { stream, ops, writes, shown } = recordingStream(true);
@@ -106,8 +121,14 @@ describe('foedrum through cliFromCheckout, with the mark on standard error', () 
     it(`prints the same for foedrum ${argv.join(' ')} on a terminal as off one, nothing of the mark in it: regression test`, async () => {
       const tty = recordingStream(true);
       const plain = recordingStream(false);
-      const onTerminal = await foedrum(argv, { stream: tty.stream, env: { TERM: 'xterm' } });
-      const offTerminal = await foedrum(argv, { stream: plain.stream, env: { TERM: 'xterm' } });
+      const onTerminal = await foedrumWithoutFolder(argv, {
+        stream: tty.stream,
+        env: { TERM: 'xterm' },
+      });
+      const offTerminal = await foedrumWithoutFolder(argv, {
+        stream: plain.stream,
+        env: { TERM: 'xterm' },
+      });
       assert.equal(offTerminal.exitCode, 0, offTerminal.stderr);
       assert.deepEqual(onTerminal, offTerminal);
       assert.equal(offTerminal.stderr, '');
