@@ -61,7 +61,7 @@ describe('OutDocFrontmatter', () => {
   });
 
   it('accepts every blocker kind', () => {
-    for (const blockerKind of ['findings', 'environment', 'divergence']) {
+    for (const blockerKind of ['findings', 'environment', 'divergence', 'unchanged']) {
       const frontmatter = { status: 'blocked', summary: 'Blocked', blockerKind };
       assert.equal(OutDocFrontmatter.safeParse(frontmatter).success, true, blockerKind);
     }

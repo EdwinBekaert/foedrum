@@ -7,7 +7,8 @@ import { type DocResult, readDoc } from './read.ts';
 import { BrewerQuestion, NonEmpty, type Question } from './step-outcome.ts';
 import { z } from './zod.ts';
 
-export const BlockerKind = z.enum(['findings', 'environment', 'divergence']);
+// `unchanged`: a brewer held to a commit has nothing to change, and its summary says why.
+export const BlockerKind = z.enum(['findings', 'environment', 'divergence', 'unchanged']);
 export type BlockerKind = z.infer<typeof BlockerKind>;
 
 /** The most dispositions an out doc lists, and the longest file and `why` of one. */
