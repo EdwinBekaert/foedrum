@@ -59,6 +59,11 @@ export interface LensTally {
   /** Each finding once, by its latest severity. */
   severity: Severities;
   ends: Ends;
+  /**
+   * The findings a person marked fix in an answer, by the word given with each (`none` for no
+   * word); absent while no person fixed a finding of the lens.
+   */
+  words?: { context: number; call: number; engine: number; none: number };
   /** Rounds blocked by findings no event recorded, and findings past the ones a round kept. */
   notRecorded: { rounds: number; findings: number };
   /** The sum of the finished attempts' usage. */
@@ -326,6 +331,12 @@ const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string
         }
       }
       addRounds(batch, step.id, targetOf, split);
+      for (const { stepId, attempt, finding, word } of batch.fixed ?? []) {
+        const tally = stepId === step.id ? targetOf(attempt)?.of(finding) : undefined;
+        if (tally === undefined) continue;
+        tally.words ??= { context: 0, call: 0, engine: 0, none: 0 };
+        tally.words[word ?? 'none'] += 1;
+      }
     }
   }
   return {
@@ -377,6 +388,7 @@ const tallyLines = ({
   passed,
   severity,
   ends,
+  words,
   notRecorded,
   usage,
 }: LensTally): string[] => {
@@ -398,6 +410,11 @@ const tallyLines = ({
     ...(found === 0
       ? []
       : [`  ended: ${nonZero(ends, ['fixed', 'dismissed', 'pre-existing', 'open'])}`]),
+    ...(words === undefined
+      ? []
+      : [
+          `  fixed by word: ${nonZero({ ...words, 'no word': words.none }, ['context', 'call', 'engine', 'no word'])}`,
+        ]),
     ...(passed.length === 0 ? [] : [`  rounds to pass: ${toPass(passed)}`]),
     ...(unknown.length === 0 ? [] : [`  not recorded: ${unknown.join(', ')}`]),
     tokensLine(usage),
