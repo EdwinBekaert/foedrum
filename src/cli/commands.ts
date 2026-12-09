@@ -26,7 +26,6 @@ import {
   type Rank,
   type State,
 } from '../engine/fold.ts';
-import { foldInSlices } from '../engine/fold-slices.ts';
 import { type Handover, handoverLines, handoversOf } from '../engine/handover.ts';
 import {
   intakeQueue,
@@ -104,7 +103,7 @@ import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
-import { reading } from './wait-mark.ts';
+import { readFolded, reading } from './wait-mark.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
 export interface RegisteredCommand {
@@ -277,10 +276,7 @@ const readBrewery = async (
     let state: State;
     try {
       // The mark is cleared before `show` answers.
-      ({ events, state } = await reading(mark, async () => {
-        const stored = store.eventsAfter(0);
-        return { events: stored, state: await foldInSlices(stored.map(({ event }) => event)) };
-      }));
+      ({ events, state } = await readFolded(mark, store));
     } catch (error) {
       if (error instanceof InvalidLogError) return failed(command, error.message);
       throw error;
