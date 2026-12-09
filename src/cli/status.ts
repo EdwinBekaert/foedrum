@@ -76,6 +76,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `needs input at ${reason.stepId}: the brewer asked ${length} ${length === 1 ? 'question' : 'questions'}`;
     }
     case 'blocked':
+      if (reason.blockerKind === 'unchanged') {
+        return `stopped at ${reason.stepId}: nothing to change: ${reason.summary}`;
+      }
       return `blocked at ${reason.stepId} (${reason.blockerKind}): ${reason.summary}`;
     case 'attempts_exhausted':
       return `attempts exhausted at ${reason.stepId} after ${reason.attempts}: ${plainReason(reason.lastReason)}`;

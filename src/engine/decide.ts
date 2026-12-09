@@ -1095,6 +1095,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         // Another round would hit the same wall, or the plan does not match reality.
         case 'environment':
         case 'divergence':
+        case 'unchanged':
           // A push the secret scan refused waits with what it found.
           stick(
             draft,

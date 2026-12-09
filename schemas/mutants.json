@@ -844,7 +844,8 @@
           "enum": [
             "findings",
             "environment",
-            "divergence"
+            "divergence",
+            "unchanged"
           ]
         },
         "mutants": {
