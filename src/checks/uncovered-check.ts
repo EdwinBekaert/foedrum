@@ -3,7 +3,7 @@
 // docs/design/checks/test-map.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
-import { readCoverage } from '../formats/coverage-files.ts';
+import { readCoverage, readSource } from '../formats/coverage-files.ts';
 import { type CoverageReport, mergeReports } from '../formats/coverage-report.ts';
 import { commonChange } from '../formats/unified-diff.ts';
 import { foldsCase } from '../platform/paths.ts';
@@ -15,6 +15,7 @@ import {
   type WorktreeRef,
 } from '../schemas/events.ts';
 import type { TestMap } from '../schemas/test-map.ts';
+import { withoutAfterFinally } from './after-finally.ts';
 import type { CheckRunnerOptions } from './check-runner.ts';
 import { blocked, ranChanged } from './gravity.ts';
 import type { ModuleReports } from './module-reports.ts';
@@ -231,10 +232,20 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
         reportsRead.push(report.report);
       }
     }
+    // V8's unreachable branch is told from a real one by the text of the file as the tip has it.
+    const source = options.testMap?.source ?? readSource;
+    const sources = new Map(
+      measured
+        ? changed.flatMap(({ path }) => {
+            const text = source(path, worktree.path);
+            return text === undefined ? [] : [[path, text] as const];
+          })
+        : [],
+    );
     const verdict = judgeCoverage({
       modules,
       changed,
-      report: mergeReports(reportsRead),
+      report: withoutAfterFinally(mergeReports(reportsRead), sources, foldCase),
       foldCase,
     });
     const listing = listingOf(verdict);

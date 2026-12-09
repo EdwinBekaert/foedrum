@@ -51,6 +51,12 @@ function coberturaFiles(root: string, pattern: string): string[] {
     .sort();
 }
 
+/** The text of the file at `path` under `root`, or none for one that is missing, too large or not a plain file. */
+export function readSource(path: string, root: string): string | undefined {
+  const read = readOutDocFile(join(root, ...path.split('/')), MAX_REPORT_BYTES, root);
+  return read.kind === 'text' ? read.text : undefined;
+}
+
 /** The coverage at `path`, a file or a folder pattern relative to `root`, or why it is not read. */
 export function readCoverage(format: CoverageFormat, path: string, root: string): ReadCoverage {
   const one = (file: string, parse: (text: string) => ReadCoverage): ReadCoverage | undefined => {
