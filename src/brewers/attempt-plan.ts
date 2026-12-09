@@ -28,7 +28,7 @@ import {
   type Step,
   sinceRewind,
 } from '../engine/fold.ts';
-import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
+import { refusedByGuard, TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -68,6 +68,7 @@ import {
   MutantsOutDoc,
   missingNote,
   OutDocFrontmatter,
+  OutDocSummary,
   POLISHING,
   PolishingOutDoc,
   PULL_REQUEST,
@@ -1933,7 +1934,7 @@ function failedBefore(batch: Batch, ref: AttemptRef) {
   if (step?.attempts.get(ref.attempt)?.retry !== true) return undefined;
   const before = step.attempts.get(ref.attempt - 1);
   if (before?.phase !== 'finished' || before.outcome.kind !== 'failed') return undefined;
-  return { attempt: before.attempt, outcome: before.outcome };
+  return { attempt: before.attempt, outcome: before.outcome, finishedAt: before.finishedAt };
 }
 
 /**
@@ -1971,7 +1972,12 @@ export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   }
   // The engine's text, which can quote what the brewer wrote.
   const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
-  const text = `The attempt before this one, ${ref.stepId}#${before.attempt}, failed: ${said}`;
+  const handedOver =
+    refusedByGuard(before.outcome) &&
+    gaugerRoundOf(batch, ref.stepId, before.finishedAt) !== undefined;
+  const text = handedOver
+    ? `The attempt before this one, ${ref.stepId}#${before.attempt}, was handed over to the Gauger. This is the reason for the hand-over, not a list of lines to restore: ${said}`
+    : `The attempt before this one, ${ref.stepId}#${before.attempt}, failed: ${said}`;
   return {
     name: 'retry',
     source: { kind: 'retry', step: ref.stepId, attempt: before.attempt },
@@ -1984,8 +1990,47 @@ export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undef
  * attempt, its commit and its out doc's summary, and that the lines the refusal named are now the
  * Gauger's to keep; none for any other attempt.
  */
-export function handBackInputOf(_batch: Batch, _ref: AttemptRef): PromptInput | undefined {
-  throw new Error('not implemented');
+export function handBackInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const before = failedBefore(batch, ref);
+  if (before === undefined || !refusedByGuard(before.outcome)) return undefined;
+  const round = gaugerRoundOf(batch, ref.stepId, before.finishedAt);
+  if (round === undefined) return undefined;
+  // The Gauger's out doc is model text.
+  const said = findSecrets(round.summary, () => false).length > 0 ? leftOutReason : round.summary;
+  const text = [
+    `The tests guard refused the attempt before this one, ${ref.stepId}#${before.attempt}, and the Gauger's round ${round.step}#${round.attempt} took over: it committed ${round.tip}. Its summary: ${said}`,
+    "The lines of the tests the refusal named are now the Gauger's. Keep them as they are at the start of this attempt; do not put the old lines back.",
+  ].join('\n\n');
+  return {
+    source: { kind: 'hand-back', step: ref.stepId, gauger: round.step, attempt: round.attempt },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'hand-back input'),
+  };
+}
+
+/**
+ * The latest round that succeeded on a commit after a failed route from `refused` sent it, started
+ * once the attempt of `refused` that ended at `refusedAt` was over: the Gauger's round of that
+ * attempt's guard hand-over, never one an attempt before it had.
+ */
+function gaugerRoundOf(batch: Batch, refused: string, refusedAt: string) {
+  let latest: { step: string; attempt: number; tip: string; summary: string } | undefined;
+  for (const step of batch.steps.values()) {
+    for (const each of step.attempts.values()) {
+      if (each.phase !== 'finished' || each.outcome.kind !== 'succeeded') continue;
+      const route = roundRouteOf(step, each.attempt);
+      const out = OutDocSummary.safeParse(each.outcome.output);
+      if (
+        route?.from === refused &&
+        route.why === 'failed' &&
+        each.startedAt >= refusedAt &&
+        each.tip !== undefined &&
+        out.success
+      ) {
+        latest = { step: step.id, attempt: each.attempt, tip: each.tip, summary: out.data.summary };
+      }
+    }
+  }
+  return latest;
 }
 
 /** A reading that did not pass, as the route input shows it: the check, how it ended, its tail. */
