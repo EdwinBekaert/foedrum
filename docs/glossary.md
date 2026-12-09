@@ -94,5 +94,5 @@ Choose a recipe by what the work is and what it can reach, not by its size ([ADR
 | Pilot batch | Spike or research |
 | Infection check | Bug triage |
 | Guest tasting | Review someone else's pull request |
-| Re-pitch | Re-review a pull request after fixes |
+| Repitch | What the Brewery keeps of what its batches learned: a recipe whose cropper proposes rules and guidance changes, which a person accepts by number |
 | Refresh | Dependency upgrades |

@@ -125,6 +125,49 @@ const brewNip = async (scripts: Record<string, readonly Behaviour[]>): Promise<s
     event.type === 'step.started' ? [event.stepId] : [],
   );
 
+/**
+ * An order brewed with the default Nip whose Cellarman finds an older test wrong `blocks` times
+ * before it would pass: each block sends the batch back through the Gauger, and the scripts hold
+ * a round more than the route may use, so a route that goes on has a behaviour to play.
+ */
+const brewCellarmanBlocks = (blocks: number): Promise<Event[]> => {
+  const done = behave.succeed();
+  const wrong = behave.blocked('findings', 'An older test expects the wrong slug');
+  const rounds = (): Behaviour[] => Array.from({ length: blocks + 1 }, () => done);
+  return brewNipEvents({
+    survey: [done],
+    'survey-check': [done],
+    map: [done],
+    gauge: rounds(),
+    red: rounds(),
+    'taste-tests': rounds(),
+    implement: [...Array.from({ length: blocks }, () => wrong), done],
+    fine: [done],
+    green: [done],
+    correctness: [done],
+    acceptance: [done],
+    security: [done],
+    'design-conformance': [done],
+    'open-pull-request': [done],
+  });
+};
+
+/** The steps `events` started, in order. */
+const startedIn = (events: readonly Event[]): string[] =>
+  events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
+
+/** The Gauger's round with the steps that follow it up to the Cellarman. */
+const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
+const FROM_FINER = [
+  'fine',
+  'green',
+  'correctness',
+  'acceptance',
+  'security',
+  'design-conformance',
+  'open-pull-request',
+];
+
 describe('the default Nip', () => {
   it('a batch with no map has its first step propose one and brews with it', async () => {
     // The recipe's line: survey and its check before the Gauger. That a survey ends without a
@@ -246,6 +289,59 @@ describe('the default Nip', () => {
       'design-conformance',
       'open-pull-request',
     ]);
+  });
+
+  it('sends a Cellarman that finds an older test wrong a second time back to the Gauger again', async () => {
+    const started = startedIn(await brewCellarmanBlocks(2));
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...FROM_FINER,
+    ]);
+  });
+
+  it('sends a Cellarman that finds an older test wrong a third time back to the Gauger once more', async () => {
+    const started = startedIn(await brewCellarmanBlocks(3));
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...FROM_FINER,
+    ]);
+  });
+
+  it('is Stuck with three rounds when the Cellarman finds an older test wrong a fourth time', async () => {
+    const events = await brewCellarmanBlocks(4);
+    assert.deepEqual(startedIn(events), [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+    ]);
+    const lane = fold(events).batches.get('b1')?.lane;
+    assert.equal(lane?.kind, 'stuck');
+    const reason = lane?.kind === 'stuck' ? lane.reason : undefined;
+    assert.deepEqual(
+      reason?.kind === 'blocked'
+        ? {
+            stepId: reason.stepId,
+            blockerKind: reason.blockerKind,
+            rounds: reason.roundsOut?.rounds,
+          }
+        : reason,
+      { stepId: 'implement', blockerKind: 'findings', rounds: 3 },
+    );
   });
 
   it('sends a Cellarman whose change fails the green checks back to try again, once', async () => {

@@ -16,6 +16,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Recipe, RouteWhy } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -33,6 +34,54 @@ const loaded = (): Extract<LoadedRecipes, { valid: true }> => {
 const found = (name: string): Recipe => loaded().recipes.find(name) ?? assert.fail(`no ${name}`);
 
 const WHYS: readonly RouteWhy[] = ['failed', 'findings', 'pull_request'];
+
+/**
+ * An order brewed with the default deep-brew whose Cellarman finds an older test wrong `blocks`
+ * times before it would pass: each block sends the batch back through the Gauger, and the scripts
+ * hold a round more than the route may use, so a route that goes on has a behaviour to play.
+ */
+const brewCellarmanBlocks = async (blocks: number) => {
+  const done = behave.succeed();
+  const wrong = behave.blocked('findings', 'An older test expects the wrong slug');
+  const rounds = (): Behaviour[] => Array.from({ length: blocks + 1 }, () => done);
+  const store = openSqliteEventStore(':memory:');
+  try {
+    const brewing = createBrewing({
+      store,
+      runner: fakeBrewerRunner({
+        survey: [done],
+        'survey-check': [done],
+        map: [done],
+        gauge: rounds(),
+        red: rounds(),
+        'taste-tests': rounds(),
+        implement: [...Array.from({ length: blocks }, () => wrong), done],
+        fine: [done],
+        green: [done],
+        mutants: [done],
+        taste: [done],
+        'open-pull-request': [done],
+      }),
+      recipes: loaded().recipes,
+      clock: () => new Date('2026-11-10T12:00:00.000Z'),
+    });
+    assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+    const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+    assert.ok(brewing.command({ ...route, source: 'label' }));
+    await brewing.drive();
+    return [...brewing.events()];
+  } finally {
+    store.close();
+  }
+};
+
+/** The steps `events` started, in order. */
+const startedIn = (events: readonly Event[]): string[] =>
+  events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
+
+/** The Gauger's round with the steps that follow it up to the Cellarman. */
+const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
+const FROM_FINER = ['fine', 'green', 'mutants', 'taste', 'open-pull-request'];
 
 describe('the default deep-brew', () => {
   it("deep-brew loads with type brew and nip's steps from survey to the pull request", () => {
@@ -100,6 +149,65 @@ describe('the default deep-brew', () => {
     assert.equal(brewers.find('deep-brew', 'taste')?.blocking, true);
     assert.equal(deep.routesTo('taste', 'findings'), 'implement');
     assert.equal(deep.maxRounds('taste', 'findings'), 3);
+  });
+
+  it("deep-brew's Cellarman findings about an older test go back to the Gauger, three rounds", () => {
+    const deep = found('deep-brew');
+    assert.equal(deep.routesTo('implement', 'findings'), 'gauge');
+    assert.equal(deep.maxRounds('implement', 'findings'), 3);
+  });
+
+  it('deep-brew sends a Cellarman that finds an older test wrong a second time back to the Gauger again', async () => {
+    const started = startedIn(await brewCellarmanBlocks(2));
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...FROM_FINER,
+    ]);
+  });
+
+  it('deep-brew sends a Cellarman that finds an older test wrong a third time back to the Gauger once more', async () => {
+    const started = startedIn(await brewCellarmanBlocks(3));
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...FROM_FINER,
+    ]);
+  });
+
+  it('deep-brew is Stuck with three rounds when the Cellarman finds an older test wrong a fourth time', async () => {
+    const events = await brewCellarmanBlocks(4);
+    assert.deepEqual(startedIn(events), [
+      'survey',
+      'survey-check',
+      'map',
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+      ...TO_CELLARMAN,
+    ]);
+    const lane = fold(events).batches.get('b1')?.lane;
+    assert.equal(lane?.kind, 'stuck');
+    const reason = lane?.kind === 'stuck' ? lane.reason : undefined;
+    assert.deepEqual(
+      reason?.kind === 'blocked'
+        ? {
+            stepId: reason.stepId,
+            blockerKind: reason.blockerKind,
+            rounds: reason.roundsOut?.rounds,
+          }
+        : reason,
+      { stepId: 'implement', blockerKind: 'findings', rounds: 3 },
+    );
   });
 
   it("deep-brew's failed green check goes back to the Cellarman, two rounds", () => {

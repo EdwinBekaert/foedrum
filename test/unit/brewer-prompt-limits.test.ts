@@ -8,6 +8,13 @@ import { describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import {
+  LEARNING_LIST,
+  learningListOutDocOf,
+  MAX_PROPOSAL_LINE,
+  MOST_PROPOSALS,
+} from '../../src/schemas/learning-list.ts';
+import { MOST_SOURCES } from '../../src/schemas/lesson.ts';
+import {
   FINING,
   FiningOutDoc,
   GAUGE,
@@ -205,6 +212,19 @@ const brewers: Record<string, Expected> = {
       ['regressionTests', MOST_TESTS, 'names'],
       ['tests', MAX_TEST_NAME, 'characters'],
       ['regressionTests', MAX_TEST_NAME, 'characters'],
+    ],
+    unstated: noDispositions,
+  },
+  // Its proposals' sources, text and scope; the engine builds the question, so no `questions` field.
+  cropper: {
+    name: LEARNING_LIST,
+    schema: learningListOutDocOf(['nip', 'mash']),
+    stated: [
+      ...handover,
+      ['proposals', MOST_PROPOSALS, 'proposals'],
+      ['text', MAX_PROPOSAL_LINE, 'characters'],
+      ['scope', MAX_PROPOSAL_LINE, 'characters'],
+      ['sources', MOST_SOURCES, 'sources'],
     ],
     unstated: noDispositions,
   },
