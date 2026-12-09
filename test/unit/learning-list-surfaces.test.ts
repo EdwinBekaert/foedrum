@@ -1,6 +1,6 @@
-// What each surface shows of a learning list's proposal evidence (ADR 0908f): `foedrum stuck` and
+// What each surface shows of a learning list's proposal evidence (ADR 1688): `foedrum stuck` and
 // the status comment show a proposal whole, then its first five distinct sources and how many more,
-// a part cut at 200 characters; serve's line and the status --watch board show none of it, only the
+// each handover line cut at 160 characters; serve's line and the status --watch board show none of it, only the
 // count of questions. Each surface reads the option the list's question holds, which is built here
 // from a folded store; the expected text is written out from the fixtures, not read back.
 
@@ -44,8 +44,8 @@ const longStore = () => storeOf(numberedRuns(50, 'x'.repeat(400)));
 
 const FIVE_PARTS =
   'evidence 1-1 gauge#1: "line 1" evidence 2-1 gauge#1: "line 2" evidence 3-1 gauge#1: "line 3" evidence 4-1 gauge#1: "line 4" evidence 5-1 gauge#1: "line 5"';
-/** The part of source `n` when its handover line is cut: 23 characters of prefix, 176 of line, `…`. */
-const cutPart = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(176)}…`;
+/** The part of source `n` when its handover line is cut: 159 characters of line, `…`, in its quotes. */
+const cutPart = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(159)}…"`;
 const FIVE_CUT_PARTS = [1, 2, 3, 4, 5].map(cutPart).join(' ');
 
 /** `text` as the status comment shows it: a `#` is escaped, as every Markdown character is. */
@@ -67,7 +67,7 @@ describe('foedrum stuck: the evidence of a proposal is bounded (ADR 0908f)', () 
     assert.doesNotMatch(text, /evidence 6-1|line 50/);
   });
 
-  it('prints a part cut at 200 characters, so one proposal of fifty sources stays about a thousand characters', () => {
+  it('prints each handover line cut at 160 characters, so one proposal of fifty sources stays about a thousand characters', () => {
     const text = stuckText(stuckOnList([wide()], longStore()));
     const expected = `  1. Which proposals do you accept? (${HEAD} ${FIVE_CUT_PARTS} and 45 more sources, none; recommended: none)`;
     assert.ok(text.split('\n').includes(expected), text);
@@ -109,7 +109,7 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
     assert.doesNotMatch(text, /evidence 6-1|line 50/);
   });
 
-  it('shows the proposal whole and each part cut at 200 characters, with the count of more past the first thousand', () => {
+  it('shows the proposal whole and each handover line cut at 160 characters, with the count of more past the first thousand', () => {
     const long = 'T'.repeat(300);
     const scope = 'S'.repeat(300);
     const text = commentOf([proposalOf('wide', long, numberedSources(50), { scope })], longStore());

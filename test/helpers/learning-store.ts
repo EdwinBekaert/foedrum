@@ -2,18 +2,23 @@
 // list shows of its evidence (ADR 0908f): each run is one attempt that left handover lines.
 
 import { fold, type State } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 
-/** One finished attempt `attempt` of `step` in `batch`, with the handover lines it left. */
+/**
+ * One attempt `attempt` of `step` in `batch`, with the handover lines and the receipt it left. It
+ * finished, unless `unfinished` says it started and never ended.
+ */
 export interface Run {
   batch: string;
   step?: string;
   attempt?: number;
   handover: string[];
+  receipt?: Receipt;
+  unfinished?: boolean;
 }
 
 /** The state of a store whose batches ran `runs`; a batch is ordered once, for issue `issue`. */
@@ -24,12 +29,21 @@ export const storeOf = (runs: readonly Run[]): State => {
       eventBuilders['batch.ordered']({ batchId, order: { issue: n + 1 }, routeBy: at }),
       recipeChosenBy.label({ batchId, recipe: 'stout', reason: 'label' }),
     ]),
-    ...runs.flatMap(({ batch, step = 'gauge', attempt = 1, handover }) => {
+    ...runs.flatMap(({ batch, step = 'gauge', attempt = 1, handover, receipt, unfinished }) => {
       const ref = { batchId: batch, stepId: step, attempt };
       return [
         eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
         eventBuilders['step.started']({ ...ref, at }),
-        eventBuilders['step.finished']({ ...ref, at, handover }),
+        ...(unfinished === true
+          ? []
+          : [
+              eventBuilders['step.finished']({
+                ...ref,
+                at,
+                handover,
+                ...(receipt === undefined ? {} : { receipt }),
+              }),
+            ]),
       ];
     }),
   ];

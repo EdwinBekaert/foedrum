@@ -1,12 +1,14 @@
-// How much of a proposal's evidence an option of a learning list shows (ADR 0908f): the proposal
+// How much of a proposal's evidence an option of a learning list shows (ADR 1688): the proposal
 // whole, then the first five distinct sources it cites, one evidence part each, then `and <k> more
-// sources`; a part is cut at 200 characters, ending in `…`, as the lines of a finding are. A source
-// cited twice is one source. Folded events; no process starts. The expected options are written
-// out here, from the fixtures, never read back from the code under test.
+// sources`; each handover line of a part is cut at 160 characters before it is quoted, ending in
+// `…`, as the lines of a finding are. A source cited twice is one source. Folded events; no process
+// starts. The expected options are written out here, from the fixtures, never read back from the
+// code under test.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
+import type { Receipt } from '../../src/schemas/events.ts';
 import {
   cite,
   numberedRuns,
@@ -182,18 +184,58 @@ describe('learningQuestion: a source cited twice is shown once (ADR 0908f)', () 
   });
 });
 
-describe('learningQuestion: a part of the evidence is cut at 200 characters (ADR 0908f)', () => {
-  // The part of source 1-1 is `evidence 1-1 gauge#1: "`, the line and a closing quote: 23 characters
-  // before the line, so a line of 176 characters ends the part at the 200th and one of 177 is cut.
-  const prefix = 'evidence 1-1 gauge#1: "';
+describe('learningQuestion: a handover line of the evidence is cut at 160 characters (ADR 1688)', () => {
+  // A line is cut before it is quoted, so every part still closes its quotes and no escape is split:
+  // the line of 161 characters or more keeps its first 159 and an ellipsis, inside its quotes.
+  const prefix = 'evidence 1-1 gauge#1:';
 
-  it('cuts a part of 201 characters to 199 and an ellipsis, with no closing quote', () => {
-    const store = storeOf([{ batch: '1-1', handover: ['y'.repeat(177)] }]);
-    const option = optionOf(
+  const optionOfLines = (handover: string[], more: { receipt?: Receipt } = {}): string =>
+    optionOf(
       proposalOf('cut', 'A stub throws not implemented', [cite('1-1')]),
-      store,
+      storeOf([{ batch: '1-1', handover, ...more }]),
     );
-    assert.equal(option, `${HEAD} ${prefix}${'y'.repeat(176)}…`);
+
+  it('cuts a line of 161 characters to 159 and an ellipsis, with its closing quote', () => {
+    assert.equal(optionOfLines(['y'.repeat(161)]), `${HEAD} ${prefix} "${'y'.repeat(159)}…"`);
+  });
+
+  it('keeps a line of exactly 160 characters whole', () => {
+    assert.equal(optionOfLines(['y'.repeat(160)]), `${HEAD} ${prefix} "${'y'.repeat(160)}"`);
+  });
+
+  it('cuts a line before its quotes are escaped, so no escape is cut in two', () => {
+    // 175 `y` then a quote: quoted first, the cut would fall inside the escape `\"`.
+    assert.equal(
+      optionOfLines([`${'y'.repeat(175)}"z`]),
+      `${HEAD} ${prefix} "${'y'.repeat(159)}…"`,
+    );
+  });
+
+  it('escapes a quote that the cut keeps as the last character of the line, and closes the quotes', () => {
+    assert.equal(
+      optionOfLines([`${'y'.repeat(158)}"zzzz`]),
+      `${HEAD} ${prefix} "${'y'.repeat(158)}\\"…"`,
+    );
+  });
+
+  it('cuts each handover line of a source on its own', () => {
+    const cut = (letter: string) => `"${letter.repeat(159)}…"`;
+    assert.equal(
+      optionOfLines(['a'.repeat(300), 'b'.repeat(300), 'c'.repeat(300)]),
+      `${HEAD} ${prefix} ${cut('a')} ${cut('b')} ${cut('c')}`,
+    );
+  });
+
+  it('cuts a line by characters, so an emoji is never split', () => {
+    assert.equal(optionOfLines(['😀'.repeat(161)]), `${HEAD} ${prefix} "${'😀'.repeat(159)}…"`);
+  });
+
+  it('keeps the receipt counts of a source whole after its cut line', () => {
+    const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
+    assert.equal(
+      optionOfLines(['y'.repeat(300)], { receipt }),
+      `${HEAD} ${prefix} "${'y'.repeat(159)}…" (2 turns, 1 tool error)`,
+    );
   });
 
   it('cuts each of the five parts of a proposal of fifty sources, and still says how many more', () => {
@@ -202,30 +244,8 @@ describe('learningQuestion: a part of the evidence is cut at 200 characters (ADR
       proposalOf('cut', 'A stub throws not implemented', numberedSources(50)),
       store,
     );
-    const part = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(176)}…`;
+    const part = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(159)}…"`;
     assert.equal(option, `${HEAD} ${[1, 2, 3, 4, 5].map(part).join(' ')} and 45 more sources`);
     assert.doesNotMatch(option, /[\r\n]/);
-  });
-
-  it('keeps a part of exactly 200 characters whole, with its closing quote', () => {
-    const store = storeOf([{ batch: '1-1', handover: ['y'.repeat(176)] }]);
-    const option = optionOf(
-      proposalOf('whole', 'A stub throws not implemented', [cite('1-1')]),
-      store,
-    );
-    assert.equal(option, `${HEAD} ${prefix}${'y'.repeat(176)}"`);
-  });
-
-  it('cuts the part of a source of several handover lines as one, not each line', () => {
-    const store = storeOf([
-      { batch: '1-1', handover: ['a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100)] },
-    ]);
-    const option = optionOf(
-      proposalOf('cut', 'A stub throws not implemented', [cite('1-1')]),
-      store,
-    );
-    // 23 characters of prefix, 100 of `a`, the closing quote, a space and the opening quote: 126;
-    // 73 of `b` make 199, and the ellipsis the 200th.
-    assert.equal(option, `${HEAD} ${prefix}${'a'.repeat(100)}" "${'b'.repeat(73)}…`);
   });
 });
