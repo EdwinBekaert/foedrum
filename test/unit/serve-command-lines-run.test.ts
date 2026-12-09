@@ -9,6 +9,7 @@ import { runServe } from '../../src/cli/serve.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
@@ -18,13 +19,8 @@ const hanging: BrewerRunner = {
   progress: () => undefined,
 };
 
-const pause = (why?: string): Command => ({
-  kind: 'pause',
-  by: 'ada',
-  via: 'terminal',
-  ...(why === undefined ? {} : { why }),
-});
-const proceed: Command = { kind: 'continue', by: 'ada', via: 'terminal' };
+const pause = (why: string): Command => pauseCommand(undefined, { why });
+const proceed: Command = continueCommand();
 
 describe('runServe', () => {
   const f = serveFixture();
