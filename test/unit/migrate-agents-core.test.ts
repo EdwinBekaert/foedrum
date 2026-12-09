@@ -134,8 +134,22 @@ describe('agentOfFacts', () => {
     });
   });
 
-  it('takes the settings file over the start time', () => {
+  it('takes a start before the cut-off over a settings file that sets apiKeyHelper', () => {
     assert.deepEqual(decide({ apiKeyHelperSet: true, startedAt: BEFORE }), {
+      agent: 'claude_sub',
+      fact: 'step.started before 2026-12-07T00:00Z',
+    });
+  });
+
+  it('takes a start before the cut-off over a settings file that sets no apiKeyHelper', () => {
+    assert.deepEqual(decide({ apiKeyHelperSet: false, startedAt: BEFORE }), {
+      agent: 'claude_sub',
+      fact: 'step.started before 2026-12-07T00:00Z',
+    });
+  });
+
+  it('takes the settings file of an attempt started at the cut-off', () => {
+    assert.deepEqual(decide({ apiKeyHelperSet: true, startedAt: '2026-12-07T00:00:00.000Z' }), {
       agent: 'claude_api',
       fact: 'settings apiKeyHelper set',
     });
@@ -246,6 +260,22 @@ describe('planMigration', () => {
     const [start] = eventsOf(result.files[0]);
     const session = (start?.event.session as { agent?: string } | undefined) ?? {};
     assert.equal(session.agent, 'claude_api');
+  });
+
+  it('gives an attempt started before the cut-off claude_sub, and does not ask its settings file', () => {
+    const asked: AttemptRef[] = [];
+    const result = planned(
+      plan([b1(log(started(1, { at: BEFORE })))], (attempt) => {
+        asked.push(attempt);
+        return true;
+      }),
+    );
+
+    assert.deepEqual(asked, []);
+    assert.deepEqual(result.lines, ['id 1: claude_sub (step.started before 2026-12-07T00:00Z)']);
+    const [start] = eventsOf(result.files[0]);
+    const session = (start?.event.session as { agent?: string } | undefined) ?? {};
+    assert.equal(session.agent, 'claude_sub');
   });
 
   it('gives an attempt that never finished the agent its settings file says', () => {
