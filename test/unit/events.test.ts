@@ -936,7 +936,7 @@ describe('SessionRef', () => {
     accepts(SessionRef, { ...session, resumes: '0c1d2e3f-0000-4000-8000-000000000000' });
     rejects(SessionRef, { ...session, resumes: '' });
   });
-  it('rejects an unknown field', () => {
+  it('rejects a session with a field it does not know, and accepts it without', () => {
     accepts(SessionRef, session);
     rejects(SessionRef, { ...session, model: 'opus' });
   });
