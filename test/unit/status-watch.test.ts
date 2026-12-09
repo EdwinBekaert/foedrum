@@ -578,18 +578,20 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     assert.equal(frames[0]?.[1], columns([rowOf('#12', 'running', '', '', '0s')], '')[0]);
   });
 
-  it('keeps the number, the state and the brewed time in view on a terminal of 80 columns, and the reason on a line under them', async () => {
+  it('keeps the number, the state and the brewed time in view on a terminal of 68 columns, and the reason on a line under them that the terminal cuts', async () => {
     const events: Event[] = [
       eventBuilders['batch.ordered'](orderOf(14)),
       eventBuilders['step.scheduled']({ ...stepOf(14, 'implement'), deadlineAt: DEADLINE }),
       eventBuilders['step.started']({ ...stepOf(14, 'implement'), at: iso(T0 - 12_191_000) }),
       eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)', iso(T0))),
     ];
-    const { frames } = await watched({ states: [stateOf(events)], columns: 80 });
+    const { frames } = await watched({ states: [stateOf(events)], columns: 68 });
+    const message = '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)';
     assert.deepEqual(frames[0]?.slice(1), [
       '#14  waiting for you  look at a failure    3h 23m',
-      '  new kind: blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+      message.slice(0, 67),
     ]);
+    assert.equal(frames[0]?.[2]?.length, 67);
   });
 
   it('writes a brewed time of an hour or more in hours and minutes', async () => {

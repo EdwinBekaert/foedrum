@@ -60,7 +60,17 @@ describe('isNewKind (ADR 1308e)', () => {
     assert.equal(isNew(events, '2-1'), true);
   });
 
-  it('is false for a stop whose fingerprint an earlier stop of another batch had, though its summary and times differ', () => {
+  it('is false for a stop whose fingerprint an earlier stop of another batch had, though its summary differs', () => {
+    const events = [
+      ordered('1-1'),
+      ordered('2-1'),
+      stuck('1-1', blocked('the tests fail')),
+      stuck('2-1', blocked('two other tests fail')),
+    ];
+    assert.equal(isNew(events, '2-1'), false);
+  });
+
+  it('is false for a stop whose fingerprint an earlier stop of another batch had, though its deadline time differs', () => {
     const events = [
       ordered('1-1'),
       ordered('2-1'),
