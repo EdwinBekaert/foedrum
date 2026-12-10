@@ -460,7 +460,8 @@ describe('openAttemptWorktrees with a fake git', () => {
       // option, and the sha has no destination, so no ref is written.
       const tail = fetch?.slice((fetch?.indexOf('--end-of-options') ?? -1) + 1);
       assert.deepEqual(tail, ['origin', BASE]);
-      assert.ok(!fetch?.some((arg) => arg.includes(':') || arg.startsWith('refs/')));
+      // The first element is the clone's path, which may hold a drive colon: look at the arguments.
+      assert.ok(!fetch?.slice(1).some((arg) => arg.includes(':') || arg.startsWith('refs/')));
       const at = (match: (call: string[]) => boolean) => calls.findIndex(match);
       const lookedFirst = at((call) => call[1] === 'cat-file');
       const fetched = at((call) => call.includes('fetch'));
