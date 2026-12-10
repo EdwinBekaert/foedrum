@@ -430,14 +430,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         starting: (store) => {
           const first = createCommandLog({ store, recipes: setup.recipes });
           const opened = store.lastEventId();
-          return ({ decision }) => {
+          return async ({ decision }) => {
             const from =
               decision === 'restore'
                 ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
                 : opened;
             const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
             if (first.state().windDown !== undefined && !typed) {
-              first.issue({ kind: 'end-wind-down' }, clock());
+              await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
             }
           };
         },
@@ -618,7 +618,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
-      await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
+      const alive = await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
+      if (!alive) {
+        settle(waited);
+        break;
+      }
       const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));

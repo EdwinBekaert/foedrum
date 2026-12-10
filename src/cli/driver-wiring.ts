@@ -156,9 +156,9 @@ export interface WiringOptions {
   sessions?: boolean;
   /**
    * Told the store before the state branch starts; what it returns runs with the start's result
-   * once the store is caught up, before the setup that takes long.
+   * once the store is caught up, before the setup that takes long; a promise it returns is awaited.
    */
-  starting?: (store: EventStore) => (started: StartResult) => void;
+  starting?: (store: EventStore) => (started: StartResult) => unknown;
   /** Prints one line of the driver's own, a notice or a report. */
   say: (line: string) => void;
   /** Reports a driver's notice. */
@@ -201,7 +201,7 @@ export const wireDriver = async (
   const stateBranch = shell.stateBranch(store);
   const caughtUp = starting?.(store);
   const started = await stateBranch.start();
-  caughtUp?.(started);
+  await caughtUp?.(started);
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of.
   const fetches = new Map<string, () => Promise<void>>();
