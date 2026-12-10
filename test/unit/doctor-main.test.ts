@@ -149,7 +149,17 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
           tx.append(
             eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-11-29T12:00:00.000Z' }),
           );
-          tx.append(eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }));
+          tx.append(
+            eventBuilders['step.started']({
+              at: '2026-10-15T12:00:00.000Z',
+              ...ref,
+              session: {
+                id: '0f8fad5b-d9cb-469f-a165-708677289501',
+                agent: 'claude_api',
+                worktree: 'work/b1/brew/1',
+              },
+            }),
+          );
           tx.append(
             eventBuilders['step.finished']({
               at: '2026-10-15T12:00:00.000Z',
@@ -169,6 +179,7 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
           recipe: 'nip',
           stepId: 'brew',
           model: 'claude-opus-5-6',
+          agent: 'claude_api',
           deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
         },
       ]);
