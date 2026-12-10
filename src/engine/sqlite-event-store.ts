@@ -279,7 +279,6 @@ export const openSqliteEventStore = (
   );
   const selectEvents = db.prepare('SELECT id, body FROM events WHERE id > ? ORDER BY id LIMIT ?');
   const selectAnyEvent = db.prepare('SELECT 1 FROM events LIMIT 1');
-  const selectAllEvents = db.prepare('SELECT id, body FROM events ORDER BY id');
   const selectLeaseKeys = db.prepare('SELECT attempt_key FROM leases');
   const deleteEvent = db.prepare('DELETE FROM events WHERE id = ?');
   const deleteEffectOf = db.prepare('DELETE FROM effects WHERE event_id = ?');
@@ -625,16 +624,20 @@ export const openSqliteEventStore = (
       const gone = new Set<string>(batchIds);
       const doomed: number[] = [];
       let readThrough = 0;
-      const find = (found: { id: number; body: string }[]): void => {
-        for (const { id, body } of found) {
+      const find = (): void => {
+        for (const { id, body } of rows<{ id: number; body: string }>(
+          selectEvents,
+          readThrough,
+          -1,
+        )) {
           readThrough = id;
           const batchId = batchOf(parseStored(id, body));
           if (batchId !== undefined && gone.has(batchId)) doomed.push(id);
         }
       };
-      find(rows(selectAllEvents));
+      find();
       return withTransaction(() => {
-        find(rows(selectEvents, readThrough, -1));
+        find();
         db.exec('INSERT INTO forgetting (singleton) VALUES (1)');
         for (const id of doomed) {
           deleteEffectOf.run(id);
