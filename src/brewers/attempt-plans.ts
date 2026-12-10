@@ -237,6 +237,12 @@ export interface AttemptPlans {
    * without one.
    */
   outDoc(attempt: AttemptRef): string | undefined;
+  /**
+   * The inputs a finished attempt read, made again: each out doc of a step input is that of the
+   * attempt it read, from the state branch, without its handover, and the order's comments are those
+   * up to the attempt's `commentsHeard`. Rejects when they cannot be made.
+   */
+  rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
 
 /** The tools that run a command: a brewer without one cannot use an install. */
@@ -1374,5 +1380,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
+    rebuildInputs: async () => {
+      throw new Error('not implemented');
+    },
   };
 }
