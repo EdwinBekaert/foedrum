@@ -136,7 +136,7 @@ describe('foedrum resume (ADR 0126)', () => {
           batchId,
           stepId,
           attempt: 1,
-          ...(id === undefined ? {} : { session: { id, worktree: path } }),
+          ...(id === undefined ? {} : { session: { id, agent: 'claude_sub', worktree: path } }),
           worktree: {
             repo: 'acme/api',
             path,
@@ -264,7 +264,7 @@ describe('foedrum resume (ADR 0126)', () => {
           batchId: '30-1',
           stepId: 'plan',
           attempt: 1,
-          session: { id: S1, worktree: folder },
+          session: { id: S1, agent: 'claude_sub', worktree: folder },
           checkouts,
         }),
       },
@@ -489,7 +489,7 @@ describe('foedrum resume (ADR 0126)', () => {
 
     it('hands over a retry waiting to continue the session of the attempt before it', async () => {
       const log = createCommandLog({ store, recipes });
-      const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' };
+      const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
       const ending = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
       const finish = { kind: 'finish', batchId: '23-1', stepId: 'plan', attempt: 1 } as const;
       assert.equal(log.issue({ ...finish, ending, claude }, t0).kind, 'accepted');
@@ -575,7 +575,7 @@ describe('foedrum resume (ADR 0126)', () => {
               batchId: '30-1',
               stepId,
               attempt: 1,
-              session: { id, worktree: path },
+              session: { id, agent: 'claude_sub', worktree: path },
               worktree: {
                 repo: 'acme/api',
                 path,
@@ -620,7 +620,7 @@ describe('foedrum resume (ADR 0126)', () => {
               batchId,
               stepId,
               attempt: 1,
-              session: { id, worktree: path },
+              session: { id, agent: 'claude_sub', worktree: path },
               worktree: {
                 repo: 'acme/web',
                 path,
@@ -656,7 +656,7 @@ describe('foedrum resume (ADR 0126)', () => {
             batchId,
             stepId: 'plan',
             attempt: 1,
-            session: { id: S3, worktree: path },
+            session: { id: S3, agent: 'claude_sub', worktree: path },
             worktree: {
               repo: 'acme/web',
               path,
@@ -759,7 +759,7 @@ describe('foedrum resume (ADR 0126)', () => {
               batchId: '31-1',
               stepId,
               attempt: 1,
-              session: { id, worktree: path },
+              session: { id, agent: 'claude_sub', worktree: path },
               worktree: {
                 repo: 'acme/api',
                 path,
@@ -955,7 +955,7 @@ describe('foedrum resume (ADR 0126)', () => {
         eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...ref,
-          session: { id: session, worktree: at },
+          session: { id: session, agent: 'claude_sub', worktree: at },
           worktree: {
             repo: 'acme/api',
             path: at,

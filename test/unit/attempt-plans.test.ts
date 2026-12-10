@@ -74,7 +74,7 @@ const ordered: Event[] = [
 const started: Event = eventBuilders['step.started']({
   ...ref,
   // The session the driver chose for the attempt.
-  session: { id: sessionId, worktree },
+  session: { id: sessionId, agent: 'claude_sub', worktree },
   worktree: {
     repo: 'acme/api',
     path: worktree,
@@ -1018,7 +1018,7 @@ describe('createAttemptPlans: plan', () => {
       eventBuilders['step.scheduled']({ ...second, deadlineAt: '2026-10-17T13:00:00.000Z' }),
       eventBuilders['step.started']({
         ...second,
-        session: { id: sessionId, worktree: join('/work', 'brew-2') },
+        session: { id: sessionId, agent: 'claude_sub', worktree: join('/work', 'brew-2') },
         worktree: {
           repo: 'acme/api',
           path: join('/work', 'brew-2'),
@@ -1060,7 +1060,7 @@ describe('createAttemptPlans: plan', () => {
         eventBuilders['step.scheduled']({ ...third, deadlineAt: '2026-10-17T13:00:00.000Z' }),
         eventBuilders['step.started']({
           ...third,
-          session: { id: sessionId, worktree: join('/work', 'brew-3') },
+          session: { id: sessionId, agent: 'claude_sub', worktree: join('/work', 'brew-3') },
           worktree: {
             repo: 'acme/api',
             path: join('/work', 'brew-3'),
@@ -1497,12 +1497,17 @@ describe('createAttemptPlans: plan', () => {
     const failed: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
     });
     const resumed: Event = eventBuilders['step.started']({
       ...second,
       // Where the driver recreated the worktree, which need not be where it was made.
-      session: { id: sessionId, resumes: sessionId, worktree: recreated },
+      session: {
+        id: sessionId,
+        agent: 'claude_sub',
+        resumes: sessionId,
+        worktree: recreated,
+      },
     });
 
     it('resumes its session with --resume in the worktree it continues, told to go on, reading no input but why it runs again (ADR 0248)', async () => {
@@ -1669,7 +1674,7 @@ describe('createAttemptPlans: plan', () => {
       // A fresh retry, in a worktree of its own.
       const fresh: Event = eventBuilders['step.started']({
         ...second,
-        session: { id: sessionId, worktree: recreated },
+        session: { id: sessionId, agent: 'claude_sub', worktree: recreated },
         worktree: {
           repo: 'acme/api',
           path: recreated,
@@ -1713,7 +1718,7 @@ describe('createAttemptPlans: plan', () => {
       it('that starts fresh is told what sent it back', async () => {
         const fresh: Event = eventBuilders['step.started']({
           ...second,
-          session: { id: sessionId, worktree: recreated },
+          session: { id: sessionId, agent: 'claude_sub', worktree: recreated },
           worktree: {
             repo: 'acme/api',
             path: recreated,
@@ -1840,7 +1845,7 @@ describe('createAttemptPlans: plan', () => {
     const asked: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'needs_input', questions: [{ q: 'Which flag?', ...question }] },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
     });
 
     it('gives a resumed retry after an answered round no answers: its session holds them (ADR 0118)', async () => {
@@ -1859,12 +1864,17 @@ describe('createAttemptPlans: plan', () => {
         eventBuilders['step.finished']({
           ...second,
           outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-          claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+          claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
         }),
         eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
         eventBuilders['step.started']({
           ...third,
-          session: { id: sessionId, resumes: sessionId, worktree: recreated },
+          session: {
+            id: sessionId,
+            agent: 'claude_sub',
+            resumes: sessionId,
+            worktree: recreated,
+          },
         }),
       ];
       const { plans } = setup(events);
@@ -1894,6 +1904,7 @@ describe('createAttemptPlans: plan', () => {
           ...second,
           session: {
             id: sessionId,
+            agent: 'claude_sub',
             worktree: own,
             fallback: 'the worktree of brew#1 could not be recreated: gone',
           },
@@ -1931,6 +1942,7 @@ describe('createAttemptPlans: plan', () => {
           ...second,
           session: {
             id: sessionId,
+            agent: 'claude_sub',
             worktree: own,
             fallback: 'the worktree of brew#1 could not be recreated: gone',
           },
@@ -2074,7 +2086,7 @@ describe('createAttemptPlans: plan', () => {
           eventBuilders['step.finished']({
             ...second,
             outcome: { kind: 'needs_input', questions: [{ q: 'Which file?', ...question }] },
-            claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+            claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
           }),
           eventBuilders['input.received']({
             ...answering,
@@ -2084,7 +2096,12 @@ describe('createAttemptPlans: plan', () => {
           eventBuilders['step.scheduled']({ ...third, deadlineAt, answered: true }),
           eventBuilders['step.started']({
             ...third,
-            session: { id: sessionId, resumes: sessionId, worktree: recreated },
+            session: {
+              id: sessionId,
+              agent: 'claude_sub',
+              resumes: sessionId,
+              worktree: recreated,
+            },
           }),
         ];
         const { plans } = setup(events);
@@ -2122,6 +2139,7 @@ describe('createAttemptPlans: plan', () => {
           ...third,
           session: {
             id: sessionId,
+            agent: 'claude_sub',
             worktree: own,
             fallback: 'brew#2 has no session claude started',
           },
@@ -2338,7 +2356,7 @@ describe('createAttemptPlans: plan', () => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const inFolder: Event = eventBuilders['step.started']({
         ...ref,
-        session: { id: sessionId, worktree: folder },
+        session: { id: sessionId, agent: 'claude_sub', worktree: folder },
         checkouts: [
           { repo: 'acme/api', path: join(folder, 'acme.api'), commit: 'e'.repeat(40) },
           { repo: 'acme/web', path: join(folder, 'acme.web'), commit: 'f'.repeat(40) },
@@ -2359,7 +2377,7 @@ describe('createAttemptPlans: plan', () => {
     /** A start in the folder of checkouts, each folder's name unlike its repository's. */
     const inCheckouts: Event = eventBuilders['step.started']({
       ...ref,
-      session: { id: sessionId, worktree: checkouts },
+      session: { id: sessionId, agent: 'claude_sub', worktree: checkouts },
       checkouts: [
         { repo: 'acme/api', path: join(checkouts, 'api'), commit: 'e'.repeat(40) },
         { repo: 'acme/web', path: join(checkouts, 'acme.web'), commit: 'f'.repeat(40) },
@@ -2420,7 +2438,7 @@ describe('createAttemptPlans: plan', () => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const inFolder: Event = eventBuilders['step.started']({
         ...ref,
-        session: { id: sessionId, worktree: folder },
+        session: { id: sessionId, agent: 'claude_sub', worktree: folder },
         checkouts: [
           { repo: 'acme/api', path: join(folder, 'acme.api'), commit: 'e'.repeat(40) },
           { repo: 'acme/web', path: join(folder, 'acme.web'), commit: 'f'.repeat(40) },
@@ -2568,7 +2586,7 @@ describe('createAttemptPlans: limits', () => {
       eventBuilders['step.finished']({
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       }),
       eventBuilders['step.scheduled']({
         ...second,
@@ -2577,7 +2595,7 @@ describe('createAttemptPlans: limits', () => {
       }),
       eventBuilders['step.started']({
         ...second,
-        session: { id: sessionId, resumes: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree },
       }),
     ];
     assert.deepEqual((await plans(resumed).plan({ ...start, ref: second })).commits, {
@@ -2882,7 +2900,7 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
   /** The session and the worktree of attempt `at`, started in `path`. */
   const inWorktree = (at: typeof ref, path: string) => ({
     ...at,
-    session: { id: sessionId, worktree: path },
+    session: { id: sessionId, agent: 'claude_sub', worktree: path },
     worktree: {
       repo: 'acme/api',
       path,
@@ -3100,7 +3118,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
       eventBuilders['step.scheduled']({ ...at, deadlineAt }),
       eventBuilders['step.started']({
         ...at,
-        session: { id: sessionId, worktree: path },
+        session: { id: sessionId, agent: 'claude_sub', worktree: path },
         worktree: {
           repo: 'acme/api',
           path,
@@ -3124,7 +3142,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
   const tasteTree = join('/work', 'taste-1');
   const inTree: Event = eventBuilders['step.started']({
     ...taste,
-    session: { id: sessionId, worktree: tasteTree },
+    session: { id: sessionId, agent: 'claude_sub', worktree: tasteTree },
     worktree: {
       repo: 'acme/api',
       path: tasteTree,
@@ -3210,7 +3228,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     const folder = join('/work', 'brewery-orders', '12-1', 'taste', '1');
     const inFolder: Event = eventBuilders['step.started']({
       ...taste,
-      session: { id: sessionId, worktree: folder },
+      session: { id: sessionId, agent: 'claude_sub', worktree: folder },
       checkouts: [
         { repo: 'acme/api', path: join(folder, 'api'), commit: 'e'.repeat(40) },
         { repo: 'acme/web', path: join(folder, 'acme.web'), commit: 'f'.repeat(40) },
@@ -3575,7 +3593,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
     eventBuilders['step.started']({
       ...ref,
       stepId: 'map',
-      session: { id: sessionId, worktree },
+      session: { id: sessionId, agent: 'claude_sub', worktree },
       worktree: {
         repo: 'acme/api',
         path: worktree,
@@ -3700,7 +3718,7 @@ describe('the older test files the change reaches, for the Gauger (#1612)', () =
       eventBuilders['step.scheduled']({ ...at, deadlineAt }),
       eventBuilders['step.started']({
         ...at,
-        session: { id: sessionId, worktree: treeOf('map', attempt) },
+        session: { id: sessionId, agent: 'claude_sub', worktree: treeOf('map', attempt) },
         worktree: {
           repo: 'acme/api',
           path: treeOf('map', attempt),
@@ -3992,7 +4010,7 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     eventBuilders['step.scheduled']({ ...at(stepId, attempt), deadlineAt }),
     eventBuilders['step.started']({
       ...at(stepId, attempt),
-      session: { id: sessionId, worktree: treeOf(stepId, attempt) },
+      session: { id: sessionId, agent: 'claude_sub', worktree: treeOf(stepId, attempt) },
       worktree: {
         repo: 'acme/api',
         path: treeOf(stepId, attempt),
@@ -4026,7 +4044,7 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     }),
     eventBuilders['step.started']({
       ...at('implement', 2),
-      session: { id: sessionId, worktree: treeOf('implement', 2) },
+      session: { id: sessionId, agent: 'claude_sub', worktree: treeOf('implement', 2) },
       worktree: {
         repo: 'acme/api',
         path: treeOf('implement', 2),
@@ -4167,7 +4185,7 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
     eventBuilders['step.scheduled']({ ...second, deadlineAt }),
     eventBuilders['step.started']({
       ...second,
-      session: { id: sessionId, worktree: own },
+      session: { id: sessionId, agent: 'claude_sub', worktree: own },
       worktree: {
         repo: 'acme/api',
         path: own,
@@ -4286,7 +4304,7 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
         eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
         eventBuilders['step.started']({
           ...third,
-          session: { id: sessionId, resumes: sessionId, worktree: own },
+          session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree: own },
         }),
       ];
       const { plans } = setup(retried);
@@ -4381,7 +4399,6 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
               sessionId: plan.call.session.id,
               model: plan.call.model,
               claudeVersion: '2.1.301',
-              apiKeySource: 'none',
             },
           };
         }),
@@ -4461,6 +4478,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     const [, , , started, finished] = events;
     assert.deepEqual(started?.type === 'step.started' && started.session, {
       id: session,
+      agent: 'claude_sub',
       worktree: worktreeOf(1),
     });
     assert.deepEqual(started?.type === 'step.started' && started.worktree, {
@@ -4472,7 +4490,6 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.deepEqual(finished?.type === 'step.finished' && finished.claude, {
       model: 'claude-haiku-5-5',
       version: '2.1.301',
-      apiKeySource: 'none',
     });
     assert.deepEqual(finished?.type === 'step.finished' && finished.outcome, {
       kind: 'succeeded',
@@ -4519,7 +4536,12 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.equal(starts.length, 2);
     const [first, second] = starts;
     assert.equal(first?.session?.id, session);
-    assert.deepEqual(second?.session, { id: session, resumes: session, worktree: worktreeOf(1) });
+    assert.deepEqual(second?.session, {
+      id: session,
+      agent: 'claude_sub',
+      resumes: session,
+      worktree: worktreeOf(1),
+    });
     assert.equal(second?.worktree, undefined);
     assert.deepEqual(
       events.flatMap((event) =>

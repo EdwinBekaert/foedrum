@@ -92,8 +92,29 @@ describe('the attempt a restart cut off is started again by the next driver (#13
       attempts.map(({ attempt }) => attempt),
       [1, 2],
     );
-    assert.deepStrictEqual(attempts[1]?.session, { id: first, resumes: first, worktree: folder });
+    assert.deepStrictEqual(attempts[1]?.session, {
+      id: first,
+      agent: 'claude_sub',
+      resumes: first,
+      worktree: folder,
+    });
     assert.notEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
+  });
+
+  // The agent is the setup's of the serve that starts the attempt, not the one the cut-off attempt
+  // ran under: the Brewery may name another agent in foedrum.jsonc when it starts again.
+  it("records the agent of the next serve's setup on the resumed attempt, not that of the cut-off one", async () => {
+    await stoppedServe({ agent: 'claude_sub' });
+    await nextServe({ agent: 'claude_api' });
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt, session }) => [attempt, session?.agent]),
+      [
+        [1, 'claude_sub'],
+        [2, 'claude_api'],
+      ],
+    );
+    assert.equal(attempts[1]?.session?.resumes, first);
   });
 
   it('resumes it again after a second restart, still though the step has no attempt left', async () => {

@@ -14,6 +14,7 @@ import {
   Receipt,
   type SessionRef,
 } from '../schemas/events.ts';
+import { DEFAULT_AGENT } from '../schemas/models.ts';
 import { checkoutName, type Target } from '../workspace/attempt-worktrees.ts';
 import type {
   AttemptWorktree,
@@ -210,6 +211,11 @@ export interface DriverOptions {
   /** The id of a new session; default `randomUUID`. */
   sessionId?: () => string;
   /**
+   * The agent every brewer attempt runs on, as foedrum.jsonc names it, recorded on the session of
+   * each attempt, one that resumes an older session included; default `claude_sub`.
+   */
+  agent?: string;
+  /**
    * Which of the batches its owner held at its start it drives on: every one by default. An
    * interactive driver keeps none, so a batch it left earlier lapses within a lease instead of
    * being driven beside the one it brews (ADR 0123); it holds that one through `takes`.
@@ -368,8 +374,8 @@ const failingSummary = (error: unknown): string => {
 
 /**
  * The command that records how `ref` ended. The session id stays on its step.started; what claude
- * reported in its init goes on its step.finished, when the event can hold it: a blank version,
- * model or login source is left out rather than refusing the ending with it.
+ * reported in its init goes on its step.finished, when the event can hold it: a blank version or
+ * model is left out rather than refusing the ending with it.
  */
 const finishOf = (
   ref: AttemptRef,
@@ -381,7 +387,6 @@ const finishOf = (
   const report = ClaudeReport.safeParse({
     version: session?.claudeVersion,
     model: session?.model,
-    apiKeySource: session?.apiKeySource,
   });
   // Read from a stream the runner does not trust: one the event cannot hold is left out.
   const took = Receipt.safeParse(receipt);
@@ -468,6 +473,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     resumes = () => false,
     reads = () => false,
     sessionId = randomUUID,
+    agent = DEFAULT_AGENT,
     drivesOn = () => true,
     holds = () => true,
     checkConcurrency,
@@ -873,6 +879,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       ? {
           session: {
             id: sessionId(),
+            agent,
             worktree: made.path,
             ...(fallback === undefined ? {} : { fallback }),
           },
@@ -968,6 +975,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     const session = {
       id: sessionId(),
+      agent,
       worktree: made.folder,
       ...(fallback === undefined ? {} : { fallback }),
     };
@@ -1146,7 +1154,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     try {
       const { path, start } = await giveBack();
-      const resumedIn = { id: session, resumes: session, worktree: path };
+      const resumedIn = { id: session, agent, resumes: session, worktree: path };
       return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;

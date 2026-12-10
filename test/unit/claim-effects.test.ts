@@ -783,7 +783,13 @@ describe('claimEffects', () => {
 describe('the claim of an order split into sub-orders (ADR 0144, ADR 0466)', () => {
   const routeBy = '2026-10-16T10:00:00.000Z';
   const pull = (n: number): string => `https://github.com/acme/api/pull/${n}`;
-  const releases = ['release.label', 'release.comment', 'release.order', 'release.ref'];
+  const releases = [
+    'release.label',
+    'release.comment',
+    'release.order',
+    'release.target',
+    'release.ref',
+  ];
   /** Batch web-7 brews acme/web#7, whose order is the Brewery issue 40, split into #41 and #42. */
   const split: Event[] = [
     eventBuilders['batch.ordered']({ batchId: 'web-7', order: { issue: 7, repo }, routeBy }),
@@ -854,7 +860,7 @@ describe('the claim of an order split into sub-orders (ADR 0144, ADR 0466)', () 
     }
   });
 
-  it('releases the claim once every sub-order merged, and closes the Brewery issue with it', () => {
+  it('releases the claim once every sub-order merged, and closes the Brewery issue and the target issue with it', () => {
     const effects = due(ordered41, opened41, merged41, ordered42, opened42, merged42);
     assert.deepStrictEqual(
       effects.filter((effect) => releases.includes(effect)),

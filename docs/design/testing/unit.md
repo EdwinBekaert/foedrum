@@ -13,6 +13,7 @@ The check fails when:
 
 The budget is CPU time, which each test process reports itself, so queueing behind a parallel check or other sessions does not count ([ADR 0036](../../adr/0036-test-budget-in-cpu-time.md)).
 The same work still takes more CPU time on a loaded machine, so a file over it in the run is run again alone, up to three times, and the lowest reading counts ([ADR 0089](../../adr/0089-a-file-over-the-test-budget-is-measured-again-alone.md)).
+No run alone starts with less than 60 s left before the check step's deadline, 600 s for CI's full run, and the file then fails with the run's reading ([ADR 1713](../../adr/1713-ci-s-full-run-gives-its-steps-600-s-and-a-run-alone-starts-only-with-60-s-left.md)).
 That fails only in CI ([ADR 0136](../../adr/0136-the-test-budget-fails-only-in-ci.md)).
 Outside it, a file over its limit is listed in the report and fails nothing, since other sessions' load can outlast every run alone.
 

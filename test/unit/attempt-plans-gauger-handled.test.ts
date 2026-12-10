@@ -71,7 +71,11 @@ const events: Event[] = [
   eventBuilders['step.started']({
     at,
     ...roundRef('brew', 2),
-    session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: worktree('brew', 2).path },
+    session: {
+      id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      agent: 'claude_sub',
+      worktree: worktree('brew', 2).path,
+    },
     worktree: worktree('brew', 2),
   }),
 ];

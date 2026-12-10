@@ -230,7 +230,7 @@ describe("a handover line that tries to steer the cropper's prompt (ADR 0908g)",
       eventBuilders['step.started']({
         ...ref,
         at,
-        session: { id: sessionId, worktree },
+        session: { id: sessionId, agent: 'claude_sub', worktree },
         worktree: {
           repo: 'acme/api',
           path: worktree,

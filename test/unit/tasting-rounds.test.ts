@@ -65,7 +65,7 @@ const NOON = '2026-10-15T12:00:00.000Z';
 const inTree = (stepId: string, attempt: number, commit: string) => ({
   at: NOON,
   ...at(stepId, attempt),
-  session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
+  session: { id: SESSION, agent: 'claude_sub', worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: worktree(`${stepId}-${attempt}`, commit),
 });
 
@@ -342,6 +342,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
         ...at('tasting', 3),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',
+          agent: 'claude_sub',
           worktree: join('/work', 'tasting-3'),
         },
         worktree: worktree('tasting-3', HEAD),
@@ -366,6 +367,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
         ...at('tasting', 2),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',
+          agent: 'claude_sub',
           worktree: join('/work', 'tasting-2'),
         },
         worktree: worktree('tasting-2', ROUND1),
@@ -571,6 +573,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
         ...at('tasting', 3),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',
+          agent: 'claude_sub',
           worktree: join('/work', 'tasting-3'),
         },
         worktree: worktree('tasting-3', HEAD),

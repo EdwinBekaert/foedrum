@@ -352,6 +352,7 @@ export const wireDriver = async (
             // A repository with no intake filter has no label: no issue carries it, so a cancel
             // finds it removed already.
             intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
+            visibility: visibilities.of,
           }),
         ]
       : []),
@@ -616,6 +617,7 @@ export const wireDriver = async (
     worktrees,
     // A check step runs no claude, so it has no session.
     brews: (ref) => !isCheck(ref),
+    agent: setup.agent,
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: attempts.reads,

@@ -263,8 +263,15 @@ export interface ClaimedBatch {
    * that was not split. Such a batch opens no pull request, so its claim waits for them.
    */
   splitMerged?: boolean | undefined;
-  /** Whether every sub-order of it was dropped: the claim then ends without a pull request. */
-  splitDropped?: boolean | undefined;
+  /**
+   * Whether a person dropped every sub-order of it (the claim then ends without a pull request) or
+   * only some (it ends, and a person decides on the target issue).
+   */
+  splitDropped?: 'all' | 'some' | undefined;
+  /** How the release comment names the pull requests of the sub-orders that merged. */
+  splitPullRequests?: string[] | undefined;
+  /** Whether its claim ref is released already: a release before `release.target` owes no close. */
+  refReleased?: boolean | undefined;
 }
 
 /** What an effect of a claim does on the code host. */
@@ -276,7 +283,7 @@ export type ClaimEffect =
   | { kind: 'release_ref'; repo: string; issue: number; brewery: string }
   /** Opens the Brewery issue of the claimed `repo#issue` in `brewery`, with its title. */
   | { kind: 'open_order'; repo: string; issue: number; brewery: string; body: string }
-  /** Closes or reopens the issue `repo#issue`: the Brewery issue of a claimed batch. */
+  /** Closes or reopens the issue `repo#issue`: the Brewery issue of a claimed batch, or its target issue. */
   | { kind: 'issue_state'; repo: string; issue: number; state: 'open' | 'closed' };
 
 export interface DueClaimEffect {
@@ -304,7 +311,7 @@ const releaseOf = (
       // A split batch has none of its own: its sub-orders' pull requests are its work.
       if (states.length === 0 && splitMerged !== undefined) {
         if (!splitMerged) return undefined;
-        return splitDropped ? 'no_pull_request' : 'merged';
+        return splitDropped === 'all' ? 'no_pull_request' : 'merged';
       }
       // `every` holds for no pull requests at all, which merged nothing.
       if (states.length === 0) return 'no_pull_request';
@@ -346,6 +353,13 @@ const released: Record<Release, string> = {
   closed: `ended: a pull request was closed without being merged.${available}`,
   no_pull_request: `ended without a pull request.${available}`,
 };
+
+// A split batch merged nothing itself: its release says what its sub-orders did, and whether the
+// target issue is closed with it or left to a person.
+const splitReleased = ({ splitDropped, splitPullRequests }: ClaimedBatch): string =>
+  splitDropped === undefined
+    ? `is done: its sub-orders' pull requests were merged (${splitPullRequests?.join(', ')}), so this issue is closed.`
+    : `ended: a sub-order was dropped, not built, so this issue stays open for a person to decide.${available}`;
 
 /**
  * The effects of the batch's claim that are due, in the order to apply them: the marks while the
@@ -409,9 +423,20 @@ export const claimEffectsDue = (
   const { lane } = batch;
   // A merge closes the target issue, and its Brewery issue with it; a cancel closes the Brewery
   // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
-  // recorded, and takes the intake label off the target issue; otherwise both stay open.
+  // recorded, and takes the intake label off the target issue; otherwise both stay open. A split
+  // batch's sub-orders close nothing there, so its release closes the target issue once none was
+  // dropped (ADR 1717); a release whose ref is gone owes no close, whatever its ledger lacks.
   const closing: DueClaimEffect[] = [];
   if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
+  const split = batch.splitMerged !== undefined;
+  if (
+    release === 'merged' &&
+    split &&
+    batch.splitDropped === undefined &&
+    batch.refReleased !== true
+  ) {
+    closing.push(due('release.target', { kind: 'issue_state', repo, issue, state: 'closed' }));
+  }
   if (lane.kind === 'cancelled') {
     closing.push(
       due('release.intake', { kind: 'remove_label', repo, issue, label: batch.intakeLabel }),
@@ -436,7 +461,7 @@ export const claimEffectsDue = (
       kind: 'comment',
       repo,
       issue,
-      body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${released[release]}`,
+      body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${release === 'merged' && split ? splitReleased(batch) : released[release]}`,
     }),
     ...closing,
     due(releaseRef, { kind: 'release_ref', repo, issue, brewery }),

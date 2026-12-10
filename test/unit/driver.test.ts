@@ -2440,7 +2440,6 @@ describe('openDriver', () => {
             sessionId: session,
             model: 'claude-sonnet-5-5',
             claudeVersion: '2.1.301',
-            apiKeySource: 'none',
           };
           hand.end(fix, crashed, { session: init });
           await driver.drive();
@@ -2480,7 +2479,6 @@ describe('openDriver', () => {
             sessionId: session,
             model: 'claude-sonnet-5-5',
             claudeVersion: '2.1.301',
-            apiKeySource: 'none',
           };
           hand.end(fix, crashed, { session: init });
           await driver.drive();
@@ -2540,7 +2538,7 @@ describe('openDriver', () => {
           event.type === type ? [event as Extract<Event, { type: T }>] : [],
         );
     const implement = { batchId: 'b1', stepId: 'implement', attempt: 1 };
-    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'apiKeyHelper' };
+    const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
 
     it("records each brewer attempt's session in its step.started: a new id, in its worktree", async () => {
       const { runner, end } = handRunner();
@@ -2565,7 +2563,11 @@ describe('openDriver', () => {
           const path = join('work', 'acme.app', 'attempts', folder ?? '');
           return {
             step,
-            session: { id: `0f8fad5b-d9cb-469f-a165-70867728950${id}`, worktree: path },
+            session: {
+              id: `0f8fad5b-d9cb-469f-a165-70867728950${id}`,
+              agent: 'claude_sub',
+              worktree: path,
+            },
             path,
           };
         }),
@@ -2606,7 +2608,56 @@ describe('openDriver', () => {
       assert.ok(second?.worktree, 'the check step still gets its worktree');
     });
 
-    it("records the version, model and login source claude reported on step.finished, and none when claude's init never came", async () => {
+    it('records the agent of the setup in the session of each brewer attempt', async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner, ...manager(), sessionId: ids(), agent: 'claude_api' });
+      await driver.drive();
+      end(plan('b1'), { kind: 'failed', retryable: true, reason: 'flaky' });
+      await driver.drive();
+      end(plan('b1', 2));
+      await driver.drive();
+      assert.deepStrictEqual(
+        recorded('step.started').map(({ stepId, attempt, session }) => [
+          `${stepId}#${attempt}`,
+          session?.agent,
+        ]),
+        [
+          ['plan#1', 'claude_api'],
+          ['plan#2', 'claude_api'],
+          ['implement#1', 'claude_api'],
+        ],
+      );
+    });
+
+    it('records claude_sub, the default agent, when the driver is given none', async () => {
+      const { runner } = handRunner();
+      order('b1');
+      const driver = await open({ runner, ...manager(), sessionId: ids() });
+      await driver.drive();
+      assert.equal(recorded('step.started')[0]?.session?.agent, 'claude_sub');
+    });
+
+    it('records no session, so no agent, for an attempt that runs no brewer, whatever agent it is given: regression test', async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      const driver = await open({
+        runner,
+        ...manager(),
+        sessionId: ids(),
+        agent: 'claude_api',
+        brews: ({ stepId }) => stepId !== 'implement',
+      });
+      await driver.drive();
+      end(plan('b1'));
+      await driver.drive();
+      const [, second] = recorded('step.started');
+      assert.equal(second?.stepId, 'implement');
+      assert.equal(second?.session, undefined);
+      assert.ok(second?.worktree, 'the check step still gets its worktree');
+    });
+
+    it("records the version and model claude reported on step.finished, and none when claude's init never came", async () => {
       const { runner, end } = handRunner();
       order('b1');
       const driver = await open({ runner, ...manager(), sessionId: ids() });
@@ -2616,7 +2667,6 @@ describe('openDriver', () => {
         sessionId,
         model: claude.model,
         claudeVersion: claude.version,
-        apiKeySource: claude.apiKeySource,
       };
       end(plan('b1'), succeeded, { session });
       await driver.drive();
@@ -2723,24 +2773,27 @@ describe('openDriver', () => {
       assert.equal(planned?.claude, undefined);
     });
 
-    it('records the ending without claude when its init reported a blank login source', async () => {
-      const { runner, end } = handRunner();
-      order('b1');
-      const driver = await open({ runner, ...manager(), sessionId: ids() });
-      await driver.drive();
-      const sessionId = '0f8fad5b-d9cb-469f-a165-708677289500';
-      const session = {
-        sessionId,
-        model: claude.model,
-        claudeVersion: claude.version,
-        apiKeySource: '',
-      };
-      end(plan('b1'), succeeded, { session });
-      await driver.drive();
-      const [planned] = recorded('step.finished');
-      assert.equal(planned?.outcome.kind, 'succeeded');
-      assert.equal(planned?.claude, undefined);
-    });
+    // A runner that still carries the login claude named is no reason to record it, blank or not.
+    for (const apiKeySource of ['', 'none', 'apiKeyHelper']) {
+      it(`records the version and model alone when the session it was handed names the login ${JSON.stringify(apiKeySource)}`, async () => {
+        const { runner, end } = handRunner();
+        order('b1');
+        const driver = await open({ runner, ...manager(), sessionId: ids() });
+        await driver.drive();
+        const sessionId = '0f8fad5b-d9cb-469f-a165-708677289500';
+        const session = {
+          sessionId,
+          model: claude.model,
+          claudeVersion: claude.version,
+          apiKeySource,
+        };
+        end(plan('b1'), succeeded, { session });
+        await driver.drive();
+        const [planned] = recorded('step.finished');
+        assert.equal(planned?.outcome.kind, 'succeeded');
+        assert.deepStrictEqual(planned?.claude, claude);
+      });
+    }
   });
 
   describe('resumed attempts (ADR 0117)', () => {
@@ -2759,7 +2812,6 @@ describe('openDriver', () => {
         sessionId,
         model: 'claude-sonnet-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       },
     });
     const flaky: Ending = { kind: 'failed', retryable: true, reason: 'claude crashed' };
@@ -2788,6 +2840,7 @@ describe('openDriver', () => {
       assert.equal(resumed?.attempt, 2);
       assert.deepStrictEqual(resumed.session, {
         id: first,
+        agent: 'claude_sub',
         resumes: first,
         worktree: folder('plan', 1),
       });
@@ -2830,6 +2883,7 @@ describe('openDriver', () => {
       assert.equal(resumed?.attempt, 2);
       assert.deepStrictEqual(resumed.session, {
         id: first,
+        agent: 'claude_sub',
         resumes: first,
         worktree: folder('plan', 1),
       });
@@ -2883,6 +2937,7 @@ describe('openDriver', () => {
         assert.equal(resumed?.attempt, 2);
         assert.deepStrictEqual(resumed.session, {
           id: first,
+          agent: 'claude_sub',
           resumes: first,
           worktree: folder('plan', 1),
         });
@@ -2912,6 +2967,7 @@ describe('openDriver', () => {
         assert.equal(fresh?.attempt, 2);
         assert.deepStrictEqual(fresh.session, {
           id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          agent: 'claude_sub',
           worktree: folder('plan', 2),
           fallback:
             'the worktree of plan#1 could not be recreated: The commit is no commit in clone',
@@ -2934,6 +2990,7 @@ describe('openDriver', () => {
         assert.equal(fresh?.attempt, 2);
         assert.deepStrictEqual(fresh.session, {
           id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          agent: 'claude_sub',
           worktree: folder('plan', 2),
           fallback: 'plan#1 has no session claude started',
         });
@@ -2952,6 +3009,7 @@ describe('openDriver', () => {
         assert.equal(fresh?.attempt, 2);
         assert.deepStrictEqual(fresh.session, {
           id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          agent: 'claude_sub',
           worktree: folder('plan', 2),
         });
         assert.equal(fresh.worktree?.path, folder('plan', 2));
@@ -3009,6 +3067,7 @@ describe('openDriver', () => {
       assert.equal(third?.attempt, 3);
       assert.deepStrictEqual(third.session, {
         id: first,
+        agent: 'claude_sub',
         resumes: first,
         worktree: folder('plan', 1),
       });
@@ -3064,7 +3123,7 @@ describe('openDriver', () => {
             stepId: 'plan',
             attempt: 1,
             outcome: { kind: 'cancelled' },
-            claude: { version: '2.1.301', model: 'claude-sonnet-5-5', apiKeySource: 'none' },
+            claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
             stopped: true,
           },
         ],
@@ -3157,6 +3216,7 @@ describe('openDriver', () => {
         assert.deepStrictEqual(resumer.started, [plan('b1', 2)]);
         assert.deepStrictEqual(started().at(-1)?.session, {
           id: first,
+          agent: 'claude_sub',
           resumes: first,
           worktree: folder('plan', 1),
         });
@@ -3227,6 +3287,7 @@ describe('openDriver', () => {
       const fresh = started().at(-1);
       assert.deepStrictEqual(fresh?.session, {
         id: '0f8fad5b-d9cb-469f-a165-708677289501',
+        agent: 'claude_sub',
         worktree: folder('plan', 2),
         fallback: 'plan#1 has no session claude started',
       });
@@ -3250,6 +3311,7 @@ describe('openDriver', () => {
       assert.equal(fresh?.attempt, 3);
       assert.deepStrictEqual(fresh.session, {
         id: '0f8fad5b-d9cb-469f-a165-708677289501',
+        agent: 'claude_sub',
         worktree: folder('plan', 3),
         fallback: 'plan#2 has no session claude started',
       });
@@ -3285,6 +3347,7 @@ describe('openDriver', () => {
       assert.equal(routed.attempt, 2);
       assert.deepStrictEqual(routed.session, {
         id: '0f8fad5b-d9cb-469f-a165-708677289502',
+        agent: 'claude_sub',
         worktree: folder('plan', 2),
       });
       assert.ok(!manager.calls.some((call) => call.kind === 'recreate'));
@@ -3307,6 +3370,7 @@ describe('openDriver', () => {
       const fresh = started().at(-1);
       assert.deepStrictEqual(fresh?.session, {
         id: '0f8fad5b-d9cb-469f-a165-708677289501',
+        agent: 'claude_sub',
         worktree: folder('plan', 2),
         fallback: 'the worktree of plan#1 cannot be recreated here',
       });
@@ -3348,6 +3412,7 @@ describe('openDriver', () => {
         assert.equal(resumed?.attempt, 2);
         assert.deepStrictEqual(resumed.session, {
           id: first,
+          agent: 'claude_sub',
           resumes: first,
           worktree: folder('plan', 1),
         });
@@ -3429,6 +3494,7 @@ describe('openDriver', () => {
       const fresh = started().at(-1);
       assert.deepStrictEqual(fresh?.session, {
         id: '0f8fad5b-d9cb-469f-a165-708677289501',
+        agent: 'claude_sub',
         worktree: folder('plan', 2),
         fallback: 'the worktree of plan#1 could not be recreated: The commit is no commit in clone',
       });
@@ -3608,6 +3674,38 @@ describe('openDriver', () => {
       assert.deepStrictEqual(started, [plan('b1')]);
     });
 
+    it("records the setup's agent in the session of a Brewery order's reading attempt, in checkouts", async () => {
+      order('b1');
+      const driver = await open({ worktrees: both(), reads, agent: 'claude_api' });
+      await driver.drive();
+      const [event] = startedEvents();
+      assert.ok(event?.checkouts, 'the attempt runs in checkouts of every repository');
+      assert.equal(event.session?.agent, 'claude_api');
+    });
+
+    it("records the setup's agent in the session a resumed Brewery order's attempt continues, in the folder of checkouts", async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      const first = '0f8fad5b-d9cb-469f-a165-708677289500';
+      const driver = await open({
+        runner,
+        worktrees: both(),
+        reads,
+        sessionId: () => first,
+        resumes: () => true,
+        agent: 'claude_api',
+      });
+      await driver.drive();
+      const session = { sessionId: first, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+      const flaky: Ending = { kind: 'failed', retryable: true, reason: 'claude crashed' };
+      end(plan('b1'), flaky, { session });
+      await driver.drive();
+      const resumed = startedEvents().at(-1);
+      assert.equal(resumed?.attempt, 2);
+      assert.equal(resumed.session?.resumes, first);
+      assert.equal(resumed.session?.agent, 'claude_api');
+    });
+
     it("the checkouts of a Brewery order's attempt are recorded and recreated at the same commits on resume", async () => {
       const { runner, end } = handRunner();
       order('b1');
@@ -3627,7 +3725,6 @@ describe('openDriver', () => {
         sessionId: first,
         model: 'claude-sonnet-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       };
       end(plan('b1'), flaky, { session });
       await driver.drive();
@@ -3635,6 +3732,7 @@ describe('openDriver', () => {
       assert.equal(resumed?.attempt, 2);
       assert.deepStrictEqual(resumed.session, {
         id: first,
+        agent: 'claude_sub',
         resumes: first,
         worktree: orderFolder(1),
       });
@@ -3678,7 +3776,6 @@ describe('openDriver', () => {
         sessionId: first,
         model: 'claude-sonnet-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       };
       end(plan('b1'), { kind: 'needs_input', questions: [question] }, { session });
       await driver.drive();
@@ -3696,6 +3793,7 @@ describe('openDriver', () => {
       assert.equal(resumed?.attempt, 2);
       assert.deepStrictEqual(resumed.session, {
         id: first,
+        agent: 'claude_sub',
         resumes: first,
         worktree: orderFolder(1),
       });
@@ -3772,7 +3870,6 @@ describe('openDriver', () => {
         ...session,
         model: 'claude-sonnet-5-5',
         claudeVersion: '2.1.301',
-        apiKeySource: 'none',
       },
     };
 

@@ -21,13 +21,15 @@ const session = '0f8fad5b-d9cb-469f-a165-708677289501';
 /** implement#1 ran a session of its own; implement#2 resumed it, with no worktree of its own. */
 const resumed: Event[] = [
   ...attemptEvents('implement', 1).map((event) =>
-    event.type === 'step.started' ? { ...event, session: { id: session, worktree: 'w' } } : event,
+    event.type === 'step.started'
+      ? { ...event, session: { id: session, agent: 'claude_sub', worktree: 'w' } }
+      : event,
   ),
   ...attemptEvents('implement', 2, undefined, false),
   eventBuilders['step.started']({
     at,
     ...implement(2),
-    session: { id: session, resumes: session, worktree: 'w' },
+    session: { id: session, agent: 'claude_sub', resumes: session, worktree: 'w' },
   }),
 ];
 
