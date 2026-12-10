@@ -406,7 +406,7 @@ describe('gatherDoctorFacts: the Brewery config', () => {
           recipe: 'nip',
           stepId: 'brew',
           model: 'claude-opus-5-6',
-          apiKeySource: 'none',
+          agent: 'claude_sub',
           deadlineAt: new Date('2026-11-29T12:00:00.000Z'),
         },
       ],

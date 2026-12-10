@@ -93,13 +93,20 @@ const rule = (
   id,
   kind: 'rule',
   text: `${id} text`,
-  scope: 'src',
+  repo: 'brewery',
+  scope: { globs: ['src/**'] },
+  ruleKind: 'semantic',
   recipe,
   sources,
 });
 const guidance = (id: string, sources: LearningProposal['sources']): LearningProposal => ({
-  ...rule(id, sources, 'deep-brew'),
+  id,
   kind: 'guidance',
+  text: `${id} text`,
+  scope: 'src',
+  recipe: 'deep-brew',
+  field: 'bestUsed',
+  sources,
 });
 const curation: Proposed = {
   id: 'retire-the-old-rule',

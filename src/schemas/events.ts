@@ -2,7 +2,7 @@
 // (docs/design/engine/events.md).
 
 import { HouseYeastSelection } from './house-yeast.ts';
-import { PathSafeId } from './ids.ts';
+import { PathSafeId, Repo } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import { ProposalSource } from './lesson.ts';
 import {
@@ -27,10 +27,8 @@ const Attempt = z.int().positive();
 const Count = z.int().nonnegative();
 const Timestamp = z.iso.datetime();
 const IssueNumber = z.int().positive();
-/** `owner/name` of a GitHub repository; neither part may be `.`, `..` or start with `-`. */
-export const Repo = z
-  .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
+
+export { Repo };
 
 /** The longest release notes a release record keeps. */
 export const MAX_RELEASE_NOTES_LENGTH = 4000;
@@ -355,9 +353,9 @@ export const Usage = z.strictObject({
 });
 export type Usage = z.infer<typeof Usage>;
 
-/** The most command prefixes a receipt keeps of one denied tool family. */
+/** The most command prefixes a receipt keeps of one tool family, denied or erred. */
 export const MOST_REFUSED = 5;
-/** A denied command's first one or two words: never its arguments, which are model output. */
+/** A shell command's first one or two words: never its arguments, which are model output. */
 const RefusedPrefix = z
   .string()
   .regex(/^[A-Za-z0-9._-]{1,32}( [A-Za-z0-9._-]{1,32})?$/, 'Must be one or two plain words');
@@ -393,8 +391,14 @@ export const Receipt = z
       .optional(),
     /** File tool calls that came back without an error. */
     edits: Count,
-    /** Tool results that came back as an error, denied calls apart. */
-    toolErrors: Count,
+    /** Per tool family, in the order each first erred; denied calls are not errors. */
+    toolErrors: z.array(
+      z.strictObject({
+        tool: NonEmpty,
+        count: z.int().positive(),
+        prefixes: z.array(RefusedPrefix).max(MOST_REFUSED),
+      }),
+    ),
     /** Per tool family, in the order each was first denied. */
     denied: z.array(
       z.strictObject({

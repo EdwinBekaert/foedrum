@@ -1185,7 +1185,9 @@ function proveRules(
   const proveId = recipeOf(draft, draft.batch(batchId)).proveStep(stepId);
   if (proveId === undefined) return false;
   const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
-    lessons.flatMap(({ id, sources }) => {
+    lessons.flatMap((lesson) => {
+      const { id } = lesson;
+      const sources = 'sources' in lesson ? lesson.sources : [];
       const recipe = rules.find((rule) => rule.id === id)?.recipe;
       const source =
         recipe === undefined

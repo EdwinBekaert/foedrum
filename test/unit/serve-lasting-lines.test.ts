@@ -29,7 +29,7 @@ const receipt = {
   apiDurationMs: 90_000,
   turns: 12,
   edits: 3,
-  toolErrors: 0,
+  toolErrors: [],
   denied: [],
 };
 

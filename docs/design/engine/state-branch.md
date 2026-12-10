@@ -34,6 +34,7 @@ sequenceDiagram
   A Taster's out doc gets its findings after the text, one numbered line each, with the same left-out rule applied to the line ([ADR 0542](../../adr/0542-the-status-comment-lists-the-innkeep-step-first-links-a-failed-step-s-report-and-a-taster-s-report-lists-its-findings.md)).
   The text is model output: stored byte for byte but for those lines, never a log, never read back as an instruction, and past 256 KiB replaced by a fixed line.
   So its body outlives the worktree the cleanup deletes; `foedrum replay` points at it, and a `step:<id>` input reads it there once its worktree is gone ([ADR 0465](../../adr/0465-a-step-input-reads-the-state-branchs-copy-of-an-out-doc-once-its-worktree-is-cleaned.md)).
+  A rebuild of a past attempt's inputs reads only that copy, of the attempt the original read, never a later one ([ADR 1192c](../../adr/1192c-a-past-attempt-s-inputs-are-rebuilt-from-the-state-branch-and-its-comment-mark.md)).
 - State is committed at **every step boundary** (`step.finished`, or any event that changes a batch's lane) and pushed.
   SQLite is written first; a flush writes every event after the store's pushed-through marker, commits, pushes and only then moves the marker.
   The local SQLite database is an index and working store that `foedrum serve` rebuilds from the state branch on any machine.

@@ -1222,7 +1222,7 @@ describe("a mutant record's not covered verdict (ADR 0489)", () => {
 // An event that holds claude's cost still reads, without it.
 describe("step.finished's receipt from before ADR 0181", () => {
   const tokens = { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 };
-  const receipt = { complete: true, turns: 1, edits: 0, toolErrors: 0, denied: [] };
+  const receipt = { complete: true, turns: 1, edits: 0, toolErrors: [], denied: [] };
   const model = { model: 'claude-haiku-5-5', ...tokens };
   const old = {
     ...valid['step.finished'],
@@ -1254,6 +1254,35 @@ describe("step.finished's receipt from before ADR 0181", () => {
     const text = formatReplay(batch, [{ id: 1, event: Event.parse(old) }]);
     assert.match(text, /"receipt":\{"complete":true,"turns":1,/);
     assert.doesNotMatch(text, /cost/i);
+  });
+});
+
+describe("step.finished's receipt records its tool errors by tool family", () => {
+  const receipt = { complete: true, turns: 1, edits: 0, denied: [] };
+  const finished = (toolErrors: unknown) => ({
+    ...valid['step.finished'],
+    receipt: { ...receipt, toolErrors },
+  });
+
+  it('accepts the families in the order each first erred, each with its count and prefixes', () => {
+    accepts(
+      Event,
+      finished([
+        { tool: 'Read', count: 2, prefixes: [] },
+        { tool: 'Bash', count: 1, prefixes: ['npm'] },
+      ]),
+    );
+  });
+
+  it('accepts an attempt with no tool error as an empty list', () => accepts(Event, finished([])));
+
+  it('rejects a count of tool errors, which was the receipt before', () => {
+    rejects(Event, finished(3));
+  });
+
+  // Regression: the field stays required, with no default for a receipt that lacks it.
+  it('rejects a receipt with no toolErrors', () => {
+    rejects(Event, { ...valid['step.finished'], receipt });
   });
 });
 
