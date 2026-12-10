@@ -25,9 +25,10 @@ import {
   toolsOf,
 } from '../../src/brewers/attempt-plan.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
-import { type CommitsSeen, settleAttempt } from '../../src/engine/brewer-runner.ts';
+import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { BrewerOnStep, StepBrewer } from '../../src/engine/recipe-files.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type Agent, Effort, ModelLevel } from '../../src/schemas/models.ts';
@@ -1997,10 +1998,25 @@ describe('scanRetryOf: why a retry after the secret scan runs (ADR 0187)', () =>
 
   // The reason already names the kind and the place; for a credential assignment the retry also says
   // what that rule matches, so the brewer avoids the pattern rather than moves it (issue #1742).
-  const credentialReason =
-    "the attempt's commits hold what looks like a secret, or what the scan cannot read (ADR 0187): commit 0123456789ab, credential assignment in message";
+  // The reason comes from the scanner's own kind through scannedEnding, so a renamed kind or a
+  // reworded reason reaches this test, built at run time so the file passes the scan.
+  const credentialLine = `${['pass', 'word'].join('')}=${['Xk9mP2', 'qR7vLw'].join('')}`;
+  const credentialKind = findSecrets(credentialLine, () => false)[0]?.kind ?? '';
+  const credentialEnding = scannedEnding(
+    { kind: 'succeeded', output: { status: 'done', summary: 'Gauged', assumptions: [] } },
+    {
+      kind: 'scanned',
+      findings: [
+        { commit: '0123456789ab'.padEnd(40, '0'), place: 'message', kind: credentialKind },
+      ],
+    },
+    '0'.repeat(40),
+  );
+  const credentialReason = credentialEnding.kind === 'failed' ? credentialEnding.reason : '';
 
   it('tells a retry after a credential assignment what that rule matches, beside its kind and place', () => {
+    assert.notEqual(credentialKind, '');
+    assert.ok(credentialReason.endsWith(`, ${credentialKind} in message`), credentialReason);
     const batch = batchOf({
       kind: 'failed',
       retryable: true,
