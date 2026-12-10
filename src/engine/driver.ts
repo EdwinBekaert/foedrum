@@ -62,6 +62,7 @@ import {
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
+import type { OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
@@ -256,6 +257,12 @@ export interface DriverOptions {
    * without it, nothing is read and no attempt asks.
    */
   orderCheck?: OrderCheck;
+  /**
+   * The secret scan of a claimed order's issue, run before each attempt that reads it starts, after
+   * `orderCheck`: what it finds stops the batch on `sanitize`, and what passes is recorded; without
+   * it, nothing is scanned.
+   */
+  orderSecrets?: OrderSecretGate;
   /** How long a batch's or an attempt's lease lasts between renewals; default 5 minutes. */
   leaseMs?: number;
   /** Default 2 days. */

@@ -206,6 +206,29 @@ export const stuckCases: StuckCase[] = [
     reads: 'https://github.com/acme/app/issues/7',
   },
   {
+    name: 'sanitize',
+    batch: reason(
+      {
+        kind: 'sanitize',
+        stepId: 'plan',
+        found: [
+          {
+            part: { what: 'comment', comment: 501 },
+            by: 'stranger',
+            at: '2026-11-27T20:16:00.000Z',
+            line: 3,
+            kind: 'GitHub token',
+          },
+        ],
+        more: 0,
+      },
+      ['answer', 'cancel'],
+      { id: 'app-7', issue: 7, repo: 'acme/app' },
+    ),
+    facts: ['plan', 'acme/app#7', 'stranger', 'GitHub token', 'line 3'],
+    reads: 'https://github.com/acme/app/issues/7',
+  },
+  {
     name: 'push_refused',
     batch: reason(
       {

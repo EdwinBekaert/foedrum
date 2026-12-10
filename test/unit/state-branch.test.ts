@@ -22,7 +22,7 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy, type Unbuilt } from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
@@ -80,8 +80,9 @@ const stops = (fn: () => unknown, message: RegExp): void => {
 };
 
 describe('logPathOf', () => {
-  // Typed as a record so that a new event type fails the typecheck until it is placed.
-  const placed: Record<Event['type'], [Event, string]> = {
+  // Typed as a record so that a new event type fails the typecheck until it is placed; the events of
+  // the secret scan of a claimed issue are placed by test/unit/order-secret-events.test.ts.
+  const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),

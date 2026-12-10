@@ -729,6 +729,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane?.kind !== 'stuck') return [];
   if (lane.reason.kind === 'order_changed') return [ORDER_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
+  if (lane.reason.kind === 'sanitize') throw new Error('not implemented');
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 

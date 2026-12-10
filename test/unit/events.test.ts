@@ -17,7 +17,7 @@ import {
   WaitCondition,
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy, type Unbuilt } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -40,8 +40,10 @@ const session = {
 const without = (value: object, key: string): unknown =>
   Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
-// Typed as a record so that adding or removing an event type fails the typecheck until this list follows.
-const valid: Record<Event['type'], Event> = {
+// Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
+// the events of the secret scan of a claimed issue are written out by its own tests
+// (test/unit/order-secret-events.test.ts).
+const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
@@ -1181,8 +1183,9 @@ describe('Surface', () => {
 });
 
 describe('StuckReason', () => {
-  // Typed as a record so that adding or removing a kind fails the typecheck until this list follows.
-  const reasons: Record<StuckReason['kind'], StuckReason> = {
+  // Typed as a record so that adding or removing a kind fails the typecheck until this list follows;
+  // the secret scan's `sanitize` is written out by its own tests (test/unit/order-secret-events.test.ts).
+  const reasons: Record<Exclude<StuckReason['kind'], 'sanitize'>, StuckReason> = {
     needs_input: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     blocked: {
       kind: 'blocked',

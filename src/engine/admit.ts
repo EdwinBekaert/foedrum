@@ -204,6 +204,9 @@ function rule(state: State, event: Event): string | undefined {
     // A continue answers the question of a batch whose issue changed.
     case 'order.approved':
       return lanes(state, event, ['stuck']);
+    case 'order.checked':
+    case 'order.kept':
+      throw new Error('not implemented');
     // An allow answers the question of a batch whose push was refused.
     case 'push.allowed':
       return lanes(state, event, ['stuck']);

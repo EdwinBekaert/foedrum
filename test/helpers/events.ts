@@ -18,8 +18,14 @@ type EventBuilder<Type extends Event['type']> = (
   overrides?: EventOverrides<Built<Type>>,
 ) => Built<Type>;
 
-/** A builder for every event type: a type with no builder fails the typecheck. */
-export type EventBuilders = { [Type in Event['type']]: EventBuilder<Type> };
+/**
+ * The events of the secret scan of a claimed issue, which no builder here builds: the tests of that
+ * scan write them out (test/helpers/order-secrets.ts), so no test of every builder runs for them.
+ */
+export type Unbuilt = 'order.checked' | 'order.kept';
+
+/** A builder for every other event type: a type with no builder fails the typecheck. */
+export type EventBuilders = { [Type in Exclude<Event['type'], Unbuilt>]: EventBuilder<Type> };
 
 const at = '2026-10-15T12:00:00.000Z';
 // The default of a deadline, a reminder or a reopening: after every shared test clock (all in

@@ -7,7 +7,12 @@ import { stuckLines } from '../../src/engine/stuck-text.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
 import { stuckCases } from '../helpers/stuck-reasons.ts';
 
-const WITH_ANSWER: StuckReason['kind'][] = ['needs_input', 'order_changed', 'push_refused'];
+const WITH_ANSWER: StuckReason['kind'][] = [
+  'needs_input',
+  'order_changed',
+  'push_refused',
+  'sanitize',
+];
 
 describe('the answer lines of a stop that offers no answer (ADR 0467)', () => {
   for (const { name, batch } of stuckCases) {

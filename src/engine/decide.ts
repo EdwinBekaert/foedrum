@@ -17,6 +17,7 @@ import {
   MOST_RECORDED_FINDINGS,
   type MutantRecord,
   type OrderRef,
+  type OrderSecret,
   type PlanOrigin,
   type RankPlace,
   type Receipt,
@@ -201,6 +202,7 @@ export type RecordedEvent = Extract<
     type:
       | 'step.started'
       | 'order.decomposed'
+      | 'order.checked'
       | 'bottle.opened'
       | 'release.observed'
       | 'system.mapped'
@@ -300,6 +302,18 @@ export type EngineCommand =
   | { kind: 'await_session'; batchId: string; stepId: string; attempt: number }
   /** A claimed order's issue changed since its approval, before `attempt` read it. */
   | ({ kind: 'order_changed'; batchId: string; stepId: string; attempt: number } & OrderChanges)
+  /**
+   * The secret scan of a claimed order's issue found what looks like a secret in the text its
+   * brewers would read, before `attempt` read it: the first findings and how many more.
+   */
+  | {
+      kind: 'sanitize';
+      batchId: string;
+      stepId: string;
+      attempt: number;
+      found: OrderSecret[];
+      more: number;
+    }
   /**
    * A driver first takes the batch with an attempt scheduled and not started: that attempt's
    * deadline, set when it was scheduled, may have run out while no driver ran.
@@ -453,6 +467,8 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     case 'order_changed':
     case 'push_refused':
       return ['answer', 'cancel'];
+    case 'sanitize':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
@@ -646,6 +662,8 @@ function run(draft: Draft, command: Command): Event[] {
     case 'order_changed':
       orderChanged(draft, command);
       break;
+    case 'sanitize':
+      throw new Error('not implemented');
     case 'mark_failing': {
       const { batchId, pass, summary, since, reading } = command;
       const batch = draft.batch(batchId);
@@ -1867,6 +1885,7 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
       `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
     );
   }
+  if (reason.kind === 'sanitize') throw new Error('not implemented');
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
     return;

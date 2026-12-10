@@ -252,11 +252,13 @@ const rows: Row[] = [
 ];
 
 /** The event types a person can cause: those whose events take `by` and `via`. */
-const commandTypes = (Object.keys(eventBuilders) as Event['type'][]).filter((type) => {
-  const built: object =
-    type === 'batch.recipe_chosen' ? recipeChosenBy.human() : eventBuilders[type]();
-  return Event.safeParse({ ...built, by: 'ada', via: 'terminal' }).success;
-});
+const commandTypes = (Object.keys(eventBuilders) as (keyof typeof eventBuilders)[]).filter(
+  (type) => {
+    const built: object =
+      type === 'batch.recipe_chosen' ? recipeChosenBy.human() : eventBuilders[type]();
+    return Event.safeParse({ ...built, by: 'ada', via: 'terminal' }).success;
+  },
+);
 
 describe('commandLines', () => {
   describe('a line for each command a person can cause (#1680)', () => {

@@ -608,6 +608,36 @@ export const OrderChange = z.discriminatedUnion('what', [
 ]);
 export type OrderChange = z.infer<typeof OrderChange>;
 
+/** The most findings of the secret scan of a claimed issue its Stuck reason lists; the rest it counts. */
+export const MOST_ORDER_SECRETS = 10;
+
+/** The most parts one record of checked parts holds. */
+export const MOST_CHECKED_PARTS = 500;
+
+/** A part of a claimed issue its brewers read: its title with its body, or one comment. */
+export const OrderPart = z.discriminatedUnion('what', [
+  z.strictObject({ what: z.literal('issue') }),
+  z.strictObject({ what: z.literal('comment'), comment: z.number().int().positive() }),
+]);
+export type OrderPart = z.infer<typeof OrderPart>;
+
+/** A part of a claimed issue that passed the secret scan as it stood at `at`, its last change. */
+export const CheckedPart = z.strictObject({ part: OrderPart, at: Timestamp });
+export type CheckedPart = z.infer<typeof CheckedPart>;
+
+/**
+ * What looks like a secret in a part of a claimed issue, never its text: the part as it stood at
+ * `at`, its last change, who wrote it (`by` absent for a deleted account), the line and the kind.
+ */
+export const OrderSecret = z.strictObject({
+  part: OrderPart,
+  by: NonEmpty.optional(),
+  at: Timestamp,
+  line: z.number().int().positive(),
+  kind: NonEmpty,
+});
+export type OrderSecret = z.infer<typeof OrderSecret>;
+
 export const StuckReason = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('needs_input'),
@@ -713,6 +743,14 @@ export const StuckReason = z.discriminatedUnion('kind', [
     changes: z.array(OrderChange).min(1).max(MOST_ORDER_CHANGES),
     more: Count,
     upTo: Timestamp,
+  }),
+  // The secret scan of a claimed order's issue found what looks like a secret in the text its
+  // brewers would read: the first findings and how many more; `stepId`'s attempt waits.
+  z.strictObject({
+    kind: z.literal('sanitize'),
+    stepId: StepId,
+    found: z.array(OrderSecret).min(1).max(MOST_ORDER_SECRETS),
+    more: Count,
   }),
   // The secret scan refused the push of `commit` at the openPullRequest step `stepId`: the first
   // findings, each with its line where it has one, and how many more the ledger keeps.
@@ -1122,6 +1160,22 @@ export const Event = z.discriminatedUnion('type', [
     type: z.literal('order.approved'),
     batchId: BatchId,
     upTo: Timestamp,
+    by: NonEmpty,
+    via: Surface,
+  }),
+  // The secret scan found nothing in these parts of the batch's claimed issue, each as it stood at
+  // its time: they are not scanned again until they change.
+  z.strictObject({
+    type: z.literal('order.checked'),
+    batchId: BatchId,
+    parts: z.array(CheckedPart).min(1).max(MOST_CHECKED_PARTS),
+  }),
+  // A person judged what the scan found in these parts of the batch's claimed issue to be no secret,
+  // so they count as checked as they stood.
+  z.strictObject({
+    type: z.literal('order.kept'),
+    batchId: BatchId,
+    parts: z.array(CheckedPart).min(1).max(MOST_CHECKED_PARTS),
     by: NonEmpty,
     via: Surface,
   }),
