@@ -85,6 +85,8 @@ const newRuleFile = (
     lesson.text,
   );
 
+const withoutLeaks = (text: string): string => withoutSecrets(text, '', () => false);
+
 const listed = (files: ReadonlyMap<string, string>): ChangedFile[] =>
   [...files].map(([path, text]) => ({ path, text }));
 
@@ -235,10 +237,8 @@ export const planLearningChanges = ({
     const sources = 'sources' in lesson ? lesson.sources : [];
     change.entries.push(
       [
-        `- ${placed.line}: ${unlinked(quoted(withoutSecrets(lesson.text, '', () => false)))}`,
-        ...evidenceOfSources(state, sources).map(
-          (line) => `  - ${unlinked(withoutSecrets(line, '', () => false))}`,
-        ),
+        `- ${placed.line}: ${unlinked(quoted(withoutLeaks(lesson.text)))}`,
+        ...evidenceOfSources(state, sources).map((line) => `  - ${unlinked(withoutLeaks(line))}`),
       ].join('\n'),
     );
   }
