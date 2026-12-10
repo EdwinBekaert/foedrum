@@ -635,7 +635,6 @@
                               "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                             },
                             "sources": {
-                              "minItems": 1,
                               "maxItems": 50,
                               "type": "array",
                               "items": {
@@ -1781,7 +1780,6 @@
                               "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                             },
                             "sources": {
-                              "minItems": 1,
                               "maxItems": 50,
                               "type": "array",
                               "items": {

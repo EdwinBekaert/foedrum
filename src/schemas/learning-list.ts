@@ -1,6 +1,7 @@
 // The learning list out doc (ADR 0908a): the proposals of a step that chooses proposals, each a
-// rule or a guidance change a person accepts by its number. Built per step from the names of the
-// recipes the Brewery has, as a recipe choice's is from the recipes it may offer.
+// rule, a guidance change or a curation of the rules (ADR 1189) a person accepts by its number.
+// Built per step from the names of the recipes the Brewery has, as a recipe choice's is from the
+// recipes it may offer.
 
 import { learningQuestion, leftOutLine, type ProposalCheck } from '../engine/learning-list.ts';
 import { PathSafeId } from './ids.ts';
@@ -18,18 +19,43 @@ export const MAX_PROPOSAL_LINE = 300;
 /** The most proposals one list holds: a person reads each before answering. */
 export const MOST_PROPOSALS = 20;
 
-/** One proposal of a learning list, as its cropper writes it. */
-const Proposal = z.strictObject({
+/** The most rules one curation names. */
+const MOST_CURATION_RULES = 20;
+
+const proposalLines = {
   // One path segment: a file is named by it.
   id: PathSafeId,
-  kind: z.enum(['rule', 'guidance']),
   text: lineOf(MAX_PROPOSAL_LINE),
   scope: lineOf(MAX_PROPOSAL_LINE),
+};
+
+/** A rule or a guidance change, as its cropper writes it: it cites its sources. */
+const Sourced = z.strictObject({
+  ...proposalLines,
+  kind: z.enum(['rule', 'guidance']),
   // Checked against the Brewery's recipes by `learningListOutDocOf`.
   recipe: NonEmpty,
   sources: ProposalSources,
 });
-export type LearningProposal = z.infer<typeof Proposal>;
+export type LearningProposal = z.infer<typeof Sourced>;
+
+/** A curation (ADR 1189): it names the rules it is about, by id, and cites no attempt. */
+const Curation = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...proposalLines,
+    kind: z.enum(['merge', 'combine']),
+    rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
+  }),
+  z.strictObject({
+    ...proposalLines,
+    kind: z.literal('retire'),
+    rules: z.array(PathSafeId).min(1).max(MOST_CURATION_RULES),
+  }),
+]);
+
+/** Any proposal of a learning list. */
+export type Proposed = LearningProposal | z.infer<typeof Curation>;
+const Proposal = z.discriminatedUnion('kind', [Sourced, ...Curation.options]);
 
 // The contract's needs_input without the questions the engine builds, then its blocked and failed.
 const [, listing, blocked, failed] = OutDocFrontmatter.options;
@@ -51,15 +77,15 @@ const Listed = z.discriminatedUnion('status', [
  */
 export const learningListOutDocOf = (
   recipes: readonly string[],
-  check?: (proposals: readonly LearningProposal[]) => ProposalCheck,
+  check?: (proposals: readonly Proposed[]) => ProposalCheck,
 ): z.ZodType<ReadOutDoc> =>
   Listed.superRefine((doc, ctx) => {
     if (doc.status !== 'needs_input') return;
-    doc.proposals.forEach(({ recipe }, at) => {
-      if (recipes.includes(recipe)) return;
+    doc.proposals.forEach((proposal, at) => {
+      if (!('recipe' in proposal) || recipes.includes(proposal.recipe)) return;
       ctx.addIssue({
         code: 'custom',
-        message: `Must be a recipe the Brewery has (${recipes.join(', ')}): it has no ${recipe}`,
+        message: `Must be a recipe the Brewery has (${recipes.join(', ')}): it has no ${proposal.recipe}`,
         path: ['proposals', at, 'recipe'],
       });
     });

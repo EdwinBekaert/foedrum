@@ -51,11 +51,7 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
-import {
-  LEARNING_LIST,
-  type LearningProposal,
-  learningListOutDocOf,
-} from '../schemas/learning-list.ts';
+import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -176,7 +172,7 @@ export function attemptLimits(
   blocking = false,
   lenses?: readonly string[],
   choices: readonly string[] = [],
-  check?: (proposals: readonly LearningProposal[]) => ProposalCheck,
+  check?: (proposals: readonly Proposed[]) => ProposalCheck,
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
