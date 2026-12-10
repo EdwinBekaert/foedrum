@@ -19,6 +19,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       },
       "testReport": { "format": "junit", "path": "tests/TestResults/results.xml" },
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
+      "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
       "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
@@ -79,6 +80,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 
   A brewer's command runs in Claude Code's sandbox where the isolation level is sandboxed (ADR 0010); a command `tools` does not allow is denied and counts toward the brewer's denials.
   Format through the repository's own script (`npm run lint -- --write <path>`), not `npx` or `npm exec`: they run the rest of their line as a command, so `Bash(npx biome format --write *)` and `Bash(npm exec biome format --write *)` pass the ceiling but fail each attempt when it is planned, since their star could start git or gh ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
+- `afterRules` is written as `setup` is, with a timeout of at most an hour, and is optional: the command line a repository names to run in a worktree after its rules are written, so a file that must follow them can be regenerated.
+  `runAfterRules` starts it through the platform shell in a Job Object, in the check sandbox with the network kept, and says so when no sandbox held it (native Windows); a Brewery sets it by hand ([ADR 1190b](../../adr/1190b-a-repository-names-a-command-to-run-after-its-rules-are-written.md)).
 - Repository keys are `owner/name`, unique regardless of case.
 - `intake` (`labels`, at least one, and an optional `milestone`) makes the intake claim and brew the repository's open issues that pass it (ADR 0043).
   It needs an `alias`: a lower-case letter, then letters and digits, at most 20, unique in the Brewery; the batch of a claimed issue is `<alias>-<issue>` ([ADR 0050](../../adr/0050-the-intake-of-target-repository-issues.md)).

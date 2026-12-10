@@ -168,6 +168,15 @@ export const SensitivePath = z
 const RepositorySetup = z.strictObject({ command: Command, timeout: Duration });
 export type RepositorySetup = z.infer<typeof RepositorySetup>;
 
+// The refinement also runs on a text that is no duration, which `Duration` already refuses: that
+// one reads as NaN here and passes, so it gets one issue, not two.
+const RepositoryAfterRules = RepositorySetup.extend({
+  timeout: Duration.refine(
+    (duration) => !(durationMs(duration) > 3_600_000),
+    'Must be at most "1h"',
+  ),
+});
+
 /** The longest description of a repository. */
 export const MAX_DESCRIPTION_LENGTH = 200;
 const RepositoryDescription = z
@@ -182,6 +191,9 @@ const RepositoryConfig = z
     testReport: TestReport.optional(),
     setup: RepositorySetup.optional().describe(
       "Runs in the worktree of a brewer attempt with a shell before the brewer and in a check step's before its checks, in the check sandbox with the network kept (ADR 0158, ADR 0163)",
+    ),
+    afterRules: RepositoryAfterRules.optional().describe(
+      'Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed (ADR 1190b)',
     ),
     tools: z
       .array(CeilingTool)
