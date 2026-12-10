@@ -323,6 +323,16 @@ describe('BreweryConfig', () => {
       assert.deepEqual(afterRulesOf({ command, timeout: '5m' }), { command, timeout: '5m' });
     });
 
+    // The hour itself is the longest timeout, however it is written.
+    for (const timeout of ['1h', '60m', '3600s']) {
+      it(`reads a timeout of exactly an hour, written ${timeout}`, () => {
+        assert.deepEqual(afterRulesOf({ command: 'npm run rules:write', timeout }), {
+          command: 'npm run rules:write',
+          timeout,
+        });
+      });
+    }
+
     it('leaves a repository without it with none, and reads its setup as before (regression test)', () => {
       const repository = repositoryOf({ setup: { command: 'npm ci', timeout: '10m' } });
       assert.equal(repository?.setup?.command, 'npm ci');
@@ -349,6 +359,8 @@ describe('BreweryConfig', () => {
         [...field, 'timeout'],
       ],
       ['with a timeout above an hour', { command: 'x', timeout: '2h' }, [...field, 'timeout']],
+      ['with a timeout of 61 minutes', { command: 'x', timeout: '61m' }, [...field, 'timeout']],
+      ['with a timeout of 3601 seconds', { command: 'x', timeout: '3601s' }, [...field, 'timeout']],
       ['with an empty command', { command: '', timeout: '5m' }, [...field, 'command']],
       [
         'with a command of more than one line',
