@@ -50,8 +50,8 @@ const FIVE_PARTS =
 const cutPart = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(159)}…"`;
 const FIVE_CUT_PARTS = [1, 2, 3, 4, 5].map(cutPart).join(' ');
 
-/** `text` as the status comment shows it: a `#` is escaped, as every Markdown character is. */
-const inComment = (text: string): string => text.replaceAll('#', '\\#');
+/** `text` as the status comment shows it: each Markdown character, such as the `#` of a source and the `*` of a glob, is escaped. */
+const inComment = (text: string): string => text.replace(/[\\`*_[\]#|~!]/g, '\\$&');
 
 describe('foedrum stuck: the evidence of a proposal is bounded (ADR 1688)', () => {
   const stuckText = (batch: ReturnType<typeof stuckBatch>) => formatStuck(stateOf(batch));
