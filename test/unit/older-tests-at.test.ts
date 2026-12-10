@@ -33,6 +33,8 @@ interface Stored {
   path: string;
   blob: string;
   text: string;
+  /** A blob of this many bytes that is not UTF-8: git prints them raw, the runner decodes them. */
+  rawBytes?: number;
 }
 
 /** The files of the commit: path, blob id and text. */
@@ -70,7 +72,9 @@ interface Answers {
 /**
  * A git that holds `stored` and answers as git does: the listing with or without sizes, the blobs
  * printed from the ids on stdin, their sizes, and one blob; and that is killed, with its reason on
- * stderr, when what it would print passes the call's `maxOutputBytes`.
+ * stderr, when what it would print passes the call's `maxOutputBytes`. The runner measures that
+ * limit on stdout decoded as UTF-8, where each byte of a blob that is not UTF-8 becomes U+FFFD,
+ * three bytes (src/platform/processes.ts), so a blob with `rawBytes` is printed as that many U+FFFD.
  */
 const fakeGit = (
   stored: readonly Stored[],
@@ -91,6 +95,10 @@ const fakeGit = (
           }
         : ok(stdout);
     const find = (id: string) => stored.find(({ blob }) => blob === id);
+    const sizeOf = (file: Stored | undefined) =>
+      file?.rawBytes ?? Buffer.byteLength(file?.text ?? '');
+    const decoded = (file: Stored | undefined) =>
+      file?.rawBytes === undefined ? (file?.text ?? '') : '�'.repeat(file.rawBytes);
     const [command, ...rest] = args;
     if (command === 'ls-tree') {
       if (answers.listed !== undefined) return answers.listed;
@@ -98,8 +106,8 @@ const fakeGit = (
       return answer(
         stored
           .map(
-            ({ blob, path, text }) =>
-              `100644 blob ${blob}${long ? ` ${String(Buffer.byteLength(text)).padStart(7)}` : ''}\t${path}\0`,
+            (file) =>
+              `100644 blob ${file.blob}${long ? ` ${String(sizeOf(file)).padStart(7)}` : ''}\t${file.path}\0`,
           )
           .join(''),
       );
@@ -108,20 +116,13 @@ const fakeGit = (
       catFiles += 1;
       if (answers.batch !== undefined) return answers.batch;
       if (answers.failFrom !== undefined && catFiles >= answers.failFrom) return failed;
-      if (rest[0] === 'blob') return answer(find(rest[1] ?? '')?.text ?? '');
+      if (rest[0] === 'blob') return answer(decoded(find(rest[1] ?? '')));
       const ids = (options?.stdin ?? '').split('\n').filter((id) => id !== '');
       if (rest[0] === '--batch-check') {
-        return answer(
-          ids.map((id) => `${id} blob ${Buffer.byteLength(find(id)?.text ?? '')}\n`).join(''),
-        );
+        return answer(ids.map((id) => `${id} blob ${sizeOf(find(id))}\n`).join(''));
       }
       return answer(
-        ids
-          .map((id) => {
-            const text = find(id)?.text ?? '';
-            return `${id} blob ${Buffer.byteLength(text)}\n${text}\n`;
-          })
-          .join(''),
+        ids.map((id) => `${id} blob ${sizeOf(find(id))}\n${decoded(find(id))}\n`).join(''),
       );
     }
     return failed;
@@ -208,6 +209,25 @@ describe('olderTestsReader: a repository whose test files pass the output cap (#
     ]);
     // Every test file was read, and more than one call read them.
     assert.deepEqual([...askedFor(calls)].sort(), [1, 2, 3, 4].map(blobNumbered));
+    assert.ok(calls.filter(({ args }) => args[0] === 'cat-file').length > 1);
+  });
+
+  it('still gives the list when test files that are not UTF-8 pass the cap once the runner has decoded them', async () => {
+    // Three blobs of 5 MiB each: 15 MiB of raw bytes fit under the 16 MiB cap together, but each
+    // byte decodes to three, so any two of them print more than the cap, and one alone does not.
+    const images: Stored[] = [1, 2, 3].map((n) => ({
+      path: `web/test/fixture-${n}.test.ts`,
+      blob: blobNumbered(100 + n),
+      text: '',
+      rawBytes: 5 * MIB,
+    }));
+    const withImages: Stored[] = [
+      { path: 'web/src/api.ts', blob: blobOf('1'), text: '' },
+      { path: 'web/test/api.test.ts', blob: blobOf('2'), text: "import '../src/api.ts';\n" },
+      ...images,
+    ];
+    const { calls, reader } = reading({}, withImages);
+    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), ['web/test/api.test.ts']);
     assert.ok(calls.filter(({ args }) => args[0] === 'cat-file').length > 1);
   });
 
@@ -304,6 +324,18 @@ describe('olderTestsReader: saying why a list could not be built, once (#1749)',
     assert.equal(said.length, 1, said.join('\n'));
     assert.ok(said[0]?.includes('acme/api'), said[0]);
     assert.ok(said[0]?.includes('fatal: bad object'), said[0]);
+  });
+
+  it('says it again when the same repository fails for another reason', async () => {
+    const said: string[] = [];
+    const answers: Answers = { listed: failed, say: (message) => said.push(message) };
+    const { reader } = reading(answers);
+    await reader('acme/api', base, ['web/src/api.ts']);
+    answers.listed = { code: 128, stdout: '', stderr: 'fatal: not a git repository' };
+    await reader('acme/api', base, ['web/src/api.ts']);
+    assert.equal(said.length, 2, said.join('\n'));
+    assert.ok(said[0]?.includes('fatal: bad object'), said[0]);
+    assert.ok(said[1]?.includes('fatal: not a git repository'), said[1]);
   });
 
   it('says it for each repository whose list cannot be built', async () => {
