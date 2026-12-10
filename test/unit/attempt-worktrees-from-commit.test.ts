@@ -7,6 +7,7 @@ import type { Git } from '../../src/workspace/git.ts';
 import {
   attempt,
   BASE,
+  catFileAnswer,
   failed,
   fakeGit,
   ok,
@@ -44,7 +45,7 @@ describe('fromCommit asks the clone for the commit', () => {
         has = true;
         return ok();
       }
-      if (args[0] === 'cat-file') return has ? ok() : failed('');
+      if (args[0] === 'cat-file') return catFileAnswer(args, has);
       if (args[0] === 'rev-parse') return failed('');
       if (args[0] === 'worktree' && args[1] === 'list')
         return ok(porcelain([{ path: clone, branch: 'main' }]));
@@ -86,7 +87,7 @@ describe('fromCommit asks the clone for the commit', () => {
         return ok();
       }
       if (args[0] === 'cat-file') {
-        return fetched ? { code: null, stdout: '', stderr: '' } : failed('');
+        return fetched ? { code: null, stdout: '', stderr: '' } : catFileAnswer(args, false);
       }
       return undefined;
     });

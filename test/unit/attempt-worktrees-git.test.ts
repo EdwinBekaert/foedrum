@@ -12,6 +12,7 @@ import {
   attempt,
   BASE,
   branch,
+  catFileAnswer,
   failed,
   fakeGit,
   ok,
@@ -420,7 +421,7 @@ describe('openAttemptWorktrees with a fake git', () => {
           has = brings && fetchAnswer.code === 0;
           return fetchAnswer;
         }
-        if (args[0] === 'cat-file') return has ? ok() : failed('');
+        if (args[0] === 'cat-file') return catFileAnswer(args, has);
         if (args.includes(`${BASE}^{commit}`)) return has ? ok(`${BASE}\n`) : failed('');
         if (args[0] === 'rev-parse') return failed('');
         if (args[0] === 'worktree' && args[1] === 'list')
@@ -489,6 +490,58 @@ describe('openAttemptWorktrees with a fake git', () => {
       assert.deepEqual(await open(git).fromCommit(attempt, BASE), { kind: 'gone' });
       assert.ok(calls.some((call) => call.includes('fetch')));
       assert.ok(!calls.some(isAdd));
+    });
+
+    it('runs the fetch of a commit after another fetch, never beside it, as one at a time (ADR 0137)', async () => {
+      const seen: string[] = [];
+      let release = (): void => {};
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      let brought = false;
+      const inner = fakeGit((_cwd, args) => {
+        if (args[0] === 'cat-file') return catFileAnswer(args, brought);
+        if (args[0] === 'rev-parse') return failed('');
+        if (args[0] === 'worktree' && args[1] === 'list')
+          return ok(porcelain([{ path: clone, branch: 'main' }]));
+        return undefined;
+      });
+      const git: Git = async (cwd, args, given) => {
+        if (args[0] !== 'fetch') return inner.git(cwd, args, given);
+        const byCommit = args.includes(TIP);
+        const name = byCommit ? 'commit' : 'base';
+        seen.push(`start ${name}`);
+        if (!byCommit) await held;
+        else brought = true;
+        seen.push(`end ${name}`);
+        return inner.git(cwd, args, given);
+      };
+      const worktrees = open(git);
+
+      const both = Promise.all([worktrees.fetch(), worktrees.fromCommit(attempt, TIP)]);
+      await new Promise((done) => setImmediate(done));
+      assert.deepEqual(seen, ['start base']);
+      release();
+      await both;
+
+      assert.deepEqual(seen, ['start base', 'end base', 'start commit', 'end commit']);
+    });
+
+    it('fetches a commit by the remote it is given, not by origin', async () => {
+      const { calls, git } = cloneLacking();
+      const worktrees = openAttemptWorktrees({
+        git,
+        workRoot,
+        repo: 'acme/app',
+        clone,
+        remote: 'upstream',
+        own: { url, root: join(workRoot, 'git') },
+      });
+
+      await worktrees.fromCommit(attempt, BASE);
+
+      const fetch = calls.find((call) => call.includes('fetch'));
+      assert.deepEqual(fetch?.slice(-2), ['upstream', BASE]);
     });
 
     it('throws, not gone, when the worktree of a commit that is there cannot be added', async () => {
