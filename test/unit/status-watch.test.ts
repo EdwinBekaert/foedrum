@@ -608,7 +608,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('puts what its attempts took between what it does and its age', async () => {
-    const receipt = { complete: true, turns: 7, edits: 0, toolErrors: 0, denied: [] };
+    const receipt = { complete: true, turns: 7, edits: 0, toolErrors: [], denied: [] };
     const events: Event[] = [
       ...brewing(12, 'implement'),
       eventBuilders['step.finished']({
@@ -647,7 +647,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       turns: 7,
       durationMs: 60_000,
       edits: 0,
-      toolErrors: 0,
+      toolErrors: [],
       denied: [],
     };
     const usage = {
