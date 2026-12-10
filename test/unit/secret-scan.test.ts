@@ -105,6 +105,12 @@ describe('findSecrets: the credential-assignment rule reads values, not prose (i
     assert.deepEqual(kindsOf(`${passwordWord}=${credential}`), ['credential assignment']);
   });
 
+  it('reports a bare value to the next space, past its last digit', () => {
+    const assignment = `${passwordWord}=${credential}`;
+    const [match] = findSecrets(`${assignment} and more\n`, noCommits);
+    assert.equal(match?.excerpt, `${assignment.slice(0, 4)}… (${assignment.length} characters)`);
+  });
+
   it('reports a token in a YAML line with a quoted value', () => {
     assert.deepEqual(kindsOf(`${tokenWord}: "${credential}"`), ['credential assignment']);
   });
