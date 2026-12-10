@@ -256,6 +256,8 @@ export interface DriverOptions {
    * without it, nothing is read and no attempt asks.
    */
   orderCheck?: OrderCheck;
+  /** Runs the start's write of the expired leases, which serve retries while the store is busy; default once. */
+  free?: <T>(run: () => Promise<T>) => Promise<T>;
   /** How long a batch's or an attempt's lease lasts between renewals; default 5 minutes. */
   leaseMs?: number;
   /** Default 2 days. */
@@ -483,6 +485,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     effects,
     orderCheck,
     actions,
+    free = (run) => run(),
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
@@ -534,7 +537,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         `The deadline of an effect must be a whole number of milliseconds below the lease of ${leaseMs} ms, got ${deadlineMs}`,
       );
     }
-    started = await startDriver({ store, lock, now: clock(), cleanup });
+    started = await free(() => startDriver({ store, lock, now: clock(), cleanup }));
     held = new Set(
       store
         .batchLeases(clock())

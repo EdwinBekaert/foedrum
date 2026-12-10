@@ -159,6 +159,8 @@ export interface WiringOptions {
    * once the store is caught up, before the setup that takes long; a promise it returns is awaited.
    */
   starting?: (store: EventStore) => (started: StartResult) => unknown;
+  /** Runs a start step that writes to the store, which serve retries while the store is busy; default once. */
+  free?: <T>(run: () => Promise<T>) => Promise<T>;
   /** Prints one line of the driver's own, a notice or a report. */
   say: (line: string) => void;
   /** Reports a driver's notice. */
@@ -187,6 +189,7 @@ export const wireDriver = async (
     holds,
     sessions,
     starting,
+    free = (run) => run(),
     say,
     report,
     doing,
@@ -200,7 +203,7 @@ export const wireDriver = async (
   opened.store = store;
   const stateBranch = shell.stateBranch(store);
   const caughtUp = starting?.(store);
-  const started = await stateBranch.start();
+  const started = await free(() => stateBranch.start());
   await caughtUp?.(started);
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of.
@@ -611,6 +614,7 @@ export const wireDriver = async (
     takesCheckSlot: attempts.mutates,
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
+    free,
     limits: plans.limits,
     openOrders: setup.intake.openOrders,
     outDoc: plans.outDoc,
