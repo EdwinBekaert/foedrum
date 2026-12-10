@@ -894,8 +894,11 @@ function lineRecipe(
       return when === undefined || holds(when, read) ? undefined : when;
     },
     after: (_batch, id) => {
-      // A step a person's choice schedules is never the next one.
-      const next = steps.slice(indexOf(id) + 1).find((entry) => entry.chosenBy === undefined);
+      // Neither is a step a person's choice schedules, nor a prove step, which only the end of the
+      // list it proves schedules with a proof.
+      const next = steps
+        .slice(indexOf(id) + 1)
+        .find((entry) => entry.chosenBy === undefined && entry.provesList === undefined);
       if (next !== undefined) return { kind: 'step', stepId: named(next) };
       // The batch goes on tap with the pull request of its action, which is the last step.
       return opens === undefined
@@ -916,17 +919,25 @@ function lineRecipe(
   };
 }
 
-/** Why a prove step of `order` cannot prove a list: the step it names does not choose proposals. */
+/**
+ * Why a prove step of `order` cannot prove a list: the step it names does not choose proposals, or
+ * does not come right before it, since the answer to the list goes on after the prove step.
+ */
 function unproposed(order: readonly Step[]): string[] {
-  return order.flatMap((step) => {
+  return order.flatMap((step, index) => {
     if (!('prove' in step)) return [];
-    const proposes = order.some(
+    const listed = order.find(
       (each) => 'brewer' in each && stepId(each) === step.prove && each.chooses === 'proposals',
     );
-    return proposes
+    if (listed === undefined) {
+      return [
+        `step "${step.id}" proves the list of step "${step.prove}", which does not have "chooses": "proposals" (ADR 1192e)`,
+      ];
+    }
+    return order[index - 1] === listed
       ? []
       : [
-          `step "${step.id}" proves the list of step "${step.prove}", which does not have "chooses": "proposals" (ADR 1192e)`,
+          `step "${step.id}" proves the list of step "${step.prove}", so it comes right after it: the answer to the list goes on after the prove step (ADR 1192e)`,
         ];
   });
 }
