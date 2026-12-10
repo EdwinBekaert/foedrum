@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   capOlderTests,
+  HUB_SHARE,
   importedPaths,
   mapPaths,
   olderTestsReaching,
@@ -327,6 +328,63 @@ describe('olderTestsReaching: the rank of the files a change reaches (#1749)', (
 
   it('lists the files by rank, and by path within a rank', () => {
     assert.deepEqual(ranked(), [named, rare, both, ...hubOnly]);
+  });
+});
+
+describe('olderTestsReaching: where a hub begins (#1749)', () => {
+  // Twenty test files, so that the hub share is a whole number of them.
+  const total = 20;
+  const exact = HUB_SHARE * total;
+  const numbered = (prefix: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `web/test/${prefix}-${String(i).padStart(2, '0')}.test.ts`,
+    );
+  const filler = "import test from 'node:test';\n";
+  const importing = (...files: string[]) =>
+    `${files.map((file) => `import '../src/${file}.ts';`).join('\n')}\n`;
+
+  it('does not count a file that exactly the hub share of the test files import as a hub', () => {
+    assert.equal(exact, Math.round(exact), 'the hub share is a whole number of twenty files');
+    // `edge.ts` is imported by exactly the share, `hub.ts` by all but two of the files. By path the
+    // hub-only files come first; by rank the files that import `edge.ts` do.
+    const edgeFiles = numbered('z-edge', exact);
+    const hubOnly = numbered('a-hub', total - exact - 2);
+    const fillers = numbered('m-filler', 2);
+    const testFiles = new Map<string, string>([
+      ...edgeFiles.map((path): [string, string] => [path, importing('edge', 'hub')]),
+      ...hubOnly.map((path): [string, string] => [path, importing('hub')]),
+      ...fillers.map((path): [string, string] => [path, filler]),
+    ]);
+    assert.equal(testFiles.size, total);
+    assert.ok(total - 2 > exact);
+    assert.deepEqual(
+      olderTestsReaching(['web/src/edge.ts', 'web/src/hub.ts'], testFiles, modules, {
+        foldCase: false,
+      }),
+      [...edgeFiles, ...hubOnly],
+    );
+  });
+
+  it('counts a file that one more than the hub share of the test files import as a hub', () => {
+    // One file imports `rare.ts` and no other test file does, which is under the share.
+    assert.equal(exact, Math.round(exact), 'the hub share is a whole number of twenty files');
+    assert.ok(1 <= exact);
+    const edgeFiles = numbered('a-edge', exact + 1);
+    const rare = 'web/test/z-rare.test.ts';
+    const fillers = numbered('m-filler', total - edgeFiles.length - 1);
+    const testFiles = new Map<string, string>([
+      ...edgeFiles.map((path): [string, string] => [path, importing('edge')]),
+      [rare, importing('rare')],
+      ...fillers.map((path): [string, string] => [path, filler]),
+    ]);
+    assert.equal(testFiles.size, total);
+    assert.deepEqual(
+      olderTestsReaching(['web/src/edge.ts', 'web/src/rare.ts'], testFiles, modules, {
+        foldCase: false,
+      }),
+      [rare, ...edgeFiles],
+    );
   });
 });
 

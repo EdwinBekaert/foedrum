@@ -43,6 +43,12 @@ export const importedPaths = (file: string, text: string): string[] => {
 export const MAX_LISTED = 30;
 
 /**
+ * A file that more than this share of the base's test files import is a hub: a test file that
+ * reaches the change only through hubs ranks last.
+ */
+export const HUB_SHARE = 0.1;
+
+/**
  * The lines of the Gauger's list: the first `max` of `ranked`, and when more were left out a last
  * line that says how many and that a Grep finds them.
  */

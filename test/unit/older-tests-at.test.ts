@@ -231,6 +231,49 @@ describe('olderTestsReader: a repository whose test files pass the output cap (#
     assert.ok(calls.filter(({ args }) => args[0] === 'cat-file').length > 1);
   });
 
+  it('fills a part up to the cap: two files whose output is exactly the cap are read in one call', async () => {
+    const cap = 16 * MIB;
+    const importLine = "import { x } from '../src/api.ts';\n";
+    // A test file of `size` bytes, as git prints it: its id, its size, the bytes and a newline.
+    const ofSize = (n: number, size: number): Stored => ({
+      path: `web/test/fill-${n}.test.ts`,
+      blob: blobNumbered(200 + n),
+      text: `${importLine}// ${'x'.repeat(size - Buffer.byteLength(importLine) - 4)}\n`,
+    });
+    const printed = ({ blob, text }: Stored) => {
+      const size = Buffer.byteLength(text);
+      return Buffer.byteLength(`${blob} blob ${size}\n`) + size + 1;
+    };
+    const first = ofSize(1, 8 * MIB);
+    // What is left of the cap, less the second file's own id and size line (40 + 6 + 7 digits + 1)
+    // and its newline.
+    const second = ofSize(2, cap - printed(first) - 55);
+    assert.equal(printed(first) + printed(second), cap);
+    const small: Stored = {
+      path: 'web/test/fill-3.test.ts',
+      blob: blobNumbered(203),
+      text: importLine,
+    };
+    const filled: Stored[] = [
+      { path: 'web/src/api.ts', blob: blobOf('1'), text: '' },
+      first,
+      second,
+      small,
+    ];
+    const { calls, reader } = reading({}, filled);
+    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), [
+      first.path,
+      second.path,
+      small.path,
+    ]);
+    // The third file does not fit after the first two; the first two fit together exactly.
+    const together = calls
+      .filter(({ args }) => args[0] === 'cat-file' && args.includes('--batch'))
+      .map(({ stdin }) => (stdin ?? '').split('\n').filter((id) => id !== ''))
+      .some((ids) => ids.includes(first.blob) && ids.includes(second.blob));
+    assert.ok(together, JSON.stringify(calls.map(({ args, stdin }) => [args, stdin])));
+  });
+
   it('gives no list, and says why in one line, when a part fails', async () => {
     const { reader } = reading({ failFrom: 2 }, stored);
     assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), 'fatal: bad object');
