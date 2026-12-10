@@ -56,13 +56,11 @@ export interface TastingInputs {
   now: Date;
 }
 
-const agentOfAttempt = (): string => {
-  throw new Error('not implemented');
-};
-
 /** The brewer attempts of the event log that reported a model, in the log's order. */
 export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
   const recipes = new Map<string, string>();
+  // The agent of each attempt's start: a check step starts without a session.
+  const agents = new Map<string, string>();
   // Each attempt's recipe and deadline as it was scheduled: a batch can choose another recipe later.
   const scheduled = new Map<string, { recipe: string; deadlineAt: string }>();
   const used: ModelUsed[] = [];
@@ -78,14 +76,18 @@ export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
         }
         break;
       }
+      case 'step.started':
+        if (event.session !== undefined) agents.set(attemptKey(event), event.session.agent);
+        break;
       case 'step.finished': {
         const at = scheduled.get(attemptKey(event));
-        if (event.claude === undefined || at === undefined) break;
+        const agent = agents.get(attemptKey(event));
+        if (event.claude === undefined || at === undefined || agent === undefined) break;
         used.push({
           recipe: at.recipe,
           stepId: event.stepId,
           model: event.claude.model,
-          agent: agentOfAttempt(),
+          agent,
           deadlineAt: new Date(at.deadlineAt),
         });
         break;
