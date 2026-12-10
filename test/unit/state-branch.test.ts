@@ -566,7 +566,7 @@ describe('planFlush', () => {
   // A crashed flush of an older Foedrum can leave a receipt with its cost, which the store reads
   // without it (ADR 0181).
   it('replaces a line a crashed flush left that differs from its pending event only in what the schema drops', () => {
-    const receipt = { complete: true, turns: 1, edits: 0, toolErrors: 0, denied: [] };
+    const receipt = { complete: true, turns: 1, edits: 0, toolErrors: [], denied: [] };
     const recorded = { ...finishedB1, receipt: { ...receipt, costUsd: 0.82 } };
     const read = { ...finishedB1, receipt };
     const current = new Map([
@@ -889,7 +889,7 @@ describe('planCatchUp', () => {
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
     };
-    const receipt = { complete: true, turns: 1, edits: 0, toolErrors: 0, denied: [] };
+    const receipt = { complete: true, turns: 1, edits: 0, toolErrors: [], denied: [] };
     const recorded = {
       ...finishedB1,
       receipt: { ...receipt, costUsd: 0.82, models: [{ ...model, costUsd: 0.82 }] },

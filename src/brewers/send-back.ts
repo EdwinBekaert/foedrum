@@ -8,7 +8,7 @@ import { SAFE_PATH } from '../checks/setup.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import { type GravityReading, MOST_REFUSED, type Receipt, type Usage } from '../schemas/events.ts';
 import { CheckName } from '../schemas/primitives.ts';
-import type { StreamFacts } from './claude-stream.ts';
+import type { Family, StreamFacts } from './claude-stream.ts';
 import { assembleBrewerPrompt, type BrewerPrompt, type RandomBytes } from './prompt.ts';
 
 /** A check of the repository as the checks before the end run it on this platform. */
@@ -145,19 +145,26 @@ export function sendBackMessage(reading: Ran, random: RandomBytes = randomBytes)
   return assembled.kind === 'assembled' ? assembled.prompt : (instructions as BrewerPrompt);
 }
 
-/** The denials of two runs, each tool once in the order it was first denied, its counts added. */
-const deniedOf = (first: Receipt['denied'], second: Receipt['denied']): Receipt['denied'] => {
-  const families = first.map((family) => ({ ...family, refused: [...family.refused] }));
+/**
+ * The families of two runs (the denials, or the tool errors, whose prefixes are under `key`), each
+ * tool once in the order it was first seen, its counts added.
+ */
+const familiesOf = <K extends 'refused' | 'prefixes'>(
+  key: K,
+  first: Family<K>[],
+  second: Family<K>[],
+): Family<K>[] => {
+  const families = first.map((family) => ({ ...family, [key]: [...family[key]] }));
   for (const family of second) {
     const known = families.find(({ tool }) => tool === family.tool);
     if (known === undefined) {
-      families.push({ ...family, refused: [...family.refused] });
+      families.push({ ...family, [key]: [...family[key]] });
       continue;
     }
     known.count += family.count;
-    for (const prefix of family.refused) {
-      if (!known.refused.includes(prefix) && known.refused.length < MOST_REFUSED) {
-        known.refused.push(prefix);
+    for (const prefix of family[key]) {
+      if (!known[key].includes(prefix) && known[key].length < MOST_REFUSED) {
+        known[key].push(prefix);
       }
     }
   }
@@ -201,8 +208,8 @@ export function afterSendBack(
       ...(before === undefined || after === undefined ? {} : { durationMs: before + after }),
       turns: first.receipt.turns + second.receipt.turns,
       edits: first.receipt.edits + second.receipt.edits,
-      toolErrors: first.receipt.toolErrors + second.receipt.toolErrors,
-      denied: deniedOf(first.receipt.denied, second.receipt.denied),
+      toolErrors: familiesOf('prefixes', first.receipt.toolErrors, second.receipt.toolErrors),
+      denied: familiesOf('refused', first.receipt.denied, second.receipt.denied),
     },
   };
 }

@@ -226,11 +226,16 @@ describe('afterSendBack (ADR 0381)', () => {
       ? {}
       : { usage: { inputTokens: 1, outputTokens, cacheReadTokens: 2, cacheWriteTokens: 3 } }),
   });
-  const receipt = (turns: number, denied: Receipt['denied'], durationMs?: number): Receipt => ({
+  const receipt = (
+    turns: number,
+    denied: Receipt['denied'],
+    durationMs?: number,
+    toolErrors: Receipt['toolErrors'] = [],
+  ): Receipt => ({
     complete: true,
     turns,
     edits: 1,
-    toolErrors: 0,
+    toolErrors,
     denied,
     ...(durationMs === undefined ? {} : { durationMs }),
   });
@@ -272,7 +277,7 @@ describe('afterSendBack (ADR 0381)', () => {
       complete: true,
       turns: 5,
       edits: 2,
-      toolErrors: 0,
+      toolErrors: [],
       durationMs: 1500,
       resumed: true,
       apiDurationMs: 9000,
@@ -293,6 +298,50 @@ describe('afterSendBack (ADR 0381)', () => {
     assert.deepEqual(both.receipt.denied, [
       { tool: 'Bash', count: 7, refused: ['a', 'b', 'c', 'd', 'e'] },
     ]);
+  });
+
+  it("merges both runs' tool errors per tool family, in the order each first erred, with the counts added and each prefix once", () => {
+    const both = afterSendBack(
+      {
+        facts: facts(3, []),
+        receipt: receipt(3, [], 1000, [
+          { tool: 'Bash', count: 1, prefixes: ['npm'] },
+          { tool: 'Read', count: 2, prefixes: [] },
+        ]),
+      },
+      {
+        facts: facts(2, []),
+        receipt: receipt(2, [], 500, [
+          { tool: 'Edit', count: 1, prefixes: [] },
+          { tool: 'Bash', count: 2, prefixes: ['npm', 'git status'] },
+        ]),
+      },
+    );
+    assert.deepEqual(both.receipt.toolErrors, [
+      { tool: 'Bash', count: 3, prefixes: ['npm', 'git status'] },
+      { tool: 'Read', count: 2, prefixes: [] },
+      { tool: 'Edit', count: 1, prefixes: [] },
+    ]);
+  });
+
+  it("keeps at most MOST_REFUSED prefixes of a tool's errors across both runs", () => {
+    const erred = (words: string[]) => [{ tool: 'Bash', count: words.length, prefixes: words }];
+    const both = afterSendBack(
+      { facts: facts(1, []), receipt: receipt(1, [], undefined, erred(['a', 'b', 'c', 'd'])) },
+      { facts: facts(1, []), receipt: receipt(1, [], undefined, erred(['e', 'f', 'g'])) },
+    );
+    assert.deepEqual(both.receipt.toolErrors, [
+      { tool: 'Bash', count: 7, prefixes: ['a', 'b', 'c', 'd', 'e'] },
+    ]);
+  });
+
+  it("keeps a run's tool errors when the other run had none", () => {
+    const erred = [{ tool: 'Read', count: 2, prefixes: [] }];
+    const both = afterSendBack(
+      { facts: facts(1, []), receipt: receipt(1, []) },
+      { facts: facts(1, []), receipt: receipt(1, [], undefined, erred) },
+    );
+    assert.deepEqual(both.receipt.toolErrors, erred);
   });
 
   it("keeps one run's usage when the other has none, and no duration when one has none", () => {

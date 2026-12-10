@@ -36,7 +36,7 @@ const haiku = (
   cacheReadTokens,
   cacheWriteTokens,
 });
-const nothingDone = { edits: 0, toolErrors: 0, denied: [] };
+const nothingDone = { edits: 0, toolErrors: [], denied: [] };
 
 describe('the receipt of each captured stream', () => {
   it('reads a clean run: its durations, turns and tokens per model, never a cost (ADR 0181)', () => {
@@ -107,7 +107,7 @@ describe('the receipt of each captured stream', () => {
         models: [haiku(8, 594, 19031, 6857)],
         // The two denied calls came back as errors too: they are denials, not tool errors.
         edits: 0,
-        toolErrors: 0,
+        toolErrors: [],
         denied: [
           { tool: 'Write', count: 1, refused: [] },
           { tool: 'Bash', count: 1, refused: ['git push'] },
@@ -215,7 +215,7 @@ describe('the receipt of a synthetic stream', () => {
       durationMs: 7000,
       turns: 3,
       edits: 1,
-      toolErrors: 1,
+      toolErrors: [{ tool: 'Edit', count: 1, prefixes: [] }],
       denied: [],
     });
   });
@@ -243,7 +243,7 @@ describe('the receipt of a synthetic stream', () => {
       { tool: 'PowerShell', count: 1, refused: ['Remove-Item -Recurse'] },
       { tool: 'Edit', count: 1, refused: [] },
     ]);
-    assert.equal(receipt.toolErrors, 0);
+    assert.deepEqual(receipt.toolErrors, []);
   });
 
   it('keeps no prefix of a command whose words are not plain', () => {
@@ -274,12 +274,187 @@ describe('the receipt of a synthetic stream', () => {
 
   // The prefix is model output, which may hold a token.
   it('keeps no word of a refused prefix that looks like a secret', () => {
-    const token = ['ghp', 'A1b2'.repeat(7)].join('_');
+    const leaked = ['ghp', 'A1b2'.repeat(7)].join('_');
     const receipt = receiptOf(
-      [init, ...refused(1, 'Bash', `${token} status`), ...refused(2, 'Bash', `curl ${token}`)],
+      [init, ...refused(1, 'Bash', `${leaked} status`), ...refused(2, 'Bash', `curl ${leaked}`)],
       asked,
     );
     assert.deepEqual(receipt.denied, [{ tool: 'Bash', count: 2, refused: ['curl'] }]);
+  });
+});
+
+/** A call that came back as an error. */
+const erred = (n: number, tool: string, input: Record<string, unknown>): string[] => [
+  call(`msg_${n}`, `toolu_${n}`, tool, input),
+  back(`toolu_${n}`, true),
+];
+/** A shell call that came back as an error. */
+const shellErred = (n: number, command: string): string[] => erred(n, 'Bash', { command });
+
+describe('the tool errors of a synthetic stream, per tool family', () => {
+  it('counts two Read errors and a Bash npm error as Read 2 and Bash 1 with the prefix npm', () => {
+    const receipt = receiptOf(
+      [
+        init,
+        ...erred(1, 'Read', { file_path: 'a.ts' }),
+        ...shellErred(2, 'npm'),
+        ...erred(3, 'Read', { file_path: 'b.ts' }),
+      ],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Read', count: 2, prefixes: [] },
+      { tool: 'Bash', count: 1, prefixes: ['npm'] },
+    ]);
+  });
+
+  it('lists the families in the order each first erred, not the order they were called', () => {
+    const receipt = receiptOf(
+      [
+        init,
+        call('msg_1', 'toolu_1', 'Bash', { command: 'ls' }),
+        back('toolu_1'),
+        ...erred(2, 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }),
+        ...shellErred(3, 'git status'),
+        ...erred(4, 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }),
+      ],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Edit', count: 2, prefixes: [] },
+      { tool: 'Bash', count: 1, prefixes: ['git status'] },
+    ]);
+  });
+
+  it("reads each error's family from its own call, when the results come back out of order", () => {
+    const receipt = receiptOf(
+      [
+        init,
+        call('msg_1', 'toolu_1', 'Read', { file_path: 'a.ts' }),
+        call('msg_2', 'toolu_2', 'Bash', { command: 'npm test' }),
+        back('toolu_2', true),
+        back('toolu_1', true),
+      ],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Bash', count: 1, prefixes: ['npm test'] },
+      { tool: 'Read', count: 1, prefixes: [] },
+    ]);
+  });
+
+  it('keeps each prefix of a shell family once, and PowerShell is a family of its own', () => {
+    const receipt = receiptOf(
+      [
+        init,
+        ...shellErred(1, 'npm test'),
+        ...shellErred(2, 'npm test --watch'),
+        ...shellErred(3, 'git status'),
+        ...erred(4, 'PowerShell', { command: 'Get-Item x' }),
+      ],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Bash', count: 3, prefixes: ['npm test', 'git status'] },
+      { tool: 'PowerShell', count: 1, prefixes: ['Get-Item x'] },
+    ]);
+  });
+
+  it('keeps at most five prefixes per family, though every error is counted', () => {
+    const commands = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'];
+    const receipt = receiptOf(
+      [init, ...commands.flatMap((command, n) => shellErred(n + 1, command))],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Bash', count: 7, prefixes: ['a1', 'b2', 'c3', 'd4', 'e5'] },
+    ]);
+  });
+
+  it('keeps no error prefix of a command whose words are not plain', () => {
+    const receipt = receiptOf(
+      [
+        init,
+        ...shellErred(1, 'FOO=bar git push'),
+        ...shellErred(2, '/usr/bin/git push'),
+        ...shellErred(3, `"git" push`),
+        ...shellErred(4, `${'g'.repeat(33)} push`),
+      ],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [{ tool: 'Bash', count: 4, prefixes: [] }]);
+  });
+
+  it('keeps an error prefix of words up to 32 characters, with dots and underscores', () => {
+    const long = 'z'.repeat(32);
+    const receipt = receiptOf(
+      [init, ...shellErred(1, `${long} push`), ...shellErred(2, 'python3.12 my_tool x')],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'Bash', count: 2, prefixes: [`${long} push`, 'python3.12 my_tool'] },
+    ]);
+  });
+
+  // The prefix is model output, which may hold a key.
+  it('keeps no word of an error prefix that looks like a secret', () => {
+    const leaked = ['ghp', 'A1b2'.repeat(7)].join('_');
+    const receipt = receiptOf(
+      [init, ...shellErred(1, `${leaked} status`), ...shellErred(2, `curl ${leaked}`)],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [{ tool: 'Bash', count: 2, prefixes: ['curl'] }]);
+  });
+
+  it('keeps no prefix for a file tool, whatever its input holds', () => {
+    const receipt = receiptOf(
+      [init, ...erred(1, 'Read', { file_path: 'a.ts', command: 'git push' })],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [{ tool: 'Read', count: 1, prefixes: [] }]);
+  });
+
+  it('counts a denied call as a denial only, and a real error of the same family as an error', () => {
+    const receipt = receiptOf(
+      [init, ...refused(1, 'Bash', 'git push origin main'), ...shellErred(2, 'npm test')],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [{ tool: 'Bash', count: 1, prefixes: ['npm test'] }]);
+    assert.deepEqual(receipt.denied, [{ tool: 'Bash', count: 1, refused: ['git push'] }]);
+  });
+
+  it('counts no error for a call that came back whole', () => {
+    const receipt = receiptOf(
+      [init, call('msg_1', 'toolu_1', 'Read', { file_path: 'a.ts' }), back('toolu_1')],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, []);
+  });
+
+  it('names the family of an error whose call was never seen unnamed, so the total still adds up', () => {
+    const receipt = receiptOf(
+      [init, back('toolu_9', true), ...erred(2, 'Read', { file_path: 'a.ts' })],
+      asked,
+    );
+    assert.deepEqual(receipt.toolErrors, [
+      { tool: 'unnamed', count: 1, prefixes: [] },
+      { tool: 'Read', count: 1, prefixes: [] },
+    ]);
+  });
+
+  it('cuts a long tool family name to the length a denied family is cut to', () => {
+    const long = 'T'.repeat(300);
+    const receipt = receiptOf([init, ...erred(1, long, {})], asked);
+    assert.deepEqual(receipt.toolErrors, [{ tool: `${'T'.repeat(200)}…`, count: 1, prefixes: [] }]);
+  });
+
+  // Regression: an error never counts as an edit.
+  it('counts no edit for a file tool that came back as an error', () => {
+    const receipt = receiptOf(
+      [init, ...erred(1, 'Write', { file_path: 'a.ts', content: 'x' })],
+      asked,
+    );
+    assert.equal(receipt.edits, 0);
   });
 });
 
