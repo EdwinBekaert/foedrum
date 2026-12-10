@@ -239,6 +239,18 @@ describe('createAttemptPlans: rebuildInputs, a step input', () => {
     assert.deepEqual(textsOf(inputs, 'tests'), ['# Tests of the second round']);
   });
 
+  it('counts an attempt that finished at the very instant the original started', async () => {
+    const events = [
+      ...ordered('12-1'),
+      ...brewed('12-1', 'gauge', 1, { from: 7, to: 8 }),
+      ...brewed('12-1', 'gauge', 2, { from: 9, to: 11 }),
+      ...brewed('12-1', 'implement', 1, { from: 11, to: 12 }),
+    ];
+    const { plans } = setup(events, kept);
+    const inputs = await plans.rebuildInputs(implement1);
+    assert.deepEqual(textsOf(inputs, 'tests'), ['# Tests of the second round']);
+  });
+
   it('skips an attempt that failed before the original started', async () => {
     const events = [
       ...ordered('12-1'),
