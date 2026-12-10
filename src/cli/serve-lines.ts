@@ -222,6 +222,7 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
     case 'step.skipped':
     case 'step.started':
     case 'step.finished':
+    case 'attempt.read':
     case 'step.rescheduled':
     case 'input.received':
     case 'batch.stuck':

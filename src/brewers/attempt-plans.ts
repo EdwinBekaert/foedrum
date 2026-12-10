@@ -3,6 +3,7 @@
 // folder; attempt-plan.ts decides the plan. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type RepositoryChecks, testChangedLine } from '../checks/gravity.ts';
@@ -50,7 +51,7 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
-import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
+import type { AttemptReads, Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type { Agent } from '../schemas/models.ts';
@@ -283,6 +284,33 @@ const heardIn = (inputs: readonly PromptInput[]): HeardComments[] | undefined =>
   }
   return heard.size === 0 ? undefined : [...heard.values()];
 };
+
+const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/**
+ * The digests of what the brewer reads (ADR 1192a): its file as loaded, each input by name, each
+ * comment by id and each rule by id, in the order the prompt holds them.
+ */
+const readsOf = (
+  { brewer, instructions }: StepBrewer,
+  inputs: readonly PromptInput[],
+): AttemptReads => ({
+  brewer: digestOf(JSON.stringify([brewer, instructions])),
+  // Only the inputs the brewer names: the engine's own, such as a retry's reason, have no name.
+  inputs: inputs.flatMap(({ name, source, text }) =>
+    name === undefined || source.kind === 'comment' || source.kind === 'house-yeast'
+      ? []
+      : [{ name, digest: digestOf(text) }],
+  ),
+  comments: inputs.flatMap(({ source, text }) =>
+    source.kind === 'comment'
+      ? [{ repo: source.repo, issue: source.issue, id: source.comment, digest: digestOf(text) }]
+      : [],
+  ),
+  rules: inputs.flatMap(({ source, text }) =>
+    source.kind === 'house-yeast' ? [{ id: source.rule, digest: digestOf(text) }] : [],
+  ),
+});
 
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
@@ -1220,6 +1248,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...planned,
         ...(houseYeast === undefined ? {} : { houseYeast }),
         ...(commentsHeard === undefined ? {} : { commentsHeard }),
+        read: readsOf(found, inputs),
       };
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer

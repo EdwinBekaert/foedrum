@@ -38,7 +38,7 @@ import {
   type Timers,
 } from '../platform/processes.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
-import type { GravityReading, HeardComments, Receipt } from '../schemas/events.ts';
+import type { AttemptReads, GravityReading, HeardComments, Receipt } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
   type ChangedPaths,
@@ -113,6 +113,8 @@ export interface ClaudeAttemptPlan {
   houseYeast?: HouseYeastSelection;
   /** The highest comment id per issue the prompt holds, which its end records. */
   commentsHeard?: readonly HeardComments[];
+  /** The digests of what the plan had the brewer read, which its end records. */
+  read?: AttemptReads;
   /**
    * For a brewer whose out doc is a plan: each repository of the Brewery, its clone and the commit
    * the plan's paths in it are checked at once it is done.
@@ -479,6 +481,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
 
     let given: HouseYeastSelection | undefined;
     let heard: readonly HeardComments[] | undefined;
+    let read: AttemptReads | undefined;
     const run = async (): Promise<AttemptEnd> => {
       let plan: ClaudeAttemptPlan;
       let args: string[];
@@ -488,6 +491,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         plan = prepared;
         given = plan.houseYeast;
         heard = plan.commentsHeard;
+        read = plan.read;
         deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
         const { systemPrompt } = plan;
         if (systemPrompt !== undefined)
@@ -792,10 +796,11 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
     };
 
     // However it ends once it has a plan, the rules the plan gave the brewer go with it, and the
-    // comments its prompt held.
+    // comments its prompt held, and the digests of what it read.
     const ended = run()
       .then((end) => (given === undefined ? end : { ...end, houseYeast: given }))
       .then((end) => (heard === undefined ? end : { ...end, commentsHeard: heard }))
+      .then((end) => (read === undefined ? end : { ...end, read }))
       .finally(() => running.delete(key));
     return { ended, stop: () => stopping.abort() };
   };

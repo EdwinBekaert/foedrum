@@ -369,6 +369,7 @@ export const openSqliteEventStore = (
       case 'effect.applied': // indexed by the events_index_effects trigger
       case 'batch.recipe_chosen':
       case 'step.started':
+      case 'attempt.read':
       case 'step.skipped':
       case 'input.received':
       case 'order.decomposed':
