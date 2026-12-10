@@ -9,6 +9,7 @@ import { BREWERY, Lesson } from '../schemas/lesson.ts';
 import type { State } from './fold.ts';
 import { editGuidance } from './guidance-edit.ts';
 import { evidenceOfSources } from './learning-list.ts';
+import { withoutSecrets } from './out-doc-text.ts';
 import { unlinked } from './pull-request.ts';
 
 /** Files by their path from the root of the repository or Brewery that holds them. */
@@ -104,7 +105,11 @@ export const planLearningChanges = ({
 
   /** Why a new file cannot take `path` of the change `to` over `base`, or undefined when it can. */
   const takenWhy = (base: BaseFiles, to: string, path: string): string | undefined => {
-    if (base[path] !== undefined) return `${path} exists at the base`;
+    // A case-insensitive file system holds one file for two spellings, so the base is read that way.
+    const lower = path.toLowerCase();
+    if (Object.keys(base).some((held) => held.toLowerCase() === lower)) {
+      return `${path} exists at the base`;
+    }
     if (pending.get(to)?.files.has(path) === true) {
       return `${path} is written by an earlier proposal`;
     }
@@ -138,6 +143,8 @@ export const planLearningChanges = ({
   };
 
   const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
+    const repeated = lesson.rules.find((id, at) => lesson.rules.indexOf(id) !== at);
+    if (repeated !== undefined) return { why: `it names rule ${repeated} twice` };
     const files = new Map<string, string>();
     const made = `house-yeast/${lesson.id}.md`;
     const taken = lesson.kind === 'combine' ? takenWhy(brewery, BREWERY, made) : undefined;
@@ -228,8 +235,10 @@ export const planLearningChanges = ({
     const sources = 'sources' in lesson ? lesson.sources : [];
     change.entries.push(
       [
-        `- ${placed.line}: ${unlinked(quoted(lesson.text))}`,
-        ...evidenceOfSources(state, sources).map((line) => `  - ${unlinked(line)}`),
+        `- ${placed.line}: ${unlinked(quoted(withoutSecrets(lesson.text, '', () => false)))}`,
+        ...evidenceOfSources(state, sources).map(
+          (line) => `  - ${unlinked(withoutSecrets(line, '', () => false))}`,
+        ),
       ].join('\n'),
     );
   }

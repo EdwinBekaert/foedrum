@@ -658,6 +658,67 @@ describe('two accepted proposals of one id', () => {
   });
 });
 
+describe('a body that holds a text that looks like a secret', () => {
+  const leak = ['ghp', 'A1b2'.repeat(9)].join('_');
+
+  it("leaves a proposal's text that looks like a secret out of the body, and keeps the rule file", () => {
+    const planned = plan([rule('keep-errors', { text: `use ${leak} to log in` })]);
+    const change = changeOf(planned, 'brewery');
+    assert.ok(!change.body.includes(leak), change.body);
+    assert.match(change.body, /\[left out: a text that looks like a secret\]/);
+    assert.ok(fileOf(change, 'house-yeast/keep-errors.md').includes(leak));
+  });
+
+  it('leaves an evidence line that looks like a secret out of the body', () => {
+    const lines = storeOf([{ batch: '1-1', handover: [`my key is ${leak}`] }]);
+    const { body } = changeOf(plan([rule('keep-errors')], { state: lines }), 'brewery');
+    assert.ok(!body.includes(leak), body);
+    assert.match(body, /keep-errors/);
+    assert.match(body, /\[left out: a text that looks like a secret\]/);
+  });
+});
+
+describe('a curation that names a rule twice', () => {
+  const brewery = {
+    'house-yeast/dup-a.md': ruleFile('dup-a', 'Keep errors.'),
+    'house-yeast/dup-b.md': ruleFile('dup-b', 'Never swallow errors.'),
+    'house-yeast/dup-c.md': ruleFile('dup-c', 'Do not hide errors.'),
+  };
+
+  it('leaves out a merge whose kept rule is named again, so it never retires the rule it keeps', () => {
+    const planned = plan([curation('merge-dups', 'merge', ['dup-a', 'dup-a'])], { brewery });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'merge-dups');
+    assert.match(planned.leftOut[0]?.why ?? '', /names rule dup-a twice/);
+  });
+
+  it('applies a merge and a retire of different rules, keeping the rule the merge keeps', () => {
+    const planned = plan(
+      [
+        curation('merge-dups', 'merge', ['dup-a', 'dup-b']),
+        curation('drop-c', 'retire', ['dup-c']),
+      ],
+      { brewery },
+    );
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), ['house-yeast/dup-b.md', 'house-yeast/dup-c.md']);
+    assert.equal(readRule(fileOf(change, 'house-yeast/dup-b.md')).rule.status, 'retired');
+    assert.equal(readRule(fileOf(change, 'house-yeast/dup-c.md')).rule.status, 'retired');
+  });
+});
+
+describe('a new rule whose file name differs from a base file only in case', () => {
+  it('leaves out a rule of the Brewery whose id a file of another case already holds', () => {
+    const planned = plan([rule('keep-errors')], {
+      brewery: { 'house-yeast/Keep-Errors.md': ruleFile('Keep-Errors', 'Old.') },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'keep-errors');
+    assert.match(planned.leftOut[0]?.why ?? '', /exists at the base/);
+  });
+});
+
 describe('the name of a repository a rule is written to', () => {
   it('finds the repository whatever the case of its name, and names it as the Brewery lists it', () => {
     const planned = plan([rule('keep-errors', { repo: 'Acme/Web' })], {
