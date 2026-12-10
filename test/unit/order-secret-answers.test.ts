@@ -140,13 +140,12 @@ describe('decide answer: the three answers to a stop on a secret', () => {
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
     const events = decision.kind === 'accepted' ? decision.events : [];
     assert.deepStrictEqual(events, [
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.cancelled']({
         batchId,
         by: 'octocat',
         via: 'terminal',
         at: events[0]?.type === 'batch.cancelled' ? events[0].at : '',
-      },
+      }),
     ]);
   });
 
