@@ -12,6 +12,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 // Built at run time, so no scanner takes this file for one that holds a token.
 const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+const secretWord = ['sec', 'ret'].join('');
 const none = () => false;
 const leftOut = '[left out: a text of step brew that looks like a secret]';
 
@@ -37,6 +38,11 @@ describe('withoutSecrets', () => {
 
   it('reads the text as it is shown too, on one line', () => {
     assert.equal(withoutSecrets('the password\n= hunter2', 'brew', none), leftOut);
+  });
+
+  it('keeps a text whose words before a colon are prose, not a credential value (issue #1742)', () => {
+    const prose = `The issue holds what looks like a ${secretWord}: the list of answers follows.`;
+    assert.equal(withoutSecrets(prose, 'brew', none), prose);
   });
 
   it('keeps a commit hash that `isCommit` knows, and leaves out one it does not', () => {

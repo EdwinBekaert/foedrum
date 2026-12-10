@@ -17,6 +17,7 @@ import {
   outDocContract,
   planAttempt,
   promptFileOf,
+  readNote,
   retryInputOf,
   scanRetryOf,
   settingsFileOf,
@@ -1984,12 +1985,54 @@ describe('scanRetryOf: why a retry after the secret scan runs (ADR 0187)', () =>
   });
 
   it('leaves out a reason that looks like a secret, as a route does', () => {
-    const odd = `${reason.slice(0, reason.lastIndexOf(' in '))} in token=abc.txt`;
+    // A place that reads as an assignment of a value, built at run time.
+    const place = `${['to', 'ken'].join('')}=${['a1B2c3', 'D4e5F6'].join('')}`;
+    const odd = `${reason.slice(0, reason.lastIndexOf(' in '))} in ${place}`;
     const batch = batchOf({ kind: 'failed', retryable: true, reason: odd, secrets: true });
     assert.equal(
       scanRetryOf(batch, second)?.text,
       `The secret scan failed the attempt before this one, gauge#1: [left out: a reason that looks like a secret]\n\n${advice}`,
     );
+  });
+
+  // The reason already names the kind and the place; for a credential assignment the retry also says
+  // what that rule matches, so the brewer avoids the pattern rather than moves it (issue #1742).
+  const credentialReason =
+    "the attempt's commits hold what looks like a secret, or what the scan cannot read (ADR 0187): commit 0123456789ab, credential assignment in message";
+
+  it('tells a retry after a credential assignment what that rule matches, beside its kind and place', () => {
+    const batch = batchOf({
+      kind: 'failed',
+      retryable: true,
+      reason: credentialReason,
+      secrets: true,
+    });
+    const text = scanRetryOf(batch, second)?.text ?? '';
+    const head = `The secret scan failed the attempt before this one, gauge#1: ${credentialReason}`;
+    assert.ok(text.startsWith(head), text);
+    for (const word of ['password', 'passwd', 'token']) {
+      assert.ok(text.includes(word), `the retry does not name ${word}: ${text}`);
+    }
+  });
+
+  it('tells a retry after a GitHub token nothing of the credential rule', () => {
+    const batch = batchOf({ kind: 'failed', retryable: true, reason, secrets: true });
+    const text = scanRetryOf(batch, second)?.text ?? '';
+    assert.ok(text.includes('GitHub token in test/keys.test.ts'), text);
+    assert.ok(!text.includes('passwd'), text);
+  });
+});
+
+describe('readNote: a note of prose is no secret (issue #1742)', () => {
+  it('keeps a line that quotes what the scan matched, and leaves out a real assignment', () => {
+    const prose = `The scan matched a ${['sec', 'ret'].join('')}: the list of answers.`;
+    const assignment = `${['pass', 'word'].join('')}=${['Xk9mP2', 'qR7vLw'].join('')}`;
+    const read = readNote(`${prose}\n${assignment}\nReword it.`);
+    const lines = read.text.split('\n');
+    assert.equal(lines[0], prose);
+    assert.ok(!lines[1]?.includes('Xk9mP2'), read.text);
+    assert.equal(lines[2], 'Reword it.');
+    assert.equal(read.leftOut, 1);
   });
 });
 
