@@ -33,7 +33,7 @@ const reason: StuckReason = {
   stepId: 'plan',
   found: [
     finding(issuePart, 3, 'GitHub token', minute(1), 'alice'),
-    finding(commentPart(501), 1, 'private key', minute(4), undefined),
+    finding(commentPart(501), 1, 'private key', minute(4), null),
   ],
   more: 2,
 };

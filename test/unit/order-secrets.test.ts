@@ -92,11 +92,7 @@ describe('scanOrderParts: what looks like a secret in the parts of a claimed iss
   });
 
   it('names nobody for the part of a deleted account', () => {
-    const scan = scanOrderParts(
-      [commentText(501, githubToken(), minute(2), undefined)],
-      [],
-      noCommit,
-    );
+    const scan = scanOrderParts([commentText(501, githubToken(), minute(2), null)], [], noCommit);
     assert.equal(scan.kind, 'found');
     const [only] = scan.kind === 'found' ? scan.found : [];
     assert.equal(only !== undefined && 'by' in only, false);

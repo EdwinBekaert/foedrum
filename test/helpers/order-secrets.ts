@@ -32,15 +32,15 @@ export const issueText = (text: string, at = minute(1)): OrderPartText => ({
   text,
 });
 
-/** A comment's part by `by` (nobody with `undefined`), last changed at `at`. */
+/** A comment's part by `by` (nobody with `null`: a default applies to `undefined`), last changed at `at`. */
 export const commentText = (
   comment: number,
   text: string,
   at = minute(2),
-  by: string | undefined = 'mallory',
+  by: string | null = 'mallory',
 ): OrderPartText => ({
   part: commentPart(comment),
-  ...(by === undefined ? {} : { by }),
+  ...(by === null ? {} : { by }),
   at,
   text,
 });
@@ -48,14 +48,14 @@ export const commentText = (
 /** What the scan records of a part that passed. */
 export const checkedAt = (part: OrderPart, at: string): CheckedPart => ({ part, at });
 
-/** A finding of the scan, in the shape the Stuck reason keeps it. */
+/** A finding of the scan, in the shape the Stuck reason keeps it (`by` is `null` for a deleted account). */
 export const finding = (
   part: OrderPart,
   line: number,
   kind: string,
   at = minute(1),
-  by: string | undefined = 'alice',
-): OrderSecret => ({ part, ...(by === undefined ? {} : { by }), at, line, kind });
+  by: string | null = 'alice',
+): OrderSecret => ({ part, ...(by === null ? {} : { by }), at, line, kind });
 
 /** The key of a part, to put lists of parts in one order. */
 export const partKey = ({ part }: { part: OrderPart }): string =>
