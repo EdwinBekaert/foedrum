@@ -115,13 +115,17 @@ export type AfterRulesEnd = TimedRun & { unsandboxed: boolean };
  * Runs a repository's afterRules in the worktree `run.cwd`, as its setup runs: through the platform
  * shell in a Job Object, with the network, in the check sandbox where there is one.
  */
-export function runAfterRules(
+export async function runAfterRules(
   through: ExecProcess,
   afterRules: RepositorySetup,
-  run: Omit<LineRun, 'timeoutMs' | 'maxOutputBytes'> & { platform: NodeJS.Platform },
+  {
+    platform,
+    ...run
+  }: Omit<LineRun, 'timeoutMs' | 'maxOutputBytes'> & { platform: NodeJS.Platform },
 ): Promise<AfterRulesEnd> {
-  void [through, afterRules, run];
-  throw new Error('not implemented');
+  const { command, timeoutMs, unsandboxed } = setupRunOf(afterRules, platform);
+  const result = await runLine(through, command, { ...run, timeoutMs });
+  return { ...result, unsandboxed };
 }
 
 /** What one run of `check` read, saying so when no sandbox held it. */
