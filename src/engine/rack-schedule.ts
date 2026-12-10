@@ -174,7 +174,7 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
 };
 
 /** The learning issue's title and body. */
-const learningIssueText = (): { title: string; body: string } => ({
+const LEARNING_ISSUE = {
   title: 'Learn from the batches',
   body: [
     'Foedrum opens this issue every 4 weeks. Once you give your go, the repitch recipe reads the batches the Brewery holds and asks you which of its lessons the Brewery keeps.',
@@ -183,7 +183,7 @@ const learningIssueText = (): { title: string; body: string } => ({
     '',
     "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this learning, close the issue: the cleanup (rack) still comes, and the next learning issue opens 4 weeks after it.",
   ].join('\n'),
-});
+};
 
 export interface RackScheduleOptions {
   issues: RackIssues;
@@ -221,7 +221,7 @@ export const createRackSchedule = (options: RackScheduleOptions): RackSchedule =
     const racks = await issues.list(signal);
     const due = dueNow(racks, await learning.list(signal), options, clock());
     if (due === 'learning') {
-      const { title, body } = learningIssueText();
+      const { title, body } = LEARNING_ISSUE;
       options.openedLearning(await learning.open(title, body, signal));
     } else if (due === 'rack') {
       const { title, body } = rackIssueText(rack);
