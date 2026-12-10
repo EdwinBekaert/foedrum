@@ -24,7 +24,7 @@ What a person accepts has to be what is written, so the answer needs the fields 
 - `Repo` moves from `events.ts` to `ids.ts` (still exported from `events.ts`), since `lesson.ts` reads it and `events.ts` reads the lesson.
 - A rule's `globs` have no cap on their count, since the default prompts' limits are those the schema sets, and a limit is added with the prompt that states it.
 - No field is optional for data written before this change: nothing is published yet. A `Lesson` is a union on its `kind`, so each kind holds exactly its own fields, all required.
-- Existing Brewery: nothing by hand.
+- Existing Brewery: a Brewery whose store holds a learning-list question, which `serve` opens every 4 weeks ([1191](1191-serve-opens-a-learning-issue-every-4-weeks-and-the-rack-issue-once-its-list-is-asked.md)), holds `lessons` of the old shape: the store and the state branch refuse that event as invalid and stop. Nothing reads it again, since no migration is written before the first publish, so such a Brewery starts with a new store and a new state branch. A Brewery without a learning-list question in its store needs nothing by hand.
 
 ## Alternatives considered
 - **One free-text scope with the repository in it:** the engine would parse a model's text to pick a repository to write to.

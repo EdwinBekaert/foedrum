@@ -100,7 +100,9 @@ const scopeShown = (proposal: Proposed): string => {
       return `${proposal.repo}: ${partsOf(proposal.scope)}`;
     case 'combine':
       return partsOf(proposal.scope);
-    default:
+    case 'guidance':
+    case 'merge':
+    case 'retire':
       return proposal.scope;
   }
 };
