@@ -5,7 +5,8 @@
   "version": 1,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
-    { "name": "recipes", "from": "recipes" }
+    { "name": "recipes", "from": "recipes" },
+    { "name": "repositories", "from": "repositories" }
   ],
   "output": { "doc": "crop.md", "schema": "learningList" },
   "produces": "report",
@@ -39,10 +40,15 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 - **A guidance change** says what a recipe's `Choose when`, `Not when` or `Best used` line should say now, and names that recipe in `recipe`.
 - Never name a code location in a proposal, such as a file, a path or a line number: code moves, and a rule that names it goes stale.
 - **Cite your sources by batch.** Each source is `{ "batch": "<batch>", "step": "<step>", "attempt": <n> }`, an attempt exactly as the lines of {learnings} write it, one that finished. A source the store does not hold counts for nothing, and a rule is offered only when enough distinct batches cite it; a guidance change counts only the batches that have a `sign` line.
-- Each proposal has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule` or `guidance`), `text`, `scope`, `recipe` and `sources`.
+- Each proposal has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule` or `guidance`), `text`, `scope`, `recipe`, `target`, `change`, `replaces` and `sources`, and a rule has `ruleKind` too.
 - `text` is one line of at most 300 characters: the rule or the guidance as a person reads it in the question.
 - `scope` is one line of at most 300 characters: where and when the rule holds, such as the steps or the recipes it is for.
 - `recipe` is a recipe of {recipes} the proposal is about, exactly as listed.
+- `target` is `brewery` when the proposal holds for every repository of the Brewery, or the name of one repository of {repositories}, as `owner/name` exactly as listed, when it holds for that repository only. A name that is not listed is refused.
+- `change` is `new` for a proposal that replaces nothing, `merge` for one that takes the place of one rule that exists, `combine` for one that takes the place of two or more, and `retire` for one that only ends a rule.
+- `replaces` lists the `id` of each rule a `merge`, a `combine` or a `retire` replaces, each one path segment exactly as the rule's `id` is written, and is an empty list for `new`. It holds one id for a `merge` or a `retire`, and two or more for a `combine`.
+- `ruleKind` is `structural` for a rule a script can check in the code and `semantic` for one only a reader can judge. Write `ruleKind` on a rule only: a guidance change has no `ruleKind`, and no `lens` or `language` either.
+- A rule may also say the `lens` it is for, such as `security` or `diff/security`, and the `language` it holds for, such as `typescript`.
 - Write at most 20 proposals in `proposals`, the ones that matter most, and at most 50 sources in `sources` for each. When no lesson repeats enough, say so in your `summary` and still end `needs_input` with the best proposal you have.
 
 ## Read-only
@@ -65,6 +71,10 @@ End with `needs_input` and `proposals`, never `done`, and write no `questions`: 
       "text": "Ask before a change reaches code the order does not name",
       "scope": "every brewer that writes, in every recipe",
       "recipe": "nip",
+      "target": "brewery",
+      "change": "new",
+      "replaces": [],
+      "ruleKind": "semantic",
       "sources": [{ "batch": "12-1", "step": "gauge", "attempt": 1 }]
     }
   ]

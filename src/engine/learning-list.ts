@@ -81,8 +81,9 @@ const evidenceOfSources = (state: State, sources: LearningProposal['sources']): 
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, and says which proposals the check left
- * out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
- * evidence of its first sources, on the same line.
+ * out (`refused`) on its last line. Each option names what the proposal changes and where it lands,
+ * after its scope. Given the `state` of the store, each option goes on to quote the evidence of its
+ * first sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly LearningProposal[],
@@ -91,9 +92,9 @@ export const learningQuestion = (
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [
-    ...proposals.map(({ kind, text, scope, sources }, at) =>
+    ...proposals.map(({ kind, text, scope, change, target, sources }, at) =>
       [
-        `${at + 1}. ${kind}: ${text} (${scope})`,
+        `${at + 1}. ${kind}: ${text} (${scope}) [${change} on ${target}]`,
         ...(state === undefined ? [] : evidenceOfSources(state, sources)),
       ].join(' '),
     ),
@@ -140,8 +141,8 @@ const sameSource = (
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
  * shared counter of ADR 0908b. A proposal a person left out counts only the batches the store gained
- * after the latest answer of a list that left out its id or a source it cites, never a batch that list
- * cited, and a guidance change only batches with a sign.
+ * after the latest answer of a list that left out its id, the id of a rule it replaces or a source it
+ * cites, never a batch that list cited, and a guidance change only batches with a sign.
  */
 export const checkProposals = (
   proposals: readonly LearningProposal[],
@@ -154,6 +155,7 @@ export const checkProposals = (
     const leftOut = facts.rejected.filter(
       ({ id, sources }) =>
         id === proposal.id ||
+        proposal.replaces.includes(id) ||
         sources.some((source) => proposal.sources.some((cited) => sameSource(source, cited))),
     );
     const answered = Math.max(0, ...leftOut.map(({ answeredAt }) => answeredAt));
