@@ -4,7 +4,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { importedPaths, mapPaths, olderTestsReaching } from '../../src/checks/older-tests.ts';
+import {
+  capOlderTests,
+  importedPaths,
+  mapPaths,
+  olderTestsReaching,
+} from '../../src/checks/older-tests.ts';
 import type { EffectiveModule } from '../../src/checks/test-map.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 
@@ -79,6 +84,61 @@ describe('mapPaths: the paths of the Maltster’s map', () => {
     const map = ['- package.json — the manifest', '- scripts/Makefile — the build'].join('\n');
     assert.deepEqual(mapPaths(map), ['package.json', 'scripts/Makefile']);
   });
+
+  // The line forms the Maltsters write, taken from the archived maps (#1749).
+  const forms: [form: string, line: string, paths: string[]][] = [
+    [
+      'lines with a space after the comma',
+      'src/engine/fold.ts:158, 258 — why',
+      ['src/engine/fold.ts'],
+    ],
+    [
+      'a range and a list of lines',
+      '- src/engine/fold.ts:610-640, 700, 710-12 — why',
+      ['src/engine/fold.ts'],
+    ],
+    ['two paths joined by and', 'src/a.ts and src/b.ts — why', ['src/a.ts', 'src/b.ts']],
+    [
+      'two paths with lines joined by and',
+      '- src/a.ts:12 and src/b.ts:3, 9 — why',
+      ['src/a.ts', 'src/b.ts'],
+    ],
+    ['two paths joined by a comma', '- src/a.ts, src/b.ts — why', ['src/a.ts', 'src/b.ts']],
+    [
+      'three paths joined by commas and and',
+      'src/a.ts, src/b.ts and src/c.ts — why',
+      ['src/a.ts', 'src/b.ts', 'src/c.ts'],
+    ],
+    [
+      'two paths in backticks joined by and',
+      '- `src/a.ts` and `src/b.ts:4` — why',
+      ['src/a.ts', 'src/b.ts'],
+    ],
+    ['a word in brackets after the path', 'src/new.ts (new) — why', ['src/new.ts']],
+    ['a word in brackets after the lines', '- src/new.ts:1-9 (new) — why', ['src/new.ts']],
+    [
+      'a path in backticks with a word in brackets',
+      '- `src/new.ts` (new file) — why',
+      ['src/new.ts'],
+    ],
+  ];
+  for (const [form, line, paths] of forms) {
+    it(`reads ${form}: ${line}`, () => {
+      assert.deepEqual(mapPaths(line), paths);
+    });
+  }
+
+  it('reads each path of a line with several, in the order of the map, once each', () => {
+    const map = ['- src/b.ts and src/a.ts — x', '- src/a.ts:5, 9 — y', '- src/c.ts (new) — z'].join(
+      '\n',
+    );
+    assert.deepEqual(mapPaths(map), ['src/b.ts', 'src/a.ts', 'src/c.ts']);
+  });
+
+  it('names no path for a label with and before the dash: regression test', () => {
+    const map = ['- Choice and Note — parse this', '- Reads and writes — both'].join('\n');
+    assert.deepEqual(mapPaths(map), []);
+  });
 });
 
 describe('importedPaths: the repository paths a test file imports', () => {
@@ -152,11 +212,14 @@ describe('olderTestsReaching: the base’s test files a change reaches', () => {
   });
 
   it('lists the files that reach any of several touched files, each once', () => {
-    assert.deepEqual(reach(['web/src/api.ts', 'web/src/cli.ts', 'web/test/api.test.ts']), [
+    // The order is the rank's (#1749); what this pins is which files, and that none repeats.
+    const listed = reach(['web/src/api.ts', 'web/src/cli.ts', 'web/test/api.test.ts']);
+    assert.deepEqual([...listed].sort(), [
       'web/test/api.test.ts',
       'web/test/extensionless.test.ts',
       'web/test/other.test.ts',
     ]);
+    assert.equal(new Set(listed).size, listed.length);
   });
 
   it('never lists a code file that imports a touched file, nor a file of an inline module', () => {
@@ -178,5 +241,90 @@ describe('olderTestsReaching: the base’s test files a change reaches', () => {
     assert.deepEqual(olderTestsReaching(['WEB/SRC/API.TS'], upper, modules, { foldCase: true }), [
       'WEB/TEST/API.TEST.TS',
     ]);
+  });
+});
+
+describe('olderTestsReaching: the rank of the files a change reaches (#1749)', () => {
+  // Thirteen test files. `hub.ts` is imported by eleven of them, so a file that reaches the change
+  // only through it says little; `rare.ts` and `rare2.ts` are imported by one test file each.
+  const hubOnly = Array.from(
+    { length: 10 },
+    (_, i) => `web/test/a-hub-${String(i).padStart(2, '0')}.test.ts`,
+  );
+  const named = 'web/test/z-named.test.ts';
+  const both = 'web/test/m-rare-and-hub.test.ts';
+  const rare = 'web/test/k-rare.test.ts';
+  const testFiles = new Map<string, string>([
+    ...hubOnly.map((path): [string, string] => [path, "import { hub } from '../src/hub.ts';\n"]),
+    [named, "import test from 'node:test';\n"],
+    [
+      both,
+      ["import { hub } from '../src/hub.ts';", "import { rare } from '../src/rare.ts';\n"].join(
+        '\n',
+      ),
+    ],
+    [rare, "import { rare2 } from '../src/rare2.ts';\n"],
+  ]);
+  const touched = ['web/src/hub.ts', 'web/src/rare.ts', 'web/src/rare2.ts', named];
+  const ranked = () => olderTestsReaching(touched, testFiles, modules, { foldCase: false });
+
+  it('lists a test file the map names before any file that imports a touched file', () => {
+    // By path it would be last.
+    assert.equal(ranked()[0], named);
+  });
+
+  it('lists a file that imports a rarely imported touched file before one that reaches the change only through a hub', () => {
+    const list = ranked();
+    const firstHubOnly = Math.min(...hubOnly.map((path) => list.indexOf(path)));
+    assert.ok(list.indexOf(rare) >= 0 && list.indexOf(rare) < firstHubOnly, list.join('\n'));
+  });
+
+  it('ranks a file that imports a hub and a rarely imported file with the rare ones, not with the hub-only', () => {
+    const list = ranked();
+    const firstHubOnly = Math.min(...hubOnly.map((path) => list.indexOf(path)));
+    assert.ok(list.indexOf(both) >= 0 && list.indexOf(both) < firstHubOnly, list.join('\n'));
+  });
+
+  it('lists the hub-only files last, each once, by path', () => {
+    assert.deepEqual(ranked().slice(-hubOnly.length), hubOnly);
+  });
+
+  it('lists the files by rank, and by path within a rank', () => {
+    assert.deepEqual(ranked(), [named, rare, both, ...hubOnly]);
+  });
+});
+
+describe('capOlderTests: the lines of the list the Gauger reads (#1749)', () => {
+  const paths = (count: number) =>
+    Array.from({ length: count }, (_, i) => `web/test/t-${String(i).padStart(2, '0')}.test.ts`);
+
+  it('names the first files up to the cap, in their order, and then says how many were left out', () => {
+    const lines = capOlderTests(paths(10), 4);
+    assert.deepEqual(lines.slice(0, 4), paths(4));
+    assert.equal(lines.length, 5);
+    assert.match(lines[4] ?? '', /(^|\D)6 more(\D|$)/);
+  });
+
+  it('says in the last line that a Grep finds the files left out', () => {
+    const lines = capOlderTests(paths(10), 4);
+    assert.match(lines.at(-1) ?? '', /Grep/);
+  });
+
+  it('counts the files left out, one more past the cap', () => {
+    const lines = capOlderTests(paths(5), 4);
+    assert.equal(lines.length, 5);
+    assert.match(lines[4] ?? '', /(^|\D)1 more(\D|$)/);
+  });
+
+  it('names every file and adds no line when the list is as long as the cap', () => {
+    assert.deepEqual(capOlderTests(paths(4), 4), paths(4));
+  });
+
+  it('names every file and adds no line when the list is shorter than the cap', () => {
+    assert.deepEqual(capOlderTests(paths(2), 4), paths(2));
+  });
+
+  it('gives no line for no file', () => {
+    assert.deepEqual(capOlderTests([], 4), []);
   });
 });

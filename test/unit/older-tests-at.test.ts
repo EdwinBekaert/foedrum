@@ -1,9 +1,11 @@
-// The older test files of a repository at a commit, read from git (#1612): which files git is asked
-// for, and what the reader says when git or the test map cannot answer.
+// The older test files of a repository at a commit, read from git (#1612, #1749): which files git is
+// asked for, how a repository whose test files pass git's output cap is read, and what the reader
+// says when git or the test map cannot answer.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { olderTestsReader } from '../../src/brewers/older-tests-at.ts';
+import { MAX_LISTED } from '../../src/checks/older-tests.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
@@ -25,9 +27,16 @@ const map: MapRead = {
 
 const base = 'b'.repeat(40);
 const blobOf = (digit: string) => digit.repeat(40);
+const blobNumbered = (n: number) => n.toString(16).padStart(40, '0');
+
+interface Stored {
+  path: string;
+  blob: string;
+  text: string;
+}
 
 /** The files of the commit: path, blob id and text. */
-const files = [
+const files: Stored[] = [
   { path: 'web/src/api.ts', blob: blobOf('1'), text: "import './cli.ts';\n" },
   {
     path: 'web/test/api.test.ts',
@@ -45,51 +54,121 @@ const files = [
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 const failed: GitResult = { code: 128, stdout: '', stderr: 'fatal: bad object' };
 
-/** The listing `git ls-tree -r -z` prints, and what `git cat-file --batch` prints for `asked`. */
-const listing = files.map(({ blob, path }) => `100644 blob ${blob}\t${path}\0`).join('');
-const printed = (asked: string): string =>
-  asked
-    .split('\n')
-    .filter((id) => id !== '')
-    .map((id) => {
-      const text = files.find(({ blob }) => blob === id)?.text ?? '';
-      return `${id} blob ${Buffer.byteLength(text)}\n${text}\n`;
-    })
-    .join('');
+const MIB = 1024 * 1024;
+/** The cap of the runner's output when a call gives none. */
+const RUNNER_CAP = 4 * MIB;
 
-const reading = (answers: { listed?: GitResult; batch?: GitResult; read?: MapRead } = {}) => {
-  const calls: { args: readonly string[]; stdin: string | undefined; cwd: string }[] = [];
-  const git: Git = async (cwd, args, options) => {
+interface Answers {
+  listed?: GitResult;
+  batch?: GitResult;
+  read?: MapRead;
+  /** Every `git cat-file` call from this one on fails, counting from 1. */
+  failFrom?: number;
+  say?: (message: string) => void;
+}
+
+/**
+ * A git that holds `stored` and answers as git does: the listing with or without sizes, the blobs
+ * printed from the ids on stdin, their sizes, and one blob; and that is killed, with its reason on
+ * stderr, when what it would print passes the call's `maxOutputBytes`.
+ */
+const fakeGit = (
+  stored: readonly Stored[],
+  answers: Answers,
+  calls: { args: readonly string[]; stdin: string | undefined; cwd: string }[],
+): Git => {
+  let catFiles = 0;
+  return async (cwd, args, options) => {
     calls.push({ args, stdin: options?.stdin, cwd });
-    if (args[0] === 'ls-tree') return answers.listed ?? ok(listing);
-    return answers.batch ?? ok(printed(options?.stdin ?? ''));
+    const cap = options?.maxOutputBytes ?? RUNNER_CAP;
+    const answer = (stdout: string): GitResult =>
+      Buffer.byteLength(stdout) > cap
+        ? {
+            code: null,
+            stdout: '',
+            stderr: `git wrote more than ${cap} bytes of output`,
+            killed: 'too-much-output',
+          }
+        : ok(stdout);
+    const find = (id: string) => stored.find(({ blob }) => blob === id);
+    const [command, ...rest] = args;
+    if (command === 'ls-tree') {
+      if (answers.listed !== undefined) return answers.listed;
+      const long = args.includes('-l') || args.includes('--long');
+      return answer(
+        stored
+          .map(
+            ({ blob, path, text }) =>
+              `100644 blob ${blob}${long ? ` ${String(Buffer.byteLength(text)).padStart(7)}` : ''}\t${path}\0`,
+          )
+          .join(''),
+      );
+    }
+    if (command === 'cat-file') {
+      catFiles += 1;
+      if (answers.batch !== undefined) return answers.batch;
+      if (answers.failFrom !== undefined && catFiles >= answers.failFrom) return failed;
+      if (rest[0] === 'blob') return answer(find(rest[1] ?? '')?.text ?? '');
+      const ids = (options?.stdin ?? '').split('\n').filter((id) => id !== '');
+      if (rest[0] === '--batch-check') {
+        return answer(
+          ids.map((id) => `${id} blob ${Buffer.byteLength(find(id)?.text ?? '')}\n`).join(''),
+        );
+      }
+      return answer(
+        ids
+          .map((id) => {
+            const text = find(id)?.text ?? '';
+            return `${id} blob ${Buffer.byteLength(text)}\n${text}\n`;
+          })
+          .join(''),
+      );
+    }
+    return failed;
   };
-  const read = answers.read ?? map;
+};
+
+const reading = (answers: Answers = {}, stored: readonly Stored[] = files) => {
+  const calls: { args: readonly string[]; stdin: string | undefined; cwd: string }[] = [];
   const reader = olderTestsReader({
-    git,
+    git: fakeGit(stored, answers, calls),
     clone: (repo) => `/clones/${repo}`,
-    testMap: async () => read,
+    testMap: async () => answers.read ?? map,
     platform: 'linux',
+    ...(answers.say === undefined ? {} : { say: answers.say }),
   });
   return { calls, reader };
 };
 
+/** The blob ids a call to `git cat-file` was given on stdin. */
+const askedFor = (calls: readonly { args: readonly string[]; stdin: string | undefined }[]) =>
+  calls
+    .filter(({ args }) => args[0] === 'cat-file')
+    .flatMap(({ args, stdin }) =>
+      args[1] === 'blob' ? [args[2] ?? ''] : (stdin ?? '').split('\n').filter((id) => id !== ''),
+    );
+
+/** A reader's answer when the list could not be built: one line, with the reason. */
+const assertUnbuilt = (lines: readonly string[], reason: RegExp | string) => {
+  assert.equal(lines.length, 1, lines.join('\n'));
+  const [line = ''] = lines;
+  assert.doesNotMatch(line, /\n/);
+  assert.match(line, /could not be built/);
+  if (typeof reason === 'string') assert.ok(line.includes(reason), line);
+  else assert.match(line, reason);
+};
+
 describe('olderTestsReader: the base’s test files a change reaches, read from git', () => {
-  it('lists the test files that import a touched file, reading only the files of a test area', async () => {
+  it('lists the test files that import a touched file, reading only the files of a test area: regression test', async () => {
     const { calls, reader } = reading();
     assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), ['web/test/api.test.ts']);
-    assert.deepEqual(
-      calls.map(({ args, cwd }) => [cwd, ...args]),
-      [
-        ['/clones/acme/api', 'ls-tree', '-r', '-z', '--full-tree', base],
-        ['/clones/acme/api', 'cat-file', '--batch'],
-      ],
-    );
-    // The code file's blob is never asked for.
-    assert.equal(calls[1]?.stdin, `${blobOf('2')}\n${blobOf('3')}\n${blobOf('4')}\n`);
+    assert.ok(calls.every(({ cwd }) => cwd === '/clones/acme/api'));
+    assert.equal(calls[0]?.args[0], 'ls-tree');
+    // The code file's blob is never asked for; each test file's is.
+    assert.deepEqual([...askedFor(calls)].sort(), [blobOf('2'), blobOf('3'), blobOf('4')]);
   });
 
-  it('skips a test file that is not UTF-8 text, and lists the others', async () => {
+  it('skips a test file that is not UTF-8 text, and lists the others: regression test', async () => {
     const { reader } = reading();
     // The binary file imports the touched file too, and is not listed.
     assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts', 'web/src/cli.ts']), [
@@ -98,24 +177,148 @@ describe('olderTestsReader: the base’s test files a change reaches, read from 
     ]);
   });
 
-  it('lists nothing, and asks git for nothing, where the repository has no test map', async () => {
+  it('lists nothing for a change no test file reaches, which is not a failure: regression test', async () => {
+    const { reader } = reading();
+    assert.deepEqual(await reader('acme/api', base, ['web/src/unused.ts']), []);
+  });
+});
+
+describe('olderTestsReader: a repository whose test files pass the output cap (#1749)', () => {
+  // Four test files of 5 MiB each: git's output for all of them passes the 16 MiB the reader caps
+  // a call at, and for any one of them it does not.
+  const padding = `// ${'x'.repeat(5 * MIB)}\n`;
+  const heavy = (n: number, imports: string): Stored => ({
+    path: `web/test/heavy-${n}.test.ts`,
+    blob: blobNumbered(n),
+    text: `import { x } from '../src/${imports}.ts';\n${padding}`,
+  });
+  const stored: Stored[] = [
+    { path: 'web/src/api.ts', blob: blobOf('1'), text: "import './cli.ts';\n" },
+    heavy(1, 'api'),
+    heavy(2, 'cli'),
+    heavy(3, 'api'),
+    heavy(4, 'other'),
+  ];
+
+  it('still gives the list, reading the test files in parts that each stay under the cap', async () => {
+    const { calls, reader } = reading({}, stored);
+    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), [
+      'web/test/heavy-1.test.ts',
+      'web/test/heavy-3.test.ts',
+    ]);
+    // Every test file was read, and more than one call read them.
+    assert.deepEqual([...askedFor(calls)].sort(), [1, 2, 3, 4].map(blobNumbered));
+    assert.ok(calls.filter(({ args }) => args[0] === 'cat-file').length > 1);
+  });
+
+  it('gives no list, and says why in one line, when a part fails', async () => {
+    const { reader } = reading({ failFrom: 2 }, stored);
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), 'fatal: bad object');
+  });
+});
+
+describe('olderTestsReader: the cap on the list (#1749)', () => {
+  const many = Array.from(
+    { length: MAX_LISTED + 5 },
+    (_, i): Stored => ({
+      path: `web/test/t-${String(i).padStart(2, '0')}.test.ts`,
+      blob: blobNumbered(i + 1),
+      text: "import { api } from '../src/api.ts';\n",
+    }),
+  );
+
+  it('names at most the cap, in rank order, and ends with a line that says how many were left out', async () => {
+    const { reader } = reading({}, many);
+    const lines = await reader('acme/api', base, ['web/src/api.ts']);
+    assert.equal(lines.length, MAX_LISTED + 1);
+    assert.deepEqual(
+      lines.slice(0, MAX_LISTED),
+      many.slice(0, MAX_LISTED).map(({ path }) => path),
+    );
+    assert.match(lines.at(-1) ?? '', /(^|\D)5 more(\D|$)/);
+    assert.match(lines.at(-1) ?? '', /Grep/);
+  });
+
+  it('names every file and adds no line when the files reached are as many as the cap', async () => {
+    const { reader } = reading({}, many.slice(0, MAX_LISTED));
+    const lines = await reader('acme/api', base, ['web/src/api.ts']);
+    assert.deepEqual(
+      lines,
+      many.slice(0, MAX_LISTED).map(({ path }) => path),
+    );
+  });
+});
+
+describe('olderTestsReader: when the list cannot be built (#1749)', () => {
+  it('says so in one line with the reason, and asks git for nothing, where the repository has no test map', async () => {
     const { calls, reader } = reading({ read: { kind: 'none' } });
-    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), []);
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), /test map/);
     assert.deepEqual(calls, []);
   });
 
-  it('lists nothing when git cannot list the files', async () => {
+  it('says so in one line with the reason when the test map cannot be read', async () => {
+    const { calls, reader } = reading({
+      read: { kind: 'unreadable', reason: 'git could not read it: the object is corrupt' },
+    });
+    assertUnbuilt(
+      await reader('acme/api', base, ['web/src/api.ts']),
+      'git could not read it: the object is corrupt',
+    );
+    assert.deepEqual(calls, []);
+  });
+
+  it('says so in one line with git’s reason when git cannot list the files', async () => {
     const { reader } = reading({ listed: failed });
-    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), []);
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), 'fatal: bad object');
   });
 
-  it('lists nothing when git cannot print the files', async () => {
+  it('says so in one line with git’s reason when git cannot print the files', async () => {
     const { reader } = reading({ batch: failed });
-    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), []);
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), 'fatal: bad object');
   });
 
-  it('lists nothing when git prints something other than the files asked for', async () => {
+  it('says so in one line when git prints something other than the files asked for', async () => {
     const { reader } = reading({ batch: ok('no such blob\n') });
-    assert.deepEqual(await reader('acme/api', base, ['web/src/api.ts']), []);
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), /./);
+  });
+
+  it('says so in one line with the output limit git was killed at', async () => {
+    const { reader } = reading({
+      batch: {
+        code: null,
+        stdout: '',
+        stderr: 'git wrote more than 16 MiB of output',
+        killed: 'too-much-output',
+      },
+    });
+    assertUnbuilt(await reader('acme/api', base, ['web/src/api.ts']), 'wrote more than 16 MiB');
+  });
+});
+
+describe('olderTestsReader: saying why a list could not be built, once (#1749)', () => {
+  it('says it once for a repository and a reason, however many lists are asked for', async () => {
+    const said: string[] = [];
+    const { reader } = reading({ listed: failed, say: (message) => said.push(message) });
+    await reader('acme/api', base, ['web/src/api.ts']);
+    await reader('acme/api', base, ['web/src/cli.ts']);
+    assert.equal(said.length, 1, said.join('\n'));
+    assert.ok(said[0]?.includes('acme/api'), said[0]);
+    assert.ok(said[0]?.includes('fatal: bad object'), said[0]);
+  });
+
+  it('says it for each repository whose list cannot be built', async () => {
+    const said: string[] = [];
+    const { reader } = reading({ listed: failed, say: (message) => said.push(message) });
+    await reader('acme/api', base, ['web/src/api.ts']);
+    await reader('acme/web', base, ['web/src/api.ts']);
+    assert.equal(said.length, 2, said.join('\n'));
+    assert.ok(said[1]?.includes('acme/web'), said[1]);
+  });
+
+  it('says nothing when the list is built', async () => {
+    const said: string[] = [];
+    const { reader } = reading({ say: (message) => said.push(message) });
+    await reader('acme/api', base, ['web/src/api.ts']);
+    assert.deepEqual(said, []);
   });
 });

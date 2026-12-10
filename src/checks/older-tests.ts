@@ -39,6 +39,17 @@ export const importedPaths = (file: string, text: string): string[] => {
   return [...paths];
 };
 
+/** How many test files the Gauger's list names; the files past it are counted, not named. */
+export const MAX_LISTED = 30;
+
+/**
+ * The lines of the Gauger's list: the first `max` of `ranked`, and when more were left out a last
+ * line that says how many and that a Grep finds them.
+ */
+export const capOlderTests = (_ranked: readonly string[], _max: number): string[] => {
+  throw new Error('not implemented');
+};
+
 /**
  * The test files among `testFiles`, the base's files with their text, that a change to `touched`
  * reaches: a file in a test area of `modules` that is itself touched, or that imports a touched

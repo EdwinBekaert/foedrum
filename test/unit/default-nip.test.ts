@@ -1814,13 +1814,37 @@ describe('the default Gauger', () => {
     assert.ok(found.brewer.version > 22, String(found.brewer.version));
   });
 
-  it('reads each file of {olderTests} and says in its out doc why a listed file stays as it is (#1612)', () => {
+  it('reads the files of {olderTests} in their order, and says in its out doc why a listed file stays as it is (#1612, #1749)', () => {
     const found = gauger();
     assert.ok(found !== undefined, 'nip has no gauge step');
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
     assert.match(step, /\{olderTests\}/);
-    assert.match(step, /read each (listed )?file/);
+    assert.match(step, /read the listed files in their order/);
+    assert.doesNotMatch(step, /read each (listed )?file/);
     assert.match(step, /out doc[^\n]*why a listed file stays as it is/);
+  });
+
+  it('tells the Gauger to Grep beyond the files {olderTests} lists, since the list is capped (#1749)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
+    assert.match(
+      step,
+      /Grep[^.]*beyond (them|the list|the listed files)|beyond (them|the list|the listed files)[^.]*Grep/,
+    );
+  });
+
+  it('tells the Gauger what to do when {olderTests} says the list could not be built (#1749)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
+    assert.match(step, /could not be built/);
+  });
+
+  it('raises the version of the default Gauger again, whose step 3 changed for the ranked list (#1749)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    assert.ok(found.brewer.version > 24, String(found.brewer.version));
   });
 
   it("holds the test-design lens's checklist in its prompt, as an input, not a copy", async () => {

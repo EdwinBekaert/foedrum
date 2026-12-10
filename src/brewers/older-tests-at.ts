@@ -21,6 +21,8 @@ export interface OlderTestsSources {
   clone: (repo: string) => string;
   testMap: ReadTestMapAt;
   platform?: NodeJS.Platform;
+  /** Says once why a repository's list could not be built. */
+  say?: (message: string) => void;
 }
 
 /** The test files of `repo` at `base` that a change to `touched` reaches, sorted by path. */
