@@ -139,6 +139,42 @@ describe('mapPaths: the paths of the Maltster’s map', () => {
     const map = ['- Choice and Note — parse this', '- Reads and writes — both'].join('\n');
     assert.deepEqual(mapPaths(map), []);
   });
+
+  it('reads the path of a line that opens with a star bullet: regression test', () => {
+    assert.deepEqual(mapPaths('* web/src/api.ts:1 — a star bullet'), ['web/src/api.ts']);
+  });
+
+  it('reads each path of a star bullet with two paths joined by and', () => {
+    assert.deepEqual(mapPaths('* src/a.ts and src/b.ts:4 — why'), ['src/a.ts', 'src/b.ts']);
+  });
+
+  it('reads a path with square brackets in its name, as a route file has: regression test', () => {
+    assert.deepEqual(mapPaths('- web/src/routes/[id].ts:3 — why'), ['web/src/routes/[id].ts']);
+  });
+
+  it('reads a path with a folder in round brackets in its name: regression test', () => {
+    assert.deepEqual(mapPaths('- web/src/(group)/page.ts — why'), ['web/src/(group)/page.ts']);
+  });
+
+  it('names no path when the dash is glued to the path: regression test', () => {
+    assert.deepEqual(mapPaths('web/src/api.ts— why'), []);
+  });
+
+  it('names no path when the line opens with the dash: regression test', () => {
+    assert.deepEqual(mapPaths('— web/src/api.ts — why'), []);
+  });
+
+  it('names no path for a path after prose: regression test', () => {
+    assert.deepEqual(mapPaths('The guard in web/src/api.ts — why'), []);
+  });
+
+  it('names no path for two paths after a word: regression test', () => {
+    assert.deepEqual(mapPaths('see web/src/a.ts and web/src/b.ts — why'), []);
+  });
+
+  it('names no path for a line that mixes a path with plain words before the dash: regression test', () => {
+    assert.deepEqual(mapPaths('web/src/api.ts and the guard — why'), []);
+  });
 });
 
 describe('importedPaths: the repository paths a test file imports', () => {
