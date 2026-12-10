@@ -8,20 +8,23 @@ import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { RULE_PLACE, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '1-1', stepId: 'gauge' };
 
 const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
 
-const proposalOf = (attempts: number[]): LearningProposal => ({
-  id: 'one',
-  kind: 'rule',
-  text: 'A stub throws not implemented',
-  scope: 'src/engine',
-  recipe: 'stout',
-  sources: attempts.map((attempt) => ({ batch: '1-1', step: 'gauge', attempt })),
-});
+// The engine's proposal type has no repository, scope object or kind of a rule until ADR 1190a.
+const proposalOf = (attempts: number[]): LearningProposal =>
+  ({
+    id: 'one',
+    kind: 'rule',
+    text: 'A stub throws not implemented',
+    ...RULE_PLACE,
+    recipe: 'stout',
+    sources: attempts.map((attempt) => ({ batch: '1-1', step: 'gauge', attempt })),
+  }) as unknown as LearningProposal;
 
 const optionOf = (events: Event[], attempts: number[]): string => {
   const state = fold([
@@ -66,6 +69,9 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
       ],
       [1],
     );
-    assert.equal(option, '1. rule: A stub throws not implemented (src/engine) and 1 more source');
+    assert.equal(
+      option,
+      `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) and 1 more source`,
+    );
   });
 });

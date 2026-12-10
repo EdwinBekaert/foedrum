@@ -52,12 +52,13 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     assert.equal(repitch.choosesProposals(gate), false);
   });
 
-  it('runs a cropper that reads the learnings and the recipes as inputs', () => {
+  it("runs a cropper that reads the learnings, the recipes and the Brewery's repositories as inputs", () => {
     const { cropper } = stepsOf();
     assert.equal(cropper.brewer.name, 'cropper');
     const froms = cropper.brewer.inputs.map(({ from }) => from);
     assert.ok(froms.includes('learnings'), froms.join(', '));
     assert.ok(froms.includes('recipes'), froms.join(', '));
+    assert.ok(froms.includes('repositories'), froms.join(', '));
   });
 
   it('gives the cropper read access, and no tool but Read, Grep, Glob and the edit of its out doc', () => {
@@ -82,7 +83,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
 
   it("names its inputs in the cropper's prompt, so the cropper knows where to read", () => {
     const { cropper } = stepsOf();
-    for (const from of ['learnings', 'recipes']) {
+    for (const from of ['learnings', 'recipes', 'repositories']) {
       const input = cropper.brewer.inputs.find((each) => each.from === from);
       assert.ok(input !== undefined, from);
       assert.ok(cropper.instructions.includes(`{${input.name}}`), `no {${input.name}}`);
@@ -109,6 +110,29 @@ describe("the cropper's prompt (ADR 0908g)", () => {
     const { instructions } = stepsOf().cropper;
     assert.ok(says(instructions, /scope/i, /rule/i), 'no sentence ties a rule to its scope');
     assert.ok(says(instructions, /ways? of working/i), 'no sentence says ways of working');
+  });
+
+  it('names the fields a rule and a guidance change write beyond their text: repo, scope, ruleKind and field', () => {
+    const { instructions } = stepsOf().cropper;
+    for (const field of ['repo', 'scope', 'ruleKind', 'field']) {
+      assert.ok(instructions.includes(`\`${field}\``), `no \`${field}\` in the prompt`);
+    }
+    assert.ok(says(instructions, /`repo`/, /brewery/i), 'no sentence says what a repo can be');
+    assert.ok(
+      says(instructions, /`ruleKind`/, /structural/, /semantic/),
+      'no sentence names the two kinds of a rule',
+    );
+    assert.ok(
+      says(instructions, /`field`/, /chooseWhen/, /notWhen/, /bestUsed/),
+      'no sentence names the three lines of a guidance a change can be to',
+    );
+  });
+
+  it('shows a rule with its repo, its scope as an object and its ruleKind, in the example of its out doc', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.match(instructions, /"repo": "/);
+    assert.match(instructions, /"scope": \{/);
+    assert.match(instructions, /"ruleKind": "(structural|semantic)"/);
   });
 
   it('asks that lessons that are alike become one proposal, not one each', () => {

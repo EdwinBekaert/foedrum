@@ -24,6 +24,7 @@ import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 
 const recipes = ['nip', 'deep-brew', 'mash'];
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
@@ -31,36 +32,36 @@ const proposal = (fields: Record<string, unknown> = {}) => ({
   id: 'poll-needs-a-deadline',
   kind: 'rule',
   text: 'A poll names its deadline',
-  scope: 'src/engine',
+  repo: 'brewery',
+  scope: { globs: ['src/engine/**'] },
+  ruleKind: 'semantic',
   recipe: 'nip',
   sources: [source],
   ...fields,
 });
+// A guidance change names the line of the recipe's guidance it changes, and none of a rule's fields.
+const guidance = (fields: Record<string, unknown> = {}) => ({
+  id: 'say-when-the-order-is-wide',
+  kind: 'guidance',
+  text: 'Choose deep-brew for an order that changes a public interface',
+  scope: 'recipes',
+  recipe: 'deep-brew',
+  field: 'chooseWhen',
+  sources: [source],
+  ...fields,
+});
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  proposalOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source],
+    { kind: 'guidance', recipe: 'deep-brew' },
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     recipe: 'nip',
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    text: 'A stub throws not implemented',
-    scope: 'test',
-    recipe: 'nip',
-    sources: [source],
-  },
+    scope: { globs: ['test/**'] },
+  }),
 ];
 const listed = (proposals: unknown[]) => ({
   status: 'needs_input',
@@ -78,9 +79,7 @@ describe('learningListOutDocOf: the out doc of a step that chooses proposals (AD
   const schema = () => learningListOutDocOf(recipes);
 
   it('reads proposals of both kinds, each with a recipe the Brewery has, and no question', () => {
-    const read = schema().safeParse(
-      listed([proposal(), proposal({ id: 'wide', kind: 'guidance', recipe: 'deep-brew' })]),
-    );
+    const read = schema().safeParse(listed([proposal(), guidance({ id: 'wide' })]));
     assert.ok(read.success, JSON.stringify(read.error?.issues));
   });
 
@@ -96,7 +95,11 @@ describe('learningListOutDocOf: the out doc of a step that chooses proposals (AD
   const refused: [string, unknown, RegExp][] = [
     ['a question of its own', { ...listed([proposal()]), questions: [ownQuestion] }, /questions/],
     ['a text of two lines', listed([proposal({ text: 'A poll\nnames its deadline' })]), /one line/],
-    ['a scope of two lines', listed([proposal({ scope: 'src\nengine' })]), /one line/],
+    [
+      'a scope of two lines, in a guidance change',
+      listed([guidance({ scope: 'src\nengine' })]),
+      /one line/,
+    ],
     [
       'a text past its limit',
       listed([proposal({ text: 'x'.repeat(MAX_PROPOSAL_LINE + 1) })]),
@@ -105,14 +108,10 @@ describe('learningListOutDocOf: the out doc of a step that chooses proposals (AD
     ['an id with a capital', listed([proposal({ id: 'Poll-Deadline' })]), /lower-case/],
     ['an id that climbs out of its folder', listed([proposal({ id: '../poll' })]), /lower-case/],
     ['an id with a slash', listed([proposal({ id: 'poll/deadline' })]), /lower-case/],
-    [
-      'a guidance recipe the Brewery lacks',
-      listed([proposal({ kind: 'guidance', recipe: 'stoutt' })]),
-      /stoutt/,
-    ],
+    ['a guidance recipe the Brewery lacks', listed([guidance({ recipe: 'stoutt' })]), /stoutt/],
     [
       'a guidance recipe that is a path',
-      listed([proposal({ kind: 'guidance', recipe: '../../outside' })]),
+      listed([guidance({ recipe: '../../outside' })]),
       /outside/,
     ],
     [

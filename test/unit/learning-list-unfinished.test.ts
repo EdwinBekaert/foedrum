@@ -12,10 +12,11 @@ import {
   numberedRuns,
   numberedSources,
   proposalOf,
+  RULE_PLACE_SHOWN,
   storeOf,
 } from '../helpers/learning-store.ts';
 
-const HEAD = '1. rule: A stub throws not implemented (src/engine)';
+const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`;
 
 /** The one option of a list of the one proposal that cites `sources`, with the evidence of `store`. */
 const optionOf = (

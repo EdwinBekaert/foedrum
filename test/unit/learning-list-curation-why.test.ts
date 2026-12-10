@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { checkProposals } from '../../src/engine/learning-list.ts';
 import type { Proposed } from '../../src/schemas/learning-list.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 
 const batches = ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false }));
 const left = { id: 'retire-old-poll-rule', batch: 'b2', answeredAt: 4, sources: [] };
@@ -17,14 +18,9 @@ const retire: Proposed = {
   rules: ['old-poll-rule'],
 };
 
-const rule: Proposed = {
-  id: 'narrow',
-  kind: 'rule',
-  text: 'narrow text',
-  scope: 'src',
-  recipe: 'nip',
-  sources: [{ batch: 'b1', step: 'taste', attempt: 1 }],
-};
+const rule: Proposed = proposalOf('narrow', 'narrow text', [
+  { batch: 'b1', step: 'taste', attempt: 1 },
+]);
 
 describe('checkProposals: the reason a proposal is left out (ADR 1189)', () => {
   it('says how many batches came after the answer that left a curation out', () => {

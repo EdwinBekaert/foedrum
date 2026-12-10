@@ -16,6 +16,7 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 // Built at run time, as a test value of 32 hexadecimal characters, the one of Brewery #262.
@@ -101,14 +102,11 @@ describe('noteWarning: what the brewer will not see of a note', () => {
   });
 });
 
-const proposal: LearningProposal = {
-  id: 'poll-needs-a-deadline',
-  kind: 'rule',
-  text: 'A poll names its deadline',
-  scope: 'src/engine',
-  recipe: 'nip',
-  sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
-};
+const proposal: LearningProposal = proposalOf(
+  'poll-needs-a-deadline',
+  'A poll names its deadline',
+  [{ batch: '908-1', step: 'taste', attempt: 1 }],
+);
 const recipes = fakeRecipes({
   stout: fakeRecipe({
     steps: ['implement', 'taste', 'tidy'],

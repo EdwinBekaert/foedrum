@@ -4,6 +4,7 @@
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
+import type { Lesson } from '../../src/schemas/lesson.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -60,22 +61,50 @@ export const numberedRuns = (count: number, line?: string): Run[] =>
 /** The source a proposal cites: attempt `attempt` of `step` in `batch`. */
 export const cite = (batch: string, step = 'gauge', attempt = 1) => ({ batch, step, attempt });
 
+/**
+ * The id and the attempts each stored lesson cites: a curation (ADR 1189) keeps no sources, so it
+ * cites none.
+ */
+export const citedBy = (lessons: readonly Lesson[] | undefined) =>
+  lessons?.map((lesson) => ({
+    id: lesson.id,
+    sources: 'sources' in lesson ? lesson.sources : [],
+  }));
+
 /** The sources `1-1` to `<count>-1`, which `numberedRuns` records. */
 export const numberedSources = (count: number): LearningProposal['sources'] =>
   Array.from({ length: count }, (_, n) => cite(`${n + 1}-1`));
 
-/** A rule of `scope` `src/engine` that cites `sources`. */
+/**
+ * What a rule names beyond its text (ADR 1190a): the repository it is written to, the scope it holds
+ * in and its kind, and how an option of a list shows the first two.
+ */
+export const RULE_PLACE = {
+  repo: 'brewery',
+  scope: { globs: ['src/engine/**'] },
+  ruleKind: 'semantic',
+} as const;
+export const RULE_PLACE_SHOWN = 'brewery: globs src/engine/**';
+
+/**
+ * A rule of the Brewery, in `src/engine/**`, that cites `sources`; with `kind: 'guidance'` in `more`,
+ * a guidance change to the `chooseWhen` line of recipe `stout`, whose scope is one line of text. The
+ * engine's proposal type has no such fields until the change adds them, so it is built untyped.
+ */
 export const proposalOf = (
   id: string,
   text: string,
   sources: LearningProposal['sources'],
-  more: Partial<LearningProposal> = {},
-): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text,
-  scope: 'src/engine',
-  recipe: 'stout',
-  sources,
-  ...more,
-});
+  more: Record<string, unknown> = {},
+): LearningProposal =>
+  (more.kind === 'guidance'
+    ? { id, text, scope: 'recipes', recipe: 'stout', field: 'chooseWhen', sources, ...more }
+    : {
+        id,
+        kind: 'rule',
+        text,
+        ...RULE_PLACE,
+        recipe: 'stout',
+        sources,
+        ...more,
+      }) as unknown as LearningProposal;
