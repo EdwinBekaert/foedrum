@@ -110,14 +110,16 @@ describe('the claim of an order split into sub-orders, with a sub-order dropped 
     };
   };
 
-  it('releases once the others merged, saying its pull requests were merged', async () => {
+  it('releases once the others merged, saying the target issue stays open for a person to decide', async () => {
     const { due, comments } = await release(
       subOrderMerged(41, 'https://github.com/acme/api/pull/5', 'web-7'),
       subOrderDropped(42, why, 'web-7'),
     );
     assert.ok(due.includes('release.comment'), due.join(', '));
     assert.ok(due.includes('release.order'), due.join(', '));
-    assert.match(comments.at(-1) ?? '', /released its claim.*its pull requests were merged/);
+    assert.ok(!due.includes('release.target'), due.join(', '));
+    assert.match(comments.at(-1) ?? '', /released its claim.*stays open/);
+    assert.doesNotMatch(comments.at(-1) ?? '', /were merged/);
   });
 
   it('releases once every sub-order was dropped, without saying that a pull request merged', async () => {
