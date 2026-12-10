@@ -626,7 +626,7 @@ describe('mutated, the kept verdicts past the limit of the step record', () => {
       mutants: proposals(1),
     });
     assert.equal(ended.mutants?.length, LIMIT);
-    assert.match(summaryOf(ended), /1 kept verdict(?:s were| was) left out/);
+    assert.match(summaryOf(ended), /(?<!\d)1 kept verdict was left out/);
   });
 
   it('cuts no verdict and says nothing of one when the kept and the new verdicts fit (regression test)', async () => {
