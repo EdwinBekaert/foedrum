@@ -399,6 +399,32 @@ describe('orderPartsOf: the parts of a claimed issue its brewers read', () => {
     ]);
   });
 
+  it('orders comments made at the same time by their number', () => {
+    const parts = orderPartsOf(
+      issue,
+      activity({
+        comments: [comment(14, minute(4)), comment(12, minute(4)), comment(13, minute(4))],
+      }),
+      approvedAt20,
+      'bot',
+    );
+    assert.deepStrictEqual(parts.map(partKey), ['issue', 'comment 12', 'comment 13', 'comment 14']);
+  });
+
+  it('names nobody for a comment its author deleted the account of', () => {
+    const parts = orderPartsOf(
+      issue,
+      activity({ comments: [{ ...comment(11, minute(4)), by: undefined }] }),
+      approvedAt20,
+      'bot',
+    );
+    assert.deepStrictEqual(parts[1], {
+      part: commentPart(11),
+      at: minute(4),
+      text: 'Me too.',
+    });
+  });
+
   it('leaves out a comment changed after the approval: no brewer reads it yet', () => {
     const parts = orderPartsOf(
       issue,
