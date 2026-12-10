@@ -83,6 +83,9 @@ export interface CleanReport {
   failed: string[];
 }
 
+/** What `fromCommit` made: the worktree, or that its commit is gone from the clone and the remote. */
+export type StartCommit = { kind: 'made'; worktree: AttemptWorktree } | { kind: 'gone' };
+
 export interface AttemptWorktrees {
   /** The folder the repository's attempt worktrees live in. */
   readonly root: string;
@@ -97,6 +100,13 @@ export interface AttemptWorktrees {
    * its branch, or at `commit` when the branch is gone. Throws when that cannot be done.
    */
   recreate(ref: AttemptRef, commit: string): Promise<AttemptWorktree>;
+  /**
+   * Gives an attempt its worktree at the full commit sha `sha`: the commit as the clone has it, or
+   * fetched by sha from the remote into no ref when the clone lacks it. Answers `gone` when the
+   * remote cannot bring it. Throws for a `sha` that is no full commit sha, and when the worktree
+   * cannot be made.
+   */
+  fromCommit(ref: AttemptRef, sha: string): Promise<StartCommit>;
   /**
    * The commit the branch of the attempt is at, read in the clone: the tip a step's commits end at
    * once the cleanup has removed the branch. Throws when the branch is not there.
@@ -457,6 +467,9 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       const resolved = await commitOf(commit);
       if (resolved === undefined) throw new Error(`The commit ${commit} is no commit in ${clone}`);
       return attach(ref, { kind: 'resume', commit: resolved });
+    },
+    async fromCommit() {
+      throw new Error('not implemented');
     },
     async tip(ref) {
       const branch = attemptBranch(ref);

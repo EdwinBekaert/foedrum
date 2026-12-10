@@ -407,6 +407,140 @@ describe('openAttemptWorktrees with a fake git', () => {
       assert.deepEqual(calls.at(-1), [clone, 'worktree', 'add', '-b', branch, '--', path, TIP]);
     });
   });
+
+  describe('fromCommit', () => {
+    const isAdd = (call: readonly string[]) => call[1] === 'worktree' && call[2] === 'add';
+
+    // A clone that has the commit `BASE` from the moment `has` says so, and whose fetch of it
+    // answers `fetchAnswer`; a fetch that answers ok brings the commit when `brings` is true.
+    const cloneLacking = (fetchAnswer: GitResult = ok(), brings = true) => {
+      let has = false;
+      const fake = fakeGit((_cwd, args) => {
+        if (args[0] === 'fetch') {
+          has = brings && fetchAnswer.code === 0;
+          return fetchAnswer;
+        }
+        if (args[0] === 'cat-file') return has ? ok() : failed('');
+        if (args.includes(`${BASE}^{commit}`)) return has ? ok(`${BASE}\n`) : failed('');
+        if (args[0] === 'rev-parse') return failed('');
+        if (args[0] === 'worktree' && args[1] === 'list')
+          return ok(porcelain([{ path: clone, branch: 'main' }]));
+        return undefined;
+      });
+      return fake;
+    };
+
+    it('makes the worktree at a commit the clone has, with no fetch', async () => {
+      const { calls, git } = fakeGit((_cwd, args) => {
+        if (args.includes(`${BASE}^{commit}`)) return ok(`${BASE}\n`);
+        if (args[0] === 'rev-parse') return failed('');
+        if (args[0] === 'worktree' && args[1] === 'list')
+          return ok(porcelain([{ path: clone, branch: 'main' }]));
+        return undefined;
+      });
+
+      const made = await open(git).fromCommit(attempt, BASE);
+
+      assert.deepEqual(made, { kind: 'made', worktree: { path, branch, commit: BASE } });
+      assert.ok(calls.some((call) => call[1] === 'cat-file' && call.some((a) => a.includes(BASE))));
+      assert.deepEqual(calls.at(-1), [clone, 'worktree', 'add', '-b', branch, '--', path, BASE]);
+      assert.ok(!calls.some((call) => call.includes('fetch')));
+    });
+
+    it('fetches a commit the clone lacks by its full sha from origin into no ref, then makes the worktree', async () => {
+      const { calls, options, git } = cloneLacking();
+
+      const made = await open(git).fromCommit(attempt, BASE);
+
+      assert.deepEqual(made, { kind: 'made', worktree: { path, branch, commit: BASE } });
+      const fetches = calls.filter((call) => call.includes('fetch'));
+      assert.equal(fetches.length, 1);
+      const [fetch] = fetches;
+      // Whatever follows `--end-of-options` is a remote and the sha: git cannot read either as an
+      // option, and the sha has no destination, so no ref is written.
+      const tail = fetch?.slice((fetch?.indexOf('--end-of-options') ?? -1) + 1);
+      assert.deepEqual(tail, ['origin', BASE]);
+      assert.ok(!fetch?.some((arg) => arg.includes(':') || arg.startsWith('refs/')));
+      const at = (match: (call: string[]) => boolean) => calls.findIndex(match);
+      const lookedFirst = at((call) => call[1] === 'cat-file');
+      const fetched = at((call) => call.includes('fetch'));
+      const added = at(isAdd);
+      assert.ok(lookedFirst >= 0 && lookedFirst < fetched, `${lookedFirst} ${fetched}`);
+      assert.ok(fetched < added, `${fetched} ${added}`);
+      assert.deepEqual(calls[added], [clone, 'worktree', 'add', '-b', branch, '--', path, BASE]);
+      // A fetch of a large repository takes as long as any other.
+      assert.ok((options[fetched]?.timeoutMs ?? 0) >= 300_000);
+    });
+
+    it('answers gone, adding nothing, when the fetch cannot bring the commit', async () => {
+      const { calls, git } = cloneLacking(
+        failed('fatal: remote error: upload-pack: not our ref\n'),
+      );
+
+      assert.deepEqual(await open(git).fromCommit(attempt, BASE), { kind: 'gone' });
+      assert.ok(calls.some((call) => call.includes('fetch')));
+      assert.ok(!calls.some(isAdd));
+    });
+
+    it('answers gone, adding nothing, when the fetch ends well but the commit is still missing', async () => {
+      const { calls, git } = cloneLacking(ok(), false);
+
+      assert.deepEqual(await open(git).fromCommit(attempt, BASE), { kind: 'gone' });
+      assert.ok(calls.some((call) => call.includes('fetch')));
+      assert.ok(!calls.some(isAdd));
+    });
+
+    it('throws, not gone, when the worktree of a commit that is there cannot be added', async () => {
+      const { git } = fakeGit((_cwd, args) => {
+        if (args.includes(`${BASE}^{commit}`)) return ok(`${BASE}\n`);
+        if (args[0] === 'rev-parse') return failed('');
+        if (args[0] === 'worktree' && args[1] === 'list') return ok('');
+        if (args[0] === 'worktree' && args[1] === 'add') return failed('fatal: cannot add\n');
+        return undefined;
+      });
+
+      await assert.rejects(open(git).fromCommit(attempt, BASE), /git worktree add failed/);
+    });
+
+    it('refuses what is no full sha before running git: it never reaches git as an option', async () => {
+      for (const sha of [
+        '--upload-pack=evil',
+        'main',
+        BASE.slice(0, 12),
+        'B'.repeat(40),
+        `${BASE}0`,
+      ]) {
+        const { calls, git } = fakeGit();
+        await assert.rejects(open(git).fromCommit(attempt, sha), (error: unknown) => {
+          assert.ok(error instanceof Error);
+          assert.ok(error.message.includes(sha), error.message);
+          assert.ok(!error.message.includes('not implemented'), error.message);
+          return true;
+        });
+        assert.deepEqual(calls, [], sha);
+      }
+    });
+
+    it('refuses an attempt id that is no path segment before running git', async () => {
+      const { calls, git } = fakeGit();
+      await assert.rejects(open(git).fromCommit({ ...attempt, batchId: '../x' }, BASE), /attempt/i);
+      assert.deepEqual(calls, []);
+    });
+
+    it('runs every git call in the clone, the fetch too, with no hook or fsmonitor (ADR 0137)', async () => {
+      const { calls, options, git } = cloneLacking();
+
+      await open(git).fromCommit(attempt, BASE);
+
+      const inClone = calls.flatMap((call, i) => (call[0] === clone ? [{ call, i }] : []));
+      assert.ok(inClone.length >= 4, String(inClone.length));
+      for (const { call, i } of inClone) {
+        const { config } = options[i] ?? {};
+        assert.equal(config?.['core.hooksPath'], devNull, call.join(' '));
+        assert.equal(config?.['core.fsmonitor'], 'false', call.join(' '));
+      }
+    });
+  });
 });
 
 describe('ensureManagedClone with a fake git', () => {
