@@ -4,6 +4,7 @@
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
+import type { Lesson } from '../../src/schemas/lesson.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -59,6 +60,16 @@ export const numberedRuns = (count: number, line?: string): Run[] =>
 
 /** The source a proposal cites: attempt `attempt` of `step` in `batch`. */
 export const cite = (batch: string, step = 'gauge', attempt = 1) => ({ batch, step, attempt });
+
+/**
+ * The id and the attempts each stored lesson cites: a curation (ADR 1189) keeps no sources, so it
+ * cites none.
+ */
+export const citedBy = (lessons: readonly Lesson[] | undefined) =>
+  lessons?.map((lesson) => ({
+    id: lesson.id,
+    sources: 'sources' in lesson ? lesson.sources : [],
+  }));
 
 /** The sources `1-1` to `<count>-1`, which `numberedRuns` records. */
 export const numberedSources = (count: number): LearningProposal['sources'] =>

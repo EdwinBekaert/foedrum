@@ -16,6 +16,8 @@ describe('learningQuestion: a rule whose scope names no part (ADR 1190a)', () =>
 
   it('keeps the empty scope in the stored lesson, as the rule wrote it', () => {
     const rule = proposalOf('wide', 'A poll names its deadline', [cite('b1')], { scope: {} });
-    assert.deepEqual(learningQuestion([rule]).lessons?.[0]?.scope, {});
+    const [lesson] = learningQuestion([rule]).lessons ?? [];
+    assert.ok(lesson !== undefined && 'scope' in lesson, JSON.stringify(lesson));
+    assert.deepEqual(lesson.scope, {});
   });
 });

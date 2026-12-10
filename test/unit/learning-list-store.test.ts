@@ -1,5 +1,5 @@
-// What a learning list keeps in the store and what it is held to (ADR 0908e): the question keeps each
-// proposal's id and sources and says how many the check left out, the fold's facts hold the batches,
+// What a learning list keeps in the store and what it is held to (ADR 0908e, ADR 1190a): the question
+// keeps each proposal whole, by its kind, and says how many the check left out, the fold's facts hold the batches,
 // their signs and the proposals a person left out, and an attempt plan holds a list's proposals to
 // `lessonRepeats`. Folded events and parsed out docs; no process starts.
 
@@ -24,7 +24,7 @@ import { Lesson, MOST_SOURCES } from '../../src/schemas/lesson.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { proposalOf } from '../helpers/learning-store.ts';
+import { citedBy, proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -49,13 +49,10 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
 
   it('keeps the id and the sources of each proposal, in the order of its options', () => {
     const { lessons } = learningQuestion(proposals);
-    assert.deepEqual(
-      lessons?.map(({ id, sources }) => ({ id, sources })),
-      [
-        { id: 'wide', sources: [cite('b1'), cite('b2')] },
-        { id: 'deep', sources: [cite('b3')] },
-      ],
-    );
+    assert.deepEqual(citedBy(lessons), [
+      { id: 'wide', sources: [cite('b1'), cite('b2')] },
+      { id: 'deep', sources: [cite('b3')] },
+    ]);
   });
 
   it('keeps the repository, the scope and the kind of a rule, beside its id and sources', () => {
@@ -67,10 +64,13 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
     const [lesson] = learningQuestion([scoped]).lessons ?? [];
     assert.deepEqual(lesson, {
       id: 'scoped',
+      kind: 'rule',
+      text: 'scoped text',
       sources: [cite('b1')],
       repo: 'EdwinBekaert/foedrum',
       scope: { globs: ['src/**', 'test/**'], language: 'typescript', lens: 'diff/security' },
       ruleKind: 'structural',
+      recipe: 'stout',
     });
   });
 
@@ -84,22 +84,28 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
     assert.deepEqual(learningQuestion([brewery, repository]).lessons, [
       {
         id: 'own',
+        kind: 'rule',
+        text: 'own text',
         sources: [cite('b1')],
         repo: 'brewery',
         scope: { globs: ['src/engine/**'] },
         ruleKind: 'semantic',
+        recipe: 'stout',
       },
       {
         id: 'theirs',
+        kind: 'rule',
+        text: 'theirs text',
         sources: [cite('b2')],
         repo: 'EdwinBekaert/foedrum',
         scope: { language: 'python' },
         ruleKind: 'structural',
+        recipe: 'stout',
       },
     ]);
   });
 
-  it('keeps the recipe and the guidance line of a guidance change, and no repository or kind', () => {
+  it('keeps the text, the recipe and the guidance line of a guidance change, and no repository, scope or rule kind', () => {
     const changed = proposal('say-it', ['b3'], {
       kind: 'guidance',
       recipe: 'deep-brew',
@@ -108,13 +114,15 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
     const [lesson] = learningQuestion([changed]).lessons ?? [];
     assert.deepEqual(lesson, {
       id: 'say-it',
+      kind: 'guidance',
+      text: 'say-it text',
       sources: [cite('b3')],
       recipe: 'deep-brew',
       field: 'notWhen',
     });
   });
 
-  it('keeps the id and no sources of a curation, as it did (regression test)', () => {
+  it('keeps the kind, the text and the rules of a curation, and no sources', () => {
     const curation = {
       id: 'retire-old-rule',
       kind: 'retire',
@@ -123,7 +131,12 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
       rules: ['old-rule'],
     } as unknown as LearningProposal;
     assert.deepEqual(learningQuestion([curation]).lessons, [
-      { id: 'retire-old-rule', sources: [] },
+      {
+        id: 'retire-old-rule',
+        kind: 'retire',
+        text: 'No attempt was given it',
+        rules: ['old-rule'],
+      },
     ]);
   });
 
@@ -205,8 +218,18 @@ describe('the sources a proposal cites are capped, as the proposals of a list ar
   });
 
   it('takes a stored lesson with the most sources and refuses one more, at its sources', () => {
-    assert.equal(Lesson.safeParse({ id: 'wide', sources: many(MOST_SOURCES) }).success, true);
-    const refused = Lesson.safeParse({ id: 'wide', sources: many(MOST_SOURCES + 1) });
+    const lesson = (count: number) => ({
+      id: 'wide',
+      kind: 'rule',
+      text: 'wide text',
+      sources: many(count),
+      repo: 'brewery',
+      scope: { globs: ['src/**'] },
+      ruleKind: 'semantic',
+      recipe: 'stout',
+    });
+    assert.equal(Lesson.safeParse(lesson(MOST_SOURCES)).success, true);
+    const refused = Lesson.safeParse(lesson(MOST_SOURCES + 1));
     assert.deepEqual(
       refused.error?.issues.map(({ path }) => path),
       [['sources']],
@@ -340,16 +363,46 @@ describe('learningListOutDocOf: where a rule is written, and how (ADR 1190a)', (
   });
 });
 
-describe('Lesson: a rule and a guidance change as the store keeps them (ADR 1190a)', () => {
+describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () => {
   const stored = {
     id: 'wide',
+    kind: 'rule',
+    text: 'wide text',
     sources: [cite('b1')],
     repo: 'EdwinBekaert/foedrum',
     scope: { globs: ['src/**'], language: 'typescript', lens: 'diff/security' },
     ruleKind: 'structural',
+    recipe: 'stout',
+  };
+  const guidance = {
+    id: 'say-it',
+    kind: 'guidance',
+    text: 'say-it text',
+    sources: [cite('b3')],
+    recipe: 'deep-brew',
+    field: 'bestUsed',
+  };
+  const retire = {
+    id: 'retire-old-rule',
+    kind: 'retire',
+    text: 'No attempt was given it',
+    rules: ['old-rule'],
+  };
+  const combine = {
+    id: 'combine-the-rules',
+    kind: 'combine',
+    text: 'Both say a wait names its deadline',
+    rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+    scope: { globs: ['src/**'], language: 'typescript' },
+    ruleKind: 'semantic',
   };
   const refusedAt = (lesson: unknown) =>
     Lesson.safeParse(lesson).error?.issues.map(({ path }) => path);
+  /** `lesson` as it stands is taken, so a refusal of it with one more part is for that part. */
+  const taken = (lesson: unknown) => {
+    const read = Lesson.safeParse(lesson);
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+  };
 
   it('takes a rule with its repository, scope and kind, as a rule of the Brewery or of a repository', () => {
     assert.equal(Lesson.safeParse(stored).success, true);
@@ -358,13 +411,78 @@ describe('Lesson: a rule and a guidance change as the store keeps them (ADR 1190
   });
 
   it('takes a guidance change with its recipe and the line it changes', () => {
-    const read = Lesson.safeParse({
-      id: 'say-it',
-      sources: [cite('b3')],
-      recipe: 'deep-brew',
-      field: 'bestUsed',
-    });
+    const read = Lesson.safeParse(guidance);
     assert.ok(read.success, JSON.stringify(read.error?.issues));
+  });
+
+  it('takes a retire, a merge and a combine with the rules they are about', () => {
+    for (const lesson of [retire, { ...retire, kind: 'merge' }, combine]) {
+      const read = Lesson.safeParse(lesson);
+      assert.ok(read.success, `${lesson.kind}: ${JSON.stringify(read.error?.issues)}`);
+    }
+  });
+
+  it('refuses a lesson that names no kind, or a kind there is none of, at its kind', () => {
+    const { kind: _, ...without } = stored;
+    assert.deepEqual(refusedAt(without), [['kind']]);
+    assert.deepEqual(refusedAt({ ...stored, kind: 'guess' }), [['kind']]);
+  });
+
+  it('refuses a rule that lacks a field of its own, at that field', () => {
+    for (const field of ['text', 'repo', 'scope', 'ruleKind', 'recipe', 'sources']) {
+      const { [field]: _, ...without } = stored as Record<string, unknown>;
+      assert.deepEqual(refusedAt(without), [[field]], field);
+    }
+  });
+
+  it('refuses a guidance change that lacks its text, its recipe or its line, at that field', () => {
+    for (const field of ['text', 'recipe', 'field', 'sources']) {
+      const { [field]: _, ...without } = guidance as Record<string, unknown>;
+      assert.deepEqual(refusedAt(without), [[field]], field);
+    }
+  });
+
+  it('refuses a curation that lacks its text or its rules, at that field', () => {
+    for (const field of ['text', 'rules']) {
+      const { [field]: _, ...without } = retire as Record<string, unknown>;
+      assert.deepEqual(refusedAt(without), [[field]], field);
+    }
+  });
+
+  it('refuses a combine that lacks its scope or its rule kind, at that field', () => {
+    for (const field of ['scope', 'ruleKind']) {
+      const { [field]: _, ...without } = combine as Record<string, unknown>;
+      assert.deepEqual(refusedAt(without), [[field]], field);
+    }
+  });
+
+  it('refuses a combine that names a repository, since it is written to the Brewery', () => {
+    taken(combine);
+    assert.deepEqual(refusedAt({ ...combine, repo: 'brewery' }), [[]]);
+  });
+
+  it('refuses a retire that keeps sources, a repository or a scope: only a rule has them', () => {
+    taken(retire);
+    for (const more of [{ sources: [cite('b1')] }, { repo: 'brewery' }, { scope: {} }]) {
+      assert.deepEqual(refusedAt({ ...retire, ...more }), [[]], Object.keys(more).join());
+    }
+  });
+
+  it('refuses a guidance change that keeps a repository, a scope or a rule kind', () => {
+    taken(guidance);
+    for (const more of [{ repo: 'brewery' }, { scope: {} }, { ruleKind: 'semantic' }]) {
+      assert.deepEqual(refusedAt({ ...guidance, ...more }), [[]], Object.keys(more).join());
+    }
+  });
+
+  it('refuses a combine whose rule kind is neither structural nor semantic, at its ruleKind', () => {
+    taken(combine);
+    assert.deepEqual(refusedAt({ ...combine, ruleKind: 'syntactic' }), [['ruleKind']]);
+  });
+
+  it('refuses a combine whose lens is a path, at the lens of its scope', () => {
+    taken(combine);
+    assert.deepEqual(refusedAt({ ...combine, scope: { lens: '../outside' } }), [['scope', 'lens']]);
   });
 
   it('refuses a repository that is neither brewery nor owner/name, at its repo', () => {
@@ -385,10 +503,8 @@ describe('Lesson: a rule and a guidance change as the store keeps them (ADR 1190
   });
 
   it('refuses a line of a guidance that the recipe has none of, at its field', () => {
-    assert.deepEqual(
-      refusedAt({ id: 'say-it', sources: [cite('b3')], recipe: 'deep-brew', field: 'description' }),
-      [['field']],
-    );
+    taken(guidance);
+    assert.deepEqual(refusedAt({ ...guidance, field: 'description' }), [['field']]);
   });
 });
 
@@ -634,10 +750,9 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
     const question = questionOf(
       listing([{ ...proposal('real', ['e1', 'e2']), sources: [cite('e1'), cite('e2'), forged] }]),
     );
-    assert.deepEqual(
-      question?.lessons?.map(({ id, sources }) => ({ id, sources })),
-      [{ id: 'real', sources: [cite('e1'), cite('e2')] }],
-    );
+    assert.deepEqual(citedBy(question?.lessons), [
+      { id: 'real', sources: [cite('e1'), cite('e2')] },
+    ]);
   });
 
   it("takes the repository of a rule from the Brewery's repositories, and keeps it in the stored lesson", () => {
@@ -648,10 +763,13 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
     const [lesson] = read.data.questions[0]?.lessons ?? [];
     assert.deepEqual(lesson, {
       id: 'wide',
+      kind: 'rule',
+      text: 'wide text',
       sources: [cite('e1'), cite('e2')],
       repo: 'EdwinBekaert/foedrum',
       scope: { globs: ['src/engine/**'] },
       ruleKind: 'semantic',
+      recipe: 'stout',
     });
   });
 

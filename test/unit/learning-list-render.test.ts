@@ -16,7 +16,7 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { proposalOf, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
+import { citedBy, proposalOf, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -141,10 +141,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
     const question = learningQuestion([wide], [], state);
     const read = Question.safeParse(question);
     assert.ok(read.success, JSON.stringify(read.error?.issues));
-    assert.deepEqual(
-      question.lessons?.map(({ id, sources }) => ({ id, sources })),
-      [{ id: 'wide', sources: wide.sources }],
-    );
+    assert.deepEqual(citedBy(question.lessons), [{ id: 'wide', sources: wide.sources }]);
     assert.equal(question.recommended, 'none');
   });
 
