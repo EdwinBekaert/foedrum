@@ -1879,8 +1879,8 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
 });
 
 // The login of the last run is not shown: the Agent line names the agent and nothing of the run's
-// source, and judges no fit (ADR 1671, amending #1637). Foedrum handles no billing.
-describe('formatDiagnosis: the login of the last run (ADR 1671, ADR 1597)', () => {
+// source, and judges no fit (ADR 1671a, amending ADR 1637). Foedrum handles no billing.
+describe('formatDiagnosis: the login of the last run (ADR 1671a, ADR 1597)', () => {
   const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
   const agents = agentsFile({
     claude_sub: light,

@@ -192,7 +192,7 @@ describe('modelsUsed', () => {
   /** What claude's init event said of an attempt that ran on `model`. */
   const ranOn = (model: string) => ({ version: '2.1.301', model });
 
-  it('reads each attempt’s model, without its login, with the recipe and deadline it was scheduled under (ADR 1671)', () => {
+  it('reads each attempt’s model, without its login, with the recipe and deadline it was scheduled under (ADR 1671a)', () => {
     const events: Event[] = [
       recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
       recipeChosenBy.label({ batchId: 'b2', recipe: 'stout', reason: 'label' }),

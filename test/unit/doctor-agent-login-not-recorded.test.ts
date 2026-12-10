@@ -1,5 +1,5 @@
 // Doctor's Agent line says nothing of the last run's login, recorded or not: no "last run: login
-// not recorded" and no source (ADR 1671, amending ADR 1657).
+// not recorded" and no source (ADR 1671a, amending ADR 1657).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -31,7 +31,7 @@ const agentLineOf = (apiKeySource: string | undefined): string => {
   );
 };
 
-describe('formatDiagnosis: a last run whose login was not recorded (ADR 1671)', () => {
+describe('formatDiagnosis: a last run whose login was not recorded (ADR 1671a)', () => {
   it('ends the Agent line at the tasted-list note, with no "login not recorded"', () => {
     assert.equal(agentLineOf(undefined), bare);
   });
