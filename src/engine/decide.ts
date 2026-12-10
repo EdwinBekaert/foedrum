@@ -68,6 +68,7 @@ import {
   onFindings,
   orderKey,
   orderOfBatch,
+  type Proof,
   pauseOf,
   roundRouteOf,
   runningAttempt,
@@ -2158,7 +2159,7 @@ function schedule(
     answered?: true;
     rewound?: true;
     /** A prove attempt's: the proposal it proves and its source, recorded right after the schedule. */
-    proof?: { proposal: string; source: ProposalSource };
+    proof?: Proof;
   } = {},
 ): void {
   const batch = draft.batch(batchId);
