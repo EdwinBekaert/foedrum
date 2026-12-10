@@ -3,9 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { brewedMs } from '../../src/engine/brewed-time.ts';
 import type { Attempt, Batch, Lane, Step } from '../../src/engine/fold.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
+import type { Lease } from '../../src/schemas/store.ts';
 
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 const iso = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
@@ -143,6 +145,35 @@ describe('brewedMs (ADR 1210)', () => {
       const other = failedWith(1, 0, hours(9), lostReason('the worktree of the attempt is gone'));
       const batch = batchOf(brewing, [stepOf('plan', other)]);
       assert.equal(brewedMs(batch, at(hours(20))), hours(9) * 1000);
+    });
+  });
+
+  describe('a started attempt whose lease lapsed (#1754)', () => {
+    const leaseOf = (attempt: number, expiredAt: number, stepId = 'plan'): Lease => ({
+      attemptKey: attemptKey.encode({ batchId: '12-1', stepId, attempt }),
+      owner: 'cellar',
+      expiresAt: new Date(at(expiredAt)),
+    });
+
+    it('counts only up to the expiry of its lease', () => {
+      const batch = batchOf(brewing, [stepOf('plan', started(1, 0))]);
+      assert.equal(brewedMs(batch, at(9 * 3_600), [leaseOf(1, 600)]), 600_000);
+    });
+
+    it('counts only up to the expiry of the lease of that attempt, among leases of others', () => {
+      const batch = batchOf(brewing, [stepOf('plan', started(2, 1_000))]);
+      const leases = [leaseOf(1, 1_200), leaseOf(2, 1_600, 'implement'), leaseOf(2, 1_300)];
+      assert.equal(brewedMs(batch, at(9 * 3_600), leases), 300_000);
+    });
+
+    it('counts to the instant given while its lease has not lapsed: regression test', () => {
+      const batch = batchOf(brewing, [stepOf('plan', started(1, 0))]);
+      assert.equal(brewedMs(batch, at(300), [leaseOf(1, 600)]), 300_000);
+    });
+
+    it('counts to the instant given when the lease held is that of another attempt: regression test', () => {
+      const batch = batchOf(brewing, [stepOf('plan', started(1, 0))]);
+      assert.equal(brewedMs(batch, at(900), [leaseOf(1, 600, 'implement')]), 900_000);
     });
   });
 });

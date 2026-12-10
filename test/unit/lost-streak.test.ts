@@ -72,9 +72,14 @@ const afterLosses = (reasons: readonly string[]): Event[] => [
 ];
 
 /** What decide records when the supervisor loses the running attempt of plan for `reason`. */
-const lose = (events: Event[], attempt: number, reason: string): readonly Event[] => {
+const lose = (
+  events: Event[],
+  attempt: number,
+  reason: string,
+  within: Context = context,
+): readonly Event[] => {
   const command: Command = { kind: 'lose', batchId: 'b1', stepId: 'plan', attempt, reason };
-  const decision = decide(fold(events), command, context);
+  const decision = decide(fold(events), command, within);
   assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   return decision.kind === 'accepted' ? decision.events : [];
 };
@@ -114,6 +119,28 @@ describe('a step that keeps losing its driver (#1754)', () => {
     assert.ok(next?.type === 'step.scheduled');
     assert.equal(next.attempt, 3);
     assert.equal(next.retry, true);
+  });
+
+  it('schedules the attempt again after the second loss to a stopped driver since a failure of another kind: regression test', () => {
+    // Stops on attempts 1, 3 and 4 are three on the step but never three in a row: attempt 2 failed
+    // for another reason between them, and that one failure leaves the step one attempt of two.
+    const twoAttempts: Context = {
+      ...context,
+      recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], maxAttempts: 2 }) }),
+    };
+    const events = lose(
+      afterLosses([stopped, lostReason('the worktree of the attempt is gone'), stopped]),
+      4,
+      expired,
+      twoAttempts,
+    );
+    assert.deepStrictEqual(
+      events.map(({ type }) => type),
+      ['step.finished', 'step.scheduled'],
+    );
+    const [, next] = events;
+    assert.ok(next?.type === 'step.scheduled');
+    assert.equal(next.attempt, 5);
   });
 
   it('ends the batch Stuck on a loss that is no driver stop, however few came before it: regression test', () => {

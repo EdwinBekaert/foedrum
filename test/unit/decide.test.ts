@@ -887,6 +887,8 @@ describe('decide lose: a lost attempt is retried (ADR 0027)', () => {
   });
 
   it('makes the batch Stuck on a check step a stopped driver keeps losing, four times in a row (#1754)', () => {
+    // Green has three attempts. The first two losses count against none, the third and fourth
+    // count two, so the history stands; the fifth is the third counted and leaves none.
     const events = afterLosses('green', [stopped, stopped, stopped, stopped]);
     const decision = decide(fold(events), lose('green', 5), context);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));

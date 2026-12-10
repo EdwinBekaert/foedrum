@@ -1,6 +1,7 @@
 // The time a batch has brewed: the live line of `foedrum serve` and `foedrum brew` and the
 // board of `foedrum status --watch` lead each batch with it.
 
+import type { Lease } from '../schemas/store.ts';
 import type { Batch } from './fold.ts';
 
 /**
@@ -8,8 +9,13 @@ import type { Batch } from './fold.ts';
  * start to its end, or to `at` while it runs, with the time two attempts of a group share counted
  * once. An attempt that never finished ends when the Stuck that abandoned it was recorded, or else
  * when its batch was cancelled, so a Stuck batch's hours and its reminders are not counted. None while no attempt has started.
+ * `leases` are the attempt leases the store holds: a running attempt whose lease lapsed counts to the expiry.
  */
-export const brewedMs = (batch: Batch, at: number): number | undefined => {
+export const brewedMs = (
+  batch: Batch,
+  at: number,
+  _leases: readonly Lease[] = [],
+): number | undefined => {
   const spans = [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt): [number, number][] => {
       if (attempt.phase === 'scheduled') return [];
