@@ -234,8 +234,6 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
             ),
         };
       }
-      default:
-        return effect satisfies never;
     }
   };
 
