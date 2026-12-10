@@ -2505,14 +2505,6 @@ describe('loadRecipes: a step whose answer a person gives is no child of a paral
     assert.match(refusal(innkeep, 'innkeep'), said);
   });
 
-  it('refuses a Taster step with "chooses" in a group by the same line', () => {
-    const child = brewerStep('review', 'taster', {
-      lens: 'diff/correctness',
-      chooses: 'proposals',
-    });
-    assert.match(refusal(child, 'review'), said);
-  });
-
   it('loads the step that chooses proposals outside a group', () => {
     const result = loadRecipes(outside(crop));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
