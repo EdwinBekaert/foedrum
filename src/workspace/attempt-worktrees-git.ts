@@ -309,9 +309,16 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
   };
   const fetchOnce = (): Promise<string> =>
     fetchSerially(() => must(git, clone, [...fetchArgs, remote], { timeoutMs: FETCH_TIMEOUT_MS }));
-  // Whether the clone has the commit, which `^{commit}` makes sure of; `sha` is a full sha.
-  const hasCommit = async (sha: string): Promise<boolean> =>
-    (await git(clone, ['cat-file', '-e', `${sha}^{commit}`])).code === 0;
+  // Whether the clone has the commit, which `^{commit}` makes sure of; `sha` is a full sha. Exit 1
+  // is missing; any other end (killed, not a repository) is git failing, never an absent commit.
+  // No lazy fetch: a partial clone would bring the commit by itself, outside the fetch's chain.
+  const hasCommit = async (sha: string): Promise<boolean> => {
+    const args = ['cat-file', '-e', `${sha}^{commit}`];
+    const looked = await git(clone, args, { env: { GIT_NO_LAZY_FETCH: '1' } });
+    if (looked.code === 0) return true;
+    if (looked.code === 1) return false;
+    throw new Error(`git cat-file failed: ${gitFailure(looked)}`);
+  };
   const commitOf = async (revision: string): Promise<string | undefined> => {
     const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`];
     const resolved = await git(clone, args);
