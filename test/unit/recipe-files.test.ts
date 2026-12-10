@@ -2444,6 +2444,33 @@ describe('loadRecipes: a step whose answer accepts proposals (ADR 0908a)', () =>
   });
 });
 
+describe('loadRecipes: a prove step proves the rules of a list before it is asked (ADR 1192e)', () => {
+  const cropper = brewer('cropper', { output: { doc: 'crop.md', schema: 'learningList' } });
+  const learn = (steps: readonly unknown[]) =>
+    brewery({ recipes: [pale, recipe('learn', steps)], brewers: [maltster, brewmaster, cropper] });
+  const crop = { id: 'crop', brewer: 'cropper', chooses: 'proposals' };
+
+  it('loads the step in its line and names it as the prove step of the step whose list it proves', () => {
+    const recipes = loaded(loadRecipes(learn([crop, { id: 'prove', prove: 'crop' }])));
+    const found = recipes.find('learn');
+    assert.ok(found !== undefined);
+    assert.deepEqual(found.steps, ['crop', 'prove']);
+    assert.equal(found.has('prove'), true);
+    assert.equal(found.proveStep('crop'), 'prove');
+    assert.equal(found.proveStep('prove'), undefined);
+    assert.equal(recipes.find('pale')?.proveStep('plan'), undefined);
+  });
+
+  it('refuses a prove step whose step does not choose proposals, naming both', () => {
+    const wrong = brewery({
+      recipes: [
+        recipe('pale', [brewerStep('maltster', 'maltster'), { id: 'prove', prove: 'maltster' }]),
+      ],
+    });
+    assert.match(problemsOf(wrong).join('\n'), /"prove"[^]*"maltster"[^]*"chooses": "proposals"/);
+  });
+});
+
 describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () => {
   const committing = { access: 'write', tree: 'task', git: { commit: true }, produces: 'commits' };
   const surveyor = brewer('surveyor', {

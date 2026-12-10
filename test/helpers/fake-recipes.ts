@@ -62,6 +62,8 @@ export interface FakeRecipe {
   chooses?: readonly string[];
   /** The steps whose answer accepts proposals by their numbers; default none. */
   proposes?: readonly string[];
+  /** The step whose list each prove step proves, by the prove step's id; default none. */
+  proves?: Readonly<Record<string, string>>;
   /** The step each option of a person's choice schedules, which no step continues to. */
   chosen?: Readonly<Partial<Record<ChosenOption, string>>>;
 }
@@ -86,6 +88,7 @@ export const fakeRecipe = ({
   interactive = [],
   chooses = [],
   proposes = [],
+  proves = {},
   chosen = {},
   maxRounds = Number.POSITIVE_INFINITY,
   deadlineMs = hour,
@@ -133,6 +136,7 @@ export const fakeRecipe = ({
     interactive: (stepId) => interactive.includes(stepId),
     choosesRecipe: (stepId) => chooses.includes(stepId),
     choosesProposals: (stepId) => proposes.includes(stepId),
+    proveStep: (stepId) => Object.entries(proves).find(([, of]) => of === stepId)?.[0],
     chosen: (option) => chosen[option],
     action: (stepId) => actions[stepId],
     check: (stepId) => checks.includes(stepId),

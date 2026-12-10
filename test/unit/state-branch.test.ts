@@ -22,7 +22,12 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  proofChosenEvent,
+  recipeChosenBy,
+} from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
@@ -86,8 +91,13 @@ describe('logPathOf', () => {
   const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
     'attempt.read': [attemptReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
+  // A proof's choice goes with its batch too (ADR 1192e), spread in the same way.
+  const proofChosenPlaced: { 'proof.chosen': [Event, string] } = {
+    'proof.chosen': [proofChosenEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Event['type'], [Event, string]> = {
     ...attemptReadPlaced,
+    ...proofChosenPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),

@@ -9,12 +9,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
-import { type BaseRule, learningsInput } from '../../src/engine/learnings.ts';
+import { type BaseRule, learningsInput, recordedSources } from '../../src/engine/learnings.ts';
 import { receiptParts } from '../../src/engine/receipt.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -56,6 +56,30 @@ const attempt = (
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
     eventBuilders['step.started']({ ...ref, at }),
     eventBuilders['step.finished']({ ...ref, at, ...more }),
+  ];
+};
+
+/**
+ * Attempt `n` of `stepId` in `batchId` as a prove attempt: its choice of a proof is recorded between
+ * its scheduling and its start (ADR 1192e), and it ends with `more`.
+ */
+const proving = (
+  batchId: string,
+  stepId: string,
+  n: number,
+  more: { handover?: string[]; receipt?: Receipt } = {},
+): Event[] => {
+  const ref = { batchId, stepId, attempt: n };
+  return [
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    proofChosenEvent({ ...ref, proposal: 'poll-needs-a-deadline' }),
+    eventBuilders['step.started']({ ...ref, at }),
+    eventBuilders['step.finished']({
+      ...ref,
+      at,
+      houseYeast: { selected: ['waits'], cut: [], invalid: [] },
+      ...more,
+    }),
   ];
 };
 
@@ -176,6 +200,63 @@ describe('learningsInput: receipts', () => {
     ]);
     assert.ok(lineWith(text, '11 turns').includes('tidy#1'));
     assert.ok(lineWith(text, '12 turns').includes('tidy#2'));
+  });
+});
+
+describe('learningsInput: prove attempts (ADR 1192e)', () => {
+  it('leaves out the handover, receipt and house-yeast line of a prove attempt, and keeps those beside it', () => {
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'gauge', 1, {
+        handover: ['Name every stub in the order'],
+        receipt: receiptOf(5),
+      }),
+      ...proving('1-1', 'prove', 1, {
+        handover: ['Prove the rule by its source'],
+        receipt: receiptOf(9),
+      }),
+    ]);
+    assert.ok(lineWith(text, 'Name every stub in the order').includes('gauge#1'), text);
+    assert.ok(lineWith(text, '5 turns').includes('gauge#1'), text);
+    assert.doesNotMatch(text, /Prove the rule by its source/);
+    assert.doesNotMatch(text, /prove#1/);
+    assert.doesNotMatch(text, /9 turns/);
+  });
+
+  it('leaves out a prove attempt of a batch whose other attempts are quoted', () => {
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...proving('1-1', 'prove', 1, { handover: ['Prove the first rule'] }),
+      ...attempt('1-1', 'act', 1, { handover: ['Write the rule file'] }),
+      ...proving('1-1', 'prove', 2, { handover: ['Prove the second rule'] }),
+    ]);
+    assert.ok(lineWith(text, 'Write the rule file').includes('act#1'), text);
+    assert.doesNotMatch(text, /Prove the (first|second) rule/);
+  });
+});
+
+describe('recordedSources: a prove attempt is no source (ADR 1192e)', () => {
+  const cited = (batch: string, step: string) => ({ batch, step, attempt: 1 });
+  const wide: LearningProposal = {
+    id: 'wide',
+    kind: 'rule',
+    text: 'A poll names its deadline',
+    scope: 'src/engine',
+    recipe: 'nip',
+    sources: [cited('1-1', 'taste'), cited('1-1', 'prove'), cited('2-1', 'taste')],
+  };
+
+  it('keeps the sources of the attempts a batch ran, and drops the one of a prove attempt', () => {
+    const state = fold([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'taste', 1),
+      ...proving('1-1', 'prove', 1),
+      ...ordered('2-1', 2),
+      ...attempt('2-1', 'taste', 1),
+    ]);
+    assert.deepEqual(recordedSources(state, [wide]), [
+      { ...wide, sources: [cited('1-1', 'taste'), cited('2-1', 'taste')] },
+    ]);
   });
 });
 
