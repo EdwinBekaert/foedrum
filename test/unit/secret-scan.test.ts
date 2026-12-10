@@ -24,6 +24,8 @@ const passwordWord = ['pass', 'word'].join('');
 const tokenWord = ['to', 'ken'].join('');
 const secretWord = ['sec', 'ret'].join('');
 const credential = ['Xk9mP2', 'qR7vLw'].join('');
+// A value without a digit: only its quotes make it read as a value.
+const quotedValue = ['Xkm', 'PqRvLw'].join('');
 
 const noCommits: IsCommit = () => false;
 const allCommits: IsCommit = () => true;
@@ -111,6 +113,14 @@ describe('findSecrets: the credential-assignment rule reads values, not prose (i
     assert.deepEqual(kindsOf(`{"${tokenWord}": "${credential}"}`), ['credential assignment']);
   });
 
+  it('reports a double-quoted value that holds no digit', () => {
+    assert.deepEqual(kindsOf(`${tokenWord}: "${quotedValue}"`), ['credential assignment']);
+  });
+
+  it('reports a single-quoted value that holds no digit', () => {
+    assert.deepEqual(kindsOf(`${tokenWord}: '${quotedValue}'`), ['credential assignment']);
+  });
+
   it('reports a secret in an env-file line', () => {
     assert.deepEqual(kindsOf(`${secretWord.toUpperCase()}=${credential}`), [
       'credential assignment',
@@ -141,6 +151,23 @@ describe('findSecrets: the credential-assignment rule reads values, not prose (i
     assert.ok(row !== undefined, 'the security page has no Secret leakage row');
     assert.deepEqual(findSecrets(row, noCommits), []);
   });
+
+  it('reports nothing for the Secret leakage row as it stood before the change', () => {
+    const row =
+      `| Secret leakage | Minimal environment per brewer; Foedrum holds no GitHub ${tokenWord}: ` +
+      `\`gh\` and git run without the ${tokenWord} variables and answer from \`gh\`'s login in the OS keyring |`;
+    assert.deepEqual(linesAfter(row), [2]);
+  });
+
+  for (const [name, quote] of [
+    ['double', '"'],
+    ['single', "'"],
+  ] as const) {
+    it(`reports nothing for a ${name}-quoted phrase with spaces after a credential word`, () => {
+      const phrase = `${quote}change it every ninety days${quote}`;
+      assert.deepEqual(linesAfter(`${secretWord}: ${phrase}`), [2]);
+    });
+  }
 
   for (const word of ['`gh`', '`environment`']) {
     it(`reports nothing for the word ${word} in backticks after the colon`, () => {
