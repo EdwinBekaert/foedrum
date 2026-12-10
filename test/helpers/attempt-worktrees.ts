@@ -35,6 +35,17 @@ export const failed = (stderr = 'fatal: simulated failure\n'): GitResult => ({
   stderr,
 });
 
+// What git answers to `cat-file -e` of a full sha. A missing object ends with exit 1 and no words,
+// unless the name has a `^{commit}` suffix: git peels the name as it reads it, so a missing object
+// is a name it cannot read, and it dies with exit 128 and a fatal line.
+export const catFileAnswer = (args: readonly string[], has: boolean): GitResult => {
+  if (has) return ok();
+  const peeled = args.find((arg) => arg.includes('^{'));
+  return peeled === undefined
+    ? { code: 1, stdout: '', stderr: '' }
+    : { code: 128, stdout: '', stderr: `fatal: Not a valid object name ${peeled}\n` };
+};
+
 // A fake git that records every call, and its options, and answers through `answer`, or with
 // success; the git directory and object format, as rev-parse names them, are `<cwd>/.git` and
 // SHA-1, and init makes the git directory it names, as git would.
