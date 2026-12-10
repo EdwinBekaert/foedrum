@@ -253,6 +253,10 @@ export const claimedName = (batch: Batch): string =>
 export const cancelReleased = (state: State, batchId: string): boolean =>
   cancelledAfter(state, batchId, releaseRef);
 
+/** Whether the claim ref of the batch is released: the last effect of its release is recorded. */
+export const refReleased = (state: State, batchId: string): boolean =>
+  state.effects.has(effectKey.encode({ batchId, effect: releaseRef }));
+
 /**
  * Where the claim of `batch`, a batch of `repo`'s issue, stands by the effects its release is due
  * to apply now, from the folded state: `released` only once every one is recorded.
@@ -275,6 +279,7 @@ export const dueStandingOf = (
       intakeLabel: '',
       splitMerged: splitMerged(state, batch),
       splitDropped: splitDropped(state, batch),
+      refReleased: refReleased(state, batchId),
     },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),

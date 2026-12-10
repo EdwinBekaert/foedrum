@@ -117,10 +117,15 @@ export const splitMerged = (state: State, batch: Batch): boolean | undefined => 
 export const droppedOf = (rows: readonly SubOrderRow[]): number[] =>
   rows.filter(({ state }) => state === 'dropped').map(({ subOrder }) => subOrder);
 
-/** Whether every sub-order of the breakdown of `batch` was dropped: nothing of it merged (ADR 1570). */
-export const splitDropped = (state: State, batch: Batch): boolean => {
+/**
+ * Whether a person dropped every sub-order of the breakdown of `batch`, so nothing of it merged, or
+ * only some (ADR 1570); undefined when none was dropped.
+ */
+export const splitDropped = (state: State, batch: Batch): 'all' | 'some' | undefined => {
   const rows = batchRows(state, batch);
-  return rows.length > 0 && droppedOf(rows).length === rows.length;
+  const dropped = droppedOf(rows).length;
+  if (dropped === 0) return undefined;
+  return dropped === rows.length ? 'all' : 'some';
 };
 
 /**
@@ -141,4 +146,19 @@ export const orderEnd = (rows: readonly SubOrderRow[]): OrderEnd | undefined => 
       left === undefined ? [] : [{ subOrder, why: left }],
     ),
   };
+};
+
+/**
+ * The merged pull requests of the sub-orders of the breakdown of `batch`, with the repository of
+ * the sub-order, each pull request once: sub-orders bottled together share one.
+ */
+export const splitPullRequests = (
+  state: State,
+  batch: Batch,
+): { repo: string; pullRequest: string }[] => {
+  const merged = new Map<string, string>();
+  for (const { repo, subOrder } of batchRows(state, batch)) {
+    for (const pullRequest of mergedOf(state, subOrder)) merged.set(pullRequest, repo);
+  }
+  return [...merged].map(([pullRequest, repo]) => ({ repo, pullRequest }));
 };
