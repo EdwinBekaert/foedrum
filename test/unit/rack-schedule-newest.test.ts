@@ -71,8 +71,8 @@ describe('the rack schedule with the newest issue listed first', () => {
     // the older one: the rack issue ends the cycle, so nothing opens though the learning batch asked.
     const { asked, opened } = await poll(
       [
-        { state: 'closed', created: before(2 * DAY) },
         { state: 'closed', created: before(40 * DAY) },
+        { state: 'closed', created: before(2 * DAY) },
       ],
       [learningIssue(5, 10 * DAY)],
     );

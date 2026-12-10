@@ -15,8 +15,9 @@ The maintainer decided on 2026-11-26 and 2026-11-27 (#908): serve opens the lear
 - A learning issue newer than every rack issue is a cycle under way.
   Once its batch has asked its list, serve opens the rack issue (`learningAsked`, `src/engine/rack-schedule.ts`).
   A batch has asked when it brews `repitch`, is of a Brewery issue and not a target repository's, and is Stuck with a `needs_input` reason, the question that lists the proposals, or made such a stop before: a person's answer given before serve's next read does not lose the cleanup.
+  A learning batch that ended without a question (no proposal kept, `on_tap`) or that a person cancelled has nothing more to ask, and counts as asked: the cleanup is not held off for good by a list that never comes.
   The person may answer the list later: rack does not wait for the answer, and rack itself, its approval and its archive do not change (ADR 0383).
-- While that learning issue's batch has not asked, serve opens nothing, however long it takes.
+- While that learning issue's batch has neither asked nor ended, serve opens nothing: a person's gate is waited for, as for an open rack issue (ADR 0387), and a person who does not want the learning closes the issue.
   A learning issue closed with its batch never having asked is skipped, as a closed rack issue is: the next learning issue opens 28 days after it was opened.
 - While any rack issue is open serve opens nothing in that cycle, and a rack issue newer than the newest learning issue ends the cycle, so serve opens no second rack issue beside one, and a learning issue a person opened counts like serve's (ADR 0387).
 - Serve finds the learning issue again by its label, as it finds the rack issue (ADR 0387): it reads the issues labelled `recipe:repitch` and `recipe:rack`, open or closed, at its start and then at most once an hour (`githubLearningIssues`, `src/github/rack-issues.ts`), and takes the newest of each kind by its time.

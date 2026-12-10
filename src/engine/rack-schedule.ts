@@ -2,7 +2,7 @@
 // recipe:rack and recipe:repitch, open or closed, at its start and then at most once an hour. At the
 // 4-weekly time, when there is no rack issue and the Brewery's oldest batch was ordered 28 days ago
 // or more, or the newest rack issue was opened 28 days ago or more and none is open, it opens a
-// learning issue; once that learning batch has asked its list, it opens the rack issue. Serve keeps
+// learning issue; once that learning batch has asked its list or ended, it opens the rack issue. Serve keeps
 // no date: the issues it opened are its own record, found by the next read, so a crash after an open
 // opens no second.
 
@@ -54,6 +54,7 @@ export interface LearningIssues {
 /**
  * Whether the learning batch of Brewery issue `issue` has asked its list: it is Stuck with its
  * question, or was and a person has answered since, which serve's hourly read may not have seen.
+ * A batch that ended without a question (no proposal kept, or cancelled) has nothing more to ask.
  */
 export const learningAsked = (state: State, issue: number): boolean =>
   [...state.batches.values()].some(
@@ -62,6 +63,8 @@ export const learningAsked = (state: State, issue: number): boolean =>
       batch.repo === undefined &&
       batch.recipe?.name === LEARNING_RECIPE &&
       (askingOf(batch.lane) !== undefined ||
+        batch.lane.kind === 'on_tap' ||
+        batch.lane.kind === 'cancelled' ||
         batch.stops?.some((stop) => stop.reason.kind === 'needs_input')),
   );
 
