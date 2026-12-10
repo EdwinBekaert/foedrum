@@ -1,5 +1,5 @@
 // Doctor's Agent line carries no verdict on the last run's login, whether the Brewery's files hold
-// Foedrum defaults that models.jsonc merges over or none (ADR 1671, amending #1637).
+// Foedrum defaults that models.jsonc merges over or none (ADR 1671a, amending ADR 1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -19,7 +19,7 @@ const agentLine = (text: string): string =>
 const bare = (agent: string): string =>
   `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
 
-describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () => {
+describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671a)', () => {
   it('judges no mismatch from a Foedrum default models.jsonc that models.jsonc merges over', () => {
     const text = formatDiagnosis(
       diagnose({
