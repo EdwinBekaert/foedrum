@@ -14,6 +14,8 @@ export interface ModelUsed {
   stepId: string;
   /** The exact model id claude's init event named. */
   model: string;
+  /** The agent its step.started session ran as. */
+  agent: string;
   /** Its step's deadline when it was scheduled: the attempt started before it. */
   deadlineAt: Date;
 }
@@ -54,6 +56,10 @@ export interface TastingInputs {
   now: Date;
 }
 
+const agentOfAttempt = (): string => {
+  throw new Error('not implemented');
+};
+
 /** The brewer attempts of the event log that reported a model, in the log's order. */
 export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
   const recipes = new Map<string, string>();
@@ -79,6 +85,7 @@ export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
           recipe: at.recipe,
           stepId: event.stepId,
           model: event.claude.model,
+          agent: agentOfAttempt(),
           deadlineAt: new Date(at.deadlineAt),
         });
         break;

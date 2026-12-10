@@ -1,5 +1,5 @@
-// Doctor's Agent line carries no verdict on the last run's login, whether the Brewery's files hold
-// Foedrum defaults that models.jsonc merges over or none (ADR 1671, amending #1637).
+// Doctor's Agent line carries the last run's agent and no verdict on its login, whether the Brewery's
+// files hold Foedrum defaults that models.jsonc merges over or none (ADR 1671d, amending ADR 1671a).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -19,7 +19,7 @@ const agentLine = (text: string): string =>
 const bare = (agent: string): string =>
   `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
 
-describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () => {
+describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671d)', () => {
   it('judges no mismatch from a Foedrum default models.jsonc that models.jsonc merges over', () => {
     const text = formatDiagnosis(
       diagnose({
@@ -44,7 +44,7 @@ describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () =
         },
       }),
     );
-    assert.equal(agentLine(text), bare('claude_api'));
+    assert.equal(agentLine(text), `${bare('claude_api')}; last run: claude_sub`);
   });
 
   it('judges no mismatch for an agent models.jsonc defines, with no defaults read', () => {
@@ -57,6 +57,6 @@ describe('formatDiagnosis: the Agent line, with a Brewery read (ADR 1671)', () =
         tasting: { used: [ran], at: new Date('2026-11-30T12:00:00.000Z') },
       }),
     );
-    assert.equal(agentLine(text), bare('claude_sub'));
+    assert.equal(agentLine(text), `${bare('claude_sub')}; last run: claude_sub`);
   });
 });

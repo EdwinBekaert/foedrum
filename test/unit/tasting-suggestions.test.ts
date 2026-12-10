@@ -191,8 +191,19 @@ describe('modelsUsed', () => {
   const succeeded = { kind: 'succeeded', output: null } as const;
   /** What claude's init event said of an attempt that ran on `model`. */
   const ranOn = (model: string) => ({ version: '2.1.301', model });
+  /** The start of an attempt: its session names the agent it ran as (ADR 1671c). */
+  const startedAs = (batchId: string, stepId: string, attempt: number, agent: string): Event =>
+    eventBuilders['step.started']({
+      at,
+      ...ref(batchId, stepId, attempt),
+      session: {
+        id: `0f8fad5b-d9cb-469f-a165-70867728950${attempt}`,
+        agent,
+        worktree: `work/${batchId}/${stepId}/${attempt}`,
+      },
+    });
 
-  it('reads each attempt’s model, without its login, with the recipe and deadline it was scheduled under (ADR 1671)', () => {
+  it('reads each attempt’s model and agent, with the recipe and deadline it was scheduled under (ADR 1671d)', () => {
     const events: Event[] = [
       recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
       recipeChosenBy.label({ batchId: 'b2', recipe: 'stout', reason: 'label' }),
@@ -204,6 +215,8 @@ describe('modelsUsed', () => {
         ...ref('b2', 'brew', 1),
         deadlineAt: '2026-11-21T10:00:00.000Z',
       }),
+      startedAs('b1', 'brew', 1, 'claude_sub'),
+      startedAs('b2', 'brew', 1, 'claude_api'),
       eventBuilders['step.finished']({
         at,
         ...ref('b1', 'brew', 1),
@@ -214,6 +227,7 @@ describe('modelsUsed', () => {
         ...ref('b1', 'brew', 2),
         deadlineAt: '2026-11-22T10:00:00.000Z',
       }),
+      startedAs('b1', 'brew', 2, 'claude_api'),
       recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'label' }),
       eventBuilders['step.finished']({
         at,
@@ -233,21 +247,50 @@ describe('modelsUsed', () => {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-6',
+        agent: 'claude_sub',
         deadlineAt: new Date('2026-11-20T10:00:00.000Z'),
       },
       {
         recipe: 'stout',
         stepId: 'brew',
         model: 'claude-sonnet-5-6',
+        agent: 'claude_api',
         deadlineAt: new Date('2026-11-21T10:00:00.000Z'),
       },
       {
         recipe: 'nip',
         stepId: 'brew',
         model: 'claude-opus-5-7',
+        agent: 'claude_api',
         deadlineAt: new Date('2026-11-22T10:00:00.000Z'),
       },
     ]);
+  });
+
+  it('reads the agent of the attempt’s own start, not of another step’s attempt with the same number', () => {
+    const events: Event[] = [
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'gauge', 1),
+        deadlineAt: '2026-11-20T10:00:00.000Z',
+      }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'brew', 1),
+        deadlineAt: '2026-11-20T10:00:00.000Z',
+      }),
+      startedAs('b1', 'brew', 1, 'claude_sub'),
+      startedAs('b1', 'gauge', 1, 'claude_api'),
+      eventBuilders['step.finished']({
+        at,
+        ...ref('b1', 'gauge', 1),
+        outcome: succeeded,
+        claude: ranOn('claude-opus-5-6'),
+      }),
+    ];
+    assert.deepEqual(
+      modelsUsed(events).map(({ stepId, agent }) => `${stepId} ${agent}`),
+      ['gauge claude_api'],
+    );
   });
 
   it('keeps apart two steps’ attempts of one batch with the same attempt number', () => {
@@ -261,6 +304,7 @@ describe('modelsUsed', () => {
         ...ref('b1', 'brew', 1),
         deadlineAt: '2026-10-01T10:00:00.000Z',
       }),
+      startedAs('b1', 'gauge', 1, 'claude_sub'),
       eventBuilders['step.finished']({
         at,
         ...ref('b1', 'gauge', 1),

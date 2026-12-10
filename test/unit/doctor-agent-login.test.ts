@@ -1,5 +1,5 @@
-// Doctor's Agent line shows no login of the last run and judges no mismatch, whatever the agent
-// models.jsonc defines or leaves undefined (ADR 1671, amending #1637).
+// Doctor's Agent line shows the last run's agent and no login of it, and judges no mismatch, whatever
+// the agent models.jsonc defines or leaves undefined (ADR 1671d, amending ADR 1671a).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -16,6 +16,8 @@ const ran = { ...modelUsed({ model: 'claude-haiku-5-5' }), apiKeySource: 'ANTHRO
 
 const bare = (agent: string): string =>
   `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+// The run's agent is the helper's, claude_sub; the line ends with it and shows nothing of the login.
+const lastRun = (agent: string): string => `${bare(agent)}; last run: claude_sub`;
 
 const lineOf = (agent: string, models: string, withBrewery = true): string =>
   formatDiagnosis(
@@ -30,22 +32,25 @@ const lineOf = (agent: string, models: string, withBrewery = true): string =>
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
-describe('formatDiagnosis: the Agent line shows no login of the last run (ADR 1671)', () => {
-  it('ends at the tasted-list note for an agent models.jsonc does not define', () => {
-    assert.equal(lineOf('ghost', agentsFile({ claude_sub: {} })), bare('ghost'));
+describe('formatDiagnosis: the Agent line shows the last run’s agent, no login (ADR 1671d)', () => {
+  it('ends with the last run’s agent for an agent models.jsonc does not define', () => {
+    assert.equal(lineOf('ghost', agentsFile({ claude_sub: {} })), lastRun('ghost'));
   });
 
-  it('ends at the tasted-list note when models.jsonc does not load', () => {
+  it('ends with the last run’s agent when models.jsonc does not load', () => {
     const line = lineOf('claude_sub', '{ "claude_sub": { "kind": "claude", "tasted": [{}] } }');
-    assert.equal(line, bare('claude_sub'));
+    assert.equal(line, lastRun('claude_sub'));
   });
 
   it('judges no mismatch for an agent it can read, whose source is the other kind', () => {
-    assert.equal(lineOf('claude_sub', agentsFile({ claude_sub: {} })), bare('claude_sub'));
+    assert.equal(lineOf('claude_sub', agentsFile({ claude_sub: {} })), lastRun('claude_sub'));
   });
 
   it('judges no mismatch when doctor read no Brewery files', () => {
-    assert.equal(lineOf('claude_sub', agentsFile({ claude_sub: {} }), false), bare('claude_sub'));
+    assert.equal(
+      lineOf('claude_sub', agentsFile({ claude_sub: {} }), false),
+      lastRun('claude_sub'),
+    );
   });
 });
 
@@ -70,7 +75,7 @@ describe('formatDiagnosis: a login source that holds a line break (ADR 1671)', (
       const lines = linesOf(text);
       assert.equal(
         lines.find((line) => line.startsWith('Agent:')),
-        bare('claude_sub'),
+        lastRun('claude_sub'),
       );
       assert.equal(
         lines.some((line) => line.includes('FORGED')),

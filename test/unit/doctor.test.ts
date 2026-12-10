@@ -1878,62 +1878,59 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
   });
 });
 
-// The login of the last run is not shown: the Agent line names the agent and nothing of the run's
-// source, and judges no fit (ADR 1671, amending #1637). Foedrum handles no billing.
-describe('formatDiagnosis: the login of the last run (ADR 1671, ADR 1597)', () => {
+// The Agent line ends with the agent of the last run the event log holds: its session's agent, never
+// the run's login, and judges no fit (ADR 1671d, amending ADR 1671a). Foedrum handles no billing.
+describe('formatDiagnosis: the agent of the last run (ADR 1671d, ADR 1597)', () => {
   const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
   const agents = agentsFile({
     claude_sub: light,
     claude_api: { ...light, settings: { apiKeyHelper: 'node key-helper.mjs' } },
   });
   const at = new Date('2026-11-30T12:00:00.000Z');
-  // A run whose claude report holds a login, built apart so the line could show it.
-  const ran = (apiKeySource: string) => ({
-    ...modelUsed({ model: 'claude-haiku-5-5' }),
-    apiKeySource,
-  });
-  const diagnosis = (agent: string, ...sources: string[]) =>
+  const ran = (agent: string) => modelUsed({ model: 'claude-haiku-5-5', agent });
+  const diagnosis = (agent: string, ...runs: string[]) =>
     diagnose({
       ...linux(),
       config: config({ agent }),
       models: agents,
       brewery: serveInputs().files.brewery,
-      ...(sources.length === 0 ? {} : { tasting: { used: sources.map(ran), at } }),
+      ...(runs.length === 0 ? {} : { tasting: { used: runs.map(ran), at } }),
     });
-  const lineOf = (agent: string, ...sources: string[]): string =>
-    formatDiagnosis(diagnosis(agent, ...sources))
+  const lineOf = (agent: string, ...runs: string[]): string =>
+    formatDiagnosis(diagnosis(agent, ...runs))
       .split('\n')
       .find((line) => line.startsWith('Agent:')) ?? '';
 
   const bare = (agent: string) =>
     `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
 
-  it('shows no source of a claude_api run, and no verdict', () => {
-    assert.equal(lineOf('claude_api', 'apiKeyHelper'), bare('claude_api'));
+  it('ends with the last run’s agent, claude_api', () => {
+    assert.equal(lineOf('claude_api', 'claude_api'), `${bare('claude_api')}; last run: claude_api`);
   });
 
-  it('shows no source of a claude_sub run, and no verdict', () => {
-    assert.equal(lineOf('claude_sub', 'none'), bare('claude_sub'));
+  it('ends with the last run’s agent, claude_sub', () => {
+    assert.equal(lineOf('claude_sub', 'claude_sub'), `${bare('claude_sub')}; last run: claude_sub`);
   });
 
-  it('shows no source of the last run the event log holds, nor of an earlier one', () => {
-    assert.equal(lineOf('claude_api', '/login managed key', 'apiKeyHelper'), bare('claude_api'));
+  it('names the last run’s agent when it is not the agent foedrum.jsonc names now', () => {
+    assert.equal(lineOf('claude_api', 'claude_sub'), `${bare('claude_api')}; last run: claude_sub`);
   });
 
-  it('shows a claude_api run that reports a managed key login with no mismatch', () => {
-    assert.equal(lineOf('claude_api', '/login managed key'), bare('claude_api'));
-  });
-
-  it('shows a claude_sub run that reports an API key with no mismatch', () => {
-    for (const source of ['ANTHROPIC_API_KEY', 'apiKeyHelper']) {
-      assert.equal(lineOf('claude_sub', source), bare('claude_sub'), source);
-    }
+  it('names the agent of the last run the event log holds, not of an earlier one', () => {
+    assert.equal(
+      lineOf('claude_api', 'claude_sub', 'claude_api'),
+      `${bare('claude_api')}; last run: claude_api`,
+    );
+    assert.equal(
+      lineOf('claude_api', 'claude_api', 'claude_sub'),
+      `${bare('claude_api')}; last run: claude_sub`,
+    );
   });
 
   // Foedrum stores no key and checks nothing about billing: a mismatch is for the engineer to read.
-  it('is no problem when the source does not fit the agent: regression test', () => {
-    const fits = diagnosis('claude_api', 'apiKeyHelper');
-    const misfits = diagnosis('claude_api', '/login managed key');
+  it('is no problem when the last run’s agent is not the one foedrum.jsonc names: regression test', () => {
+    const fits = diagnosis('claude_api', 'claude_api');
+    const misfits = diagnosis('claude_api', 'claude_sub');
     assert.equal(misfits.ok, true);
     assert.deepStrictEqual(misfits.problems, fits.problems);
   });
