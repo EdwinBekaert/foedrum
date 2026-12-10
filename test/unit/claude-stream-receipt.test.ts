@@ -371,7 +371,7 @@ describe('the tool errors of a synthetic stream, per tool family', () => {
     ]);
   });
 
-  it('keeps no prefix of a command whose words are not plain', () => {
+  it('keeps no error prefix of a command whose words are not plain', () => {
     const receipt = receiptOf(
       [
         init,
@@ -385,7 +385,7 @@ describe('the tool errors of a synthetic stream, per tool family', () => {
     assert.deepEqual(receipt.toolErrors, [{ tool: 'Bash', count: 4, prefixes: [] }]);
   });
 
-  it('keeps a prefix of words up to 32 characters, with dots and underscores', () => {
+  it('keeps an error prefix of words up to 32 characters, with dots and underscores', () => {
     const long = 'z'.repeat(32);
     const receipt = receiptOf(
       [init, ...shellErred(1, `${long} push`), ...shellErred(2, 'python3.12 my_tool x')],
