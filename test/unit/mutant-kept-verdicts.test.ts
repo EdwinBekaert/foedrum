@@ -8,7 +8,7 @@ import { mutated } from '../../src/checks/mutant-run.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
-import type { Event, MutantRecord } from '../../src/schemas/events.ts';
+import { Event, type MutantRecord } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
@@ -561,5 +561,100 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
       only?.verdict.kind === 'notJudged' ? only.verdict.why : '',
       /src\/add\.mjs cannot be read at the attempt's commit/,
     );
+  });
+});
+
+// A step's event records at most 100 mutants, so a verdict kept round after round is cut.
+describe('mutated, the kept verdicts past the limit of the step record', () => {
+  const LIMIT = 100;
+  /** `count` verdicts of an untouched file, judged in the round before, the oldest on line 1. */
+  const keptBefore = (count: number): MutantRecord[] =>
+    Array.from({ length: count }, (_, index) =>
+      record(index + 1, { kind: 'timedOut' }, 'src/other.mjs'),
+    );
+  /** `count` proposals the round's change gives no line to: invalid, so none runs. */
+  const proposals = (count: number): Mutant[] =>
+    Array.from({ length: count }, (_, index) => ({
+      ...mutantIn('src/new.mjs'),
+      line: index + 1,
+      description: `new mutant ${index + 1}`,
+    }));
+  // The round added a line of code, so its own summary is the brewer's.
+  const codeRound = appended('src/add.mjs', 1, ['export const s = 1;']);
+  const summaryOf = ({ ending }: AttemptEnd): string => {
+    if (ending.kind === 'blocked') return ending.summary;
+    const output = ending.kind === 'succeeded' ? ending.output : undefined;
+    return String((output as { summary?: unknown } | null | undefined)?.summary);
+  };
+
+  it('keeps 100 records, cutting the oldest kept verdicts first, and says how many it left out', async () => {
+    const ended = await run({
+      earlier: keptBefore(LIMIT),
+      git: gitOf(codeRound),
+      mutants: proposals(5),
+    });
+    assert.equal(ended.ending.kind, 'succeeded');
+    const recorded = ended.mutants ?? [];
+    assert.equal(recorded.length, LIMIT);
+    // The five oldest of the kept verdicts are gone, the newer ones stay in their order.
+    assert.deepStrictEqual(
+      recorded.filter(({ keptFrom }) => keptFrom !== undefined).map(({ line }) => line),
+      Array.from({ length: LIMIT - 5 }, (_, index) => index + 6),
+    );
+    // The attempt's own five verdicts all stay.
+    assert.deepStrictEqual(
+      recorded.slice(-5).map(({ description, verdict }) => [description, verdict.kind]),
+      Array.from({ length: 5 }, (_, index) => [`new mutant ${index + 1}`, 'invalid']),
+    );
+    assert.match(summaryOf(ended), /5 kept verdicts were left out/);
+    // The step's event takes the record: appending it no longer throws.
+    const finished = Event.safeParse(
+      eventBuilders['step.finished']({
+        ...at('brett', 2),
+        at: '2026-10-15T12:00:00.000Z',
+        outcome: { kind: 'succeeded', output: null },
+        mutants: recorded as MutantRecord[],
+      }),
+    );
+    assert.equal(finished.success, true, JSON.stringify(finished.error?.issues));
+  });
+
+  it('names a cut that left out one verdict in the summary too', async () => {
+    const ended = await run({
+      earlier: keptBefore(LIMIT),
+      git: gitOf(codeRound),
+      mutants: proposals(1),
+    });
+    assert.equal(ended.mutants?.length, LIMIT);
+    assert.match(summaryOf(ended), /1 kept verdict(?:s were| was) left out/);
+  });
+
+  it('cuts no verdict and says nothing of one when the kept and the new verdicts fit (regression test)', async () => {
+    const ended = await run({
+      earlier: keptBefore(LIMIT - 5),
+      git: gitOf(codeRound),
+      mutants: proposals(5),
+    });
+    assert.equal(ended.mutants?.length, LIMIT);
+    assert.equal(ended.mutants?.filter(({ keptFrom }) => keptFrom !== undefined).length, LIMIT - 5);
+    assert.equal(summaryOf(ended), 'Mutants');
+  });
+
+  it('says how many it left out in the summary of a blocked step, which a kept survivor still blocks', async () => {
+    const survivor: MutantRecord = {
+      ...record(LIMIT, { kind: 'survived' }, 'src/other.mjs'),
+      original: 'export const other = 1;',
+      replacement: 'export const other = 2;',
+    };
+    const ended = await run({
+      earlier: [...keptBefore(LIMIT - 1), survivor],
+      git: gitOf(codeRound),
+      mutants: proposals(5),
+      blocking: true,
+    });
+    assert.equal(ended.ending.kind, 'blocked');
+    assert.equal(ended.mutants?.length, LIMIT);
+    assert.match(summaryOf(ended), /^the tests let a mutant survive: src\/other\.mjs:100: /);
+    assert.match(summaryOf(ended), /5 kept verdicts were left out/);
   });
 });
