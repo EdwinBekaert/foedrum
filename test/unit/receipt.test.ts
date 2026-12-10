@@ -28,7 +28,7 @@ const receipt = (more: Partial<Receipt> = {}): Receipt =>
     turns: 31,
     costUsd: 0.8215,
     edits: 4,
-    toolErrors: 0,
+    toolErrors: [],
     denied: [],
     ...more,
   });
