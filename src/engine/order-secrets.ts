@@ -1,4 +1,4 @@
-// The secret scan of a claimed issue (ADR 0359, ADR 0368): the text its brewers read, its title with
+// The secret scan of a claimed issue (ADR 1727): the text its brewers read, its title with
 // its body by its opener and each comment by its author, is scanned with no model before any
 // attempt that reads it starts. A part is scanned once per change, recorded per target issue; what
 // looks like a secret stops the batch on `sanitize`, showing who wrote it, the line and the kind,

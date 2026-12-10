@@ -33,6 +33,7 @@ const t0 = new Date('2026-11-10T12:00:00.000Z');
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'] }),
   ale: fakeRecipe({ steps: ['open'], actions: { open: 'openPullRequest' }, pullRequests: [] }),
+  'mash-in': fakeRecipe({ steps: ['ask'], chooses: ['ask'] }),
 });
 const batchId = 'app-7';
 const by = { by: 'maintainer', via: 'terminal' } as const;
@@ -458,6 +459,104 @@ describe('the secret scan before each attempt of a claimed order (#1727)', () =>
       await driver.tick();
       assert.deepStrictEqual(started, []);
       assert.equal(lane(driver)?.kind, 'cancelled');
+    });
+  });
+
+  describe('the attempts a person schedules again', () => {
+    const blocked: Ending = { kind: 'blocked', blockerKind: 'environment', summary: 'no network' };
+
+    it('a manual retry of a blocked step scans the issue again before its new attempt', async () => {
+      const { runner, started, end } = handRunner();
+      const driver = await open(runner);
+      await driver.tick();
+      end(plan(), blocked);
+      await driver.tick();
+      assert.equal(stuckReason(driver).kind, 'blocked');
+      // The issue was edited while the batch waited, and the edit holds a token.
+      parts = [{ at: minute(8), hit: true }];
+      assert.equal(log.issue({ kind: 'retry', batchId, ...by }, t0).kind, 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan(1)]);
+      assert.equal(calls.length, 2);
+      const reason = stuckReason(driver);
+      assert.ok(reason.kind === 'sanitize' && reason.stepId === 'plan', reason.kind);
+    });
+
+    it('a rewind to a step scans the issue again before its new attempt', async () => {
+      const { runner, started, end } = handRunner();
+      const driver = await open(runner);
+      await driver.tick();
+      end(plan());
+      await driver.tick();
+      await driver.tick();
+      end({ batchId, stepId: 'implement', attempt: 1 }, blocked);
+      await driver.tick();
+      assert.equal(stuckReason(driver).kind, 'blocked');
+      parts = [{ at: minute(8), hit: true }];
+      const shas = { 'acme/app': 'a'.repeat(40) };
+      const rewind = { kind: 'rewind', batchId, toStepId: 'plan', shas, ...by } as const;
+      assert.equal(log.issue(rewind, t0).kind, 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan(1), { batchId, stepId: 'implement', attempt: 1 }]);
+      assert.equal(calls.length, 3);
+      const reason = stuckReason(driver);
+      assert.ok(reason.kind === 'sanitize' && reason.stepId === 'plan', reason.kind);
+    });
+  });
+
+  describe("a batch held before its first step, the Innkeeper's", () => {
+    const mashed = 'app-11';
+
+    beforeEach(() => {
+      log.issue({ kind: 'cancel', batchId, ...by }, t0);
+      const order = {
+        kind: 'order',
+        batchId: mashed,
+        order: { issue: 11, repo: 'acme/app' },
+      } as const;
+      assert.equal(log.issue(order, t0).kind, 'accepted');
+      const route = { kind: 'route', batchId: mashed, recipe: 'mash-in', reason: 'label' } as const;
+      assert.equal(log.issue({ ...route, source: 'label' }, t0).kind, 'accepted');
+      parts = [{ at: minute(1), hit: true }];
+    });
+
+    const held = async () => {
+      const { runner, started } = handRunner();
+      const driver = await open(runner);
+      await driver.tick();
+      const found = lane(driver, mashed);
+      assert.ok(found?.kind === 'stuck' && found.reason.kind === 'sanitize', `${found?.kind}`);
+      assert.equal(found.reason.stepId, 'ask');
+      assert.deepStrictEqual(started, []);
+      return { driver, started };
+    };
+    const answerMashed = (word: string) =>
+      log.issue(
+        {
+          kind: 'answer',
+          batchId: mashed,
+          ...by,
+          answers: [{ q: ORDER_SECRET_QUESTION, answer: word }],
+        },
+        t0,
+      ).kind;
+
+    it('is held before its Innkeeper reads the issue, and starts it once the engineer continues', async () => {
+      const { driver, started } = await held();
+      parts = [{ at: minute(8), hit: false }];
+      assert.equal(answerMashed('continue'), 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(steps(started), ['ask']);
+      assert.equal(lane(driver, mashed)?.kind, 'brewing');
+    });
+
+    it('is held again by a continue that leaves the secret in, and its stop ends the batch', async () => {
+      const { driver, started } = await held();
+      assert.equal(answerMashed('continue'), 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(started, []);
+      assert.equal(answerMashed('stop'), 'accepted');
+      assert.equal(lane(driver, mashed)?.kind, 'cancelled');
     });
   });
 

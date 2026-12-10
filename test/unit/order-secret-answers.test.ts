@@ -200,6 +200,19 @@ describe('foedrum answer at a stop on a secret', () => {
     store.close();
   });
 
+  it('lists the three lines, as for any other stop, when no issue is named', async () => {
+    const store = storeOf(stuckAtEvents('pint', sanitize));
+    const result = await run(store, ['answer']);
+    assert.equal(result.exitCode, 2);
+    for (const word of ['continue', 'keep', 'stop']) {
+      assert.ok(
+        result.stderr.includes(`foedrum answer <issue> ${word}`),
+        `${word} is not in:\n${result.stderr}`,
+      );
+    }
+    store.close();
+  });
+
   it('answers keep to the one question: the parts are recorded and the step is scheduled', async () => {
     const store = storeOf(stuckAtEvents('pint', sanitize));
     const before = store.lastEventId();

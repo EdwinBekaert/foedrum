@@ -750,7 +750,12 @@ const answerFormsAt = (state: State, batchId: string): string[] => {
 function answerHint(given: readonly string[], context: CliContext): string {
   const [issue] = given;
   if (issue === undefined) {
-    const every = [answerForms.questions(2), ...answerForms.findings, ...answerForms.proposals];
+    const every = [
+      answerForms.questions(2),
+      ...answerForms.findings,
+      ...answerForms.proposals,
+      ...answerForms.sanitize,
+    ];
     return `; type ${typedAnswers('<issue>', every)}`;
   }
   const store = context.openStore(storePath(context.cwd));
