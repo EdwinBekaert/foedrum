@@ -97,18 +97,8 @@ describe('githubOrderParts: what an issue may lack', () => {
   });
 
   it('makes an empty title and body of an issue that has neither, and names nobody for a deleted opener', async () => {
+    // The activity is read first, the issue last.
     const { read } = readerOver([
-      {
-        status: 200,
-        body: {
-          ...issue,
-          number: 7,
-          title: undefined,
-          body: null,
-          user: null,
-          created_at: '2026-11-10T09:00:00Z',
-        },
-      },
       { status: 200, body: [] },
       {
         status: 200,
@@ -124,6 +114,17 @@ describe('githubOrderParts: what an issue may lack', () => {
         },
       },
       { status: 200, body: [] },
+      {
+        status: 200,
+        body: {
+          ...issue,
+          number: 7,
+          title: undefined,
+          body: null,
+          user: null,
+          created_at: '2026-11-10T09:00:00Z',
+        },
+      },
     ]);
     assert.deepStrictEqual(await read(ordered({ issue: 7, repo: 'acme/web' })), [
       { part: issuePart, at: '2026-11-10T09:00:00Z', text: '\n' },

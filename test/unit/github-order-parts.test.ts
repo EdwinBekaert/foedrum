@@ -66,7 +66,6 @@ const opened = {
 describe('githubOrderParts', () => {
   it("reads the issue's title and body by its opener, and the comments its approval approved, by their authors", async () => {
     const { read, requests } = partsWith([
-      opened,
       events,
       edits([{ editedAt: '2026-11-10T09:45:00Z', editor: { login: 'alice' } }]),
       {
@@ -77,6 +76,7 @@ describe('githubOrderParts', () => {
           comment(502, '2026-11-10T11:00:00Z', 'And dark mode.'),
         ],
       },
+      opened,
     ]);
     assert.deepStrictEqual(await read(batch), [
       {
@@ -92,17 +92,74 @@ describe('githubOrderParts', () => {
         text: 'Me too.',
       },
     ]);
-    assert.equal(requests[0]?.url, 'https://api.github.com/repos/acme/web/issues/7');
+    assert.equal(requests.at(-1)?.url, 'https://api.github.com/repos/acme/web/issues/7');
+  });
+
+  it('reads the issue after its activity, so its text is never older than the time it is dated by', async () => {
+    const { read, requests } = partsWith([events, edits(), { status: 200, body: [] }, opened]);
+    await read(batch);
+    const paths = requests.map(({ url }) => new URL(url).pathname);
+    assert.deepStrictEqual(paths, [
+      '/repos/acme/web/issues/7/events',
+      '/graphql',
+      '/repos/acme/web/issues/7/comments',
+      '/repos/acme/web/issues/7',
+    ]);
+  });
+
+  it('dates the issue by its activity when an edit lands between the two reads, so the edit is scanned at the next attempt', async () => {
+    const { read } = partsWith([
+      // The activity lists no edit: the issue was never edited when it was read.
+      events,
+      edits(),
+      { status: 200, body: [] },
+      // Edited at 09:50 after that, so its body is newer than the activity.
+      {
+        status: 200,
+        body: { ...opened.body, body: 'Dark theme, with a new body.' },
+      },
+    ]);
+    assert.deepStrictEqual(await read(batch), [
+      {
+        part: { what: 'issue' },
+        by: 'alice',
+        at: '2026-11-10T09:00:00Z',
+        text: 'Add a dark theme\nDark theme, with a new body.',
+      },
+    ]);
   });
 
   it('dates an issue never edited at its creation', async () => {
-    const { read } = partsWith([opened, events, edits(), { status: 200, body: [] }]);
+    const { read } = partsWith([events, edits(), { status: 200, body: [] }, opened]);
     assert.equal((await read(batch))[0]?.at, '2026-11-10T09:00:00Z');
   });
 
   it('holds no part for an issue a person deleted, and stops no batch (ADR 0144)', async () => {
     const { read } = partsWith([{ status: 410, body: { message: 'This issue was deleted' } }]);
     assert.deepStrictEqual(await read(batch), []);
+  });
+
+  it('holds no part for an issue a person deleted between the reads of its activity and of itself', async () => {
+    const { read } = partsWith([
+      events,
+      edits(),
+      { status: 200, body: [] },
+      { status: 410, body: { message: 'This issue was deleted' } },
+    ]);
+    assert.deepStrictEqual(await read(batch), []);
+  });
+
+  it('fails when the issue cannot be read after its activity was', async () => {
+    for (const [failure, said] of [
+      [{ status: 500, body: { message: 'Server Error' } }, /GitHub answered 500 to .*acme\/web#7/],
+      [
+        { status: 410, body: { message: 'Issues are disabled for this repo' } },
+        /GitHub answered 410 to .*acme\/web#7: Issues are disabled/,
+      ],
+    ] as const) {
+      const { read } = partsWith([events, edits(), { status: 200, body: [] }, failure]);
+      await assert.rejects(read(batch), said);
+    }
   });
 
   it('fails when the issue cannot be read, so that no attempt starts unchecked', async () => {
@@ -118,12 +175,7 @@ describe('githubOrderParts', () => {
   });
 
   it('fails when its comments cannot be read', async () => {
-    const { read } = partsWith([
-      opened,
-      events,
-      edits(),
-      { status: 502, body: { message: 'Bad' } },
-    ]);
+    const { read } = partsWith([events, edits(), { status: 502, body: { message: 'Bad' } }]);
     await assert.rejects(read(batch), /the comments of acme\/web#7/);
   });
 });
