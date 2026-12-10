@@ -514,7 +514,7 @@ describe('the writeLearnings action (ADR 1190e)', () => {
       for (const made of [web, api, brewery]) assert.equal(made.pushes.length, 1);
     });
 
-    it('pushes nothing and opens nothing when it fails', async () => {
+    it('throws when it fails, so the driver tries it again, and pushes nothing and opens nothing', async () => {
       const fakes = world({}, { [WEB]: 1 });
       const web = fakes.fakeDestination(WEB, afterRules());
       const actions = actionsFor(
@@ -523,15 +523,26 @@ describe('the writeLearnings action (ADR 1190e)', () => {
         [web],
         [change(WEB, [ruleFile('two')])],
       );
-      const { ending, thrown } = await drive(actions, ordered());
+      const events = ordered();
+      const first = await drive(actions, events);
       assert.equal(fakes.runs.length, 1);
+      // The effect threw, with the failure of afterRules, and nothing was committed for good.
+      assert.equal(first.thrown.length, 1);
+      assert.match(
+        first.thrown[0] instanceof Error ? first.thrown[0].message : '',
+        /afterRules|rules failed|npm run rules:write/,
+      );
+      assert.equal(fakes.commits.size, 0);
       assert.deepEqual(web.pushes, []);
       assert.deepEqual(fakes.requests, []);
-      assert.ok(
-        thrown.length > 0 || ending?.kind === 'failed' || ending?.kind === 'blocked',
-        'a failed afterRules is no success',
-      );
-      assert.notEqual(ending?.kind, 'succeeded');
+      assert.notEqual(first.ending?.kind, 'succeeded');
+      // The failure is no recorded result: the next pass runs afterRules again, and fails again.
+      const second = await drive(actions, events);
+      assert.equal(fakes.runs.length, 2);
+      assert.equal(second.thrown.length, 1);
+      assert.equal(fakes.commits.size, 0);
+      assert.deepEqual(web.pushes, []);
+      assert.deepEqual(fakes.requests, []);
     });
   });
 
@@ -604,12 +615,15 @@ describe('the writeLearnings action (ADR 1190e)', () => {
         [change('stranger/other', [ruleFile('two')])],
       );
       const { ending, thrown } = await drive(actions, ordered());
+      assert.deepEqual(thrown, []);
       assert.deepEqual(
         [web.pushes, brewery.pushes, web.written, brewery.written],
         [[], [], [], []],
       );
       assert.deepEqual(fakes.requests, []);
-      assert.ok(thrown.length > 0 || ending?.kind === 'failed', 'the change was refused');
+      assert.equal(ending?.kind, 'failed');
+      assert.equal(ending.retryable, false);
+      assert.match(ending.reason, /stranger\/other/);
     });
 
     for (const path of [
@@ -629,10 +643,13 @@ describe('the writeLearnings action (ADR 1190e)', () => {
           [change(WEB, [ruleFile('two'), { path, text: 'planted' }])],
         );
         const { ending, thrown } = await drive(actions, ordered());
+        assert.deepEqual(thrown, []);
         assert.ok(!web.written.includes(path), `${path} was written`);
         assert.deepEqual(web.pushes, []);
         assert.deepEqual(fakes.requests, []);
-        assert.ok(thrown.length > 0 || ending?.kind === 'failed', 'the change was refused');
+        assert.equal(ending?.kind, 'failed');
+        assert.equal(ending.retryable, false);
+        assert.ok(ending.reason.includes(path), `the reason names ${path}: ${ending.reason}`);
       });
     }
   });
