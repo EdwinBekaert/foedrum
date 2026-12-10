@@ -85,8 +85,8 @@ const evidenceOfSources = (state: State, sources: Lesson['sources']): string[] =
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id and sources as its `lessons`, each rule's id and recipe as its `rules`,
- * and says which proposals the check left out (`refused`) on its last line. Given the `state` of the store, each option goes on to quote the
- * evidence of its first sources, on the same line.
+ * and says which proposals the check left out (`refused`) on its last line. Given the `state` of the
+ * store, each option goes on to quote the evidence of its first sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly Proposed[],
