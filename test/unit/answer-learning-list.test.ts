@@ -24,67 +24,36 @@ import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { cite, guidanceOf, proposalOf } from '../helpers/learning-store.ts';
 
 const recipes = ['nip', 'deep-brew', 'mash'];
 // The Brewery's repositories, by owner/name: the targets a proposal may name besides the Brewery.
 const repositories = ['acme/web', 'acme/api'];
-const source = { batch: '908-1', step: 'taste', attempt: 1 };
+const source = cite('908-1', 'taste');
+// The proposals as a cropper's out doc holds them: the shared builders' defaults, with `fields`
+// laid over them as written, so a test may break one.
 const proposal = (fields: Record<string, unknown> = {}) => ({
-  id: 'poll-needs-a-deadline',
-  kind: 'rule',
-  ruleKind: 'semantic',
-  text: 'A poll names its deadline',
-  scope: 'src/engine',
-  recipe: 'nip',
-  target: 'brewery',
-  change: 'new',
-  replaces: [],
-  sources: [source],
+  ...proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
   ...fields,
 });
-// A guidance proposal: the fields only a rule has are left out.
-const guidance = (fields: Record<string, unknown> = {}) => {
-  const { ruleKind: _, ...rest } = proposal({ kind: 'guidance', recipe: 'deep-brew', ...fields });
-  return rest;
-};
+const guidance = (fields: Record<string, unknown> = {}) => ({
+  ...guidanceOf('poll-needs-a-deadline', 'A poll names its deadline', [source]),
+  ...fields,
+});
 const omit = (fields: Record<string, unknown>, field: string) =>
   Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field));
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  guidanceOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source],
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     ruleKind: 'structural',
-    text: 'A stub throws not implemented',
     scope: 'test',
     recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
+  }),
 ];
 const listed = (proposals: unknown[]) => ({
   status: 'needs_input',

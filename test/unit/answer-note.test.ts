@@ -17,47 +17,23 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { cite, guidanceOf, proposalOf } from '../helpers/learning-store.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 const note = 'Say in the ADR that a note rides with every answer';
 const at = '2026-10-15T12:00:00.000Z';
-const source = { batch: '908-1', step: 'taste', attempt: 1 };
+const source = cite('908-1', 'taste');
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A stub throws not implemented',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  guidanceOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source],
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     scope: 'test',
     recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
+  }),
 ];
 const asked: Question[] = [
   {

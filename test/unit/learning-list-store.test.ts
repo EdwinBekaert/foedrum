@@ -24,6 +24,7 @@ import { Lesson, MOST_SOURCES } from '../../src/schemas/lesson.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -31,18 +32,13 @@ import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string, attempt = 1) => ({ batch, step: 'taste', attempt });
 
-const proposal = (id: string, batches: readonly string[]): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text: `${id} text`,
-  scope: 'src',
-  recipe: 'stout',
-  target: 'brewery',
-  change: 'new',
-  replaces: [],
-  ruleKind: 'semantic',
-  sources: batches.map((batch) => cite(batch)),
-});
+/** A rule that cites attempt 1 of `taste` in each of `batches`. */
+const proposal = (id: string, batches: readonly string[]) =>
+  proposalOf(
+    id,
+    `${id} text`,
+    batches.map((batch) => cite(batch)),
+  );
 
 describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
   const proposals = [proposal('wide', ['b1', 'b2']), proposal('deep', ['b3'])];

@@ -6,26 +6,13 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
-import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { cite, proposalOf } from '../helpers/learning-store.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '1-1', stepId: 'gauge' };
 
 const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
-
-const proposalOf = (attempts: number[]): LearningProposal => ({
-  id: 'one',
-  kind: 'rule',
-  ruleKind: 'semantic',
-  text: 'A stub throws not implemented',
-  scope: 'src/engine',
-  recipe: 'stout',
-  target: 'brewery',
-  change: 'new',
-  replaces: [],
-  sources: attempts.map((attempt) => ({ batch: '1-1', step: 'gauge', attempt })),
-});
 
 const optionOf = (events: Event[], attempts: number[]): string => {
   const state = fold([
@@ -33,7 +20,9 @@ const optionOf = (events: Event[], attempts: number[]): string => {
     recipeChosenBy.label({ batchId: '1-1', recipe: 'stout', reason: 'label' }),
     ...events,
   ]);
-  return learningQuestion([proposalOf(attempts)], [], state).options[0] ?? '';
+  const sources = attempts.map((attempt) => cite('1-1', 'gauge', attempt));
+  const proposal = proposalOf('one', 'A stub throws not implemented', sources);
+  return learningQuestion([proposal], [], state).options[0] ?? '';
 };
 
 describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {

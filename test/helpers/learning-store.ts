@@ -83,3 +83,19 @@ export const proposalOf = (
   sources,
   ...more,
 });
+
+/** A guidance change for the recipe `deep-brew`, with the fields only a rule has left out. */
+export const guidanceOf = (
+  id: string,
+  text: string,
+  sources: LearningProposal['sources'],
+  more: Partial<LearningProposal> = {},
+): LearningProposal => {
+  const { ruleKind: _, ...guidance } = proposalOf(id, text, sources, {
+    kind: 'guidance',
+    scope: 'recipes',
+    recipe: 'deep-brew',
+    ...more,
+  });
+  return guidance;
+};

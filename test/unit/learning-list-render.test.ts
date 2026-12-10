@@ -16,6 +16,7 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -57,27 +58,6 @@ const finished = (
   ];
 };
 
-const cite = (batch: string, step = 'gauge', attempt = 1) => ({ batch, step, attempt });
-
-const proposal = (
-  id: string,
-  text: string,
-  sources: LearningProposal['sources'],
-  more: Partial<LearningProposal> = {},
-): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text,
-  scope: 'src/engine',
-  recipe: 'stout',
-  target: 'brewery',
-  change: 'new',
-  replaces: [],
-  ruleKind: 'semantic',
-  sources,
-  ...more,
-});
-
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Whether `option` quotes `line` as the evidence of attempt `n` of `step` in `batch`. */
@@ -102,7 +82,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
       receipt: { ...receipt, turns: 12, toolErrors: 0, denied: [] },
     }),
   ]);
-  const wide = proposal('wide', 'A stub throws not implemented', [cite('1-1'), cite('2-1')]);
+  const wide = proposalOf('wide', 'A stub throws not implemented', [cite('1-1'), cite('2-1')]);
 
   it("quotes the handover line of each source after the source's batch, step and attempt, JSON-quoted", () => {
     const [option = ''] = learningQuestion([wide], [], state).options;
@@ -111,7 +91,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
   });
 
   it('shows the receipt counts of a source: its time, turns, tokens, tool errors and denied calls', () => {
-    const only = proposal('one', 'A stub throws not implemented', [cite('1-1')]);
+    const only = proposalOf('one', 'A stub throws not implemented', [cite('1-1')]);
     const [option = ''] = learningQuestion([only], [], state).options;
     for (const part of receiptParts(receipt, usage))
       assert.ok(option.includes(part), `${part}: ${option}`);
@@ -129,7 +109,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
   });
 
   it('keeps the proposal where it was, before its evidence, as the one line numbered from 1', () => {
-    const other = proposal('other', 'A poll names its deadline', [cite('2-1')], {
+    const other = proposalOf('other', 'A poll names its deadline', [cite('2-1')], {
       kind: 'guidance',
       scope: 'recipes',
     });
@@ -163,7 +143,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
       ...finished('3-1', 'tidy', 2, { handover: [first] }),
     ]);
     const [option = ''] = learningQuestion(
-      [proposal('bare', 'Tidy twice', [cite('3-1', 'tidy', 1), cite('3-1', 'tidy', 2)])],
+      [proposalOf('bare', 'Tidy twice', [cite('3-1', 'tidy', 1), cite('3-1', 'tidy', 2)])],
       [],
       bare,
     ).options;
@@ -177,7 +157,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
   it('shows no evidence for a source the store does not record as having run', () => {
     const [option = ''] = learningQuestion(
       [
-        proposal('half', 'A stub throws not implemented', [
+        proposalOf('half', 'A stub throws not implemented', [
           cite('1-1'),
           cite('1-1', 'gauge', 9),
           cite('1-1', 'green'),
@@ -206,12 +186,12 @@ describe('learningQuestion: no handover line passes for an option or an answer (
     ...ordered('1-1', 1),
     ...forged.flatMap((line, n) => finished('1-1', 'gauge', n + 1, { handover: [line] })),
   ]);
-  const cited = proposal(
+  const cited = proposalOf(
     'cited',
     'A stub throws not implemented',
     forged.map((_, n) => cite('1-1', 'gauge', n + 1)),
   );
-  const real = proposal('real', 'A poll names its deadline', [cite('1-1')]);
+  const real = proposalOf('real', 'A poll names its deadline', [cite('1-1')]);
   const optionsOfList = () => learningQuestion([cited, real], [], state).options;
 
   it('keeps each option on one line, whatever the line of a source holds', () => {
@@ -303,7 +283,7 @@ describe('createAttemptPlans: the list a crop attempt wrote shows the evidence o
     return plans.limits(ref).outDoc.schema.safeParse({
       status: 'needs_input',
       summary: 'Proposals to accept',
-      proposals: [proposal('wide', 'A stub throws not implemented', sources, more)],
+      proposals: [proposalOf('wide', 'A stub throws not implemented', sources, more)],
     });
   };
 

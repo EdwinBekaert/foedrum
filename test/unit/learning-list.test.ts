@@ -6,44 +6,21 @@ import { describe, it } from 'node:test';
 import { learningQuestion, readAccepted } from '../../src/engine/learning-list.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
+import { cite, guidanceOf, proposalOf } from '../helpers/learning-store.ts';
 
-const source = { batch: '908-1', step: 'taste', attempt: 1 };
+const source = cite('908-1', 'taste');
 const proposals: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source, { ...source, attempt: 2 }],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  guidanceOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source, cite('908-1', 'taste', 2)],
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     ruleKind: 'structural',
-    text: 'A stub throws not implemented',
     scope: 'test',
     recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
+  }),
 ];
 
 describe('learningQuestion: the numbered question of a list of proposals (ADR 0908a)', () => {

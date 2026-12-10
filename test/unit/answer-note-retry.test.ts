@@ -12,23 +12,15 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const note = 'Take the first, and say why in the ADR';
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [cite('908-1', 'taste')], {
     recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
-  },
+  }),
 ];
 const question = learningQuestion(proposed).q;
 const context: Context = {

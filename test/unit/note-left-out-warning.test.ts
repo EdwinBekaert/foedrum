@@ -12,10 +12,10 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
+import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 // Built at run time, as a test value of 32 hexadecimal characters, the one of Brewery #262.
@@ -101,18 +101,12 @@ describe('noteWarning: what the brewer will not see of a note', () => {
   });
 });
 
-const proposal: LearningProposal = {
-  id: 'poll-needs-a-deadline',
-  kind: 'rule',
-  ruleKind: 'semantic',
-  text: 'A poll names its deadline',
-  scope: 'src/engine',
-  recipe: 'nip',
-  target: 'brewery',
-  change: 'new',
-  replaces: [],
-  sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
-};
+const proposal = proposalOf(
+  'poll-needs-a-deadline',
+  'A poll names its deadline',
+  [cite('908-1', 'taste')],
+  { recipe: 'nip' },
+);
 const recipes = fakeRecipes({
   stout: fakeRecipe({
     steps: ['implement', 'taste', 'tidy'],

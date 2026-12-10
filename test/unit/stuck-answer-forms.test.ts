@@ -10,36 +10,18 @@ import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { StuckOption, StuckReason } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { findingsStopReason } from '../helpers/findings-stop.ts';
+import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { blockOf, partsOf, stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const NOTE = '[--note "<text>"]';
 const offered: StuckOption[] = ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'];
-const source = { batch: '908-1', step: 'taste', attempt: 1 };
+const source = cite('908-1', 'taste');
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    ruleKind: 'semantic',
-    text: 'A stub throws not implemented',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     scope: 'test',
     recipe: 'nip',
-    target: 'brewery',
-    change: 'new',
-    replaces: [],
-    sources: [source],
-  },
+  }),
 ];
 const question = (q: string) => ({
   q,
