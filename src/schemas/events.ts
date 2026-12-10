@@ -213,6 +213,20 @@ export const HeardComments = z.strictObject({
 });
 export type HeardComments = z.infer<typeof HeardComments>;
 
+const Digest = z.string().regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex characters');
+
+/**
+ * The SHA-256 digests of what a brewer attempt read, never the text (ADR 1192a): its brewer file,
+ * each input by name, each comment of the order by id, and each house-yeast rule by id.
+ */
+export const AttemptReads = z.strictObject({
+  brewer: Digest,
+  inputs: z.array(z.strictObject({ name: NonEmpty, digest: Digest })),
+  comments: z.array(HeardComments.extend({ digest: Digest })),
+  rules: z.array(z.strictObject({ id: NonEmpty, digest: Digest })),
+});
+export type AttemptReads = z.infer<typeof AttemptReads>;
+
 /**
  * What claude reported in its init event: its version and the model it ran, for diagnosis. A run
  * that ended before the init has none.
@@ -1315,5 +1329,12 @@ export const Event = z.discriminatedUnion('type', [
   // A scheduled attempt that had not started when its batch was paused gets a new deadline as
   // its pause is lifted.
   z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
+  // What a brewer's attempt read, recorded right before its step.finished, by the engine's clock.
+  z.strictObject({
+    type: z.literal('attempt.read'),
+    ...step,
+    at: Timestamp,
+    ...AttemptReads.shape,
+  }),
 ]);
 export type Event = z.infer<typeof Event>;

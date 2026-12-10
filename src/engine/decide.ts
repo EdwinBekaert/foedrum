@@ -5,6 +5,7 @@
 import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
+  type AttemptReads,
   type ClaudeReport,
   type CoverageListing,
   type Event,
@@ -256,6 +257,8 @@ export type EngineCommand =
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue the attempt's plan told it. */
       commentsHeard?: readonly HeardComments[];
+      /** The digests of what the attempt's plan had it read. */
+      read?: AttemptReads;
       /** What its out doc handed over. */
       handover?: readonly string[];
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
@@ -908,6 +911,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     receipt,
     houseYeast,
     commentsHeard,
+    read,
     handover,
     wroteOutDoc,
     paused,
@@ -944,6 +948,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     fixing?.later !== undefined && inFixRound(waiting, stepId, attempt)
       ? { from: fixing.stepId, back: recipe?.routesTo(fixing.stepId, 'findings') }
       : undefined;
+  if (read !== undefined) {
+    draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
+  }
   draft.push({
     type: 'step.finished',
     batchId,

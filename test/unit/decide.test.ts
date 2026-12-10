@@ -22,7 +22,7 @@ import type {
 } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
 import {
@@ -529,6 +529,60 @@ describe('decide finish', () => {
       decision.kind === 'accepted' && decision.events[0],
       finished(final, 'plan', 1, { commentsHeard }),
     );
+  });
+
+  describe('the digests the attempt read (ADR 1192a)', () => {
+    const read = {
+      brewer: 'b'.repeat(64),
+      inputs: [{ name: 'order', digest: 'c'.repeat(64) }],
+      comments: [{ repo: 'acme/brewery', issue: 12, id: 502, digest: 'd'.repeat(64) }],
+      rules: [{ id: 'waits', digest: 'e'.repeat(64) }],
+    };
+    const recorded = (stepId = 'plan', attempt = 1) =>
+      attemptReadEvent({ batchId: 'b1', stepId, attempt, at: atNow, ...read });
+    /** The command that ends `stepId`'s attempt with `ending`, the digests the runner's end held beside it. */
+    const finishWithRead = (
+      ending: Extract<Command, { kind: 'finish' }>['ending'],
+      stepId = 'plan',
+      attempt = 1,
+    ): Command => {
+      const digests: object = { read };
+      return { ...finish(ending, stepId, attempt), ...digests } as Command;
+    };
+
+    it('records them as attempt.read, right before the step.finished it ends with', () => {
+      accepts(brewing(), finishWithRead(succeeded), [
+        recorded(),
+        finished(succeeded),
+        next('implement'),
+      ]);
+    });
+
+    it('records them whatever the ending, a failure that retries too', () => {
+      accepts(brewing(), finishWithRead(retryable), [
+        recorded(),
+        finished(retryable),
+        retried('plan', 2),
+      ]);
+    });
+
+    it('records them for the attempt that ended, by its step and its number', () => {
+      accepts(brewing('plan', 2), finishWithRead(succeeded, 'plan', 2), [
+        recorded('plan', 2),
+        finished(succeeded, 'plan', 2),
+        next('implement'),
+      ]);
+    });
+
+    it('records them by the time the engine decided the attempt ended', () => {
+      const later = new Date('2026-10-15T12:34:56.000Z');
+      const decision = decide(fold(brewing()), finishWithRead(succeeded), {
+        ...context,
+        now: later,
+      });
+      const [event] = decision.kind === 'accepted' ? decision.events : [];
+      assert.deepStrictEqual(event, { ...recorded(), at: later.toISOString() });
+    });
   });
 
   it('puts the batch on tap when the last step succeeded', () => {

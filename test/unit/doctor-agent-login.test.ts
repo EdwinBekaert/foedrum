@@ -55,7 +55,7 @@ describe('formatDiagnosis: the Agent line shows the last run’s agent, no login
 });
 
 // The source is claude's own text: the report is not shown, so it forges no line of its own.
-describe('formatDiagnosis: a login source that holds a line break (ADR 1671)', () => {
+describe('formatDiagnosis: a login source that holds a line break (ADR 1671a)', () => {
   for (const [name, lineBreak] of [
     ['a line feed', '\n'],
     ['U+2028', String.fromCodePoint(0x2028)],

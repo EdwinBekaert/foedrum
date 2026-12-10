@@ -67,6 +67,22 @@ describe('writeJsonSchemas', () => {
     }
   });
 
+  it("describes a repository's afterRules, which a repository may leave out (ADR 1190b)", () => {
+    const json = JSON.parse(generated['foedrum.json'] ?? '{}') as {
+      properties?: {
+        repositories?: {
+          additionalProperties?: {
+            properties?: Record<string, { description?: string }>;
+            required?: string[];
+          };
+        };
+      };
+    };
+    const repository = json.properties?.repositories?.additionalProperties;
+    assert.ok(repository?.properties?.afterRules?.description, 'a description of afterRules');
+    assert.ok(!repository?.required?.includes('afterRules'));
+  });
+
   it('describes a recipe step as exactly one kind of step', () => {
     assert.match(generated['recipe.json'] ?? '', /"oneOf"/);
   });

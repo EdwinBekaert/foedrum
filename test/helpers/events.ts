@@ -29,8 +29,34 @@ const sha = 'a'.repeat(40);
 const pullRequest = 'https://github.com/acme/web/pull/1';
 const who = { by: 'ada', via: 'terminal' } as const;
 
+type AttemptReadOf = Extract<Event, { type: 'attempt.read' }>;
+/** The attempt.read event; any Event while the union does not hold it yet. */
+type AttemptRead = [AttemptReadOf] extends [never] ? Event : AttemptReadOf;
+
+/**
+ * An attempt.read event: the digests a brewer attempt recorded of its brewer file, its inputs, the
+ * order's comments and the house-yeast rules it read (ADR 1192a). Typed as it is, and spread into
+ * `eventBuilders` below, so the typecheck passes before and after the union holds the event.
+ */
+export const attemptReadEvent = (overrides: Record<string, unknown> = {}): AttemptRead =>
+  ({
+    type: 'attempt.read',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    at,
+    brewer: 'a'.repeat(64),
+    inputs: [],
+    comments: [],
+    rules: [],
+    ...overrides,
+  }) as unknown as AttemptRead;
+
+const attemptReadBuilder = { 'attempt.read': attemptReadEvent };
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
+  ...attemptReadBuilder,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',
