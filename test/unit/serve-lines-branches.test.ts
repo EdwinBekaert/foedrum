@@ -52,7 +52,7 @@ describe('lastingLines of one batch', () => {
       durationMs: 61_000,
       turns: 1,
       edits: 0,
-      toolErrors: 0,
+      toolErrors: [],
       denied: [],
     };
     assert.deepStrictEqual(between([eventBuilders['step.finished']({ ...brewed, receipt })]), [

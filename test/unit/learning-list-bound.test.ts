@@ -235,7 +235,13 @@ describe('learningQuestion: a handover line of the evidence is cut at 160 charac
   });
 
   it('keeps the receipt counts of a source whole after its cut line', () => {
-    const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
+    const receipt: Receipt = {
+      complete: true,
+      turns: 2,
+      edits: 0,
+      toolErrors: [{ tool: 'Read', count: 1, prefixes: [] }],
+      denied: [],
+    };
     assert.equal(
       optionOfLines(['y'.repeat(300)], { receipt }),
       `${HEAD} ${prefix} "${'y'.repeat(159)}…" (2 turns, 1 tool error)`,

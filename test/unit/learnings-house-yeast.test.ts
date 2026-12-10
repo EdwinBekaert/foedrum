@@ -120,7 +120,7 @@ describe('learningsInput: the house-yeast selection of each attempt (ADR 1189)',
       durationMs: 4_000,
       turns: 7,
       edits: 1,
-      toolErrors: 0,
+      toolErrors: [],
       denied: [],
     };
     const text = textOf([...ordered('1-1', 1), ...attempt('1-1', 'tidy', 1, { receipt })]);

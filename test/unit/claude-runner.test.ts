@@ -480,7 +480,7 @@ describe('claudeBrewerRunner', () => {
       },
     ],
     edits: 0,
-    toolErrors: 0,
+    toolErrors: [],
     denied: [],
   };
 

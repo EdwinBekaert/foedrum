@@ -2771,7 +2771,7 @@ describe('openDriver', () => {
         durationMs: 61_000,
         turns: 4,
         edits: 2,
-        toolErrors: 1,
+        toolErrors: [{ tool: 'Read', count: 1, prefixes: [] }],
         denied: [{ tool: 'Bash', count: 2, refused: ['git push'] }],
       };
       end(plan('b1'), succeeded, { receipt });
@@ -2809,7 +2809,7 @@ describe('openDriver', () => {
       order('b1');
       const driver = await open({ runner, ...manager(), sessionId: ids() });
       await driver.drive();
-      const receipt = { complete: true, turns: -1, edits: 0, toolErrors: 0, denied: [] };
+      const receipt = { complete: true, turns: -1, edits: 0, toolErrors: [], denied: [] };
       end(plan('b1'), succeeded, { receipt });
       await driver.drive();
       const [planned] = recorded('step.finished');
