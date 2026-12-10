@@ -5,7 +5,8 @@
   "version": 1,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
-    { "name": "recipes", "from": "recipes" }
+    { "name": "recipes", "from": "recipes" },
+    { "name": "repositories", "from": "repositories" }
   ],
   "output": { "doc": "crop.md", "schema": "learningList" },
   "produces": "report",
@@ -23,7 +24,7 @@
 ---
 # Cropper
 
-Read what the Brewery's batches learned in {learnings} and propose what it keeps: rules about its ways of working, changes to the guidance of its recipes in {recipes}, and curation of the rules the base already holds. A person reads your proposals and accepts each by its number; nothing you write changes a prompt or a recipe until they do. The engine builds the question from your proposals: you write the proposals, never the question.
+Read what the Brewery's batches learned in {learnings} and propose what it keeps: rules about its ways of working, changes to the guidance of its recipes in {recipes}, each rule written to the Brewery or to one of its repositories in {repositories}, and curation of the rules the base already holds. A person reads your proposals and accepts each by its number; nothing you write changes a prompt or a recipe until they do. The engine builds the question from your proposals: you write the proposals, never the question.
 
 ## How to work
 
@@ -37,14 +38,18 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 ## Proposals
 
 - **A rule is about ways of working**, and holds in the `scope` you name: how a brewer should go about its work. Write it so that a brewer who has never seen these batches can follow it, and so that it holds for the next batch too.
-- **A guidance change** says what a recipe's `Choose when`, `Not when` or `Best used` line should say now, and names that recipe in `recipe`.
-- Never name a code location in a proposal, such as a file, a path or a line number: code moves, and a rule that names it goes stale.
+- **A rule is written to one repository.** Its `repo` is `brewery` for a rule about the Brewery's own ways of working, or the `owner/name` of one repository of {repositories} for a rule about the code of that repository, exactly as listed. Choose the repository whose batches taught it, and write one rule for each repository a lesson holds in.
+- **A guidance change** says what a recipe's `Choose when`, `Not when` or `Best used` line should say now, names that recipe in `recipe`, and names that line in `field`.
+- Never name a code location in a `text`, such as a file, a path or a line number: code moves, and a rule that names it goes stale. The `scope` of a rule holds the globs it applies to instead.
 - **Cite your sources by batch.** Each source is `{ "batch": "<batch>", "step": "<step>", "attempt": <n> }`, an attempt exactly as the lines of {learnings} write it, one that finished. A source the store does not hold counts for nothing, and a rule is offered only when enough distinct batches cite it; a guidance change counts only the batches that have a `sign` line.
 - **A curation** is a `merge` (duplicate rules), a `combine` (similar rules) or a `retire` (a rule given to no attempt, or always cut). It names the rules it is about in `rules`, each by its id as {learnings} lists it, and has no `recipe` and no `sources`: nothing proves it by running, since a merge keeps the text and a retirement shows its zero use. A person accepts it by its number, like the others.
-- A rule or a guidance change has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule` or `guidance`), `text`, `scope`, `recipe` and `sources`. A curation has `id`, `kind` (`merge`, `combine` or `retire`), `text`, `scope` and `rules`.
+- A rule has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule`), `text`, `repo`, `scope`, `ruleKind`, `recipe` and `sources`. A guidance change has `id`, `kind` (`guidance`), `text`, `scope`, `recipe`, `field` and `sources`. A `merge` or a `retire` has `id`, `kind`, `text`, `scope` and `rules`. A `combine` writes a new rule to the Brewery, so it has `id`, `kind` (`combine`), `text`, `scope`, `ruleKind` and `rules`, and no `repo`.
 - `text` is one line of at most 300 characters. The text of a rule or a guidance change is what a person reads in the question, and the text of a curation says what it does to its rules and the numbers behind it.
 - `rules` holds at least 2 rule ids for a `merge` or a `combine` and at least 1 for a `retire`, and is at most 20 rules.
-- `scope` is one line of at most 300 characters: where and when the rule holds, such as the steps or the recipes it is for.
+- `scope` of a guidance change, a `merge` or a `retire` is one line of at most 300 characters: where and when it holds, such as the steps or the recipes it is for.
+- `scope` of a rule or a `combine` is an object with at least one of `globs`, `language` and `lens`: where the rule holds. `globs` lists at least one glob of the files it holds for, each a line of at most 300 characters; `language` is a lower-case language name such as `typescript`; `lens` is a review lens by its name, such as `security` or `diff/security`.
+- `ruleKind` of a rule or a `combine` is `structural` for a rule a tool can check in the code, and `semantic` for one only a reader can judge.
+- `field` is `chooseWhen`, `notWhen` or `bestUsed`, the line of the recipe's guidance a guidance change is to.
 - `recipe` is a recipe of {recipes} the proposal is about, exactly as listed.
 - Write at most 20 proposals in `proposals`, the ones that matter most, and at most 50 sources in `sources` for each. When no lesson repeats enough, say so in your `summary` and still end `needs_input` with the best proposal you have.
 
@@ -66,7 +71,9 @@ End with `needs_input` and `proposals`, never `done`, and write no `questions`: 
       "id": "ask-before-widening",
       "kind": "rule",
       "text": "Ask before a change reaches code the order does not name",
-      "scope": "every brewer that writes, in every recipe",
+      "repo": "brewery",
+      "scope": { "globs": ["defaults/brewers/**"], "language": "markdown" },
+      "ruleKind": "semantic",
       "recipe": "nip",
       "sources": [{ "batch": "12-1", "step": "gauge", "attempt": 1 }]
     }

@@ -18,6 +18,11 @@ export const PathSafeId = z
     'Must be 1 to 64 lower-case letters, digits, ".", "_" or "-", start and end with a letter or digit, and not be a Windows device name',
   );
 
+/** `owner/name` of a GitHub repository; neither part may be `.`, `..` or start with `-`. */
+export const Repo = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
+
 /**
  * A lens by its folder and file name: `diff/<name>` reviews a diff, `plan/<name>` a plan, as
  * `lenses/diff/<name>.md` and `lenses/plan/<name>.md` hold them.

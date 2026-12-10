@@ -21,6 +21,7 @@ import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/l
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -29,23 +30,34 @@ const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
 
 /** A rule proposal that `batches` cite, as a cropper writes it. */
-const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text: `${id} text`,
-  scope: 'src',
-  recipe: 'nip',
-  sources: batches.map(cite),
-});
+const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal =>
+  ruleOf(id, `${id} text`, batches.map(cite), { recipe: 'nip' });
 
 /**
- * A curation as a cropper writes it: the fields a rule proposal shares with it, its kind and the
- * rules it is about. The engine's proposal type has no curation kind until the change adds it.
+ * A retire or a merge as a cropper writes it: its id, its text, the one line of text that is its
+ * scope, its kind and the rules it is about. The engine's proposal type has no curation kind until
+ * the change adds it.
  */
-type Curation = Pick<LearningProposal, 'id' | 'text' | 'scope'> & {
-  kind: 'retire' | 'merge' | 'combine';
+interface Curation {
+  id: string;
+  text: string;
+  scope: string;
+  kind: 'retire' | 'merge';
   rules: string[];
-};
+}
+
+/**
+ * A combine writes a new rule from the rules it joins, so its scope is the object of a rule and it
+ * names the kind of the rule (ADR 1190a); it names no repository, since it is written to the Brewery.
+ */
+interface Combine {
+  id: string;
+  text: string;
+  scope: { globs?: string[]; language?: string; lens?: string };
+  ruleKind: 'structural' | 'semantic';
+  kind: 'combine';
+  rules: string[];
+}
 
 // A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
 // holds no rule id, so an option that shows an id shows it from `rules`.
@@ -65,17 +77,18 @@ const merge = (fields: Partial<Curation> = {}): Curation => ({
   rules: ['name-the-stub', 'stub-throws'],
   ...fields,
 });
-const combine = (fields: Partial<Curation> = {}): Curation => ({
+const combine = (fields: Partial<Combine> = {}): Combine => ({
   id: 'combine-the-deadline-rules',
   kind: 'combine',
   text: 'Both say a wait names its deadline, for a poll and for a retry',
-  scope: 'src',
+  scope: { globs: ['src/**'], language: 'typescript' },
+  ruleKind: 'semantic',
   rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
   ...fields,
 });
 
 /** A curation in the type the engine takes, which is one of its kinds once the change is built. */
-const proposalOf = (curation: Curation): LearningProposal =>
+const proposalOf = (curation: Curation | Combine): LearningProposal =>
   curation as unknown as LearningProposal;
 
 const listing = (proposals: unknown[]) => ({
@@ -169,8 +182,80 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
   });
 });
 
+describe('learningListOutDocOf: a combine writes a new rule, so it names its scope and kind (ADR 1190a)', () => {
+  const schema = () => learningListOutDocOf(['nip'], undefined, ['EdwinBekaert/foedrum']);
+  /** The path of each issue that reading `proposal` as the one of a list raises. */
+  const refusedAt = (proposal: unknown) => {
+    const read = schema().safeParse(listing([proposal]));
+    assert.equal(read.success, false, JSON.stringify(proposal));
+    return read.error?.issues.map(({ path }) => path);
+  };
+
+  it('reads a combine whose scope has globs, a language and a lens, each alone or together', () => {
+    const scopes = [
+      { globs: ['src/**'] },
+      { language: 'typescript' },
+      { lens: 'diff/security' },
+      { globs: ['src/**', 'test/**'], language: 'python', lens: 'security' },
+    ];
+    for (const scope of scopes) {
+      const read = schema().safeParse(listing([combine({ scope })]));
+      assert.ok(read.success, `${JSON.stringify(scope)}: ${JSON.stringify(read.error?.issues)}`);
+    }
+  });
+
+  it('reads a combine of either rule kind, and refuses another, at its ruleKind', () => {
+    for (const ruleKind of ['structural', 'semantic'] as const) {
+      const read = schema().safeParse(listing([combine({ ruleKind })]));
+      assert.ok(read.success, `${ruleKind}: ${JSON.stringify(read.error?.issues)}`);
+    }
+    const syntactic = { ...combine(), ruleKind: 'syntactic' };
+    assert.deepEqual(refusedAt(syntactic), [['proposals', 0, 'ruleKind']]);
+  });
+
+  it('refuses a combine that names no kind of rule, at its ruleKind', () => {
+    const { ruleKind: _, ...without } = combine();
+    assert.deepEqual(refusedAt(without), [['proposals', 0, 'ruleKind']]);
+  });
+
+  it('refuses a combine that names no scope, at its scope', () => {
+    const { scope: _, ...without } = combine();
+    assert.deepEqual(refusedAt(without), [['proposals', 0, 'scope']]);
+  });
+
+  it('refuses a combine whose scope is one line of text, at its scope', () => {
+    assert.deepEqual(refusedAt({ ...combine(), scope: 'src' }), [['proposals', 0, 'scope']]);
+  });
+
+  it('refuses a combine whose lens is a path, at the lens of its scope', () => {
+    const scope = { globs: ['src/**'], lens: '../../outside' };
+    assert.deepEqual(refusedAt(combine({ scope })), [['proposals', 0, 'scope', 'lens']]);
+  });
+
+  it('refuses a combine that names a repository, since it is written to the Brewery', () => {
+    for (const repo of ['brewery', 'EdwinBekaert/foedrum']) {
+      assert.deepEqual(refusedAt({ ...combine(), repo }), [['proposals', 0]], repo);
+    }
+  });
+
+  it('keeps the scope of a merge to one line of text, and refuses a scope object (regression test)', () => {
+    const scope = { globs: ['src/**'] };
+    assert.deepEqual(refusedAt({ ...merge(), scope }), [['proposals', 0, 'scope']]);
+  });
+
+  it('keeps the scope of a retire to one line of text, and refuses a scope object (regression test)', () => {
+    const scope = { globs: ['src/**'] };
+    assert.deepEqual(refusedAt({ ...retire(), scope }), [['proposals', 0, 'scope']]);
+  });
+
+  it('refuses a kind of rule on a merge, since only a combine writes a rule (regression test)', () => {
+    assert.deepEqual(refusedAt({ ...merge(), ruleKind: 'semantic' }), [['proposals', 0]]);
+  });
+});
+
 describe('learningQuestion: the option of a curation (ADR 1189)', () => {
-  const proposals = [retire(), merge(), combine()].map((curation) => proposalOf(curation));
+  const curations = [retire(), merge(), combine()];
+  const proposals = curations.map((curation) => proposalOf(curation));
 
   it('numbers each curation as one line that starts with its kind, then shows its text, its scope and every rule it is about', () => {
     const { options } = learningQuestion(proposals);
@@ -181,25 +266,82 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
       ['name-the-stub', 'stub-throws'],
       ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
     ];
+    // What each shows of its scope: the line of a retire and a merge, the parts of a combine's object.
+    const scopeOf = [['every lens'], ['test'], ['globs src/**', 'language typescript']];
     for (const [at, kind] of ['retire', 'merge', 'combine'].entries()) {
       const line = options[at] ?? '';
-      const proposal = proposals[at];
+      const curation = curations[at];
       assert.ok(line.startsWith(`${at + 1}. ${kind}: `), line);
       assert.doesNotMatch(line, /[\r\n]/);
-      assert.ok(line.includes(proposal?.text ?? 'no text'), line);
-      assert.ok(line.includes(proposal?.scope ?? 'no scope'), line);
+      assert.ok(line.includes(curation?.text ?? 'no text'), line);
+      for (const shown of scopeOf[at] ?? [])
+        assert.ok(line.includes(shown), `${shown} in: ${line}`);
       for (const id of rulesOf[at] ?? []) assert.ok(line.includes(id), `${id} in: ${line}`);
     }
     assert.equal(options.at(-1), 'none');
   });
 
-  it('keeps no sources for a curation, and its id, in the order of the options', () => {
-    const { lessons } = learningQuestion([rule('a-rule'), ...proposals]);
+  it('shows the scope of a combine as parts, never as the text of an object', () => {
+    const lens = combine({ scope: { lens: 'diff/security' } });
+    const everywhere = combine({ scope: {} });
+    const [first = '', second = ''] = learningQuestion([
+      proposalOf(lens),
+      proposalOf(everywhere),
+    ]).options;
+    assert.ok(first.includes('lens diff/security'), first);
+    assert.ok(second.includes('everywhere'), second);
+    for (const line of [first, second]) assert.doesNotMatch(line, /\[object Object\]/);
+  });
+
+  it('keeps the kind, the text and the rules of a retire and a merge, and no sources, in the order of the options', () => {
+    const { lessons } = learningQuestion([
+      rule('a-rule'),
+      proposalOf(retire()),
+      proposalOf(merge()),
+    ]);
+    assert.deepEqual(lessons?.slice(1), [
+      {
+        id: 'retire-old-poll-rule',
+        kind: 'retire',
+        text: retire().text,
+        rules: ['old-poll-rule'],
+      },
+      {
+        id: 'merge-the-stub-rules',
+        kind: 'merge',
+        text: merge().text,
+        rules: ['name-the-stub', 'stub-throws'],
+      },
+    ]);
+  });
+
+  it('keeps the kind, the text, the rules, the scope and the rule kind of a combine, and no repository', () => {
+    const { lessons } = learningQuestion([proposalOf(combine())]);
     assert.deepEqual(lessons, [
-      { id: 'a-rule', sources: [cite('b1')] },
-      { id: 'retire-old-poll-rule', sources: [] },
-      { id: 'merge-the-stub-rules', sources: [] },
-      { id: 'combine-the-deadline-rules', sources: [] },
+      {
+        id: 'combine-the-deadline-rules',
+        kind: 'combine',
+        text: combine().text,
+        rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+        scope: { globs: ['src/**'], language: 'typescript' },
+        ruleKind: 'semantic',
+      },
+    ]);
+  });
+
+  it('keeps a rule beside the curations with its own text, recipe, place and sources', () => {
+    const { lessons } = learningQuestion([rule('a-rule'), proposalOf(retire())]);
+    assert.deepEqual(lessons?.slice(0, 1), [
+      {
+        id: 'a-rule',
+        kind: 'rule',
+        text: 'a-rule text',
+        sources: [cite('b1')],
+        repo: 'brewery',
+        scope: { globs: ['src/engine/**'] },
+        ruleKind: 'semantic',
+        recipe: 'nip',
+      },
     ]);
   });
 
@@ -214,7 +356,7 @@ describe('checkProposals: a curation needs no batch that cites it (ADR 1189)', (
     batches: ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false })),
     rejected,
   });
-  const keptIds = (curations: Curation[], given: LessonFacts, lessonRepeats: number) =>
+  const keptIds = (curations: (Curation | Combine)[], given: LessonFacts, lessonRepeats: number) =>
     checkProposals(
       curations.map((curation) => proposalOf(curation)),
       given,
@@ -392,7 +534,14 @@ describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 11
     assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
     const [question] = read.data.questions;
     assert.ok(question?.options[0]?.startsWith('1. retire: '), question?.options[0]);
-    assert.deepEqual(question?.lessons, [{ id: 'retire-old-poll-rule', sources: [] }]);
+    assert.deepEqual(question?.lessons, [
+      {
+        id: 'retire-old-poll-rule',
+        kind: 'retire',
+        text: retire().text,
+        rules: ['old-poll-rule'],
+      },
+    ]);
     assert.match(question?.whyBlocking ?? '', /1 of 2 proposals left out: narrow \(/);
   });
 
