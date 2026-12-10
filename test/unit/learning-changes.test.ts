@@ -611,3 +611,59 @@ describe('an accepted curation the Brewery cannot apply', () => {
     assert.match(planned.leftOut[0]?.why ?? '', /names no rule to change/);
   });
 });
+
+describe('a body that quotes a model', () => {
+  it('keeps a closing keyword and a mention in a handover line from acting on GitHub', () => {
+    const lines = storeOf([{ batch: '1-1', handover: ['done, fixes #12, thanks @someone'] }]);
+    const { body } = changeOf(plan([rule('keep-errors')], { state: lines }), 'brewery');
+    assert.ok(body.includes('evidence 1-1 gauge#1: "done, #12, thanks someone"'), body);
+    assert.doesNotMatch(body, /fixes/);
+    assert.doesNotMatch(body, /@someone/);
+  });
+});
+
+describe('two accepted proposals of one id', () => {
+  it('leaves out a combine whose id an earlier accepted rule of the Brewery writes', () => {
+    const planned = plan(
+      [rule('keep-errors'), curation('keep-errors', 'combine', ['dup-a', 'dup-b'])],
+      {
+        brewery: {
+          'house-yeast/dup-a.md': ruleFile('dup-a', 'A.'),
+          'house-yeast/dup-b.md': ruleFile('dup-b', 'B.'),
+        },
+      },
+    );
+    assert.equal(planned.leftOut.length, 1);
+    assert.match(planned.leftOut[0]?.why ?? '', /house-yeast\/keep-errors\.md .*earlier/);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), ['house-yeast/keep-errors.md']);
+    assert.equal(readRule(fileOf(change, 'house-yeast/keep-errors.md')).body, 'keep-errors text');
+    assert.doesNotMatch(change.body, /combine/);
+  });
+
+  it('leaves out a rule whose id an earlier accepted rule of the same folder writes', () => {
+    const planned = plan([rule('keep-errors'), rule('keep-errors', { text: 'second text' })]);
+    assert.equal(planned.leftOut.length, 1);
+    assert.match(planned.leftOut[0]?.why ?? '', /earlier/);
+    const change = changeOf(planned, 'brewery');
+    assert.equal(readRule(fileOf(change, 'house-yeast/keep-errors.md')).body, 'keep-errors text');
+  });
+
+  it('writes a rule of one id to two folders', () => {
+    const planned = plan([rule('keep-errors'), rule('keep-errors', { repo: 'acme/web' })], {
+      repositories: [acme('repo')],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.deepEqual(paths(changeOf(planned, 'acme/web')), ['.foedrum/house-yeast/keep-errors.md']);
+  });
+});
+
+describe('the name of a repository a rule is written to', () => {
+  it('finds the repository whatever the case of its name, and names it as the Brewery lists it', () => {
+    const planned = plan([rule('keep-errors', { repo: 'Acme/Web' })], {
+      repositories: [acme('repo')],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.deepEqual(paths(changeOf(planned, 'acme/web')), ['.foedrum/house-yeast/keep-errors.md']);
+  });
+});

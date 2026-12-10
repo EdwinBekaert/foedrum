@@ -102,15 +102,17 @@ export const planLearningChanges = ({
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
 
+  const written = (to: string, path: string): boolean => pending.get(to)?.files.has(path) === true;
+
   /** Where a rule of `repo` is written: to which change, over which base files, in which folder. */
   const placeOf = (repo: string) => {
     if (repo === BREWERY) return { to: BREWERY, base: brewery, folder: 'house-yeast' };
-    const target = repositories.find((each) => each.repo === repo);
+    // GitHub's names are not case-sensitive, so neither is the lookup nor the folder of one.
+    const target = repositories.find((each) => each.repo.toLowerCase() === repo.toLowerCase());
     if (target === undefined) return undefined;
     return target.houseYeast === 'brewery'
-      ? // GitHub's names are not case-sensitive, so neither is the folder of one.
-        { to: BREWERY, base: brewery, folder: `house-yeast/${repo.toLowerCase()}` }
-      : { to: repo, base: target.files, folder: '.foedrum/house-yeast' };
+      ? { to: BREWERY, base: brewery, folder: `house-yeast/${target.repo.toLowerCase()}` }
+      : { to: target.repo, base: target.files, folder: '.foedrum/house-yeast' };
   };
 
   const placeRule = (lesson: Extract<Lesson, { kind: 'rule' }>): Placed => {
@@ -120,6 +122,7 @@ export const planLearningChanges = ({
     }
     const path = `${place.folder}/${lesson.id}.md`;
     if (place.base[path] !== undefined) return { why: `${path} exists at the base` };
+    if (written(place.to, path)) return { why: `${path} is written by an earlier proposal` };
     return {
       repo: place.to,
       files: [{ path, text: newRuleFile(lesson, ruleSource(lesson), today) }],
@@ -132,6 +135,9 @@ export const planLearningChanges = ({
     const made = `house-yeast/${lesson.id}.md`;
     if (lesson.kind === 'combine' && brewery[made] !== undefined) {
       return { why: `${made} exists at the base` };
+    }
+    if (lesson.kind === 'combine' && written(BREWERY, made)) {
+      return { why: `${made} is written by an earlier proposal` };
     }
     const joined = lesson.kind === 'merge' ? lesson.rules.slice(1) : lesson.rules;
     for (const id of lesson.rules) {
@@ -220,7 +226,7 @@ export const planLearningChanges = ({
     change.entries.push(
       [
         `- ${placed.line}: ${unlinked(quoted(lesson.text))}`,
-        ...evidenceOfSources(state, sources).map((line) => `  - ${line}`),
+        ...evidenceOfSources(state, sources).map((line) => `  - ${unlinked(line)}`),
       ].join('\n'),
     );
   }
