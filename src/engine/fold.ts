@@ -32,6 +32,7 @@ import type {
   WaitCondition,
   WorktreeRef,
 } from '../schemas/events.ts';
+import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson } from '../schemas/lesson.ts';
 import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
@@ -201,6 +202,8 @@ export type Attempt =
       claude?: ClaudeReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
+      /** The house-yeast rules it was given and those a budget cut, which a learning list reads. */
+      houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue its prompt told it. */
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over: proposals a person reads, in no later prompt (ADR 0340). */
@@ -1408,6 +1411,7 @@ function apply(state: State, event: Event): State {
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
           ...(event.claude === undefined ? {} : { claude: event.claude }),
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
+          ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),

@@ -14,12 +14,12 @@ const ProposalSource = z.strictObject({
 /** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
 export const MOST_SOURCES = 50;
 
-/** The attempts a proposal cites: at least one, at most `MOST_SOURCES`. */
+/** The attempts a rule or guidance proposal cites: at least one, at most `MOST_SOURCES`. */
 export const ProposalSources = z.array(ProposalSource).min(1).max(MOST_SOURCES);
 
-/** A proposal as the store keeps it. */
+/** A proposal as the store keeps it: a curation (ADR 1189) cites no attempt. */
 export const Lesson = z.strictObject({
   id: PathSafeId,
-  sources: ProposalSources,
+  sources: z.array(ProposalSource).max(MOST_SOURCES),
 });
 export type Lesson = z.infer<typeof Lesson>;

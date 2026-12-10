@@ -3,7 +3,7 @@
 // (ADR 0908d). Every value a model wrote stays on its own line, so none can forge a line of ours.
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
-import type { LearningProposal } from '../schemas/learning-list.ts';
+import type { Proposed } from '../schemas/learning-list.ts';
 import type { Batch, State, Taught } from './fold.ts';
 import type { LessonFacts } from './learning-list.ts';
 import { receiptParts } from './receipt.ts';
@@ -20,6 +20,10 @@ export interface LearningsInput {
   text: string;
 }
 
+/** `items` joined by commas, or `none` for no item. */
+const listOrNone = (items: readonly (string | number)[]): string =>
+  items.length === 0 ? 'none' : items.join(', ');
+
 /** The lines of what an attempt of `batch` took and handed over, by step and then attempt number. */
 const attemptLines = (batch: Batch): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
@@ -30,13 +34,18 @@ const attemptLines = (batch: Batch): string[] =>
       .flatMap((attempt) => {
         if (attempt.phase !== 'finished') return [];
         const place = `${batch.id} ${stepId}#${attempt.attempt}`;
-        const { receipt, usage } = attempt;
+        const { receipt, usage, houseYeast } = attempt;
         const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
         for (const line of lines) seen.add(line);
         return [
           ...(receipt === undefined
             ? []
             : [`${place}: ${receiptParts(receipt, usage).join(', ')}`]),
+          ...(houseYeast === undefined
+            ? []
+            : [
+                `${place} house-yeast: selected ${listOrNone(houseYeast.selected)}; cut ${listOrNone(houseYeast.cut)}`,
+              ]),
           ...lines.map((line) => `${place} handover: ${oneLine(line)}`),
         ];
       });
@@ -66,7 +75,7 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
       const place = `${batchId} list ${taught.stepId}`;
       return [
         ...taught.proposals.map((proposal) => `${place}: ${oneLine(proposal)}`),
-        `${place} accepted: ${taught.accepted.length === 0 ? 'none' : taught.accepted.join(', ')}`,
+        `${place} accepted: ${listOrNone(taught.accepted)}`,
       ];
     }
   }
@@ -76,17 +85,18 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
  * attempt of that step, so a model cannot cite what never ran (ADR 0908e).
  */
-export const recordedSources = (
-  state: State,
-  proposals: readonly LearningProposal[],
-): LearningProposal[] =>
-  proposals.map((proposal) => ({
-    ...proposal,
-    sources: proposal.sources.filter(
-      ({ batch, step, attempt }) =>
-        state.batches.get(batch)?.steps.get(step)?.attempts.has(attempt) === true,
-    ),
-  }));
+export const recordedSources = (state: State, proposals: readonly Proposed[]): Proposed[] =>
+  proposals.map((proposal) =>
+    'sources' in proposal
+      ? {
+          ...proposal,
+          sources: proposal.sources.filter(
+            ({ batch, step, attempt }) =>
+              state.batches.get(batch)?.steps.get(step)?.attempts.has(attempt) === true,
+          ),
+        }
+      : proposal,
+  );
 
 /** Whether `taught` is a sign of a wrong recipe: a list only records what a person answered. */
 export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list' }> => {

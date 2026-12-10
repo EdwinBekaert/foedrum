@@ -9,8 +9,7 @@ House yeast is designed to stay small, relevant and enforceable ([ADR 0015](../a
    Never the whole collection for a reviewer.
 3. **Promoted to gravity readings:** a rule that can be checked mechanically (a lint rule, a search pattern, a test) becomes a deterministic check — enforced every time at zero tokens — and leaves the prompt.
    For Foedrum's own code, a rule read from a pattern of the syntax tree becomes a Biome GritQL plugin in `biome-plugins/`, which `npm run lint` runs over the files its `biome.json` override names, with a message that names the fix ([ADR 0299](../adr/0299-a-structural-rule-becomes-a-biome-gritql-plugin-whose-message-names-the-fix.md)).
-4. **Curated:** a periodic curation step merges duplicates, folds similar rules together and retires rules that have not been relevant for a long time.
-   Curation changes arrive as pull requests to the Brewery.
+4. **Curated:** the `repitch` recipe's cropper proposes merging duplicate rules, combining similar ones and retiring a rule that no attempt was given or that every reviewer it matched cut, in the same numbered list a person answers by numbers ([ADR 1189](../adr/1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md), [ADR 0015](../adr/0015-house-yeast.md)).
 5. **Suppressions are scoped too:** "do not flag this again here" applies to the reviewing brewer and to the matching scope only.
 
 **Three layers** ([ADR 0018](../adr/0018-house-yeast-layers.md)):
@@ -33,7 +32,7 @@ A repository rule replaces a Brewery rule of its id.
 The rules whose scope matches a file the batch changed, and the step's lens when a rule names one, are selected through the same code as `/brew-review` (`src/brewers/house-yeast.ts`); a step of several lenses together gets the rules each of its lenses would get apart, each once, in the order of its lenses ([ADR 0220](../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)).
 A step with no lens, which writes the change, gets the rules of every lens, whatever lens a rule names, with no token budget, so the Gauger and the Cellarman follow the rules the reviews would hold them to and no rule that matches the change is cut for its date; the Gauger's first attempt has changed nothing yet, so it gets only the rules that name neither files nor a language ([ADR 0268](../adr/0268-the-brewers-that-write-a-change-get-the-house-yeast-rules-of-every-lens.md), [ADR 0437](../adr/0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md)).
 A rule was learned from earlier reviews and can be wrong or out of date: a Taster that finds following it would make the change worse, or that the change deliberately alters what it describes, reports the rule itself as a finding with its id, and a person narrows or retires the rule ([ADR 0437](../adr/0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md)).
-Each one is an untrusted input named `houseYeast`, and the ids selected and cut, with the files left out as invalid, are recorded on the attempt's `step.finished`.
+Each one is an untrusted input named `houseYeast`, and the ids selected and cut, with the files left out as invalid, are recorded on the attempt's `step.finished`, and the `learnings` input writes them as one `house-yeast` line for each finished attempt, over every batch the store holds.
 
 **From lesson to rule:** a review finding that needed a fix, or a human review comment on a bottle, is recorded as a **candidate** on the state branch.
 When the lesson recurs, or a human asks with `/foedrum remember`, it is proposed as a rule: one Markdown file with JSON frontmatter.
@@ -43,6 +42,11 @@ A human always approves a rule.
 
 **A brewer's handover** ([ADR 0340](../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)): an out doc's `handover` is what a brewer learned, kept on its `step.finished` as a proposal, in no later prompt but that of a brewer that asks for the `learnings` input ([ADR 0908d](../adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md)).
 It is not a candidate: a person sorts the lines through the `repitch` recipe, whose read-only cropper reads them in its `learnings` input, as data under the prompt's nonce, and proposes rules and guidance changes that a person accepts by number, so a proposal reaches a later prompt only by that answer ([ADR 0908g](../adr/0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md)).
+
+**Curation** ([ADR 1189](../adr/1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md)): the cropper reads each active rule of the Brewery layer, listed with its text in its `learnings` input, against the `house-yeast` lines, and proposes a `merge`, a `combine` or a `retire`, naming the rules by id and the numbers behind it in its text.
+A retirement is for a rule that no attempt was given in the lines the cropper has, or that every reviewer it matched cut; only a reviewer has a budget, so a cut is always a reviewer's.
+A curation has no proof run, since a merge keeps the text and a retirement shows its zero use, so it cites no batch and is offered at once; a curation a person left out, matched by its id, is held to the batches the store gained after that answer, as any rejected proposal is ([ADR 0908e](../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
+A person accepts it by its number, like any proposal; nothing applies it.
 
 **Foedrum's own reviews** ([ADR 0122](../adr/0122-house-yeast-for-foedrum-s-own-reviews-candidates-in-the-main-checkout-rules-per-lens.md)): until the state branch carries them, `/brew-review` records candidates in `.foedrum/house-yeast-candidates.jsonl` of the main checkout, which every worktree shares.
 Each lens reads the rules at the base whose scope matches the change, within the budget, and the summary names the rules the budget cut and flags structural rules as promotion candidates.
