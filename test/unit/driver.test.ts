@@ -43,7 +43,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { KeptFile } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -2701,6 +2701,64 @@ describe('openDriver', () => {
       await driver.drive();
       const [planned] = recorded('step.finished');
       assert.deepStrictEqual(planned?.commentsHeard, commentsHeard);
+    });
+
+    describe('the digests of what an attempt read (ADR 1192a)', () => {
+      const read = {
+        brewer: 'b'.repeat(64),
+        inputs: [{ name: 'order', digest: 'c'.repeat(64) }],
+        comments: [{ repo: 'acme/brewery', issue: 12, id: 502, digest: 'd'.repeat(64) }],
+        rules: [{ id: 'waits', digest: 'e'.repeat(64) }],
+      };
+      /** What a runner's end holds beside its ending: the digests, as the plan gave them. */
+      const ended: object = { read };
+      const readsAndEnds = (batchId: string, stepId: string) =>
+        types(store, batchId).filter(
+          (type) => type === `attempt.read ${stepId}#1` || type === `step.finished ${stepId}#1`,
+        );
+
+      it('records them as an attempt.read event, right before the step.finished of the attempt that ended with them', async () => {
+        const { runner, end } = handRunner();
+        order('b1');
+        const driver = await open({ runner, ...manager(), sessionId: ids() });
+        await driver.drive();
+        end(plan('b1'), succeeded, { ...ended });
+        await driver.drive();
+        assert.deepStrictEqual(readsAndEnds('b1', 'plan'), [
+          'attempt.read plan#1',
+          'step.finished plan#1',
+        ]);
+        const [recorded] = store
+          .eventsAfter(0)
+          .flatMap(({ event }) => (String(event.type) === 'attempt.read' ? [event] : []));
+        assert.deepStrictEqual(
+          recorded,
+          attemptReadEvent({ ...plan('b1'), at: now.toISOString(), ...read }),
+        );
+      });
+
+      it('records them whatever the ending, as for an attempt that failed', async () => {
+        const { runner, end } = handRunner();
+        order('b1');
+        const driver = await open({ runner, ...manager(), sessionId: ids() });
+        await driver.drive();
+        end(plan('b1'), { kind: 'failed', retryable: true, reason: 'flaky' }, { ...ended });
+        await driver.drive();
+        assert.deepStrictEqual(readsAndEnds('b1', 'plan'), [
+          'attempt.read plan#1',
+          'step.finished plan#1',
+        ]);
+      });
+
+      it('records no attempt.read for an attempt whose end holds none: regression test', async () => {
+        const { runner, end } = handRunner();
+        order('b1');
+        const driver = await open({ runner, ...manager(), sessionId: ids() });
+        await driver.drive();
+        end(plan('b1'));
+        await driver.drive();
+        assert.deepStrictEqual(readsAndEnds('b1', 'plan'), ['step.finished plan#1']);
+      });
     });
 
     it('records the receipt of an attempt on its step.finished (ADR 0172)', async () => {

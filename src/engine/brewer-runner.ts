@@ -3,6 +3,7 @@
 // CLI; tests use a fake. Both settle through settleAttempt, so the rules are shared.
 
 import type {
+  AttemptReads,
   CoverageListing,
   GravityReading,
   HeardComments,
@@ -115,6 +116,8 @@ export interface AttemptEnd {
   houseYeast?: HouseYeastSelection;
   /** The highest comment id per issue the attempt's plan told it. */
   commentsHeard?: readonly HeardComments[];
+  /** The digests of what the attempt's plan had it read. */
+  read?: AttemptReads;
   /** What its out doc handed over, read as the text comes off the end. */
   handover?: readonly string[];
   /** The session claude set up, when its init matched what was asked. */

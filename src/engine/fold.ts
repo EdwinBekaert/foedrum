@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type {
   Answer,
   AskedReview,
+  AttemptReads,
   CheckoutRef,
   ClaudeReport,
   CoverageListing,
@@ -154,6 +155,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
+      /** The digests of what it read, recorded as it ended (ADR 1192a). */
+      read?: AttemptReads;
       abandoned?: true;
       /** When the Stuck that abandoned it was recorded: where its brewed time ends (ADR 1210). */
       abandonedAt?: string;
@@ -188,6 +191,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
+      /** The digests of what it read (ADR 1192a). */
+      read?: AttemptReads;
       outcome: StepOutcome;
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       outDoc?: true;
@@ -1390,6 +1395,13 @@ function apply(state: State, event: Event): State {
         orderKey(orderOfBatch(started, foldedBatch(started, event.batchId))),
       );
     }
+    case 'attempt.read': {
+      const { brewer, inputs, comments, rules } = event;
+      return updateAttempt(state, event, (current) => {
+        if (current.phase !== 'started') throw attemptError(event, 'is not started');
+        return { ...current, read: { brewer, inputs, comments, rules } };
+      });
+    }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
       // the one whose session it continues.
@@ -2019,7 +2031,7 @@ function apply(state: State, event: Event): State {
   }
 }
 
-type AttemptEvent = Extract<Event, { type: 'step.started' | 'step.finished' }>;
+type AttemptEvent = Extract<Event, { type: 'step.started' | 'attempt.read' | 'step.finished' }>;
 
 /**
  * The maps the running `fold()` call copied: it writes into those in place and copies any other
