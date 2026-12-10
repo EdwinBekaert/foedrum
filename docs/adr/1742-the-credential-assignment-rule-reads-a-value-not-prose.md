@@ -1,6 +1,6 @@
 # 1742. The credential-assignment rule reads a value, not prose
 
-Date: 2026-12-10 · Status: Accepted · Amends [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (what the retry after a failed scan is told) and [0079](0079-the-push-scans-the-batch-s-commits-for-secrets.md) (the rule that scan reads)
+Date: 2026-12-10 · Status: Accepted · Amends [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (what the retry after a failed scan is told) and [0079](0079-the-push-scans-the-batch-s-commits-for-secrets.md) (the rule that scan reads) and [0482](0482-the-default-brewers-never-run-the-whole-test-suite-or-write-a-key-as-a-literal.md) (a credential name followed by an equals sign or a colon is a hit whatever the value)
 
 ## Context
 The credential-assignment rule of `src/formats/secrets.ts` matched one of the words password, passwd, token and secret, then an equals sign or a colon, then any text.
@@ -12,6 +12,7 @@ A rewind note that quoted the phrase was left out as a secret itself.
 ## Decision
 - **The rule matches a value.** After the word, an optional closing quote, and an equals sign or a colon, the rule needs either one quoted run without spaces (double or single quotes) or one bare run of non-space characters that holds a digit.
   The pattern is one regular expression in `PATTERNS`; no skip was added to `isSkipped`.
+  The bare run holds its digit within its first 200 characters, after a class that excludes digits and spaces, so a failed search on a long line stays linear.
 - **Still found.** A password after an equals sign, a token in a JSON or YAML line with a quoted value, a secret in an env-file line, and a connection string with a password in key-value form.
 - **No longer found.** The words after a colon in prose, a word in backticks, and an English sentence: none of them is quoted with a plain quote or holds a digit.
 - **A retry after the scan names the rule.** The reason already names the kind and the place (`scannedEnding`, `src/engine/brewer-runner.ts`); when the kind is a credential assignment, `scanRetryOf` (`src/brewers/attempt-plan.ts`) adds what the rule matches, so the brewer avoids the pattern rather than moves it.
