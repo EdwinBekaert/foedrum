@@ -1174,7 +1174,8 @@ function provable(state: State, { batch, step, attempt }: ProposalSource, recipe
 /**
  * Schedules a prove attempt of the prove step of `stepId` for each rule of its list, `questions`,
  * that cites a source a prove attempt can run again, the first it cites that one can: the list is
- * asked once they all ended. Whether it scheduled any.
+ * asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
+ * recorded as skipped and schedules none.
  */
 function proveRules(
   draft: Draft,
@@ -1182,8 +1183,15 @@ function proveRules(
   stepId: string,
   questions: readonly Question[],
 ): boolean {
-  const proveId = recipeOf(draft, draft.batch(batchId)).proveStep(stepId);
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const proveId = recipe.proveStep(stepId);
   if (proveId === undefined) return false;
+  const when = recipe.skip(batch, proveId);
+  if (when !== undefined) {
+    draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
+    return false;
+  }
   const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
     lessons.flatMap((lesson) => {
       const { id } = lesson;
@@ -1614,14 +1622,21 @@ function lose(draft: Draft, command: Extract<Command, { kind: 'lose' }>): void {
 const attemptName = (batch: Batch, stepId: string, attempt: number): string =>
   `attempt ${stepId}#${attempt} of batch ${batch.id}`;
 
-/** The attempt, when it is the latest of its step and neither finished nor abandoned. */
+/**
+ * The attempt, when it is the latest of its step, or a prove attempt, and neither finished nor
+ * abandoned: the prove attempts of a step run side by side (ADR 1192e).
+ */
 function running(
   batch: Batch,
   stepId: string,
   attempt: number,
 ): Exclude<Attempt, { phase: 'finished' }> {
   const step = batch.steps.get(stepId);
-  const current = step && runningAttempt(step);
+  const found = step?.attempts.get(attempt);
+  const current =
+    found?.proof !== undefined && found.phase !== 'finished' && found.abandoned !== true
+      ? found
+      : step && runningAttempt(step);
   if (current?.attempt !== attempt) {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} is not running`);
   }
@@ -2092,8 +2107,15 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again (ADR 0168)`,
     );
   }
-  // A check step or an action has no brewer to give a note to.
   const recipe = recipeOf(draft, batch);
+  // A prove attempt is scheduled with the proof it runs, which only the end of a list chooses.
+  const proved = recipe.steps.find((id) => recipe.proveStep(id) === toStepId);
+  if (proved !== undefined) {
+    throw new Refusal(
+      `step ${toStepId} proves the list of step ${proved}: rewind to ${proved}, which asks the list again (ADR 1192e)`,
+    );
+  }
+  // A check step or an action has no brewer to give a note to.
   if (note !== undefined && (recipe.check(toStepId) || recipe.action(toStepId) !== undefined)) {
     throw new Refusal(
       `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,

@@ -1,6 +1,6 @@
 # 1192e. A prove step proves each kept rule before the list is asked
 
-Date: 2026-12-10 · Status: Accepted · Extends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a source counts when the store records that attempt; a prove attempt is no source) and [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the learnings input leaves a prove attempt out)
+Date: 2026-12-10 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a source counts when the store records that attempt; a prove attempt is no source) and Amends [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the learnings input leaves a prove attempt out)
 
 ## Context
 A learning list offers a rule on the batches that cite it, which a cropper's model wrote. Nothing runs the rule against an attempt that already happened before a person is asked to accept it. The attempt that runs a rule again is a later change; the step that schedules it, and the event that says which attempt it runs, come first.
@@ -13,12 +13,13 @@ A rule's sources are a model's text. A source that names an attempt of another r
 - **When the step that asks a list ends asking it, decide schedules one prove attempt for each rule** of its list, never for a guidance change or a curation, with the first source the rule cites that is provable: a finished attempt of the recipe the rule names, with a commit, that recorded an `attempt.read`, and is no prove attempt. A rule with no provable source gets none. With no prove attempt scheduled, the list is asked at once, as before.
 - **The list's question holds its rules**: `rules`, the id and the recipe of each rule, beside `lessons`, so decide reads them from the question the step ended with and needs no out doc.
 - **The list is asked once no prove attempt is left to end**, with the question the list's step ended with, and its answer goes on to the step after the prove step.
-- **The prove attempts of one step run side by side**: the admission lets an attempt with a `proof` start or finish whatever the step's latest attempt is.
-- **A prove attempt stays out of the learnings**: `learningsInput` writes no handover, receipt or house-yeast line of one, and `recordedSources` drops a source that names one, so what a proof hands over never reaches a cropper.
+- **The prove attempts of one step run side by side**: the admission lets an attempt with a `proof` start or finish whatever the step's latest attempt is, and the supervisor and `expire` and `lose` reach each unfinished one, so each has its deadline.
+- **A prove attempt stays out of the learnings**: `learningsInput` writes no handover, receipt or house-yeast line of one, and `recordedSources` drops a source that names one, so what a proof hands over never reaches a cropper. A retry of a prove attempt keeps its `proof` in the fold, and no rewind goes to the prove step, so no attempt of it lacks one.
+- **The prove step's `when` holds**: when it is false, decide records `step.skipped` for it, schedules no prove attempt and asks the list at once.
 
 ## Consequences
 - No shipped recipe has a `prove` step yet, and nothing starts a prove attempt: the attempt that runs a rule again, and a hold for a changed order, are later changes. Until then a recipe that names the step would wait on attempts nothing runs.
-- A person's stop and the retry rounds of a step with several attempts at once are read by the later change that runs them.
+- A person's stop and the retry rounds of a step with several attempts at once are read by the later change that runs them; a retry of a prove attempt proves what the step's latest attempt proved.
 - The source a prove attempt runs is chosen from the store, never from the model's text alone.
 
 ## Alternatives considered

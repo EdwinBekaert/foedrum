@@ -1310,6 +1310,8 @@ function apply(state: State, event: Event): State {
         const latest = Math.max(0, ...step.attempts.keys());
         const before = step.attempts.get(latest);
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
+        // A retry of a prove attempt is one: it proves what the step's latest attempt proved.
+        const proof = retry === true ? before?.proof : undefined;
         // The round a person's fix answer sends back is this one.
         const { fixing } = rest;
         // A retry, an answer or a findings round of a review round takes on the reviews recorded while
@@ -1369,6 +1371,7 @@ function apply(state: State, event: Event): State {
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
               ...(chosen === undefined ? {} : { chosen }),
+              ...(proof === undefined ? {} : { proof }),
             }),
           }),
         };
