@@ -13,8 +13,6 @@ import { receiptParts } from './receipt.ts';
 /** The answer that accepts no proposal. */
 const NONE = 'none';
 
-type Source = LessonSource;
-
 /** The attempts `proposal` cites: none for a curation (ADR 1189). */
 const sourcesOf = (proposal: Proposed): readonly LessonSource[] =>
   'sources' in proposal ? proposal.sources : [];
@@ -42,7 +40,7 @@ const cutLine = (line: string): string => {
  * then the counts of its receipt. None for an attempt that did not finish, or that the store does
  * not hold.
  */
-const evidenceOf = (state: State, { batch, step, attempt }: Source) => {
+const evidenceOf = (state: State, { batch, step, attempt }: LessonSource) => {
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
   const { receipt, usage, handover = [] } = found;
@@ -187,7 +185,7 @@ export interface ProposalCheck {
   store?: State;
 }
 
-const sameSource = (a: Source, b: Source) =>
+const sameSource = (a: LessonSource, b: LessonSource) =>
   a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
 
 /**

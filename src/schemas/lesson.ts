@@ -1,6 +1,7 @@
 // What a learning list's proposal keeps in the store beside its numbered line (ADR 0908e): its id and
 // the attempts it cites, so a later list can tell a lesson a person left out by id or by source; and
 // where a rule is written and how, or which line of a recipe's guidance a change is to (ADR 1190a).
+
 import { LensName, PathSafeId, Repo } from './ids.ts';
 import { z } from './zod.ts';
 
