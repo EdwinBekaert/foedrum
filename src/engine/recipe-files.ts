@@ -1070,11 +1070,15 @@ function checkLine(step: CheckStep): StepLoad {
 
 /**
  * Why a brewer step cannot be a child of a parallel group, or `undefined` when it can: no child
- * writes the task tree beside its siblings, nor holds the terminal while they run.
+ * writes the task tree beside its siblings, nor holds the terminal while they run, nor waits for a
+ * person's answer.
  */
 function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefined {
   if (step.interactive === true) {
     return 'is interactive: a parallel group runs its children side by side, and a session needs the terminal to itself (ADR 0222)';
+  }
+  if (step.chooses !== undefined) {
+    return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end (ADR 1752)`;
   }
   if (!isTaster(brewer)) {
     return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps (ADR 0168)`;
