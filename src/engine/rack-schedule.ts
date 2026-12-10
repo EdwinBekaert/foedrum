@@ -17,7 +17,10 @@ export const RACK_LABEL = 'recipe:rack';
 const LEARNING_RECIPE = 'repitch';
 export const LEARNING_LABEL = `recipe:${LEARNING_RECIPE}`;
 
-/** How long after the newest rack issue serve opens the next one: 4 weeks, fixed. */
+/**
+ * 4 weeks, fixed: how long after the newest rack issue serve opens the next learning issue, and how
+ * old an unanswered learning issue gets before it no longer holds the rack issue off.
+ */
 const RACK_EVERY_MS = 28 * 86_400_000;
 
 /** How long between serve's reads of the rack issues. */
@@ -178,7 +181,7 @@ const learningIssueText = (): { title: string; body: string } => ({
     '',
     'Once it has asked, Foedrum opens the rack issue: you may answer the list later, the cleanup does not wait for it.',
     '',
-    "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this learning, close the issue: the next one opens 4 weeks after this one was opened.",
+    "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this learning, close the issue: the cleanup (rack) still comes, and the next learning issue opens 4 weeks after it.",
   ].join('\n'),
 });
 
