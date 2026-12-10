@@ -21,6 +21,7 @@ import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/l
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -29,23 +30,21 @@ const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
 
 /** A rule proposal that `batches` cite, as a cropper writes it. */
-const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text: `${id} text`,
-  scope: 'src',
-  recipe: 'nip',
-  sources: batches.map(cite),
-});
+const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal =>
+  ruleOf(id, `${id} text`, batches.map(cite), { recipe: 'nip' });
 
 /**
- * A curation as a cropper writes it: the fields a rule proposal shares with it, its kind and the
- * rules it is about. The engine's proposal type has no curation kind until the change adds it.
+ * A curation as a cropper writes it: its id, its text, the one line of text that is its scope, its
+ * kind and the rules it is about. The engine's proposal type has no curation kind until the change
+ * adds it.
  */
-type Curation = Pick<LearningProposal, 'id' | 'text' | 'scope'> & {
+interface Curation {
+  id: string;
+  text: string;
+  scope: string;
   kind: 'retire' | 'merge' | 'combine';
   rules: string[];
-};
+}
 
 // A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
 // holds no rule id, so an option that shows an id shows it from `rules`.
@@ -170,7 +169,8 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
 });
 
 describe('learningQuestion: the option of a curation (ADR 1189)', () => {
-  const proposals = [retire(), merge(), combine()].map((curation) => proposalOf(curation));
+  const curations = [retire(), merge(), combine()];
+  const proposals = curations.map((curation) => proposalOf(curation));
 
   it('numbers each curation as one line that starts with its kind, then shows its text, its scope and every rule it is about', () => {
     const { options } = learningQuestion(proposals);
@@ -183,11 +183,11 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
     ];
     for (const [at, kind] of ['retire', 'merge', 'combine'].entries()) {
       const line = options[at] ?? '';
-      const proposal = proposals[at];
+      const curation = curations[at];
       assert.ok(line.startsWith(`${at + 1}. ${kind}: `), line);
       assert.doesNotMatch(line, /[\r\n]/);
-      assert.ok(line.includes(proposal?.text ?? 'no text'), line);
-      assert.ok(line.includes(proposal?.scope ?? 'no scope'), line);
+      assert.ok(line.includes(curation?.text ?? 'no text'), line);
+      assert.ok(line.includes(curation?.scope ?? 'no scope'), line);
       for (const id of rulesOf[at] ?? []) assert.ok(line.includes(id), `${id} in: ${line}`);
     }
     assert.equal(options.at(-1), 'none');
@@ -195,12 +195,15 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
 
   it('keeps no sources for a curation, and its id, in the order of the options', () => {
     const { lessons } = learningQuestion([rule('a-rule'), ...proposals]);
-    assert.deepEqual(lessons, [
-      { id: 'a-rule', sources: [cite('b1')] },
+    assert.deepEqual(lessons?.slice(1), [
       { id: 'retire-old-poll-rule', sources: [] },
       { id: 'merge-the-stub-rules', sources: [] },
       { id: 'combine-the-deadline-rules', sources: [] },
     ]);
+    assert.deepEqual(
+      lessons?.slice(0, 1).map(({ id, sources }) => ({ id, sources })),
+      [{ id: 'a-rule', sources: [cite('b1')] }],
+    );
   });
 
   it('is a question a step may end with, as it is for rules', () => {

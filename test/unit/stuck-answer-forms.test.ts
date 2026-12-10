@@ -10,28 +10,15 @@ import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { StuckOption, StuckReason } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { findingsStopReason } from '../helpers/findings-stop.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 import { blockOf, partsOf, stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const NOTE = '[--note "<text>"]';
 const offered: StuckOption[] = ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'];
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    text: 'A stub throws not implemented',
-    scope: 'test',
-    recipe: 'nip',
-    sources: [source],
-  },
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source]),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source]),
 ];
 const question = (q: string) => ({
   q,

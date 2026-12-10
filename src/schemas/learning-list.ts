@@ -78,6 +78,7 @@ const Listed = z.discriminatedUnion('status', [
 export const learningListOutDocOf = (
   recipes: readonly string[],
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
+  _repositories: readonly string[] = [],
 ): z.ZodType<ReadOutDoc> =>
   Listed.superRefine((doc, ctx) => {
     if (doc.status !== 'needs_input') return;

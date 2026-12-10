@@ -16,6 +16,7 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { proposalOf, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -63,16 +64,8 @@ const proposal = (
   id: string,
   text: string,
   sources: LearningProposal['sources'],
-  more: Partial<LearningProposal> = {},
-): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text,
-  scope: 'src/engine',
-  recipe: 'stout',
-  sources,
-  ...more,
-});
+  more: Record<string, unknown> = {},
+): LearningProposal => proposalOf(id, text, sources, more);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -132,7 +125,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
     const { options } = learningQuestion([wide, other], [], state);
     assert.equal(options.length, 3);
     assert.ok(
-      options[0]?.startsWith('1. rule: A stub throws not implemented (src/engine)'),
+      options[0]?.startsWith(`1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`),
       options[0],
     );
     assert.ok(
@@ -148,7 +141,10 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
     const question = learningQuestion([wide], [], state);
     const read = Question.safeParse(question);
     assert.ok(read.success, JSON.stringify(read.error?.issues));
-    assert.deepEqual(question.lessons, [{ id: 'wide', sources: wide.sources }]);
+    assert.deepEqual(
+      question.lessons?.map(({ id, sources }) => ({ id, sources })),
+      [{ id: 'wide', sources: wide.sources }],
+    );
     assert.equal(question.recommended, 'none');
   });
 
