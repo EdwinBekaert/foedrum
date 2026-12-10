@@ -121,6 +121,69 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "repo": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "brewery"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                        }
+                      ]
+                    },
+                    "scope": {
+                      "type": "object",
+                      "properties": {
+                        "globs": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300,
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        },
+                        "language": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9+#.-]*$"
+                        },
+                        "lens": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "ruleKind": {
+                      "type": "string",
+                      "enum": [
+                        "structural",
+                        "semantic"
+                      ]
+                    },
+                    "recipe": {
+                      "type": "string",
+                      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                    },
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "chooseWhen",
+                        "notWhen",
+                        "bestUsed"
+                      ]
                     }
                   },
                   "required": [

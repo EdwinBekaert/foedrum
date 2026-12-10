@@ -164,7 +164,7 @@ export interface PlanFacts {
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
  * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store
- * (ADR 0908e).
+ * (ADR 0908e), and each rule of it to the Brewery or one of the `repositories` (ADR 1190a).
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -173,6 +173,7 @@ export function attemptLimits(
   lenses?: readonly string[],
   choices: readonly string[] = [],
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
+  repositories: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -196,7 +197,7 @@ export function attemptLimits(
                 : name === RECIPE_CHOICE
                   ? recipeChoiceOutDocOf(choices)
                   : name === LEARNING_LIST
-                    ? learningListOutDocOf(choices, check)
+                    ? learningListOutDocOf(choices, check, repositories)
                     : name === SURVEY
                       ? SurveyOutDoc
                       : name === MUTANTS

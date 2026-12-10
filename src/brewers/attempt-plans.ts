@@ -1329,7 +1329,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
       return {
-        ...attemptLimits(found.brewer, start, found.blocking, lenses, choices, checkOfList),
+        ...attemptLimits(
+          found.brewer,
+          start,
+          found.blocking,
+          lenses,
+          choices,
+          checkOfList,
+          options.repositories?.map(({ repo }) => repo),
+        ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}
           : { findingsRoute, answers: noCommitAnswersOf(batch, ref) }),
