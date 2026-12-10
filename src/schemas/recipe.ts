@@ -366,7 +366,7 @@ export const RecipeType = z.enum(['mash', 'brew']);
 export type RecipeType = z.infer<typeof RecipeType>;
 
 /** The longest line of a recipe's guidance, in UTF-16 units. */
-const MAX_GUIDANCE_LINE = 300;
+export const MAX_GUIDANCE_LINE = 300;
 
 // One line: a line break would forge a line of the recipes input it is shown in.
 const GuidanceLine = NonEmpty.max(MAX_GUIDANCE_LINE).regex(
