@@ -9,6 +9,7 @@ import {
   BREWERY,
   GUIDANCE_FIELDS,
   MAX_PROPOSAL_LINE,
+  MOST_CURATION_RULES,
   ProposalSources,
   RuleKind,
   RuleScope,
@@ -24,9 +25,6 @@ export const LEARNING_LIST = 'learningList';
 
 /** The most proposals one list holds: a person reads each before answering. */
 export const MOST_PROPOSALS = 20;
-
-/** The most rules one curation names. */
-const MOST_CURATION_RULES = 20;
 
 const proposalLines = {
   // One path segment: a file is named by it.
@@ -63,12 +61,22 @@ const Guidance = z.strictObject({
 /** A rule or a guidance change, as its cropper writes it: it cites its sources. */
 export type LearningProposal = z.infer<typeof Rule> | z.infer<typeof Guidance>;
 
-/** A curation (ADR 1189): it names the rules it is about, by id, and cites no attempt. */
+/**
+ * A curation (ADR 1189): it names the rules it is about, by id, and cites no attempt. A combine
+ * writes a new rule to the Brewery, so it names that rule's scope and kind and no repository.
+ */
 const Curation = z.discriminatedUnion('kind', [
   z.strictObject({
     ...proposalLines,
     scope: scopeLine,
-    kind: z.enum(['merge', 'combine']),
+    kind: z.literal('merge'),
+    rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
+  }),
+  z.strictObject({
+    ...proposalLines,
+    scope: RuleScope,
+    ruleKind: RuleKind,
+    kind: z.literal('combine'),
     rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
   }),
   z.strictObject({

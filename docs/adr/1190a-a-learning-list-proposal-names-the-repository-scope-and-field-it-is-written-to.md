@@ -12,17 +12,18 @@ What a person accepts has to be what is written, so the answer needs the fields 
   - `repo`: `brewery`, or the `owner/name` of one of the Brewery's repositories;
   - `scope`: an object with `globs` (at least one, each one line of at most 300 characters), `language` (a lower-case name) and `lens` (a lens by its name or by its folder and name), each optional, as a house-yeast rule's scope is ([house yeast](../design/house-yeast.md));
   - `ruleKind`: `structural` or `semantic`.
-- A guidance change keeps its `scope` as one line of text, and has a `field`: `chooseWhen`, `notWhen` or `bestUsed`, the line of the recipe's guidance it changes. A curation is as it was.
+- A guidance change keeps its `scope` as one line of text, and has a `field`: `chooseWhen`, `notWhen` or `bestUsed`, the line of the recipe's guidance it changes. A merge and a retire are as they were.
+- A combine writes a new rule to the Brewery, so it has a `scope` object and a `ruleKind` as a rule has, and no `repo`; the option of a combine shows the parts of its scope.
 - `learningListOutDocOf` takes the names of the Brewery's repositories beside its recipes, and refuses a rule whose `repo` is neither `brewery` nor one of them, at its `repo`: the repository a rule names decides where it is written, so a model's text never picks it.
   The cropper has the `repositories` input to choose from.
 - The option of a rule shows its repository and the parts of its scope: `<n>. rule: <text> (<repo>: globs <a>, <b>; language <l>; lens <n>)`, or `(<repo>: everywhere)` for a scope of none. The option of a guidance change and of a curation shows its line of text as before.
-- The question's `lessons` keep a rule's `repo`, `scope` and `ruleKind`, and a guidance change's `recipe` and `field`, beside the id and sources. `Lesson` is read through the same schemas, so a stored `repo`, `lens` or `field` is as checked as the out doc's.
+- The question's `lessons` keep each proposal whole, by its `kind`: a rule its `text`, `sources`, `repo`, `scope`, `ruleKind` and `recipe`; a guidance change its `text`, `sources`, `recipe` and `field`; a merge and a retire their `text` and `rules`; a combine also its `scope` and `ruleKind`. A key a kind does not have is refused. `Lesson` is read through the same schemas, so a stored `repo`, `lens` or `field` is as checked as the out doc's.
 
 ## Consequences
 - The stored event and `schemas/event.json`, `schemas/step-outcome.json` change, and the cropper's out doc no longer reads a rule with a text `scope`.
 - `Repo` moves from `events.ts` to `ids.ts` (still exported from `events.ts`), since `lesson.ts` reads it and `events.ts` reads the lesson.
 - A rule's `globs` have no cap on their count, since the default prompts' limits are those the schema sets, and a limit is added with the prompt that states it.
-- No field is optional for data written before this change: nothing is published yet. A `Lesson`'s fields are optional only because a rule, a guidance change and a curation each keep a different set.
+- No field is optional for data written before this change: nothing is published yet. A `Lesson` is a union on its `kind`, so each kind holds exactly its own fields, all required.
 - Existing Brewery: nothing by hand.
 
 ## Alternatives considered

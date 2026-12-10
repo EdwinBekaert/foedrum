@@ -5,7 +5,7 @@
 import { proposeRule } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import type { Lesson } from '../schemas/lesson.ts';
+import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { State } from './fold.ts';
 import { receiptParts } from './receipt.ts';
@@ -13,10 +13,10 @@ import { receiptParts } from './receipt.ts';
 /** The answer that accepts no proposal. */
 const NONE = 'none';
 
-type Source = Lesson['sources'][number];
+type Source = LessonSource;
 
 /** The attempts `proposal` cites: none for a curation (ADR 1189). */
-const sourcesOf = (proposal: Proposed): Lesson['sources'] =>
+const sourcesOf = (proposal: Proposed): readonly LessonSource[] =>
   'sources' in proposal ? proposal.sources : [];
 
 /** The one line that says how many of `total` proposals the check left out, and why. */
@@ -70,7 +70,7 @@ const evidenceOf = (state: State, { batch, step, attempt }: Source) => {
  * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
  * there were, those without evidence included.
  */
-const evidenceOfSources = (state: State, sources: Lesson['sources']): string[] => {
+const evidenceOfSources = (state: State, sources: readonly LessonSource[]): string[] => {
   const distinct = sources.filter(
     (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
   );
@@ -81,37 +81,52 @@ const evidenceOfSources = (state: State, sources: Lesson['sources']): string[] =
   return [...shown, ...(more > 0 ? [`and ${more} more source${more === 1 ? '' : 's'}`] : [])];
 };
 
-/**
- * What an option shows of a proposal's scope: a rule's repository and the parts of its scope, which
- * the person reads to see where the rule is written and what it holds for; the line of text of
- * any other proposal.
- */
-const scopeShown = (proposal: Proposed): string => {
-  if (proposal.kind !== 'rule') return proposal.scope;
-  const { globs, language, lens } = proposal.scope;
+/** The parts of a rule's scope as one line, or `everywhere` for a scope that names none. */
+const partsOf = ({ globs, language, lens }: RuleScope): string => {
   const parts = [
     ...(globs === undefined ? [] : [`globs ${globs.join(', ')}`]),
     ...(language === undefined ? [] : [`language ${language}`]),
     ...(lens === undefined ? [] : [`lens ${lens}`]),
   ];
-  return `${proposal.repo}: ${parts.length === 0 ? 'everywhere' : parts.join('; ')}`;
+  return parts.length === 0 ? 'everywhere' : parts.join('; ');
 };
 
-/** What the store keeps of `proposal` beside its id and sources (ADR 1190a). */
+/**
+ * What an option shows of a proposal's scope: the parts of a rule's or a combine's scope, which the
+ * person reads to see what it holds for, and a rule's repository before them, to see where it is
+ * written; the line of text of any other proposal.
+ */
+const scopeShown = (proposal: Proposed): string => {
+  switch (proposal.kind) {
+    case 'rule':
+      return `${proposal.repo}: ${partsOf(proposal.scope)}`;
+    case 'combine':
+      return partsOf(proposal.scope);
+    default:
+      return proposal.scope;
+  }
+};
+
+/** What the store keeps of `proposal` (ADR 1190a), whole, by its kind. */
 const lessonOf = (proposal: Proposed): Lesson => {
-  const { id } = proposal;
-  const sources = sourcesOf(proposal);
+  const { id, text } = proposal;
   switch (proposal.kind) {
     case 'rule': {
-      const { repo, scope, ruleKind } = proposal;
-      return { id, sources, repo, scope, ruleKind };
+      const { sources, repo, scope, ruleKind, recipe } = proposal;
+      return { id, kind: 'rule', text, sources, repo, scope, ruleKind, recipe };
     }
     case 'guidance': {
-      const { recipe, field } = proposal;
-      return { id, sources, recipe, field };
+      const { sources, recipe, field } = proposal;
+      return { id, kind: 'guidance', text, sources, recipe, field };
     }
-    default:
-      return { id, sources };
+    case 'combine': {
+      const { rules, scope, ruleKind } = proposal;
+      return { id, kind: 'combine', text, rules, scope, ruleKind };
+    }
+    default: {
+      const { kind, rules } = proposal;
+      return { id, kind, text, rules };
+    }
   }
 };
 
@@ -158,7 +173,7 @@ export interface LessonFacts {
     id: string;
     batch: string;
     answeredAt: number;
-    sources: Lesson['sources'];
+    sources: readonly LessonSource[];
   }[];
 }
 

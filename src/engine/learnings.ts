@@ -127,7 +127,12 @@ export const lessonFactsOf = (state: State): LessonFacts => {
           ? []
           : each.lessons
               .filter((_, at) => !each.accepted.includes(at + 1))
-              .map(({ id, sources }) => ({ id, batch, answeredAt: each.answeredAt, sources })),
+              .map((lesson) => ({
+                id: lesson.id,
+                batch,
+                answeredAt: each.answeredAt,
+                sources: 'sources' in lesson ? lesson.sources : [],
+              })),
       ),
     ),
   };

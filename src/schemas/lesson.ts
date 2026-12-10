@@ -1,7 +1,6 @@
 // What a learning list's proposal keeps in the store beside its numbered line (ADR 0908e): its id and
 // the attempts it cites, so a later list can tell a lesson a person left out by id or by source; and
 // where a rule is written and how, or which line of a recipe's guidance a change is to (ADR 1190a).
-
 import { LensName, PathSafeId, Repo } from './ids.ts';
 import { z } from './zod.ts';
 
@@ -46,23 +45,59 @@ export const RuleScope = z.strictObject({
   lens: z.union([PathSafeId, LensName]).optional(),
 });
 
+export type RuleScope = z.infer<typeof RuleScope>;
+
 /** How a rule is checked: by a tool that reads code (`structural`), or by a model's reading. */
 export const RuleKind = z.enum(['structural', 'semantic']);
 
 /** The lines of a recipe's guidance a change may be to. */
 export const GUIDANCE_FIELDS = ['chooseWhen', 'notWhen', 'bestUsed'] as const;
 
-/**
- * A proposal as the store keeps it: a rule its repository, scope and kind; a guidance change its
- * recipe and line; a curation (ADR 1189) cites no attempt and keeps neither.
- */
-export const Lesson = z.strictObject({
+/** The most rules one curation names. */
+export const MOST_CURATION_RULES = 20;
+
+/** An attempt a rule or guidance change cites. */
+export type LessonSource = z.infer<typeof ProposalSource>;
+
+const lessonLines = {
   id: PathSafeId,
-  sources: z.array(ProposalSource).max(MOST_SOURCES),
-  repo: RuleRepo.optional(),
-  scope: RuleScope.optional(),
-  ruleKind: RuleKind.optional(),
-  recipe: PathSafeId.optional(),
-  field: z.enum(GUIDANCE_FIELDS).optional(),
-});
+  text: z.string().min(1).max(MAX_PROPOSAL_LINE),
+};
+const curationRules = z.array(PathSafeId).min(1).max(MOST_CURATION_RULES);
+
+/**
+ * A proposal as the store keeps it, by its kind: a rule its repository, scope and kind; a guidance
+ * change its recipe and line; a curation (ADR 1189) the rules it is about, and a combine, which
+ * writes a rule to the Brewery, that rule's scope and kind. A curation cites no attempt.
+ */
+export const Lesson = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...lessonLines,
+    kind: z.literal('rule'),
+    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    repo: RuleRepo,
+    scope: RuleScope,
+    ruleKind: RuleKind,
+    recipe: PathSafeId,
+  }),
+  z.strictObject({
+    ...lessonLines,
+    kind: z.literal('guidance'),
+    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    recipe: PathSafeId,
+    field: z.enum(GUIDANCE_FIELDS),
+  }),
+  z.strictObject({
+    ...lessonLines,
+    kind: z.enum(['merge', 'retire']),
+    rules: curationRules,
+  }),
+  z.strictObject({
+    ...lessonLines,
+    kind: z.literal('combine'),
+    rules: curationRules,
+    scope: RuleScope,
+    ruleKind: RuleKind,
+  }),
+]);
 export type Lesson = z.infer<typeof Lesson>;
