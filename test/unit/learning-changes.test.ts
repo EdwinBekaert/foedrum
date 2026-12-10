@@ -583,4 +583,31 @@ describe('the pull request text of a change', () => {
     assert.match(body, /sharper/);
     assert.ok(body.includes('evidence 1-1 gauge#1: "first handover line"'), body);
   });
+
+  it("keeps a mention in a proposal's text from notifying anyone", () => {
+    const planned = plan([rule('keep-errors', { text: 'ask @someone to check' })]);
+    const { body } = changeOf(planned, 'brewery');
+    assert.match(body, /ask someone to check/);
+    assert.doesNotMatch(body, /@someone/);
+  });
+});
+
+describe('an accepted curation the Brewery cannot apply', () => {
+  it('leaves out a curation that names a rule file that cannot be read, and names why', () => {
+    const planned = plan([curation('drop-bad', 'retire', ['bad-one'])], {
+      brewery: { 'house-yeast/bad-one.md': 'not a rule file' },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'drop-bad');
+    assert.match(planned.leftOut[0]?.why ?? '', /rule bad-one cannot be read/);
+  });
+
+  it('leaves out a merge of one rule, which has no other rule to retire', () => {
+    const planned = plan([curation('merge-one', 'merge', ['dup-a'])], {
+      brewery: { 'house-yeast/dup-a.md': ruleFile('dup-a', 'Keep errors.') },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'merge-one');
+    assert.match(planned.leftOut[0]?.why ?? '', /names no rule to change/);
+  });
 });

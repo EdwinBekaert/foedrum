@@ -2,8 +2,14 @@
 // change for each repository a rule is written to and one for the Brewery. Pure: it reads the base
 // files it is given and starts no process.
 
-import type { Lesson } from '../schemas/lesson.ts';
+import { formatRule, readRules } from '../brewers/house-yeast.ts';
+import { quoted } from '../checks/quoted.ts';
+import { messageOf } from '../platform/errors.ts';
+import { BREWERY, Lesson } from '../schemas/lesson.ts';
 import type { State } from './fold.ts';
+import { editGuidance } from './guidance-edit.ts';
+import { evidenceOfSources } from './learning-list.ts';
+import { unlinked } from './pull-request.ts';
 
 /** Files by their path from the root of the repository or Brewery that holds them. */
 export type BaseFiles = Readonly<Record<string, string>>;
@@ -48,7 +54,178 @@ export interface LearningChanges {
   leftOut: { id: string; why: string }[];
 }
 
-/** The changes the accepted proposals of `input` make, and the accepted proposals left out. */
-export const planLearningChanges = (_input: PlanInput): LearningChanges => {
-  throw new Error('not implemented');
+/** What one proposal writes: to which repository, which files, and the line that names it in the body. */
+type Placed = { repo: string; files: ChangedFile[]; line: string } | { why: string };
+
+/** What the answer makes of one repository so far: its files by path, and a body entry for each proposal. */
+interface Pending {
+  files: Map<string, string>;
+  entries: string[];
+}
+
+const ruleSource = (lesson: Extract<Lesson, { kind: 'rule' }>): string =>
+  ['learning list', ...new Set(lesson.sources.map(({ batch }) => batch))].join(' ');
+
+/**
+ * The changes the accepted proposals of `input` make, and the accepted proposals left out. A stored
+ * proposal is checked again, since its id, repository and recipe become a path and a repository.
+ */
+export const planLearningChanges = ({
+  lessons,
+  accepted,
+  state,
+  today,
+  brewery,
+  repositories,
+}: PlanInput): LearningChanges => {
+  const pending = new Map<string, Pending>();
+  const leftOut: LearningChanges['leftOut'] = [];
+
+  /** Where a rule of `repo` is written: to which change, over which base files, in which folder. */
+  const placeOf = (repo: string) => {
+    if (repo === BREWERY) return { to: BREWERY, base: brewery, folder: 'house-yeast' };
+    const target = repositories.find((each) => each.repo === repo);
+    if (target === undefined) return undefined;
+    return target.houseYeast === 'brewery'
+      ? // GitHub's names are not case-sensitive, so neither is the folder of one.
+        { to: BREWERY, base: brewery, folder: `house-yeast/${repo.toLowerCase()}` }
+      : { to: repo, base: target.files, folder: '.foedrum/house-yeast' };
+  };
+
+  const placeRule = (lesson: Extract<Lesson, { kind: 'rule' }>): Placed => {
+    const place = placeOf(lesson.repo);
+    if (place === undefined) {
+      return { why: `repository ${lesson.repo} is not one the Brewery lists` };
+    }
+    const path = `${place.folder}/${lesson.id}.md`;
+    if (place.base[path] !== undefined) return { why: `${path} exists at the base` };
+    const rule = {
+      id: lesson.id,
+      scope: lesson.scope,
+      kind: lesson.ruleKind,
+      source: ruleSource(lesson),
+      created: today,
+      status: 'active' as const,
+    };
+    return {
+      repo: place.to,
+      files: [{ path, text: formatRule(rule, lesson.text) }],
+      line: `rule ${lesson.id} written to ${path}`,
+    };
+  };
+
+  const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
+    const files = new Map<string, string>();
+    const made = `house-yeast/${lesson.id}.md`;
+    if (lesson.kind === 'combine' && brewery[made] !== undefined) {
+      return { why: `${made} exists at the base` };
+    }
+    const joined = lesson.kind === 'merge' ? lesson.rules.slice(1) : lesson.rules;
+    for (const id of lesson.rules) {
+      const path = `house-yeast/${id}.md`;
+      // An earlier curation of the answer may have made or changed the rule.
+      const text = pending.get(BREWERY)?.files.get(path) ?? brewery[path];
+      if (text === undefined) return { why: `rule ${id} is not in the Brewery's house-yeast/` };
+      const read = readRules([{ path, text }]);
+      const found = read.rules[0];
+      if (found === undefined) {
+        return {
+          why: `rule ${id} cannot be read: ${read.invalid.map((one) => one.reason).join('; ')}`,
+        };
+      }
+      if (joined.includes(id)) {
+        files.set(path, formatRule({ ...found.rule, status: 'retired' }, found.body));
+      }
+    }
+    if (lesson.kind === 'combine') {
+      const rule = {
+        id: lesson.id,
+        scope: lesson.scope,
+        kind: lesson.ruleKind,
+        source: `combine of ${lesson.rules.join(', ')}`,
+        created: today,
+        status: 'active' as const,
+      };
+      files.set(made, formatRule(rule, lesson.text));
+    }
+    if (files.size === 0) return { why: 'it names no rule to change' };
+    return {
+      repo: BREWERY,
+      files: [...files].map(([path, text]) => ({ path, text })),
+      line: `${lesson.kind} ${lesson.id} of rules ${lesson.rules.join(', ')}`,
+    };
+  };
+
+  const placeGuidance = (lesson: Extract<Lesson, { kind: 'guidance' }>): Placed => {
+    const own = `recipes/${lesson.recipe}.jsonc`;
+    const shipped = `defaults/recipes/${lesson.recipe}.jsonc`;
+    // The Brewery's own copy replaces a default, so it is the one a change goes into.
+    const copies = [
+      { to: BREWERY, path: own, text: brewery[own] },
+      ...repositories.map(({ repo, files }) => ({ to: repo, path: shipped, text: files[shipped] })),
+    ];
+    const place = copies.find(({ text }) => text !== undefined);
+    if (place?.text === undefined) {
+      return { why: `no copy of recipe ${lesson.recipe} is held by the Brewery or a repository` };
+    }
+    try {
+      const text = editGuidance(
+        pending.get(place.to)?.files.get(place.path) ?? place.text,
+        lesson.field,
+        lesson.text,
+      );
+      return {
+        repo: place.to,
+        files: [{ path: place.path, text }],
+        line: `guidance ${lesson.id} to ${lesson.field} of recipe ${lesson.recipe}`,
+      };
+    } catch (error) {
+      return { why: `recipe ${lesson.recipe}: ${messageOf(error)}` };
+    }
+  };
+
+  for (const number of accepted) {
+    const proposal = lessons[number - 1];
+    if (proposal === undefined) throw new Error(`no proposal numbered ${number}`);
+    const parsed = Lesson.safeParse(proposal);
+    if (!parsed.success) {
+      leftOut.push({
+        id: proposal.id,
+        why: parsed.error.issues
+          .map(({ path, message }) => `${path.join('.')}: ${message}`)
+          .join('; '),
+      });
+      continue;
+    }
+    const lesson = parsed.data;
+    const placed =
+      lesson.kind === 'rule'
+        ? placeRule(lesson)
+        : lesson.kind === 'guidance'
+          ? placeGuidance(lesson)
+          : placeCuration(lesson);
+    if ('why' in placed) {
+      leftOut.push({ id: lesson.id, why: placed.why });
+      continue;
+    }
+    const change: Pending = pending.get(placed.repo) ?? { files: new Map(), entries: [] };
+    pending.set(placed.repo, change);
+    for (const { path, text } of placed.files) change.files.set(path, text);
+    const sources = 'sources' in lesson ? lesson.sources : [];
+    change.entries.push(
+      [
+        `- ${placed.line}: ${unlinked(quoted(lesson.text))}`,
+        ...evidenceOfSources(state, sources).map((line) => `  - ${line}`),
+      ].join('\n'),
+    );
+  }
+
+  return {
+    changes: [...pending].map(([repo, { files, entries }]) => ({
+      repo,
+      files: [...files].map(([path, text]) => ({ path, text })),
+      body: ['A person accepted these proposals of a learning list:', '', ...entries].join('\n'),
+    })),
+    leftOut,
+  };
 };
