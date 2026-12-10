@@ -37,6 +37,8 @@ export const answerForms = {
   proposals: [ACCEPT_SOME, ACCEPT_NONE],
   // The answer to a recipe choice takes no note: no brewer reads it.
   recipe: '"<recipe>"',
+  // The answers to a stop on a secret take no note: no brewer reads them.
+  sanitize: ['continue', 'keep', 'stop'],
 };
 
 /** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
@@ -53,7 +55,7 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'sanitize':
-      return ['continue', 'keep', 'stop'];
+      return answerForms.sanitize;
     case 'needs_input':
       if (reason.choosesRecipe === true) return [answerForms.recipe];
       return listsProposals(reason)

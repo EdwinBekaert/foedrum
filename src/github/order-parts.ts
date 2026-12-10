@@ -25,15 +25,20 @@ export const githubOrderParts =
   async (batch: Batch, signal?: AbortSignal): Promise<OrderPartText[]> => {
     const { repo, issue } = batch;
     if (repo === undefined) return [];
-    const found = await readIssueAs(reads, repo, { issue, repo }, GitHubOrderIssue, signal).catch(
-      (error: unknown) => {
-        // A person deleted the issue, with its comments: a batch brews on.
-        if (error instanceof GitHubRefusal && error.deleted) return undefined;
-        throw error;
-      },
-    );
-    if (found === undefined) return [];
-    const activity = await githubOrderActivity(reads, client)(repo, issue, signal);
+    // The issue is read after its activity: an edit between the two reads then dates the text by
+    // the activity's older time, so the next attempt scans the edit again.
+    const read = async () => {
+      const activity = await githubOrderActivity(reads, client)(repo, issue, signal);
+      const found = await readIssueAs(reads, repo, { issue, repo }, GitHubOrderIssue, signal);
+      return { activity, found };
+    };
+    const both = await read().catch((error: unknown) => {
+      // A person deleted the issue, with its comments: a batch brews on.
+      if (error instanceof GitHubRefusal && error.deleted) return undefined;
+      throw error;
+    });
+    if (both === undefined) return [];
+    const { activity, found } = both;
     return orderPartsOf(
       {
         title: found.title ?? '',
