@@ -102,7 +102,14 @@ export const planLearningChanges = ({
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
 
-  const written = (to: string, path: string): boolean => pending.get(to)?.files.has(path) === true;
+  /** Why a new file cannot take `path` of the change `to` over `base`, or undefined when it can. */
+  const takenWhy = (base: BaseFiles, to: string, path: string): string | undefined => {
+    if (base[path] !== undefined) return `${path} exists at the base`;
+    if (pending.get(to)?.files.has(path) === true) {
+      return `${path} is written by an earlier proposal`;
+    }
+    return undefined;
+  };
 
   /** Where a rule of `repo` is written: to which change, over which base files, in which folder. */
   const placeOf = (repo: string) => {
@@ -121,8 +128,8 @@ export const planLearningChanges = ({
       return { why: `repository ${lesson.repo} is not one the Brewery lists` };
     }
     const path = `${place.folder}/${lesson.id}.md`;
-    if (place.base[path] !== undefined) return { why: `${path} exists at the base` };
-    if (written(place.to, path)) return { why: `${path} is written by an earlier proposal` };
+    const why = takenWhy(place.base, place.to, path);
+    if (why !== undefined) return { why };
     return {
       repo: place.to,
       files: [{ path, text: newRuleFile(lesson, ruleSource(lesson), today) }],
@@ -133,12 +140,8 @@ export const planLearningChanges = ({
   const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
     const files = new Map<string, string>();
     const made = `house-yeast/${lesson.id}.md`;
-    if (lesson.kind === 'combine' && brewery[made] !== undefined) {
-      return { why: `${made} exists at the base` };
-    }
-    if (lesson.kind === 'combine' && written(BREWERY, made)) {
-      return { why: `${made} is written by an earlier proposal` };
-    }
+    const taken = lesson.kind === 'combine' ? takenWhy(brewery, BREWERY, made) : undefined;
+    if (taken !== undefined) return { why: taken };
     const joined = lesson.kind === 'merge' ? lesson.rules.slice(1) : lesson.rules;
     for (const id of lesson.rules) {
       const path = `house-yeast/${id}.md`;
