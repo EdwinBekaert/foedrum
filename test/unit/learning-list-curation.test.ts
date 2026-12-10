@@ -1,0 +1,404 @@
+// The three kinds of curation a learning list proposes beside rules and guidance changes (ADR 1189):
+// merging duplicate rules, combining similar ones and retiring one that no attempt was given or that
+// every reviewer cut. A curation names the rules it is about and no recipe or sources; it has no proof
+// run, so no count of batches holds it back until a person has left it out; a person decides it by its
+// number in the same answer. Parsed out docs, the check, the question and the fold's facts; no process.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { fold } from '../../src/engine/fold.ts';
+import {
+  checkProposals,
+  type LessonFacts,
+  learningQuestion,
+} from '../../src/engine/learning-list.ts';
+import { lessonFactsOf } from '../../src/engine/learnings.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
+import { Question } from '../../src/schemas/step-outcome.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { ordered } from '../helpers/lens-events.ts';
+import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+
+const at = '2026-10-15T12:00:00.000Z';
+const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
+
+/** A rule proposal that `batches` cite, as a cropper writes it. */
+const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal => ({
+  id,
+  kind: 'rule',
+  text: `${id} text`,
+  scope: 'src',
+  recipe: 'nip',
+  sources: batches.map(cite),
+});
+
+/**
+ * A curation as a cropper writes it: the fields a rule proposal shares with it, its kind and the
+ * rules it is about. The engine's proposal type has no curation kind until the change adds it.
+ */
+type Curation = Pick<LearningProposal, 'id' | 'text' | 'scope'> & {
+  kind: 'retire' | 'merge' | 'combine';
+  rules: string[];
+};
+
+// A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
+// holds no rule id, so an option that shows an id shows it from `rules`.
+const retire = (fields: Partial<Curation> = {}): Curation => ({
+  id: 'retire-old-poll-rule',
+  kind: 'retire',
+  text: 'No attempt was given it in 14 attempts of 6 batches',
+  scope: 'every lens',
+  rules: ['old-poll-rule'],
+  ...fields,
+});
+const merge = (fields: Partial<Curation> = {}): Curation => ({
+  id: 'merge-the-stub-rules',
+  kind: 'merge',
+  text: 'Both say a stub throws not implemented, in the same words',
+  scope: 'test',
+  rules: ['name-the-stub', 'stub-throws'],
+  ...fields,
+});
+const combine = (fields: Partial<Curation> = {}): Curation => ({
+  id: 'combine-the-deadline-rules',
+  kind: 'combine',
+  text: 'Both say a wait names its deadline, for a poll and for a retry',
+  scope: 'src',
+  rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+  ...fields,
+});
+
+/** A curation in the type the engine takes, which is one of its kinds once the change is built. */
+const proposalOf = (curation: Curation): LearningProposal =>
+  curation as unknown as LearningProposal;
+
+const listing = (proposals: unknown[]) => ({
+  status: 'needs_input',
+  summary: 'Proposals to accept',
+  proposals,
+});
+
+describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () => {
+  const schema = () => learningListOutDocOf(['nip']);
+
+  for (const [kind, curation] of [
+    ['retire', retire()],
+    ['merge', merge()],
+    ['combine', combine()],
+  ] as const) {
+    it(`reads a ${kind} proposal that names its rules and carries no recipe and no sources`, () => {
+      const read = schema().safeParse(listing([curation]));
+      assert.ok(read.success, JSON.stringify(read.error?.issues));
+      assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+      assert.ok(read.data.questions[0]?.options[0]?.startsWith(`1. ${kind}: `), read.data.summary);
+    });
+  }
+
+  it('numbers a curation among rules and guidance changes in one list, in the order it is written', () => {
+    const read = schema().safeParse(listing([rule('a-rule'), retire(), merge(), combine()]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    const [question, ...more] = read.data.questions;
+    assert.deepEqual(more, [], 'one question for the whole list');
+    assert.deepEqual(
+      question?.options.map((line) => line.split(':')[0]),
+      ['1. rule', '2. retire', '3. merge', '4. combine', 'none'],
+    );
+  });
+
+  it('refuses a merge that names one rule: a merge joins at least two, at its rules', () => {
+    const read = schema().safeParse(listing([merge({ rules: ['name-the-stub'] })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('refuses a combine that names one rule: a combine joins at least two, at its rules', () => {
+    const read = schema().safeParse(listing([combine({ rules: ['poll-needs-a-deadline'] })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('refuses a retire that names no rule, at its rules', () => {
+    const read = schema().safeParse(listing([retire({ rules: [] })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('reads a merge that names 20 rules and refuses one that names 21, at its rules', () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, at) => `old-rule-${at + 1}`);
+    assert.equal(schema().safeParse(listing([merge({ rules: ids(20) })])).success, true);
+    const read = schema().safeParse(listing([merge({ rules: ids(21) })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('refuses a curation that names a path as one of its rules: a rule is named by its id', () => {
+    const read = schema().safeParse(listing([retire({ rules: ['../old-poll-rule'] })]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('rules')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+
+  it('still refuses a rule proposal that cites no source (regression test)', () => {
+    const read = schema().safeParse(listing([{ ...rule('a-rule'), sources: [] }]));
+    assert.equal(read.success, false);
+    assert.ok(
+      read.error?.issues.some(({ path }) => path.includes('sources')),
+      JSON.stringify(read.error?.issues),
+    );
+  });
+});
+
+describe('learningQuestion: the option of a curation (ADR 1189)', () => {
+  const proposals = [retire(), merge(), combine()].map((curation) => proposalOf(curation));
+
+  it('numbers each curation as one line that starts with its kind, then shows its text, its scope and every rule it is about', () => {
+    const { options } = learningQuestion(proposals);
+    assert.equal(options.length, proposals.length + 1);
+    // The text of each holds none of its rules' ids, so an id on the line comes from its `rules`.
+    const rulesOf = [
+      ['old-poll-rule'],
+      ['name-the-stub', 'stub-throws'],
+      ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+    ];
+    for (const [at, kind] of ['retire', 'merge', 'combine'].entries()) {
+      const line = options[at] ?? '';
+      const proposal = proposals[at];
+      assert.ok(line.startsWith(`${at + 1}. ${kind}: `), line);
+      assert.doesNotMatch(line, /[\r\n]/);
+      assert.ok(line.includes(proposal?.text ?? 'no text'), line);
+      assert.ok(line.includes(proposal?.scope ?? 'no scope'), line);
+      for (const id of rulesOf[at] ?? []) assert.ok(line.includes(id), `${id} in: ${line}`);
+    }
+    assert.equal(options.at(-1), 'none');
+  });
+
+  it('keeps no sources for a curation, and its id, in the order of the options', () => {
+    const { lessons } = learningQuestion([rule('a-rule'), ...proposals]);
+    assert.deepEqual(lessons, [
+      { id: 'a-rule', sources: [cite('b1')] },
+      { id: 'retire-old-poll-rule', sources: [] },
+      { id: 'merge-the-stub-rules', sources: [] },
+      { id: 'combine-the-deadline-rules', sources: [] },
+    ]);
+  });
+
+  it('is a question a step may end with, as it is for rules', () => {
+    const read = Question.safeParse(learningQuestion(proposals));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+  });
+});
+
+describe('checkProposals: a curation needs no batch that cites it (ADR 1189)', () => {
+  const facts = (rejected: LessonFacts['rejected'] = []): LessonFacts => ({
+    batches: ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false })),
+    rejected,
+  });
+  const keptIds = (curations: Curation[], given: LessonFacts, lessonRepeats: number) =>
+    checkProposals(
+      curations.map((curation) => proposalOf(curation)),
+      given,
+      lessonRepeats,
+    ).kept.map(({ id }) => id);
+
+  it('keeps a curation that cites nothing at a lessonRepeats of 2, and still refuses a rule one batch cites', () => {
+    const result = checkProposals([rule('narrow'), proposalOf(retire())], facts(), 2);
+    assert.deepEqual(
+      result.kept.map(({ id }) => id),
+      ['retire-old-poll-rule'],
+    );
+    assert.deepEqual(
+      result.refused.map(({ id }) => id),
+      ['narrow'],
+    );
+  });
+
+  it('keeps each of the three kinds, in the order they were written', () => {
+    assert.deepEqual(keptIds([merge(), retire(), combine()], facts(), 3), [
+      'merge-the-stub-rules',
+      'retire-old-poll-rule',
+      'combine-the-deadline-rules',
+    ]);
+  });
+
+  /** A curation the list of b2 left out, answered once `answeredAt` batches were in the store. */
+  const leftOut = (answeredAt: number, id = 'retire-old-poll-rule') => [
+    { id, batch: 'b2', answeredAt, sources: [] },
+  ];
+
+  it('holds a curation a person left out to the batches the store gained after that answer: two are enough at a lessonRepeats of 2', () => {
+    assert.deepEqual(keptIds([retire()], facts(leftOut(3)), 2), ['retire-old-poll-rule']);
+  });
+
+  it('refuses a curation a person left out when only one batch came after that answer, saying how many count', () => {
+    const result = checkProposals([proposalOf(retire())], facts(leftOut(4)), 2);
+    assert.deepEqual(result.kept, []);
+    assert.deepEqual(
+      result.refused.map(({ id }) => id),
+      ['retire-old-poll-rule'],
+    );
+    assert.notEqual(result.refused[0]?.why, '');
+  });
+
+  it('counts the batch just after the answer for one and the batches before it for nothing, as for a rule', () => {
+    assert.deepEqual(keptIds([retire()], facts(leftOut(4)), 1), ['retire-old-poll-rule']);
+    assert.deepEqual(keptIds([retire()], facts(leftOut(5)), 1), []);
+  });
+
+  it('leaves a curation alone when the one a person left out has another id', () => {
+    assert.deepEqual(keptIds([retire()], facts(leftOut(5, 'retire-another-rule')), 2), [
+      'retire-old-poll-rule',
+    ]);
+  });
+});
+
+describe('lessonFactsOf: a person decides a curation by its number in the same answer (ADR 1189)', () => {
+  /** Batch `batchId`'s crop step asked `question`, and a person accepted `numbers`. */
+  const answered = (batchId: string, question: Question, numbers: number[]): Event[] => {
+    const ref = { batchId, stepId: 'crop', attempt: 1 };
+    return [
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, at }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at,
+        outcome: { kind: 'needs_input', questions: [question] },
+      }),
+      eventBuilders['batch.stuck']({
+        batchId,
+        reason: { kind: 'needs_input', stepId: 'crop', questions: [question] },
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+        at,
+      }),
+      eventBuilders['input.received']({
+        batchId,
+        stepId: 'crop',
+        answers: [{ q: question.q, answer: numbers.join(',') }],
+      }),
+      eventBuilders['batch.resumed']({ batchId, action: 'answer', accepted: numbers }),
+    ];
+  };
+
+  const question = learningQuestion([rule('a-rule'), proposalOf(retire()), proposalOf(merge())]);
+  const left = (numbers: number[]) =>
+    lessonFactsOf(
+      fold([
+        ...ordered('b1', 1, 'pint'),
+        ...ordered('b2', 2, 'pint'),
+        ...answered('b2', question, numbers),
+      ]),
+    ).rejected;
+
+  it('lists a curation the answer left out, with no sources, as it lists a rule', () => {
+    assert.deepEqual(left([1]), [
+      { id: 'retire-old-poll-rule', batch: 'b2', answeredAt: 2, sources: [] },
+      { id: 'merge-the-stub-rules', batch: 'b2', answeredAt: 2, sources: [] },
+    ]);
+  });
+
+  it('lists no curation the answer accepted by its number, beside a rule and a curation it left out', () => {
+    assert.deepEqual(left([2]), [
+      { id: 'a-rule', batch: 'b2', answeredAt: 2, sources: [cite('b1')] },
+      { id: 'merge-the-stub-rules', batch: 'b2', answeredAt: 2, sources: [] },
+    ]);
+  });
+
+  it('lists every proposal, curation included, when the answer is none', () => {
+    assert.deepEqual(left([]), [
+      { id: 'a-rule', batch: 'b2', answeredAt: 2, sources: [cite('b1')] },
+      { id: 'retire-old-poll-rule', batch: 'b2', answeredAt: 2, sources: [] },
+      { id: 'merge-the-stub-rules', batch: 'b2', answeredAt: 2, sources: [] },
+    ]);
+  });
+});
+
+/** A Brewery whose recipe `cropping` has a crop step that chooses proposals, and a recipe `other`. */
+const croppingBrewery = (cropping: string, other: string) => {
+  const loaded = loadRecipes({
+    recipes: [
+      {
+        path: `recipes/${cropping}.jsonc`,
+        text: recipeText(cropping, [brewerStep('crop', 'cropper', { chooses: 'proposals' })]),
+      },
+      {
+        path: `recipes/${other}.jsonc`,
+        text: recipeText(other, [brewerStep(undefined, 'brewer')]),
+      },
+    ],
+    brewers: [
+      {
+        path: 'brewers/cropper.md',
+        text: brewerText('cropper', { output: { doc: 'crop.md', schema: 'learningList' } }),
+      },
+      { path: 'brewers/brewer.md', text: brewerText('brewer') },
+    ],
+  });
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  return loaded;
+};
+
+describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 1189)', () => {
+  const loaded = croppingBrewery('pale', 'nip');
+  const ref = { batchId: '12-1', stepId: 'crop', attempt: 1 };
+  const events: Event[] = [
+    ...['e1', 'e2'].flatMap((batchId, issue) => ordered(batchId, issue + 1, 'nip')),
+    ...ordered('12-1', 12, 'pale'),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    ...['e1', 'e2'].map((batchId) =>
+      eventBuilders['step.scheduled']({ batchId, stepId: 'taste', attempt: 1, deadlineAt: at }),
+    ),
+  ];
+
+  const schema = () =>
+    createAttemptPlans({
+      state: () => fold(events),
+      brewers: loaded.brewers,
+      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      sandbox: false,
+      workRoot: join('/root'),
+      env: { base: {}, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Propose what the Brewery learned.',
+      orderComments: async () => [],
+      lessonRepeats: 2,
+    }).limits(ref).outDoc.schema;
+
+  it('offers a curation that no batch cites, and leaves out the rule one batch cites', () => {
+    const read = schema().safeParse(listing([rule('narrow', ['e1']), retire()]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    const [question] = read.data.questions;
+    assert.ok(question?.options[0]?.startsWith('1. retire: '), question?.options[0]);
+    assert.deepEqual(question?.lessons, [{ id: 'retire-old-poll-rule', sources: [] }]);
+    assert.match(question?.whyBlocking ?? '', /1 of 2 proposals left out: narrow \(/);
+  });
+
+  it('asks the question of a list that holds only a curation, and does not end it done', () => {
+    const read = schema().safeParse(listing([merge()]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.equal(read.data.status, 'needs_input');
+  });
+});
