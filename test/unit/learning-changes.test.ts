@@ -390,6 +390,27 @@ describe('an accepted curation', () => {
     assert.deepEqual(paths(change), ['house-yeast/dup-b.md']);
     assert.equal(readRule(fileOf(change, 'house-yeast/dup-b.md')).rule.status, 'retired');
   });
+
+  it('lets a curation name a rule an earlier curation of the answer made, which the base does not hold', () => {
+    const planned = plan(
+      [
+        curation('one-way', 'combine', ['dup-a', 'dup-b'], { text: 'Handle errors one way.' }),
+        curation('drop-one-way', 'retire', ['one-way']),
+      ],
+      { brewery, today: '2026-12-11' },
+    );
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), [
+      'house-yeast/dup-a.md',
+      'house-yeast/dup-b.md',
+      'house-yeast/one-way.md',
+    ]);
+    const made = readRule(fileOf(change, 'house-yeast/one-way.md'));
+    assert.equal(made.rule.status, 'retired');
+    assert.equal(made.rule.created, '2026-12-11');
+    assert.equal(made.body, 'Handle errors one way.');
+  });
 });
 
 describe('an accepted guidance change', () => {
