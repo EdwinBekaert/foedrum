@@ -14,7 +14,7 @@ import {
   type Step,
 } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -240,6 +240,47 @@ describe('fold', () => {
       ],
     );
     for (const state of states) assert.deepStrictEqual(batch(state).lane, { kind: 'brewing' });
+  });
+
+  it('keeps the digests an attempt recorded of what it read, from the record through its finish (ADR 1192a)', () => {
+    const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const read = {
+      brewer: 'b'.repeat(64),
+      inputs: [{ name: 'order', digest: 'c'.repeat(64) }],
+      comments: [{ repo: 'acme/api', issue: 100, id: 501, digest: 'd'.repeat(64) }],
+      rules: [{ id: 'waits', digest: 'e'.repeat(64) }],
+    };
+    const outcome = { kind: 'cancelled' } as const;
+    const recorded: Event[] = [
+      ordered,
+      scheduled,
+      eventBuilders['step.started']({ ...base, at: startedAt, session }),
+      attemptReadEvent({ ...base, at: startedAt, ...read }),
+    ];
+    const reading = fold(recorded);
+    const ended = fold([
+      ...recorded,
+      eventBuilders['step.finished']({ ...base, at: finishedAt, outcome }),
+    ]);
+    assert.deepStrictEqual(batch(reading).steps.get('plan')?.attempts.get(1), {
+      phase: 'started',
+      attempt: 1,
+      deadlineAt,
+      startedAt,
+      session,
+      read,
+    });
+    assert.deepStrictEqual(batch(ended).steps.get('plan')?.attempts.get(1), {
+      phase: 'finished',
+      attempt: 1,
+      deadlineAt,
+      startedAt,
+      finishedAt,
+      session,
+      outcome,
+      read,
+    });
+    assert.deepStrictEqual(batch(reading).lane, { kind: 'brewing' });
   });
 
   it('keeps the worktree an attempt was given from its start through its finish', () => {
