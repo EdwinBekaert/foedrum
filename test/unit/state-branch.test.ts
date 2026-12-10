@@ -22,7 +22,12 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy, type Unbuilt } from '../helpers/events.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  recipeChosenBy,
+  type Unbuilt,
+} from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
@@ -82,7 +87,13 @@ const stops = (fn: () => unknown, message: RegExp): void => {
 describe('logPathOf', () => {
   // Typed as a record so that a new event type fails the typecheck until it is placed; the events of
   // the secret scan of a claimed issue are placed by test/unit/order-secret-events.test.ts.
+  // An attempt's digests go with its batch (ADR 1192a); spread in so that the record type-checks
+  // before and after the union holds the event.
+  const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
+    'attempt.read': [attemptReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
+    ...attemptReadPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),

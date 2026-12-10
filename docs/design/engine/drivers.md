@@ -18,7 +18,7 @@ flowchart TD
   P -->|"yes"| I["start an intake pass, not awaited<br/>order, claim, route"]
   P -->|"no"| R
   I --> R{"an hour since the last rack read,<br/>no rate-limit pause?"}
-  R -->|"yes"| K["read the recipe:rack issues, not awaited<br/>open one when due"]
+  R -->|"yes"| K["read the recipe:rack and recipe:repitch issues, not awaited<br/>open the learning or the rack issue when due"]
   R -->|"no"| T
   K --> T["driver tick: leases, supervisor,<br/>effects, attempts, effects"]
   T --> Z{"stop signal?"}
@@ -27,9 +27,13 @@ flowchart TD
 ```
 
 - **Autonomous:** the Cellar (`foedrum serve`) picks up orders and commands from GitHub, and later from the Brewhouse dashboard.
-  Where the Brewery has a `rack` recipe, it opens a Brewery issue labelled `recipe:rack` every 4 weeks, so the Brewery is cleaned without anyone remembering to ([ADR 0387](../../adr/0387-serve-opens-a-rack-issue-every-4-weeks.md)).
-  It keeps no date: at its start and then at most once an hour, beside the ticks and never awaited by one, it reads the Brewery's issues labelled `recipe:rack`, open or closed, and opens one when every one is closed and the newest was opened 28 days ago or more, or, while there is none, once the oldest batch in the store was ordered 28 days ago or more (`createRackSchedule`, `src/engine/rack-schedule.ts`; `githubRackIssues`, `src/github/rack-issues.ts`).
-  The issue names what the Brewery's own rack steps do, with their ages, and that nothing runs until `foedrum approve <n>`; a person skips a cleanup by closing the issue, and the next one opens 4 weeks after that one was opened.
+  Where the Brewery has a `rack` recipe, it opens a learning issue every 4 weeks, and the rack issue once that learning batch has asked its list, so the Brewery learns before it is cleaned and without anyone remembering to ([ADR 0387](../../adr/0387-serve-opens-a-rack-issue-every-4-weeks.md), [ADR 1191](../../adr/1191-serve-opens-a-learning-issue-every-4-weeks-and-the-rack-issue-once-its-list-is-asked.md)).
+  It keeps no date: at its start and then at most once an hour, beside the ticks and never awaited by one, it reads the Brewery's issues labelled `recipe:rack` and `recipe:repitch`, open or closed.
+  At the 4-weekly time, when every rack issue is closed and the newest was opened 28 days ago or more, or, while there is none, once the oldest batch in the store was ordered 28 days ago or more, it opens a Brewery issue labelled `recipe:repitch`, the learning issue.
+  Once the batch of the newest learning issue, when it is newer than every rack issue and none is open, has asked its list of proposals (it was Stuck with it, though a person may have answered since) or ended without one (no proposal kept, or cancelled), it opens the rack issue; rack does not wait for the answer.
+  A learning issue that is closed, or 28 days old, with its batch never having asked does not hold the rack issue off: it opens then, and the next learning issue 4 weeks after that rack issue (`createRackSchedule`, `learningAsked`, `src/engine/rack-schedule.ts`; `githubLearningIssues`, `githubRackIssues`, `src/github/rack-issues.ts`).
+  A person can still start a learning run at any time with a Brewery issue labelled `recipe:repitch`.
+  Each issue says what it does and that nothing runs until `foedrum approve <n>`, the rack issue naming the Brewery's own rack steps with their ages; a person skips a cleanup by closing the issue, and the next one opens 4 weeks after that one was opened.
   A read or an open that fails opens nothing and says so in one line, and the next read an hour later tries again.
   Once rack ran to its end, the engine closes its issue with the comment `Rack ran; Foedrum closes this cleanup.`, so the next one can open (`dueClose`, `src/engine/brewery-closes.ts`).
   The intake orders it as any Brewery issue, so only when gh's login is in `users`, as `foedrum init` puts it; the 4 weeks are fixed, and `foedrum brew` opens none.

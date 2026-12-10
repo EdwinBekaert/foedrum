@@ -17,7 +17,12 @@ import {
   WaitCondition,
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
-import { eventBuilders, recipeChosenBy, type Unbuilt } from '../helpers/events.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  recipeChosenBy,
+  type Unbuilt,
+} from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -40,10 +45,33 @@ const session = {
 const without = (value: object, key: string): unknown =>
   Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
+// What a brewer attempt read: its brewer file, an input of its own, the order's comments by id and
+// the rules it was given (ADR 1192a), each as a digest. Spread into `valid` so that the record
+// type-checks before and after the union holds the event.
+const digest = (letter: string): string => letter.repeat(64);
+const attemptRead = attemptReadEvent({
+  batchId: 'b1',
+  stepId: 'brew',
+  attempt: 1,
+  at: '2026-11-19T09:00:31.000Z',
+  brewer: digest('1'),
+  inputs: [
+    { name: 'order', digest: digest('2') },
+    { name: 'focus', digest: digest('3') },
+  ],
+  comments: [
+    { repo: 'acme/lib-core', issue: 12, id: 501, digest: digest('4') },
+    { repo: 'acme/web', issue: 7, id: 502, digest: digest('5') },
+  ],
+  rules: [{ id: 'waits', digest: digest('6') }],
+});
+const attemptReadValid = { 'attempt.read': attemptRead };
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
 const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
+  ...attemptReadValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
@@ -333,6 +361,50 @@ describe('Event', () => {
     rejects(Event, { ...release, notes: 'n'.repeat(4001) });
     rejects(Event, { ...release, url: 'http://github.com/acme/lib/releases/tag/v1.4.0' });
     rejects(Event, { ...release, url: 'https://u:p@github.com/acme/lib/releases/tag/v1.4.0' });
+  });
+
+  describe('attempt.read records the digests of what a brewer attempt read (ADR 1192a)', () => {
+    it('holds the attempt, when it was recorded and each list as required, empty or not', () => {
+      const bare = attemptReadEvent({ inputs: [], comments: [], rules: [] });
+      accepts(Event, bare);
+      for (const key of ['batchId', 'stepId', 'attempt', 'at', 'brewer', 'inputs', 'comments']) {
+        rejects(Event, without(bare, key));
+      }
+      rejects(Event, without(bare, 'rules'));
+    });
+
+    it('holds every digest to 64 lowercase hex characters', () => {
+      accepts(Event, attemptRead);
+      const bad = ['not-a-digest', digest('A'), digest('1').slice(1), `${digest('1')}0`, ''];
+      for (const wrong of bad) {
+        rejects(Event, { ...attemptRead, brewer: wrong });
+        rejects(Event, { ...attemptRead, inputs: [{ name: 'order', digest: wrong }] });
+        rejects(Event, {
+          ...attemptRead,
+          comments: [{ repo: 'acme/web', issue: 7, id: 502, digest: wrong }],
+        });
+        rejects(Event, { ...attemptRead, rules: [{ id: 'waits', digest: wrong }] });
+      }
+    });
+
+    it('names each digest by what it is of, and takes no text and no other field', () => {
+      accepts(Event, attemptRead);
+      rejects(Event, { ...attemptRead, extra: true });
+      rejects(Event, { ...attemptRead, inputs: [{ digest: digest('2') }] });
+      rejects(Event, {
+        ...attemptRead,
+        inputs: [{ name: 'order', digest: digest('2'), text: 'Add a --json flag.' }],
+      });
+      rejects(Event, {
+        ...attemptRead,
+        comments: [{ repo: 'acme/web', issue: 7, digest: digest('5') }],
+      });
+      rejects(Event, {
+        ...attemptRead,
+        comments: [{ repo: 'acme/web', issue: 0, id: 502, digest: digest('5') }],
+      });
+      rejects(Event, { ...attemptRead, rules: [{ digest: digest('6') }] });
+    });
   });
 
   describe('batch.recipe_chosen records the recipe the Innkeeper suggested (ADR 0449)', () => {

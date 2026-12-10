@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { GitHubRefusal } from '../../src/github/answers.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
-import { githubRackIssues } from '../../src/github/rack-issues.ts';
+import { githubLearningIssues, githubRackIssues } from '../../src/github/rack-issues.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import {
@@ -35,6 +35,115 @@ const rackOver = (issues: FakeApiIssue[], instead?: FakeGitHubApiOptions['instea
   const client = createGitHubClient({ exec: ghOver(github.fetch).exec });
   return { github, rack: githubRackIssues(createGitHubReads(client), client, brewery) };
 };
+
+const LEARNING = 'recipe:repitch';
+
+const learningOver = (issues: FakeApiIssue[], instead?: FakeGitHubApiOptions['instead']) => {
+  const github = fakeGitHubApi({
+    login: 'ann',
+    issues: { [brewery]: issues },
+    ...(instead === undefined ? {} : { instead }),
+  });
+  const client = createGitHubClient({ exec: ghOver(github.fetch).exec });
+  return { github, learning: githubLearningIssues(createGitHubReads(client), client, brewery) };
+};
+
+describe('githubLearningIssues', () => {
+  it('refuses a Brewery that is not owner/name, before any request', () => {
+    const { github } = learningOver([]);
+    const client = createGitHubClient({ exec: ghOver(github.fetch).exec });
+    assert.throws(() => githubLearningIssues(createGitHubReads(client), client, 'brewery'), {
+      message: 'The repository must be owner/name, got brewery',
+    });
+    assert.deepEqual(github.requests, []);
+  });
+
+  describe('list', () => {
+    it('reads the issues labelled recipe:repitch, open and closed, with the number and the time of each', async () => {
+      const { github, learning } = learningOver([
+        issue(1, { labels: [LEARNING], state: 'closed', created: '2026-08-01T00:00:00.000Z' }),
+        issue(2, { labels: [LEARNING], created: '2026-09-01T00:00:00.000Z' }),
+      ]);
+      assert.deepEqual(await learning.list(), [
+        { number: 1, state: 'closed', created: '2026-08-01T00:00:00.000Z' },
+        { number: 2, state: 'open', created: '2026-09-01T00:00:00.000Z' },
+      ]);
+      assert.deepEqual(github.requests, [
+        'GET /repos/acme/brewery/issues?labels=recipe%3Arepitch&state=all&per_page=10',
+      ]);
+    });
+
+    it('leaves out the rack issues, the other labels and the pull requests that carry the label', async () => {
+      const { learning } = learningOver([
+        issue(1, { labels: [RACK], created: '2026-07-01T00:00:00.000Z' }),
+        issue(2, { labels: [LEARNING, 'bug'], created: '2026-08-01T00:00:00.000Z' }),
+        issue(3, { labels: [LEARNING], pullRequest: true, created: '2026-09-01T00:00:00.000Z' }),
+        issue(4, { labels: ['recipe:other'], created: '2026-10-01T00:00:00.000Z' }),
+      ]);
+      assert.deepEqual(await learning.list(), [
+        { number: 2, state: 'open', created: '2026-08-01T00:00:00.000Z' },
+      ]);
+    });
+
+    it('refuses a Brewery GitHub cannot find, naming the status and GitHub’s message', async () => {
+      const { learning } = learningOver([], (method, url) =>
+        method === 'GET' && url.pathname === '/repos/acme/brewery/issues'
+          ? { status: 404, body: { message: 'Not Found' } }
+          : undefined,
+      );
+      await assert.rejects(learning.list(), {
+        message:
+          'GitHub answered 404 to the issues labelled recipe:repitch in acme/brewery: Not Found',
+      });
+    });
+
+    it('stops when its signal aborts, with the signal’s reason', async () => {
+      const { learning } = learningOver([issue(1, { labels: [LEARNING] })]);
+      const stop = new Error('stop');
+      await assert.rejects(learning.list(AbortSignal.abort(stop)), stop);
+    });
+  });
+
+  describe('open', () => {
+    it('opens an issue with the title, the text and the recipe:repitch label alone, and gives its number', async () => {
+      const { github, learning } = learningOver([issue(3, { state: 'closed' })]);
+      const number = await learning.open('Learn from the batches', 'Every four weeks.');
+      assert.equal(number, 4);
+      assert.deepEqual(github.requests, ['POST /repos/acme/brewery/issues']);
+      const made = github.issue(brewery, 4);
+      assert.equal(made?.title, 'Learn from the batches');
+      assert.equal(made?.body, 'Every four weeks.');
+      assert.deepEqual(made?.labels, [LEARNING]);
+      assert.equal(made?.state, 'open');
+    });
+
+    it('is found open by the next list, with its number', async () => {
+      const { learning } = learningOver([]);
+      const number = await learning.open('Learn', 'text');
+      assert.deepEqual(
+        (await learning.list()).map(({ number: listed, state }) => ({ number: listed, state })),
+        [{ number, state: 'open' }],
+      );
+    });
+
+    it('refuses an answer that is not 201, naming the status and GitHub’s message', async () => {
+      const { learning } = learningOver([], (method) =>
+        method === 'POST' ? { status: 422, body: { message: 'Validation Failed' } } : undefined,
+      );
+      await assert.rejects(learning.open('Learn', 'text'), {
+        message:
+          'GitHub answered 422 to opening the learning issue in acme/brewery: Validation Failed',
+      });
+    });
+
+    it('stops when its signal aborts, before any request lands', async () => {
+      const { github, learning } = learningOver([]);
+      const stop = new Error('stop');
+      await assert.rejects(learning.open('Learn', 'text', AbortSignal.abort(stop)), stop);
+      assert.deepEqual(github.requests, []);
+    });
+  });
+});
 
 describe('githubRackIssues', () => {
   it('refuses a Brewery that is not owner/name, before any request', () => {

@@ -198,6 +198,8 @@ function rule(state: State, event: Event): string | undefined {
     // decide refuses a record of what is no sub-order, or merged or dropped already.
     case 'sub_order.merged':
     case 'sub_order.dropped':
+    // decide records it with the step.finished that follows it, which has the lane rules.
+    case 'attempt.read':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);

@@ -11,6 +11,7 @@ import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
 import type { RepositorySource } from '../schemas/brewery-config.ts';
+import { isCommitSha, noCommitSha } from '../schemas/store.ts';
 import {
   type Action,
   type AttemptRef,
@@ -83,6 +84,9 @@ export interface CleanReport {
   failed: string[];
 }
 
+/** What `fromCommit` made: the worktree, or that its commit is gone from the clone and the remote. */
+export type StartCommit = { kind: 'made'; worktree: AttemptWorktree } | { kind: 'gone' };
+
 export interface AttemptWorktrees {
   /** The folder the repository's attempt worktrees live in. */
   readonly root: string;
@@ -97,6 +101,13 @@ export interface AttemptWorktrees {
    * its branch, or at `commit` when the branch is gone. Throws when that cannot be done.
    */
   recreate(ref: AttemptRef, commit: string): Promise<AttemptWorktree>;
+  /**
+   * Gives an attempt its worktree at the full commit sha `sha`: the commit as the clone has it, or
+   * fetched by sha from the remote into no ref when the clone lacks it. Answers `gone` when the
+   * remote cannot bring it. Throws for a `sha` that is no full commit sha, and when the worktree
+   * cannot be made.
+   */
+  fromCommit(ref: AttemptRef, sha: string): Promise<StartCommit>;
   /**
    * The commit the branch of the attempt is at, read in the clone: the tip a step's commits end at
    * once the cleanup has removed the branch. Throws when the branch is not there.
@@ -291,17 +302,26 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     '--no-auto-maintenance',
     '--no-recurse-submodules',
   ];
-  const fetchOnce = (): Promise<string> => {
-    const fetched = fetching.then(() =>
-      must(git, clone, [...fetchArgs, remote], { timeoutMs: FETCH_TIMEOUT_MS }),
-    );
+  const fetchSerially = <T>(run: () => Promise<T>): Promise<T> => {
+    const fetched = fetching.then(run);
     fetching = fetched.catch(() => undefined);
     return fetched;
   };
+  const fetchOnce = (): Promise<string> =>
+    fetchSerially(() => must(git, clone, [...fetchArgs, remote], { timeoutMs: FETCH_TIMEOUT_MS }));
   const commitOf = async (revision: string): Promise<string | undefined> => {
     const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`];
     const resolved = await git(clone, args);
     return resolved.code === 0 ? resolved.stdout.trim() : undefined;
+  };
+
+  // Whether the clone has the object: exit 0 says it does, 1 that it does not, and any other end is
+  // git failing. The bare sha has no `^{commit}`, which makes git end 128 for a missing object, and
+  // no lazy fetch, so a partial clone brings nothing by itself outside the fetch chain.
+  const hasCommit = async (sha: string): Promise<boolean> => {
+    const looked = await git(clone, ['cat-file', '-e', sha], { env: { GIT_NO_LAZY_FETCH: '1' } });
+    if (looked.code === 0 || looked.code === 1) return looked.code === 0;
+    throw new Error(`git cat-file failed: ${gitFailure(looked)}`);
   };
 
   const attach = async (ref: AttemptRef, target: Target): Promise<AttemptWorktree> => {
@@ -457,6 +477,23 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       const resolved = await commitOf(commit);
       if (resolved === undefined) throw new Error(`The commit ${commit} is no commit in ${clone}`);
       return attach(ref, { kind: 'resume', commit: resolved });
+    },
+    async fromCommit(ref, sha) {
+      // The sha comes from the state branch and goes to a fetch with the engine's credentials.
+      if (!isCommitSha(sha)) throw new Error(noCommitSha(sha));
+      attemptBranch(ref);
+      if (!(await hasCommit(sha))) {
+        // No `--prune` and no destination: the commit is wanted, not a ref. A failed fetch is no
+        // answer of its own: the look after it says whether the commit came.
+        const byShaArgs = ['fetch', '--quiet', '--no-auto-maintenance', '--no-recurse-submodules'];
+        await fetchSerially(() =>
+          git(clone, [...byShaArgs, '--end-of-options', remote, sha], {
+            timeoutMs: FETCH_TIMEOUT_MS,
+          }),
+        );
+        if (!(await hasCommit(sha))) return { kind: 'gone' };
+      }
+      return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
     async tip(ref) {
       const branch = attemptBranch(ref);

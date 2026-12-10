@@ -340,6 +340,7 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'step.skipped':
       case 'step.started':
       case 'step.finished':
+      case 'attempt.read':
       case 'input.received':
       case 'batch.waiting':
       case 'bottle.opened':

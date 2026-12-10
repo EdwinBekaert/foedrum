@@ -16,7 +16,22 @@ const pullRequest = 'https://github.com/acme/web/pull/12';
 type OverrideTable = {
   [Type in keyof EventBuilders]: NonNullable<Parameters<EventBuilders[Type]>[0]>;
 };
+// The overrides of attempt.read, spread in so that the table type-checks before and after the
+// `Event` union holds the event (ADR 1192a).
+const attemptReadOverrides = {
+  'attempt.read': {
+    batchId: 'b-over',
+    stepId: 'taste',
+    attempt: 2,
+    at: '2031-01-02T03:04:05.000Z',
+    brewer: '9'.repeat(64),
+    inputs: [{ name: 'focus', digest: '8'.repeat(64) }],
+    comments: [{ repo: 'acme/web', issue: 4242, id: 77, digest: '7'.repeat(64) }],
+    rules: [{ id: 'waits', digest: '6'.repeat(64) }],
+  },
+};
 const overrides: OverrideTable = {
+  ...attemptReadOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },
