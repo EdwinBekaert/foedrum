@@ -11,11 +11,13 @@ import type {
   AttemptWorktree,
   AttemptWorktrees,
   CleanReport,
+  StartCommit,
 } from '../../src/workspace/attempt-worktrees-git.ts';
 
 export type WorktreeCall =
   | { kind: 'create'; ref: AttemptRef; base: string }
   | { kind: 'recreate'; ref: AttemptRef; commit: string }
+  | { kind: 'fromCommit'; ref: AttemptRef; sha: string }
   | { kind: 'checkout'; ref: AttemptRef; name: string; target: Target }
   | { kind: 'clean'; claims: Claims; scope: { batchId?: string } };
 
@@ -105,6 +107,13 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       const path = join(options.recreateRoot ?? root, ...attemptFolder(ref).split('/'));
       made.add(attemptBranch(ref));
       return { path, branch: attemptBranch(ref), commit: at };
+    },
+    // Every commit is there: a worktree at it, under the attempts root.
+    async fromCommit(ref, sha): Promise<StartCommit> {
+      calls.push({ kind: 'fromCommit', ref, sha });
+      const path = join(root, ...attemptFolder(ref).split('/'));
+      made.add(attemptBranch(ref));
+      return { kind: 'made', worktree: { path, branch: attemptBranch(ref), commit: sha } };
     },
     // Not a call the engine tests count: the commit its branch is at, as `tips` names it.
     // Like the real one, it throws for a branch it never made.

@@ -20,12 +20,12 @@ import { createIntake, type IntakeNotice } from '../engine/intake.ts';
 import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
-import { createRackSchedule, type RackSchedule } from '../engine/rack-schedule.ts';
+import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
-import { githubRackIssues } from '../github/rack-issues.ts';
+import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
@@ -533,13 +533,15 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ordered: () =>
         stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
     });
-    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
+    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no learning or rack issue.
     const rack = setup.recipes.find('rack');
     racking =
       rack === undefined
         ? undefined
         : createRackSchedule({
             issues: githubRackIssues(reads, client, setup.brewery),
+            learning: githubLearningIssues(reads, client, setup.brewery),
+            asked: (issue) => learningAsked(log.state(), issue),
             oldest: () => {
               const times = [...log.state().batches.values()].flatMap(({ orderedAt }) =>
                 orderedAt === undefined ? [] : [orderedAt],
@@ -550,6 +552,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             clock,
             signal,
             opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
+            openedLearning: (issue) => say(`opened the learning issue ${setup.brewery}#${issue}`),
             failed: (error) => {
               pausedBy(error);
               say(`the rack check failed: ${messageOf(error)}`);
