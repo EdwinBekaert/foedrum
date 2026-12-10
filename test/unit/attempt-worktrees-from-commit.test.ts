@@ -59,6 +59,28 @@ describe('fromCommit asks the clone for the commit', () => {
     for (const look of looks) assert.equal(look?.env?.GIT_NO_LAZY_FETCH, '1');
   });
 
+  it('looks with cat-file -e of the bare full sha in the clone, before and after the fetch', async () => {
+    let has = false;
+    const { calls, git } = fakeGit((_cwd, args) => {
+      if (args[0] === 'fetch') {
+        has = true;
+        return ok();
+      }
+      if (args[0] === 'cat-file') return catFileAnswer(args, has);
+      if (args[0] === 'rev-parse') return failed('');
+      if (args[0] === 'worktree' && args[1] === 'list')
+        return ok(porcelain([{ path: clone, branch: 'main' }]));
+      return undefined;
+    });
+
+    await open(git).fromCommit(attempt, BASE);
+
+    assert.deepEqual(calls.filter(isCatFile), [
+      [clone, 'cat-file', '-e', BASE],
+      [clone, 'cat-file', '-e', BASE],
+    ]);
+  });
+
   it('throws, not gone, when the look is killed', async () => {
     const { calls, git } = fakeGit((_cwd, args) =>
       args[0] === 'cat-file' ? { code: null, stdout: '', stderr: '' } : undefined,
