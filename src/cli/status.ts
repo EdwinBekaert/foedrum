@@ -30,6 +30,7 @@ import {
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { batchRows } from '../engine/order-end.ts';
+import { SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
@@ -134,7 +135,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
     case 'sanitize':
-      throw new Error('not implemented');
+      return `the issue holds what looks like a secret at ${reason.stepId}: ${repo ?? ''}#${issue}: ${secretLines(reason).join('; ')}. ${SECRET_TO_DO}`;
     // What the scan found, never the text.
     case 'push_refused':
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;

@@ -80,14 +80,13 @@ export const batchOf = (event: Event): string | undefined => {
     case 'pull_request.checks_rerun':
     case 'step.rescheduled':
     case 'order.approved':
+    case 'order.checked':
+    case 'order.kept':
     case 'push.allowed':
     // A sub-order's merge or drop by hand goes with its order's batch.
     case 'sub_order.merged':
     case 'sub_order.dropped':
       return event.batchId;
-    case 'order.checked':
-    case 'order.kept':
-      throw new Error('not implemented');
     default: {
       const unhandled: never = event;
       throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);

@@ -20,20 +20,28 @@ export interface OrderIssue {
   approved?: Approval | null;
 }
 
-/** Reads an order's issue in its repository, or in `brewery` for a Brewery issue. */
-const readIssue = async (
+/** Reads an order's issue in its repository, or in `brewery` for a Brewery issue, as `schema` says it is. */
+export const readIssueAs = async <T extends { number: number }>(
   reads: GitHubReads,
   brewery: string,
   { issue, repo = brewery }: OrderIssue,
+  schema: z.ZodType<T>,
   signal?: AbortSignal,
-): Promise<z.infer<typeof GitHubIssue>> => {
+): Promise<T> => {
   const what = `the issue ${repo}#${issue}`;
   const answer = await reads.get(`/repos/${repoPath(repo)}/issues/${issue}`, signal);
   if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-  const found = checked(GitHubIssue, answer.body, what);
+  const found = checked(schema, answer.body, what);
   if (found.number !== issue) throw new Error(`GitHub answered issue #${found.number} to ${what}`);
   return found;
 };
+
+const readIssue = (
+  reads: GitHubReads,
+  brewery: string,
+  order: OrderIssue,
+  signal?: AbortSignal,
+): Promise<z.infer<typeof GitHubIssue>> => readIssueAs(reads, brewery, order, GitHubIssue, signal);
 
 /** Who decides an order's scope in its repository; the text stays untrusted. */
 const MAINTAINERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);

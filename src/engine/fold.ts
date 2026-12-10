@@ -1952,7 +1952,10 @@ function apply(state: State, event: Event): State {
       return updateBatch(state, event.batchId, (batch) => ({ ...batch, approvedUpTo: event.upTo }));
     case 'order.checked':
     case 'order.kept':
-      throw new Error('not implemented');
+      return updateBatch(state, event.batchId, (batch) => ({
+        ...batch,
+        checkedParts: [...(batch.checkedParts ?? []), ...event.parts],
+      }));
     case 'push.allowed': {
       const { batchId, stepId, commit, why, by, via } = event;
       return updateBatch(state, batchId, (batch) => ({
@@ -2316,6 +2319,7 @@ function resolving(batch: Batch, resolution: Resolution): Batch {
 const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'stopped',
   'order_changed',
+  'sanitize',
   'waiting_for_session',
 ]);
 

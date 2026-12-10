@@ -42,6 +42,7 @@ import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
+import { createOrderSecretGate } from '../engine/order-secrets.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
@@ -63,6 +64,7 @@ import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
 import { githubIssueMarks } from '../github/marks.ts';
 import { githubOrderActivity, githubOrderApproval } from '../github/order-activity.ts';
+import { githubOrderParts } from '../github/order-parts.ts';
 import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
 import { githubPullRequestDrafts, githubPullRequests } from '../github/pull-requests.ts';
 import { createGitHubReads, type GitHubReads } from '../github/reads.ts';
@@ -72,6 +74,7 @@ import { githubSubIssues } from '../github/sub-issues.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
+import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
 import type { ServeShell } from './serve.ts';
 import type { ServeSetup } from './serve-config.ts';
@@ -634,6 +637,11 @@ export const wireDriver = async (
       activity: githubOrderActivity(reads, client),
       login,
       ...approvers,
+    }),
+    // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
+    orderSecrets: createOrderSecretGate({
+      parts: githubOrderParts(reads, client, { login, ...approvers }),
+      commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
     }),
     report,
     ...(doing === undefined ? {} : { doing }),

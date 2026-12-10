@@ -49,7 +49,7 @@ export interface BranchPushOptions {
  * clone's configuration could otherwise change: diff drivers, textconv, prefixes, renames, notes,
  * signatures and colour.
  */
-const AS_COMMITTED: GitOptions = {
+export const AS_COMMITTED: GitOptions = {
   timeoutMs: 120_000,
   env: {
     GIT_NO_REPLACE_OBJECTS: '1',

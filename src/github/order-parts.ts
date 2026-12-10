@@ -3,9 +3,13 @@
 // when it last changed.
 
 import type { Batch } from '../engine/fold.ts';
-import type { OrderCheckOptions } from '../engine/order-changes.ts';
-import type { OrderPartText } from '../engine/order-secrets.ts';
+import { approvedAt, type OrderCheckOptions } from '../engine/order-changes.ts';
+import { type OrderPartText, orderPartsOf } from '../engine/order-secrets.ts';
+import { GitHubOrderIssue } from '../schemas/github.ts';
+import { GitHubRefusal } from './answers.ts';
 import type { GitHubClient } from './client.ts';
+import { githubOrderActivity } from './order-activity.ts';
+import { readIssueAs } from './order-text.ts';
 import type { GitHubReads } from './reads.ts';
 
 /**
@@ -14,10 +18,31 @@ import type { GitHubReads } from './reads.ts';
  */
 export const githubOrderParts =
   (
-    _reads: GitHubReads,
-    _client: Pick<GitHubClient, 'graphql'>,
-    _options: Pick<OrderCheckOptions, 'users' | 'login' | 'filterOf'>,
+    reads: GitHubReads,
+    client: Pick<GitHubClient, 'graphql'>,
+    { users, login, filterOf }: Pick<OrderCheckOptions, 'users' | 'login' | 'filterOf'>,
   ) =>
-  async (_batch: Batch, _signal?: AbortSignal): Promise<OrderPartText[]> => {
-    throw new Error('not implemented');
+  async (batch: Batch, signal?: AbortSignal): Promise<OrderPartText[]> => {
+    const { repo, issue } = batch;
+    if (repo === undefined) return [];
+    const found = await readIssueAs(reads, repo, { issue, repo }, GitHubOrderIssue, signal).catch(
+      (error: unknown) => {
+        // A person deleted the issue, with its comments: a batch brews on.
+        if (error instanceof GitHubRefusal && error.deleted) return undefined;
+        throw error;
+      },
+    );
+    if (found === undefined) return [];
+    const activity = await githubOrderActivity(reads, client)(repo, issue, signal);
+    return orderPartsOf(
+      {
+        title: found.title ?? '',
+        body: found.body ?? '',
+        opener: found.user?.login,
+        created: found.created_at,
+      },
+      activity,
+      approvedAt(batch, activity, filterOf(repo), users),
+      login,
+    );
   };

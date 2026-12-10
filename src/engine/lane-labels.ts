@@ -51,6 +51,8 @@ export const laneLabel = (
         case 'needs_input':
         // An issue that changed since its approval waits for continue or stop.
         case 'order_changed':
+        // An issue that holds what looks like a secret waits for continue, keep or stop.
+        case 'sanitize':
         // A refused push waits for stop.
         case 'push_refused':
           return 'foedrum:awaiting-answer';

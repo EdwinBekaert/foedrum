@@ -47,6 +47,7 @@ import {
   waitingOrders,
 } from '../engine/limits.ts';
 import { ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
+import { ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
@@ -729,7 +730,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane?.kind !== 'stuck') return [];
   if (lane.reason.kind === 'order_changed') return [ORDER_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
-  if (lane.reason.kind === 'sanitize') throw new Error('not implemented');
+  if (lane.reason.kind === 'sanitize') return [ORDER_SECRET_QUESTION];
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 

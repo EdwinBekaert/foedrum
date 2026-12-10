@@ -62,7 +62,7 @@ import {
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
-import type { OrderSecretGate } from './order-secrets.ts';
+import { checkedPartsOf, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
@@ -489,6 +489,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     alsoCleans = [],
     effects,
     orderCheck,
+    orderSecrets,
     actions,
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
@@ -1239,15 +1240,20 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether the attempt `ref` reads the text of a claimed issue: a brewer reads it, an action its
+   * title, a check step nothing, and a Brewery order has no claimed issue.
+   */
+  const readsIssue = (batch: Batch, ref: AttemptRef): boolean =>
+    batch.repo !== undefined && (brews(ref) || actionOf(log.state(), recipes, ref) !== undefined);
+
+  /**
    * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: its
    * issue changed since its approval, so it goes Stuck with the question (ADR 0368). A read that
    * fails throws, so the batch is set aside for the drive and checked again at the next tick, with
    * no attempt spent, and marked after an hour.
    */
   const changedOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
-    if (orderCheck === undefined || batch.repo === undefined) return false;
-    // A check step reads nothing of the issue; a brewer reads its text, an action its title.
-    if (!brews(ref) && actionOf(log.state(), recipes, ref) === undefined) return false;
+    if (orderCheck === undefined || !readsIssue(batch, ref)) return false;
     let changes: Awaited<ReturnType<OrderCheck>>;
     try {
       changes = await orderCheck(batch);
@@ -1259,6 +1265,32 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (changes === undefined) return false;
     issueHolding(batch.id, { kind: 'order_changed', ...ref, ...changes });
     return true;
+  };
+
+  /**
+   * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: the
+   * scan of the parts of its issue not yet checked at their last change found what looks like a
+   * secret, so it goes Stuck on `sanitize`; what passes is recorded. A scan that fails throws, as
+   * the order check does, so no attempt is spent and the scan runs again at the next tick.
+   */
+  const secretInOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
+    const { repo, issue } = batch;
+    if (orderSecrets === undefined || repo === undefined || !readsIssue(batch, ref)) return false;
+    let scan: Awaited<ReturnType<OrderSecretGate>>;
+    try {
+      scan = await orderSecrets(batch, checkedPartsOf(log.state(), repo, issue));
+    } catch (error) {
+      throw new Error(`the order could not be scanned for secrets: ${messageOf(error)}`);
+    }
+    if (scan.kind === 'found') {
+      issueHolding(batch.id, { kind: 'sanitize', ...ref, found: scan.found, more: scan.more });
+      return true;
+    }
+    if (scan.checked.length > 0) {
+      const event = { type: 'order.checked', batchId: batch.id, parts: scan.checked } as const;
+      issueHolding(batch.id, { kind: 'record', event });
+    }
+    return false;
   };
 
   // The batches it took with an attempt scheduled and not started: it moved that deadline on, or
@@ -1340,7 +1372,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       // No attempt of a claimed order reads its issue once it changed since its approval.
-      if (await changedOrder(batch, ref)) {
+      // Nor does an attempt read it while it holds what looks like a secret.
+      if ((await changedOrder(batch, ref)) || (await secretInOrder(batch, ref))) {
         // Stuck now: the rest of its steps wait for the answer, and read nothing more.
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         refused.add(key);

@@ -5,6 +5,7 @@
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { issueUrl, ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
+import { ORDER_SECRET_QUESTION, secretLines } from '../engine/order-secrets.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
@@ -126,6 +127,14 @@ export const formatStuck = (state: State): string => {
             ? [
                 `  issue: ${issueUrl(batch.repo, batch.issue)}`,
                 `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
+              ]
+            : []),
+          // The issue that holds what looks like a secret, what the scan found there, and the one question.
+          ...(reason.kind === 'sanitize' && batch.repo !== undefined
+            ? [
+                `  issue: ${issueUrl(batch.repo, batch.issue)}`,
+                ...secretLines(reason).map((line) => `    ${line}`),
+                `  1. ${ORDER_SECRET_QUESTION} (continue, keep, stop)`,
               ]
             : []),
           // What the scan found, and the one question.

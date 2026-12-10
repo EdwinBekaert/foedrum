@@ -53,7 +53,7 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'sanitize':
-      throw new Error('not implemented');
+      return ['continue', 'keep', 'stop'];
     case 'needs_input':
       if (reason.choosesRecipe === true) return [answerForms.recipe];
       return listsProposals(reason)
@@ -136,7 +136,7 @@ export const takes = (reason: StuckReason, option: Moving): string =>
     : TAKES[option];
 
 /** What the person decides at a stop of each reason. */
-const DECIDES: Readonly<Record<Exclude<StuckReason['kind'], 'sanitize'>, string>> = {
+const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   needs_input: 'what each question is answered with, or whether the batch goes another way',
   blocked:
     'whether what blocked the step is gone, so it can run again, or the batch goes another way',
@@ -153,14 +153,13 @@ const DECIDES: Readonly<Record<Exclude<StuckReason['kind'], 'sanitize'>, string>
   plan_review: 'whether the batch may go on as it is, or must be corrected or planned again',
   stopped: 'whether the batch goes on from where it stopped, or ends',
   order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
+  sanitize:
+    'whether the secret is edited out of the issue, or what the scan found is no secret, or the batch ends',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
 };
 
 /** What the person decides at a stop of `reason`. */
-export const decidesWhat = (reason: StuckReason): string => {
-  if (reason.kind === 'sanitize') throw new Error('not implemented');
-  return DECIDES[reason.kind];
-};
+export const decidesWhat = (reason: StuckReason): string => DECIDES[reason.kind];
 
 /** One option of a stop: the command a person types, and what it does. */
 interface StuckLine {
@@ -193,7 +192,17 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
             ),
           ];
     case 'sanitize':
-      throw new Error('not implemented');
+      return [
+        answer(
+          'continue',
+          'brew the order once the secret is edited out; the issue is scanned again',
+        ),
+        answer(
+          'keep',
+          'judge that what the scan found is no secret, edit nothing, and brew the order',
+        ),
+        answer('stop', 'end the batch'),
+      ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
     case 'push_refused':
@@ -342,13 +351,12 @@ export const cannotTellText = (
       case 'plan_review':
         return atGate(batch, reason) ? replay : 'the plan and its assumptions';
       case 'order_changed':
+      case 'sanitize':
         return batch.repo === undefined
           ? "the order's issue"
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
       case 'push_refused':
         return 'the findings above';
-      case 'sanitize':
-        throw new Error('not implemented');
       case 'attempts_exhausted':
       case 'deadline_passed':
       case 'waiting_for_session':

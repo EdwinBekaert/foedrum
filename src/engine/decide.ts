@@ -79,6 +79,7 @@ import { same } from './issue-claims.ts';
 import { readAccepted } from './learning-list.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
+import { ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {
@@ -463,12 +464,12 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     case 'routing':
       return ['retry', 'recipe', 'cancel'];
     // The one question: continue with the issue as it is, or stop.
+    // The one question of a secret in the issue: continue, keep or stop.
     // The one question of a refused push: stop, or cancel.
     case 'order_changed':
+    case 'sanitize':
     case 'push_refused':
       return ['answer', 'cancel'];
-    case 'sanitize':
-      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
@@ -663,7 +664,8 @@ function run(draft: Draft, command: Command): Event[] {
       orderChanged(draft, command);
       break;
     case 'sanitize':
-      throw new Error('not implemented');
+      sanitize(draft, command);
+      break;
     case 'mark_failing': {
       const { batchId, pass, summary, since, reading } = command;
       const batch = draft.batch(batchId);
@@ -1589,12 +1591,15 @@ function awaitSession(draft: Draft, command: Extract<Command, { kind: 'await_ses
 }
 
 /**
- * Parks the scheduled attempt of a claimed order whose issue changed since its approval, before it
- * starts, with the question to the engineer.
+ * Refuses unless `attempt` of `stepId` is the latest of its step, scheduled and not started, in a
+ * brewing batch: the moment before a brewer reads the issue.
  */
-function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_changed' }>): void {
-  const { batchId, stepId, attempt, changes, more, upTo } = command;
-  const batch = requireLane(draft.batch(batchId), 'order_changed', ['brewing']);
+function requireUnreadAttempt(
+  draft: Draft,
+  kind: 'order_changed' | 'sanitize',
+  { batchId, stepId, attempt }: { batchId: string; stepId: string; attempt: number },
+): void {
+  const batch = requireLane(draft.batch(batchId), kind, ['brewing']);
   const step = batch.steps.get(stepId);
   const name = attemptName(batch, stepId, attempt);
   if (step === undefined || latestAttempt(step)?.attempt !== attempt) {
@@ -1602,7 +1607,26 @@ function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_cha
   }
   if (running(batch, stepId, attempt).phase !== 'scheduled')
     throw new Refusal(`${name} has started`);
+}
+
+/**
+ * Parks the scheduled attempt of a claimed order whose issue changed since its approval, before it
+ * starts, with the question to the engineer.
+ */
+function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_changed' }>): void {
+  const { batchId, stepId, changes, more, upTo } = command;
+  requireUnreadAttempt(draft, 'order_changed', command);
   stick(draft, batchId, { kind: 'order_changed', stepId, changes: [...changes], more, upTo });
+}
+
+/**
+ * Parks the scheduled attempt of a claimed order whose issue holds what looks like a secret, before
+ * it starts, with the question to the engineer.
+ */
+function sanitize(draft: Draft, command: Extract<Command, { kind: 'sanitize' }>): void {
+  const { batchId, stepId, found, more } = command;
+  requireUnreadAttempt(draft, 'sanitize', command);
+  stick(draft, batchId, { kind: 'sanitize', stepId, found: [...found], more });
 }
 
 /**
@@ -1659,6 +1683,45 @@ function continueOrStop(
       return;
     default:
       throw new Refusal(`answer continue or stop, not "${only.answer}"`);
+  }
+}
+
+/**
+ * The engineer's answers to a batch whose issue holds what looks like a secret are continue, keep
+ * or stop. `continue` schedules the step's attempt as it was scheduled, and the scan runs again
+ * before it; `keep` records the parts it showed as checked as they stood, then does the same;
+ * `stop` ends the batch as a cancel does.
+ */
+function continueKeepOrStop(
+  draft: Draft,
+  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  reason: Extract<StuckReason, { kind: 'sanitize' }>,
+): void {
+  const [only, ...rest] = answers;
+  if (only?.q !== ORDER_SECRET_QUESTION || rest.length > 0) {
+    throw new Refusal(`batch ${batchId} asks one question: ${ORDER_SECRET_QUESTION}`);
+  }
+  switch (only.answer) {
+    case 'continue':
+      resumeAsScheduled(draft, { batchId, by, via }, reason.stepId);
+      return;
+    case 'keep': {
+      const shown = new Map(
+        reason.found.map(({ part, at }) => [JSON.stringify(part), { part, at }]),
+      );
+      draft.push({ type: 'order.kept', batchId, parts: [...shown.values()], by, via });
+      resumeAsScheduled(draft, { batchId, by, via }, reason.stepId);
+      return;
+    }
+    case 'stop':
+      draft.push({ type: 'batch.cancelled', batchId, by, via, at: draft.after(0) });
+      return;
+    default: {
+      const called = calledAs(draft.state, draft.batch(batchId));
+      throw new Refusal(
+        `type ${typedAnswers(called, answerFormsOf(reason))}, not "${only.answer}"`,
+      );
+    }
   }
 }
 
@@ -1872,20 +1935,23 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     answerFindings(draft, command, command.findings, reason);
     return;
   }
-  // No brewer reads the answer to a changed order, a refused push or a recipe choice, so a note
-  // there is refused rather than lost.
+  // No brewer reads the answer to a changed order, a secret in the issue, a refused push or a recipe
+  // choice, so a note there is refused rather than lost.
   const noNote =
-    reason.kind === 'order_changed' || reason.kind === 'push_refused'
+    reason.kind === 'order_changed' || reason.kind === 'sanitize' || reason.kind === 'push_refused'
       ? answerFormsOf(reason)
       : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
         ? [answerForms.recipe]
         : undefined;
   if (command.note !== undefined && noNote !== undefined) {
     throw new Refusal(
-      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a secret in the issue, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
     );
   }
-  if (reason.kind === 'sanitize') throw new Error('not implemented');
+  if (reason.kind === 'sanitize') {
+    continueKeepOrStop(draft, command, reason);
+    return;
+  }
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
     return;
