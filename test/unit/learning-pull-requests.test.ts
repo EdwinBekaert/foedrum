@@ -667,3 +667,241 @@ describe('the writeLearnings action (ADR 1190e)', () => {
     });
   });
 });
+
+describe('the writeLearnings action: what its first tests leave open (ADR 1190e)', () => {
+  /** A secret scan's finding in `place`, at a commit of its own. */
+  const found = (place: string): ScanFinding => ({
+    commit: 'e'.repeat(40),
+    place,
+    kind: 'AWS access key id',
+  });
+
+  it('reads the changes of the attempt it is asked about', () => {
+    const fakes = world();
+    const seen: unknown[] = [];
+    const actions = learningPullRequestActions({
+      brewery: fakes.fakeDestination(BREWERY_REPO).destination,
+      repositories: [],
+      host: fakes.host,
+      exec: fakes.exec,
+      platform: 'linux',
+      env: {},
+      now: () => new Date(at),
+      plan: (_state, attempt) => {
+        seen.push(attempt);
+        return { changes: [], leftOut: [] };
+      },
+    });
+    actions.due(fold(ordered(2)), ref(2));
+    assert.deepEqual(seen, [ref(2)]);
+  });
+
+  it('has nothing due, and fails its attempt, when the state holds no such attempt', () => {
+    const fakes = world();
+    const actions = actionsFor(fakes, fakes.fakeDestination(BREWERY_REPO), [], []);
+    for (const state of [fold([]), fold(ordered())]) {
+      const attempt = state.batches.size === 0 ? 1 : 2;
+      assert.deepEqual(actions.due(state, ref(attempt)), []);
+      assert.deepEqual(actions.ending(state, ref(attempt)), {
+        kind: 'failed',
+        retryable: false,
+        reason: `no attempt ${attempt} of step ${stepId}`,
+      });
+    }
+  });
+
+  it('starts afterRules with the signal of the effect, and with one of its own when it has none', async () => {
+    const fakes = world();
+    const signals: (AbortSignal | undefined)[] = [];
+    const exec: ExecProcess = async (file, args, options) => {
+      signals.push(options.signal);
+      return fakes.exec(file, args, options);
+    };
+    const web = fakes.fakeDestination(WEB, afterRules());
+    const actions = actionsFor(
+      { ...fakes, exec },
+      fakes.fakeDestination(BREWERY_REPO),
+      [web],
+      [change(WEB, [ruleFile('two')])],
+    );
+    const [commit] = actions.due(fold(ordered()), ref());
+    assert.ok(commit);
+    const controller = new AbortController();
+    await actions.target.apply(effectKey.encode(commit), controller.signal);
+    await actions.target.apply(effectKey.encode(commit));
+    assert.equal(signals[0], controller.signal);
+    assert.ok(signals[1] instanceof AbortSignal);
+    assert.notEqual(signals[1], controller.signal);
+  });
+
+  it('applies only the effects it called for', async () => {
+    const fakes = world();
+    const actions = actionsFor(fakes, fakes.fakeDestination(BREWERY_REPO), [], []);
+    const key = effectKey.encode({ ...ref(), effect: 'push:acme/web' });
+    await assert.rejects(() => actions.target.find(key), /No learning effect/);
+    await assert.rejects(() => actions.target.apply(key), /No learning effect/);
+  });
+
+  it('ends blocked on a push the remote refused, naming why, and opens nothing', async () => {
+    const fakes = world();
+    const web = fakes.fakeDestination(WEB);
+    web.destination.push = {
+      ...web.destination.push,
+      push: async () => ({ rejected: 'the branch is protected' }),
+    };
+    const actions = actionsFor(
+      fakes,
+      fakes.fakeDestination(BREWERY_REPO),
+      [web],
+      [change(WEB, [ruleFile('two')])],
+    );
+    const { ending } = await drive(actions, ordered());
+    assert.deepEqual(fakes.requests, []);
+    assert.equal(ending?.kind, 'blocked');
+    assert.match(
+      ending?.kind === 'blocked' ? ending.summary : '',
+      /refused by the remote.*the branch is protected/,
+    );
+  });
+
+  it('names the first three findings of a refused scan and counts the rest', async () => {
+    const places = ['one.md', 'two.md', 'three.md', 'four.md', 'five.md'];
+    const fakes = world({ [WEB]: places.map(found) });
+    const web = fakes.fakeDestination(WEB);
+    const actions = actionsFor(
+      fakes,
+      fakes.fakeDestination(BREWERY_REPO),
+      [web],
+      [change(WEB, [ruleFile('two')])],
+    );
+    const { ending } = await drive(actions, ordered());
+    const summary = ending?.kind === 'blocked' ? ending.summary : assert.fail('it did not block');
+    assert.match(
+      summary,
+      /AWS access key id in one\.md; .* in two\.md; .* in three\.md; and 2 more/,
+    );
+    assert.doesNotMatch(summary, /four\.md|five\.md/);
+  });
+
+  it('ends failed, to be tried again, when the code host opened nothing', async () => {
+    const fakes = world();
+    const web = fakes.fakeDestination(WEB);
+    const host: PullRequestHost = {
+      ...fakes.host,
+      open: async () => {
+        throw new Error('the code host is down');
+      },
+    };
+    const actions = actionsFor(
+      { ...fakes, host },
+      fakes.fakeDestination(BREWERY_REPO),
+      [web],
+      [change(WEB, [ruleFile('two')])],
+    );
+    const { ending, thrown } = await drive(actions, ordered());
+    assert.equal(thrown.length, 1);
+    assert.equal(web.pushes.length, 1);
+    assert.deepEqual(ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `the ledger has no pull request for ${WEB}`,
+    });
+  });
+
+  describe('a pull request of the branch that is closed', () => {
+    const closedAt =
+      (commit: string): PullRequestHost['find'] =>
+      async () => [{ url: 'https://github.com/acme/web/pull/7', open: false, commit }];
+
+    it('is not this attempt’s own when it ended at another commit', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const host = { ...fakes.host, find: closedAt('c'.repeat(40)) };
+      const actions = actionsFor(
+        { ...fakes, host },
+        fakes.fakeDestination(BREWERY_REPO),
+        [web],
+        [change(WEB, [ruleFile('two')])],
+      );
+      const { ending } = await drive(actions, ordered());
+      assert.equal(fakes.requests.length, 1);
+      assert.deepEqual(urlsOf(ending), ['https://github.com/acme/web/pull/1']);
+    });
+
+    it('is this attempt’s own when it ended at the commit this attempt pushed', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const brewery = fakes.fakeDestination(BREWERY_REPO);
+      const changes = [change(WEB, [ruleFile('two')])];
+      await drive(actionsFor(fakes, brewery, [web], changes), ordered());
+      const pushed = web.pushes[0]?.commit ?? assert.fail('nothing was pushed');
+      const host = { ...fakes.host, find: closedAt(pushed) };
+      const { ending } = await drive(
+        actionsFor({ ...fakes, host }, brewery, [web], changes),
+        ordered(2),
+        2,
+      );
+      assert.equal(fakes.requests.length, 1);
+      assert.deepEqual(urlsOf(ending), ['https://github.com/acme/web/pull/7']);
+    });
+  });
+
+  describe('the files of a change', () => {
+    const pushedWith = async (path: string) => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const actions = actionsFor(
+        fakes,
+        fakes.fakeDestination(BREWERY_REPO),
+        [web],
+        [change(WEB, [ruleFile('two'), { path, text: 'text' }])],
+      );
+      const { ending } = await drive(actions, ordered());
+      return { web, ending, fakes };
+    };
+
+    for (const path of [
+      '',
+      'C:outside.md',
+      'house-yeast/rules.md:stream',
+      '.git',
+      'sub/.GIT/config',
+      '.git /config',
+      '.git./config',
+      'GIT~1/config',
+      'sub/git~12. /config',
+      '.git::$INDEX_ALLOCATION/config',
+      'one\\..\\two.md',
+      'one\0two.md',
+    ]) {
+      it(`refuses ${JSON.stringify(path)}`, async () => {
+        const { web, ending, fakes } = await pushedWith(path);
+        assert.deepEqual([web.written, web.pushes, fakes.requests], [[], [], []]);
+        assert.equal(ending?.kind, 'failed');
+      });
+    }
+
+    for (const path of [
+      '.github/workflows/ci.yml',
+      '.gitignore',
+      '.gitattributes',
+      'git~x/rules.md',
+      'git~1x/rules.md',
+      'house-yeast/a..b/rules..md',
+    ]) {
+      it(`takes ${JSON.stringify(path)}, which only looks like a path that leaves the worktree`, async () => {
+        const { web, ending } = await pushedWith(path);
+        assert.ok(web.written.includes(path), `${path} was written`);
+        assert.equal(web.pushes.length, 1);
+        assert.equal(ending?.kind, 'succeeded');
+      });
+    }
+
+    it('names a refused path on one line of the reason, its line breaks gone', async () => {
+      const path = ['../one', 'two'].join(String.fromCodePoint(10, 0x2028, 0x2029));
+      const { ending } = await pushedWith(path);
+      const reason = ending?.kind === 'failed' ? ending.reason : assert.fail('it did not fail');
+      assert.match(reason, /"\.\.\/one\?\?\?two"/);
+    });
+  });
+});
