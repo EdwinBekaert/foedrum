@@ -2,7 +2,9 @@
 // rack and the learning issues at its first poll and then at most once an hour. At the 4-weekly
 // time, when none is open and the oldest batch, or the newest rack issue, is 28 days old, it opens a
 // learning issue; once the newest learning issue's batch has asked its list, it opens the rack
-// issue. The clock is a variable the test moves, the code host a fake: no timer, no network.
+// issue. With no rack issue open, the rack issue also comes when the newest learning issue is closed
+// or 28 days old, asked or not: skipping the learning never skips the cleanup. The clock is a
+// variable the test moves, the code host a fake: no timer, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -204,35 +206,6 @@ describe('createRackSchedule', () => {
       );
     });
 
-    it('opens none while a learning issue is open and its batch has not asked its list', async () => {
-      const fixture = setup([rackIssue('closed', 60 * DAY)], {
-        oldest: 90 * DAY,
-        learning: [learningIssue(5, 'open', 40 * DAY)],
-      });
-      await fixture.poll();
-      assert.deepStrictEqual(fixture.askedAbout, [5]);
-      assert.deepStrictEqual(fixture.opens, []);
-    });
-
-    it('opens the next one 28 days after a closed learning issue whose batch never asked', async () => {
-      const fixture = setup([rackIssue('closed', 90 * DAY)], {
-        learning: [learningIssue(5, 'closed', 28 * DAY)],
-      });
-      await fixture.poll();
-      assert.deepStrictEqual(
-        fixture.opens.map(({ kind }) => kind),
-        ['learning'],
-      );
-    });
-
-    it('opens none for a closed learning issue younger than 28 days whose batch never asked', async () => {
-      const fixture = setup([rackIssue('closed', 90 * DAY)], {
-        learning: [learningIssue(5, 'closed', 28 * DAY - 1)],
-      });
-      await fixture.poll();
-      assert.deepStrictEqual(fixture.opens, []);
-    });
-
     it('opens none beside an open rack issue, though the newest learning issue is closed and 28 days old', async () => {
       const fixture = setup([rackIssue('open', 40 * DAY)], {
         learning: [learningIssue(5, 'closed', 28 * DAY)],
@@ -281,6 +254,52 @@ describe('createRackSchedule', () => {
         asked: [4],
       });
       await fixture.poll();
+      assert.deepStrictEqual(fixture.opens, []);
+    });
+
+    it('opens it when the newest learning issue is closed and its batch never asked, however young', async () => {
+      const fixture = setup([rackIssue('closed', 90 * DAY)], {
+        learning: [learningIssue(5, 'closed', DAY)],
+      });
+      await fixture.poll();
+      assert.deepStrictEqual(
+        fixture.opens.map(({ kind }) => kind),
+        ['rack'],
+      );
+      assert.deepStrictEqual(fixture.opened, [43]);
+      assert.deepStrictEqual(fixture.openedLearning, []);
+    });
+
+    it('opens it when the newest learning issue is open, 28 days old, and its batch never asked', async () => {
+      const fixture = setup([rackIssue('closed', 90 * DAY)], {
+        learning: [learningIssue(5, 'open', 28 * DAY)],
+      });
+      await fixture.poll();
+      assert.deepStrictEqual(
+        fixture.opens.map(({ kind }) => kind),
+        ['rack'],
+      );
+      assert.deepStrictEqual(fixture.opened, [43]);
+    });
+
+    it('opens it when the newest learning issue is open, older than 28 days, and its batch never asked', async () => {
+      const fixture = setup([rackIssue('closed', 60 * DAY)], {
+        oldest: 90 * DAY,
+        learning: [learningIssue(5, 'open', 40 * DAY)],
+      });
+      await fixture.poll();
+      assert.deepStrictEqual(
+        fixture.opens.map(({ kind }) => kind),
+        ['rack'],
+      );
+    });
+
+    it('opens none when the newest learning issue is open, a day short of 28 days, and its batch never asked', async () => {
+      const fixture = setup([rackIssue('closed', 90 * DAY)], {
+        learning: [learningIssue(5, 'open', 28 * DAY - 1)],
+      });
+      await fixture.poll();
+      assert.deepStrictEqual(fixture.askedAbout, [5]);
       assert.deepStrictEqual(fixture.opens, []);
     });
 
