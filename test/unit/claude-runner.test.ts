@@ -543,6 +543,24 @@ describe('claudeBrewerRunner', () => {
     assert.deepEqual(end.commentsHeard, commentsHeard);
   });
 
+  it('ends with the digests its plan recorded of what the brewer read, however it ends (ADR 1192a)', async () => {
+    const read = {
+      brewer: 'b'.repeat(64),
+      inputs: [{ name: 'order', digest: 'c'.repeat(64) }],
+      comments: [{ repo: 'acme/brewery', issue: 12, id: 502, digest: 'd'.repeat(64) }],
+      rules: [{ id: 'waits', digest: 'e'.repeat(64) }],
+    };
+    const digests: object = { read };
+    const readOf = (end: object): unknown => new Map(Object.entries(end)).get('read');
+    const given = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), ...digests });
+    const clean = setup({ lines: fixture('success.jsonl'), result: exited(0) }, { plan: given });
+    assert.deepEqual(readOf(await clean.runner.start(attempt).ended), read);
+    const unstarted = setup({ throws: new Error('ENOENT') }, { plan: given });
+    const end = await unstarted.runner.start(attempt).ended;
+    assert.equal(end.ending.kind, 'failed');
+    assert.deepEqual(readOf(end), read);
+  });
+
   describe('a brewer that produces commits (ADR 0074)', () => {
     const start = 'c'.repeat(40);
     const committing: AttemptStart = { ...attempt, limits: { ...limits, commitsSince: start } };

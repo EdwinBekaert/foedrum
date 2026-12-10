@@ -19,6 +19,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       },
       "testReport": { "format": "junit", "path": "tests/TestResults/results.xml" },
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
+      "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
       "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
@@ -40,8 +41,9 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `testReport` is `{ "format": "tap" }` (the test command writes TAP to standard output), `{ "format": "tap", "path": … }` or `{ "format": "junit", "path": … }`; the path is relative to the worktree, never leaves it, and uses only file names Windows can create (no device names such as `con`, no trailing dot or space, none of `<>:"|?*` or control characters).
   A test report needs a `test` command.
   The red proof reads the test map's reports, not this one; freshness by runs reads where it is written ([the test map](../checks/test-map.md)).
-- `lessonRepeats`, at the top level beside `concurrency`, is a whole number of 1 or more, default 2: a proposal of a learning list reaches a person only when that many distinct batches of the store cite it, counted by the shared counter of [ADR 0908b](../../adr/0908b-a-lesson-is-proposed-at-a-threshold-its-caller-gives.md).
+- `lessonRepeats`, at the top level beside `concurrency`, is a whole number of 1 or more, default 2: a rule or guidance proposal of a learning list reaches a person only when that many distinct batches of the store cite it, counted by the shared counter of [ADR 0908b](../../adr/0908b-a-lesson-is-proposed-at-a-threshold-its-caller-gives.md).
   A proposal a person left out counts only the batches after that list, and a guidance change only the batches a sign of a wrong recipe is on ([ADR 0908e](../../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
+  A curation of the house yeast (a merge, a combine or a retire) cites no batch, so it reaches a person at once; once a person left it out, it waits for that many batches after that answer ([ADR 1189](../../adr/1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md)).
 - Every `tools` rule must stay within `permissionCeiling`, which fails closed ([ADR 0026](../../adr/0026-how-a-permission-ceiling-covers-a-rule.md)).
   A ceiling rule covers the same tool when it has no specifier, when its specifier is the rule's, or when its specifier, read as a glob, matches the rule's specifier (`Bash(dotnet *)` covers `Bash(dotnet test*)`, not the other way round).
   In a `Bash` or `PowerShell` rule a `*` never stands for a shell operator or grouping (`;&|` backtick `$<>(){}`; PowerShell runs a parenthesised argument), so `Bash(npm *)` does not cover `Bash(npm test && curl …)`.
@@ -78,6 +80,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 
   A brewer's command runs in Claude Code's sandbox where the isolation level is sandboxed (ADR 0010); a command `tools` does not allow is denied and counts toward the brewer's denials.
   Format through the repository's own script (`npm run lint -- --write <path>`), not `npx` or `npm exec`: they run the rest of their line as a command, so `Bash(npx biome format --write *)` and `Bash(npm exec biome format --write *)` pass the ceiling but fail each attempt when it is planned, since their star could start git or gh ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
+- `afterRules` is written as `setup` is, with a timeout of at most an hour, and is optional: the command line a repository names to run in a worktree after its rules are written, so a file that must follow them can be regenerated.
+  `runAfterRules` starts it through the platform shell in a Job Object, in the check sandbox with the network kept, and says so when no sandbox held it (native Windows); a Brewery sets it by hand ([ADR 1190b](../../adr/1190b-a-repository-names-a-command-to-run-after-its-rules-are-written.md)).
 - Repository keys are `owner/name`, unique regardless of case.
 - `intake` (`labels`, at least one, and an optional `milestone`) makes the intake claim and brew the repository's open issues that pass it (ADR 0043).
   It needs an `alias`: a lower-case letter, then letters and digits, at most 20, unique in the Brewery; the batch of a claimed issue is `<alias>-<issue>` ([ADR 0050](../../adr/0050-the-intake-of-target-repository-issues.md)).

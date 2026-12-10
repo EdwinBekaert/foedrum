@@ -1,5 +1,5 @@
 // `foedrum replay` shows no login beside a finished attempt: the report holds claude's version and
-// model only, since the login its init named is not recorded (ADR 1671, amending #1637).
+// model only, since the login its init named is not recorded (ADR 1671a, amending ADR 1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -41,7 +41,7 @@ const replayOf = (...reported: Reported[]): string => {
 const stepLine = (replay: string): string =>
   replay.split('\n').find((line) => /^ {4}plan {2,}#1 /.test(line)) ?? '';
 
-describe('foedrum replay, a finished attempt and its claude report (ADR 1671)', () => {
+describe('foedrum replay, a finished attempt and its claude report (ADR 1671a)', () => {
   it('shows no login beside the attempt it ran', () => {
     assert.match(stepLine(replayOf('claude-haiku-5-5')), /^ {4}plan {2,}#1 finished: succeeded$/);
   });

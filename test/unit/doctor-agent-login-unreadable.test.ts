@@ -1,5 +1,5 @@
 // Doctor's Agent line is the same whether models.jsonc reads or cannot be read: it shows no login
-// and no verdict either way (ADR 1671, amending #1637).
+// and no verdict either way (ADR 1671a, amending ADR 1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -28,7 +28,7 @@ const agentLine = (modelsUnreadable: string | undefined): string =>
 const bare =
   'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
 
-describe('formatDiagnosis: the Agent line, with a models.jsonc that cannot be read (ADR 1671)', () => {
+describe('formatDiagnosis: the Agent line, with a models.jsonc that cannot be read (ADR 1671a)', () => {
   it('shows no source and no verdict', () => {
     assert.equal(agentLine('EACCES: permission denied'), bare);
   });

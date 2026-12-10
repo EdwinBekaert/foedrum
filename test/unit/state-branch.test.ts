@@ -22,7 +22,7 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
@@ -81,7 +81,13 @@ const stops = (fn: () => unknown, message: RegExp): void => {
 
 describe('logPathOf', () => {
   // Typed as a record so that a new event type fails the typecheck until it is placed.
+  // An attempt's digests go with its batch (ADR 1192a); spread in so that the record type-checks
+  // before and after the union holds the event.
+  const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
+    'attempt.read': [attemptReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Event['type'], [Event, string]> = {
+    ...attemptReadPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),

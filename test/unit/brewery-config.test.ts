@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { BreweryConfig, githubHostOf } from '../../src/schemas/brewery-config.ts';
+import {
+  BreweryConfig,
+  githubHostOf,
+  type RepositorySetup,
+} from '../../src/schemas/brewery-config.ts';
 import { readJsonc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 
@@ -296,6 +300,82 @@ describe('BreweryConfig', () => {
       assert.equal(accepted(value), false);
     });
   }
+
+  describe('afterRules, the command line that runs after the rules are written (ADR 1190b)', () => {
+    type Read = { setup?: RepositorySetup; afterRules?: RepositorySetup } | undefined;
+    const repositoryOf = (fields: Record<string, unknown>) =>
+      BreweryConfig.parse(config(fields)).repositories['acme/web'] as Read;
+    const afterRulesOf = (value: unknown) => repositoryOf({ afterRules: value })?.afterRules;
+    /** Where the refusals of `afterRules` point: each at the field or inside it. */
+    const pointedAt = (afterRules: unknown) =>
+      BreweryConfig.safeParse(config({ afterRules })).error?.issues.map(({ path }) => path);
+    const field = ['repositories', 'acme/web', 'afterRules'];
+
+    it('reads a command and a timeout, as a setup has them', () => {
+      assert.deepEqual(afterRulesOf({ command: 'npm run rules:write', timeout: '5m' }), {
+        command: 'npm run rules:write',
+        timeout: '5m',
+      });
+    });
+
+    it('reads a command line per platform', () => {
+      const command = { run: 'npm run rules:write', windows: 'npm.cmd run rules:write' };
+      assert.deepEqual(afterRulesOf({ command, timeout: '5m' }), { command, timeout: '5m' });
+    });
+
+    // The hour itself is the longest timeout, however it is written.
+    for (const timeout of ['1h', '60m', '3600s']) {
+      it(`reads a timeout of exactly an hour, written ${timeout}`, () => {
+        assert.deepEqual(afterRulesOf({ command: 'npm run rules:write', timeout }), {
+          command: 'npm run rules:write',
+          timeout,
+        });
+      });
+    }
+
+    it('leaves a repository without it with none, and reads its setup as before (regression test)', () => {
+      const repository = repositoryOf({ setup: { command: 'npm ci', timeout: '10m' } });
+      assert.equal(repository?.setup?.command, 'npm ci');
+      assert.equal(repository?.afterRules, undefined);
+      assert.equal('afterRules' in (repository ?? {}), false);
+    });
+
+    it('keeps it apart from the setup beside it', () => {
+      const repository = repositoryOf({
+        setup: { command: 'npm ci', timeout: '10m' },
+        afterRules: { command: 'npm run rules:write', timeout: '5m' },
+      });
+      assert.equal(repository?.setup?.command, 'npm ci');
+      assert.equal(repository?.afterRules?.command, 'npm run rules:write');
+    });
+
+    // Each refusal names the field's own part, so a refusal that is only an unknown field fails.
+    const refused: [string, unknown, (string | number)[]][] = [
+      ['without a timeout', { command: 'npm run rules:write' }, [...field, 'timeout']],
+      ['without a command', { timeout: '5m' }, [...field, 'command']],
+      [
+        'with a timeout that is no duration',
+        { command: 'x', timeout: 'five' },
+        [...field, 'timeout'],
+      ],
+      ['with a timeout above an hour', { command: 'x', timeout: '2h' }, [...field, 'timeout']],
+      ['with a timeout of 61 minutes', { command: 'x', timeout: '61m' }, [...field, 'timeout']],
+      ['with a timeout of 3601 seconds', { command: 'x', timeout: '3601s' }, [...field, 'timeout']],
+      ['with an empty command', { command: '', timeout: '5m' }, [...field, 'command']],
+      [
+        'with a command of more than one line',
+        { command: 'a\nb', timeout: '5m' },
+        [...field, 'command'],
+      ],
+      ['as a plain command line', 'npm run rules:write', field],
+      ['with a field it does not know', { command: 'x', timeout: '5m', cwd: 'docs' }, field],
+    ];
+    for (const [what, value, path] of refused) {
+      it(`refuses an afterRules ${what}, pointing into the field`, () => {
+        assert.deepEqual(pointedAt(value), [path]);
+      });
+    }
+  });
 
   // gh answers from the maintainer's login in the OS keyring, so neither the ceiling nor a
   // repository's tools name it, even under a ceiling of every command.

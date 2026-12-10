@@ -1,5 +1,5 @@
 // `foedrum replay` shows no login part for a finished attempt, whether or not its claude report
-// holds a source (ADR 1671, which amends ADR 1637 and ADR 1657).
+// holds a source (ADR 1671a, which amends ADR 1637 and ADR 1657).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -36,7 +36,7 @@ const replayOf = (claude: { version: string; model: string; apiKeySource?: strin
 const stepLine = (replay: string): string =>
   replay.split('\n').find((line) => /^ {4}plan {2,}#1 /.test(line)) ?? '';
 
-describe('foedrum replay, a finished attempt whose claude report holds no login (ADR 1671)', () => {
+describe('foedrum replay, a finished attempt whose claude report holds no login (ADR 1671a)', () => {
   it('ends the attempt’s line at its outcome, with no "login not recorded"', () => {
     const line = stepLine(replayOf({ version: '2.1.301', model: 'claude-haiku-5-5' }));
     assert.match(line, /^ {4}plan {2,}#1 finished: succeeded$/);

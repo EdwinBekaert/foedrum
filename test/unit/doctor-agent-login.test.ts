@@ -1,5 +1,5 @@
 // Doctor's Agent line shows no login of the last run and judges no mismatch, whatever the agent
-// models.jsonc defines or leaves undefined (ADR 1671, amending #1637).
+// models.jsonc defines or leaves undefined (ADR 1671a, amending ADR 1637).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -30,7 +30,7 @@ const lineOf = (agent: string, models: string, withBrewery = true): string =>
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
-describe('formatDiagnosis: the Agent line shows no login of the last run (ADR 1671)', () => {
+describe('formatDiagnosis: the Agent line shows no login of the last run (ADR 1671a)', () => {
   it('ends at the tasted-list note for an agent models.jsonc does not define', () => {
     assert.equal(lineOf('ghost', agentsFile({ claude_sub: {} })), bare('ghost'));
   });
@@ -50,7 +50,7 @@ describe('formatDiagnosis: the Agent line shows no login of the last run (ADR 16
 });
 
 // The source is claude's own text: the report is not shown, so it forges no line of its own.
-describe('formatDiagnosis: a login source that holds a line break (ADR 1671)', () => {
+describe('formatDiagnosis: a login source that holds a line break (ADR 1671a)', () => {
   for (const [name, lineBreak] of [
     ['a line feed', '\n'],
     ['U+2028', String.fromCodePoint(0x2028)],

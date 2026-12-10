@@ -29,6 +29,7 @@ import type { Event, HeardComments } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { DIGEST, digestOf } from '../helpers/digest.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
@@ -104,6 +105,21 @@ const startOf = (batchId: string, n = 1) => ({
   ref: { batchId, stepId: 'brew', attempt: n },
   limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
 });
+
+/** What a plan records of its brewer's reading (ADR 1192a): a test fails when it records none. */
+interface Read {
+  brewer: string;
+  inputs: { name: string; digest: string }[];
+  comments: { repo: string; issue: number; id: number; digest: string }[];
+  rules: { id: string; digest: string }[];
+}
+const readOf = (plan: object): Read => {
+  const read = new Map(Object.entries(plan)).get('read');
+  assert.ok(read, 'the plan carries no digests of what the brewer read');
+  return read as Read;
+};
+const digestAt = (read: Read, id: number): string | undefined =>
+  read.comments.find((each) => each.id === id)?.digest;
 
 const plansOf = (
   events: () => readonly Event[],
@@ -406,6 +422,58 @@ describe('the order input holds the comments', () => {
     );
     assert.equal((await plans.plan(startOf('12-1'))).commentsHeard, undefined);
   });
+
+  describe('a fresh attempt records the digest of each comment it was told (ADR 1192a)', () => {
+    it('by its repository, issue and id, apart from the body, whatever the order they were told in', async () => {
+      const plans = plansOf(
+        () => brewery,
+        async () => [
+          comment(503, 'First by date.', { at: '2026-11-05T10:00:00Z' }),
+          comment(501, 'Later by date, lower id.', { at: '2026-11-05T11:00:00Z' }),
+          comment(900, 'On the target.', { repo: 'acme/web', issue: 7 }),
+        ],
+      );
+      const read = readOf(await plans.plan(startOf('12-1')));
+      assert.deepEqual(
+        [...read.comments].sort((a, b) => a.id - b.id),
+        [
+          {
+            repo: 'acme/brewery',
+            issue: 12,
+            id: 501,
+            digest: digestOf('Later by date, lower id.'),
+          },
+          { repo: 'acme/brewery', issue: 12, id: 503, digest: digestOf('First by date.') },
+          { repo: 'acme/web', issue: 7, id: 900, digest: digestOf('On the target.') },
+        ],
+      );
+      assert.deepEqual(read.inputs, [{ name: 'order', digest: digestOf('Add a --json flag.') }]);
+    });
+
+    it('so an edited comment gets another digest, and the comment beside it and the body keep theirs', async () => {
+      const told = (second: string) =>
+        plansOf(
+          () => brewery,
+          async () => [comment(501, 'Only the CLI.'), comment(502, second)],
+        );
+      const before = readOf(await told('And status.').plan(startOf('12-1')));
+      const after = readOf(await told('And status, and sorting.').plan(startOf('12-1')));
+      assert.equal(digestAt(after, 501), digestAt(before, 501));
+      assert.equal(digestAt(after, 502), digestOf('And status, and sorting.'));
+      assert.notEqual(digestAt(after, 502), digestAt(before, 502));
+      assert.deepEqual(after.inputs, before.inputs);
+    });
+
+    it('and records no comment when none was told', async () => {
+      const plans = plansOf(
+        () => brewery,
+        async () => [],
+      );
+      const read = readOf(await plans.plan(startOf('12-1')));
+      assert.deepEqual(read.comments, []);
+      assert.match(read.brewer, DIGEST);
+    });
+  });
 });
 
 describe('a resumed session hears the comments made since (ADR 0338)', () => {
@@ -477,6 +545,30 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     const { prompt, commentsHeard } = await plans.plan(startOf('12-1', 2));
     assert.deepEqual(texts(prompt).slice(1), ['Not that way.']);
     assert.deepEqual(commentsHeard, [heard(502)]);
+  });
+
+  it('records the digests of the comments it was told now, and of no body it read before (ADR 1192a)', async () => {
+    const plans = resumedPlans(retried([heard(501)]), async () => [
+      comment(501, 'Told already.'),
+      comment(502, 'Not that way.'),
+    ]);
+    const read = readOf(await plans.plan(startOf('12-1', 2)));
+    assert.deepEqual(read.comments, [
+      { repo: 'acme/brewery', issue: 12, id: 502, digest: digestOf('Not that way.') },
+    ]);
+    assert.match(read.brewer, DIGEST);
+    assert.deepEqual(read.rules, []);
+    assert.equal(
+      read.inputs.some(({ name }) => name === 'order'),
+      false,
+    );
+  });
+
+  it('records no comment digest when none was made since (ADR 1192a)', async () => {
+    const plans = resumedPlans(retried([heard(501)]), async () => [comment(501, 'Told already.')]);
+    const read = readOf(await plans.plan(startOf('12-1', 2)));
+    assert.deepEqual(read.comments, []);
+    assert.match(read.brewer, DIGEST);
   });
 
   it("a stranger's comment does not reach it, nor Foedrum's own", async () => {
