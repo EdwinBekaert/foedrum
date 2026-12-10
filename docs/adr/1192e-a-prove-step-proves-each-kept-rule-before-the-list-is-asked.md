@@ -14,12 +14,12 @@ A rule's sources are a model's text. A source that names an attempt of another r
 - **The list's question holds its rules**: `rules`, the id and the recipe of each rule, beside `lessons`, so decide reads them from the question the step ended with and needs no out doc.
 - **The list is asked once no prove attempt is left to end**, with the question the list's step ended with, and its answer goes on to the step after the prove step.
 - **The prove attempts of one step run side by side**: the admission lets an attempt with a `proof` start or finish whatever the step's latest attempt is, and the supervisor and `expire` and `lose` reach each unfinished one, so each has its deadline.
-- **A prove attempt stays out of the learnings**: `learningsInput` writes no handover, receipt or house-yeast line of one, and `recordedSources` drops a source that names one, so what a proof hands over never reaches a cropper. A retry of a prove attempt keeps its `proof` in the fold, and no rewind goes to the prove step, so no attempt of it lacks one.
+- **A prove attempt stays out of the learnings**: `learningsInput` writes no handover, receipt or house-yeast line of one, and `recordedSources` drops a source that names one, so what a proof hands over never reaches a cropper. A retry of a prove attempt records the `proof.chosen` of the attempt it retries, and no rewind goes to the prove step, so no attempt of it lacks one.
 - **The prove step's `when` holds**: when it is false, decide records `step.skipped` for it, schedules no prove attempt and asks the list at once.
 
 ## Consequences
 - No shipped recipe has a `prove` step yet, and nothing starts a prove attempt: the attempt that runs a rule again, and a hold for a changed order, are later changes. Until then a recipe that names the step would wait on attempts nothing runs.
-- A person's stop and the retry rounds of a step with several attempts at once are read by the later change that runs them; a retry of a prove attempt proves what the step's latest attempt proved.
+- A person's stop and the retry rounds of a step with several attempts at once are read by the later change that runs them; a retry of a prove attempt proves what the attempt it retries proved, and a person's retry of the step what its latest attempt proved.
 - The source a prove attempt runs is chosen from the store, never from the model's text alone.
 
 ## Alternatives considered

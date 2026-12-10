@@ -32,6 +32,14 @@ const recipes = fakeRecipes({
     proves: { prove: 'crop' },
     pullRequests: [],
   }),
+  // Room for one retry after the two attempts a test starts with.
+  roomy: fakeRecipe({
+    steps: ['crop', 'prove', 'act'],
+    proposes: ['crop'],
+    proves: { prove: 'crop' },
+    maxAttempts: 3,
+    pullRequests: [],
+  }),
   gated: fakeRecipe({
     steps: ['crop', 'prove', 'act'],
     proposes: ['crop'],
@@ -160,30 +168,64 @@ describe("deadlines: a prove attempt that is not its step's latest has one (ADR 
   });
 });
 
-describe('fold: a retry of a prove attempt is a prove attempt (ADR 1192e)', () => {
-  const retried = (stepId: string, retry: boolean): Event[] => [
-    ...cropped(),
-    scheduled(stepId, 1),
-    ...(stepId === 'prove' ? [proofChosenEvent(ref('prove', 1))] : []),
-    scheduled(stepId, 2, ahead, retry ? { retry: true } : {}),
+describe('decide: a retry of a prove attempt proves what the attempt it retries proved (ADR 1192e)', () => {
+  const proofA = { proposal: 'rule-a', source: { batch: '1-1', step: 'taste', attempt: 1 } };
+  const proofB = { proposal: 'rule-b', source: { batch: '2-1', step: 'taste', attempt: 2 } };
+  // Prove attempt 1 proves rule A, attempt 2 rule B, both started.
+  const twoRules: Event[] = [
+    ...cropped('roomy'),
+    scheduled('prove', 1),
+    proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    scheduled('prove', 2),
+    proofChosenEvent({ ...ref('prove', 2), ...proofB }),
+    started('prove', 1),
+    started('prove', 2),
   ];
-  const proofOf = (events: Event[], stepId: string, attempt: number) =>
-    fold(events).batches.get('b1')?.steps.get(stepId)?.attempts.get(attempt)?.proof;
-
-  it('keeps what the attempt it retries proved', () => {
-    assert.deepStrictEqual(
-      proofOf(retried('prove', true), 'prove', 2),
-      proofOf(retried('prove', true), 'prove', 1),
-    );
-    assert.notEqual(proofOf(retried('prove', true), 'prove', 2), undefined);
+  const retriedProof = (events: Event[], attempt: number): unknown => {
+    const next = fold([...twoRules, ...events]);
+    return next.batches.get('b1')?.steps.get('prove')?.attempts.get(attempt)?.proof;
+  };
+  const failed = (attempt: number): Command => ({
+    kind: 'finish',
+    ...ref('prove', attempt),
+    ending: { kind: 'failed', retryable: true, reason: 'tool crashed' },
+  });
+  const stuck = eventBuilders['batch.stuck']({
+    at: atNow,
+    batchId: 'b1',
+    reason: { kind: 'blocked', stepId: 'prove', blockerKind: 'environment', summary: 'down' },
+    options: ['retry', 'rewind', 'cancel'],
+    remindAt: ahead,
   });
 
-  it("gives a prove step's attempt that is no retry no proof", () => {
-    assert.equal(proofOf(retried('prove', false), 'prove', 2), undefined);
+  it("records the lost earlier attempt's proof for its retry, not the latest attempt's", () => {
+    const events = decided(twoRules, { kind: 'lose', ...ref('prove', 1), reason: 'lease expired' });
+    assert.deepStrictEqual(retriedProof(events, 3), proofA);
+  });
+
+  it("records the failed earlier attempt's proof for its retry", () => {
+    const events = decided(twoRules, failed(1));
+    assert.deepStrictEqual(retriedProof(events, 3), proofA);
+  });
+
+  it("gives a person's retry of the step the latest attempt's proof", () => {
+    const events = decided([...twoRules, stuck], {
+      kind: 'retry',
+      batchId: 'b1',
+      by: 'ann',
+      via: 'terminal',
+    });
+    assert.deepStrictEqual(retriedProof(events, 3), proofB);
   });
 
   it('gives the retry of a plain step no proof', () => {
-    assert.equal(proofOf(retried('act', true), 'act', 2), undefined);
+    const plain = [...cropped('roomy'), ...acting.slice(cropped().length)];
+    const events = decided(plain, { kind: 'lose', ...ref('act', 2), reason: 'lease expired' });
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'proof.chosen'),
+      [],
+    );
+    assert.ok(events.some((event) => event.type === 'step.scheduled' && event.retry === true));
   });
 });
 

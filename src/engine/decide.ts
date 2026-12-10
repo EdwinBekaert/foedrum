@@ -989,7 +989,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   if (recipe === undefined || leftRecipe(draft, recipe, batchId, stepId)) return;
   // A pause is a person's choice, no failure: the step runs again whatever attempts it has left.
   if (stopped) {
-    schedule(draft, batchId, stepId, { retry: true });
+    schedule(draft, batchId, stepId, { retry: true, of: attempt });
     return;
   }
   const batch = draft.batch(batchId);
@@ -1042,6 +1042,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         draft,
         batchId,
         stepId,
+        attempt,
         ending.retryable,
         ending.reason,
         ending.timedOut !== true,
@@ -1052,7 +1053,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // An attempt the end cancelled at its start spends no retry: the batch goes on to the action,
       // a group's child once the group has nothing running.
       if (!fixRoundEnded(batch)) {
-        retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+        retryOrStick(draft, batchId, stepId, attempt, true, 'the attempt was cancelled', false);
         return;
       }
       const group = recipe.group(stepId);
@@ -1333,6 +1334,7 @@ function retryOrStick(
   draft: Draft,
   batchId: string,
   stepId: string,
+  attempt: number,
   retryable: boolean,
   lastReason: string,
   routed: boolean,
@@ -1345,7 +1347,7 @@ function retryOrStick(
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once.
     if (recipe.interactive(stepId)) stick(draft, batchId, { kind: 'waiting_for_session', stepId });
-    else schedule(draft, batchId, stepId, { retry: true });
+    else schedule(draft, batchId, stepId, { retry: true, of: attempt });
     return;
   }
   const back = routed ? recipe.loopBack(batch, stepId, 'failed') : undefined;
@@ -1617,7 +1619,7 @@ function lose(draft: Draft, command: Extract<Command, { kind: 'lose' }>): void {
     at: draft.after(0),
     outcome: { kind: 'failed', retryable: true, reason },
   });
-  retryOrStick(draft, batchId, stepId, true, reason, false);
+  retryOrStick(draft, batchId, stepId, attempt, true, reason, false);
 }
 
 const attemptName = (batch: Batch, stepId: string, attempt: number): string =>
@@ -2153,6 +2155,7 @@ function schedule(
     answered,
     rewound,
     proof,
+    of,
   }: {
     route?: ScheduleRoute;
     retry?: true;
@@ -2160,6 +2163,8 @@ function schedule(
     rewound?: true;
     /** A prove attempt's: the proposal it proves and its source, recorded right after the schedule. */
     proof?: Proof;
+    /** The attempt a retry runs again, the step's latest when none is named. */
+    of?: number;
   } = {},
 ): void {
   const batch = draft.batch(batchId);
@@ -2176,6 +2181,10 @@ function schedule(
   }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   const attempt = Math.max(0, ...attempts) + 1;
+  // A retry of a prove attempt proves what that attempt proved, never what a later one does.
+  const proved =
+    proof ??
+    (retry === true ? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1)?.proof : undefined);
   draft.push({
     type: 'step.scheduled',
     batchId,
@@ -2187,7 +2196,8 @@ function schedule(
     ...(answered === undefined ? {} : { answered }),
     ...(rewound === undefined ? {} : { rewound }),
   });
-  if (proof !== undefined) draft.push({ type: 'proof.chosen', batchId, stepId, attempt, ...proof });
+  if (proved !== undefined)
+    draft.push({ type: 'proof.chosen', batchId, stepId, attempt, ...proved });
 }
 
 /**
