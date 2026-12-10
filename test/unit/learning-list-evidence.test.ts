@@ -12,7 +12,13 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '1-1', stepId: 'gauge' };
 
-const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
+const receipt: Receipt = {
+  complete: true,
+  turns: 2,
+  edits: 0,
+  toolErrors: [{ tool: 'Read', count: 1, prefixes: [] }],
+  denied: [],
+};
 
 const proposalOf = (attempts: number[]): LearningProposal => ({
   id: 'one',
@@ -43,6 +49,25 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
       [1],
     );
     assert.match(option, /\(2 turns, 1 tool error\)/);
+  });
+
+  it('counts the tool errors of every tool family together', () => {
+    const families: Receipt = {
+      ...receipt,
+      toolErrors: [
+        { tool: 'Read', count: 2, prefixes: [] },
+        { tool: 'Bash', count: 1, prefixes: ['npm'] },
+      ],
+    };
+    const option = optionOf(
+      [
+        eventBuilders['step.scheduled']({ ...ref, attempt: 1, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, attempt: 1, at }),
+        eventBuilders['step.finished']({ ...ref, attempt: 1, at, receipt: families }),
+      ],
+      [1],
+    );
+    assert.match(option, /\(2 turns, 3 tool errors\)/);
   });
 
   it('escapes the Unicode line breaks of a handover line, which JSON keeps as they are', () => {

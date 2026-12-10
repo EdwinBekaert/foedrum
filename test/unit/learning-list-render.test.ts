@@ -26,7 +26,10 @@ const receipt: Receipt = {
   durationMs: 125_000,
   turns: 7,
   edits: 1,
-  toolErrors: 6,
+  toolErrors: [
+    { tool: 'Read', count: 4, prefixes: [] },
+    { tool: 'Bash', count: 2, prefixes: ['npm'] },
+  ],
   denied: [{ tool: 'Bash', count: 3, refused: ['git log'] }],
 };
 const usage: Usage = {
@@ -95,7 +98,7 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
     ...ordered('2-1', 2),
     ...finished('2-1', 'gauge', 1, {
       handover: [second],
-      receipt: { ...receipt, turns: 12, toolErrors: 0, denied: [] },
+      receipt: { ...receipt, turns: 12, toolErrors: [], denied: [] },
     }),
   ]);
   const wide = proposal('wide', 'A stub throws not implemented', [cite('1-1'), cite('2-1')]);

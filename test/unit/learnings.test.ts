@@ -34,7 +34,7 @@ const receiptOf = (turns: number): Receipt => ({
   durationMs: 4_000,
   turns,
   edits: 1,
-  toolErrors: 0,
+  toolErrors: [],
   denied: [],
 });
 

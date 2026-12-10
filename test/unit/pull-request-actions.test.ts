@@ -970,7 +970,7 @@ describe('pullRequestActions: the pull request', () => {
               durationMs: 158_000,
               turns: 31,
               edits: 4,
-              toolErrors: 0,
+              toolErrors: [],
               denied: [],
             },
             usage: {

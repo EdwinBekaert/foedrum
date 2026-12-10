@@ -130,7 +130,13 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
         .trim();
     const long = words('text');
     const scope = words('scope');
-    const receipt: Receipt = { complete: true, turns: 2, edits: 0, toolErrors: 1, denied: [] };
+    const receipt: Receipt = {
+      complete: true,
+      turns: 2,
+      edits: 0,
+      toolErrors: [{ tool: 'Read', count: 1, prefixes: [] }],
+      denied: [],
+    };
     const largest = storeOf(
       Array.from({ length: 50 }, (_, n) => ({
         batch: `${n + 1}-1`,

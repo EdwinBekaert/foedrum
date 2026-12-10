@@ -196,7 +196,7 @@ describe('fold', () => {
   it('follows an attempt from scheduled to started to finished, and the batch is brewing', () => {
     const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 1 };
     // What the attempt took.
-    const receipt = { complete: true, turns: 3, edits: 1, toolErrors: 0, denied: [] };
+    const receipt = { complete: true, turns: 3, edits: 1, toolErrors: [], denied: [] };
     const outcome = { kind: 'succeeded', output: { plan: 'ok' } } as const;
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
     const states = [
