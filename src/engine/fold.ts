@@ -613,15 +613,24 @@ export const askingOf = (
   lane?.kind === 'stuck' && lane.reason.kind === 'needs_input' ? lane.reason : undefined;
 
 /**
- * What a person's choice of `recipe` teaches: a choice no question asked (`suggested` is absent) is a
- * recipe command, which changes `before`; an answer that differs from the recommendation is one the
- * question's step did not expect.
+ * What a person's choice of `recipe` teaches: a choice no question asked (`askedBy` is absent) is a
+ * recipe command, which teaches only when it changes `before`'s recipe; an answer that differs from
+ * the recommendation is one the question's step did not expect, and an answer with none teaches
+ * nothing.
  */
-const choiceTaught = (before: Batch, recipe: string, suggested: string | undefined): Taught[] => {
-  if (suggested === undefined) {
-    return before.recipe === undefined
+const choiceTaught = (
+  before: Batch,
+  recipe: string,
+  askedBy: string | undefined,
+  suggested: string | undefined,
+): Taught[] => {
+  if (askedBy === undefined) {
+    return before.recipe === undefined || before.recipe.name === recipe
       ? []
       : [{ kind: 'recipe-command', recipe, was: before.recipe.name }];
+  }
+  if (suggested === undefined) {
+    return [];
   }
   const asking = askingOf(before.lane);
   return asking === undefined || suggested === recipe
@@ -1277,7 +1286,7 @@ function apply(state: State, event: Event): State {
                   name,
                   (batch.humanChoices?.get(name) ?? 0) + 1,
                 ),
-                ...taughtMore(batch, choiceTaught(batch, name, event.suggested)),
+                ...taughtMore(batch, choiceTaught(batch, name, own, event.suggested)),
               }
             : {}),
           recipe:
