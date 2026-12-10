@@ -17,6 +17,8 @@ Issue and pull request text, comments, titles, branch names, commit messages, fi
 
 **Prompt injection.** Untrusted text sent to a model must be clearly delimited and marked as data, never mixed into instructions. Model output must not be trusted to choose commands, paths, permissions or recipients without validation. Agents must not gain tools or permissions they do not need (pushing, asking questions mid-run, network access, writing outside their workspace).
 
+**Model or person text on its way out.** Follow each text a model or a person wrote to where it reaches GitHub (a body, a comment, a title), a path or a command: it must pass the repository's filter for such text first (its instructions name it, such as `withoutSecrets` for a pull request body), and a text built without it is a finding.
+
 **Paths.** A name taken from untrusted input and joined into a path must be resolved and checked to stay inside its intended root (`..`, absolute paths, drive letters, symlinks).
 
 **Secrets.** Tokens, keys and passwords must not appear in source, test fixtures, logs, error messages, comments posted to a service, command-line arguments (visible in process lists) or URLs (`https://token@host`). Child processes should receive only the environment variables they need.
@@ -25,7 +27,7 @@ Issue and pull request text, comments, titles, branch names, commit messages, fi
 
 **Data exposure.** Personal data in fixtures or logs, unexpected outbound network calls (telemetry, analytics), files written with broader permissions than needed.
 
-**Resource exhaustion from untrusted input.** Unbounded reads or allocations, regular expressions with catastrophic backtracking applied to untrusted text, missing size or count limits.
+**Resource exhaustion from untrusted input.** Unbounded reads or allocations, regular expressions with catastrophic backtracking applied to untrusted text, missing size or count limits. Check each list or input the change adds for a cap, and ask what a growing repository does to a hard limit: a list with no cap, or a fixed limit that normal growth will pass, is a finding.
 
 **Validation.** Input from outside the process (configuration, API responses, files, model output) must be parsed and validated against a schema before use, and invalid input must fail closed.
 

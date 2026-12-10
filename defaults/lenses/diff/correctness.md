@@ -26,6 +26,12 @@ Review the change for code that does the wrong thing, or that can stop doing any
 
 **Determinism.** Code that should be deterministic but reads the wall clock, randomness or environment directly instead of through an injected dependency.
 
+**Old stored data and replay.** Check what an old record, event or file already in the store holds that the change did not write: a later step must not need a field the store never kept, and an old event that no longer parses or replays must not be read as a false sign (an old answer counted as a command).
+
+**Order of reads, races and locks.** Read the order of the reads and writes: text read before its time, so an edit between two reads is never scanned again, and a write lock held while a whole log is parsed, are each a finding.
+
+**Recipe shapes.** When the repository runs recipes or workflows, check each shape the change meets: a step that chooses proposals, waits for a person or ends the batch inside a parallel group must not leave its batch hanging.
+
 ## Leave to other lenses
 
 Injection, secrets and permissions (security); paths, process spawning and line endings across operating systems (cross-platform); naming, documented decisions and dependency policy (design conformance); the tests themselves: whether they would catch a bug, which behaviours and error paths they leave untested, and their speed (test design); whether a new safeguard is needed or already done elsewhere (necessity); whether the change builds what its order asked for (acceptance). Review the code under test, not its tests. Style is out of scope for every lens.
