@@ -66,6 +66,27 @@ interface Pending {
 const ruleSource = (lesson: Extract<Lesson, { kind: 'rule' }>): string =>
   ['learning list', ...new Set(lesson.sources.map(({ batch }) => batch))].join(' ');
 
+/** The text of the file of the new active rule `lesson` writes, which `source` says it came from. */
+const newRuleFile = (
+  lesson: Extract<Lesson, { kind: 'rule' | 'combine' }>,
+  source: string,
+  today: string,
+): string =>
+  formatRule(
+    {
+      id: lesson.id,
+      scope: lesson.scope,
+      kind: lesson.ruleKind,
+      source,
+      created: today,
+      status: 'active',
+    },
+    lesson.text,
+  );
+
+const listed = (files: ReadonlyMap<string, string>): ChangedFile[] =>
+  [...files].map(([path, text]) => ({ path, text }));
+
 /**
  * The changes the accepted proposals of `input` make, and the accepted proposals left out. A stored
  * proposal is checked again, since its id, repository and recipe become a path and a repository.
@@ -99,17 +120,9 @@ export const planLearningChanges = ({
     }
     const path = `${place.folder}/${lesson.id}.md`;
     if (place.base[path] !== undefined) return { why: `${path} exists at the base` };
-    const rule = {
-      id: lesson.id,
-      scope: lesson.scope,
-      kind: lesson.ruleKind,
-      source: ruleSource(lesson),
-      created: today,
-      status: 'active' as const,
-    };
     return {
       repo: place.to,
-      files: [{ path, text: formatRule(rule, lesson.text) }],
+      files: [{ path, text: newRuleFile(lesson, ruleSource(lesson), today) }],
       line: `rule ${lesson.id} written to ${path}`,
     };
   };
@@ -138,20 +151,12 @@ export const planLearningChanges = ({
       }
     }
     if (lesson.kind === 'combine') {
-      const rule = {
-        id: lesson.id,
-        scope: lesson.scope,
-        kind: lesson.ruleKind,
-        source: `combine of ${lesson.rules.join(', ')}`,
-        created: today,
-        status: 'active' as const,
-      };
-      files.set(made, formatRule(rule, lesson.text));
+      files.set(made, newRuleFile(lesson, `combine of ${lesson.rules.join(', ')}`, today));
     }
     if (files.size === 0) return { why: 'it names no rule to change' };
     return {
       repo: BREWERY,
-      files: [...files].map(([path, text]) => ({ path, text })),
+      files: listed(files),
       line: `${lesson.kind} ${lesson.id} of rules ${lesson.rules.join(', ')}`,
     };
   };
@@ -223,7 +228,7 @@ export const planLearningChanges = ({
   return {
     changes: [...pending].map(([repo, { files, entries }]) => ({
       repo,
-      files: [...files].map(([path, text]) => ({ path, text })),
+      files: listed(files),
       body: ['A person accepted these proposals of a learning list:', '', ...entries].join('\n'),
     })),
     leftOut,
