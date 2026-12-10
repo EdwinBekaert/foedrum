@@ -145,7 +145,16 @@ describe('the refusal of a note where no brewer reads the answer names the line 
 });
 
 describe('the note of a choice of proposals waits only for the attempt scheduled with it (ADR 1679)', () => {
-  const lesson = { id: 'keep-it-short', sources: [{ batch: 'old-1', step: 'plan', attempt: 1 }] };
+  const lesson = {
+    id: 'keep-it-short',
+    kind: 'rule' as const,
+    text: 'keep it short',
+    sources: [{ batch: 'old-1', step: 'plan', attempt: 1 }],
+    repo: 'brewery',
+    scope: {},
+    ruleKind: 'semantic' as const,
+    recipe: 'pint',
+  };
   const listing: StuckReason = {
     kind: 'needs_input',
     stepId: 'plan',

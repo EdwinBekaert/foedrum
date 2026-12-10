@@ -17,36 +17,21 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 const note = 'Say in the ADR that a note rides with every answer';
 const at = '2026-10-15T12:00:00.000Z';
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
 const proposed: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
-    recipe: 'nip',
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    sources: [source],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    text: 'A stub throws not implemented',
-    scope: 'test',
-    recipe: 'nip',
-    sources: [source],
-  },
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  proposalOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source],
+    { kind: 'guidance', recipe: 'deep-brew' },
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], { recipe: 'nip' }),
 ];
 const asked: Question[] = [
   {

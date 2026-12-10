@@ -16,12 +16,13 @@ import {
   numberedRuns,
   numberedSources,
   proposalOf,
+  RULE_PLACE_SHOWN,
   storeOf,
 } from '../helpers/learning-store.ts';
 import { statusCommentOf } from '../helpers/status-comment.ts';
 import { stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
-const HEAD = '1. rule: A stub throws not implemented (src/engine)';
+const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`;
 const ANSWER = ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
 /** A batch Stuck on the list of `proposals`, whose evidence is that of `store`. */
@@ -49,8 +50,8 @@ const FIVE_PARTS =
 const cutPart = (n: number) => `evidence ${n}-1 gauge#1: "${'x'.repeat(159)}…"`;
 const FIVE_CUT_PARTS = [1, 2, 3, 4, 5].map(cutPart).join(' ');
 
-/** `text` as the status comment shows it: a `#` is escaped, as every Markdown character is. */
-const inComment = (text: string): string => text.replaceAll('#', '\\#');
+/** `text` as the status comment shows it: each Markdown character, such as the `#` of a source and the `*` of a glob, is escaped. */
+const inComment = (text: string): string => text.replace(/[\\`*_[\]#|~!]/g, '\\$&');
 
 describe('foedrum stuck: the evidence of a proposal is bounded (ADR 1688)', () => {
   const stuckText = (batch: ReturnType<typeof stuckBatch>) => formatStuck(stateOf(batch));
@@ -114,8 +115,11 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
   it('shows the proposal whole and each handover line cut at 160 characters, with the count of more past the first thousand', () => {
     const long = 'T'.repeat(300);
     const scope = 'S'.repeat(300);
-    const text = commentOf([proposalOf('wide', long, numberedSources(50), { scope })], longStore());
-    const option = `1. rule: ${long} (${scope}) ${FIVE_CUT_PARTS} and 45 more sources`;
+    const text = commentOf(
+      [proposalOf('wide', long, numberedSources(50), { kind: 'guidance', scope })],
+      longStore(),
+    );
+    const option = `1. guidance: ${long} (${scope}) ${FIVE_CUT_PARTS} and 45 more sources`;
     assert.ok(text.includes(`Options: ${inComment(option)}, none (recommended: none)`), text);
   });
 
@@ -144,9 +148,12 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
         receipt,
       })),
     );
-    const text = commentOf([proposalOf('wide', long, numberedSources(50), { scope })], largest);
+    const text = commentOf(
+      [proposalOf('wide', long, numberedSources(50), { kind: 'guidance', scope })],
+      largest,
+    );
     assert.ok(
-      text.includes(`Options: 1. rule: ${long} (${scope}) evidence 1-1 gauge\\#1: "`),
+      text.includes(`Options: 1. guidance: ${long} (${scope}) evidence 1-1 gauge\\#1: "`),
       text,
     );
     assert.ok(text.includes(' and 45 more sources, none (recommended: none)'), text);

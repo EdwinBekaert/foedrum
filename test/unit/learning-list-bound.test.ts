@@ -14,10 +14,11 @@ import {
   numberedRuns,
   numberedSources,
   proposalOf,
+  RULE_PLACE_SHOWN,
   storeOf,
 } from '../helpers/learning-store.ts';
 
-const HEAD = '1. rule: A stub throws not implemented (src/engine)';
+const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`;
 
 /** The one option of a list of the one proposal `proposal`, with the evidence of `store`. */
 const optionOf = (
@@ -77,10 +78,13 @@ describe('learningQuestion: how much evidence an option shows (ADR 1688)', () =>
   it('keeps the text and the scope of a proposal whole, before its five sources', () => {
     const text = 'T'.repeat(300);
     const scope = 'S'.repeat(300);
-    const option = optionOf(proposalOf('wide', text, numberedSources(50), { scope }), store);
+    const option = optionOf(
+      proposalOf('wide', text, numberedSources(50), { kind: 'guidance', scope }),
+      store,
+    );
     assert.equal(
       option,
-      `1. rule: ${text} (${scope}) evidence 1-1 gauge#1: "line 1" evidence 2-1 gauge#1: "line 2" evidence 3-1 gauge#1: "line 3" evidence 4-1 gauge#1: "line 4" evidence 5-1 gauge#1: "line 5" and 45 more sources`,
+      `1. guidance: ${text} (${scope}) evidence 1-1 gauge#1: "line 1" evidence 2-1 gauge#1: "line 2" evidence 3-1 gauge#1: "line 3" evidence 4-1 gauge#1: "line 4" evidence 5-1 gauge#1: "line 5" and 45 more sources`,
     );
   });
 

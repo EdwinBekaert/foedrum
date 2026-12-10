@@ -8,22 +8,21 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { checkProposals, type LessonFacts } from '../../src/engine/learning-list.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 
 const cite = (batch: string, attempt = 1) => ({ batch, step: 'taste', attempt });
 
 const proposal = (
   id: string,
   batches: readonly string[],
-  more: Partial<LearningProposal> = {},
-): LearningProposal => ({
-  id,
-  kind: 'rule',
-  text: `${id} text`,
-  scope: 'src',
-  recipe: 'nip',
-  sources: batches.map((batch) => cite(batch)),
-  ...more,
-});
+  more: Record<string, unknown> = {},
+): LearningProposal =>
+  proposalOf(
+    id,
+    `${id} text`,
+    batches.map((batch) => cite(batch)),
+    more,
+  );
 
 /** The store's batches b1 to b5 in that order, with a sign on each of `signed`. */
 const facts = (

@@ -6,33 +6,21 @@ import { describe, it } from 'node:test';
 import { learningQuestion, readAccepted } from '../../src/engine/learning-list.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
 
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
 const proposals: LearningProposal[] = [
-  {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    text: 'A poll names its deadline',
-    scope: 'src/engine',
+  proposalOf('poll-needs-a-deadline', 'A poll names its deadline', [source], { recipe: 'nip' }),
+  proposalOf(
+    'say-when-the-order-is-wide',
+    'Choose deep-brew for an order that changes a public interface',
+    [source, { ...source, attempt: 2 }],
+    { kind: 'guidance', recipe: 'deep-brew' },
+  ),
+  proposalOf('name-the-stub', 'A stub throws not implemented', [source], {
     recipe: 'nip',
-    sources: [source],
-  },
-  {
-    id: 'say-when-the-order-is-wide',
-    kind: 'guidance',
-    text: 'Choose deep-brew for an order that changes a public interface',
-    scope: 'recipes',
-    recipe: 'deep-brew',
-    sources: [source, { ...source, attempt: 2 }],
-  },
-  {
-    id: 'name-the-stub',
-    kind: 'rule',
-    text: 'A stub throws not implemented',
-    scope: 'test',
-    recipe: 'nip',
-    sources: [source],
-  },
+    scope: { globs: ['test/**'] },
+  }),
 ];
 
 describe('learningQuestion: the numbered question of a list of proposals (ADR 0908a)', () => {
@@ -50,11 +38,57 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
       const line = options[at] ?? '';
       assert.ok(line.startsWith(`${at + 1}. `), `option ${at + 1}: ${line}`);
       assert.doesNotMatch(line, /[\r\n]/);
-      for (const shown of [proposal.kind, proposal.text, proposal.scope]) {
+      for (const shown of [proposal.kind, proposal.text]) {
         assert.ok(line.includes(shown), `option ${at + 1} shows "${shown}": ${line}`);
       }
     }
     assert.equal(options.at(-1), 'none');
+  });
+
+  it('shows the scope of a guidance change as the line it was written, in parentheses (regression test)', () => {
+    const { options } = learningQuestion(proposals);
+    assert.equal(
+      options[1],
+      '2. guidance: Choose deep-brew for an order that changes a public interface (recipes)',
+    );
+  });
+
+  it('shows the repository and the globs of a rule in parentheses after its text', () => {
+    const { options } = learningQuestion(proposals);
+    assert.equal(options[0], '1. rule: A poll names its deadline (brewery: globs src/engine/**)');
+    assert.equal(options[2], '3. rule: A stub throws not implemented (brewery: globs test/**)');
+  });
+
+  it('shows each glob of a rule, in order, separated by commas', () => {
+    const rule = proposalOf('wide', 'A poll names its deadline', [source], {
+      scope: { globs: ['src/engine/**', 'src/brewers/**'] },
+    });
+    assert.equal(
+      learningQuestion([rule]).options[0],
+      '1. rule: A poll names its deadline (brewery: globs src/engine/**, src/brewers/**)',
+    );
+  });
+
+  it('shows the language and the lens of a rule after its globs, each as one part of its scope', () => {
+    const full = proposalOf('wide', 'A poll names its deadline', [source], {
+      repo: 'EdwinBekaert/foedrum',
+      scope: { globs: ['src/**'], language: 'typescript', lens: 'diff/security' },
+    });
+    assert.equal(
+      learningQuestion([full]).options[0],
+      '1. rule: A poll names its deadline (EdwinBekaert/foedrum: globs src/**; language typescript; lens diff/security)',
+    );
+  });
+
+  it('shows a rule that has only a language or only a lens by that part alone', () => {
+    const scoped = (scope: Record<string, string>) =>
+      proposalOf('wide', 'A poll names its deadline', [source], { scope });
+    const { options } = learningQuestion([
+      scoped({ language: 'python' }),
+      scoped({ lens: 'security' }),
+    ]);
+    assert.equal(options[0], '1. rule: A poll names its deadline (brewery: language python)');
+    assert.equal(options[1], '2. rule: A poll names its deadline (brewery: lens security)');
   });
 
   it('numbers the proposals by their place in the list, whatever their ids', () => {

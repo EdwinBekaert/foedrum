@@ -886,7 +886,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
-    ...(read?.valid ? { agent: agentLine(agent) } : {}),
+    ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
     isolation,
     advice,
     problems,
@@ -924,9 +924,14 @@ const denylistLine = (denylist: DenylistFact): string => {
   }
 };
 
-/** The agent every brewer step runs on; it never shows claude's login (ADR 1671a). */
-const agentLine = (agent: string): string =>
-  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+/**
+ * The agent every brewer step runs on, then the agent of the last run the event log holds, which
+ * can differ right after a switch; it never shows claude's login (ADR 1671d).
+ */
+const agentLine = (agent: string, lastRun: string | undefined): string =>
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)${
+    lastRun === undefined ? '' : `; last run: ${lastRun}`
+  }`;
 
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged

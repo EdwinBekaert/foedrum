@@ -224,6 +224,8 @@ const brewers: Record<string, Expected> = {
       ['proposals', MOST_PROPOSALS, 'proposals'],
       ['text', MAX_PROPOSAL_LINE, 'characters'],
       ['scope', MAX_PROPOSAL_LINE, 'characters'],
+      // Each glob of a rule's scope (ADR 1190a).
+      ['globs', MAX_PROPOSAL_LINE, 'characters'],
       ['sources', MOST_SOURCES, 'sources'],
       // The rules a curation names (ADR 1189).
       ['rules', 20, 'rules'],

@@ -2,7 +2,7 @@
 // (docs/design/engine/events.md).
 
 import { HouseYeastSelection } from './house-yeast.ts';
-import { PathSafeId } from './ids.ts';
+import { PathSafeId, Repo } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import {
   BlockerKind,
@@ -26,10 +26,8 @@ const Attempt = z.int().positive();
 const Count = z.int().nonnegative();
 const Timestamp = z.iso.datetime();
 const IssueNumber = z.int().positive();
-/** `owner/name` of a GitHub repository; neither part may be `.`, `..` or start with `-`. */
-export const Repo = z
-  .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
+
+export { Repo };
 
 /** The longest release notes a release record keeps. */
 export const MAX_RELEASE_NOTES_LENGTH = 4000;

@@ -55,7 +55,9 @@ const attemptOf = (attempt: Attempt): string => {
     case 'started':
       return `${number} ${attempt.phase}${attempt.abandoned ? ', abandoned' : ''}`;
     case 'finished':
-      return `${number} finished: ${outcomeOf(attempt.outcome)}`;
+      return `${number} finished: ${outcomeOf(attempt.outcome)}${
+        attempt.session === undefined ? '' : `, agent ${attempt.session.agent}`
+      }`;
     default: {
       const unhandled: never = attempt;
       throw new Error(`Unhandled attempt ${JSON.stringify(unhandled)}`);
