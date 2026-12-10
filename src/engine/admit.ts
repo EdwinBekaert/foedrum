@@ -200,6 +200,8 @@ function rule(state: State, event: Event): string | undefined {
     case 'sub_order.dropped':
     // decide records it with the step.finished that follows it, which has the lane rules.
     case 'attempt.read':
+    // decide records it right after the step.scheduled it names, which has the lane rules.
+    case 'proof.chosen':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
@@ -312,7 +314,10 @@ function reordered(
     : `batch ${event.batchId} goes on brewing; its ${event.action} takes no routing deadline`;
 }
 
-/** Only an attempt that no later attempt replaced, and that Stuck did not abandon, may start or finish. */
+/**
+ * Only an attempt that no later attempt replaced, and that Stuck did not abandon, may start or
+ * finish; the prove attempts of a step run side by side, none replacing another (ADR 1192e).
+ */
 function replacedOrAbandoned(
   state: State,
   { batchId, stepId, attempt }: Extract<Event, { type: 'step.started' | 'step.finished' }>,
@@ -321,7 +326,7 @@ function replacedOrAbandoned(
   const current = step?.attempts.get(attempt);
   if (step === undefined || current === undefined) return undefined;
   const name = `attempt ${stepId}#${attempt} of batch ${batchId}`;
-  if (latestAttempt(step)?.attempt !== attempt)
+  if (latestAttempt(step)?.attempt !== attempt && current.proof === undefined)
     return `${name} is not the latest attempt of its step`;
   return current.phase !== 'finished' && current.abandoned
     ? `${name} was abandoned when the batch got stuck`

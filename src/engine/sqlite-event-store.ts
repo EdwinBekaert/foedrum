@@ -370,6 +370,7 @@ export const openSqliteEventStore = (
       case 'batch.recipe_chosen':
       case 'step.started':
       case 'attempt.read':
+      case 'proof.chosen':
       case 'step.skipped':
       case 'input.received':
       case 'order.decomposed':

@@ -170,6 +170,15 @@ const RedProofStep = z.strictObject({
   deadline: Duration.optional(),
 });
 
+/** Proves each rule of the list an earlier step asks, before that list is asked (ADR 1192e). */
+const ProveStep = z.strictObject({
+  id: StepId,
+  prove: StepId.describe(
+    'The earlier step that chooses proposals: each rule of its list is proved before the list is asked (ADR 1192e)',
+  ),
+  when,
+});
+
 const ParallelStep = z.strictObject({
   id: StepId,
   parallel: z.array(BrewerStep).min(1).describe('Brewers that run side by side'),
@@ -240,7 +249,17 @@ const unchosen = (input: unknown): boolean =>
 
 export const Step = z
   .xor(
-    [BrewerStep, CheckStep, RedProofStep, ParallelStep, LoopStep, GateStep, ActionStep, FanOutStep],
+    [
+      BrewerStep,
+      CheckStep,
+      RedProofStep,
+      ParallelStep,
+      LoopStep,
+      GateStep,
+      ActionStep,
+      FanOutStep,
+      ProveStep,
+    ],
     {
       error: (issue) => {
         if (retiredSession(issue.input)) {
@@ -252,11 +271,19 @@ export const Step = z
   )
   .meta({
     id: 'step',
-    description: 'Exactly one of brewer, check, parallel, loop, gate, action or fanOut',
+    description: 'Exactly one of brewer, check, parallel, loop, gate, action, fanOut or prove',
   });
 export type Step = z.infer<typeof Step>;
 
-export type StepKind = 'brewer' | 'check' | 'parallel' | 'loop' | 'gate' | 'action' | 'fanOut';
+export type StepKind =
+  | 'brewer'
+  | 'check'
+  | 'parallel'
+  | 'loop'
+  | 'gate'
+  | 'action'
+  | 'fanOut'
+  | 'prove';
 
 /** The kind of a step: the one field that says what it does. */
 export function stepKind(step: Step): StepKind {
@@ -267,6 +294,7 @@ export function stepKind(step: Step): StepKind {
   if ('gate' in step) return 'gate';
   if ('action' in step) return 'action';
   if ('fanOut' in step) return 'fanOut';
+  if ('prove' in step) return 'prove';
   const unknown: never = step;
   throw new Error(`Unknown step kind: ${JSON.stringify(unknown)}`);
 }
@@ -297,8 +325,11 @@ export function* walk(steps: readonly Step[], path: Path): Generator<{ step: Ste
   }
 }
 
-/** How a step refers to another: reads its result, goes back to it, or proves its tests red. */
-type Reference = { id: string; path: Path; kind: 'read' | 'route' | 'proof' };
+/**
+ * How a step refers to another: reads its result, goes back to it, proves its tests red, or proves
+ * the rules of its list.
+ */
+type Reference = { id: string; path: Path; kind: 'read' | 'route' | 'proof' | 'prove' };
 
 /** The step ids a step refers to, with the path of each reference within the step. */
 function references(step: Step): Reference[] {
@@ -312,6 +343,7 @@ function references(step: Step): Reference[] {
   if ('of' in step && step.of !== undefined) {
     found.push({ id: step.of, path: ['of'], kind: 'proof' });
   }
+  if ('prove' in step) found.push({ id: step.prove, path: ['prove'], kind: 'prove' });
   if ('onFail' in step && step.onFail) {
     found.push({ id: step.onFail.goto, path: ['onFail', 'goto'], kind: 'route' });
   }
@@ -347,6 +379,10 @@ function misplaced(kind: Reference['kind'], from: Place, to: Place): string | un
       return to.order < from.order
         ? undefined
         : 'A red proof reads the tests, and a survey check the test map, of an earlier step';
+    case 'prove':
+      return to.order < from.order
+        ? undefined
+        : 'A prove step proves the list of an earlier step, which is asked after it';
     case 'route':
       return to.order < from.order && encloses(to.list, from.list)
         ? undefined

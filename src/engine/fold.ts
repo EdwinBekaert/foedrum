@@ -34,7 +34,7 @@ import type {
   WorktreeRef,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { Lesson } from '../schemas/lesson.ts';
+import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
 import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
@@ -104,6 +104,12 @@ export interface Chosen {
   via: Surface;
 }
 
+/** What a prove attempt proves: a proposal of a list, and the attempt of an earlier batch it runs again. */
+export interface Proof {
+  proposal: string;
+  source: ProposalSource;
+}
+
 /**
  * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
  * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
@@ -126,6 +132,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
+      /** A prove attempt's: what it proves, recorded before it starts (ADR 1192e). */
+      proof?: Proof;
       abandoned?: true;
       /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
@@ -149,6 +157,7 @@ export type Attempt =
       recipeType?: RecipeType;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
+      proof?: Proof;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -185,6 +194,7 @@ export type Attempt =
       recipeType?: RecipeType;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
+      proof?: Proof;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -1402,6 +1412,13 @@ function apply(state: State, event: Event): State {
         return { ...current, read: { brewer, inputs, comments, rules } };
       });
     }
+    case 'proof.chosen': {
+      const { proposal, source } = event;
+      return updateAttempt(state, event, (current) => {
+        if (current.phase !== 'scheduled') throw attemptError(event, 'is not scheduled');
+        return { ...current, proof: { proposal, source } };
+      });
+    }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
       // the one whose session it continues.
@@ -2031,7 +2048,10 @@ function apply(state: State, event: Event): State {
   }
 }
 
-type AttemptEvent = Extract<Event, { type: 'step.started' | 'attempt.read' | 'step.finished' }>;
+type AttemptEvent = Extract<
+  Event,
+  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'step.finished' }
+>;
 
 /**
  * The maps the running `fold()` call copied: it writes into those in place and copies any other
