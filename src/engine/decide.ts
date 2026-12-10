@@ -1206,7 +1206,9 @@ function proveRules(
  */
 function askProved(draft: Draft, batchId: string, listed: string, proveId: string): void {
   const batch = draft.batch(batchId);
-  const attempts = [...(batch.steps.get(proveId)?.attempts.values() ?? [])];
+  const attempts = [...batch.steps.values()]
+    .filter((each) => each.id === proveId)
+    .flatMap((each) => [...each.attempts.values()]);
   if (attempts.some((each) => each.phase !== 'finished' && each.abandoned !== true)) return;
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);

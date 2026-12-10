@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { type Step, stepKind } from '../../src/schemas/recipe.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
@@ -71,6 +72,12 @@ describe('decide: a prove step and a question that holds no list (ADR 1192e)', (
       stepId: 'crop',
       questions: [plain],
     });
+  });
+});
+
+describe('stepKind of a step that names no kind (ADR 1192e)', () => {
+  it('throws, and names the step', () => {
+    assert.throws(() => stepKind({ id: 'lost' } as Step), /Unknown step kind: \{"id":"lost"\}/);
   });
 });
 
