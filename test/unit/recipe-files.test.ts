@@ -2467,7 +2467,10 @@ describe('loadRecipes: a prove step proves the rules of a list before it is aske
         recipe('pale', [brewerStep('maltster', 'maltster'), { id: 'prove', prove: 'maltster' }]),
       ],
     });
-    assert.match(problemsOf(wrong).join('\n'), /"prove"[^]*"maltster"[^]*"chooses": "proposals"/);
+    assert.match(
+      problemsOf(wrong).join('\n'),
+      /"prove"[\s\S]*"maltster"[\s\S]*"chooses": "proposals"/,
+    );
   });
 });
 
