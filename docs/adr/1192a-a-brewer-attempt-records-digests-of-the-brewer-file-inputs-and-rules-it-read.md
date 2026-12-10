@@ -9,10 +9,10 @@ This record is the first of the sub-orders of #278: the digests and the event th
 
 ## Decision
 - **A new event, `attempt.read`,** is recorded right before the `step.finished` of an attempt that has digests, with `at` set by the engine's clock as that event's is. It holds the attempt's key and four required fields: `brewer`, `inputs`, `comments` and `rules`, each list empty when it has nothing.
-- **A digest is the SHA-256 of a text's UTF-8 bytes,** 64 lowercase hex characters. The event holds no text.
+- **A digest is the SHA-256 of a text's UTF-8 bytes,** 64 lowercase hex characters, with no change to its line ends: a text checked out with CRLF digests differently from the same text with LF. The event holds no text.
 - **What each digest is of**
-  - `brewer`: the brewer file as the engine loaded it, its front matter and its instructions.
-  - `inputs`: each input the brewer names, by its name, in prompt order: the order's body, a lens, a file, an out doc. The engine's own inputs, such as a retry's reason, have no name and no digest. The order's comments and the house-yeast rules are not in this list.
+  - `brewer`: the brewer file as the engine loaded it: its front matter, with the model level and effort its step names, and its instructions. The lens names its inputs name are in it, a lens's text is not.
+  - `inputs`: each input of the prompt that has a name, by that name, in prompt order: the order's body, a lens, a file, an out doc, and the engine's own named inputs (`retry`, `route`, `answers`, `change`, the rewind and answer notes, the earlier findings, `leftOut`). A name may repeat, as `route` does in a round with several reviews, so the list is compared in order, never looked up by name. Only the engine's `scan`, `hand-back` and `starts-again` inputs have no name and no digest. The order's comments and the house-yeast rules are not in this list.
   - `comments`: each comment of the order as the prompt holds it, by its repository, issue and id.
   - `rules`: each house-yeast rule the plan gave the brewer, by its id, as its input text the prompt holds.
 - **A resumed attempt's digests cover what its prompt holds:** the brewer file, its retry or answer inputs and the comments made since, no order body and no rule.
@@ -21,6 +21,7 @@ This record is the first of the sub-orders of #278: the digests and the event th
 
 ## Consequences
 - An edited comment, lens, order body or rule gives another digest at its name or id, and the digests beside it stay.
+- A later comparison of two attempts' `inputs` leaves out the inputs that belong to one attempt, not to the order: a retry's `retry`, `route`, `answers` and the rewind and answer notes. A proof, a fresh attempt with none of them, would otherwise always report them changed against a source that was retried. That comparison is future work, not made by this record.
 - `schemas/event.json` holds the new event, and every switch over the event types names it.
 
 ### Migration

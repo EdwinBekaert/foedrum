@@ -296,7 +296,7 @@ const readsOf = (
   inputs: readonly PromptInput[],
 ): AttemptReads => ({
   brewer: digestOf(JSON.stringify([brewer, instructions])),
-  // Only the inputs the brewer names: the engine's own, such as a retry's reason, have no name.
+  // Every named input, the engine's own too (`retry`, `route`): a name may repeat, so compare in order.
   inputs: inputs.flatMap(({ name, source, text }) =>
     name === undefined || source.kind === 'comment' || source.kind === 'house-yeast'
       ? []

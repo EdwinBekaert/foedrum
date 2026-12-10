@@ -1,5 +1,5 @@
-// An input the engine writes itself has no name from the brewer, so a plan records no digest of it
-// by name (ADR 1192a). No process runs.
+// A plan records a digest of each engine input that has a name, such as a retry's reason, and none
+// of one that has not, such as the scan retry (ADR 1192a). No process runs.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -44,20 +44,18 @@ const loaded = loadRecipes({
 
 const attempt = (n: number) => ({ batchId: '12-1', stepId: 'brew', attempt: n });
 
-/** The events of a first attempt that the secret scan failed and of its fresh retry, started. */
-const retriedAfterScan = (): Event[] => [
+const scanReason =
+  "the attempt's commits hold what looks like a key (ADR 0187): commit 0123456789ab";
+
+/** The events of a first attempt that failed with `reason` and of its fresh retry, started. */
+const retriedAfter = (reason: string, secrets: boolean): Event[] => [
   eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
   recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
   eventBuilders['step.scheduled']({ ...attempt(1), deadlineAt }),
   eventBuilders['step.started']({ ...attempt(1), at, session: session(), worktree: tree(1) }),
   eventBuilders['step.finished']({
     ...attempt(1),
-    outcome: {
-      kind: 'failed',
-      retryable: true,
-      reason: "the attempt's commits hold what looks like a key (ADR 0187): commit 0123456789ab",
-      secrets: true,
-    },
+    outcome: { kind: 'failed', retryable: true, reason, ...(secrets ? { secrets } : {}) },
   }),
   eventBuilders['step.scheduled']({ ...attempt(2), deadlineAt, retry: true }),
   eventBuilders['step.started']({ ...attempt(2), at, session: session(), worktree: tree(2) }),
@@ -76,34 +74,51 @@ function tree(n: number) {
   };
 }
 
-describe('the inputs a plan records the digests of, by name (ADR 1192a)', () => {
-  it("records no digest of an input the engine wrote, such as the retry after the secret scan's failure", async () => {
-    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const events = retriedAfterScan();
-    const plans = createAttemptPlans({
-      state: () => fold(events),
-      brewers: loaded.brewers,
-      models: claudeModels({ standard: 'claude-sonnet-5-5', strong: 'claude-sonnet-5-5' }),
-      repoTools: () => [],
-      clone: (repo) => join('/clones', repo),
-      sandbox: false,
-      workRoot: join('/root'),
-      env: { base: {}, forced: {} },
-      platform: 'linux',
-      orderText: async () => body,
-      orderComments: async () => [],
-      files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-      random: () => Buffer.from(nonce, 'hex'),
-      git: async (_cwd, args) => {
-        throw new Error(`git ${args.join(' ')} was not expected`);
-      },
-    });
-    const plan = await plans.plan({
-      ref: attempt(2),
-      limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
-    });
+/** The plan of the second attempt of the events. */
+async function secondPlan(events: Event[]) {
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  const plans = createAttemptPlans({
+    state: () => fold(events),
+    brewers: loaded.brewers,
+    models: claudeModels({ standard: 'claude-sonnet-5-5', strong: 'claude-sonnet-5-5' }),
+    repoTools: () => [],
+    clone: (repo) => join('/clones', repo),
+    sandbox: false,
+    workRoot: join('/root'),
+    env: { base: {}, forced: {} },
+    platform: 'linux',
+    orderText: async () => body,
+    orderComments: async () => [],
+    files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
+    random: () => Buffer.from(nonce, 'hex'),
+    git: async (_cwd, args) => {
+      throw new Error(`git ${args.join(' ')} was not expected`);
+    },
+  });
+  return plans.plan({
+    ref: attempt(2),
+    limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
+  });
+}
+
+describe('the engine inputs a plan records the digests of (ADR 1192a)', () => {
+  it("records no digest of an engine input without a name, such as the retry after the secret scan's failure", async () => {
+    const plan = await secondPlan(retriedAfter(scanReason, true));
     // The retry's input reached the prompt, and has no digest of its own.
     assert.match(plan.prompt, /The secret scan failed the attempt before this one, brew#1/);
     assert.deepEqual(plan.read?.inputs, [{ name: 'order', digest: digestOf(body) }]);
+  });
+
+  it('records a digest of the retry input, which has a name, after the order, by that name', async () => {
+    const reason = 'the tests failed';
+    const plan = await secondPlan(retriedAfter(reason, false));
+    assert.match(plan.prompt, /The attempt before this one, brew#1, failed: the tests failed/);
+    assert.deepEqual(plan.read?.inputs, [
+      { name: 'order', digest: digestOf(body) },
+      {
+        name: 'retry',
+        digest: digestOf(`The attempt before this one, brew#1, failed: ${reason}`),
+      },
+    ]);
   });
 });
