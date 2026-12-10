@@ -3,7 +3,6 @@
 // base is fetched from a git directory of its own. Git runs only through the injected `Git`, so
 // unit tests pass a fake one.
 
-import { devNull } from 'node:os';
 import type { BranchPush, PushAnswer } from '../engine/pull-request-actions.ts';
 import {
   commitCandidates,
@@ -14,6 +13,7 @@ import {
   scanPatches,
 } from '../formats/commit-scan.ts';
 import { COMMIT_HEX, isCommitSha, noCommitSha } from '../schemas/store.ts';
+import { AS_COMMITTED, cloneCommits } from './clone-commits.ts';
 import {
   aborts,
   ancestryIn,
@@ -42,31 +42,6 @@ export interface BranchPushOptions {
   own?: OwnRemote;
 }
 
-/**
- * How the secret scan runs git: on the objects as committed, so that no replace ref,
- * graft or shallow file in the clone, which every attempt worktree shares, hides a commit or
- * changes its parents, and with no attribute file of the user's. Its flags turn off what the
- * clone's configuration could otherwise change: diff drivers, textconv, prefixes, renames, notes,
- * signatures and colour.
- */
-export const AS_COMMITTED: GitOptions = {
-  timeoutMs: 120_000,
-  env: {
-    GIT_NO_REPLACE_OBJECTS: '1',
-    GIT_GRAFT_FILE: devNull,
-    GIT_SHALLOW_FILE: devNull,
-    // A partial clone would fetch a missing object, so a word asked of cat-file would leave.
-    GIT_NO_LAZY_FETCH: '1',
-  },
-  config: {
-    'core.attributesFile': devNull,
-    'log.showRoot': 'true',
-    // A graft file at /dev/null makes git print its deprecation hint ahead of every error.
-    'advice.graftFileDeprecated': 'false',
-    // No transport at all, whatever the git version: a lazy fetch fails here instead.
-    'protocol.allow': 'never',
-  },
-};
 /** The largest file `fileAt` reads, as the system map reads a manifest. */
 const MAX_FILE_BYTES = 1024 * 1024;
 const SHOWN = ['--no-notes', '--no-show-signature'];
@@ -341,22 +316,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       const hashes = headers.replace(/^(?:commit|tree|parent) [0-9a-f]+$/gm, '');
       const shown = `${messages}\n${hashes}\n${patches}`.replace(PATCH_COMMIT, '');
       const candidates = commitCandidates(shown);
-      const commits = new Set<string>();
-      if (candidates.length > 0) {
-        const checked = await gitOutput(
-          local,
-          clone,
-          ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
-          {
-            ...options,
-            stdin: candidates.map((sha) => `${sha}\n`).join(''),
-          },
-        );
-        for (const line of checked.split(/\r?\n/)) {
-          const [sha, type] = line.split(' ');
-          if (sha !== undefined && type === 'commit') commits.add(sha.toLowerCase());
-        }
-      }
+      const commits = await cloneCommits(git, clone)(candidates, signal);
       const isCommit = (sha: string): boolean => commits.has(sha.toLowerCase());
       return [
         ...scanMessages(messages, isCommit),
