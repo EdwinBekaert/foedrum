@@ -108,6 +108,22 @@ export function setupRunOf(found: RepositorySetup, platform: NodeJS.Platform): S
   };
 }
 
+/** What a run of a repository's afterRules ended with, saying whether no sandbox held it. */
+export type AfterRulesEnd = TimedRun & { unsandboxed: boolean };
+
+/**
+ * Runs a repository's afterRules in the worktree `run.cwd`, as its setup runs: through the platform
+ * shell in a Job Object, with the network, in the check sandbox where there is one.
+ */
+export function runAfterRules(
+  through: ExecProcess,
+  afterRules: RepositorySetup,
+  run: Omit<LineRun, 'timeoutMs' | 'maxOutputBytes'> & { platform: NodeJS.Platform },
+): Promise<AfterRulesEnd> {
+  void [through, afterRules, run];
+  throw new Error('not implemented');
+}
+
 /** What one run of `check` read, saying so when no sandbox held it. */
 export function readingOn(
   check: Extract<PlannedCheck, { kind: 'run' }>,
