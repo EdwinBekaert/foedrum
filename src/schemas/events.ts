@@ -624,7 +624,7 @@ export type OrderChange = z.infer<typeof OrderChange>;
 export const MOST_ORDER_SECRETS = 10;
 
 /** The most parts one record of checked parts holds. */
-export const MOST_CHECKED_PARTS = 500;
+const MOST_CHECKED_PARTS = 500;
 
 /** A part of a claimed issue its brewers read: its title with its body, or one comment. */
 export const OrderPart = z.discriminatedUnion('what', [
