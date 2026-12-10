@@ -2,9 +2,9 @@
 // recipe:rack and recipe:repitch, open or closed, at its start and then at most once an hour. At the
 // 4-weekly time, when there is no rack issue and the Brewery's oldest batch was ordered 28 days ago
 // or more, or the newest rack issue was opened 28 days ago or more and none is open, it opens a
-// learning issue; once that learning batch has asked its list or ended, it opens the rack issue. Serve keeps
-// no date: the issues it opened are its own record, found by the next read, so a crash after an open
-// opens no second.
+// learning issue; once that learning batch has asked its list or ended, or its issue is closed or 28
+// days old, it opens the rack issue. Serve keeps no date: the issues it opened are its own record,
+// found by the next read, so a crash after an open opens no second.
 
 import { askingOf, type State } from './fold.ts';
 import type { Recipe } from './recipes.ts';
@@ -94,8 +94,9 @@ const newestOf = <T extends RackIssue>(issues: readonly T[]): T | undefined =>
 
 /**
  * What serve opens now. A learning issue newer than every rack issue is a cycle under way, while no
- * rack issue is open: the rack issue comes once its batch has asked its list, and a closed one that
- * never asked is skipped as a closed rack issue is. Otherwise the rack issues give the 4-weekly time.
+ * rack issue is open: the rack issue comes once its batch has asked its list, or when the learning
+ * issue is closed or 28 days old, so a learning that never asks never holds the cleanup off.
+ * Otherwise the rack issues give the 4-weekly time.
  */
 const dueNow = (
   racks: readonly RackIssue[],
@@ -110,9 +111,10 @@ const dueNow = (
     (rack === undefined || Date.parse(learning.created) > Date.parse(rack.created))
   ) {
     if (racks.some((issue) => issue.state === 'open')) return undefined;
-    if (options.asked(learning.number)) return 'rack';
-    return learning.state === 'closed' && fourWeeksBefore(learning.created, now)
-      ? 'learning'
+    return options.asked(learning.number) ||
+      learning.state === 'closed' ||
+      fourWeeksBefore(learning.created, now)
+      ? 'rack'
       : undefined;
   }
   return rackDue(racks, options.oldest(), now) ? 'learning' : undefined;
