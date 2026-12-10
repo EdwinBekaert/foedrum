@@ -22,6 +22,34 @@ const bodyOf = (text: string): string =>
     .slice(1)
     .join('\n---\n');
 
+/**
+ * The text of the rule that holds the replay kind, when that rule's bold lead (`**…**` at the start
+ * of its line) says "before you end", or else of the section under the nearest heading above it
+ * when that heading says so. A kind placed in another section or rule fails by asserting here.
+ */
+function beforeYouEndScope(body: string): string {
+  const lines = body.split('\n');
+  const at = lines.findIndex((line) => /\breplay/i.test(line));
+  assert.ok(at >= 0, 'the prompt names no replay kind');
+  const lead = /^\s*(?:[-*]|\d+\.)?\s*\*\*([^*]+)\*\*/.exec(lines[at] ?? '')?.[1] ?? '';
+  if (/before you end/i.test(lead)) {
+    return lines[at] ?? '';
+  }
+  let start = at;
+  while (start >= 0 && !/^#{1,6}\s/.test(lines[start] ?? '')) {
+    start -= 1;
+  }
+  assert.ok(
+    start >= 0 && /before you end/i.test(lines[start] ?? ''),
+    'the line with the replay kind is under no rule or heading that says before you end',
+  );
+  let end = at + 1;
+  while (end < lines.length && !/^#{1,6}\s/.test(lines[end] ?? '')) {
+    end += 1;
+  }
+  return lines.slice(start, end).join('\n');
+}
+
 /** A kind is named in a short line (a lens file holds a paragraph or a bullet to a line). */
 const SHORT = 700;
 const HOW_TO_CHECK = /\b(?:check|read|compare|search|follow|ask|look)\b/i;
@@ -195,11 +223,11 @@ describe('the writing brewers name the kinds as things to get right before they 
       });
     }
 
-    it(`the ${name} prompt puts the kinds before the point where it ends`, () => {
-      const at = body.search(/\breplay/i);
-      assert.ok(at >= 0, 'the prompt names no replay kind');
-      const around = body.slice(Math.max(0, at - 1200), at + 1200);
-      assert.match(around, /before you end/i);
+    it(`the ${name} prompt holds every kind under one rule whose lead or heading says before you end`, () => {
+      const scope = beforeYouEndScope(body);
+      for (const [kind, pattern] of kinds) {
+        assert.match(scope, pattern, `the rule that says before you end does not name ${kind}`);
+      }
     });
   }
 
