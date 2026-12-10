@@ -45,7 +45,6 @@ export const RuleScope = z.strictObject({
     .optional(),
   lens: z.union([PathSafeId, LensName]).optional(),
 });
-export type RuleScope = z.infer<typeof RuleScope>;
 
 /** How a rule is checked: by a tool that reads code (`structural`), or by a model's reading. */
 export const RuleKind = z.enum(['structural', 'semantic']);
