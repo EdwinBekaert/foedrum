@@ -46,15 +46,14 @@ const evidenceOf = (state: State, { batch, step, attempt }: Source) => {
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
   const { receipt, usage, handover = [] } = found;
+  const errors = receipt?.toolErrors.reduce((sum, family) => sum + family.count, 0) ?? 0;
   const counts =
     receipt === undefined
       ? []
       : [
           // A tool's name or a refused prefix is the stream's text: it keeps to one line.
           ...receiptParts(receipt, usage, (text) => text.replace(/\s+/g, ' ')),
-          ...(receipt.toolErrors === 0
-            ? []
-            : [`${receipt.toolErrors} tool error${receipt.toolErrors === 1 ? '' : 's'}`]),
+          ...(errors === 0 ? [] : [`${errors} tool error${errors === 1 ? '' : 's'}`]),
         ];
   return [
     [

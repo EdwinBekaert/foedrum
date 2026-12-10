@@ -76,7 +76,7 @@ const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const SHELLS = new Set(['Bash', 'PowerShell']);
 /** The most models a receipt names: a run uses one or two. */
 const MOST_MODELS = 10;
-/** A word of a refused command's prefix: plain, and short. */
+/** A word of a command's prefix: plain, and short. */
 const PLAIN_WORD = /^[A-Za-z0-9._-]{1,32}$/;
 
 /**
@@ -95,6 +95,29 @@ const prefixOf = (command: string): string | undefined => {
     if (findSecrets(prefix, () => false).length === 0) return prefix;
   }
   return undefined;
+};
+
+/** A tool family with its count and, under `key`, the command prefixes seen of it. */
+export type Family<K extends string> = { tool: string; count: number } & Record<K, string[]>;
+
+/** One more call of the family `name` names, in the order first seen, with its prefix kept once. */
+const tally = <K extends string>(
+  list: Family<K>[],
+  key: K,
+  name: string,
+  prefix: string | undefined,
+): void => {
+  const tool = name.trim() === '' ? 'unnamed' : cut(name);
+  const family = list.find((each) => each.tool === tool);
+  if (family === undefined) {
+    list.push({ tool, count: 1, [key]: prefix === undefined ? [] : [prefix] } as Family<K>);
+    return;
+  }
+  family.count += 1;
+  const prefixes = family[key];
+  if (prefix !== undefined && !prefixes.includes(prefix) && prefixes.length < MOST_REFUSED) {
+    prefixes.push(prefix);
+  }
 };
 
 /** The input key that holds the path a file tool works on. */
@@ -218,7 +241,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   const deniedCalls = new Set<string>();
   const families: Receipt['denied'] = [];
   let edits = 0;
-  let toolErrors = 0;
+  const errorFamilies: Receipt['toolErrors'] = [];
   let lastLineAt = startedAt;
   let took: ClaudeResultReceipt | undefined;
   // For the live line: the main thread's latest call, and whether a denial came after it.
@@ -302,7 +325,10 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       const id = result.data.tool_use_id;
       const failed = result.data.is_error === true;
       // A denied call comes back as an error too: it is counted as a denial.
-      if (failed && !deniedCalls.has(id)) toolErrors += 1;
+      if (failed && !deniedCalls.has(id)) {
+        const call = calls.get(id);
+        tally(errorFamilies, 'prefixes', call?.name ?? '', call?.prefix);
+      }
       if (!failed && WRITERS.has(calls.get(id)?.name ?? '')) edits += 1;
     }
   };
@@ -310,18 +336,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   /** One more denial of `tool`'s family, with the prefix its call was refused, each once. */
   const noteFamily = (name: string, id: string | undefined): void => {
     if (id !== undefined) deniedCalls.add(id);
-    const tool = name.trim() === '' ? 'unnamed' : cut(name);
-    const prefix = id === undefined ? undefined : calls.get(id)?.prefix;
-    const family = families.find((each) => each.tool === tool);
-    if (family === undefined) {
-      families.push({ tool, count: 1, refused: prefix === undefined ? [] : [prefix] });
-      return;
-    }
-    family.count += 1;
-    const { refused } = family;
-    if (prefix !== undefined && !refused.includes(prefix) && refused.length < MOST_REFUSED) {
-      refused.push(prefix);
-    }
+    tally(families, 'refused', name, id === undefined ? undefined : calls.get(id)?.prefix);
   };
 
   const receipt = (): Receipt => {
@@ -346,7 +361,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       turns: messages.size,
       ...(models.length === 0 ? {} : { models }),
       edits,
-      toolErrors,
+      toolErrors: errorFamilies.map((family) => ({ ...family, prefixes: [...family.prefixes] })),
       denied: families.map((family) => ({ ...family, refused: [...family.refused] })),
     };
   };
