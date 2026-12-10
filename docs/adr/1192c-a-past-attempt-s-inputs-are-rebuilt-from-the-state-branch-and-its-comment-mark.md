@@ -12,7 +12,9 @@ A fresh attempt's step input reads the latest attempt of the step that succeeded
 - **The path** is built by `outDocPath`, so a batch id that is no safe path segment and an attempt number that is no positive integer are refused before any file is read.
 - **The order's comments** are those up to the highest id per issue that the original's `commentsHeard` records, that one included; an attempt with no mark heard none, and a comment of an issue the mark does not name is left out.
 - **The other inputs** (a file, a lens, the order's body) are read as a fresh attempt reads them, a file in the worktree the original made.
-- **An input a rebuild cannot make as it was** fails it, naming the input: those from `plan`, `release`, `checks`, `earlier-sections`, `test-line`, `test-changed` and `learnings`, which a fresh attempt reads from the state of its moment, and the repositories and a plan entry, which the rebuild is not given.
+- **An input a rebuild cannot make as it was** fails it, naming the input: those from `plan`, `release`, `checks`, `earlier-sections`, `test-line`, `test-changed`, `learnings` and `older-tests`, which a fresh attempt reads from the state of its moment, and the repositories and a plan entry, which the rebuild is not given.
+- **An input the engine adds to a brewer's list** fails it too, naming the brewer: a fresh attempt of a Taster, a Brett, a Finer or a polish gets the change, the plan a lens reviews and the findings of an earlier round, and one whose brewer reads the Brewery's rules gets those, none of which a rebuild makes. The inputs a retry, a route or an answer adds to one attempt are not made either; no check refuses them yet.
+- **The order's input** names the Brewery issue the order was claimed on, as a fresh attempt's does.
 
 ## Consequences
 - A copy on the state branch has lines that look like secrets left out and is cut past 256 KiB, so a rebuilt out doc may differ from the text the original read; a later comparison reads that as a difference.

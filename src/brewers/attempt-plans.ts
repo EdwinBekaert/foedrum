@@ -260,7 +260,14 @@ const unrebuilt = new Set([
   'test-line',
   'test-changed',
   'learnings',
+  'older-tests',
 ]);
+
+/**
+ * The out doc schemas of the brewers whose fresh attempt gets inputs the engine adds to the list of
+ * its brewer file: the change, the plan a lens reviews, the findings of an earlier round.
+ */
+const addsInputs = new Set([TASTING, MUTANTS, FINING, POLISHING]);
 
 const realFiles = {
   read: readOutDocFile,
@@ -1433,6 +1440,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,
         );
       }
+      if (addsInputs.has(found.brewer.output.schema) || found.brewer.houseYeast) {
+        throw new Error(
+          `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the change, earlier findings, the Brewery's rules), which a rebuild cannot make as they were`,
+        );
+      }
       // The batch as it stood when the original started: a step input reads the latest attempt that
       // had succeeded by then, never one a rewind or a retry added since.
       const startedAt = Date.parse(original.startedAt);
@@ -1472,6 +1484,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         undefined,
         undefined,
         (id) => brewers.has(recipe, id),
+        undefined,
+        claimOrderOf(state(), batch.id).issue,
       );
       const inputs: PromptInput[] = [];
       for (const input of planned) {

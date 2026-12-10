@@ -6,10 +6,12 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -20,8 +22,15 @@ const sessionId = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-')
 const earlierSessionId = ['1a9fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
 const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
-/** The recipe `pale` with one brewer step `implement` whose brewer asks for `inputs`. */
-const loadedWith = (inputs: { name: string; from: string }[], steps = ['implement']) => {
+/**
+ * The recipe `pale` with one brewer step `implement` whose brewer asks for `inputs`, `fields` on top
+ * of its brewer file.
+ */
+const loadedWith = (
+  inputs: { name: string; from: string }[],
+  steps = ['implement'],
+  fields: Record<string, unknown> = {},
+) => {
   const loaded = loadRecipes({
     recipes: [
       {
@@ -33,7 +42,9 @@ const loadedWith = (inputs: { name: string; from: string }[], steps = ['implemen
         ),
       },
     ],
-    brewers: [{ path: 'brewers/cellarman.md', text: brewerText('cellarman', { inputs }) }],
+    brewers: [
+      { path: 'brewers/cellarman.md', text: brewerText('cellarman', { inputs, ...fields }) },
+    ],
   });
   assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
   return loaded;
@@ -125,6 +136,7 @@ describe('createAttemptPlans: rebuildInputs refuses an input it cannot make as i
     'test-line',
     'test-changed',
     'learnings',
+    'older-tests',
   ]) {
     it(`refuses a brewer that asks for an input from ${from}, naming it`, async () => {
       const loaded = loadedWith([
@@ -138,6 +150,108 @@ describe('createAttemptPlans: rebuildInputs refuses an input it cannot make as i
       );
     });
   }
+});
+
+describe('createAttemptPlans: rebuildInputs refuses a brewer whose fresh attempt gets inputs the engine adds', () => {
+  const asked = [{ name: 'order', from: 'order' }];
+  const refusal = /^Error: the brewer "cellarman" gets inputs the engine adds to its list/;
+  const rebuild = (fields: Record<string, unknown>) =>
+    plansOf(
+      events('pale', true, { session, worktree }),
+      loadedWith(asked, ['implement'], fields),
+    ).plans.rebuildInputs(ref);
+
+  it('refuses a Taster, the step `implement` here, which reviews through a lens', async () => {
+    const loaded = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText(
+            'pale',
+            [
+              brewerStep('prior', 'writer'),
+              brewerStep('implement', 'cellarman', {
+                lens: 'diff/security',
+                onFindings: { goto: 'prior', maxRounds: 1 },
+              }),
+              { action: 'openPullRequest' },
+            ],
+            { testFirst: false },
+          ),
+        },
+      ],
+      brewers: [
+        writerFile('writer', { inputs: asked }),
+        {
+          path: 'brewers/cellarman.md',
+          text: brewerText('cellarman', {
+            inputs: asked,
+            output: { doc: 'taste.md', schema: 'tasting' },
+          }),
+        },
+      ],
+      defaults: {
+        lenses: [{ path: 'defaults/lenses/diff/security.md', text: 'Look at security.' }],
+      },
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const { plans } = plansOf(events('pale', true, { session, worktree }), loaded);
+    await assert.rejects(plans.rebuildInputs(ref), refusal);
+  });
+
+  for (const [schema, doc] of [
+    ['mutants', 'mutants.md'],
+    ['fining', 'fine.md'],
+    ['polishing', 'polish.md'],
+  ]) {
+    it(`refuses a brewer whose out doc is of the schema ${schema}`, async () => {
+      await assert.rejects(rebuild({ output: { doc, schema } }), refusal);
+    });
+  }
+
+  it("refuses a brewer that reads the Brewery's rules", async () => {
+    await assert.rejects(rebuild({ houseYeast: true }), refusal);
+  });
+
+  it('rebuilds a brewer with a plain out doc and no rules', async () => {
+    const rebuilt = await rebuild({ houseYeast: false });
+    assert.deepEqual(
+      rebuilt.map(({ name }) => name),
+      ['order'],
+    );
+  });
+});
+
+describe("createAttemptPlans: rebuildInputs gives a claimed order's input its Brewery issue", () => {
+  const breweryIssue = 19;
+  const claimed = [
+    eventBuilders['batch.ordered']({
+      batchId: '12-1',
+      order: { issue: 12, repo: 'acme/web' },
+      routeBy: deadlineAt,
+    }),
+    ...events('pale', true, { session, worktree }).slice(1),
+    eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: '12-1', effect: orderEffects.open }),
+      result: breweryIssue,
+    }),
+  ];
+  const sourceOf = async (all: Event[]) => {
+    const { plans } = plansOf(all, loadedWith([{ name: 'order', from: 'order' }]));
+    const [order] = await plans.rebuildInputs(ref);
+    return order?.source;
+  };
+
+  it('names the Brewery issue the order was claimed on', async () => {
+    assert.deepEqual(await sourceOf(claimed), { kind: 'issue-body', issue: 12, breweryIssue });
+  });
+
+  it('names none for an order that was not claimed', async () => {
+    assert.deepEqual(await sourceOf(events('pale', true, { session, worktree })), {
+      kind: 'issue-body',
+      issue: 12,
+    });
+  });
 });
 
 describe('createAttemptPlans: rebuildInputs, the steps of the recipe', () => {
