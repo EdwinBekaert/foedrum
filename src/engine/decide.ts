@@ -1291,13 +1291,19 @@ function proveNext(
 ): boolean {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
-  const proof = batch.steps.get(proveId)?.attempts.get(attempt)?.proof;
+  const proving = batch.steps.get(proveId);
+  const proof = proving?.attempts.get(attempt)?.proof;
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
-  if (proof === undefined || asked?.phase !== 'finished' || asked.outcome.kind !== 'needs_input') {
+  if (
+    proving === undefined ||
+    proof === undefined ||
+    asked?.phase !== 'finished' ||
+    asked.outcome.kind !== 'needs_input'
+  ) {
     return false;
   }
-  const tried = [...(batch.steps.get(proveId)?.attempts.values() ?? [])].flatMap((each) =>
+  const tried = [...proving.attempts.values()].flatMap((each) =>
     each.proof?.proposal === proof.proposal && inListRound(batch, recipe, proveId, each)
       ? [each.proof.source]
       : [],

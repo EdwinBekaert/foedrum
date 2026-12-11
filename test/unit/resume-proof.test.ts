@@ -65,14 +65,16 @@ const worktree = (batchId: string, stepId: string) => ({
 });
 
 /** Batch 12-1 brewed in recipe first; batch 13-1 proved that attempt in recipe learn, and ended. */
-const store = () => {
+const store = (sourceRecipe: 'chosen' | 'none' = 'chosen') => {
   const opened = openSqliteEventStore(':memory:');
   const source = { batchId: '12-1', stepId: 'brew', attempt: 1 };
   const proof = { batchId: '13-1', stepId: 'prove', attempt: 1 };
   opened.withTransaction((tx) => {
     for (const event of [
       eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'first', reason: 'label' }),
+      ...(sourceRecipe === 'chosen'
+        ? [recipeChosenBy.label({ batchId: '12-1', recipe: 'first', reason: 'label' })]
+        : []),
       eventBuilders['step.scheduled'](source),
       eventBuilders['step.started'](source),
       eventBuilders['step.finished'](source),
@@ -94,38 +96,56 @@ const store = () => {
   return opened;
 };
 
+const shellOver = (
+  opened: ReturnType<typeof store>,
+  started: { args: readonly string[]; cwd: string }[],
+): ResumeShell => ({
+  cwd,
+  running: () => assert.fail('no running batch is taken over'),
+  openStore: () => ({ ...opened, close: () => {} }),
+  setup: async () => ({ kind: 'ready', setup }),
+  worktrees: async () => ({
+    recreate: async (ref, commit) => ({
+      path: worktree(ref.batchId, ref.stepId).path,
+      branch: `foedrum/${ref.batchId}/${ref.stepId}/1`,
+      commit,
+    }),
+    checkout: () => assert.fail('no Brewery order is resumed here'),
+  }),
+  sessionFound: () => true,
+  writeSettings: () => {},
+  writeSystemPrompt: () => {},
+  terminal: { claudeCode: false, tty: true },
+  env: {},
+  platform: 'linux',
+  claude: async (_program, args, folder) => {
+    started.push({ args, cwd: folder });
+    return 0;
+  },
+  now: () => new Date('2026-12-10T10:00:00.000Z'),
+  heartbeat: () => () => {},
+  say: () => {},
+  pid: 4242,
+});
+
 describe('foedrum resume of a prove attempt (ADR 1192g)', () => {
-  it("opens the session of a prove attempt with the brewer of the attempt it proves, in the prove attempt's worktree", async () => {
-    const opened = store();
+  it('names the step, with no recipe, when the attempt it proves recorded none', async () => {
     const started: { args: readonly string[]; cwd: string }[] = [];
-    const shell: ResumeShell = {
-      cwd,
-      running: () => assert.fail('no running batch is taken over'),
-      openStore: () => ({ ...opened, close: () => {} }),
-      setup: async () => ({ kind: 'ready', setup }),
-      worktrees: async () => ({
-        recreate: async (ref, commit) => ({
-          path: worktree(ref.batchId, ref.stepId).path,
-          branch: `foedrum/${ref.batchId}/${ref.stepId}/1`,
-          commit,
-        }),
-        checkout: () => assert.fail('no Brewery order is resumed here'),
-      }),
-      sessionFound: () => true,
-      writeSettings: () => {},
-      writeSystemPrompt: () => {},
-      terminal: { claudeCode: false, tty: true },
-      env: {},
-      platform: 'linux',
-      claude: async (_program, args, folder) => {
-        started.push({ args, cwd: folder });
-        return 0;
-      },
-      now: () => new Date('2026-12-10T10:00:00.000Z'),
-      heartbeat: () => () => {},
-      say: () => {},
-      pid: 4242,
-    };
+    const result = await runResume(
+      { batch: '13-1', step: 'prove#1' },
+      shellOver(store('none'), started),
+    );
+    assert.deepEqual(result, {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'foedrum resume: recipe  has no step brew\n',
+    });
+    assert.deepEqual(started, []);
+  });
+
+  it("opens the session of a prove attempt with the brewer of the attempt it proves, in the prove attempt's worktree", async () => {
+    const started: { args: readonly string[]; cwd: string }[] = [];
+    const shell = shellOver(store(), started);
     const result = await runResume({ batch: '13-1', step: 'prove#1' }, shell);
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
     assert.deepEqual(

@@ -132,6 +132,30 @@ describe('decide: a prove attempt that fails for good proves nothing (ADR 1192g)
     assert.equal(stuck.reason.stepId, 'crop');
   });
 
+  it("moves a rule on to its next source though another rule's attempt ran on that source", () => {
+    // The first rule cites 908-1 then 909-1; the second cites 909-1 only, so its attempt 2 ran there.
+    const other: LearningProposal = {
+      ...rule,
+      id: 'poll-names-its-voters',
+      sources: [cite('909-1')],
+    };
+    const asked = after(cropping, {
+      ...cropEnds,
+      ending: {
+        kind: 'needs_input',
+        questions: [
+          learningQuestion([{ ...rule, sources: [cite('908-1'), cite('909-1')] }, other]),
+        ],
+      },
+    });
+    const before = [...asked, started(1), started(2)];
+    const events = added(after(before, unrun(1)), before);
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'proof.chosen'),
+      [proofChosenEvent({ ...ref('prove', 3), proposal: rule.id, source: cite('909-1') })],
+    );
+  });
+
   // A crop that asked no list: a prove attempt of the batch has no rule to move to another source.
   const cropped: Event[] = [
     ...cropping,
