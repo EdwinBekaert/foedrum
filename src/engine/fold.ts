@@ -40,7 +40,7 @@ import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
-import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
+import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -842,6 +842,11 @@ export interface Batch {
    * binds it to its attempt, the one the note is for.
    */
   answerNote?: { note: string; for?: { stepId: string; attempt: number } };
+  /**
+   * The answer that closed the bug report a check said does not stand (ADR 1730): its verdict and
+   * evidence, and who closed it, from where.
+   */
+  closed?: { verdict: InfectionVerdict; evidence: readonly string[]; by: string; via: string };
   /** The person's sign-off of its plan; absent while none was given. */
   approval?: Approval;
 }
@@ -1572,7 +1577,7 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
-      const { findings, note, accepted } = event;
+      const { findings, note, accepted, closed } = event;
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
@@ -1597,6 +1602,13 @@ function apply(state: State, event: Event): State {
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           choosing: { option: 'lauter', by, via },
+        }));
+      }
+      // The close of a bug report, with who answered and from where: the batch goes on tap next.
+      if (closed !== undefined) {
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          closed: { ...closed, by, via },
         }));
       }
       const asking = askingOf(lane);

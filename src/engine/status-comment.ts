@@ -52,6 +52,7 @@ import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
 import { SECRET_TO_DO, secretLines } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
+import { plainWithin } from './plain-within.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
@@ -91,6 +92,7 @@ import {
   ROUTING_DOES,
   stuckLines,
   takes,
+  verdictAt,
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
 import { mutantLines, unjudgedTexts } from './survivors.ts';
@@ -145,36 +147,6 @@ const mostAssumptions = 10;
 /** How many questions of a batch Stuck for input the comment shows, and options of each. */
 const mostQuestions = 10;
 const mostOptions = 10;
-
-/** HTML's characters and `@`, as the entities GitHub shows as themselves. */
-const entities: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '@': '&#64;',
-};
-
-/** One character as GitHub shows it as itself: Markdown's escaped, the rest of `entities`. */
-const shownAsItself = (char: string): string =>
-  entities[char] ?? (/[\\`*_[\]#|~!]/.test(char) ? `\\${char}` : char);
-
-/**
- * `text`, which a brewer or an issue wrote, as one line of at most `most` characters that
- * GitHub renders as it is: no Markdown, no HTML (so no marker), and no mention. It is cut after
- * escaping, between characters, so no escape is cut in half and the line never grows past
- * `most`.
- */
-export const plainWithin = (text: string, most: number): string => {
-  const shown = [...text.replace(/\s+/g, ' ').trim()].map(shownAsItself);
-  const whole = shown.join('');
-  if (whole.length <= most) return whole;
-  let line = '';
-  for (const each of shown) {
-    if (line.length + each.length > most - 1) break;
-    line += each;
-  }
-  return `${line}…`;
-};
 
 /** `text` as `plainWithin` shows it, within the longest a text may be. */
 export const plain = (text: string): string => plainWithin(text, longest);
@@ -803,6 +775,7 @@ const laneText = (
         `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
         ...(reason.kind === 'attempts_exhausted' ? passedLines(batch, reason.stepId, told) : []),
         ...questions,
+        ...verdictLines(reason, told),
         ...(reason.kind === 'blocked' && reason.roundsOut !== undefined
           ? openLines(reason.stepId, reason.roundsOut, told, lane.options.includes('answer'))
           : []),
@@ -873,6 +846,18 @@ const questionLines = (
   return lines;
 };
 
+/** The verdict of a stop at a check of a bug report and each line of its evidence; none at another stop. */
+const verdictLines = (reason: StuckReason, told: Told): string[] => {
+  if (reason.kind !== 'needs_input') return [];
+  const shown = verdictAt(reason);
+  return shown === undefined
+    ? []
+    : [
+        `- Verdict: ${shown.verdict}`,
+        ...shown.evidence.map((line) => `- Evidence: ${told(line, reason.stepId)}`),
+      ];
+};
+
 /**
  * The checks of the latest attempt of `stepId` that passed, on a line of their own: what a Stuck
  * batch's reason does not say, since it names only the check that failed.
@@ -903,6 +888,8 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
       return 'no pull request';
     case 'cancelled':
       return `cancelled by ${person(login)} (${how.via})`;
+    case 'closed':
+      return `closed by its verdict ${how.verdict}, answered by ${person(login)} (${how.via})`;
     default:
       return how satisfies never;
   }
@@ -942,15 +929,18 @@ const nextLines = (
           ? [`Next: ${gateNextStep(called, code)}`]
           : [planNextLine(called, options, batch.id)];
       case 'needs_input': {
-        // A recipe choice and a list of proposals take the forms their Options list gives.
+        // A recipe choice, a verdict and a list of proposals take the forms their Options list gives.
+        const verdict = reason.choosesVerdict === true;
         const forms =
-          reason.choosesRecipe === true || listsProposals(reason)
+          reason.choosesRecipe === true || verdict || listsProposals(reason)
             ? answerFormsOf(reason)
             : [reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ')];
         const answers = forms.map((form) => code(`foedrum answer ${called} ${form}`)).join(' or ');
         const others = options.filter((option) => option !== 'answer');
         const or = others.length === 0 ? '' : `, or ${moving(others)}`;
-        return [`Next: answer the questions above with ${answers}${or}.`];
+        return [
+          `Next: ${verdict ? 'close the report or brew it anyway' : 'answer the questions above'} with ${answers}${or}.`,
+        ];
       }
       case 'push_refused':
         return [

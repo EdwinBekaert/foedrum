@@ -268,6 +268,7 @@ const usage = (): CliResult => {
     ['findings', answerForms.findings],
     ['proposals', answerForms.proposals],
     ['secret', answerForms.sanitize],
+    ['verdict', answerForms.verdict],
   ];
   const answers = stops.flatMap(([stop, forms]) =>
     forms.map((form, at) => `  ${(at === 0 ? stop : '').padEnd(12)}foedrum answer <issue> ${form}`),

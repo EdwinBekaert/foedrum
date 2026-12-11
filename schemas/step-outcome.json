@@ -383,6 +383,23 @@
                   ]
                 }
               },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "not_a_bug",
+                  "duplicate",
+                  "fixed_on_main",
+                  "fixed_in_pull_request",
+                  "not_reproducible"
+                ]
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              },
               "rules": {
                 "type": "array",
                 "items": {

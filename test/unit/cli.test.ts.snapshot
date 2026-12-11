@@ -186,6 +186,8 @@ answer takes, by the stop the batch waits at:
   secret      foedrum answer <issue> continue
               foedrum answer <issue> keep
               foedrum answer <issue> stop
+  verdict     foedrum answer <issue> brew [--note "<text>"]
+              foedrum answer <issue> close
 
 Every command takes --via <plugin|terminal> but serve: the surface its events record.
 

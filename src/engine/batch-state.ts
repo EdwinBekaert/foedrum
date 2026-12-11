@@ -3,6 +3,7 @@
 // (docs/design/humans/states.md). The lanes stay the engine's; each surface writes its own few words after the
 // state's.
 
+import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import { type Batch, runningAttempt } from './fold.ts';
 import { droppedOf, orderEnd, type SubOrderRow } from './order-end.ts';
 import { atGate, planApproval } from './plan-applied.ts';
@@ -24,6 +25,7 @@ export type DoneHow =
   | { kind: 'pull_requests'; merged: readonly string[]; closed: readonly string[] }
   | { kind: 'sub_orders'; dropped?: readonly number[] }
   | { kind: 'cancelled'; by: string; via: string }
+  | { kind: 'closed'; verdict: InfectionVerdict; by: string; via: string }
   | { kind: 'no_pull_request' };
 
 /** How a split order ended, in words: the sub-orders a person dropped (ADR 1570) are named. */
@@ -84,6 +86,11 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
         const merged = lane.pullRequests.filter((url) => ends[url] === 'merged');
         const closed = lane.pullRequests.filter((url) => ends[url] === 'closed');
         return { kind: 'done', how: { kind: 'pull_requests', merged, closed } };
+      }
+      // A bug report a person closed by the verdict of its check built nothing.
+      if (batch.closed !== undefined) {
+        const { verdict, by, via } = batch.closed;
+        return { kind: 'done', how: { kind: 'closed', verdict, by, via } };
       }
       // A plan a person approved hands its work to its sub-orders; a human gate's go hands it to
       // nothing.
