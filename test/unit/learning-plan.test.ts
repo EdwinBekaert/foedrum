@@ -94,6 +94,21 @@ describe('learningPlan', () => {
     assert.match(leftOut[0]?.why ?? '', /house-yeast\/first-rule\.md exists at the base/);
   });
 
+  it("reads a target repository's files at its base too: a rule it holds already is left out", () => {
+    const state = stateOf(
+      answeredList(
+        '9-1',
+        1,
+        [proposalOf('web-rule', 'A rule for web', [source], { repo: 'acme/web' })],
+        [1],
+      ),
+    );
+    const held = { 'acme/web': { '.foedrum/house-yeast/web-rule.md': 'held' } };
+    const { changes, leftOut } = wired(held)(state, ref);
+    assert.deepStrictEqual(changes, []);
+    assert.match(leftOut[0]?.why ?? '', /house-yeast\/web-rule\.md exists at the base/);
+  });
+
   it('writes a rule to the repository named, or to the Brewery where that repository keeps its rules', () => {
     const state = stateOf(
       answeredList(
