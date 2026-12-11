@@ -2143,8 +2143,9 @@ function acceptProposals(
  * The answer to the one question of a step that chooses a verdict (ADR 1730): `brew` goes on to the
  * step after, as an accepted proposal does, whose attempt is given the note; `close` records the
  * verdict and its evidence on the answer and puts the batch on tap with no pull request, whatever
- * the recipe's `openPullRequest` says. A close takes no note, and only a claimed order is closed:
- * any other batch is cancelled.
+ * the recipe's `openPullRequest` says. A close takes no note, and only a claimed order with no
+ * pull request opened is closed: any other batch is cancelled. A brew takes a note only when a
+ * brewer is the step after.
  */
 function answerVerdict(
   draft: Draft,
@@ -2160,6 +2161,20 @@ function answerVerdict(
     );
   }
   let closed: { verdict: InfectionVerdict; evidence: string[] } | undefined;
+  if (word === 'brew' && note !== undefined) {
+    // Only a brewer reads a note, as at a rewind (ADR 0470).
+    const recipe = recipeOf(draft, batch);
+    const next = recipe.after(batch, stepId);
+    if (
+      next.kind === 'done' ||
+      recipe.check(next.stepId) ||
+      recipe.action(next.stepId) !== undefined
+    ) {
+      throw new Refusal(
+        `batch ${batchId} takes no --note with brew: the step after ${stepId} is no brewer's, so none reads it; type ${typedAnswers(called, ['brew'])}`,
+      );
+    }
+  }
   if (word === 'close') {
     if (note !== undefined) {
       throw new Refusal(
@@ -2169,6 +2184,13 @@ function answerVerdict(
     if (batch.repo === undefined) {
       throw new Refusal(
         `batch ${batchId} is no claimed order, so there is no report to close: end it with foedrum cancel ${called}`,
+      );
+    }
+    // A pull request an earlier round opened stays open, unwatched, against a report that is closed.
+    const opened = openedPullRequest(draft.state, batchId);
+    if (opened !== undefined) {
+      throw new Refusal(
+        `batch ${batchId} has the open pull request ${opened}, which a close would leave open against a closed report: type ${typedAnswers(called, ['brew'])}, or end the batch with foedrum cancel ${called}`,
       );
     }
     const shown = verdictOf(questions);

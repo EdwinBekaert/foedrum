@@ -375,12 +375,17 @@ const splitReleased = ({ splitDropped, splitPullRequests }: ClaimedBatch): strin
 const MOST_EVIDENCE_SHOWN = 1_000;
 
 // A report closed by the verdict of its check gets the verdict and each line of its evidence, which a
-// model wrote: secrets left out, and Markdown, HTML and mentions shown as text.
+// model wrote: secrets left out, and Markdown, HTML and mentions shown as text. No commit is known
+// here, so a full commit hash is cut to the short one before the scan reads it as a key.
 const closedReleased = ({ verdict, evidence }: NonNullable<ClaimedBatch['closed']>): string => {
   const lines = evidence.map(
     (line) =>
       `- ${plainWithin(
-        withoutSecrets(line, '', () => false),
+        withoutSecrets(
+          line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12)),
+          '',
+          () => false,
+        ),
         MOST_EVIDENCE_SHOWN,
       )}`,
   );
