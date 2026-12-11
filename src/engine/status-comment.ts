@@ -77,7 +77,6 @@ import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
 import {
-  answerForms,
   answerFormsOf,
   cannotTellText,
   decidesWhat,
@@ -917,19 +916,18 @@ const nextLines = (
           ? [`Next: ${gateNextStep(called, code)}`]
           : [planNextLine(called, options, batch.id)];
       case 'needs_input': {
-        // A recipe choice and a list of proposals take the forms their Options list gives.
+        // A recipe choice, a verdict and a list of proposals take the forms their Options list gives.
+        const verdict = reason.choosesVerdict === true;
         const forms =
-          reason.choosesRecipe === true || listsProposals(reason)
+          reason.choosesRecipe === true || verdict || listsProposals(reason)
             ? answerFormsOf(reason)
             : [reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ')];
         const answers = forms.map((form) => code(`foedrum answer ${called} ${form}`)).join(' or ');
         const others = options.filter((option) => option !== 'answer');
         const or = others.length === 0 ? '' : `, or ${moving(others)}`;
-        if (reason.choosesVerdict === true) {
-          const typed = answerForms.verdict.map((form) => code(`foedrum answer ${called} ${form}`));
-          return [`Next: close the report or brew it anyway with ${typed.join(' or ')}${or}.`];
-        }
-        return [`Next: answer the questions above with ${answers}${or}.`];
+        return [
+          `Next: ${verdict ? 'close the report or brew it anyway' : 'answer the questions above'} with ${answers}${or}.`,
+        ];
       }
       case 'push_refused':
         return [
