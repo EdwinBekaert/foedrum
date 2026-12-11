@@ -4,11 +4,13 @@
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import { type Dependency, pullRequestOf, type Surface } from '../schemas/events.ts';
+import { planOf } from '../schemas/plan.ts';
 import { type BatchEffectKey, SiblingResult } from '../schemas/store.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { State } from './fold.ts';
+import { withoutSecrets } from './out-doc-text.ts';
 import {
   bodyOwner,
   digestOf,
@@ -16,6 +18,7 @@ import {
   markedBody,
   openedPullRequest,
   textAboveMarker,
+  unlinked,
 } from './pull-request.ts';
 import type { PullRequestHost } from './pull-request-actions.ts';
 
@@ -141,18 +144,33 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
 };
 
 /**
+ * The title of the approved plan entry sub-order `issue` was opened from, as a pull request body
+ * may show it; undefined when it has none, or its plan is not recorded as succeeded.
+ */
+const titleOf = (state: State, issue: number): string | undefined => {
+  const origin = state.subOrders.get(issue)?.plan;
+  if (origin === undefined) return undefined;
+  const { batchId, stepId, attempt, entry } = origin;
+  const ended = state.batches.get(batchId)?.steps.get(stepId)?.attempts.get(attempt);
+  if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return undefined;
+  const found = planOf(ended.outcome.output)?.subOrders.find(({ id }) => id === entry);
+  return found === undefined
+    ? undefined
+    : unlinked(withoutSecrets(found.title, stepId, () => false));
+};
+
+/**
  * The sibling section of `batchId`'s pull request body, or undefined when the batch brews no
- * sub-order of an order with two or more. It names the target repositories' pull
- * requests only, never the Brewery's issues: a target repository may be public, the Brewery not.
- * It names a sibling by its repository only where everyone who reads this pull request can read
- * that repository too, and any other by its place in the merge order.
+ * sub-order of an order with two or more. It names a sibling that has a pull request by its link,
+ * one with none yet by its issue in the Brewery's repository `brewery` and its plan's title, and,
+ * where not everyone who reads this pull request can read the sibling's repository, by its place in
+ * the merge order. Without `brewery` it names the sibling's repository.
  */
 export const siblingSection = (
   state: State,
   batchId: string,
   visibility: VisibilityOf,
-  /** The Brewery's repository, `owner/name`, which names a sub-order with no pull request yet. */
-  _brewery?: string,
+  brewery?: string,
 ): string | undefined => {
   const batch = state.batches.get(batchId);
   if (batch === undefined || batch.repo !== undefined) return undefined;
@@ -179,7 +197,11 @@ export const siblingSection = (
       if (subOrder === own.issue) return [subOrder, 'this pull request'];
       if (hidden.has(subOrder))
         return [subOrder, `pull request ${place + 1} (in a private repository)`];
-      if (pullRequest === undefined) return [subOrder, repo];
+      if (pullRequest === undefined) {
+        if (brewery === undefined) return [subOrder, repo];
+        const title = titleOf(state, subOrder);
+        return [subOrder, `${brewery}#${subOrder}${title === undefined ? '' : `: ${title}`}`];
+      }
       const { repo: at, number } = pullRequestOf(pullRequest);
       return [subOrder, `${at}#${number}`];
     }),
@@ -268,7 +290,7 @@ interface DueSection {
  * later round leaves it.
  */
 export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects => {
-  const { host, visibility } = options;
+  const { host, visibility, brewery } = options;
   const due = new Map<string, DueSection>();
   const dueFor = (key: string): DueSection => {
     const found = due.get(key);
@@ -307,7 +329,7 @@ export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects =>
       const end = url === undefined ? undefined : batch?.pullRequestEnds?.[url];
       // A pull request closed without merging is no part of the order's merge any more.
       if (batch === undefined || url === undefined || end === 'closed') return [];
-      const section = siblingSection(state, batchId, visibility);
+      const section = siblingSection(state, batchId, visibility, brewery);
       const order = state.subOrders.get(batch.issue)?.order;
       if (section === undefined || order === undefined) return [];
       const recorded = numberedEffects(

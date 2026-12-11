@@ -217,6 +217,26 @@ export const unconcludedMerge = async (
 };
 
 /**
+ * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, the base
+ * was in HEAD at its start already (the merge `start` records made no commit and kept no conflict,
+ * as when a findings round's Gauger concluded it), and its worktree holds no change.
+ */
+export const nothingToBlend = async ({
+  sentOnly,
+  start,
+  clean,
+}: {
+  sentOnly: boolean;
+  start: MergeResult | undefined;
+  clean: () => Promise<boolean>;
+}): Promise<boolean> =>
+  sentOnly &&
+  start !== undefined &&
+  start.kept === undefined &&
+  start.merged === undefined &&
+  (await clean());
+
+/**
  * How the attempt ends when its merge's `result` stops it: blocked on a divergence when it
  * conflicts, naming the tip it conflicts at, which the step's onFail route may send back for its
  * fixer to resolve; `undefined` when the attempt runs.

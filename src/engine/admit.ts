@@ -15,7 +15,7 @@ import {
 } from './fold.ts';
 import { sameReviews } from './pr-reviews.ts';
 import { digestOf, openedPullRequest } from './pull-request.ts';
-import { sentBackFrom } from './pull-request-fix.ts';
+import { mergedWhileStuck, sentBackFrom } from './pull-request-fix.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 
 /** What the command layer appends, or why it appends nothing. */
@@ -162,8 +162,13 @@ function rule(state: State, event: Event): string | undefined {
       return lanes(state, event, ['ordered', 'conditioning']);
     case 'bottle.opened':
       return bottleable(state, event);
-    case 'batch.on_tap':
-      return lanes(state, event, ['brewing']);
+    case 'batch.on_tap': {
+      // From Stuck only once the pull requests it was sent back from merged.
+      const batch = state.batches.get(event.batchId);
+      return batch?.lane.kind === 'stuck' && mergedWhileStuck(batch).length > 0
+        ? undefined
+        : lanes(state, event, ['brewing']);
+    }
     // Any lane, since a batch's reading can fail in any; once each.
     case 'batch.failing':
       return state.batches.get(event.batchId)?.failing === undefined

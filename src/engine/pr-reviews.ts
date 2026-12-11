@@ -2,8 +2,9 @@
 // of the pull request a batch on tap follows, or brews a round for, and records those of someone in
 // the Brewery's `users`, its own login included, that were submitted with "Comment" or ask for
 // changes, and have not sent the batch back yet (docs/design/intake/open-pull-requests.md). A
-// pending review, which holds the person's line comments until they submit it, and a review by
-// anyone else are never recorded.
+// pending review, which holds the person's line comments until they submit it, a review by
+// anyone else, and a reply in a review thread (a review of its own on GitHub, with no body and
+// only replies) are never recorded.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
@@ -137,21 +138,25 @@ export const recordReviews = async (
     if (signal.aborted) return;
     const acted = actedOn(batch, open.url);
     const asking = askingReviews(read, users).filter(({ id }) => !acted.has(id));
-    const shown = asking.slice(0, MOST_REVIEWS);
-    const more = asking.length - shown.length;
     const latest = batch.pullRequestReviews?.[open.url];
-    if (sameReviews(latest, shown, more)) continue;
     // A review keeps the text it was recorded with: its comments are read once.
     const known = new Map((latest?.reviews ?? []).map((review) => [review.id, review]));
     const reviews: AskedReview[] = [];
+    let more = 0;
     try {
-      for (const { id, by = '', commit, body } of shown) {
+      for (const { id, by = '', commit, body } of asking) {
         const kept = known.get(id);
         if (kept !== undefined) {
           reviews.push(kept);
           continue;
         }
-        const { comments, more: left } = await reader.comments(open.url, id, signal);
+        if (reviews.length >= MOST_REVIEWS) {
+          more += 1;
+          continue;
+        }
+        const { comments, more: left, replies } = await reader.comments(open.url, id, signal);
+        // A reply in a review thread is a review of its own on GitHub: no words, nothing to answer.
+        if (body.trim() === '' && comments.length === 0 && replies !== undefined) continue;
         reviews.push({
           id,
           by,
@@ -166,6 +171,7 @@ export const recordReviews = async (
       continue;
     }
     if (signal.aborted) return;
+    if (sameReviews(latest, reviews, more)) continue;
     const event = {
       type: 'pull_request.reviews_read',
       batchId,
