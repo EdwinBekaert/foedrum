@@ -592,6 +592,7 @@ export const wireDriver = async (
       );
     },
   });
+  let unlooked = false;
   const inner = await openDriver({
     store,
     // Each out doc read is kept for the state branch before its step.finished.
@@ -613,7 +614,22 @@ export const wireDriver = async (
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: attempts.mutates,
-    serveRuns: () => driverRuns(setup.workRoot, CELLAR_OWNER),
+    serveRuns: () => {
+      try {
+        const runs = driverRuns(setup.workRoot, CELLAR_OWNER);
+        unlooked = false;
+        return runs;
+      } catch (error) {
+        // A lock that cannot be looked at counts as serve's: a brew queues behind it, never fails its
+        // drive over it. Said once, until a look works again.
+        if (!unlooked)
+          say(
+            `could not tell whether serve runs, so a check queues as if it does: ${messageOf(error)}`,
+          );
+        unlooked = true;
+        return true;
+      }
+    },
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     free,

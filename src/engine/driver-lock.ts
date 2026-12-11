@@ -169,6 +169,27 @@ export const driverCheckConcurrency = (workRoot: string, owner: string): number 
 };
 
 /**
+ * What the holder file of driver `owner` records of its cap: the cap, or `none` for a driver that
+ * ran with no cap; undefined when it does not run or its file is not there. A file that is there
+ * and does not read (empty, half written, another shape) throws, as one that cannot be read does:
+ * it is no cap of any kind.
+ */
+export const driverRecordedCap = (workRoot: string, owner: string): number | 'none' | undefined => {
+  if (!driverRuns(workRoot, owner)) return undefined;
+  const path = join(workRoot, 'drivers', `${owner}.holder.json`);
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+  const read = readJsonc(text, DriverHolder);
+  if (!read.valid) throw new Error(`The holder file ${path} does not read: ${read.reason}`);
+  return read.value.checkConcurrency ?? 'none';
+};
+
+/**
  * Takes the lock of driver `owner` of `brewery` on the work root, creating the work root when
  * missing. Throws `OtherBreweryError` when the work root is another Brewery's, and
  * `DriverRunningError` when a live process holds the driver's lock. A lock whose process died is

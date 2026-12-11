@@ -496,8 +496,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const runs = stopRuns.signal;
     signal.addEventListener('abort', () => stopRuns?.abort(), { once: true });
     // Beside the loop, which writes the heartbeat once for each tick: a tick that outlasts what a
-    // heartbeat counts for would read as no serve. A write that fails is for the loop's next write
-    // to fail too, if it lasts; the timer goes on for the one that does not.
+    // heartbeat counts for would read as no serve. A write that fails, a busy database too, is lost
+    // for the next pause to write again: it never retries, so it neither outlasts `runs` nor says the
+    // busy line the loop's own writes say.
     const timer = shell.timer;
     beating =
       timer === undefined
@@ -507,7 +508,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               await timer(HEARTBEAT_MS, runs);
               if (runs.aborted) continue;
               try {
-                await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
+                store.withTransaction((tx) => tx.putServeSeen(clock()));
               } catch {}
             }
           })();
@@ -634,7 +635,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     }
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
-    const announced = announcedIn(seen);
+    const announced = announcedIn(store.eventsAfter(0).map(({ event }) => event));
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.

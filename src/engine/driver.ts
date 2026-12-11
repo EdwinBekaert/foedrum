@@ -599,10 +599,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
+  // Serve's lock is looked at once for a tick, by the first check that asks, since the look touches
+  // the file system; outside a tick, each ask looks.
+  let ticking = false;
+  let serveHeld: boolean | undefined;
+  const serveHolds = (): boolean => {
+    if (!ticking) return serveRuns();
+    serveHeld ??= serveRuns();
+    return serveHeld;
+  };
   // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
   // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
   const starts = (ref: AttemptRef): boolean =>
-    (isMergedTree(ref) && (owner === CELLAR_OWNER || serveRuns())) ||
+    (isMergedTree(ref) && (owner === CELLAR_OWNER || serveHolds())) ||
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
   // The attempts this process started, by key: it stops their runs itself, so a retry of one it
   // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
@@ -1807,6 +1816,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   const tick = async (): Promise<void> => {
+    ticking = true;
+    serveHeld = undefined;
+    try {
+      await tickOnce();
+    } finally {
+      ticking = false;
+    }
+  };
+
+  const tickOnce = async (): Promise<void> => {
     const now = clock();
     heartbeat();
     others = new Set(

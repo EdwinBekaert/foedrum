@@ -6,7 +6,6 @@ import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
-import { openedPullRequest } from '../engine/pull-request.ts';
 import { messageOf } from '../platform/errors.ts';
 import { type Event, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -57,15 +56,18 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
 const announcedKey = (batchId: string, url: string): string => `${batchId} ${url}`;
 
 /**
- * The pull requests `state` records its batches opened: an earlier serve said them opened, so the
- * `announced` of the serve that starts from `state` holds them.
+ * The pull requests the stored `events` put on tap: an earlier serve said them opened, so the
+ * `announced` of the serve that starts from them holds them. The ledger's record of an opened pull
+ * request would not do: its effect runs before the batch goes on tap, and a serve stopped between
+ * has said nothing yet.
  */
-export const announcedIn = (state: State): Set<string> =>
+export const announcedIn = (events: readonly Event[]): Set<string> =>
   new Set(
-    [...state.batches.keys()].flatMap((batchId) => {
-      const url = openedPullRequest(state, batchId);
-      return url === undefined ? [] : [announcedKey(batchId, url)];
-    }),
+    events.flatMap((event) =>
+      event.type === 'batch.on_tap'
+        ? event.pullRequests.map((url) => announcedKey(event.batchId, url))
+        : [],
+    ),
   );
 
 /**
