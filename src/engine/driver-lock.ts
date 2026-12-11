@@ -165,11 +165,11 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
 };
 
 /**
- * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock;
- * none when it does not run, set none, or its holder file is missing or broken. A file that cannot
- * be read for another reason throws: it is no file of no cap.
+ * What the holder file of driver `owner` records, when the driver runs; none when it does not run, or
+ * its holder file is missing or broken. A file that cannot be read for another reason throws: it is
+ * no file of no cap.
  */
-export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined => {
+const holderOfRunning = (workRoot: string, owner: string): DriverHolder | undefined => {
   if (!driverRuns(workRoot, owner)) return undefined;
   let text: string;
   try {
@@ -179,16 +179,16 @@ export const driverCheckConcurrency = (workRoot: string, owner: string): number 
     throw error;
   }
   const read = readJsonc(text, DriverHolder);
-  return read.valid ? read.value.checkConcurrency : undefined;
+  return read.valid ? read.value : undefined;
 };
 
-/**
- * The `concurrency` that driver `owner` records in its holder file; none when it does not run,
- * records none, or its holder file is missing or broken.
- */
-export const driverConcurrency = (_workRoot: string, _owner: string): number | undefined => {
-  throw new Error('not implemented');
-};
+/** The `checkConcurrency` that driver `owner` records in its holder file; none when it records none. */
+export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined =>
+  holderOfRunning(workRoot, owner)?.checkConcurrency;
+
+/** The `concurrency` that driver `owner` records in its holder file; none when it records none. */
+export const driverConcurrency = (workRoot: string, owner: string): number | undefined =>
+  holderOfRunning(workRoot, owner)?.concurrency;
 
 /**
  * What the holder file of driver `owner` records of its cap: the cap, or `none` for a driver that
@@ -224,6 +224,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     pid = process.pid,
     now = () => new Date(),
     waitMs = WAIT_MS,
+    concurrency,
     checkConcurrency,
     takeLock = takeFileLock,
   } = options;
@@ -248,6 +249,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const holder: DriverHolder = {
     pid,
     startedAt: now().toISOString(),
+    ...(concurrency === undefined ? {} : { concurrency }),
     ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
   };
   try {
@@ -257,14 +259,30 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     throw error;
   }
   let held = true;
+  // Whether the holder file is this process's: one that is missing, broken or another process's
+  // (a restarted serve's) is never written or removed.
+  const holderIsOurs = (): boolean => {
+    try {
+      const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
+      return (
+        current.valid &&
+        current.value.pid === holder.pid &&
+        current.value.startedAt === holder.startedAt
+      );
+    } catch {
+      return false;
+    }
+  };
   return {
     owner,
     path,
     get held() {
       return held;
     },
-    record() {
-      throw new Error('not implemented');
+    record(counts) {
+      if (!held || !holderIsOurs()) return;
+      const { startedAt } = holder;
+      writeFileSync(holderPath, `${JSON.stringify({ pid, startedAt, ...counts })}\n`);
     },
     release() {
       if (!held) return;
@@ -273,14 +291,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       // after the lock went could be a restarted serve's. A file a scanner keeps busy must not keep
       // the lock taken, so the lock goes however the removal ends.
       try {
-        const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
-        if (
-          current.valid &&
-          current.value.pid === holder.pid &&
-          current.value.startedAt === holder.startedAt
-        ) {
-          rmSync(holderPath, { force: true });
-        }
+        if (holderIsOurs()) rmSync(holderPath, { force: true });
       } catch {
         // Missing or unreadable: the next holder overwrites it.
       } finally {

@@ -25,7 +25,7 @@ export interface CheckSlots {
   starts?: Starts;
   /**
    * The cap foedrum.jsonc names now when the serve that runs counts under another (`cap`), or
-   * `none` when it names no cap now: it takes effect at the next serve start.
+   * `none` when it names no cap now: serve takes it at its next tick.
    */
   nextCap?: number | 'none';
   /** How many brewer test runs hold a slot now (`testRunsHeld`); none counts no run. */

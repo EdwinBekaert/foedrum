@@ -38,6 +38,7 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
+import { type Counts, liveCounts } from './concurrency-config.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import {
   createLiveLines,
@@ -417,10 +418,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
   try {
-    // The cap it runs with goes in the holder file, for `foedrum status`.
+    // The counts it runs with go in the holder file, for `foedrum status`.
     lock = shell.lock(setup.workRoot, {
       brewery: setup.brewery,
       owner: CELLAR_OWNER,
+      concurrency: setup.intake.capacity,
       ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     });
   } catch (error) {
@@ -545,9 +547,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
             // Under the Brewery's cap on check steps, a run waits for a check slot.
-            ...(driver.checkSlots === undefined
-              ? {}
-              : { slots: driver.checkSlots, starts: driver.starts }),
+            get slots() {
+              return driver.checkSlots;
+            },
+            starts: driver.starts,
           });
     const bases = baseChecks(setup, shell, pushes, merged);
     // GitHub's rate limit holds requests until then: no pass starts before it.
@@ -588,6 +591,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),
+      checkTestStep: (repo) => setup.repositories.find((each) => each.repo === repo)?.ciTestStep,
       reviews: githubReviewReader(reads),
       releases: githubReleaseReader(reads, client),
       // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
@@ -676,10 +680,28 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       run();
       parts.push({ part, ms: clock().getTime() - from });
     };
+    // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
+    // driver and the holder file at once.
+    let applied: Counts = {
+      concurrency: setup.intake.capacity,
+      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+    };
+    const counts =
+      shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {
       const loopFrom = clock().getTime();
       const parts: LoopPart[] = [];
       spent.clear();
+      for (const line of counts?.refresh() ?? []) say(line);
+      const wanted = counts?.counts() ?? applied;
+      if (wanted.concurrency !== applied.concurrency) intake.setCapacity(wanted.concurrency);
+      if (wanted.checkConcurrency !== applied.checkConcurrency) {
+        driver.setCheckConcurrency(wanted.checkConcurrency);
+      }
+      if (wanted !== applied) {
+        lock.record(wanted);
+        applied = wanted;
+      }
       polled('intake poll', parts, poll);
       polled('rack poll', parts, () => {
         if (clock().getTime() >= pausedUntil) racking?.poll();

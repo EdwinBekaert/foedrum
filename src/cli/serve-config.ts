@@ -220,12 +220,12 @@ export type ServeSetupResult =
 
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
-const DEFAULT_CONCURRENCY = 1;
+export const DEFAULT_CONCURRENCY = 1;
 const DEFAULT_LESSON_REPEATS = 2;
 const DEFAULT_POLL = '60s';
 
 /** A reason's lines joined with spaces, as doctor prints it; brew's `oneLine` escapes them. */
-const joinedLines = (reason: string): string =>
+export const joinedLines = (reason: string): string =>
   reason
     .split('\n')
     .map((line) => line.trim())
@@ -466,6 +466,9 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         ...(clone === undefined ? {} : { clone }),
         tools: repository.tools,
         checks: repository.checks,
+        ...(repository.checks.ciTestStep === undefined
+          ? {}
+          : { ciTestStep: repository.checks.ciTestStep }),
         ...(repository.testReport === undefined ? {} : { testReport: repository.testReport }),
         ...(repository.setup === undefined ? {} : { setup: repository.setup }),
         ...(repository.afterRules === undefined ? {} : { afterRules: repository.afterRules }),

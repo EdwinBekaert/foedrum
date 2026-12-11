@@ -494,10 +494,18 @@ export const recordEndsOf = async (
 };
 
 export const createIntake = (options: IntakeOptions): Intake => {
-  const { log, brewery, tracker, claims, claimant, authors, repositories, capacity, clock } =
-    options;
+  const { log, brewery, tracker, claims, claimant, authors, repositories, clock } = options;
+  let capacity = options.capacity;
   const most = defaultLeaseMs / 2;
-  const { deadlineMs = most, bases = [], checks, reviews, releases, limits = NO_LIMITS } = options;
+  const {
+    deadlineMs = most,
+    bases = [],
+    checks,
+    checkTestStep,
+    reviews,
+    releases,
+    limits = NO_LIMITS,
+  } = options;
   const { defaultRecipe } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
@@ -801,7 +809,16 @@ export const createIntake = (options: IntakeOptions): Intake => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
     if (checks !== undefined && !signal.aborted) {
-      await recordChecks({ log, reader: checks, clock, failed }, signal);
+      await recordChecks(
+        {
+          log,
+          reader: checks,
+          clock,
+          failed,
+          ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
+        },
+        signal,
+      );
     }
     if (reviews !== undefined && !signal.aborted) {
       const who = { users: authors, self: claimant.login };
@@ -878,8 +895,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
       passing = next.catch(() => {});
       return next;
     },
-    setCapacity: () => {
-      throw new Error('not implemented');
+    setCapacity: (next) => {
+      // Checked here, so that no poll rejects for it.
+      freeCapacity(emptyState, next);
+      capacity = next;
     },
   };
 };

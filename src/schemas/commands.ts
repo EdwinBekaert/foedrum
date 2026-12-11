@@ -382,6 +382,27 @@ export type ContinueCommand = z.infer<typeof ContinueCommand>;
 export const WindDownCommand = z.strictObject({ command: z.literal('wind-down') });
 export type WindDownCommand = z.infer<typeof WindDownCommand>;
 
+/** A count of `foedrum concurrency`: a whole number from 1 to 20, as foedrum.jsonc takes `key`. */
+const Count = (key: string) =>
+  z
+    .string()
+    .regex(
+      /^(?:[1-9]|1[0-9]|20)$/,
+      `Must be a whole number from 1 to 20, the ${key} of foedrum.jsonc`,
+    )
+    .transform(Number);
+
+/**
+ * `foedrum concurrency <count> [--checks <count>]`: sets `concurrency` (and `checkConcurrency`) in
+ * the Brewery's foedrum.jsonc, which serve follows at its next tick.
+ */
+export const ConcurrencyCommand = z.strictObject({
+  command: z.literal('concurrency'),
+  count: Count('concurrency'),
+  checks: Count('checkConcurrency').optional(),
+});
+export type ConcurrencyCommand = z.infer<typeof ConcurrencyCommand>;
+
 /**
  * `foedrum stop <order> [--why <reason>]`: the order's brewing batches go Stuck at once.
  * No `--all`: `pause --all --by` stops everything that runs.
