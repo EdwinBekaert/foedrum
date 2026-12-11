@@ -224,6 +224,20 @@ export const startedWorktreePath = (attempt: Attempt | undefined): string | unde
   attempt?.phase === 'started' ? (attempt.worktree?.path ?? attempt.session?.worktree) : undefined;
 
 /**
+ * Whether the worktree at `path` holds no merge in progress and no change but the step's own out
+ * doc `outDoc`; false when there is no worktree to read.
+ */
+export const cleanWorktree = async (
+  merge: Pick<BaseMerge, 'worktree'> | undefined,
+  path: string | undefined,
+  outDoc: string,
+): Promise<boolean> => {
+  if (merge === undefined || path === undefined) return false;
+  if ((await merge.worktree.pending(path)) !== undefined) return false;
+  return !(await merge.worktree.dirty(path, outDoc));
+};
+
+/**
  * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, its
  * start merge kept no conflict (the base was in HEAD already, as when a findings round's Gauger
  * concluded it, or a clean merge commit made it so), and its worktree holds nothing in progress and

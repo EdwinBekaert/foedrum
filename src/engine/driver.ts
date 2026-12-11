@@ -27,6 +27,7 @@ import {
   type BaseMerge,
   baseMergeKey,
   baseMergeTarget,
+  cleanWorktree,
   mergeEnding,
   mergeRouteOf,
   nothingToBlend,
@@ -1081,10 +1082,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         // Nothing in progress and no change but the step's own out doc, which its brewer wrote there.
         const clean = async (): Promise<boolean> => {
           const { merge } = repositoryOf(state, ref.batchId, worktrees);
-          const path = worktreeOf(state, ref);
-          if (merge === undefined || path === undefined) return false;
-          if ((await merge.worktree.pending(path)) !== undefined) return false;
-          return !(await merge.worktree.dirty(path, limits(ref).outDoc.file));
+          return cleanWorktree(merge, worktreeOf(state, ref), limits(ref).outDoc.file);
         };
         // Git that cannot answer leaves the end as the brewer gave it, never a retry of the blend.
         const nothing = await nothingToBlend({ sentOnly, start: result, clean }).catch(() => false);
