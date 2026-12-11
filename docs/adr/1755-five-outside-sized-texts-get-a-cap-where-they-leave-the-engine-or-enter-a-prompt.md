@@ -1,6 +1,6 @@
 # 1755. Five caps and escapes where a text or a count leaves the engine or enters a prompt
 
-Date: 2026-12-11 · Status: Accepted · Amends [0103](0103-out-docs-reach-the-state-branch-through-the-store.md) (a placeholder is never read back as an input), [0432](0432-a-submitted-review-sends-a-batch-back-and-each-remark-and-failing-check-is-judged.md) (the reply's size), [1434](1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md) (how many marked findings open an issue)
+Date: 2026-12-11 · Status: Accepted · Amends [0103](0103-out-docs-reach-the-state-branch-through-the-store.md) (a placeholder is never read back as an input), [0435](0435-a-driver-moves-an-unstarted-attempt-s-deadline-on-a-round-that-dismisses-every-finding-needs-no-commit-and-a-brewer-may-git-rm.md) (a round answers the first 100 findings of its route), [0432](0432-a-submitted-review-sends-a-batch-back-and-each-remark-and-failing-check-is-judged.md) (the reply's size), [1434](1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md) (how many marked findings open an issue)
 
 ## Context
 A re-review of five merged pull requests found five places where a size or a text nothing bounded reached a limit (#1755, order #309 of the Brewery):
