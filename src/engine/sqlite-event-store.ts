@@ -136,6 +136,23 @@ const migrations = [
     slowest TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  -- The prove attempts of one step run side by side, so each keeps its own deadline: the key gains
+  -- the attempt, and proof marks the rows a later attempt of the step leaves in place.
+  CREATE TABLE deadlines_by_attempt (
+    batch_id TEXT NOT NULL,
+    step_id TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    proof INTEGER NOT NULL,
+    deadline_at INTEGER NOT NULL,
+    PRIMARY KEY (batch_id, step_id, attempt)
+  ) STRICT;
+  INSERT INTO deadlines_by_attempt (batch_id, step_id, attempt, proof, deadline_at)
+    SELECT batch_id, step_id, attempt, 0, deadline_at FROM deadlines;
+  DROP TABLE deadlines;
+  ALTER TABLE deadlines_by_attempt RENAME TO deadlines;
+  CREATE INDEX deadlines_by_time ON deadlines (deadline_at);
+  `,
 ];
 
 // node:sqlite reports the extended result code in `errcode`.
@@ -254,9 +271,14 @@ export const openSqliteEventStore = (
       'ON CONFLICT (singleton) DO UPDATE SET event_id = excluded.event_id, commit_sha = excluded.commit_sha',
   );
   const setDeadline = db.prepare(
-    'INSERT INTO deadlines (batch_id, step_id, attempt, deadline_at) VALUES (?, ?, ?, ?) ' +
-      'ON CONFLICT (batch_id, step_id) DO UPDATE ' +
-      'SET attempt = excluded.attempt, deadline_at = excluded.deadline_at',
+    'INSERT INTO deadlines (batch_id, step_id, attempt, proof, deadline_at) VALUES (?, ?, ?, 0, ?) ' +
+      'ON CONFLICT (batch_id, step_id, attempt) DO UPDATE SET deadline_at = excluded.deadline_at',
+  );
+  const clearEarlierDeadlines = db.prepare(
+    'DELETE FROM deadlines WHERE batch_id = ? AND step_id = ? AND attempt < ? AND proof = 0',
+  );
+  const markProof = db.prepare(
+    'UPDATE deadlines SET proof = 1 WHERE batch_id = ? AND step_id = ? AND attempt = ?',
   );
   const clearDeadline = db.prepare(
     'DELETE FROM deadlines WHERE batch_id = ? AND step_id = ? AND attempt = ?',
@@ -334,8 +356,9 @@ export const openSqliteEventStore = (
     switch (event.type) {
       case 'step.scheduled':
         // Scheduling a step ends a routing deadline or a Conditioning or Stuck reminder, and
-        // replaces the step's earlier attempt.
+        // replaces the step's earlier attempts, except the prove attempts that run beside it.
         clearDeadline.run(event.batchId, BATCH, 0);
+        clearEarlierDeadlines.run(event.batchId, event.stepId, event.attempt);
         setDeadline.run(event.batchId, event.stepId, event.attempt, Date.parse(event.deadlineAt));
         return;
       case 'batch.ordered':
@@ -369,7 +392,6 @@ export const openSqliteEventStore = (
       case 'batch.recipe_chosen':
       case 'step.started':
       case 'attempt.read':
-      case 'proof.chosen':
       case 'step.skipped':
       case 'input.received':
       case 'order.decomposed':
@@ -388,6 +410,9 @@ export const openSqliteEventStore = (
       case 'pull_request.checks_finished':
       case 'pull_request.reviews_read':
       case 'pull_request.checks_rerun':
+        return;
+      case 'proof.chosen':
+        markProof.run(event.batchId, event.stepId, event.attempt);
         return;
       case 'step.rescheduled':
         // A paused attempt's new deadline as its pause is lifted.

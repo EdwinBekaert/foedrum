@@ -134,6 +134,8 @@ export type Attempt =
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts (ADR 1192e). */
       proof?: Proof;
+      /** With a proof: how many attempts of the batch had started, which dates it against its list's. */
+      proofAfter?: number;
       abandoned?: true;
       /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
@@ -158,6 +160,7 @@ export type Attempt =
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
+      proofAfter?: number;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -195,6 +198,7 @@ export type Attempt =
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
+      proofAfter?: number;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -1425,7 +1429,9 @@ function apply(state: State, event: Event): State {
       const { proposal, source } = event;
       return updateAttempt(state, event, (current) => {
         if (current.phase !== 'scheduled') throw attemptError(event, 'is not scheduled');
-        return { ...current, proof: { proposal, source } };
+        if (current.proof !== undefined) throw attemptError(event, 'already has its proof');
+        const proofAfter = state.batches.get(event.batchId)?.path?.length ?? 0;
+        return { ...current, proof: { proposal, source }, proofAfter };
       });
     }
     case 'step.finished': {

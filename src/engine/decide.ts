@@ -707,6 +707,12 @@ function run(draft: Draft, command: Command): Event[] {
         schedule(draft, batchId, planStep(draft, batchId, reason.stepId));
         break;
       }
+      if (listProvedBy(recipeOf(draft, draft.batch(batchId)), reason.stepId) !== undefined) {
+        resumeProofs(draft, batchId, reason.stepId, (each) =>
+          each.phase === 'finished' || stoppedRunning(each) ? { retry: true } : {},
+        );
+        break;
+      }
       schedule(draft, batchId, reason.stepId, { retry: true });
       resumeGroup(draft, batchId, reason.stepId);
       break;
@@ -1221,6 +1227,45 @@ const listProvedBy = (recipe: Recipe, proveId: string): string | undefined =>
   recipe.steps.find((id) => recipe.proveStep(id) === proveId);
 
 /**
+ * Whether `each`, a prove attempt of step `proveId`, was scheduled once the latest attempt of the
+ * list it proves had started: an earlier round's proofs are no part of this one (ADR 1192e).
+ */
+function inListRound(batch: Batch, recipe: Recipe, proveId: string, each: Attempt): boolean {
+  const listed = listProvedBy(recipe, proveId);
+  const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
+  return (each.proofAfter ?? 0) > at;
+}
+
+/** Whether `each` was running when a stop abandoned it, so a retry resumes its session. */
+const stoppedRunning = (each: Attempt): boolean =>
+  each.phase === 'started' && (each.limitStopped === true || each.stopped === true);
+
+/**
+ * Schedules again the proof of each rule of the round whose latest attempt of the prove step
+ * `proveId` did not succeed, with the marks `marks` gives that attempt. A Stuck names a step, not an
+ * attempt, and abandons the others still running, so the one it stopped is not the step's latest.
+ */
+function resumeProofs(
+  draft: Draft,
+  batchId: string,
+  proveId: string,
+  marks: (each: Attempt) => { route?: ScheduleRoute; retry?: true; answered?: true },
+): void {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const latest = new Map<string, Attempt>();
+  for (const each of batch.steps.get(proveId)?.attempts.values() ?? []) {
+    if (each.proof !== undefined && inListRound(batch, recipe, proveId, each)) {
+      latest.set(each.proof.proposal, each);
+    }
+  }
+  for (const each of latest.values()) {
+    if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
+    schedule(draft, batchId, proveId, { ...marks(each), of: each.attempt });
+  }
+}
+
+/**
  * Asks the list of `listed` with the question its attempt ended with, once no attempt of its prove
  * step `proveId` is left to end.
  */
@@ -1353,7 +1398,7 @@ function retryOrStick(
   const recipe = recipeOf(draft, batch);
   if (leftRecipe(draft, recipe, batchId, stepId)) return;
   // An attempt a pause, a person's stop or a stopped driver cut off counts against no retry.
-  const counted = countedAttempts(ofSameProof(batch, stepId, attempt), stepId);
+  const counted = countedAttempts(ofSameProof(batch, recipe, stepId, attempt), stepId);
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once.
     if (recipe.interactive(stepId)) stick(draft, batchId, { kind: 'waiting_for_session', stepId });
@@ -1714,6 +1759,14 @@ function resumeAsScheduled(
   const step = batch.steps.get(stepId);
   const asked = step === undefined ? undefined : latestAttempt(step);
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
+  if (listProvedBy(recipeOf(draft, batch), stepId) !== undefined) {
+    resumeProofs(draft, batchId, stepId, ({ route, retry, answered }) => ({
+      ...(route === undefined ? {} : { route }),
+      ...(retry === undefined ? {} : { retry }),
+      ...(answered === undefined ? {} : { answered }),
+    }));
+    return;
+  }
   schedule(draft, batchId, stepId, {
     ...(asked?.route === undefined ? {} : { route: asked.route }),
     ...(asked?.retry === undefined ? {} : { retry: asked.retry }),
@@ -2020,6 +2073,12 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     action: 'answer',
     ...(command.note === undefined ? {} : { note: command.note }),
   });
+  if (listProvedBy(recipeOf(draft, draft.batch(batchId)), stepId) !== undefined) {
+    resumeProofs(draft, batchId, stepId, (each) =>
+      each.phase === 'finished' && each.outcome.kind === 'needs_input' ? { answered: true } : {},
+    );
+    return;
+  }
   schedule(draft, batchId, stepId, { answered: true });
   resumeGroup(draft, batchId, stepId);
 }
@@ -2789,14 +2848,17 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 }
 
 /**
- * `batch` with the attempts of `stepId` that prove another proposal than `attempt` left out: the
- * prove attempts of one step run side by side, and each rule has retries of its own (ADR 1192e).
+ * `batch` with the attempts of `stepId` that prove another proposal than `attempt`, or the same one
+ * for an earlier round of its list, left out: the prove attempts of one step run side by side, and
+ * each rule has retries of its own in each round (ADR 1192e).
  */
-function ofSameProof(batch: Batch, stepId: string, attempt: number): Batch {
+function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
   const step = batch.steps.get(stepId);
   const proposal = step?.attempts.get(attempt)?.proof?.proposal;
   if (step === undefined || proposal === undefined) return batch;
-  const own = [...step.attempts].filter(([, each]) => each.proof?.proposal === proposal);
+  const own = [...step.attempts].filter(
+    ([, each]) => each.proof?.proposal === proposal && inListRound(batch, recipe, stepId, each),
+  );
   return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }
 

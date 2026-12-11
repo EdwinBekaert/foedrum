@@ -8,6 +8,7 @@ import { admit } from '../../src/engine/admit.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
+import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
@@ -236,14 +237,15 @@ describe('decide: a retry of a prove attempt proves what the attempt it retries 
     assert.deepStrictEqual(retriedProof(events, 3), proofA);
   });
 
-  it("gives a person's retry of the step the latest attempt's proof", () => {
+  it("schedules a person's retry of the step for each rule the Stuck abandoned", () => {
     const events = decided([...twoRules, stuck], {
       kind: 'retry',
       batchId: 'b1',
       by: 'ann',
       via: 'terminal',
     });
-    assert.deepStrictEqual(retriedProof(events, 3), proofB);
+    assert.deepStrictEqual(retriedProof(events, 3), proofA);
+    assert.deepStrictEqual(retriedProof(events, 4), proofB);
   });
 
   it('gives the retry of a plain step no proof', () => {
@@ -379,6 +381,180 @@ describe('decide: a prove attempt scheduled again carries its proof (ADR 1192e)'
       events.filter((event) => event.type === 'proof.chosen'),
       [proofChosenEvent({ ...ref('prove', 2), ...proofA })],
     );
+  });
+});
+
+describe("decide: a person's retry, answer or continue of a prove step (ADR 1192e)", () => {
+  const proofA = { proposal: 'rule-a', source: { batch: '1-1', step: 'taste', attempt: 1 } };
+  const proofB = { proposal: 'rule-b', source: { batch: '2-1', step: 'taste', attempt: 2 } };
+  const question = {
+    q: 'Keep it?',
+    options: ['keep', 'drop'],
+    recommended: 'keep',
+    whyBlocking: 'it is old',
+  };
+  const person = { batchId: 'b1', by: 'ann', via: 'terminal' } as const;
+  // Prove attempt 1 proves rule A, attempt 2 rule B, both started.
+  const twoRules: Event[] = [
+    ...cropped(),
+    scheduled('prove', 1),
+    proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    scheduled('prove', 2),
+    proofChosenEvent({ ...ref('prove', 2), ...proofB }),
+    started('prove', 1),
+    started('prove', 2),
+  ];
+  const after = (events: Event[], more: Event[]) => fold([...events, ...more]);
+  const attemptOf = (events: Event[], attempt: number) =>
+    after(events, []).batches.get('b1')?.steps.get('prove')?.attempts.get(attempt);
+
+  it('schedules the rule whose attempt stopped it, not the latest rule, and the rule it abandoned', () => {
+    // Rule A ends its retries first: rule B, the step's latest attempt, is abandoned running.
+    const stopped = decided(twoRules, {
+      kind: 'finish',
+      ...ref('prove', 1),
+      ending: { kind: 'failed', retryable: false, reason: 'tool crashed' },
+    });
+    const history = [...twoRules, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.deepStrictEqual(attemptOf(retried, 3)?.proof, proofA);
+    assert.equal(attemptOf(retried, 3)?.retry, true);
+    assert.deepStrictEqual(attemptOf(retried, 4)?.proof, proofB);
+    assert.equal(attemptOf(retried, 4)?.retry, undefined);
+    assert.equal(attemptOf(retried, 5), undefined);
+  });
+
+  it('leaves a rule that succeeded as it is', () => {
+    const finishedB = eventBuilders['step.finished']({ ...ref('prove', 2), at: atNow });
+    const stopped = decided([...twoRules, finishedB], {
+      kind: 'finish',
+      ...ref('prove', 1),
+      ending: { kind: 'failed', retryable: false, reason: 'tool crashed' },
+    });
+    const history = [...twoRules, finishedB, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.deepStrictEqual(attemptOf(retried, 3)?.proof, proofA);
+    assert.equal(attemptOf(retried, 4), undefined);
+  });
+
+  it('resumes the session of a rule whose running attempt a deadline stopped', () => {
+    const late = [
+      ...cropped(),
+      scheduled('prove', 1, past),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+      started('prove', 1),
+    ];
+    const stopped = decided(late, { kind: 'expire', ...ref('prove', 1) });
+    const history = [...late, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.equal(attemptOf(retried, 2)?.retry, true);
+  });
+
+  it('answers the question of the rule that asked it, and runs the other rule it abandoned again', () => {
+    const asked = decided(twoRules, {
+      kind: 'finish',
+      ...ref('prove', 1),
+      ending: { kind: 'needs_input', questions: [question] },
+    });
+    const history = [...twoRules, ...asked];
+    const answered = [
+      ...history,
+      ...decided(history, {
+        kind: 'answer',
+        ...person,
+        answers: [{ q: question.q, answer: 'keep' }],
+      }),
+    ];
+    assert.deepStrictEqual(attemptOf(answered, 3)?.proof, proofA);
+    assert.equal(attemptOf(answered, 3)?.answered, true);
+    assert.deepStrictEqual(attemptOf(answered, 4)?.proof, proofB);
+    assert.equal(attemptOf(answered, 4)?.answered, undefined);
+  });
+
+  it("resumes the session of each rule a person's stop cut off", () => {
+    const stopped = decided(twoRules, {
+      kind: 'stop',
+      order: { issue: 100 },
+      by: 'ann',
+      via: 'terminal',
+    });
+    const history = [...twoRules, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.equal(attemptOf(retried, 3)?.retry, true);
+    assert.equal(attemptOf(retried, 4)?.retry, true);
+  });
+
+  it('schedules each rule again when a person continues a changed order', () => {
+    const waiting: Event[] = [
+      ...cropped(),
+      scheduled('prove', 1),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+      scheduled('prove', 2),
+      proofChosenEvent({ ...ref('prove', 2), ...proofB }),
+    ];
+    const changed = decided(waiting, {
+      kind: 'order_changed',
+      ...ref('prove', 2),
+      changes: [{ what: 'body', by: 'stranger', at: past }],
+      more: 0,
+      upTo: past,
+    });
+    const history = [...waiting, ...changed];
+    const continued = [
+      ...history,
+      ...decided(history, {
+        kind: 'answer',
+        ...person,
+        answers: [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }],
+      }),
+    ];
+    assert.deepStrictEqual(attemptOf(continued, 3)?.proof, proofA);
+    assert.deepStrictEqual(attemptOf(continued, 4)?.proof, proofB);
+  });
+
+  it('counts the retries of a rule in the round of its list, not the rounds before', () => {
+    // Round one of the list: rule A failed its one attempt. Round two asks the list again.
+    const roundTwo: Event[] = [
+      ...cropped(),
+      scheduled('prove', 1),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+      started('prove', 1),
+      eventBuilders['step.finished']({
+        ...ref('prove', 1),
+        at: atNow,
+        outcome: { kind: 'failed', retryable: true, reason: 'tool crashed' },
+      }),
+      scheduled('crop', 2),
+      started('crop', 2),
+      eventBuilders['step.finished']({ ...ref('crop', 2), at: atNow }),
+      scheduled('prove', 2),
+      proofChosenEvent({ ...ref('prove', 2), ...proofA }),
+      started('prove', 2),
+    ];
+    const events = decided(roundTwo, {
+      kind: 'finish',
+      ...ref('prove', 2),
+      ending: { kind: 'failed', retryable: true, reason: 'tool crashed' },
+    });
+    assert.equal(
+      events.some((event) => event.type === 'batch.stuck'),
+      false,
+    );
+    const retry = after(roundTwo, events).batches.get('b1')?.steps.get('prove')?.attempts.get(3);
+    assert.equal(retry?.retry, true);
+    assert.deepStrictEqual(retry?.proof, proofA);
+  });
+});
+
+describe('fold: the proof of a prove attempt is chosen once (ADR 1192e)', () => {
+  it('refuses a second proof.chosen on the same attempt', () => {
+    const events = [
+      ...cropped(),
+      scheduled('prove', 1),
+      proofChosenEvent(ref('prove', 1)),
+      proofChosenEvent({ ...ref('prove', 1), proposal: 'other' }),
+    ];
+    assert.throws(() => fold(events), /already has its proof/);
   });
 });
 
