@@ -272,19 +272,19 @@ const withoutSecretLines = (text: string, stepId: string, attempt: number): stri
 };
 
 /**
- * The findings of a Taster's out doc `text` as numbered lines, in the out doc's order, which is the
- * order `foedrum answer` numbers them in for a Taster alone: each item is one line, with
- * a text that looks like a secret left out in its place, so the numbering holds. Empty for an out
+ * The findings of a Taster's out doc `text` as bullet lines, in the out doc's order: each item is one
+ * line, with a text that looks like a secret left out in its place. Never numbered: `foedrum answer`
+ * numbers one list across a parallel group, which one Taster's out doc cannot know. Empty for an out
  * doc that is no Taster's, or has no findings.
  */
 const findingsList = (text: string, stepId: string): string => {
   const read = readOutDoc(text, StoredTastingOutDoc);
   if (!read.valid || read.frontmatter.findings.length === 0) return '';
-  const items = read.frontmatter.findings.map((finding, at) => {
+  const items = read.frontmatter.findings.map((finding) => {
     const item = `${findingText(finding)} — ${finding.why}`.replace(/[\p{Cc}\s]+/gu, ' ').trim();
-    return `${at + 1}. ${withoutSecrets(item, stepId, namedCommit)}\n`;
+    return `- ${withoutSecrets(item, stepId, namedCommit)}\n`;
   });
-  return `\n## Findings\n\n${items.join('')}`;
+  return `\n## Findings\n\nThe numbers to answer with: see foedrum stuck.\n\n${items.join('')}`;
 };
 
 /**

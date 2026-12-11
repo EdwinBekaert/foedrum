@@ -74,12 +74,15 @@ import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
 import {
+  answerFormsOf,
   cannotTellText,
   decidesWhat,
   FINDINGS_ANSWER,
   FOR_A_PERSON,
+  findingsAnswer,
   latestFirst,
   leftForPerson,
+  listsProposals,
   optionDoes,
   PUSH_AGAIN,
   ROUTING_DOES,
@@ -918,12 +921,15 @@ const nextLines = (
           ? [`Next: ${gateNextStep(called, code)}`]
           : [planNextLine(called, options, batch.id)];
       case 'needs_input': {
-        const answers = reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ');
+        // A recipe choice and a list of proposals take the forms their Options list gives.
+        const forms =
+          reason.choosesRecipe === true || listsProposals(reason)
+            ? answerFormsOf(reason)
+            : [reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ')];
+        const answers = forms.map((form) => code(`foedrum answer ${called} ${form}`)).join(' or ');
         const others = options.filter((option) => option !== 'answer');
         const or = others.length === 0 ? '' : `, or ${moving(others)}`;
-        return [
-          `Next: answer the questions above with ${code(`foedrum answer ${called} ${answers}`)}${or}.`,
-        ];
+        return [`Next: answer the questions above with ${answers}${or}.`];
       }
       case 'push_refused':
         return [
@@ -941,7 +947,7 @@ const nextLines = (
       case 'blocked':
         return options.includes('answer')
           ? [
-              `Next: answer the open findings above with ${code(`foedrum answer ${called} ${FINDINGS_ANSWER}`)}, or ${moving(options)}.`,
+              `Next: answer the open findings above with ${code(`foedrum answer ${called} ${findingsAnswer(reason.roundsOut)}`)}, or ${moving(options)}.`,
             ]
           : [
               `Next: ${moving(options, reason.pushRejected === true ? { retry: PUSH_AGAIN } : {})}.`,

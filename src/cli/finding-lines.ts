@@ -5,7 +5,8 @@ import { calledAs } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { withoutSecrets } from '../engine/out-doc-text.ts';
 import { findingText, knownCommits } from '../engine/pull-request.ts';
-import { FINDINGS_ANSWER, longest } from '../engine/status-comment.ts';
+import { longest } from '../engine/status-comment.ts';
+import { findingsAnswer } from '../engine/stuck-text.ts';
 import type { RoundsOut } from '../schemas/events.ts';
 
 /**
@@ -48,7 +49,7 @@ export const numberedFindings = (state: State, batch: Batch): string[] => {
     lane.reason.roundsOut !== undefined
     ? [
         `open findings: ${findingLines(state, batch, lane.reason.stepId, lane.reason.roundsOut, true).join('; ')}`,
-        `answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`,
+        `answer: foedrum answer ${calledAs(state, batch)} ${findingsAnswer(lane.reason.roundsOut)}`,
       ]
     : [];
 };
