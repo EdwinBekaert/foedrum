@@ -12,6 +12,7 @@ import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
 import { needsTestMap } from '../checks/red-proof.ts';
+import { checksEnv } from '../checks/setup.ts';
 import { surveyed } from '../checks/survey.ts';
 import { addedUnmeasured, refusalCommit, sensitivePathsOf, testMaps } from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
@@ -35,19 +36,23 @@ import {
 import type { DriverLock } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
-import { attemptRecipeOf } from '../engine/fold.ts';
+import { attemptRecipeOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
-import type { LearningDestination } from '../engine/learning-pull-requests.ts';
+import { type LearningChanges, planLearningChanges } from '../engine/learning-changes.ts';
+import {
+  type LearningDestination,
+  learningPullRequestActions,
+} from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
 import { type PullRequestRepository, pullRequestActions } from '../engine/pull-request-actions.ts';
-import { rackActions, withRack } from '../engine/rack.ts';
+import { rackActions, withLearning, withRack } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
@@ -74,7 +79,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
-import type { ServeShell } from './serve.ts';
+import type { BaseFilesRead, ServeShell } from './serve.ts';
 import type { ServeSetup } from './serve-config.ts';
 
 /**
@@ -117,18 +122,71 @@ const heldAwake = (runner: BrewerRunner, awake: AwakeHold): BrewerRunner => ({
 export interface LearningDestinations {
   brewery: LearningDestination;
   repositories: LearningDestination[];
+  /** What each destination's clone holds at its base, for the destinations whose clone reads it. */
+  files: ReadonlyMap<LearningDestination, BaseFilesRead>;
 }
 
 /**
  * The Brewery's clone and each target repository's, as the writeLearnings action has them, each
- * with its own push; none where the shell has no learning clones.
+ * with its own push, which carries git's credentials and is given to no other destination; none
+ * where the shell has no learning clones.
  */
 export const learningDestinations = (
-  _setup: ServeSetup,
-  _shell: ServeShell,
+  setup: ServeSetup,
+  shell: ServeShell,
 ): LearningDestinations | undefined => {
-  throw new Error('not implemented');
+  const { learning } = shell;
+  if (learning === undefined) return undefined;
+  const files = new Map<LearningDestination, BaseFilesRead>();
+  const { files: breweryFiles, ...own } = learning.brewery();
+  const brewery: LearningDestination = { repo: setup.brewery, ...own };
+  if (breweryFiles !== undefined) files.set(brewery, breweryFiles);
+  const repositories = setup.repositories.map((repository) => {
+    const { files: read, worktree, push } = learning.repository(repository);
+    const { repo, base, afterRules } = repository;
+    const destination: LearningDestination = {
+      repo,
+      base: base.slice(base.indexOf('/') + 1),
+      worktree,
+      push,
+      ...(afterRules === undefined ? {} : { afterRules }),
+    };
+    if (read !== undefined) files.set(destination, read);
+    return destination;
+  });
+  return { brewery, repositories, files };
 };
+
+/**
+ * The changes the answered learning list of the batch of an attempt makes, over the files the
+ * destinations hold at their bases; the list is the batch's latest, whose lessons the answer's
+ * numbers pick from.
+ */
+export const learningPlan =
+  (setup: ServeSetup, destinations: LearningDestinations, clock: () => Date) =>
+  (state: State, ref: AttemptRef): LearningChanges => {
+    const list = state.batches
+      .get(ref.batchId)
+      ?.taught?.findLast(
+        (taught): taught is Extract<Taught, { kind: 'list' }> => taught.kind === 'list',
+      );
+    if (list === undefined) throw new Error(`batch ${ref.batchId} has no answered learning list`);
+    const { brewery, repositories, files } = destinations;
+    return planLearningChanges({
+      lessons: list.lessons,
+      accepted: list.accepted,
+      state,
+      today: clock().toISOString().slice(0, 10),
+      brewery: files.get(brewery)?.() ?? {},
+      repositories: repositories.map((destination) => ({
+        repo: destination.repo,
+        houseYeast:
+          setup.repositories.find(({ repo }) => sameRepo(repo, destination.repo))?.houseYeast ??
+          'repo',
+        files: files.get(destination)?.() ?? {},
+      })),
+    });
+  };
 
 /** What the wiring has opened so far, for the caller to close however far it got. */
 export interface Opened {
@@ -387,6 +445,22 @@ export const wireDriver = async (
     login,
     writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
   });
+  // The writeLearnings action, where the shell has the clones it writes to.
+  const learning = learningDestinations(setup, shell);
+  const learningAction =
+    learning === undefined
+      ? undefined
+      : learningPullRequestActions({
+          brewery: learning.brewery,
+          repositories: learning.repositories,
+          host: pullRequests,
+          exec: shell.exec,
+          platform: process.platform,
+          // As the checks run: the brewers' environment, without a token variable.
+          env: checksEnv(setup.brewerEnv, process.platform),
+          now: clock,
+          plan: learningPlan(setup, learning, clock),
+        });
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;
   const state = () => {
@@ -649,7 +723,10 @@ export const wireDriver = async (
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,
-    actions: rackOf(pullRequestAction),
+    actions:
+      learningAction === undefined
+        ? rackOf(pullRequestAction)
+        : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
     // Before each attempt of a claimed order, what changed on its issue since someone in users
     // approved it: anything asks the engineer.
     orderCheck: createOrderCheck({

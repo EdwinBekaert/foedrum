@@ -5,19 +5,21 @@
 
 import { passed, settleReadings, shortCommand, testsFailing } from '../checks/gravity.ts';
 import type { IsCommit } from '../formats/secrets.ts';
-import type {
-  CoverageListing,
-  GravityReading,
-  RoundsOut,
-  StuckOption,
-  StuckReason,
-  WaitCondition,
+import {
+  type CoverageListing,
+  type GravityReading,
+  PullRequestUrl,
+  type RoundsOut,
+  type StuckOption,
+  type StuckReason,
+  type WaitCondition,
 } from '../schemas/events.ts';
 import { finingOf, gaugeOf, OutDocAssumptions, tastingOf } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { MergeBrief } from '../schemas/status-comment.ts';
 import { MAX_REFUSED, type SensitiveFiles } from '../schemas/store.ts';
+import { z } from '../schemas/zod.ts';
 import {
   type BatchState,
   batchState,
@@ -808,7 +810,13 @@ const laneText = (
           return [`🍺 ${head}: ${[`the sub-orders brew${named}`, ...approved].join('; ')}`];
         }
         case 'done':
-          return [`🍻 ${head}: ${doneWords(state.how, login)}`];
+          return [
+            `🍻 ${head}: ${
+              state.how.kind === 'no_pull_request' && learnedPullRequests(batch).length > 0
+                ? 'the accepted learnings are written, in the pull requests below'
+                : doneWords(state.how, login)
+            }`,
+          ];
         // batchState never queues or readies an on-tap batch: shown as it would be, never thrown.
         case 'ready':
         case 'queued':
@@ -1309,6 +1317,18 @@ const latestSucceeded = (
   return undefined;
 };
 
+const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
+
+/**
+ * The pull requests the writeLearnings step opened, as its output lists them: a learning batch goes
+ * on tap with none to follow (ADR 1190f).
+ */
+const learnedPullRequests = (batch: Batch): string[] =>
+  [...batch.steps.keys()].flatMap((stepId) => {
+    const read = LearnedPullRequests.safeParse(latestSucceeded(batch, stepId)?.output);
+    return read.success ? read.data.pullRequests : [];
+  });
+
 /** The assumptions of the latest out doc of `stepId` that succeeded. */
 const assumptionsOf = (batch: Batch, stepId: string, told: Told): string[] => {
   const done = latestSucceeded(batch, stepId);
@@ -1756,7 +1776,8 @@ export const renderStatus = (
   const receipts = receiptLines(batch, told);
   if (receipts.length > 0) sections.push(['**Receipts**', ...receipts]);
   if (batch.lane.kind === 'on_tap') {
-    const { pullRequests } = batch.lane;
+    const followed = batch.lane.pullRequests;
+    const pullRequests = followed.length > 0 ? followed : learnedPullRequests(batch);
     sections.push(
       pullRequests.length === 0
         ? [

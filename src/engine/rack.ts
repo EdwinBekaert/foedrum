@@ -246,17 +246,31 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   };
 };
 
+const LEARNING_EFFECT = /^(?:commit|push|pull_request):/;
+
 /**
  * The writeLearnings action beside `others`, the actions the driver had before it: an attempt of a
  * writeLearnings step goes to `learning`, with the effects it called for, and every other attempt
  * and effect to `others`.
  */
 export const withLearning = (
-  _recipes: Recipes,
-  _learning: DriverActions,
-  _others: DriverActions,
+  recipes: Recipes,
+  learning: DriverActions,
+  others: DriverActions,
 ): DriverActions => {
-  throw new Error('not implemented');
+  const of = (state: State, ref: AttemptRef): DriverActions =>
+    recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeLearnings' ? learning : others;
+  // The learning action's effects name their repository (`push:<repo>`); no other action's does.
+  const targetOf = (key: string) =>
+    LEARNING_EFFECT.test(effectKey.decode(key).effect) ? learning.target : others.target;
+  return {
+    due: (state, ref) => of(state, ref).due(state, ref),
+    ending: (state, ref) => of(state, ref).ending(state, ref),
+    target: {
+      find: (key, signal) => targetOf(key).find(key, signal),
+      apply: (key, signal) => targetOf(key).apply(key, signal),
+    },
+  };
 };
 
 /**
