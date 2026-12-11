@@ -15,6 +15,10 @@ export type { OrderChange };
 export const ORDER_CHANGED_QUESTION =
   'The issue changed after it was approved: continue with it as it is now, or stop?';
 
+/** The one question a proof whose source issue changed asks, which `foedrum answer` answers. */
+export const PROOF_CHANGED_QUESTION =
+  'The issue this proof runs again changed after it was approved: continue with it as it is now, or skip the proof?';
+
 /** What a claimed issue's history says of it, from GitHub; every time an ISO date. */
 export interface OrderActivity {
   /** Each adding of a label, oldest first; `by` undefined for a deleted account. */
