@@ -25,7 +25,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { lensRounds, markedOnce, roundFindings } from './lens-rounds.ts';
+import { lensRounds, MOST_FINDINGS_LISTED, markedOnce, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -86,7 +86,7 @@ export interface MergeBriefEffectsOptions {
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */
 const scanned = 1_000;
 /** How many findings of one step, and dispositions in all, the brief lists. */
-const mostFindings = 10;
+const mostFindings = MOST_FINDINGS_LISTED;
 const mostDispositions = 30;
 
 /** A text a brewer wrote at `stepId` as one inert line. */
@@ -406,15 +406,22 @@ const openLines = (steps: Steps, told: Told): string[] =>
       nth === latest
         ? []
         : roundFindings(round.ran).flatMap((finding, at) =>
-            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
+            marks[nth]?.[at] === true && at < mostFindings ? [{ finding, filed: true }] : [],
           ),
     );
-    return capped(stepId, [...findings, ...earlier], mostFindings, ({ finding, filed }) => {
-      const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
-      return filed
-        ? `pre-existing: ${text}, filed in the Brewery once this merges`
-        : `open: ${text}`;
-    });
+    const unfiled = findings.slice(mostFindings).some(({ filed }) => filed);
+    return capped(
+      stepId,
+      [...findings, ...earlier],
+      mostFindings,
+      ({ finding, filed }) => {
+        const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
+        return filed
+          ? `pre-existing: ${text}, filed in the Brewery once this merges`
+          : `open: ${text}`;
+      },
+      unfiled ? ', those marked as there before the change are not filed' : '',
+    );
   });
 
 /**

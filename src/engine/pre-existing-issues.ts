@@ -12,7 +12,13 @@ import { breweryIssueOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { lensRounds, markedOnce, roundFindings, withDispositions } from './lens-rounds.ts';
+import {
+  lensRounds,
+  MOST_FINDINGS_LISTED,
+  markedOnce,
+  roundFindings,
+  withDispositions,
+} from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
@@ -93,7 +99,9 @@ const preExistingOf = (batch: Batch): PreExisting[] => {
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          if (left === undefined && marks[nth]?.[at] !== true) return [];
+          if (left === undefined && !(marks[nth]?.[at] === true && at < MOST_FINDINGS_LISTED)) {
+            return [];
+          }
           const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
           return [{ key, stepId, attempt, finding, left, by }];
         },
