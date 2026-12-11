@@ -24,6 +24,7 @@ import {
   type Batch,
   brewerRefOf,
   type Proof,
+  proofOf,
   roundRouteOf,
   type State,
   type Step,
@@ -362,9 +363,6 @@ const noBrewer: AttemptLimits = { outDoc: { file: 'out.md', schema: OutDocFrontm
 
 export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const { state, brewers, workRoot, platform = process.platform, files = realFiles } = options;
-
-  const proofOf = (ref: AttemptRef): Proof | undefined =>
-    state().batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.proof;
 
   // The brewer of an attempt's step in the recipe it was scheduled under, which the batch may have
   // left since; in its batch's recipe for an attempt that recorded none, undefined without one. A
@@ -1370,7 +1368,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const recipe = attemptRecipeOf(state(), ref) ?? '';
       const found = brewerOf(ref);
       if (found === undefined) throw new Error(`recipe ${recipe} has no step ${stepId}`);
-      const proof = proofOf(ref);
+      const proof = proofOf(state(), ref);
       // A resumed session holds the inputs its first attempt read and the answers of the rounds
       // before, so an answered attempt gets this round's alone. Only a retry or an answered attempt
       // resumes one, which no route scheduled.

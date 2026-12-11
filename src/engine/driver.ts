@@ -60,6 +60,7 @@ import {
   type Batch,
   type Proof,
   pauseOf,
+  proofOf,
   runningAttempt,
   type State,
   stuckOnFailing,
@@ -857,11 +858,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     });
     if (!leased) return false;
     // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
-    const proof = log
-      .state()
-      .batches.get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt)?.proof;
+    const proof = proofOf(log.state(), ref);
     if (proof === undefined && inCheckouts(log.state(), ref.batchId)) {
       return startInCheckouts(ref, key, started);
     }
