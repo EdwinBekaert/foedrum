@@ -2,6 +2,7 @@
 // Node's `tty.WriteStream` behind `LiveTerminal` and `LiveLinesTerminal`, given only when standard
 // output is a TTY, `TERM` is not `dumb` and `CI` is not set.
 
+import { realTimers, type Timers } from '../platform/processes.ts';
 import type { LiveLinesTerminal, LiveTerminal } from './serve.ts';
 
 /** The part of `tty.WriteStream` the live line and the board use. */
@@ -146,6 +147,7 @@ export const liveLinesTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform,
+  _timers: Timers = realTimers,
 ): StdoutLinesTerminal | undefined => {
   if (!takesLive(stream, env)) return undefined;
   // The lines on screen now, so a lasting line from anywhere can go above them.

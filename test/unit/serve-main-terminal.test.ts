@@ -7,6 +7,7 @@ import { after, describe, it } from 'node:test';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type ServeHost, serveReady } from '../../src/cli/serve-main.ts';
+import { waitUntil } from '../helpers/load.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -18,6 +19,10 @@ const setup: ServeSetup = (() => {
   const result = serveSetup(serveInputs());
   return result.kind === 'ready' ? result.setup : assert.fail();
 })();
+
+/** A cursor move or a clear in a frame's one write, and its carriage return. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escapes are what it removes.
+const CURSOR_ESCAPES = /\u001b\[\d*[A-Z]|\r/g;
 
 // A standard output that records what is done to it, and signals that count their listeners.
 const hostOf = (tty: boolean, env: Record<string, string | undefined> = {}) => {
@@ -60,11 +65,17 @@ describe('serveReady', () => {
     );
     assert.ok(seen?.liveLines !== undefined);
     assert.equal(result.exitCode, 3);
-    // The lines, then the lasting line, then the lines again: each text written once in its turn.
-    assert.deepStrictEqual(
-      events.filter((event) => event.startsWith('write ') && event !== 'write \n'),
-      ['write live one', 'write live two', 'write lasting\n', 'write live one', 'write live two'],
-    );
+    // The lines in one write, then the lasting line, then the lines again once its burst is over.
+    const writes = () =>
+      events
+        .filter((event) => event.startsWith('write '))
+        .map((event) => event.replace(CURSOR_ESCAPES, ''));
+    await waitUntil('the lines drawn again', () => writes().length >= 3);
+    assert.deepStrictEqual(writes(), [
+      'write live one\nlive two',
+      'write lasting\n',
+      'write live one\nlive two',
+    ]);
   });
 
   it('gives serve its live lines, not the one line of brew, on a TTY (#1667)', async () => {
