@@ -394,28 +394,47 @@ describe('the escaped-defect set in tasting-room/escaped', () => {
   });
 });
 
-/** The eight heads of the #1748 measurement of 11 December: pull request, head prefix, and the lines the re-review put at head (merged heads only). */
+/**
+ * The eight heads of the #1748 measurement of 11 December: pull request, head prefix, and lines of
+ * the findings as the files read at that head. The re-review of the merged heads gave main's line
+ * numbers, so these are the lines the same code has at head.
+ */
 const MEASURED_HEADS: {
   pr: number;
   head: string;
   places: { file: string; line: number }[];
 }[] = [
-  { pr: 1737, head: '98e555ac', places: [] },
-  { pr: 1740, head: 'c63cc3ae', places: [] },
-  { pr: 1744, head: '96aba65a', places: [] },
-  { pr: 1745, head: 'b2018b51', places: [] },
-  { pr: 1625, head: 'c1a9ebc3', places: [] },
+  { pr: 1737, head: '98e555ac', places: [{ file: 'src/brewers/attempt-plans.ts', line: 115 }] },
+  { pr: 1740, head: 'c63cc3ae', places: [{ file: 'src/schemas/learning-list.ts', line: 90 }] },
+  { pr: 1744, head: '96aba65a', places: [{ file: 'src/github/order-parts.ts', line: 28 }] },
+  { pr: 1745, head: 'b2018b51', places: [{ file: 'src/engine/learning-changes.ts', line: 231 }] },
+  {
+    pr: 1625,
+    head: 'c1a9ebc3',
+    places: [
+      // The list `olderTestsReaching` returns, with no cap or rank.
+      { file: 'src/checks/older-tests.ts', line: 57 },
+      // MAP_LINE, which drops the lines of a comma-space form.
+      { file: 'src/checks/older-tests.ts', line: 9 },
+      // The 16 MiB cap of git's output, past which the reader returns nothing.
+      { file: 'src/brewers/older-tests-at.ts', line: 13 },
+    ],
+  },
   {
     pr: 1634,
     head: '9860b0ac',
     places: [
+      // store.forget's transaction.
       { file: 'src/engine/sqlite-event-store.ts', line: 626 },
-      { file: 'src/cli/serve.ts', line: 621 },
-      { file: 'src/cli/serve.ts', line: 440 },
+      // The alive record's whenFree, whose false answer the loop ignores.
+      { file: 'src/cli/serve.ts', line: 574 },
+      // The startup write of `starting`, which no whenFree wraps.
+      { file: 'src/cli/serve.ts', line: 401 },
     ],
   },
-  { pr: 1655, head: 'ad3a5b0e', places: [{ file: 'src/engine/decide.ts', line: 2324 }] },
-  { pr: 1664, head: 'd229bb66', places: [{ file: 'src/engine/fold.ts', line: 610 }] },
+  // The chooses:proposals step in a parallel group is no defect of this head: the loader refuses it.
+  { pr: 1655, head: 'ad3a5b0e', places: [{ file: 'docs/design/engine/events.md', line: 30 }] },
+  { pr: 1664, head: 'd229bb66', places: [{ file: 'src/engine/fold.ts', line: 555 }] },
 ];
 
 describe('the eight heads measured for #1748 are cases of the escaped set', () => {
