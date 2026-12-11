@@ -4,14 +4,27 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { type ReviewReplyHost, reviewReplyEffects } from '../../src/engine/review-reply.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
-import type { Event } from '../../src/schemas/events.ts';
-import { reviewRoundEvents } from '../helpers/answered-round.ts';
+import type { AskedReview, Event } from '../../src/schemas/events.ts';
+import {
+  doneWith,
+  reviewRoundEvents,
+  reviewRoute,
+  reviewsRead,
+} from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
+import {
+  firstHead,
+  fixPullRequest,
+  OPEN,
+  openedOnTap,
+  pushed,
+} from '../helpers/open-pull-request.ts';
 
 const fixedWhy = 'Renamed the flag in src/cli.ts:12';
 const dismissedWhy = 'src/old.ts is the demo entry point, see the order’s third sentence';
@@ -156,6 +169,99 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
     for (const part of parts) {
       assert.ok(own.includes(part), `${part} is not on the remark's line: ${body}`);
     }
+  });
+});
+
+describe('the reply to a round with more remarks than a comment holds (#1755)', () => {
+  /** GitHub refuses a comment body of more characters than this. */
+  const githubLimit = 65_536;
+  const deadlineAt = '2026-10-15T13:00:00.000Z';
+  /** A review of 30 comments, each at a path of its own that is longer than a remark shows. */
+  const review = (id: number): AskedReview => ({
+    id,
+    by: 'ada',
+    commit: firstHead,
+    body: '',
+    comments: Array.from({ length: 30 }, (_, at) => ({
+      path: `src/${'d'.repeat(240)}/f${id}-${at}.ts`,
+      line: at + 1,
+      body: 'Rename this.',
+    })),
+  });
+  const onRoute = [81, 82, 83, 84, 85].map(review);
+  const joined = [91, 92, 93, 94, 95].map(review);
+  /** A brewer's answer to each of the first 100 remarks, the most an out doc holds. */
+  const answered = onRoute
+    .flatMap(({ comments }) => comments)
+    .slice(0, 100)
+    .map(({ path, line }) => ({
+      file: path,
+      line,
+      disposition: 'dismissed',
+      why: 'The name is the one the order asks for, see the order’s third sentence. '.repeat(4),
+    }));
+  /**
+   * A round of 300 remarks: five reviews sent it back, the attempt that answered them was a retry
+   * that took five more on, and its out doc answers 100 of them.
+   */
+  const roundOf300: Event[] = [
+    ...openedOnTap(),
+    reviewsRead(onRoute),
+    eventBuilders['step.scheduled']({
+      stepId: 'plan',
+      attempt: 2,
+      deadlineAt,
+      route: reviewRoute(onRoute.map(({ id }) => id)),
+    }),
+    eventBuilders['step.started']({ stepId: 'plan', attempt: 2 }),
+    reviewsRead(joined),
+    eventBuilders['step.finished']({
+      stepId: 'plan',
+      attempt: 2,
+      outcome: { kind: 'failed', retryable: true, reason: 'crashed' },
+    }),
+    eventBuilders['step.scheduled']({ stepId: 'plan', attempt: 3, deadlineAt, retry: true }),
+    eventBuilders['step.started']({ stepId: 'plan', attempt: 3 }),
+    eventBuilders['step.finished']({
+      stepId: 'plan',
+      attempt: 3,
+      outcome: { kind: 'succeeded', output: doneWith(answered) as null },
+    }),
+    eventBuilders['step.scheduled']({ stepId: OPEN, attempt: 3, deadlineAt }),
+    eventBuilders['step.started']({ stepId: OPEN, attempt: 3 }),
+    pushed('b1', firstHead, 3),
+    eventBuilders['step.finished']({
+      stepId: OPEN,
+      attempt: 3,
+      outcome: { kind: 'succeeded', output: { pullRequest: fixPullRequest } as unknown as null },
+    }),
+    eventBuilders['batch.on_tap']({ pullRequests: [fixPullRequest] }),
+  ];
+
+  it('posts a comment below the limit of GitHub, which names how many remarks it leaves out', async () => {
+    const { posted, keys } = await applyDue(roundOf300);
+    assert.equal(keys.length, 1);
+    const body = posted[0]?.body ?? '';
+    assert.ok(body.length < githubLimit, `the reply is ${body.length} characters`);
+    const shown = body.split('\n').filter((line) => line.includes('src/dddd')).length;
+    const left = /and (\d+) more remarks/.exec(body)?.[1];
+    assert.notEqual(left, undefined, 'the reply says how many remarks it leaves out');
+    assert.ok(shown > 0, 'the reply still shows remarks');
+    assert.equal(shown + Number(left), 300);
+    // Its own marker, which `find` reads, stays last and the only one.
+    const [key] = keys;
+    assert.ok(key);
+    assert.ok(body.trimEnd().endsWith(effectMarker(key)), body.slice(-200));
+    assert.equal(body.split('<!--').length - 1, 1);
+  });
+
+  it('says no remarks are left out of a reply that fits: regression test', async () => {
+    const { posted } = await applyDue(reviewRoundEvents(answers));
+    assert.doesNotMatch(posted[0]?.body ?? '', /more remarks?/);
+    assert.equal(
+      (posted[0]?.body ?? '').split('\n').filter((line) => line.startsWith('- ')).length,
+      3,
+    );
   });
 });
 

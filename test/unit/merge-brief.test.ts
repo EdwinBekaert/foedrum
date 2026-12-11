@@ -1475,6 +1475,30 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /- `taste`: open: /);
     });
 
+    it('says the findings it does not list were not filed, when an approving Taster marked twelve as there before the change (#1755)', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting(
+          Array.from({ length: 12 }, (_, at) => ({
+            severity: 'minor' as const,
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: `src/old${at + 1}.ts`,
+            line: 9,
+          })),
+        ),
+        { commit: head },
+      );
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.equal(body.match(/filed in the Brewery once this merges/g)?.length, 10);
+      assert.match(body, /- `taste`: and 2 more[^\n]*not filed/);
+    });
+
     it('keeps a minor finding the change introduced open beside one an approving Taster marked as there before the change (#1434)', async () => {
       order('lined');
       run('implement');

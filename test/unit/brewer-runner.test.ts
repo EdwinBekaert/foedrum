@@ -762,6 +762,31 @@ describe('settleAttempt: a done with no commit after a findings route (#1181, AD
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
+  describe('a route with more findings than an out doc holds dispositions (#1755)', () => {
+    /** `count` findings of the route, each at a place of its own. */
+    const placed = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({ file: `src/f${at + 1}.ts`, line: at + 1 }));
+
+    it('succeeds for a route of 101 findings when its out doc dismisses 100 of them, the most it holds', () => {
+      const found = placed(101);
+      const doc = dismissing(...found.slice(0, 100).map((place) => dismissal(place)));
+      const ending = settle(doc, route(...found));
+      assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    });
+
+    it('regression test: succeeds for a route of 100 findings dismissed by 100 dispositions', () => {
+      const found = placed(100);
+      const doc = dismissing(...found.map((place) => dismissal(place)));
+      assert.equal(settle(doc, route(...found)).kind, 'succeeded');
+    });
+
+    it('regression test: stays blocked on a divergence when one of the first 100 findings of a route of 101 has no disposition', () => {
+      const found = placed(101);
+      const doc = dismissing(...found.slice(0, 99).map((place) => dismissal(place)));
+      assert.deepEqual(settle(doc, route(...found)), diverged);
+    });
+  });
+
   it('counts a disposition that names the routing step as one of its own findings', () => {
     const doc = dismissing(dismissal({ step: 'security', file: 'src/a.ts', line: 1 }));
     assert.equal(settle(doc, route({ file: 'src/a.ts', line: 1 })).kind, 'succeeded');
