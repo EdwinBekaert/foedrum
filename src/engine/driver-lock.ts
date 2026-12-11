@@ -182,6 +182,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     now = () => new Date(),
     waitMs = WAIT_MS,
     checkConcurrency,
+    takeLock = takeFileLock,
   } = options;
   if (!Repo.safeParse(brewery).success) {
     throw new Error(`The Brewery ${JSON.stringify(brewery)} is no owner/name`);
@@ -196,7 +197,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const holderPath = join(workRoot, 'drivers', `${owner}.holder.json`);
   // A SQLite database in exclusive locking mode (takeFileLock): no stale lock to detect, and no
   // pid that a new process may reuse. A held lock is waited for `waitMs`.
-  const lock = takeFileLock(path, waitMs);
+  const lock = takeLock(path, waitMs);
   if (lock === undefined) throw new DriverRunningError(owner, path, holderOf(holderPath));
   // Written under the lock, for the message a refused driver shows and the cap `foedrum status`
   // names; no driver decides by it. When it cannot be written, the lock goes too: no
@@ -222,11 +223,9 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     release() {
       if (!held) return;
       held = false;
-      // The lock first: a holder file a scanner keeps busy must not keep the lock taken. A process
-      // that takes the lock in between has written its own holder file by now or will overwrite
-      // ours: the file goes only while it is still this driver's, so a restarted serve
-      // keeps the cap it recorded.
-      lock.release();
+      // The file first, while the lock keeps every other process from writing its own: one removed
+      // after the lock went could be a restarted serve's. A file a scanner keeps busy must not keep
+      // the lock taken, so the lock goes however the removal ends.
       try {
         const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
         if (
@@ -238,6 +237,8 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
         }
       } catch {
         // Missing or unreadable: the next holder overwrites it.
+      } finally {
+        lock.release();
       }
     },
   };

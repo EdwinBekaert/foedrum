@@ -176,6 +176,11 @@ export interface IntakeOptions {
    * in the same pass. Nothing by default.
    */
   ordered?: () => Promise<void>;
+  /**
+   * The issues a pass found in its queue, told before it walks them: a `held` notice comes once
+   * while an issue stays in the queue, so an issue missing here is held no more. Nothing by default.
+   */
+  queued?: (issues: readonly { repo: string; issue: number }[]) => void;
 }
 
 /** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
@@ -550,6 +555,12 @@ export const createIntake = (options: IntakeOptions): Intake => {
       { brewery: breweryIssues, repositories: read },
       { authors, claimant },
     );
+    const found = queue.map(({ order, repository, subOrder }) => ({
+      repo: repository?.repo ?? brewery ?? '',
+      issue: subOrder?.issue ?? order.issue,
+    }));
+    forgetHeldOutside(found);
+    options.queued?.(found);
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();
     // What a limit holds is skipped, keeps its place, and the walk goes on.
@@ -646,6 +657,14 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (said.has(key)) return;
     said.add(key);
     report(notice);
+  };
+  // An issue that left the queue is reported held again if it is held again.
+  const forgetHeldOutside = (queued: readonly { repo: string; issue: number }[]): void => {
+    const names = new Set(queued.map(({ repo, issue: number }) => `${repo}#${number}`));
+    for (const key of said) {
+      const [kind, name = ''] = key.split('\n');
+      if (kind === 'held' && !names.has(name)) said.delete(key);
+    }
   };
 
   // The issues whose events a read failed on, until one reads them: each said once.

@@ -89,13 +89,15 @@ export const cliFromCheckout = async (
     process,
   );
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
-  // The Brett steps the driver counts toward the cap on check steps (ADR 1399): status and the
-  // watch board count the check slots with the same readers.
+  // The Brett steps the driver counts toward the cap on check steps (ADR 1399), as `foedrum status`
+  // counts them.
   const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
-  // The cap the running serve read, from the holder file it wrote at its start.
-  const servedCheckConcurrency = (): number | undefined => {
-    const workRoot = workRootOfFiles(configFiles(), homedir());
-    return workRoot === undefined ? undefined : driverCheckConcurrency(workRoot, CELLAR_OWNER);
+  const workRoot = () => workRootOfFiles(configFiles(), homedir());
+  // The cap the running serve read, from the holder file it wrote at its start: `none` for a serve
+  // that read no cap, undefined when none runs.
+  const servedCheckConcurrency = (root: string | undefined): number | 'none' | undefined => {
+    if (root === undefined || !driverRuns(root, CELLAR_OWNER)) return undefined;
+    return driverCheckConcurrency(root, CELLAR_OWNER) ?? 'none';
   };
   // Never creates or changes a store: a read in the wrong folder says so instead of
   // making an empty one, and an older Cellar's store is not migrated under it.
@@ -160,7 +162,7 @@ export const cliFromCheckout = async (
       },
       config: readConfig,
       takesCheckSlot,
-      servedCheckConcurrency,
+      servedCheckConcurrency: () => servedCheckConcurrency(workRoot()),
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
@@ -221,6 +223,7 @@ export const cliFromCheckout = async (
           config: readConfig,
           recipes: () => breweryRecipes(cwd),
           brewers: () => loadBrewery(cwd).brewers,
+          workRoot,
           servedCheckConcurrency,
           now,
         });
@@ -287,8 +290,8 @@ export const cliFromCheckout = async (
         ),
       // The Brewery's work root, where serve and brew hold their locks.
       driverRuns: (owner) => {
-        const workRoot = workRootOfFiles(configFiles(), homedir());
-        return workRoot !== undefined && driverRuns(workRoot, owner);
+        const root = workRoot();
+        return root !== undefined && driverRuns(root, owner);
       },
       // Loaded only for recipe and order: serve's reading of the Brewery's files, not its tools.
       setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
