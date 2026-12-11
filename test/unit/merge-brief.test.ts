@@ -1511,6 +1511,41 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
+    it('lists a finding two approving rounds both marked as there before the change once: regression test', async () => {
+      const marked = {
+        severity: 'minor' as const,
+        why: 'No jitter',
+        introduced: false,
+        confidence: 0.5,
+        file: 'src/old.ts',
+        line: 9,
+      };
+      order('lined');
+      run('implement');
+      run('taste', tasting([marked]), { commit: head });
+      open();
+      finished([failed('ci/test')]);
+      accept({
+        kind: 'fix_pull_request',
+        batchId: 'web-7',
+        pullRequest: url,
+        head,
+        cause: { kind: 'checks' },
+      });
+      run('implement');
+      run('taste', tasting([marked]), { commit: fixed });
+      open(2, fixed);
+      finished([passed('ci/test')], fixed);
+      const lines = (await brief())
+        .split('\n')
+        .filter((line) => line.startsWith('- `taste`: ') && line.includes('src/old.ts:9'));
+      assert.equal(lines.length, 1);
+      assert.match(
+        lines[0] ?? '',
+        /pre-existing: [^\n]*No jitter[^\n]*filed in the Brewery once this merges$/,
+      );
+    });
+
     it('keeps a minor finding the change introduced open beside one an approving Taster marked as there before the change (#1434)', async () => {
       order('lined');
       run('implement');

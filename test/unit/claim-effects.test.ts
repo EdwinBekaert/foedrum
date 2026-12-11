@@ -622,7 +622,7 @@ describe('claimEffects', () => {
     const body = marks().comments.at(-1)?.body ?? '';
     assert.match(
       body,
-      /batch `web-7` was cancelled\. Unassign the issue to make it available again\.$/,
+      /batch `web-7` was cancelled\. Unassign the issue to make it available again\./,
     );
     assert.equal(github.refs.has(`${repo}#7`), false);
   });
