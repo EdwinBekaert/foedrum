@@ -1521,7 +1521,7 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
-      const { findings, note, accepted } = event;
+      const { findings, note, accepted, closed } = event;
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
@@ -1546,6 +1546,13 @@ function apply(state: State, event: Event): State {
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           choosing: { option: 'lauter', by, via },
+        }));
+      }
+      // The close of a bug report, with who answered and from where: the batch goes on tap next.
+      if (closed !== undefined) {
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          closed: { ...closed, by, via },
         }));
       }
       const asking = askingOf(lane);

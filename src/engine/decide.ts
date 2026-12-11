@@ -34,7 +34,7 @@ import {
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
-import type { StepOutcome } from '../schemas/step-outcome.ts';
+import type { InfectionVerdict, StepOutcome } from '../schemas/step-outcome.ts';
 import {
   check,
   type Decision,
@@ -101,7 +101,7 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { answerForms, answerFormsOf, typedAnswers, whyNoAnswer } from './stuck-text.ts';
+import { answerForms, answerFormsOf, typedAnswers, verdictOf, whyNoAnswer } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -1058,6 +1058,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         stepId,
         questions: ending.questions,
         ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
+        ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
       return;
     case 'blocked': {
@@ -1905,6 +1906,10 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     acceptProposals(draft, command, reason);
     return;
   }
+  if (recipeOf(draft, draft.batch(batchId)).choosesVerdict(stepId)) {
+    answerVerdict(draft, command, reason);
+    return;
+  }
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
   draft.push({
     type: 'batch.resumed',
@@ -1950,6 +1955,58 @@ function acceptProposals(
     ...(note === undefined ? {} : { note }),
   });
   continueAfter(draft, batchId, stepId);
+}
+
+/**
+ * The answer to the one question of a step that chooses a verdict (ADR 1730): `brew` goes on to the
+ * step after, as an accepted proposal does, whose attempt is given the note; `close` records the
+ * verdict and its evidence on the answer and puts the batch on tap with no pull request, whatever
+ * the recipe's `openPullRequest` says. A close takes no note, and only a claimed order is closed:
+ * any other batch is cancelled.
+ */
+function answerVerdict(
+  draft: Draft,
+  { batchId, by, via, answers, note }: Extract<Command, { kind: 'answer' }>,
+  { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
+): void {
+  const batch = draft.batch(batchId);
+  const called = calledAs(draft.state, batch);
+  const word = answers[0]?.answer;
+  if (word !== 'brew' && word !== 'close') {
+    throw new Refusal(
+      `step ${stepId} chooses a verdict: ${JSON.stringify(word)} is neither brew nor close; type ${typedAnswers(called, answerForms.verdict)}`,
+    );
+  }
+  let closed: { verdict: InfectionVerdict; evidence: string[] } | undefined;
+  if (word === 'close') {
+    if (note !== undefined) {
+      throw new Refusal(
+        `batch ${batchId} takes no --note with close: it ends the batch, and no brewer reads it; type ${typedAnswers(called, ['close'])}`,
+      );
+    }
+    if (batch.repo === undefined) {
+      throw new Refusal(
+        `batch ${batchId} is no claimed order, so there is no report to close: end it with foedrum cancel ${called}`,
+      );
+    }
+    const shown = verdictOf(questions);
+    if (shown === undefined) {
+      throw new Refusal(`batch ${batchId} has no verdict at ${stepId} to close with`);
+    }
+    closed = { verdict: shown.verdict, evidence: [...shown.evidence] };
+  }
+  draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    ...(closed === undefined ? {} : { closed }),
+    ...(note === undefined ? {} : { note }),
+  });
+  if (closed === undefined) continueAfter(draft, batchId, stepId);
+  else draft.push({ type: 'batch.on_tap', batchId, pullRequests: [] });
 }
 
 /**

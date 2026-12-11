@@ -280,6 +280,7 @@ export const dueStandingOf = (
       splitMerged: splitMerged(state, batch),
       splitDropped: splitDropped(state, batch),
       refReleased: refReleased(state, batchId),
+      closed: batch.closed,
     },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),

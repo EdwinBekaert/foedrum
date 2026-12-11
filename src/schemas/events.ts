@@ -1050,13 +1050,15 @@ export const Event = z.discriminatedUnion('type', [
       // after a choice of proposals.
       note: NonEmpty.optional(),
     })
-    .superRefine(({ action, findings, accepted, note }, ctx) => {
+    .superRefine(({ action, findings, accepted, closed, note }, ctx) => {
       const only = (path: string, message: string) =>
         ctx.addIssue({ code: 'custom', message, path: [path] });
       if (action !== 'answer' && findings !== undefined)
         only('findings', 'Only an answer takes findings');
       if (action !== 'answer' && accepted !== undefined)
         only('accepted', 'Only an answer takes accepted');
+      if (action !== 'answer' && closed !== undefined)
+        only('closed', 'Only an answer takes closed');
       if (action !== 'answer' && note !== undefined) only('note', 'Only an answer takes a note');
       if (findings?.fix.some((number) => findings.ignore.includes(number))) {
         only('findings', 'Must put each finding in one list, fix or ignore');
