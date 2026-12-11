@@ -16,4 +16,5 @@ Foedrum answered a review round with one summary comment on the pull request and
 - A reviewed pull request no longer waits for a person to resolve threads that were fixed.
 - A round with many answered remarks makes one thread lookup per remark, twice (the effect's find and its apply), each reading the pull request's threads page by page; GitHub's rate limit holds it back as it does any read.
 - A thread with more than 100 comments hides the Brewery's reply past them, so a retry after a kill could reply a second time there.
-- Reviews recorded before this change keep no comment ids. Nothing is kept for them before the first publish.
+- A review recorded before this change cannot be read: `ReviewComment.id` is required, and nothing is kept for data written before it (before the first publish). The stored `pull_request.reviews_read` events are migrated once by hand before a Brewery runs this code, in its store and its state branch.
+- A round whose remarks carry ids after that migration owes its thread replies on the next pass while its pull request is open; a thread a person already resolved gets nothing.
