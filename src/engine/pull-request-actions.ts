@@ -638,7 +638,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(previous === undefined ? {} : { previous }),
         ...(allowed === undefined ? {} : { allowed }),
       });
-      const siblings = siblingSection(state, batchId, visibility);
+      const siblings = siblingSection(state, batchId, visibility, brewery);
       const brewed = brewedOf(batch);
       const partOf = partOfNamed(state, batch, repo, visibility);
       const from = (key: BatchEffectKey): BodyFrom => ({

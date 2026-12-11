@@ -698,7 +698,8 @@ describe('pullRequestActions: the pull request', () => {
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /^## Pull requests of this order\n/);
-    assert.match(body, /acme\/web: not opened yet/);
+    assert.match(body, /(acme\/)?brewery#13 waits for its merge/);
+    assert.match(body, /(acme\/)?brewery#13: not opened yet/);
   });
 
   it("opens a public sub-order's pull request naming no sibling in a private repository (ADR 0300)", async () => {
@@ -727,7 +728,7 @@ describe('pullRequestActions: the pull request', () => {
     assert.doesNotMatch(body, /acme\/web/);
   });
 
-  it("names no Brewery issue in a sub-order's pull request body (ADR 0296)", async () => {
+  it("names no Brewery issue in a sub-order's pull request body but a waiting sibling's (ADR 0296, #316)", async () => {
     const { actions, requests } = actionsWith();
     const split: Event[] = [
       eventBuilders['batch.ordered']({
@@ -748,7 +749,9 @@ describe('pullRequestActions: the pull request', () => {
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
-    assert.doesNotMatch(body, /brewery/i);
+    // Only the sibling with no pull request yet, #13, is named by its Brewery issue.
+    assert.match(body, /(acme\/)?brewery#13: not opened yet/);
+    assert.doesNotMatch(body.replace(/(acme\/)?brewery#13/gi, ''), /brewery/i);
     assert.doesNotMatch(body, /^Closes /m);
   });
 

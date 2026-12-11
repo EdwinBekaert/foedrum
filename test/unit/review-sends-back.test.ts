@@ -9,9 +9,12 @@ import { afterEach, describe, it } from 'node:test';
 import { routeInput, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { routedMerge } from '../../src/engine/base-merge.ts';
+import { batchState } from '../../src/engine/batch-state.ts';
+import { breweryCloseEffects } from '../../src/engine/brewery-closes.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { laneLabel } from '../../src/engine/lane-labels.ts';
 import {
   type PullRequestReviewReader,
   type ReadReview,
@@ -36,6 +39,7 @@ import {
   secondHead,
   step,
 } from '../helpers/open-pull-request.ts';
+import { pauseCommand } from '../helpers/pause-commands.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
 const deadlineAt = '2026-10-15T13:00:00.000Z';
@@ -78,7 +82,10 @@ const commented = (id: number, by: string, body = '', commit = firstHead): ReadR
 /** A reader whose pull request has `reviews`, and the comments of each review in `comments`. */
 const fakeReader = (
   reviews: readonly ReadReview[],
-  comments: Record<number, { comments: readonly ReviewComment[]; more?: number }> = {},
+  comments: Record<
+    number,
+    { comments: readonly ReviewComment[]; more?: number; replies?: number }
+  > = {},
 ) => {
   const calls: string[] = [];
   const reader: PullRequestReviewReader = {
@@ -316,6 +323,101 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     assert.deepStrictEqual(command?.kind === 'fix_pull_request' && command.cause, {
       kind: 'review',
       reviews: [83],
+    });
+  });
+
+  describe('a reply in a review thread is a review of its own on GitHub (#316)', () => {
+    const newComment = { path: 'src/cli.ts', line: 12, body: 'Call it --json.' };
+
+    it('a "Comment" review with no body whose comments all reply in existing threads sends nothing back', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(81, 'ada')], { 81: { comments: [], replies: 2 } });
+      assert.deepStrictEqual(await pass(log, reader), []);
+      assert.deepStrictEqual(recorded(log), []);
+      assert.deepStrictEqual(tick(log), []);
+      assert.equal(batch(log).lane.kind, 'on_tap');
+    });
+
+    it('a reply-only review is left out and the review beside it goes back alone', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(81, 'ada'), commented(82, 'dave', 'Rename it.')], {
+        81: { comments: [], replies: 1 },
+      });
+      await pass(log, reader);
+      const [record] = recorded(log);
+      assert.deepStrictEqual(
+        record?.type === 'pull_request.reviews_read' && record.reviews.map(({ id }) => id),
+        [82],
+      );
+      const [command] = tick(log);
+      assert.deepStrictEqual(command?.kind === 'fix_pull_request' && command.cause, {
+        kind: 'review',
+        reviews: [82],
+      });
+    });
+
+    it('a reply-only review of the Brewery’s own login sends nothing back', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(83, self)], { 83: { comments: [], replies: 1 } });
+      await pass(log, reader);
+      assert.deepStrictEqual(recorded(log), []);
+      assert.deepStrictEqual(tick(log), []);
+    });
+
+    it('a reply-only review stays out on the next pass too: nothing is recorded, nothing goes back', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(81, 'ada')], { 81: { comments: [], replies: 4 } });
+      await pass(log, reader);
+      await pass(log, reader);
+      assert.deepStrictEqual(recorded(log), []);
+      assert.deepStrictEqual(tick(log), []);
+    });
+
+    it('a review with one new line comment beside its replies sends the batch back with that comment: regression test', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(81, 'ada')], {
+        81: { comments: [newComment], replies: 3 },
+      });
+      await pass(log, reader);
+      assert.deepStrictEqual(recorded(log), [
+        eventBuilders['pull_request.reviews_read']({
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          reviews: [{ id: 81, by: 'ada', commit: firstHead, body: '', comments: [newComment] }],
+        }),
+      ]);
+      assert.deepStrictEqual(tick(log), [
+        {
+          kind: 'fix_pull_request',
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          head: firstHead,
+          cause: { kind: 'review', reviews: [81] },
+        },
+      ]);
+    });
+
+    it('a review with a body and only replies sends the batch back: regression test', async () => {
+      const log = logOf(openedOnTap());
+      const { reader } = fakeReader([commented(81, 'ada', 'This is still wrong.')], {
+        81: { comments: [], replies: 2 },
+      });
+      await pass(log, reader);
+      const [command] = tick(log);
+      assert.deepStrictEqual(command?.kind === 'fix_pull_request' && command.cause, {
+        kind: 'review',
+        reviews: [81],
+      });
+    });
+
+    it('a "Comment" review with no body and no comment at all sends the batch back: regression test', async () => {
+      const log = logOf(openedOnTap());
+      await pass(log, fakeReader([commented(81, 'ada')]).reader);
+      const [command] = tick(log);
+      assert.deepStrictEqual(command?.kind === 'fix_pull_request' && command.cause, {
+        kind: 'review',
+        reviews: [81],
+      });
     });
   });
 
@@ -1208,6 +1310,118 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
         assert.deepStrictEqual(calls, []);
         assert.deepStrictEqual(recorded(log), []);
       });
+    });
+  });
+
+  describe('a Stuck batch whose pull request merges ends as merged (#316)', () => {
+    const checkRound = {
+      from: OPEN,
+      why: 'pull_request' as const,
+      pullRequest: fixPullRequest,
+      head: firstHead,
+    };
+    /** A batch Stuck on review 81 of its second head, its one round used by a failing check. */
+    const stuckOnReview = async (): Promise<CommandLog> => {
+      const log = logOf(
+        [...openedOnTap(), checksFinished('b1', firstHead), ...round(2, checkRound)],
+        1,
+      );
+      await pass(log, fakeReader([asks(81, 'ada', '', secondHead)]).reader);
+      const [command] = tick(log, 1);
+      assert.ok(command);
+      assert.equal(log.issue(command, now).kind, 'accepted');
+      assert.equal(batch(log).lane.kind, 'stuck');
+      return log;
+    };
+    /** The record the intake pass makes when the pull request ended as `state`. */
+    const ended = (log: CommandLog, state: 'merged' | 'closed'): void => {
+      const event = eventBuilders['pull_request.ended']({
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        state,
+      });
+      assert.equal(log.issue({ kind: 'record', event }, now).kind, 'accepted');
+    };
+    /** The next passes of the supervisor: each command it plans is issued, until it plans none. */
+    const settle = (log: CommandLog): void => {
+      for (let pass = 0; pass < 5; pass++) {
+        const commands = tick(log, 1);
+        if (commands.length === 0) return;
+        for (const command of commands) {
+          const decision = log.issue(command, now);
+          assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+        }
+      }
+      assert.fail('the supervisor still plans commands after five passes');
+    };
+    const mergedAs = {
+      kind: 'done',
+      how: { kind: 'pull_requests', merged: [fixPullRequest], closed: [] },
+    };
+
+    it('ends done with its merged pull request at the next pass, with no command typed', async () => {
+      const log = await stuckOnReview();
+      ended(log, 'merged');
+      settle(log);
+      assert.deepStrictEqual(batchState(batch(log)), mergedAs);
+      // Nothing left to plan: the end is not planned again.
+      assert.deepStrictEqual(tick(log, 1), []);
+    });
+
+    it('is no skip: it ends done, and no person resumed the batch', async () => {
+      const log = await stuckOnReview();
+      ended(log, 'merged');
+      settle(log);
+      assert.equal(batchState(batch(log)).kind, 'done');
+      const types = (store?.eventsAfter(0) ?? []).map(({ event }) => event.type);
+      assert.ok(!types.includes('batch.resumed'), types.join(', '));
+    });
+
+    it('takes the Stuck label off the batch', async () => {
+      const log = await stuckOnReview();
+      assert.equal(laneLabel(batch(log)), 'foedrum:stuck');
+      ended(log, 'merged');
+      settle(log);
+      assert.equal(laneLabel(batch(log)), undefined);
+    });
+
+    it('closes its Brewery issue, as the merge of an on-tap batch does', async () => {
+      const log = await stuckOnReview();
+      const closes = () =>
+        breweryCloseEffects({ marks: {} as never, brewery: 'acme/brewery', login: undefined }).due(
+          log.state(),
+          'b1',
+        );
+      assert.deepStrictEqual(closes(), []);
+      ended(log, 'merged');
+      settle(log);
+      assert.deepStrictEqual(closes(), [
+        { batchId: 'b1', effect: 'close.comment' },
+        { batchId: 'b1', effect: 'close.issue' },
+      ]);
+    });
+
+    it('ends done although a person paused its order', async () => {
+      const log = await stuckOnReview();
+      assert.equal(log.issue(pauseCommand(100), now).kind, 'accepted');
+      ended(log, 'merged');
+      settle(log);
+      assert.deepStrictEqual(batchState(batch(log)), mergedAs);
+    });
+
+    it('stays Stuck when its pull request closed without merging: regression test', async () => {
+      const log = await stuckOnReview();
+      ended(log, 'closed');
+      settle(log);
+      assert.equal(batch(log).lane.kind, 'stuck');
+      assert.equal(laneLabel(batch(log)), 'foedrum:stuck');
+    });
+
+    it('stays Stuck while its pull request is open: regression test', async () => {
+      const log = await stuckOnReview();
+      settle(log);
+      assert.equal(batch(log).lane.kind, 'stuck');
+      assert.deepStrictEqual(batchState(batch(log)), { kind: 'waiting', for: { kind: 'failure' } });
     });
   });
 });

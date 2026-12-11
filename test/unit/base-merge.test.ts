@@ -196,6 +196,7 @@ describe('unconcludedMerge', () => {
       parents: async () => [],
       abort: async () => {},
       pending: async () => ({ tip, files }),
+      dirty: async () => false,
       merge: async () => ({ kind: 'kept', files }),
     },
   });
@@ -288,6 +289,7 @@ describe('baseMergeTarget, keeping a conflict at the start of a routed fix (ADR 
           ({ [moved]: [start], [concluded]: [moved, tip], [after]: [concluded] })[commit] ?? [],
         abort: async () => assert.fail('a kept merge is never aborted'),
         pending: async () => undefined,
+        dirty: async () => false,
         merge: async (_path, commit, _message, _signal, keep) => {
           merges.push(`${commit} into ${head}${keep === true ? ', kept' : ''}`);
           return { kind: 'kept', files };

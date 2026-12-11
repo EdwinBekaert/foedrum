@@ -10,6 +10,7 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { lockTestRun } from '../../src/engine/test-run-slots.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -191,6 +192,58 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     assert.deepStrictEqual(timeline, ['green held', 'merged check ran', 'green released']);
     assert.equal(checked.length, 1);
     assert.equal(checked[0]?.tip, 'e'.repeat(40));
+  });
+
+  /**
+   * Batch 13-1 brews and its green is due, under a cap of one, while a brewer's test run holds a
+   * lock in the work root when `testRun`. Serve stops once the green ran, or after `SETTLED` waits.
+   */
+  const greenBesideTestRun = async (testRun: boolean) => {
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    order(log, 13, 'porter');
+    const greenWorktree = join(f.dir.path, 'acme.web', 'attempts', '13-1', 'green', '1');
+    let greenRan = false;
+    let waits = 0;
+    const exec: ExecProcess = async (_file, _args, options) => {
+      if (options.cwd === greenWorktree) greenRan = true;
+      return passing;
+    };
+    const lock = testRun ? lockTestRun(f.dir.path, { owner: 'cellarman-12-1-1' }) : undefined;
+    try {
+      const code = await runServe(
+        {
+          ...f.setup,
+          checkConcurrency: 1,
+          intake: { ...f.setup.intake, pollEveryMs: 0 },
+        },
+        shell({
+          runner: () => succeeding,
+          exec,
+          wait: async () => {
+            f.calls.push('wait');
+            waits += 1;
+            if (greenRan || waits >= SETTLED) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+    } finally {
+      lock?.release();
+    }
+    const green = log.state().batches.get('13-1')?.steps.get('green')?.attempts.get(1);
+    return { greenRan, phase: green?.phase };
+  };
+
+  it("holds a check step while a brewer's test run holds the only slot, through serve's own wiring (ADR 1788)", async () => {
+    const { greenRan, phase } = await greenBesideTestRun(true);
+    // The brew ended and the green is due: it waits, and no run took the slot.
+    assert.equal(phase, 'scheduled');
+    assert.equal(greenRan, false);
+  });
+
+  it('runs the check step under a cap of one when no brewer test run holds a slot: regression test', async () => {
+    const { greenRan } = await greenBesideTestRun(false);
+    assert.equal(greenRan, true);
   });
 
   describe('with a Brett step', () => {

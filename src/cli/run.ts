@@ -121,6 +121,8 @@ export interface CliContext {
    * calls it; a context without it cannot write the file.
    */
   configFile?: { read: () => string; write: (text: string) => void };
+  /** How many brewer test runs hold a check slot now (ADR 1788); `foedrum status` counts them. */
+  testRunsHeld?: () => number;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
   /**
