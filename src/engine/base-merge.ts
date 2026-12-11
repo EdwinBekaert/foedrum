@@ -45,8 +45,11 @@ export interface WorktreeMerge {
   abort(path: string, signal?: AbortSignal): Promise<void>;
   /** The merge in progress in the worktree, with the files still unmerged; none when none is. */
   pending(path: string, signal?: AbortSignal): Promise<PendingMerge | undefined>;
-  /** Whether the worktree holds a change: a file modified, staged or untracked. */
-  dirty(path: string, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Whether the worktree holds a change: a file modified, staged or untracked, but for the
+   * untracked out doc `outDoc` of the step that ran in it, which is no change.
+   */
+  dirty(path: string, outDoc: string | undefined, signal?: AbortSignal): Promise<boolean>;
   /**
    * Merges `commit` into HEAD as a commit of its own with `message`; on a conflict, the files it
    * conflicts in, with the merge aborted, or with `keep` the merge left in progress with the
@@ -221,9 +224,10 @@ export const startedWorktreePath = (attempt: Attempt | undefined): string | unde
   attempt?.phase === 'started' ? (attempt.worktree?.path ?? attempt.session?.worktree) : undefined;
 
 /**
- * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, the base
- * was in HEAD at its start already (the merge `start` records made no commit and kept no conflict,
- * as when a findings round's Gauger concluded it), and its worktree holds no change.
+ * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, its
+ * start merge kept no conflict (the base was in HEAD already, as when a findings round's Gauger
+ * concluded it, or a clean merge commit made it so), and its worktree holds nothing in progress and
+ * no change.
  */
 export const nothingToBlend = async ({
   sentOnly,
@@ -234,11 +238,7 @@ export const nothingToBlend = async ({
   start: MergeResult | undefined;
   clean: () => Promise<boolean>;
 }): Promise<boolean> =>
-  sentOnly &&
-  start !== undefined &&
-  start.kept === undefined &&
-  start.merged === undefined &&
-  (await clean());
+  sentOnly && start !== undefined && start.kept === undefined && (await clean());
 
 /**
  * How the attempt ends when its merge's `result` stops it: blocked on a divergence when it
