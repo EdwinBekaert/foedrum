@@ -110,6 +110,13 @@ export interface Proof {
   source: ProposalSource;
 }
 
+/** A person's continue that approved the source issue of a prove attempt up to `upTo` (ADR 1192f). */
+export interface ProofApproval {
+  upTo: string;
+  by: string;
+  via: Surface;
+}
+
 /**
  * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
  * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
@@ -136,6 +143,8 @@ export type Attempt =
       proof?: Proof;
       /** With a proof: how many attempts of the batch had started, which dates it against its list's. */
       proofAfter?: number;
+      /** With a proof: a person's continue that approved its source issue, as it was up to `upTo`. */
+      proofApproved?: ProofApproval;
       abandoned?: true;
       /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
@@ -161,6 +170,7 @@ export type Attempt =
       chosen?: Chosen;
       proof?: Proof;
       proofAfter?: number;
+      proofApproved?: ProofApproval;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -199,6 +209,7 @@ export type Attempt =
       chosen?: Chosen;
       proof?: Proof;
       proofAfter?: number;
+      proofApproved?: ProofApproval;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -1442,6 +1453,14 @@ function apply(state: State, event: Event): State {
         return { ...current, proof: { proposal, source }, proofAfter };
       });
     }
+    case 'proof.approved': {
+      const { upTo, by, via } = event;
+      return updateAttempt(state, event, (current) => {
+        if (current.phase !== 'scheduled') throw attemptError(event, 'is not scheduled');
+        if (current.proof === undefined) throw attemptError(event, 'has no proof');
+        return { ...current, proofApproved: { upTo, by, via } };
+      });
+    }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
       // the one whose session it continues.
@@ -2072,7 +2091,7 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<
   Event,
-  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'step.finished' }
+  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'proof.approved' | 'step.finished' }
 >;
 
 /**
@@ -2361,6 +2380,7 @@ function resolving(batch: Batch, resolution: Resolution): Batch {
 const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'stopped',
   'order_changed',
+  'proof_changed',
   'waiting_for_session',
 ]);
 

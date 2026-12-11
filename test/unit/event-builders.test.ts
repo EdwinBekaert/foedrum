@@ -40,9 +40,21 @@ const proofChosenOverrides = {
     source: { batch: '2-1', step: 'gauge', attempt: 3 },
   },
 };
+// The overrides of proof.approved, spread in the same way (ADR 1192f).
+const proofApprovedOverrides = {
+  'proof.approved': {
+    batchId: 'b-over',
+    stepId: 'prove-two',
+    attempt: 2,
+    upTo: '2031-01-02T03:04:05.000Z',
+    by: 'grace',
+    via: 'dashboard' as const,
+  },
+};
 const overrides: OverrideTable = {
   ...attemptReadOverrides,
   ...proofChosenOverrides,
+  ...proofApprovedOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },

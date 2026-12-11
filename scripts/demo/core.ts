@@ -365,6 +365,7 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'batch.failing':
       case 'batch.recovered':
       case 'order.approved':
+      case 'proof.approved':
       case 'push.allowed':
       case 'sub_order.merged':
       case 'sub_order.dropped':

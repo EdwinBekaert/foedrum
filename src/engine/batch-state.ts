@@ -123,6 +123,7 @@ const stuckFor = (
       return atGate(batch, reason) ? { kind: 'go' } : { kind: 'approve' };
     case 'needs_input':
     case 'order_changed':
+    case 'proof_changed':
     case 'push_refused':
       return { kind: 'answer' };
     case 'waiting_for_session':
