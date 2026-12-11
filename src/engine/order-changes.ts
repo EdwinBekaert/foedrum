@@ -1,9 +1,10 @@
 // What changed on a claimed issue after someone in `users` approved it: its title, its
 // body or a comment, after the latest adding of its intake label, or after the engineer's latest
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
-// starts, and asks the engineer when anything did; it never goes on by itself.
+// starts, and asks the engineer when anything did; it never goes on by itself. A prove attempt
+// reads the issue of its source the same way (ADR 1192f).
 
-import { MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
+import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
 import { isMarkedComment } from './claim-effects.ts';
 import type { Batch } from './fold.ts';
 import { type IntakeFilter, same } from './issue-claims.ts';
@@ -73,8 +74,41 @@ export interface OrderCheckOptions {
   filterOf: (repo: string) => IntakeFilter | undefined;
 }
 
-/** What changed on `batch`'s claimed issue since it was approved; undefined when nothing did. */
-export type OrderCheck = (batch: Batch, signal?: AbortSignal) => Promise<OrderChanges | undefined>;
+/**
+ * The highest id of a comment of `repo`#`issue` among the marks `heard` of an attempt's prompt; 0
+ * when it has none there, as when the attempt recorded no marks.
+ */
+export const heardUpTo = (
+  heard: readonly HeardComments[] | undefined,
+  repo: string,
+  issue: number,
+): number =>
+  Math.max(
+    0,
+    ...(heard ?? [])
+      .filter((mark) => same(mark.repo, repo) && mark.issue === issue)
+      .map(({ id }) => id),
+  );
+
+/**
+ * What a prove attempt reads of its source's issue: the comments up to id `heardUpTo`, the highest
+ * its source attempt heard (none when 0), and the issue as a person's continue approved it for that
+ * proof alone, up to `approvedUpTo`.
+ */
+export interface ProofReads {
+  heardUpTo: number;
+  approvedUpTo: string | undefined;
+}
+
+/**
+ * What changed on `batch`'s claimed issue since it was approved; undefined when nothing did. For a
+ * prove attempt, `batch` is its source and `proof` says what the attempt reads of it (ADR 1192f).
+ */
+export type OrderCheck = (
+  batch: Batch,
+  signal?: AbortSignal,
+  proof?: ProofReads,
+) => Promise<OrderChanges | undefined>;
 
 const later = (one: string, other: string): boolean => Date.parse(one) > Date.parse(other);
 const latest = (times: readonly (string | undefined)[]): string | undefined =>
@@ -87,13 +121,15 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
  * When `batch`'s issue was last approved, undefined when it never was: a person's order when they
  * made it; else the moment each of the filter's labels had been added by someone in `users`, at or
  * before the order, since a label added later approves nothing the order took; and after either,
- * the engineer's latest "continue", up to what it was shown (`continued`).
+ * the engineer's latest "continue", up to what it was shown (`continued`), which is the later of the
+ * batch's own and the one of a proof that runs it again, `proofUpTo`.
  */
 export const approvedAt = (
   batch: Batch,
   { labelled }: Pick<OrderActivity, 'labelled'>,
   filter: IntakeFilter | undefined,
   users: readonly string[],
+  proofUpTo?: string,
 ): Approval | undefined => {
   const ordered = (): string | undefined => {
     // In whole seconds, as GitHub gives a change's time: a change in the order's second counts.
@@ -115,7 +151,7 @@ export const approvedAt = (
     return latest(each);
   };
   const by = ordered();
-  const { approvedUpTo } = batch;
+  const approvedUpTo = latest([batch.approvedUpTo, proofUpTo]);
   if (approvedUpTo !== undefined && (by === undefined || !later(by, approvedUpTo))) {
     return { at: approvedUpTo, continued: true };
   }
@@ -188,9 +224,15 @@ export const changesSince = (
  */
 export const createOrderCheck =
   ({ activity, users, login, filterOf }: OrderCheckOptions): OrderCheck =>
-  async (batch, signal) => {
+  async (batch, signal, proof) => {
     const { repo, issue } = batch;
     if (repo === undefined) return undefined;
     const read = await activity(repo, issue, signal);
-    return changesSince(read, approvedAt(batch, read, filterOf(repo), users), login);
+    const approval = approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo);
+    // A proof's brewer reads only the comments its source heard: a later one reaches no brewer.
+    const heard =
+      proof === undefined
+        ? read
+        : { ...read, comments: read.comments.filter(({ id }) => id <= proof.heardUpTo) };
+    return changesSince(heard, approval, login);
   };

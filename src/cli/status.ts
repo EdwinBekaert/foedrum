@@ -133,6 +133,8 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `stopped at ${reason.stepId} by ${reason.by} via ${reason.via}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
+    case 'proof_changed':
+      return `the proof ${reason.stepId} #${reason.attempt} is held: ${reason.repo}#${reason.issue} changed after its approval: ${changesText(reason)}`;
     // What the scan found, never the text.
     case 'push_refused':
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;

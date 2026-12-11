@@ -82,6 +82,7 @@ export const batchOf = (event: Event): string | undefined => {
     case 'pull_request.checks_rerun':
     case 'step.rescheduled':
     case 'order.approved':
+    case 'proof.approved':
     case 'push.allowed':
     // A sub-order's merge or drop by hand goes with its order's batch.
     case 'sub_order.merged':

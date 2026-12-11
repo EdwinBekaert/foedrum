@@ -214,6 +214,8 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
       return `${named(event.batchId)} cancelled ${who(event)}`;
     case 'order.approved':
       return `${named(event.batchId)} changes to its issue approved ${who(event)}`;
+    case 'proof.approved':
+      return `${named(event.batchId)} changes to the source issue of proof ${event.stepId} #${event.attempt} approved ${who(event)}`;
     case 'push.allowed':
       return `${named(event.batchId)} refused push allowed ${who(event)}${after(plain(event.why))}`;
     case 'batch.taken_over':
