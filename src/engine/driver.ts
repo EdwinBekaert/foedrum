@@ -242,6 +242,11 @@ export interface DriverOptions {
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
   /**
+   * How many brewer test runs hold a check slot now (ADR 1788), read anew at every pass; none by
+   * default.
+   */
+  testRuns?: () => number;
+  /**
    * Whether serve holds the Brewery now: a brew's check then queues behind the checks of merged
    * trees serve runs. Not asked of serve itself. Never by default.
    */
@@ -489,6 +494,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     holds = () => true,
     checkConcurrency,
     takesCheckSlot = () => false,
+    testRuns = () => 0,
     serveRuns = () => false,
     sessions = false,
     alsoCleans = [],
@@ -596,21 +602,37 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
-  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
-  // mutant runs under it; the record of a merged tree's check lapses at its deadline (ADR 0539).
-  const slots = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
-  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
-  // start that keeps failing still runs out the deadline it got.
-  const slotted = new Set<string>();
-  // Serve's lock is looked at once for a tick, by the first check that asks, since the look touches
-  // the file system; outside a tick, each ask looks.
+  // Serve's lock and the brewers' test runs are looked at once for a tick, by the first check that
+  // asks, since the looks touch the file system; outside a tick, each ask looks.
   let ticking = false;
   let serveHeld: boolean | undefined;
+  let testRunsHeld: number | undefined;
   const serveHolds = (): boolean => {
     if (!ticking) return serveRuns();
     serveHeld ??= serveRuns();
     return serveHeld;
   };
+  const testRunsNow = (): number => {
+    if (!ticking) return testRuns();
+    testRunsHeld ??= testRuns();
+    return testRunsHeld;
+  };
+  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
+  // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
+  // its deadline (ADR 0539, ADR 1788).
+  const cap = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
+  const slots: CheckSlots | undefined =
+    cap === undefined
+      ? undefined
+      : {
+          ...cap,
+          get testRuns() {
+            return testRunsNow();
+          },
+        };
+  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
+  // start that keeps failing still runs out the deadline it got.
+  const slotted = new Set<string>();
   // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
   // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
   const starts = (ref: AttemptRef): boolean =>
@@ -1877,6 +1899,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const tick = async (): Promise<void> => {
     ticking = true;
     serveHeld = undefined;
+    testRunsHeld = undefined;
     try {
       await tickOnce();
     } finally {

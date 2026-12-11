@@ -53,6 +53,8 @@ export interface BoardSlotReads {
   workRoot: () => string | undefined;
   /** The cap the running serve recorded, read at each board so a serve started during the watch counts. */
   servedCheckConcurrency: (workRoot: string | undefined) => number | 'none' | undefined;
+  /** How many brewer test runs hold a check slot in the work root, read at each board (ADR 1788). */
+  testRunsHeld?: (workRoot: string | undefined) => number;
   now: () => Date;
 }
 
@@ -74,12 +76,14 @@ export const boardSlots = (
 ): ((boards: { state: State; leased: ReadonlySet<string> }) => CheckSlots | undefined) => {
   const brewers = once(reads.brewers);
   const workRoot = once(reads.workRoot);
+  const { testRunsHeld } = reads;
   const counted = {
     config: once(reads.config),
     recipes: once(reads.recipes),
     now: reads.now,
     takesCheckSlot: (state: State) => mutatesIn(() => state, brewers()),
     servedCheckConcurrency: () => reads.servedCheckConcurrency(workRoot()),
+    ...(testRunsHeld === undefined ? {} : { testRunsHeld: () => testRunsHeld(workRoot()) }),
   };
   return (boards) => breweryCheckSlots(counted, boards);
 };
