@@ -17,6 +17,8 @@ import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
+import type { BaseFiles } from '../engine/learning-changes.ts';
+import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
@@ -58,6 +60,9 @@ import {
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
+
+/** The files a learning clone holds at its base, by their path from its root. */
+export type BaseFilesRead = () => BaseFiles;
 
 /** The terminal `foedrum brew` keeps its live line on. */
 export interface LiveTerminal {
@@ -117,6 +122,20 @@ export interface ServeShell {
    * worktrees are added to: the user's, or the managed one.
    */
   push: (repository: ServeRepository) => BranchPush;
+  /**
+   * The clones the writeLearnings action writes to, each with its worktrees and the push that
+   * carries git's credentials: the Brewery's own, and each target repository's. Absent, no
+   * writeLearnings step runs. `files` reads what the clone holds at its base, which the changes of
+   * an answered list are planned over; a clone without it holds none.
+   */
+  learning?: {
+    brewery: () => Pick<LearningDestination, 'base' | 'worktree' | 'push'> & {
+      files?: BaseFilesRead;
+    };
+    repository: (
+      repository: ServeRepository,
+    ) => Pick<LearningDestination, 'worktree' | 'push'> & { files?: BaseFilesRead };
+  };
   /**
    * The merge of the base into the worktree of a batch's last check, in the clone the
    * repository's worktrees are added to.
@@ -630,6 +649,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       for (const { repo } of setup.repositories.filter((repository) => repository.setup)) {
         say(
           `${repo}'s setup runs outside an OS sandbox on native Windows, before brewer attempts and check steps: it can run code a brewer wrote, with network and home-folder access (ADR 0163)`,
+        );
+      }
+    }
+    // The afterRules of a repository run where its setup does, with the same network.
+    if (setup.unsandboxedChecks) {
+      for (const { repo } of setup.repositories.filter((repository) => repository.afterRules)) {
+        say(
+          `${repo}'s afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access (ADR 1190f)`,
         );
       }
     }
