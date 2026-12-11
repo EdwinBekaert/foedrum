@@ -246,6 +246,19 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   };
 };
 
+/** Two actions as one: each attempt goes to the action `of` picks, each effect to `targetOf`'s. */
+const routed = (
+  of: (state: State, ref: AttemptRef) => DriverActions,
+  targetOf: (key: string) => DriverActions['target'],
+): DriverActions => ({
+  due: (state, ref) => of(state, ref).due(state, ref),
+  ending: (state, ref) => of(state, ref).ending(state, ref),
+  target: {
+    find: (key, signal) => targetOf(key).find(key, signal),
+    apply: (key, signal) => targetOf(key).apply(key, signal),
+  },
+});
+
 const LEARNING_EFFECT = /^(?:commit|push|pull_request):/;
 
 /**
@@ -258,19 +271,12 @@ export const withLearning = (
   learning: DriverActions,
   others: DriverActions,
 ): DriverActions => {
-  const of = (state: State, ref: AttemptRef): DriverActions =>
-    recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeLearnings' ? learning : others;
   // The learning action's effects name their repository (`push:<repo>`); no other action's does.
-  const targetOf = (key: string) =>
-    LEARNING_EFFECT.test(effectKey.decode(key).effect) ? learning.target : others.target;
-  return {
-    due: (state, ref) => of(state, ref).due(state, ref),
-    ending: (state, ref) => of(state, ref).ending(state, ref),
-    target: {
-      find: (key, signal) => targetOf(key).find(key, signal),
-      apply: (key, signal) => targetOf(key).apply(key, signal),
-    },
-  };
+  return routed(
+    (state, ref) =>
+      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeLearnings' ? learning : others,
+    (key) => (LEARNING_EFFECT.test(effectKey.decode(key).effect) ? learning.target : others.target),
+  );
 };
 
 /**
@@ -282,20 +288,14 @@ export const withRack = (
   openPullRequest: DriverActions,
   rack: DriverActions,
 ): DriverActions => {
-  const of = (state: State, ref: AttemptRef): DriverActions =>
-    recipeOf(state, recipes, ref)?.action(ref.stepId) === 'openPullRequest'
-      ? openPullRequest
-      : rack;
-  const targetOf = (key: string) =>
-    Object.values(EFFECTS).includes(effectKey.decode(key).effect)
-      ? rack.target
-      : openPullRequest.target;
-  return {
-    due: (state, ref) => of(state, ref).due(state, ref),
-    ending: (state, ref) => of(state, ref).ending(state, ref),
-    target: {
-      find: (key, signal) => targetOf(key).find(key, signal),
-      apply: (key, signal) => targetOf(key).apply(key, signal),
-    },
-  };
+  return routed(
+    (state, ref) =>
+      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'openPullRequest'
+        ? openPullRequest
+        : rack,
+    (key) =>
+      Object.values(EFFECTS).includes(effectKey.decode(key).effect)
+        ? rack.target
+        : openPullRequest.target,
+  );
 };

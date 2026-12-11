@@ -126,6 +126,9 @@ export interface LearningDestinations {
   files: ReadonlyMap<LearningDestination, BaseFilesRead>;
 }
 
+/** The branch a repository's `origin/<branch>` base names. */
+const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
+
 /**
  * The Brewery's clone and each target repository's, as the writeLearnings action has them, each
  * with its own push, which carries git's credentials and is given to no other destination; none
@@ -146,7 +149,7 @@ export const learningDestinations = (
     const { repo, base, afterRules } = repository;
     const destination: LearningDestination = {
       repo,
-      base: base.slice(base.indexOf('/') + 1),
+      base: branchOf(base),
       worktree,
       push,
       ...(afterRules === undefined ? {} : { afterRules }),
@@ -290,7 +293,7 @@ export const wireDriver = async (
     const manager = await shell.worktrees(repository);
     fetches.set(repo.toLowerCase(), () => manager.fetch());
     // The pull request goes into the branch the attempts start from.
-    const into = base.slice(base.indexOf('/') + 1);
+    const into = branchOf(base);
     const push = shell.push(repository);
     // The last check before the pull request merges that branch as the push fetches it.
     const merge = { base: into, push, worktree: shell.merge(repository) };
