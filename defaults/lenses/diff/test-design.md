@@ -49,6 +49,7 @@ A new test that fails at HEAD before the code exists is the red step working: th
 - Is there a test that would fail if the behaviour broke? Name the behaviour that no test pins down.
 - Do the assertions check outcomes through a public interface, or details that a refactoring would change?
 - Are the error paths and edge cases tested (empty input, the deadline expiring, a retry limit reached, a duplicate event, invalid input)?
+- Name the missing test for each kind the review found after the Tasters: a replay of old stored data, two reads with an edit between them or a lock held during a parse, a list at its cap and past it, a text that must pass the repository's filter on its way out (such as `withoutSecrets`), a checkbox or doneWhen that no test pins, a step inside a parallel group.
 
 ## Leave to other lenses
 

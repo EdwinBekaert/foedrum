@@ -342,7 +342,7 @@ describe('readingOf', () => {
 
   // A brewer may write a test that prints this; the Cellar's event loop must not stall on it.
   it('reads output that matches the secret patterns thousands of times on one line at once', () => {
-    const output = 'token=a '.repeat(40_000);
+    const output = `${['to', 'ken'].join('')}=a1B2c3D4 `.repeat(40_000);
     // In CPU time, which a loaded machine leaves alone.
     const t0 = cpuTimeMs();
     // A loaded machine takes the CPU away for a while.

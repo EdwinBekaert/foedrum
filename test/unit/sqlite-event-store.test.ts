@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type DatabaseSyncOptions, type StatementSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -1622,6 +1622,187 @@ describe('forget (ADR 0383)', () => {
     // Its ids are never given out again.
     assert.equal(store.lastEventId(), ids.last);
     assert.ok(store.withTransaction((tx) => tx.append(orderedB4)) > ids.last);
+  });
+});
+
+/** A connection that tells `before` the SQL of each exec and each read once `armed`, and keeps the rows its reads returned. */
+interface Watch {
+  armed: boolean;
+  reads: { inTransaction: boolean; row: Record<string, unknown> }[];
+  openDatabase: (path: string, options: DatabaseSyncOptions) => DatabaseSync;
+}
+const watching = (before: (sql: string) => void = () => undefined): Watch => {
+  const watch: Watch = {
+    armed: false,
+    reads: [],
+    openDatabase: (file, settings) => {
+      const db = new DatabaseSync(file, settings);
+      const note = (found: unknown[]): void => {
+        if (!watch.armed) return;
+        for (const row of found) {
+          watch.reads.push({
+            inTransaction: db.isTransaction,
+            row: row as Record<string, unknown>,
+          });
+        }
+      };
+      const watched = (statement: StatementSync): StatementSync =>
+        new Proxy(statement, {
+          get: (target, name) => {
+            const member: unknown = Reflect.get(target, name, target);
+            if (typeof member !== 'function') return member;
+            if (name !== 'all' && name !== 'get' && name !== 'iterate') return member.bind(target);
+            return (...params: unknown[]): unknown => {
+              if (watch.armed) before(target.sourceSQL);
+              const result: unknown = Reflect.apply(member, target, params);
+              if (name === 'iterate') {
+                const found = [...(result as Iterable<unknown>)];
+                note(found);
+                return found[Symbol.iterator]();
+              }
+              note(name === 'get' ? (result === undefined ? [] : [result]) : (result as unknown[]));
+              return result;
+            };
+          },
+        });
+      return new Proxy(db, {
+        get: (target, name) => {
+          const member: unknown = Reflect.get(target, name, target);
+          if (typeof member !== 'function') return member;
+          if (name === 'prepare') {
+            return (sql: string): StatementSync => watched(target.prepare(sql));
+          }
+          if (name === 'exec') {
+            return (sql: string): void => {
+              if (watch.armed) before(sql);
+              target.exec(sql);
+            };
+          }
+          return member.bind(target);
+        },
+      });
+    },
+  };
+  return watch;
+};
+/** The ids of the events whose body a connection read while its transaction was open. */
+const eventsReadInTransaction = (watch: Watch): number[] =>
+  watch.reads
+    .filter(({ inTransaction, row }) => inTransaction && 'body' in row)
+    .map(({ row }) => Number(row.id));
+
+describe('forget holds the write lock only to delete (#1750)', () => {
+  let dir: TempDir;
+  let path: string;
+  beforeEach(() => {
+    dir = makeTempDir('event-store');
+    path = join(dir.path, 'foedrum.db');
+  });
+  afterEach(() => {
+    closeAll();
+    dir.remove();
+  });
+
+  const scheduled = (batchId: string): Event =>
+    eventBuilders['step.scheduled']({ ...attemptOf(batchId), deadlineAt: '2026-10-15T10:00:00Z' });
+  /**
+   * Forgets `b1` on a store of three batches, while another connection appends `late` after
+   * forget read the events and before its transaction begins. Returns what is left and the id of
+   * the late event.
+   */
+  const forgetWithLateEvent = (late: Event) => {
+    const other = open(path);
+    let lateId: number | undefined;
+    const watch = watching((sql) => {
+      if (lateId === undefined && /^\s*BEGIN IMMEDIATE/i.test(sql)) {
+        lateId = other.withTransaction((tx) => tx.append(late));
+      }
+    });
+    const store = open(path, { openDatabase: watch.openDatabase });
+    store.withTransaction((tx) => {
+      for (const event of [orderedB1, orderedB2, orderedB3, scheduled('b1')]) tx.append(event);
+    });
+    watch.armed = true;
+    store.forget(['b1']);
+    watch.armed = false;
+    assert.notEqual(lateId, undefined, 'the late event was appended before the transaction began');
+    return { watch, left: store.eventsAfter(0), lateId: lateId as number };
+  };
+
+  it('reads in its transaction no event at or before the last one it read', () => {
+    const watch = watching();
+    const store = open(path, { openDatabase: watch.openDatabase });
+    store.withTransaction((tx) => {
+      for (const event of [orderedB1, orderedB2, orderedB3, scheduled('b1')]) tx.append(event);
+    });
+    const last = store.lastEventId();
+    watch.armed = true;
+    store.forget(['b1']);
+    watch.armed = false;
+    assert.deepEqual(
+      eventsReadInTransaction(watch).filter((id) => id <= last),
+      [],
+    );
+    assert.deepEqual(
+      store.eventsAfter(0).map(({ event }) => event),
+      [orderedB2, orderedB3],
+    );
+  });
+
+  it('reads in its transaction only the events appended after it read', () => {
+    const { watch, lateId } = forgetWithLateEvent(scheduled('b1'));
+    assert.deepEqual(eventsReadInTransaction(watch), [lateId]);
+  });
+
+  it('deletes an event of a forgotten batch appended after it read and before its transaction: regression test', () => {
+    const { left, lateId } = forgetWithLateEvent(scheduled('b1'));
+    assert.deepEqual(
+      left.map(({ event }) => event),
+      [orderedB2, orderedB3],
+    );
+    assert.ok(left.every(({ id }) => id !== lateId));
+  });
+
+  it('keeps an event of another batch appended after it read and before its transaction: regression test', () => {
+    const { left, lateId } = forgetWithLateEvent(orderedB4);
+    assert.deepEqual(left.at(-1), { id: lateId, event: orderedB4 });
+    assert.deepEqual(
+      left.map(({ event }) => event),
+      [orderedB2, orderedB3, orderedB4],
+    );
+  });
+
+  it('lets another connection write while it reads the events of a large store', () => {
+    let written: unknown;
+    const writer = open(path, { busyTimeoutMs: 50 });
+    const watch = watching((sql) => {
+      if (written === undefined && /^\s*SELECT[\s\S]*\bFROM events\b/i.test(sql)) {
+        try {
+          writer.withTransaction((tx) => tx.append(orderedB4));
+          written = 'written';
+        } catch (error) {
+          written = error;
+        }
+      }
+    });
+    const store = open(path, { openDatabase: watch.openDatabase });
+    store.withTransaction((tx) => {
+      tx.append(orderedB1);
+      for (let i = 0; i < 300; i++) {
+        tx.append(
+          eventBuilders['batch.ordered']({ batchId: `c${i}`, order: { issue: 6 }, routeBy }),
+        );
+      }
+    });
+    watch.armed = true;
+    store.forget(['b1']);
+    watch.armed = false;
+    assert.equal(written, 'written', String(written));
+    assert.equal(
+      store.eventsAfter(0).some(({ event }) => isDeepStrictEqual(event, orderedB1)),
+      false,
+    );
+    assert.deepEqual(store.eventsAfter(0).at(-1)?.event, orderedB4);
   });
 });
 

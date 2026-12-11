@@ -11,6 +11,7 @@ import { type Driver, type DriverOptions, openDriver } from '../../src/engine/dr
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { human } from '../helpers/event-sequences.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -128,6 +129,45 @@ describe('the attempt a restart cut off is started again by the next driver (#13
       [1, 2, 3],
     );
     assert.equal(attempts[2]?.session?.resumes, first);
+  });
+
+  /**
+   * A restart whose start expires plan#1's lease and whose first tick loses it and schedules
+   * plan#2, while a pause holds plan#2 back; the restart stops, and the pause ends.
+   */
+  const restartHeldByPause = async (): Promise<void> => {
+    const pause = { kind: 'pause', order: { issue: 1 }, ...human } as const;
+    assert.equal(intake.issue(pause, t0).kind, 'accepted');
+    const waiting = await open();
+    await waiting.tick();
+    waiting.close();
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+    assert.equal(
+      intake.issue({ kind: 'continue', order: { issue: 1 }, ...human }, t0).kind,
+      'accepted',
+    );
+  };
+
+  it('resumes the retry that waited through a restart, which lost the attempt before it and started nothing (#1754)', async () => {
+    await stoppedServe();
+    await restartHeldByPause();
+    // The next restart finds no lease of plan#1 to expire, though its owner is the same.
+    const driver = await nextServe();
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt }) => attempt),
+      [1, 2],
+    );
+    assert.deepStrictEqual(attempts[1]?.session, {
+      id: first,
+      agent: 'claude_sub',
+      resumes: first,
+      worktree: folder,
+    });
+    assert.notEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
   });
 
   it('schedules the next attempt as a retry, with no command of a person', async () => {

@@ -603,15 +603,24 @@ export const askingOf = (
   lane?.kind === 'stuck' && lane.reason.kind === 'needs_input' ? lane.reason : undefined;
 
 /**
- * What a person's choice of `recipe` teaches: a choice no question asked (`suggested` is absent) is a
- * recipe command, which changes `before`; an answer that differs from the recommendation is one the
- * question's step did not expect.
+ * What a person's choice of `recipe` teaches: a choice no question asked (`askedBy` is absent) is a
+ * recipe command, which teaches only when it changes `before`'s recipe; an answer that differs from
+ * the recommendation is one the question's step did not expect, and an answer with none teaches
+ * nothing.
  */
-const choiceTaught = (before: Batch, recipe: string, suggested: string | undefined): Taught[] => {
-  if (suggested === undefined) {
-    return before.recipe === undefined
+const choiceTaught = (
+  before: Batch,
+  recipe: string,
+  askedBy: string | undefined,
+  suggested: string | undefined,
+): Taught[] => {
+  if (askedBy === undefined) {
+    return before.recipe === undefined || before.recipe.name === recipe
       ? []
       : [{ kind: 'recipe-command', recipe, was: before.recipe.name }];
+  }
+  if (suggested === undefined) {
+    return [];
   }
   const asking = askingOf(before.lane);
   return asking === undefined || suggested === recipe
@@ -1267,7 +1276,7 @@ function apply(state: State, event: Event): State {
                   name,
                   (batch.humanChoices?.get(name) ?? 0) + 1,
                 ),
-                ...taughtMore(batch, choiceTaught(batch, name, event.suggested)),
+                ...taughtMore(batch, choiceTaught(batch, name, own, event.suggested)),
               }
             : {}),
           recipe:
@@ -1498,9 +1507,7 @@ function apply(state: State, event: Event): State {
           steps: abandon(
             batch.steps,
             reason.kind === 'stopped',
-            reason.kind === 'deadline_passed' || reason.kind === 'stalled'
-              ? reason.stepId
-              : undefined,
+            reason.kind === 'deadline_passed' || reason.kind === 'stalled',
             event.at,
           ),
           stoppedAt: event.at,
@@ -2402,14 +2409,14 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
 
 /**
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
- * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt of
- * `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped` (ADR 0457). A
- * started attempt it abandons records `at`, when its brewed time ends.
+ * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt a
+ * deadline's or a stall's Stuck abandons (`limited`), whichever step it names, is marked
+ * `limitStopped` (ADR 0457). A started attempt it abandons records `at`, when its brewed time ends.
  */
 function abandon(
   steps: ReadonlyMap<string, Step>,
   stopped: boolean,
-  limitedStep: string | undefined,
+  limited: boolean,
   at: string,
 ): ReadonlyMap<string, Step> {
   const abandoned = new Map<string, Step>();
@@ -2425,7 +2432,7 @@ function abandon(
               abandoned: true,
               ...(stopped ? { stopped: true } : {}),
               ...(attempt.phase === 'started' ? { abandonedAt: at } : {}),
-              ...(attempt.phase === 'started' && id === limitedStep ? { limitStopped: true } : {}),
+              ...(attempt.phase === 'started' && limited ? { limitStopped: true } : {}),
             },
       );
     }

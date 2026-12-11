@@ -17,7 +17,12 @@ import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../en
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
-import { MAX_MUTANT_TEXT, type MutantRecord, type MutantVerdict } from '../schemas/events.ts';
+import {
+  MAX_MUTANT_TEXT,
+  MOST_RECORDED_MUTANTS,
+  type MutantRecord,
+  type MutantVerdict,
+} from '../schemas/events.ts';
 import { type MutantEdit, mutantsOf } from '../schemas/out-doc.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
@@ -29,6 +34,7 @@ import { type ChangedFile, editFile, isPlainPath, mutantCheck } from './mutants.
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
 import { readDiff } from './step-commits.ts';
+import { namedTestFiles } from './test-kinds.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
 export interface MutantRunOptions {
@@ -102,6 +108,17 @@ const recordOf = (
   verdict,
   durationMs,
 });
+
+/** A run fit to judge mutants against, or why it is not. */
+const baselineOf = (
+  run: TestRunEnd,
+  name: string,
+): { run: Extract<TestRunEnd, { kind: 'ran' }> } | { why: string } => {
+  if (run.kind === 'unrun') return { why: `${name} did not run: ${run.why}` };
+  return run.reading.result === 'exited'
+    ? { run }
+    : { why: `${name}'s test check ended ${run.reading.result}` };
+};
 
 /** `end` of a blocking step's attempt, blocked with a finding per survivor, as a Taster's are. */
 const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
@@ -393,10 +410,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
     };
 
-    // The test files the batch added or changed run with every mutant.
+    // The test files the batch added or changed run with every mutant, as the red proof names them:
+    // a helper, a fixture or a data file is no test file.
     const inTests = (path: string) => areaOf(change.modules, path, foldCase)?.area === 'tests';
-    const batchTests = change.batch.flatMap(({ newPath }) =>
-      newPath !== undefined && nameable(newPath) && inTests(newPath) ? [newPath] : [],
+    const testFilesOf = (paths: readonly string[]): string[] =>
+      [...namedTestFiles(change.modules, paths, foldCase).values()].flat();
+    const batchTests = testFilesOf(
+      change.batch.flatMap(({ newPath }) =>
+        newPath !== undefined && nameable(newPath) ? [newPath] : [],
+      ),
     );
     // The files Brett names that no run uses, with why, for the step's summary.
     const leftOut = new Set<string>();
@@ -420,6 +442,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         } else if (found.code !== 0) why = "not in the attempt's commit";
         // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
         else if (NOT_A_FILE.has(found.stdout.trim())) why = "not a file in the attempt's commit";
+        else if (testFilesOf([file]).length === 0) {
+          why = 'a helper, a fixture, a data file or a file of a test kind, which no run is given';
+        }
       }
       if (why !== undefined) leftOut.add(`${nameOf(file)} (${why})`);
       usable.set(file, why === undefined);
@@ -427,8 +452,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     };
 
     // Each set of files runs unmutated once: the mutant's run is compared with it, and timed by it.
+    // A repository without `testFiles` runs the whole check for any set, so its first run is the
+    // one baseline of them all.
     const unmutated = new Map<string, { run: TestRunEnd | undefined; budget: number }>();
+    let wholeCheck: { run: TestRunEnd | undefined; budget: number } | undefined;
     const unmutatedOf = async (files: readonly string[]) => {
+      if (wholeCheck !== undefined) return wholeCheck;
       const key = files.join(' ');
       const known = unmutated.get(key);
       if (known !== undefined) return known;
@@ -438,8 +467,13 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
       const found = { run, budget };
       unmutated.set(key, found);
+      if (run?.kind === 'ran' && run.files === undefined) wholeCheck = found;
       return found;
     };
+
+    // The unmutated whole check, run once when the first survivor needs it: a survivor's
+    // confirming run is judged against it, since it runs tests its files leave out.
+    let entire: TestRunEnd | undefined;
 
     /**
      * What a mutant's `run` says against the unmutated run: its own deadline kills it, the step's
@@ -514,12 +548,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         record(notJudged("the step's deadline came before the baseline could run"));
         continue;
       }
-      if (before.run.kind === 'unrun') {
-        record(notJudged(`the baseline did not run: ${before.run.why}`));
-        continue;
-      }
-      if (before.run.reading.result !== 'exited') {
-        record(notJudged(`the baseline's test check ended ${before.run.reading.result}`));
+      const baseline = baselineOf(before.run, 'the baseline');
+      if ('why' in baseline) {
+        record(notJudged(baseline.why));
         continue;
       }
       const now = clock().getTime();
@@ -541,22 +572,30 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const module = areaOf(change.modules, mutant.file, foldCase)?.module ?? '';
       const run = await runIn(until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
-      let judged = verdictOf(run, until, before.run.reports, module);
+      let judged = verdictOf(run, until, baseline.run.reports, module);
       // A mutant that survives its files is run again on the whole test check, until the step's
-      // deadline: a test outside its files may kill it, and one that ends it leaves the mutant not
-      // judged, never survived.
-      if (judged.kind === 'survived') {
+      // deadline, when its files are fewer than the check: a test outside its files may kill it,
+      // and one that ends it leaves the mutant not judged, never survived. That run is judged
+      // against the unmutated whole check, so a test that already failed kills nothing.
+      if (judged.kind === 'survived' && baseline.run.files !== undefined) {
         if (clock().getTime() >= lastEnd) {
           judged = notJudged("the step's deadline came before its confirming run could start");
         } else {
-          const confirm = await runIn(lastEnd, edit);
-          ranFor[place] = Math.max(0, clock().getTime() - now);
-          judged = verdictOf(confirm, lastEnd, before.run.reports, module, true);
+          entire ??= await runIn(lastEnd);
+          const whole = baselineOf(entire, 'the whole-check baseline');
+          if ('why' in whole) judged = notJudged(whole.why);
+          else {
+            const confirm = await runIn(lastEnd, edit);
+            ranFor[place] = Math.max(0, clock().getTime() - now);
+            judged = verdictOf(confirm, lastEnd, whole.run.reports, module, true);
+          }
         }
       }
       record(judged);
     }
-    const result = ended([...kept, ...records]);
+    // The verdicts kept from earlier rounds are cut, oldest first, to what the step's event holds.
+    const cut = Math.max(0, kept.length + records.length - MOST_RECORDED_MUTANTS);
+    const result = ended([...kept.slice(cut), ...records]);
     // A round that added no line of code says so, where the step's summary is shown, and when it
     // deleted lines of code, which kept verdicts it dropped.
     const ofCode = change.files.some(
@@ -572,18 +611,21 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const roundOnlySaid = deletedCode
       ? `the round deleted lines of code and added none: nothing was tested, and the kept verdicts stand${droppedSaid}`
       : 'the round changed no line of code: nothing was tested, and the kept verdicts stand';
-    const leftOutSaid = `${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
+    const cutSaid =
+      cut === 0 ? '' : ` ${cut} kept verdict${cut === 1 ? ' was' : 's were'} left out.`;
+    const leftOutSaid = leftOut.size === 0 ? '' : `${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
+    const added = `${cutSaid}${leftOutSaid}`;
     // A blocked step's summary names them too, where its survivors are named.
-    if (result.ending.kind === 'blocked' && leftOut.size > 0) {
+    if (result.ending.kind === 'blocked' && added !== '') {
       const { ending } = result;
-      return { ...result, ending: { ...ending, summary: `${ending.summary}${leftOutSaid}` } };
+      return { ...result, ending: { ...ending, summary: `${ending.summary}${added}` } };
     }
-    if ((!roundOnly && leftOut.size === 0) || result.ending.kind !== 'succeeded') return result;
+    if ((!roundOnly && added === '') || result.ending.kind !== 'succeeded') return result;
     const { output } = result.ending;
     // Brett's out doc is an object; any other output is left as it is.
     if (typeof output !== 'object' || output === null || Array.isArray(output)) return result;
     const said = String((output as { summary?: unknown }).summary);
-    const summary = roundOnly ? roundOnlySaid : `${said}${leftOutSaid}`;
+    const summary = roundOnly ? roundOnlySaid : `${said}${added}`;
     return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 
