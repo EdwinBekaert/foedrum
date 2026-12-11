@@ -24,7 +24,7 @@ const IGNORE_ANSWER = 'ignore <numbers>';
 
 /** What a person types after `foedrum answer <n>` for the findings of `roundsOut`, when it lists any. */
 export const findingsAnswer = (roundsOut: RoundsOut | undefined): string =>
-  roundsOut !== undefined && leftForPerson(roundsOut) ? IGNORE_ANSWER : FINDINGS_ANSWER;
+  leftForPerson(roundsOut) ? IGNORE_ANSWER : FINDINGS_ANSWER;
 
 /** What a person may add to any answer: words for the session or the round that reads the answer. */
 const NOTE = '[--note "<text>"]';
@@ -56,9 +56,7 @@ export const listsProposals = ({
 export const answerFormsOf = (reason: StuckReason): string[] => {
   switch (reason.kind) {
     case 'blocked':
-      return reason.roundsOut !== undefined && leftForPerson(reason.roundsOut)
-        ? [IGNORE_ANSWER]
-        : answerForms.findings;
+      return leftForPerson(reason.roundsOut) ? [IGNORE_ANSWER] : answerForms.findings;
     case 'order_changed':
       return ['continue', 'stop'];
     case 'push_refused':
@@ -83,9 +81,9 @@ export const typedAnswers = (called: string, forms: readonly string[]): string =
  */
 export const FOR_A_PERSON = 'Left for a person: no brewer can change a file under .claude/';
 
-/** Whether a findings stop lists only findings under `.claude/`. */
-export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
-  more === 0 && allInClaudeFolder(open);
+/** Whether a findings stop lists only findings under `.claude/`; a stop that lists none does not. */
+export const leftForPerson = (roundsOut: RoundsOut | undefined): boolean =>
+  roundsOut !== undefined && roundsOut.more === 0 && allInClaudeFolder(roundsOut.open);
 
 type Moving = Exclude<StuckOption, 'answer'>;
 
@@ -207,7 +205,7 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       ];
     // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
-      if (reason.roundsOut !== undefined && leftForPerson(reason.roundsOut)) {
+      if (leftForPerson(reason.roundsOut)) {
         return [answer(IGNORE_ANSWER, 'ignore each open finding by its number')];
       }
       return [
