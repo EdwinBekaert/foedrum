@@ -682,7 +682,7 @@ describeSchema(
   ],
 );
 
-const reviewComment = { path: 'src/a.ts', body: 'Rename this' };
+const reviewComment = { id: 5, path: 'src/a.ts', body: 'Rename this' };
 
 describeSchema(
   'GitHubReviewComment',
@@ -693,6 +693,9 @@ describeSchema(
     ['an outdated comment, with no line', { ...reviewComment, line: null }],
   ],
   [
+    ['a missing id', without(reviewComment, 'id'), ['id']],
+    ['id 0', { ...reviewComment, id: 0 }, ['id']],
+    ['a fractional id', { ...reviewComment, id: 1.5 }, ['id']],
     ['a missing path', without(reviewComment, 'path'), ['path']],
     ['a missing body', without(reviewComment, 'body'), ['body']],
     ['a fractional line', { ...reviewComment, line: 1.5 }, ['line']],
