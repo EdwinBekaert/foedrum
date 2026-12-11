@@ -25,6 +25,7 @@ const NOTE = '[--note "<text>"]';
 
 const ACCEPT_SOME = `1,3 ${NOTE}`;
 const ACCEPT_NONE = `none ${NOTE}`;
+const BREW = `brew ${NOTE}`;
 
 /**
  * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
@@ -40,7 +41,7 @@ export const answerForms = {
   // The answer to a recipe choice takes no note: no brewer reads it.
   recipe: '"<recipe>"',
   // A close takes no note: it ends the batch, and no brewer is left to read it.
-  verdict: [`brew ${NOTE}`, 'close'],
+  verdict: [BREW, 'close'],
 };
 
 /** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
@@ -48,7 +49,7 @@ const listsProposals = ({ questions }: Extract<StuckReason, { kind: 'needs_input
   questions.some(({ lessons }) => lessons !== undefined);
 
 /** The verdict of a check of a bug report and the lines of evidence that show it. */
-export interface Verdict {
+interface Verdict {
   verdict: InfectionVerdict;
   evidence: readonly string[];
 }
@@ -208,7 +209,7 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       }
       if (reason.choosesVerdict === true) {
         return [
-          answer(`brew ${NOTE}`, 'brew the order anyway, from the step after the check'),
+          answer(BREW, 'brew the order anyway, from the step after the check'),
           answer('close', 'comment the verdict on the report, close it and end the batch'),
         ];
       }

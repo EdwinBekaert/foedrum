@@ -9,11 +9,11 @@ import { z } from './zod.ts';
 export const INFECTION_VERDICT = 'infectionVerdict';
 
 /** The most lines of evidence a verdict gives, and the longest one. */
-export const MOST_EVIDENCE = 10;
-export const MAX_EVIDENCE_LINE = 300;
+const MOST_EVIDENCE = 10;
+const MAX_EVIDENCE_LINE = 300;
 
 /** The two answers a person gives at a verdict, which the question's options are. */
-export const VERDICT_ANSWERS = ['close', 'brew'] as const;
+const VERDICT_ANSWERS = ['close', 'brew'] as const;
 
 // The contract's needs_input with the verdict and the evidence beside its questions, whose count
 // the check below holds to one in its own words, then its done, blocked and failed.
