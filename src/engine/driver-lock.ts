@@ -30,8 +30,20 @@ export interface DriverLock {
   /** The lock file. */
   readonly path: string;
   readonly held: boolean;
+  /**
+   * Writes the counts the driver runs with into its holder file, for `foedrum status`, in place of
+   * those it recorded before; does nothing once released, or once another process's holder file
+   * stands in its place.
+   */
+  record(counts: HolderCounts): void;
   /** Releases the lock; does nothing once released. */
   release(): void;
+}
+
+/** The counts a driver records in its holder file: `checkConcurrency` is absent for no cap. */
+export interface HolderCounts {
+  concurrency: number;
+  checkConcurrency?: number;
 }
 
 export interface DriverLockOptions {
@@ -50,6 +62,8 @@ export interface DriverLockOptions {
   waitMs?: number;
   /** The cap on check steps the driver runs with, recorded for `foedrum status`; none when it has none. */
   checkConcurrency?: number;
+  /** How many batches the driver lets be Ordered or Brewing at once, recorded for `foedrum status`; serve's only. */
+  concurrency?: number;
   /** Takes the lock file's lock; default `takeFileLock`. A test's fake sees the order of the release. */
   takeLock?: (path: string, waitMs: number) => FileLock | undefined;
 }
@@ -169,6 +183,14 @@ export const driverCheckConcurrency = (workRoot: string, owner: string): number 
 };
 
 /**
+ * The `concurrency` that driver `owner` records in its holder file; none when it does not run,
+ * records none, or its holder file is missing or broken.
+ */
+export const driverConcurrency = (_workRoot: string, _owner: string): number | undefined => {
+  throw new Error('not implemented');
+};
+
+/**
  * What the holder file of driver `owner` records of its cap: the cap, or `none` for a driver that
  * ran with no cap; undefined when it does not run or its file is not there. A file that is there
  * and does not read (empty, half written, another shape) throws, as one that cannot be read does:
@@ -240,6 +262,9 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     path,
     get held() {
       return held;
+    },
+    record() {
+      throw new Error('not implemented');
     },
     release() {
       if (!held) return;

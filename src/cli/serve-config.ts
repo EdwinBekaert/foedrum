@@ -82,6 +82,11 @@ export interface ServeRepository {
   tools: readonly string[];
   /** The command behind each of its checks, or null where it has none. */
   checks: RepositoryChecks;
+  /**
+   * The name of the step of its CI jobs that runs its tests: a failed job whose first failed step
+   * comes before it never ran the tests.
+   */
+  ciTestStep?: string;
   /** Where its test check writes its structured report, read for a test map's freshness. */
   testReport?: TestReportConfig;
   /** What runs before a brewer attempt and a check step's checks, with the network. */

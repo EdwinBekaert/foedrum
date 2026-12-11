@@ -28,6 +28,12 @@ export type ReadCheck = Omit<HeadCheck, 'conclusion' | 'log'> & {
   job?: number;
 };
 
+/** A step of an Actions job as the code host lists it: its name, and how it ended once it has. */
+export interface JobStep {
+  name: string;
+  conclusion?: CheckConclusion;
+}
+
 /** What the pass reads of an open pull request's checks; GitHub's is `githubCheckReader`. */
 export interface PullRequestCheckReader {
   /** The full sha of the commit the pull request at `url` heads now. */
@@ -39,6 +45,13 @@ export interface PullRequestCheckReader {
    * excerpt, or why it could not be read; it throws only for a read to try on a later pass.
    */
   log(url: string, job: number, signal?: AbortSignal): Promise<CheckLog>;
+  /**
+   * The steps of the Actions job `job` in the repository of the pull request at `url`, in the order
+   * they run; undefined when the code host has none to give (no such job, a refused read); it throws
+   * only for a read to try on a later pass. A reader without it names no step, so no job reads as
+   * failed before the tests.
+   */
+  steps?(url: string, job: number, signal?: AbortSignal): Promise<readonly JobStep[] | undefined>;
 }
 
 export interface CheckReadOptions {
@@ -47,6 +60,11 @@ export interface CheckReadOptions {
   clock: () => Date;
   /** What it could not do: a head or checks it could not read, a refused record. */
   failed: (what: string, error: unknown) => void;
+  /**
+   * The name of the CI step of `repo` that runs its tests, when the repository names one: a failed
+   * job whose first failed step comes before it never ran the tests. None by default.
+   */
+  testStep?: (repo: string) => string | undefined;
 }
 
 /** Whether a check that finished with `conclusion` passed. */

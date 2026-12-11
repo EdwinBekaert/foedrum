@@ -5157,6 +5157,10 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "beforeTests": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [

@@ -100,6 +100,11 @@ export interface ServeShell {
   /** Waits `ms`, or less once `signal` aborts, for the timers that run beside a tick; absent, none runs. */
   timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
+  /**
+   * The text of the Brewery's foedrum.jsonc as it is now, read again at every tick for the counts
+   * `concurrency` and `checkConcurrency`; absent, serve keeps the counts it started with.
+   */
+  configText?: () => string;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /** The state branch; one without the archive's moves runs no rack action. */

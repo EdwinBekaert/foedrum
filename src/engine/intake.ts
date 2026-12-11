@@ -163,6 +163,11 @@ export interface IntakeOptions {
    */
   checks?: PullRequestCheckReader;
   /**
+   * The name of the CI step of `repo` that runs its tests, when the repository names one, which the
+   * checks it records read as `testStep` of `recordChecks`; none by default.
+   */
+  checkTestStep?: (repo: string) => string | undefined;
+  /**
    * What reads the reviews of each open pull request, which each pass records when those of
    * someone in `authors` that ask for changes change; none by default.
    */
@@ -194,6 +199,11 @@ const NO_LIMITS: Limits = { openOrders: Number.POSITIVE_INFINITY, recipe: () => 
 export interface Intake {
   /** One pass; it reports what it could not do and never rejects for it. */
   poll(): Promise<void>;
+  /**
+   * Gives the next pass `capacity` as the number of batches that may be Ordered or Brewing at once:
+   * a batch that brews is never stopped for it, and nothing new starts while that many or more do.
+   */
+  setCapacity(capacity: number): void;
 }
 
 /** How many batches the Brewery can start now: `capacity` less its Ordered and Brewing batches. */
@@ -867,6 +877,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const next = passing.then(pass);
       passing = next.catch(() => {});
       return next;
+    },
+    setCapacity: () => {
+      throw new Error('not implemented');
     },
   };
 };

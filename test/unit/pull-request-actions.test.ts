@@ -580,28 +580,99 @@ describe('pullRequestActions: a retry of a push the remote refused', () => {
     assert.match(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
   });
 
-  // Regression tests: what stays as it is.
-  it('leaves a branch another holds as it is on a retry: nothing is due, and the batch stays Stuck on it (regression test)', () => {
-    const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
-    const { actions } = actionsWith();
+  // A push held by a branch another holds (ADR 0507) is checked again at a person's retry (#1758):
+  // deleting the branch and one retry is enough, with no cancel and no new order.
+  const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
+  const openAt = (commit: string) => ({ url: openUrl, open: true, commit });
+  const againKey = (n: number) => effectKey.encode({ batchId: '12-1', effect: `push.again.${n}` });
+
+  it('pushes again on a retry of a held push once the branch is gone, so deleting the branch and one retry is enough', async () => {
     const events = retried(stuckOn(held));
-    assert.deepEqual(keysAfter(events, actions), []);
-    const ending = actions.ending(fold(events), second);
+    // The remote has no such branch now: the person deleted it.
+    const { actions, pushes, remote } = actionsWith();
+    const [again] = keysAfter(events, actions);
+    assert.equal(again, againKey(1));
+    assert.deepEqual(await actions.target.apply(againKey(1)), { branch, commit: tip, from });
+    assert.deepEqual(pushes, [`${tip} ${branch}`]);
+    assert.equal(remote[branch], tip);
+  });
+
+  it('holds the push again on a retry while the pull request still holds the branch, naming it, and pushes nothing', async () => {
+    const events = retried(stuckOn(held));
+    const { actions, pushes, replaces } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [openAt(other)] },
+    });
+    const [again] = keysAfter(events, actions);
+    assert.equal(again, againKey(1));
+    const result = await actions.target.apply(againKey(1));
+    assert.deepEqual(result, {
+      branch,
+      commit: tip,
+      from,
+      held: { tip: other, pullRequest: openUrl },
+    });
+    assert.deepEqual([...pushes, ...replaces], []);
+    // Recorded under the retry's own key, the batch is blocked on it again, and nothing is due.
+    const state = fold([...events, eventBuilders['effect.applied']({ key: againKey(1), result })]);
+    assert.deepEqual(actions.due(state, second), []);
+    const ending = actions.ending(state, second);
     assert.equal(ending.kind, 'blocked');
     const summary = ending.kind === 'blocked' ? ending.summary : '';
     assert.ok(summary.includes(openUrl), summary);
     assert.match(summary, new RegExp(`git push \\S+ --delete ${branch}`));
   });
 
-  it('does not say in the Next: line that retry pushes again over a branch another holds (regression test)', () => {
-    const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
+  it('gives each retry of a held push a key of its own: the second retry pushes under push.again.2', async () => {
+    const first = retried(stuckOn(held));
+    const { actions } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [openAt(other)] },
+    });
+    assert.equal(keysAfter(first, actions)[0], againKey(1));
+    const result = await actions.target.apply(againKey(1));
+    const heldAgain = [
+      ...first,
+      eventBuilders['effect.applied']({ key: againKey(1), result }),
+      eventBuilders['step.started']({ batchId: '12-1', stepId: 'open-pull-request', attempt: 2 }),
+    ];
+    const state = fold(heldAgain);
+    const ending = actions.ending(state, second);
+    const stopped = accepted(decide(state, { kind: 'finish', ...second, ending }, context));
+    const retriedTwice = retried([...heldAgain, ...stopped]);
+    const keys = actions
+      .due(fold(retriedTwice), { ...action, attempt: 3 })
+      .map((key) => effectKey.encode(key));
+    assert.equal(keys[0], againKey(2));
+  });
+
+  it('says in the Next: line that retry pushes again over a branch another held', () => {
     const batch = fold(stuckOn(held)).batches.get('12-1');
     assert.ok(batch !== undefined);
     const next = renderStatus(batch)
       .split('\n')
       .find((line) => line.startsWith('Next:'));
-    assert.ok((next ?? '').includes('`foedrum retry 12`'), next);
-    assert.doesNotMatch(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
+    assert.match(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
+  });
+
+  it('says in the stop that retry pushes the branch once more, and no longer that the batch is to be cancelled and ordered again', () => {
+    const { actions } = actionsWith();
+    const ending = actions.ending(fold(stuckOn(held)), action);
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.match(summary, /foedrum retry/);
+    assert.doesNotMatch(summary, /order the issue again/);
+  });
+
+  // Regression tests: what stays as it is.
+  it('leaves a held push final until a person retries: nothing is due, and the batch stays Stuck on it (regression test)', () => {
+    const { actions } = actionsWith();
+    const events = stuckOn(held);
+    assert.deepEqual(actions.due(fold(events), action), []);
+    const ending = actions.ending(fold(events), action);
+    assert.equal(ending.kind, 'blocked');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes(openUrl), summary);
+    assert.match(summary, new RegExp(`git push \\S+ --delete ${branch}`));
   });
 });
 

@@ -111,6 +111,16 @@ export interface CliContext {
    * foedrum.jsonc now differs.
    */
   servedCheckConcurrency?: () => number | 'none' | undefined;
+  /**
+   * The `concurrency` the running serve records in its holder file, the count it runs with now;
+   * none while no serve runs. `foedrum status` names it.
+   */
+  servedConcurrency?: () => number | undefined;
+  /**
+   * The Brewery's foedrum.jsonc as text: `read` it and `write` it back whole. Only `concurrency`
+   * calls it; a context without it cannot write the file.
+   */
+  configFile?: { read: () => string; write: (text: string) => void };
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
   /**

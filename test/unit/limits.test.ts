@@ -823,6 +823,61 @@ describe('the limits of a pass (ADR 0217)', () => {
     });
   });
 
+  describe("the Brewery's concurrency changed while the intake runs (#1758)", () => {
+    const cancel = (batchId: string): void =>
+      accept({ kind: 'cancel', batchId, by: 'alice', via: 'terminal' });
+    const waiting = { [brewery]: [issue(3, ['recipe:half'])] };
+
+    it('orders the issue the pass held at the next pass once the capacity is raised', async () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      const pass = intake(waiting, { capacity: 2 });
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
+      pass.setCapacity(3);
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half', '3-1 brewing half']);
+    });
+
+    it('stops no batch when the capacity is lowered, and orders nothing until fewer brew than the new count', async () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      const pass = intake(waiting, { capacity: 3 });
+      pass.setCapacity(2);
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
+      cancel('1-1');
+      await pass.poll();
+      // One brews, and the new count is 2: a place is free, so the issue is ordered.
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 brewing half', '3-1 brewing half']);
+    });
+
+    it('holds the issue while as many brew as the lowered capacity, and orders it once one is left fewer', async () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      const pass = intake(waiting, { capacity: 3 });
+      pass.setCapacity(1);
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
+      cancel('1-1');
+      await pass.poll();
+      // One still brews, and the new count is 1: nothing starts.
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 brewing half']);
+      cancel('2-1');
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 cancelled', '3-1 brewing half']);
+    });
+
+    it('refuses a capacity that is no whole number of batches when it is set, and keeps the one it had', async () => {
+      brewing(1, 'half');
+      const pass = intake(waiting, { capacity: 1 });
+      assert.throws(() => pass.setCapacity(2.5), RangeError);
+      assert.throws(() => pass.setCapacity(-1), RangeError);
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half']);
+    });
+  });
+
   describe('foedrum status (the issue\'s "See it")', () => {
     // Made in each test: a throw at the describe would fail the whole suite before it runs.
     const limitsNow = () => limitsOf(3, recipes);

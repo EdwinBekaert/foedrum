@@ -166,4 +166,7 @@ export const githubCheckReader = (
     if (answer.text.trim() === '') return { unread: LOG_EMPTY };
     return { excerpt: jobLogExcerpt(answer.text) };
   },
+  steps: async () => {
+    throw new Error('not implemented');
+  },
 });

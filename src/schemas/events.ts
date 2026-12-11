@@ -128,7 +128,8 @@ export type CheckLog = z.infer<typeof CheckLog>;
 
 /**
  * A finished check on a pull request's head; its link only when it is https; `log` only on one of
- * the first failed checks that is an Actions job.
+ * the first failed checks that is an Actions job; `beforeTests` only on a failed job whose first
+ * failed step comes before the repository's named test step.
  */
 export const HeadCheck = z.strictObject({
   name: z.string().min(1).max(MAX_HEAD_CHECK_NAME_LENGTH),
@@ -136,6 +137,7 @@ export const HeadCheck = z.strictObject({
   conclusion: CheckConclusion,
   url: HttpsUrl.max(MAX_HEAD_CHECK_URL_LENGTH).optional(),
   log: CheckLog.optional(),
+  beforeTests: z.literal(true).optional(),
 });
 export type HeadCheck = z.infer<typeof HeadCheck>;
 

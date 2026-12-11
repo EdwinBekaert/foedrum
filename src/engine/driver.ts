@@ -305,6 +305,11 @@ export interface Driver {
    * the scheduled attempt `ref`: what the check of a merged tree queues by.
    */
   readonly checkSlots: CheckSlots | undefined;
+  /**
+   * Gives the checks the cap `cap` from the next drive, none when undefined: a check that runs is
+   * never stopped for it, and no due check starts while that many or more run.
+   */
+  setCheckConcurrency(cap: number | undefined): void;
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
@@ -1940,6 +1945,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     applyEffects: () => applyEffects(),
     state: log.state,
     checkSlots: slots,
+    setCheckConcurrency: () => {
+      throw new Error('not implemented');
+    },
     starts,
     progress: (ref) => runner.progress(ref),
     close: () => {
