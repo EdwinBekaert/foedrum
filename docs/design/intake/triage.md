@@ -1,6 +1,33 @@
-# Triage
+# Bug reports: the infection check
 
-**Triage.** Issues filed in target repositories configured as triage sources (bug reports, user requests) go to the Infection check recipe instead.
-It reads them — selected by repository and label/filter, by explicit references, or on a schedule — reproduces the problem in a clean worktree, confirms the root cause at file and line, and records the findings as one or more **orders in the Brewery** that link back to the source issue.
-It stops there: it never fixes, assigns, labels or closes anything in the target repository.
-Commenting a link back on the source issue is an opt-in setting.
+**A bug report** in a target repository is claimed as any issue is: the Brewery assigns it, labels it `foedrum:claimed` and opens its Brewery issue ([target-repository issues](target-issues.md)).
+The Innkeeper routes it like any claimed order, and a `recipe:infection-check` label on the Brewery issue forces the recipe ([routing](routing.md), [ADR 1732](../../adr/1732-a-claimed-bug-report-is-brewed-by-the-infection-check-recipe-in-one-batch.md)).
+Nip's and Deep-brew's guidance send a report nobody has confirmed to it, and the Infection check's own says it is not for a change whose cause is known.
+The sanitize check reads the report first, as it reads every claimed issue, before any step of the recipe does.
+
+One batch does it all, in the recipe `infection-check` (`defaults/recipes/infection-check.jsonc`):
+
+```mermaid
+flowchart TD
+  map["map"] --> validate["validate"]
+  validate -->|"the report is right"| triage["triage"]
+  validate -->|"a verdict"| stop["a person answers close or brew"]
+  stop -->|"close"| closed["comment, close the report, on tap"]
+  stop -->|"brew"| triage
+  triage -->|"no test fails"| validate
+  triage --> red["red: the test fails"]
+  red --> implement["implement: the smallest fix"]
+  implement --> green["green, taste, pull request"]
+```
+
+- **`validate`** is the Microbiologist, read-only, on the latest main in its worktree.
+  It ends `done` when the report is right about what the code does.
+  Otherwise it ends with a verdict and its evidence: `not_a_bug` (the code does what its docs say), `fixed_on_main` (the file and line on main that handles it), `duplicate` (of an older order, never a newer one) or `not_reproducible`.
+- **`triage`** is the Microbiologist again, writing the test that fails on the latest main as the report describes and naming the root cause at its file and line; it writes no fix.
+  When no test fails it ends blocked with findings that say what it tried, and the batch goes back to `validate` once, which then asks `not_reproducible` with what was tried.
+- **`red`** proves the test fails, `taste-tests` reads it before any code, and `implement`, the Cellarman, makes it pass with the smallest change, never a refactor.
+  Then the Finer, green, the four Tasters and the pull request follow as in Nip, and the pull request closes the report.
+
+The recipe has two stops.
+A verdict stops the batch at `validate` with its evidence, and nothing is public without a person: `foedrum answer <n> close` comments the verdict and its evidence on the report, closes it and its Brewery issue, and puts the batch on tap with no pull request; `foedrum answer <n> brew` goes on to `triage` ([ADR 1730](../../adr/1730-a-check-of-a-bug-report-that-says-no-stops-with-its-evidence-and-a-person-closes-the-report-or-brews-it-anyway.md)).
+A `triage` that finds no failing test a second time leaves the batch Stuck with its findings, for a person to answer.

@@ -12,5 +12,5 @@ How orders reach a Brewery, how they are broken down and routed, and what Foedru
 | [Ranking](ranking.md) | The order a pass orders and claims in, and `foedrum rank` |
 | [Limits](limits.md) | A recipe's `concurrency`, the open-order limit and the touches limit: what the walk skips |
 | [Open pull requests](open-pull-requests.md) | Their ends, the checks on their head, and the check against a base that moved |
-| [Triage](triage.md) | Issues from triage sources |
+| [Bug reports](triage.md) | A claimed bug report: the infection check, its steps and its two stops |
 | [Routing](routing.md) | How an order gets its recipe |
