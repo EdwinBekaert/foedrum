@@ -35,7 +35,7 @@ import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
 import { byHandText } from '../engine/sibling-pull-requests.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
-import { oneLine } from '../engine/stuck-text.ts';
+import { oneLine, verdictAt } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
@@ -74,6 +74,10 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
   switch (reason.kind) {
     case 'needs_input': {
       const { length } = reason.questions;
+      const shown = verdictAt(reason);
+      if (shown !== undefined) {
+        return `needs input at ${reason.stepId}: the check says ${shown.verdict}; close the report or brew it anyway`;
+      }
       return `needs input at ${reason.stepId}: the brewer asked ${length} ${length === 1 ? 'question' : 'questions'}`;
     }
     case 'blocked':
@@ -301,6 +305,8 @@ const doneText = (how: DoneHow): string => {
       return 'no pull request';
     case 'cancelled':
       return `cancelled by ${how.by} via ${how.via}`;
+    case 'closed':
+      return `closed by its verdict ${how.verdict}, answered by ${how.by} via ${how.via}`;
     default:
       return how satisfies never;
   }

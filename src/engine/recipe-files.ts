@@ -4,6 +4,7 @@
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
+import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
 import { MUTANTS, SURVEY, TASTING } from '../schemas/out-doc.ts';
@@ -116,6 +117,7 @@ export interface StepBrewer {
 const CHOOSES = {
   recipe: { schema: RECIPE_CHOICE, adr: 'ADR 0232' },
   proposals: { schema: LEARNING_LIST, adr: 'ADR 0908a' },
+  verdict: { schema: INFECTION_VERDICT, adr: 'ADR 1730' },
 } as const;
 
 /** Why a recipe offered as a choice without guidance is refused, and the fix. */
@@ -403,8 +405,11 @@ interface LineStep {
   everyRound?: true;
   /** A brewer step whose attempts run as a person's session. */
   interactive?: true;
-  /** A brewer step whose answer chooses the batch's recipe, or accepts proposals by their numbers. */
-  chooses?: 'recipe' | 'proposals';
+  /**
+   * A brewer step whose answer chooses the batch's recipe, accepts proposals by their numbers, or
+   * closes a bug report or brews it anyway.
+   */
+  chooses?: 'recipe' | 'proposals' | 'verdict';
   /** The person's choice that schedules it, which no step continues to. */
   chosenBy?: ChosenBy;
 }
@@ -876,6 +881,7 @@ function lineRecipe(
     interactive: (id) => byId.get(id)?.interactive === true,
     choosesRecipe: (id) => byId.get(id)?.chooses === 'recipe',
     choosesProposals: (id) => byId.get(id)?.chooses === 'proposals',
+    choosesVerdict: (id) => byId.get(id)?.chooses === 'verdict',
     proveStep: (id) => steps.find((entry) => entry.provesList === id)?.id,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
@@ -1192,14 +1198,16 @@ function brewerLine(
       `step "${id}" is interactive and has a "${field}": a lens step is a Taster's headless review (ADR 0222)`,
     ];
   }
-  // Only a person's answer to a recipe choice's question chooses the recipe, and only one to a
-  // learning list's accepts its proposals.
+  // Only a person's answer to a recipe choice's question chooses the recipe, only one to a
+  // learning list's accepts its proposals, and only one to an infection verdict's closes or brews.
   const choosing =
     brewer.output.schema === RECIPE_CHOICE
       ? 'recipe'
       : brewer.output.schema === LEARNING_LIST
         ? 'proposals'
-        : undefined;
+        : brewer.output.schema === INFECTION_VERDICT
+          ? 'verdict'
+          : undefined;
   if (choosing !== undefined && choosing !== step.chooses) {
     const { schema, adr } = CHOOSES[choosing];
     return [
@@ -1695,7 +1703,10 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     );
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
-    const choosing = steps.flatMap(({ line }) => (line.chooses === undefined ? [] : [line.id]));
+    // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
+    const choosing = steps.flatMap(({ line }) =>
+      line.chooses === undefined || line.chooses === 'verdict' ? [] : [line.id],
+    );
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
     stepBrewers.set(
       value.name,

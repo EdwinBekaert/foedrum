@@ -927,6 +927,23 @@
                           ]
                         }
                       },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "not_a_bug",
+                          "duplicate",
+                          "fixed_on_main",
+                          "fixed_in_pull_request",
+                          "not_reproducible"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        }
+                      },
                       "rules": {
                         "type": "array",
                         "items": {
@@ -2372,6 +2389,23 @@
                           ]
                         }
                       },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "not_a_bug",
+                          "duplicate",
+                          "fixed_on_main",
+                          "fixed_in_pull_request",
+                          "not_reproducible"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        }
+                      },
                       "rules": {
                         "type": "array",
                         "items": {
@@ -2404,6 +2438,10 @@
                   }
                 },
                 "choosesRecipe": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "choosesVerdict": {
                   "type": "boolean",
                   "const": true
                 }
@@ -3414,6 +3452,34 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           }
+        },
+        "closed": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "not_a_bug",
+                "duplicate",
+                "fixed_on_main",
+                "fixed_in_pull_request",
+                "not_reproducible"
+              ]
+            },
+            "evidence": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
+          "required": [
+            "verdict",
+            "evidence"
+          ],
+          "additionalProperties": false
         },
         "note": {
           "type": "string",
