@@ -9,6 +9,7 @@ import { runCli } from '../../src/cli/run.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import { Event, type StuckOption } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
@@ -117,15 +118,30 @@ const resumedOf = (events: readonly Event[]) => {
   return resumed;
 };
 
-/** The check ran again after a round back from `act`, and stopped again on `question`. */
+/**
+ * The check ran again after a round back from `act`, and stopped again on `question`. With
+ * `committed`, `act` ran in a worktree of acme/api and ended on the commit it made.
+ */
 const askedAgain = (
   recipe: string,
   question: Question,
-  fields: { repo?: string } = {},
+  fields: { repo?: string; committed?: { base: string; tip: string } } = {},
 ): Event[] => {
-  const first = stoppedAt(recipe, fields);
+  const { committed, ...stopping } = fields;
+  const first = stoppedAt(recipe, stopping);
   const batchId = batchOf(first);
   const again = (attempt: number, stepId: string) => ({ batchId, stepId, attempt });
+  const worktree =
+    committed === undefined
+      ? {}
+      : {
+          worktree: {
+            repo: 'acme/api',
+            path: `/work/acme.api/attempts/${batchId}/act/1`,
+            branch: `foedrum/${batchId}/act/1`,
+            commit: committed.base,
+          },
+        };
   return [
     ...first,
     eventBuilders['input.received']({
@@ -135,8 +151,12 @@ const askedAgain = (
     }),
     eventBuilders['batch.resumed']({ batchId, action: 'answer' }),
     eventBuilders['step.scheduled']({ ...again(1, 'act'), deadlineAt: at }),
-    eventBuilders['step.started']({ ...again(1, 'act'), at }),
-    eventBuilders['step.finished']({ ...again(1, 'act'), at }),
+    eventBuilders['step.started']({ ...again(1, 'act'), at, ...worktree }),
+    eventBuilders['step.finished']({
+      ...again(1, 'act'),
+      at,
+      ...(committed === undefined ? {} : { tip: committed.tip }),
+    }),
     eventBuilders['step.scheduled']({
       ...again(2, 'check'),
       deadlineAt: at,
@@ -338,6 +358,29 @@ describe('decide answer: close, the answer that ends the batch on tap with no pu
     assert.deepEqual(
       events.map(({ type }) => type),
       ['input.received', 'batch.resumed', 'batch.on_tap'],
+    );
+  });
+
+  it('keeps the branch of the step that committed, which no push recorded, once the batch is on tap (ADR 0084)', () => {
+    const base = 'a'.repeat(40);
+    const again = askedAgain(
+      'report',
+      { ...asked, verdict: 'duplicate' },
+      { repo: 'acme/api', committed: { base, tip: 'b'.repeat(40) } },
+    );
+    const events = decided(again, answer(again, 'close'));
+    const state = fold([...again, ...events]);
+    const batch = state.batches.get('api-100');
+    assert.deepEqual(batch?.lane, { kind: 'on_tap', pullRequests: [] });
+    assert.deepEqual(batch?.taskTree, {
+      kind: 'attempt',
+      stepId: 'act',
+      attempt: 1,
+      repo: 'acme/api',
+    });
+    assert.deepEqual(
+      worktreeClaims(state, []).unpushed,
+      new Map([['foedrum/api-100/act/1', base]]),
     );
   });
 
