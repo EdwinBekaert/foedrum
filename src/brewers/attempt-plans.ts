@@ -22,6 +22,7 @@ import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   attemptRecipeOf,
   type Batch,
+  brewerRefOf,
   type Proof,
   roundRouteOf,
   type State,
@@ -369,11 +370,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   // left since; in its batch's recipe for an attempt that recorded none, undefined without one. A
   // prove attempt (ADR 1192g) has the brewer of the attempt it proves, not of its own step.
   const brewerOf = (ref: AttemptRef) => {
-    const proof = proofOf(ref);
-    const of =
-      proof === undefined
-        ? ref
-        : { batchId: proof.source.batch, stepId: proof.source.step, attempt: proof.source.attempt };
+    const of = brewerRefOf(state(), ref);
     const recipe = attemptRecipeOf(state(), of);
     return recipe === undefined ? undefined : brewers.find(recipe, of.stepId);
   };

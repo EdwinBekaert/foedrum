@@ -501,6 +501,20 @@ export const attemptRecipeOf = (state: State, ref: AttemptRef): string | undefin
 };
 
 /**
+ * The attempt whose brewer `ref` runs: the attempt a prove attempt proves, which runs its own
+ * step's none (ADR 1192g), else `ref` itself.
+ */
+export const brewerRefOf = (state: State, ref: AttemptRef): AttemptRef => {
+  const proof = state.batches
+    .get(ref.batchId)
+    ?.steps.get(ref.stepId)
+    ?.attempts.get(ref.attempt)?.proof;
+  return proof === undefined
+    ? ref
+    : { batchId: proof.source.batch, stepId: proof.source.step, attempt: proof.source.attempt };
+};
+
+/**
  * The type of the recipe `attemptRecipeOf` names, as its choice recorded it; undefined when that
  * choice recorded no type.
  */
