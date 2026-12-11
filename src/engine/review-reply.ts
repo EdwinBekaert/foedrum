@@ -11,7 +11,7 @@ import { type EffectKey, PushResult } from '../schemas/store.ts';
 import { commentId, effectMarker, type MarkedComment, markedComment } from './claim-effects.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import { type Batch, type State, unendedPullRequests } from './fold.ts';
+import { type Batch, type PathAttempt, type State, unendedPullRequests } from './fold.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { knownCommits, recordedPushes, unlinked } from './pull-request.ts';
@@ -85,8 +85,13 @@ interface DueThreadReply extends DueReply {
  * The commit the push of the round at place `at` of the path recorded: pushes are numbered by round,
  * and a round is one past the attempts routed back from the pull request up to this one.
  */
-const pushedBy = (state: State, batch: Batch, at: number): string | undefined => {
-  const routedBack = (batch.path ?? [])
+const pushedBy = (
+  state: State,
+  batch: Batch,
+  path: readonly PathAttempt[],
+  at: number,
+): string | undefined => {
+  const routedBack = path
     .slice(0, at + 1)
     .filter(
       ({ stepId, attempt }) =>
@@ -176,11 +181,12 @@ export const reviewReplyEffects = (options: ReviewReplyEffectsOptions): DriverEf
       if (batch === undefined) return [];
       // The round is done once its push is: the batch is On tap again, its pull request open.
       const isCommit = knownCommits(state, batchId);
+      const path = batch.path ?? [];
       return reviewAnswers(batch).flatMap((answer) => {
         const base = { batchId, stepId: answer.stepId, attempt: answer.attempt };
         if (!unendedPullRequests(batch).includes(answer.pullRequest)) return [];
         const { repo, number } = pullRequestOf(answer.pullRequest);
-        const commit = pushedBy(state, batch, answer.at);
+        const commit = pushedBy(state, batch, path, answer.at);
         const undone = (key: EffectKey): boolean => !state.effects.has(effectKey.encode(key));
         const summary = { ...base, effect: 'reply' };
         const summaryDue = undone(summary);
