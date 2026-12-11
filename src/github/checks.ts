@@ -184,7 +184,7 @@ export const githubCheckReader = (
     );
     // A job GitHub has no steps to give for counts its failure as before.
     if (answer.status !== 200) return undefined;
-    return checked(GitHubJob, answer.body, what).steps.map(({ name, conclusion }) =>
+    return checked(GitHubJob, answer.body, what).steps?.map(({ name, conclusion }) =>
       conclusion === null || conclusion === undefined
         ? { name }
         : { name, conclusion: conclusionOf(conclusion) },

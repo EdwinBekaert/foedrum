@@ -696,8 +696,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         driver.setCheckConcurrency(wanted.checkConcurrency);
       }
       if (wanted !== applied) {
-        lock.record(wanted);
         applied = wanted;
+        // The holder file only tells `foedrum status`: a write that fails stops no run.
+        try {
+          lock.record(wanted);
+        } catch (error) {
+          say(`the holder file could not record the counts: ${messageOf(error)}`);
+        }
       }
       polled('intake poll', parts, poll);
       polled('rack poll', parts, () => {

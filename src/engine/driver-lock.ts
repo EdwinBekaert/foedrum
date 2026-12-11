@@ -10,7 +10,15 @@
 // closes; any other open and close in the same process, even a read, would free the lock while the
 // driver still runs.
 
-import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
@@ -282,7 +290,10 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     record(counts) {
       if (!held || !holderIsOurs()) return;
       const { startedAt } = holder;
-      writeFileSync(holderPath, `${JSON.stringify({ pid, startedAt, ...counts })}\n`);
+      // Renamed over the file: `foedrum status` reads it while serve runs, never half written.
+      const partial = `${holderPath}.tmp`;
+      writeFileSync(partial, `${JSON.stringify({ pid, startedAt, ...counts })}\n`);
+      renameSync(partial, holderPath);
     },
     release() {
       if (!held) return;
