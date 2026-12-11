@@ -32,8 +32,13 @@ const sentenceOf = (state: State, batch: Batch): string => {
   return happened;
 };
 
+// The line of a proof held because its source issue changed (ADR 1192f), spread in so that the
+// record type-checks before and after the union holds the kind.
+const proofChangedWaits = { proof_changed: 'answer a question' };
+
 /** What each reason waits for, in the few words every surface shows after "waiting for you". */
 const WAITS: Readonly<Record<StuckCase['name'], string>> = {
+  ...proofChangedWaits,
   needs_input: 'answer a question',
   blocked: 'look at a failure',
   attempts_exhausted: 'look at a failure',

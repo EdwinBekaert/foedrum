@@ -4,7 +4,11 @@
 
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
-import { issueUrl, ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
+import {
+  issueUrl,
+  ORDER_CHANGED_QUESTION,
+  PROOF_CHANGED_QUESTION,
+} from '../engine/order-changes.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
@@ -126,6 +130,13 @@ export const formatStuck = (state: State): string => {
             ? [
                 `  issue: ${issueUrl(batch.repo, batch.issue)}`,
                 `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
+              ]
+            : []),
+          // The source issue that changed since its approval, and the one question.
+          ...(reason.kind === 'proof_changed'
+            ? [
+                `  issue: ${issueUrl(reason.repo, reason.issue)}`,
+                `  1. ${PROOF_CHANGED_QUESTION} (continue, skip)`,
               ]
             : []),
           // What the scan found, and the one question.

@@ -62,7 +62,7 @@ import {
 } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
-import type { OrderCheck } from './order-changes.ts';
+import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
@@ -1311,6 +1311,44 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return true;
   };
 
+  /**
+   * Whether the prove attempt `ref` waits for the engineer instead of starting: the issue of its
+   * source, a claimed order's, changed since the later of the source's approval and the proof's own
+   * (ADR 1192f). It reads the title, the body and the comments its source heard, as a brewer would.
+   * A Brewery source is never checked. A read that fails throws, as `changedOrder`'s does.
+   */
+  const changedProof = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
+    const state = log.state();
+    const attempt = attemptOf(state, ref);
+    const proof = attempt?.proof;
+    if (orderCheck === undefined || proof === undefined) return false;
+    const source = state.batches.get(proof.source.batch);
+    if (source?.repo === undefined) return false;
+    const ran = source.steps.get(proof.source.step)?.attempts.get(proof.source.attempt);
+    const heard = ran?.phase === 'finished' ? ran.commentsHeard : undefined;
+    const reads = {
+      heardUpTo: heardUpTo(heard, source.repo, source.issue),
+      approvedUpTo: attempt?.proofApproved?.upTo,
+    };
+    let changes: Awaited<ReturnType<OrderCheck>>;
+    try {
+      changes = await orderCheck(source, undefined, reads);
+    } catch (error) {
+      throw new Error(
+        `the source of a proof could not be checked for changes since its approval: ${messageOf(error)}`,
+      );
+    }
+    if (changes === undefined) return false;
+    issueHolding(batch.id, {
+      kind: 'proof_changed',
+      ...ref,
+      repo: source.repo,
+      issue: source.issue,
+      ...changes,
+    });
+    return true;
+  };
+
   // The batches it took with an attempt scheduled and not started: it moved that deadline on, or
   // started the attempt (ADR 0435).
   const taken = new Set<string>();
@@ -1390,7 +1428,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       // No attempt of a claimed order reads its issue once it changed since its approval.
-      if (await changedOrder(batch, ref)) {
+      if ((await changedOrder(batch, ref)) || (await changedProof(batch, ref))) {
         // Stuck now: the rest of its steps wait for the answer, and read nothing more.
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         refused.add(key);
