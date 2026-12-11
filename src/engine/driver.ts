@@ -239,6 +239,11 @@ export interface DriverOptions {
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
   /**
+   * Whether serve holds the Brewery now: a brew's check then queues behind the checks of merged
+   * trees serve runs. Not asked of serve itself. Never by default.
+   */
+  serveRuns?: () => boolean;
+  /**
    * Whether it opens an interactive step's session: `foedrum brew` on a terminal. A
    * driver that opens none, by default, parks such a step's attempt Stuck, waiting for a session.
    */
@@ -481,6 +486,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     holds = () => true,
     checkConcurrency,
     takesCheckSlot = () => false,
+    serveRuns = () => false,
     sessions = false,
     alsoCleans = [],
     effects,
@@ -594,9 +600,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
   // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
-  // it is serve and the attempt is a merged tree's check.
+  // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
   const starts = (ref: AttemptRef): boolean =>
-    (owner === CELLAR_OWNER && isMergedTree(ref)) ||
+    (isMergedTree(ref) && (owner === CELLAR_OWNER || serveRuns())) ||
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
   // The attempts this process started, by key: it stops their runs itself, so a retry of one it
   // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,

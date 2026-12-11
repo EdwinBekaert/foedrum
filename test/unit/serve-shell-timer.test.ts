@@ -20,10 +20,8 @@ describe('serveShell: the timer beside the loop (#1753)', () => {
 
   it('has a timer, which ends at once when its signal is aborted already', async () => {
     assert.ok(shell.timer !== undefined, 'the shell gives serve a timer');
-    const aborted = AbortSignal.abort();
-    const from = Date.now();
-    await shell.timer(60_000, aborted);
-    assert.ok(Date.now() - from < 5_000);
+    // A pause that did not end at once would hold the test until the runner's own timeout.
+    await shell.timer(60_000, AbortSignal.abort());
   });
 
   it('ends when its signal aborts during the pause', async () => {

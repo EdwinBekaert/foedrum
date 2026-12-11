@@ -52,6 +52,8 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
   it('goes on when its own write of the heartbeat fails', async () => {
     const inner = f.store;
     let failing = false;
+    let pauses = 0;
+    let pausesAtFailure = -1;
     f.store = {
       ...inner,
       withTransaction: (run) =>
@@ -61,6 +63,7 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
             putServeSeen: (at) => {
               if (failing) {
                 failing = false;
+                pausesAtFailure = pauses;
                 throw new Error('the disk is full');
               }
               tx.putServeSeen(at);
@@ -75,6 +78,7 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
       wait: timeline.wait,
       // The pause that ends in the timer's write: the next write is its own.
       timer: async (ms, signal) => {
+        pauses += 1;
         await timeline.wait(ms, signal);
         failing = slow;
       },
@@ -91,7 +95,8 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
       }),
     });
     assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));
-    assert.equal(failing, false, 'the timer’s write ran and failed');
+    assert.notEqual(pausesAtFailure, -1, 'the timer’s write ran and failed');
+    assert.ok(pauses > pausesAtFailure, 'the timer asked for another pause after the failure');
     assert.equal(slow, false, 'the cleanup ended');
   });
 });

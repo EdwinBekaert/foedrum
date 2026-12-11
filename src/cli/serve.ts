@@ -496,7 +496,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const runs = stopRuns.signal;
     signal.addEventListener('abort', () => stopRuns?.abort(), { once: true });
     // Beside the loop, which writes the heartbeat once for each tick: a tick that outlasts what a
-    // heartbeat counts for would read as no serve. A write that fails here fails the loop's next.
+    // heartbeat counts for would read as no serve. A write that fails is for the loop's next write
+    // to fail too, if it lasts; the timer goes on for the one that does not.
     const timer = shell.timer;
     beating =
       timer === undefined
@@ -504,11 +505,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         : (async () => {
             while (!runs.aborted) {
               await timer(HEARTBEAT_MS, runs);
-              if (!runs.aborted) {
+              if (runs.aborted) continue;
+              try {
                 await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
-              }
+              } catch {}
             }
-          })().catch(() => {});
+          })();
     merged =
       shell.mergedTree === undefined
         ? undefined

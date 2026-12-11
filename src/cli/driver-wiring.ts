@@ -32,7 +32,7 @@ import {
   type RepositoryWorktrees,
   repositoryOf,
 } from '../engine/driver.ts';
-import type { DriverLock } from '../engine/driver-lock.ts';
+import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf } from '../engine/fold.ts';
@@ -71,6 +71,7 @@ import { githubStatusComments } from '../github/status-comments.ts';
 import { githubSubIssues } from '../github/sub-issues.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
+import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
 import type { ServeShell } from './serve.ts';
@@ -612,6 +613,7 @@ export const wireDriver = async (
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: attempts.mutates,
+    serveRuns: () => driverRuns(setup.workRoot, CELLAR_OWNER),
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     free,
