@@ -2,7 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
-import { allInClaudeFolder } from '../schemas/claude-folder.ts';
+import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type AttemptReads,
@@ -1764,6 +1764,14 @@ function answerFindings(
   if (problems.length > 0) {
     throw new Refusal(
       `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
+    );
+  }
+  const underClaude = roundsOut.open.flatMap((finding, at) =>
+    fix.includes(at + 1) && findingInClaudeFolder(finding) ? [at + 1] : [],
+  );
+  if (underClaude.length > 0) {
+    throw new Refusal(
+      `finding ${underClaude.join(', ')} cannot be fixed: no brewer can change a file under .claude/: ignore it with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>`,
     );
   }
   const worded = Object.values(lists.words ?? {}).flat();

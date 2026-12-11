@@ -19,6 +19,13 @@ import { plainReason } from './supervisor.ts';
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
 
+/** What a person types for open findings that are all left for a person: no brewer can fix them. */
+const IGNORE_ANSWER = 'ignore <numbers>';
+
+/** What a person types after `foedrum answer <n>` for the findings of `roundsOut`, when it lists any. */
+export const findingsAnswer = (roundsOut: RoundsOut | undefined): string =>
+  roundsOut !== undefined && leftForPerson(roundsOut) ? IGNORE_ANSWER : FINDINGS_ANSWER;
+
 /** What a person may add to any answer: words for the session or the round that reads the answer. */
 const NOTE = '[--note "<text>"]';
 
@@ -40,7 +47,9 @@ export const answerForms = {
 };
 
 /** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
-const listsProposals = ({ questions }: Extract<StuckReason, { kind: 'needs_input' }>): boolean =>
+export const listsProposals = ({
+  questions,
+}: Extract<StuckReason, { kind: 'needs_input' }>): boolean =>
   questions.some(({ lessons }) => lessons !== undefined);
 
 /** The forms of `answer` at a stop of `reason` that takes typed words; none at another stop. */
@@ -196,6 +205,9 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       ];
     // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
+      if (reason.roundsOut !== undefined && leftForPerson(reason.roundsOut)) {
+        return [answer(IGNORE_ANSWER, 'ignore each open finding by its number')];
+      }
       return [
         answer(
           reason.roundsOut === undefined ? FINDINGS_ANSWER : `${FINDINGS_ANSWER} ${NOTE}`,
