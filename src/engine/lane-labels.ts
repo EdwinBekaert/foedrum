@@ -49,8 +49,10 @@ export const laneLabel = (
         case 'plan_review':
           return 'foedrum:awaiting-approval';
         case 'needs_input':
-        // An issue that changed since its approval waits for continue or stop.
+        // An issue that changed since its approval waits for continue or stop, or for continue or
+        // skip when a proof runs it again.
         case 'order_changed':
+        case 'proof_changed':
         // An issue that holds what looks like a secret waits for continue, keep or stop.
         case 'sanitize':
         // A refused push waits for stop.

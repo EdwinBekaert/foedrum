@@ -426,6 +426,7 @@ export const openSqliteEventStore = (
       case 'order.approved':
       case 'order.checked':
       case 'order.kept':
+      case 'proof.approved':
       case 'push.allowed':
       case 'sub_order.merged':
       case 'sub_order.dropped':

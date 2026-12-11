@@ -221,8 +221,27 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
   };
   const question = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'unclear' };
 
+  // A proof held because its source issue changed (ADR 1192f), spread in so that the record
+  // type-checks before and after the union holds the kind.
+  const proofChangedRows: Record<'proof_changed', [StuckReason, WaitingFor]> = {
+    proof_changed: [
+      {
+        kind: 'proof_changed',
+        stepId: 'prove',
+        attempt: 2,
+        repo: 'acme/web',
+        issue: 908,
+        changes: [{ what: 'body', by: 'stranger', at }],
+        more: 0,
+        upTo: at,
+      } as unknown as StuckReason,
+      { kind: 'answer' },
+    ],
+  };
+
   /** Every reason, so a new one fails to typecheck here until it has a case. */
   const reasons: Record<Exclude<StuckReason['kind'], 'plan_review'>, [StuckReason, WaitingFor]> = {
+    ...proofChangedRows,
     needs_input: [
       { kind: 'needs_input', stepId: 'plan', questions: [question] },
       { kind: 'answer' },

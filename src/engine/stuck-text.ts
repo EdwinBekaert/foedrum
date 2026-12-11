@@ -61,6 +61,8 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
       return leftForPerson(reason.roundsOut) ? [IGNORE_ANSWER] : answerForms.findings;
     case 'order_changed':
       return ['continue', 'stop'];
+    case 'proof_changed':
+      return ['continue', 'skip'];
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'sanitize':
@@ -166,6 +168,8 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
   sanitize:
     'whether the secret is edited out of the issue, or what the scan found is no secret, or the batch ends',
+  proof_changed:
+    'whether the issue as it is now is still the one to prove, or the proof is left out',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
 };
 
@@ -216,6 +220,11 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
+    case 'proof_changed':
+      return [
+        answer('continue', 'run the proof on the issue as it is now'),
+        answer('skip', 'leave this proof out'),
+      ];
     case 'push_refused':
       return [
         answer('allow "..."', 'let the push of this commit go, with your reason'),
@@ -369,6 +378,8 @@ export const cannotTellText = (
         return batch.repo === undefined
           ? "the order's issue"
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
+      case 'proof_changed':
+        return `the issue at ${command(issueUrl(reason.repo, reason.issue))}`;
       case 'push_refused':
         return 'the findings above';
       case 'attempts_exhausted':

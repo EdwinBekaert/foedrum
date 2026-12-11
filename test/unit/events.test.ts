@@ -20,6 +20,7 @@ import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
   eventBuilders,
+  proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
   type Unbuilt,
@@ -79,12 +80,25 @@ const proofChosen = proofChosenEvent({
 });
 const proofChosenValid = { 'proof.chosen': proofChosen };
 
+// A person's continue approved the source issue of a prove attempt as it was up to `upTo` (ADR 1192f),
+// spread into `valid` in the same way.
+const proofApproved = proofApprovedEvent({
+  batchId: 'b1',
+  stepId: 'prove',
+  attempt: 2,
+  upTo: '2026-11-10T11:00:00Z',
+  by: 'octocat',
+  via: 'terminal',
+});
+const proofApprovedValid = { 'proof.approved': proofApproved };
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
 const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
   ...proofChosenValid,
+  ...proofApprovedValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
@@ -346,6 +360,23 @@ const rejects = (
 ) => {
   assert.equal(schema.safeParse(value).success, false);
 };
+/** The schema refuses the value with one issue, at `path`: a near miss refused for another reason fails. */
+const rejectsAt = (
+  schema: {
+    safeParse: (value: unknown) => {
+      error?: { issues: readonly { path: readonly PropertyKey[] }[] };
+    };
+  },
+  value: unknown,
+  path: (string | number)[],
+) => {
+  const { error } = schema.safeParse(value);
+  assert.ok(error, 'the schema accepted the value');
+  assert.deepEqual(
+    error.issues.map((issue) => issue.path),
+    [path],
+  );
+};
 
 // Each use sets its own dependencies.
 const threeSubOrders = eventBuilders['order.decomposed']({
@@ -445,6 +476,23 @@ describe('Event', () => {
       rejects(Event, { ...proofChosen, source: { ...source, step: '../gauge' } });
       rejects(Event, { ...proofChosen, source: { ...source, commit: 'a'.repeat(40) } });
       rejects(Event, { ...proofChosen, extra: true });
+    });
+  });
+
+  describe('proof.approved records a continue that approved one proof alone (ADR 1192f)', () => {
+    it('holds the attempt, the time it approves up to, and who did it from where, as required', () => {
+      accepts(Event, proofApproved);
+      for (const key of ['batchId', 'stepId', 'attempt', 'upTo', 'by', 'via']) {
+        rejectsAt(Event, without(proofApproved, key), [key]);
+      }
+    });
+
+    it('takes a positive attempt, a time and a known surface, and no other field', () => {
+      accepts(Event, proofApproved);
+      rejectsAt(Event, { ...proofApproved, attempt: 0 }, ['attempt']);
+      rejectsAt(Event, { ...proofApproved, upTo: 'yesterday' }, ['upTo']);
+      rejectsAt(Event, { ...proofApproved, via: 'email' }, ['via']);
+      rejectsAt(Event, { ...proofApproved, extra: true }, []);
     });
   });
 
@@ -1325,9 +1373,24 @@ describe('Surface', () => {
 });
 
 describe('StuckReason', () => {
+  // A proof whose source issue changed after its approval (ADR 1192f), spread in so that the record
+  // type-checks before and after the union holds the kind.
+  const proofChangedReasons = {
+    proof_changed: {
+      kind: 'proof_changed',
+      stepId: 'prove',
+      attempt: 2,
+      repo: 'acme/web',
+      issue: 908,
+      changes: [{ what: 'comment', comment: 501, at: '2026-11-10T11:30:00Z' }],
+      more: 0,
+      upTo: '2026-11-10T11:30:00Z',
+    } as unknown as StuckReason,
+  };
   // Typed as a record so that adding or removing a kind fails the typecheck until this list follows;
   // the secret scan's `sanitize` is written out by its own tests (test/unit/order-secret-events.test.ts).
   const reasons: Record<Exclude<StuckReason['kind'], 'sanitize'>, StuckReason> = {
+    ...proofChangedReasons,
     needs_input: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     blocked: {
       kind: 'blocked',

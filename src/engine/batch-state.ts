@@ -124,6 +124,7 @@ const stuckFor = (
     case 'needs_input':
     case 'order_changed':
     case 'sanitize':
+    case 'proof_changed':
     case 'push_refused':
       return { kind: 'answer' };
     case 'waiting_for_session':

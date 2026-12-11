@@ -202,6 +202,7 @@ function rule(state: State, event: Event): string | undefined {
     case 'attempt.read':
     // decide records it right after the step.scheduled it names, which has the lane rules.
     case 'proof.chosen':
+    case 'proof.approved':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);

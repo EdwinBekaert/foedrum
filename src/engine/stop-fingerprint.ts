@@ -32,6 +32,7 @@ export function stopFingerprint(reason: StuckReason): string {
     case 'plan_review':
     case 'order_changed':
     case 'sanitize':
+    case 'proof_changed':
     case 'push_refused':
     case 'stopped':
       return `${reason.kind}:${reason.stepId}`;

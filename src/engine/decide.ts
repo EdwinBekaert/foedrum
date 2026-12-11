@@ -70,6 +70,7 @@ import {
   orderKey,
   orderOfBatch,
   type Proof,
+  type ProofApproval,
   pauseOf,
   roundRouteOf,
   runningAttempt,
@@ -81,7 +82,11 @@ import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './gu
 import { same } from './issue-claims.ts';
 import { readAccepted } from './learning-list.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
-import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
+import {
+  ORDER_CHANGED_QUESTION,
+  type OrderChanges,
+  PROOF_CHANGED_QUESTION,
+} from './order-changes.ts';
 import { ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
@@ -316,6 +321,15 @@ export type EngineCommand =
   | { kind: 'await_session'; batchId: string; stepId: string; attempt: number }
   /** A claimed order's issue changed since its approval, before `attempt` read it. */
   | ({ kind: 'order_changed'; batchId: string; stepId: string; attempt: number } & OrderChanges)
+  /** The issue a prove attempt runs again changed since its approval, before `attempt` read it. */
+  | ({
+      kind: 'proof_changed';
+      batchId: string;
+      stepId: string;
+      attempt: number;
+      repo: string;
+      issue: number;
+    } & OrderChanges)
   /**
    * The secret scan of a claimed order's issue found what looks like a secret in the text its
    * brewers would read, before `attempt` read it: the first findings and how many more.
@@ -476,10 +490,11 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     // No step yet to skip, answer or rewind to: route it again, choose a recipe, or cancel it.
     case 'routing':
       return ['retry', 'recipe', 'cancel'];
-    // The one question: continue with the issue as it is, or stop.
+    // The one question: continue with the issue as it is, or stop (or skip, for a proof).
     // The one question of a secret in the issue: continue, keep or stop.
     // The one question of a refused push: stop, or cancel.
     case 'order_changed':
+    case 'proof_changed':
     case 'sanitize':
     case 'push_refused':
       return ['answer', 'cancel'];
@@ -679,6 +694,9 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     case 'sanitize':
       sanitize(draft, command);
+      break;
+    case 'proof_changed':
+      proofChanged(draft, command);
       break;
     case 'mark_failing': {
       const { batchId, pass, summary, since, reading } = command;
@@ -1273,12 +1291,15 @@ const stoppedRunning = (each: Attempt): boolean =>
  * Schedules again the proof of each rule of the round whose latest attempt of the prove step
  * `proveId` did not succeed, with the marks `marks` gives that attempt. A Stuck names a step, not an
  * attempt, and abandons the others still running, so the one it stopped is not the step's latest.
+ * The proof of attempt `approving.attempt` is scheduled with its approval; a proof a person
+ * skipped is left out.
  */
 function resumeProofs(
   draft: Draft,
   batchId: string,
   proveId: string,
   marks: (each: Attempt) => { route?: ScheduleRoute; retry?: true; answered?: true },
+  approving?: { attempt: number; approval: ProofApproval | undefined },
 ): void {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
@@ -1290,9 +1311,29 @@ function resumeProofs(
   }
   for (const each of latest.values()) {
     if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
-    schedule(draft, batchId, proveId, { ...marks(each), of: each.attempt });
+    const approved = approving?.attempt === each.attempt ? approving.approval : undefined;
+    // The stop that held it is answered by now, whether the answer was a continue or a skip.
+    if (approved === undefined && skipped(batch, proveId, each)) continue;
+    schedule(draft, batchId, proveId, {
+      ...marks(each),
+      of: each.attempt,
+      ...(approved === undefined ? {} : { approved }),
+    });
   }
 }
+
+/**
+ * Whether a person's skip left out the proof `each` of the prove step `proveId`: the stop that held
+ * it was answered, and a continue would have scheduled a later attempt of the proof.
+ */
+const skipped = (batch: Batch, proveId: string, each: Attempt): boolean =>
+  batch.stops?.some(
+    ({ reason, resolution }) =>
+      reason.kind === 'proof_changed' &&
+      reason.stepId === proveId &&
+      reason.attempt === each.attempt &&
+      resolution?.command === 'answer',
+  ) === true;
 
 /**
  * Asks the list of `listed` with the question its attempt ended with, once no attempt of its prove
@@ -1795,25 +1836,60 @@ function sanitize(draft: Draft, command: Extract<Command, { kind: 'sanitize' }>)
 }
 
 /**
+ * Parks the scheduled prove attempt whose source issue changed since its approval, before it starts
+ * (ADR 1192f). The prove attempts of a step run side by side, so it need not be the latest.
+ */
+function proofChanged(draft: Draft, command: Extract<Command, { kind: 'proof_changed' }>): void {
+  const { batchId, stepId, attempt, repo, issue, changes, more, upTo } = command;
+  const batch = requireLane(draft.batch(batchId), 'proof_changed', ['brewing']);
+  const name = attemptName(batch, stepId, attempt);
+  const held = running(batch, stepId, attempt);
+  if (held.phase !== 'scheduled') throw new Refusal(`${name} has started`);
+  if (held.proof === undefined) throw new Refusal(`${name} proves nothing`);
+  stick(draft, batchId, {
+    kind: 'proof_changed',
+    stepId,
+    attempt,
+    repo,
+    issue,
+    changes: [...changes],
+    more,
+    upTo,
+  });
+}
+
+/**
  * Resumes the batch and schedules the attempt of `stepId` as it was scheduled, never as an answer a
  * brewer reads, with the group's other children abandoned with it: what a continue and an allow
- * do after their own event.
+ * do after their own event. The answer to a held proof names it in `held`: its continue, with the
+ * approval it records, or its skip, with none, after which the list is asked once the other proofs
+ * ended.
  */
 function resumeAsScheduled(
   draft: Draft,
   { batchId, by, via }: Pick<Extract<Command, { kind: 'answer' }>, 'batchId' | 'by' | 'via'>,
   stepId: string,
+  held?: { attempt: number; approval: ProofApproval | undefined },
 ): void {
   const batch = draft.batch(batchId);
   const step = batch.steps.get(stepId);
   const asked = step === undefined ? undefined : latestAttempt(step);
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
-  if (listProvedBy(recipeOf(draft, batch), stepId) !== undefined) {
-    resumeProofs(draft, batchId, stepId, ({ route, retry, answered }) => ({
-      ...(route === undefined ? {} : { route }),
-      ...(retry === undefined ? {} : { retry }),
-      ...(answered === undefined ? {} : { answered }),
-    }));
+  const listed = listProvedBy(recipeOf(draft, batch), stepId);
+  if (listed !== undefined) {
+    resumeProofs(
+      draft,
+      batchId,
+      stepId,
+      ({ route, retry, answered }) => ({
+        ...(route === undefined ? {} : { route }),
+        ...(retry === undefined ? {} : { retry }),
+        ...(answered === undefined ? {} : { answered }),
+      }),
+      held,
+    );
+    if (held !== undefined && held.approval === undefined)
+      askProved(draft, batchId, listed, stepId);
     return;
   }
   schedule(draft, batchId, stepId, {
@@ -1895,6 +1971,35 @@ function continueKeepOrStop(
         `type ${typedAnswers(called, answerFormsOf(reason))}, not "${only.answer}"`,
       );
     }
+  }
+}
+
+/**
+ * The engineer's answer to a held proof (ADR 1192f): `continue` approves its source issue up to the
+ * changes it was shown, for that proof alone and never as the source's own approval, and schedules
+ * the proof again; `skip` leaves that proof out and asks the list once the others ended.
+ */
+function continueOrSkip(
+  draft: Draft,
+  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { stepId, attempt, upTo }: Extract<StuckReason, { kind: 'proof_changed' }>,
+): void {
+  const [only, ...rest] = answers;
+  if (only?.q !== PROOF_CHANGED_QUESTION || rest.length > 0) {
+    throw new Refusal(`batch ${batchId} asks one question: ${PROOF_CHANGED_QUESTION}`);
+  }
+  switch (only.answer) {
+    case 'continue':
+      resumeAsScheduled(draft, { batchId, by, via }, stepId, {
+        attempt,
+        approval: { upTo, by, via },
+      });
+      return;
+    case 'skip':
+      resumeAsScheduled(draft, { batchId, by, via }, stepId, { attempt, approval: undefined });
+      return;
+    default:
+      throw new Refusal(`answer continue or skip, not "${only.answer}"`);
   }
 }
 
@@ -2116,17 +2221,20 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     answerFindings(draft, command, command.findings, reason);
     return;
   }
-  // No brewer reads the answer to a changed order, a secret in the issue, a refused push or a recipe
-  // choice, so a note there is refused rather than lost.
+  // No brewer reads the answer to a changed order or proof, a secret in the issue, a refused push
+  // or a recipe choice, so a note there is refused rather than lost.
   const noNote =
-    reason.kind === 'order_changed' || reason.kind === 'sanitize' || reason.kind === 'push_refused'
+    reason.kind === 'order_changed' ||
+    reason.kind === 'proof_changed' ||
+    reason.kind === 'sanitize' ||
+    reason.kind === 'push_refused'
       ? answerFormsOf(reason)
       : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
         ? [answerForms.recipe]
         : undefined;
   if (command.note !== undefined && noNote !== undefined) {
     throw new Refusal(
-      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order, a secret in the issue, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order or proof, a secret in the issue, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
     );
   }
   if (reason.kind === 'sanitize') {
@@ -2135,6 +2243,10 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
   }
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
+    return;
+  }
+  if (reason.kind === 'proof_changed') {
+    continueOrSkip(draft, command, reason);
     return;
   }
   if (reason.kind === 'push_refused') {
@@ -2324,6 +2436,7 @@ function schedule(
     answered,
     rewound,
     proof,
+    approved,
     of,
   }: {
     route?: ScheduleRoute;
@@ -2332,6 +2445,8 @@ function schedule(
     rewound?: true;
     /** A prove attempt's: the proposal it proves and its source, recorded right after the schedule. */
     proof?: Proof;
+    /** A held proof's: the approval of its source issue, recorded right after the proof. */
+    approved?: ProofApproval;
     /** The attempt a retry runs again, the step's latest when none is named. */
     of?: number;
   } = {},
@@ -2350,9 +2465,12 @@ function schedule(
   }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   const attempt = Math.max(0, ...attempts) + 1;
-  // Any later attempt of a prove step proves what the attempt it follows proved, never what a later
-  // one does: only the end of a list chooses a proof.
-  const proved = proof ?? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1)?.proof;
+  // Any later attempt of a prove step proves what the attempt it follows proved, and holds the
+  // approval it held, never what a later one does: only the end of a list chooses a proof.
+  const before =
+    proof === undefined ? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1) : undefined;
+  const proved = proof ?? before?.proof;
+  const approval = approved ?? before?.proofApproved;
   draft.push({
     type: 'step.scheduled',
     batchId,
@@ -2364,8 +2482,12 @@ function schedule(
     ...(answered === undefined ? {} : { answered }),
     ...(rewound === undefined ? {} : { rewound }),
   });
-  if (proved !== undefined)
+  if (proved !== undefined) {
     draft.push({ type: 'proof.chosen', batchId, stepId, attempt, ...proved });
+    if (approval !== undefined) {
+      draft.push({ type: 'proof.approved', batchId, stepId, attempt, ...approval });
+    }
+  }
 }
 
 /**

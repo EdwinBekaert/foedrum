@@ -82,10 +82,33 @@ export const proofChosenEvent = (overrides: Record<string, unknown> = {}): Proof
 
 const proofChosenBuilder = { 'proof.chosen': proofChosenEvent };
 
+type ProofApprovedOf = Extract<Event, { type: 'proof.approved' }>;
+/** The proof.approved event; any Event while the union does not hold it yet. */
+type ProofApproved = [ProofApprovedOf] extends [never] ? Event : ProofApprovedOf;
+
+/**
+ * A proof.approved event: a person's continue approved the source issue of the prove attempt `attempt`
+ * as it was up to `upTo` (ADR 1192f). Typed as it is, and spread into `eventBuilders` below, so the
+ * typecheck passes before and after the union holds the event.
+ */
+export const proofApprovedEvent = (overrides: Record<string, unknown> = {}): ProofApproved =>
+  ({
+    type: 'proof.approved',
+    batchId: 'b1',
+    stepId: 'prove',
+    attempt: 1,
+    upTo: at,
+    ...who,
+    ...overrides,
+  }) as unknown as ProofApproved;
+
+const proofApprovedBuilder = { 'proof.approved': proofApprovedEvent };
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
   ...proofChosenBuilder,
+  ...proofApprovedBuilder,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

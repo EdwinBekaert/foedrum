@@ -771,6 +771,18 @@ export const StuckReason = z.discriminatedUnion('kind', [
     found: z.array(OrderSecret).min(1).max(MOST_ORDER_SECRETS),
     more: Count,
   }),
+  // The issue `repo`#`issue` that the prove attempt `attempt` of `stepId` runs again changed after
+  // its approval, as `order_changed` lists it (ADR 1192f).
+  z.strictObject({
+    kind: z.literal('proof_changed'),
+    stepId: StepId,
+    attempt: Attempt,
+    repo: Repo,
+    issue: IssueNumber,
+    changes: z.array(OrderChange).min(1).max(MOST_ORDER_CHANGES),
+    more: Count,
+    upTo: Timestamp,
+  }),
   // The secret scan refused the push of `commit` at the openPullRequest step `stepId`: the first
   // findings, each with its line where it has one, and how many more the ledger keeps.
   z.strictObject({
@@ -1405,6 +1417,15 @@ export const Event = z.discriminatedUnion('type', [
     ...step,
     proposal: PathSafeId,
     source: ProposalSource,
+  }),
+  // A person's "continue" approved the source issue of the scheduled prove attempt as it was up to
+  // `upTo`, for that proof alone: the source's own approval is unchanged (ADR 1192f).
+  z.strictObject({
+    type: z.literal('proof.approved'),
+    ...step,
+    upTo: Timestamp,
+    by: NonEmpty,
+    via: Surface,
   }),
 ]);
 export type Event = z.infer<typeof Event>;

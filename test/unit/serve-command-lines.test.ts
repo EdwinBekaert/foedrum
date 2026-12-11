@@ -8,7 +8,7 @@ import { commandLines } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, proofApprovedEvent, recipeChosenBy } from '../helpers/events.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
 
@@ -180,6 +180,13 @@ const rows: Row[] = [
     name: 'a continue that approves a claimed issue',
     events: [eventBuilders['order.approved']({ batchId: '12-1' })],
     line: /^#12 .*\b(approved|continued)\b.* by ada via terminal\b/,
+  },
+  {
+    // Typed through a string so that the row type-checks before and after the union holds the event.
+    covers: 'proof.approved' as string as Event['type'],
+    name: 'a continue that approves the source issue of one proof',
+    events: [proofApprovedEvent({ batchId: '12-1' })],
+    line: /^#12 .*\bproof\b.*\bapproved\b.* by ada via terminal\b/,
   },
   {
     covers: 'push.allowed',

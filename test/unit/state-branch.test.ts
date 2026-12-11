@@ -25,6 +25,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import {
   attemptReadEvent,
   eventBuilders,
+  proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
   type Unbuilt,
@@ -97,9 +98,14 @@ describe('logPathOf', () => {
   const proofChosenPlaced: { 'proof.chosen': [Event, string] } = {
     'proof.chosen': [proofChosenEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
+  // A proof's approval goes with its batch as well (ADR 1192f), spread in the same way.
+  const proofApprovedPlaced: { 'proof.approved': [Event, string] } = {
+    'proof.approved': [proofApprovedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...attemptReadPlaced,
     ...proofChosenPlaced,
+    ...proofApprovedPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),
