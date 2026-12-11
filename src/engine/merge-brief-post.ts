@@ -25,7 +25,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { leftByMark, lensRounds, MOST_FINDINGS_LISTED, roundFindings } from './lens-rounds.ts';
+import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -388,24 +388,31 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
- * one the approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges.
+ * one an approving Taster marked as there before the change, which is filed in the Brewery once the
+ * pull request merges, as are those an earlier approving round marked that no later round raised
+ * again.
  */
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
-    const round = lensRounds(steps.batch, stepId).find(
-      ({ attempt }) => attempt === succeeded?.attempt,
-    );
-    const marked = round === undefined ? [] : leftByMark(round);
+    const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
     const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
       finding,
-      filed: marked[at] === true,
+      filed: marks[latest]?.[at] === true,
     }));
-    const unfiled = findings.slice(mostFindings).some(({ filed }) => filed);
+    const earlier = rounds.flatMap((round, nth) =>
+      nth === latest
+        ? []
+        : roundFindings(round.ran).flatMap((finding, at) =>
+            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
+          ),
+    );
+    const unfiled = marks.some((round, nth) =>
+      round.some((marked, at) => marked && filed[nth]?.[at] !== true),
+    );
     return capped(
       stepId,
-      findings,
+      [...findings, ...earlier],
       mostFindings,
       ({ finding, filed }) => {
         const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;

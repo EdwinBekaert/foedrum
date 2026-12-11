@@ -234,6 +234,8 @@ export type EngineCommand =
       parentBatchId?: string;
       /** A sub-order's plan entry. */
       plan?: PlanOrigin;
+      /** The claimed target issue's title, as the pass that claimed it listed it. */
+      title?: string;
     }
   | { kind: 'route'; batchId: string; recipe: string; reason: string; source: 'label' | 'router' }
   | {
@@ -537,7 +539,7 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push(command.event);
       break;
     case 'order': {
-      const { batchId, order, parentBatchId, plan } = command;
+      const { batchId, order, parentBatchId, plan, title } = command;
       // The intake's claim of a target issue waits on the code host between its read and this
       // order, so `foedrum order` may have ordered the issue in between.
       if (order.repo !== undefined) refuseOrder(draft.state, batchId, order, busy);
@@ -559,6 +561,7 @@ function run(draft: Draft, command: Command): Event[] {
         ...(plan === undefined ? {} : { plan: { ...plan } }),
         routeBy: draft.after(draft.context.routingMs),
         at: draft.after(0),
+        ...(title === undefined ? {} : { title }),
       });
       break;
     }

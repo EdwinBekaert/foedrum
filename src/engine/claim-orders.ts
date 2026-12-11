@@ -79,19 +79,48 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
   return found;
 };
 
+/** A claimed target issue, and when its batch was ordered. */
+export interface OpeningClaim {
+  repo: string;
+  issue: number;
+  at: string | undefined;
+  /** The target issue's title when the intake claimed it. */
+  title?: string | undefined;
+}
+
 /**
- * Whether a claimed batch that has not ended has no Brewery issue recorded yet: the issue it opens
- * carries the target issue's recipe label from its opening, and the open effect stays due until the
- * ledger records it, so until then the intake cannot tell it from an order of the Brewery's own,
- * whatever lane the batch is in.
+ * The claimed batches that have not ended and have no Brewery issue recorded yet: the issue each
+ * opens carries the target issue's recipe label from its opening, and the open effect stays due
+ * until the ledger records it, so until then the intake cannot tell it from an order of the
+ * Brewery's own, whatever lane the batch is in.
  */
-export const claimOpening = (state: State): boolean => {
-  for (const batch of state.batches.values()) {
-    if (batch.repo === undefined || dueStandingOf(state, batch, batch.repo) !== 'held') continue;
-    if (claimOrderOf(state, batch.id).issue === undefined) return true;
-  }
-  return false;
-};
+export const openingClaims = (state: State): OpeningClaim[] =>
+  [...state.batches.values()].flatMap((batch) =>
+    batch.repo !== undefined &&
+    dueStandingOf(state, batch, batch.repo) === 'held' &&
+    claimOrderOf(state, batch.id).issue === undefined
+      ? [{ repo: batch.repo, issue: batch.issue, at: batch.orderedAt, title: batch.claimedTitle }]
+      : [],
+  );
+
+/** Whether a claimed batch has no Brewery issue recorded yet (`openingClaims`). */
+export const claimOpening = (state: State): boolean => openingClaims(state).length > 0;
+
+/** The code host stamps `created` and the driver's clock stamps the claim, which may differ a little. */
+const clockSkewMs = 30_000;
+
+/**
+ * Whether the Brewery issue `found` can be the one `claim` opens: created no earlier than the claim
+ * and titled as its target issue, `title`. What the log or the listing does not say never rules it
+ * out.
+ */
+export const mayBeOpenedBy = (
+  claim: OpeningClaim,
+  found: { created: string; title?: string | undefined },
+  title: string | undefined,
+): boolean =>
+  (claim.at === undefined || Date.parse(found.created) >= Date.parse(claim.at) - clockSkewMs) &&
+  (title === undefined || found.title === undefined || found.title === title);
 
 /**
  * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its

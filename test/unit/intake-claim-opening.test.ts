@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { claimOpening } from '../../src/engine/claim-orders.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
-import { intakeQueue } from '../../src/engine/intake.ts';
+import { intakeQueue, type Listing } from '../../src/engine/intake.ts';
 import type { Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -143,5 +143,71 @@ describe('the intake queue while a claim opens its Brewery issue (ADR 1381)', ()
       eventBuilders['effect.applied']({ key: orderIssueOf('web-7'), result: 30 }),
     );
     assert.deepStrictEqual(queued(state), []);
+  });
+});
+
+describe('the intake queue holds back only a Brewery issue the opening claim can have made', () => {
+  const claimedAt = '2026-10-23T09:00:00.000Z';
+  const before = '2026-10-23T08:59:00.000Z';
+  const after = '2026-10-23T09:00:30.000Z';
+  const targetTitle = 'Add a --json flag';
+  const claimedWeb7 = eventBuilders['batch.ordered']({
+    batchId: 'web-7',
+    order: { issue: 7, repo: 'acme/web' },
+    routeBy,
+    at: claimedAt,
+  });
+  /** A recipe-labelled Brewery issue of alice's, as the listing gives it, with its title and creation time. */
+  const written = (title: string, created: string): TargetIssue => ({
+    number: 30,
+    state: 'open',
+    pullRequest: false,
+    labels: ['recipe:nip'],
+    milestone: undefined,
+    assignees: [],
+    author: 'alice',
+    created,
+    blockedBy: 0,
+    title,
+  });
+  /** The listing of the claimed repository, with the claim's target issue in it under `targetTitle`. */
+  const web: Listing = {
+    repository: { repo: 'acme/web', alias: 'web', filter: { labels: ['foedrum'] } },
+    issues: [
+      {
+        number: 7,
+        state: 'open',
+        pullRequest: false,
+        labels: ['foedrum'],
+        milestone: undefined,
+        assignees: ['alice'],
+        author: 'alice',
+        created: createdOf(7),
+        blockedBy: 0,
+        title: targetTitle,
+      },
+    ],
+  };
+  const queued = (found: TargetIssue): number[] =>
+    intakeQueue(
+      stateOf(claimedWeb7),
+      { brewery: [found], repositories: [web] },
+      { authors: ['alice', 'bob'], claimant: alice },
+    ).map(({ order }) => order.issue);
+
+  it('orders an older Brewery issue of the claimant with another title', () => {
+    assert.deepStrictEqual(queued(written('Plan the release', before)), [30]);
+  });
+
+  it('orders a Brewery issue of the claimant created after the claim with another title', () => {
+    assert.deepStrictEqual(queued(written('Plan the release', after)), [30]);
+  });
+
+  it("orders a Brewery issue of the claimant titled as the target issue that was created before the claim, which the claim's cannot be", () => {
+    assert.deepStrictEqual(queued(written(targetTitle, before)), [30]);
+  });
+
+  it('orders none for a Brewery issue of the claimant created after the claim and titled as its target issue: regression test', () => {
+    assert.deepStrictEqual(queued(written(targetTitle, after)), []);
   });
 });

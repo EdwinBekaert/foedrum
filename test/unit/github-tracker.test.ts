@@ -47,6 +47,7 @@ describe('githubTargetTracker', () => {
       assert.deepStrictEqual(await tracker.issues('acme/web'), [
         {
           number: 7,
+          title: 'Add a dark theme',
           state: 'open',
           pullRequest: false,
           labels: ['foedrum', 'ui'],
@@ -59,6 +60,7 @@ describe('githubTargetTracker', () => {
         },
         {
           number: 8,
+          title: 'A pull request, listed among the issues',
           state: 'open',
           pullRequest: true,
           labels: ['foedrum'],
@@ -71,6 +73,7 @@ describe('githubTargetTracker', () => {
         // A deleted account is nobody, so never an allow-listed author.
         {
           number: 9,
+          title: 'Opened by an account that was deleted since',
           state: 'open',
           pullRequest: false,
           labels: [],

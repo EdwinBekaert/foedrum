@@ -43,7 +43,7 @@ import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { claimOrderOf, orderRefOf } from './claim-orders.ts';
+import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
@@ -661,6 +661,8 @@ export interface Batch {
   decomposed?: true;
   /** When it was ordered; absent for an order that did not record it. */
   orderedAt?: string;
+  /** The title its claimed target issue had when the intake claimed it; absent otherwise. */
+  claimedTitle?: string;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
@@ -1198,7 +1200,7 @@ const withoutIdleNote = (state: State, event: Event): State => {
 function apply(state: State, event: Event): State {
   switch (event.type) {
     case 'batch.ordered': {
-      const { batchId, order, parentBatchId, plan, routeBy, at, by } = event;
+      const { batchId, order, parentBatchId, plan, routeBy, at, by, title } = event;
       if (state.batches.has(batchId)) throw reject(`batch ${batchId} was already ordered`);
       if (parentBatchId !== undefined) batchOf(state, parentBatchId);
       const { repo } = order;
@@ -1215,6 +1217,7 @@ function apply(state: State, event: Event): State {
         ...(plan === undefined ? {} : { plan }),
         ...offOf(state, plan),
         ...(at === undefined ? {} : { orderedAt: at }),
+        ...(title === undefined ? {} : { claimedTitle: title }),
         ...(by === undefined ? {} : { orderedBy: by }),
         lane: { kind: 'ordered', routeBy },
         steps: new Map(),
@@ -1900,18 +1903,19 @@ function apply(state: State, event: Event): State {
       // Conditioning (a Stuck one has none waiting): the orders they are for wait for a slot once
       // the pause lifts, in the order their batches were ordered, behind those that continued
       // before. So do the orders a pause holds whose sub-orders have no batch yet, by
-      // their latest batch.
-      const held = [...state.batches.values()].filter(
-        (batch) =>
+      // their latest batch; a claimed order's breakdown is under its Brewery issue (ADR 0545).
+      const held = [...state.batches.values()].filter((batch) => {
+        const brewery = breweryIssueOf(state, batch);
+        const breakdown = brewery === undefined ? undefined : state.orders.get(brewery);
+        return (
           (['ordered', 'brewing', 'conditioning'].includes(batch.lane.kind) &&
             pauseOf(state, batch) !== undefined) ||
           (batch.lane.kind !== 'cancelled' &&
-            state.orders.get(batch.issue)?.batchIds.at(-1) === batch.id &&
-            (pauses.all !== undefined || pauses.orders.has(orderKey({ issue: batch.issue }))) &&
-            (state.orders.get(batch.issue)?.subOrders ?? []).some(
-              (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
-            )),
-      );
+            breakdown?.batchIds.at(-1) === batch.id &&
+            (pauses.all !== undefined || pauses.orders.has(orderKey(orderOfBatch(state, batch)))) &&
+            breakdown.subOrders.some((issue) => state.subOrders.get(issue)?.batchIds.length === 0))
+        );
+      });
       if (order === undefined) {
         if (pauses.all === undefined && pauses.orders.size === 0) throw reject('nothing is paused');
         const waits = idleOrders(state, held);

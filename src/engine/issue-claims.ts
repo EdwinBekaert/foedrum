@@ -35,6 +35,8 @@ export interface TargetIssue {
   assignees: readonly string[];
   /** The GitHub login that opened the issue. */
   author: string;
+  /** Its title, as its listing gives it. */
+  title?: string;
   /** When it was created on GitHub: its arrival in the intake's queue. */
   created: string;
   /**
@@ -345,10 +347,10 @@ export const releaseRef = 'release.ref';
 // The assignee keeps every Brewery off an issue that is not done, until a person decides.
 const available = ' Unassign the issue to make it available again.';
 
-// A cancel takes the intake label away, so the issue starts over when a person puts it back, and
-// there is nothing to unassign.
+// A cancel takes the intake label away, so the issue starts over when a person puts it back; the
+// assignee stays and keeps every other Brewery off it until it is unassigned.
 const released: Record<Release, string> = {
-  cancelled: 'was cancelled.',
+  cancelled: `was cancelled.${available}`,
   merged: 'is done: its pull requests were merged.',
   closed: `ended: a pull request was closed without being merged.${available}`,
   no_pull_request: `ended without a pull request.${available}`,
