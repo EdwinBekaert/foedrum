@@ -1293,6 +1293,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         inputs.push(...(await orderCommentsFor(input.name, batch, { body: text, until })));
       }
     }
+    // An input the engine added on its own (`retry`, `route`) is in the original's record only: a
+    // prompt without it is not the one the original got.
+    const made = new Set(inputs.map(({ name }) => name));
+    const missing = original.read?.inputs.find(({ name }) => !made.has(name));
+    if (missing !== undefined) {
+      throw new Error(
+        `the original read the input "${missing.name}", which a rebuild cannot make as it was`,
+      );
+    }
     return { inputs, batch, found, own };
   };
 
