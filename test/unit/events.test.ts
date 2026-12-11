@@ -357,6 +357,23 @@ const rejects = (
 ) => {
   assert.equal(schema.safeParse(value).success, false);
 };
+/** The schema refuses the value with one issue, at `path`: a near miss refused for another reason fails. */
+const rejectsAt = (
+  schema: {
+    safeParse: (value: unknown) => {
+      error?: { issues: readonly { path: readonly PropertyKey[] }[] };
+    };
+  },
+  value: unknown,
+  path: (string | number)[],
+) => {
+  const { error } = schema.safeParse(value);
+  assert.ok(error, 'the schema accepted the value');
+  assert.deepEqual(
+    error.issues.map((issue) => issue.path),
+    [path],
+  );
+};
 
 // Each use sets its own dependencies.
 const threeSubOrders = eventBuilders['order.decomposed']({
@@ -463,16 +480,16 @@ describe('Event', () => {
     it('holds the attempt, the time it approves up to, and who did it from where, as required', () => {
       accepts(Event, proofApproved);
       for (const key of ['batchId', 'stepId', 'attempt', 'upTo', 'by', 'via']) {
-        rejects(Event, without(proofApproved, key));
+        rejectsAt(Event, without(proofApproved, key), [key]);
       }
     });
 
     it('takes a positive attempt, a time and a known surface, and no other field', () => {
       accepts(Event, proofApproved);
-      rejects(Event, { ...proofApproved, attempt: 0 });
-      rejects(Event, { ...proofApproved, upTo: 'yesterday' });
-      rejects(Event, { ...proofApproved, via: 'email' });
-      rejects(Event, { ...proofApproved, extra: true });
+      rejectsAt(Event, { ...proofApproved, attempt: 0 }, ['attempt']);
+      rejectsAt(Event, { ...proofApproved, upTo: 'yesterday' }, ['upTo']);
+      rejectsAt(Event, { ...proofApproved, via: 'email' }, ['via']);
+      rejectsAt(Event, { ...proofApproved, extra: true }, []);
     });
   });
 
