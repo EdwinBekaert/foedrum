@@ -599,7 +599,7 @@ describe('sibling pull requests (ADR 0292)', () => {
     );
   });
 
-  it("names five of a line's blockers and counts the rest (regression test)", () => {
+  it("names five of a line's blockers, each by its Brewery issue, and counts the rest (#316)", () => {
     const others = [2, 3, 4, 5, 6, 7];
     const state = fold([
       ordered1,
@@ -622,12 +622,13 @@ describe('sibling pull requests (ADR 0292)', () => {
         routeBy,
       }),
     ]);
-    const own = (siblingSection(state, '8-1', allPublic) ?? '')
+    const own = (siblingSection(state, '8-1', allPublic, brewery) ?? '')
       .split('\n')
       .find((line) => line.startsWith('7. '));
-    assert.equal(
-      own,
-      '7. This pull request, in acme/web: merge after acme/lib2 merges and acme/lib3 merges and acme/lib4 merges and acme/lib5 merges and acme/lib6 merges and 1 more.',
+    const merges = [2, 3, 4, 5, 6].map((issue) => `${issueRef(issue)} merges`).join(' and ');
+    assert.match(
+      own ?? '',
+      new RegExp(`^7\\. This pull request, in acme/web: merge after ${merges} and 1 more\\.$`),
     );
   });
 
@@ -849,5 +850,236 @@ describe('a sibling in a private repository (ADR 0300)', () => {
       { subOrder: 3, repo: 'acme/web', pullRequest: webPull, state: 'open' },
     ]);
     assert.match(siblingSection(state, '3-1', allPublic) ?? '', /1\. acme\/lib-core#9: merged/);
+  });
+});
+
+const cli = 'acme/cli';
+const cliPull = 'https://github.com/acme/cli/pull/5';
+const planAt = '2026-10-31T12:00:00.000Z';
+/** A Brewery issue's reference as a line names it: with or without its owner. */
+const issueRef = (issue: number): string => `(?:\\S*\\/)?brewery#${issue}`;
+
+/** The sub-order `id` of an approved plan, in `repo`, titled `title`. */
+const plannedEntry = (id: string, repo: string, title: string): Record<string, unknown> => ({
+  id,
+  title,
+  repo,
+  size: { lines: 120, mechanism: 'one writer' },
+  doneWhen: 'the writer saves the page',
+  touches: [{ path: 'src/writer.ts' }],
+  dependencies: [],
+  recipe: 'nip',
+  why: 'a test pins it',
+  ready: true,
+});
+
+/** Order #1 planned with `entries`, approved, and split into the sub-orders #2, #3, … in their order. */
+const approvedPlan = (
+  entries: readonly { id: string; repo: string; title: string }[],
+  dependencies: Extract<Event, { type: 'order.decomposed' }>['dependencies'],
+): Event[] => [
+  ordered1,
+  eventBuilders['step.scheduled']({
+    batchId: '1-1',
+    stepId: 'plan',
+    attempt: 1,
+    deadlineAt: planAt,
+  }),
+  eventBuilders['step.started']({
+    at: planAt,
+    batchId: '1-1',
+    stepId: 'plan',
+    attempt: 1,
+  }),
+  eventBuilders['step.finished']({
+    at: planAt,
+    batchId: '1-1',
+    stepId: 'plan',
+    attempt: 1,
+    outcome: {
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'Planned',
+        assumptions: [],
+        subOrders: entries.map(({ id, repo, title }) => plannedEntry(id, repo, title)),
+      } as unknown as null,
+    },
+  }),
+  eventBuilders['batch.approved']({
+    batchId: '1-1',
+    stepId: 'plan',
+    attempt: 1,
+    plan: '0123456789abcdef',
+    by: 'ann',
+    via: 'terminal',
+    at: planAt,
+  }),
+  eventBuilders['order.decomposed']({
+    batchId: '1-1',
+    plan: { stepId: 'plan', attempt: 1 },
+    subOrders: entries.map(({ id, repo }, at) => ({ issue: 2 + at, repo, entry: id })),
+    dependencies,
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+];
+
+const subOrderBatch = (issue: number): Event =>
+  eventBuilders['batch.ordered']({
+    batchId: `${issue}-1`,
+    order: { issue },
+    parentBatchId: '1-1',
+    routeBy,
+  });
+
+/**
+ * Sub-order #2 in acme/lib-core, which #3 in acme/web and #4 in acme/cli wait for the merge of;
+ * only #2 has a pull request.
+ */
+const libBlocks = (titles: readonly [string, string, string], more: Event[] = []): State =>
+  fold([
+    ...approvedPlan(
+      [
+        { id: 'lib', repo: lib, title: titles[0] },
+        { id: 'web', repo: web, title: titles[1] },
+        { id: 'cli', repo: cli, title: titles[2] },
+      ],
+      [
+        { subOrder: 3, blockedBy: 2, kind: 'code' },
+        { subOrder: 4, blockedBy: 2, kind: 'code' },
+      ],
+    ),
+    subOrderBatch(2),
+    ...opened('2-1', libPull),
+    ...more,
+  ]);
+const titles = ['Add the sync job', 'Add the web flag', 'Add the cli report'] as const;
+
+describe('a sibling with no pull request yet is named by its Brewery issue and title (#316)', () => {
+  it('names two waiting sub-orders apart, each by its Brewery issue and title', () => {
+    const section = siblingSection(libBlocks(titles), '2-1', allPublic, brewery) ?? '';
+    const lines = section.split('\n').slice(2, -1);
+    assert.match(
+      lines[0] ?? '',
+      new RegExp(
+        `^1\\. This pull request, in acme/lib-core: merge first \\(${issueRef(3)}: Add the web flag waits for its merge, ${issueRef(4)}: Add the cli report waits for its merge\\)\\.$`,
+      ),
+    );
+    assert.match(
+      lines[1] ?? '',
+      new RegExp(
+        `^2\\. ${issueRef(3)}: Add the web flag: not opened yet, merge after this pull request merges\\.$`,
+      ),
+    );
+    assert.match(
+      lines[2] ?? '',
+      new RegExp(
+        `^3\\. ${issueRef(4)}: Add the cli report: not opened yet, merge after this pull request merges\\.$`,
+      ),
+    );
+  });
+
+  it('names, in a sibling’s own section, the other waiting sub-order by its issue and title and the blocker by its link', () => {
+    const state = libBlocks(titles, [subOrderBatch(3)]);
+    const lines = (siblingSection(state, '3-1', allPublic, brewery) ?? '').split('\n').slice(2, -1);
+    assert.match(
+      lines[0] ?? '',
+      new RegExp(
+        `^1\\. acme/lib-core#7: open, merge first \\(this pull request waits for its merge, ${issueRef(4)}: Add the cli report waits for its merge\\)\\.$`,
+      ),
+    );
+    assert.match(
+      lines[1] ?? '',
+      /^2\. This pull request, in acme\/web: merge after acme\/lib-core#7 merges\.$/,
+    );
+  });
+
+  it('names a sub-order whose plan entry is missing by its Brewery issue alone', () => {
+    const state = fold([...decomposed, ...opened('2-1', libPull)]);
+    const lines = (siblingSection(state, '2-1', allPublic, brewery) ?? '').split('\n').slice(2, -1);
+    assert.match(
+      lines[0] ?? '',
+      new RegExp(`merge first \\(${issueRef(3)} waits for its release\\)\\.$`),
+    );
+    assert.match(lines[1] ?? '', new RegExp(`^2\\. ${issueRef(3)}: not opened yet, `));
+  });
+
+  it('leaves out a title that looks like a secret, as the plan comment does', () => {
+    const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const section =
+      siblingSection(
+        libBlocks([titles[0], `use ${token}`, titles[2]]),
+        '2-1',
+        allPublic,
+        brewery,
+      ) ?? '';
+    assert.ok(!section.includes(token), section);
+    assert.match(section, /\[left out: a text of step plan that looks like a secret\]/);
+    assert.match(section, /Add the cli report/);
+  });
+
+  it('names a sibling by its link once its pull request opens, and the title goes', () => {
+    const state = libBlocks(titles, [subOrderBatch(3), ...opened('3-1', webPull)]);
+    const section = siblingSection(state, '2-1', allPublic, brewery) ?? '';
+    assert.match(section, /^2\. acme\/web#12: open, merge after this pull request merges\./m);
+    assert.doesNotMatch(section, /Add the web flag/);
+    // The one still waiting is named by its issue and title.
+    assert.match(
+      section,
+      new RegExp(`^3\\. ${issueRef(4)}: Add the cli report: not opened yet`, 'm'),
+    );
+  });
+
+  it('writes the named line into the body of the pull request that exists, and the link once it opens', async () => {
+    const waiting = libBlocks(titles);
+    const { host, bodies } = fakeHost({
+      [libPull]: openedBody('2-1', 2),
+      [webPull]: openedBody('3-1', 3),
+    });
+    const effects = siblingEffects({ host, visibility: allPublic, brewery });
+    const before = await pass(effects, waiting, ['2-1']);
+    assert.match(
+      bodies[libPull] ?? '',
+      new RegExp(`${issueRef(3)}: Add the web flag: not opened yet`),
+    );
+    const opening = fold([subOrderBatch(3), ...opened('3-1', webPull)], before);
+    await pass(effects, opening, ['2-1']);
+    assert.doesNotMatch(bodies[libPull] ?? '', /Add the web flag/);
+    assert.match(bodies[libPull] ?? '', /acme\/web#12: open/);
+  });
+
+  it('keeps the section within its room for many sub-orders with a title of the longest length', () => {
+    const many = Array.from({ length: 60 }, (_, at) => ({
+      id: `s${at}`,
+      repo: `acme/repo${at}`,
+      title: `${'t'.repeat(110)}${String(at).padStart(10, '0')}`,
+    }));
+    const state = fold([...approvedPlan(many, []), subOrderBatch(2)]);
+    const section = siblingSection(state, '2-1', allPublic, brewery) ?? assert.fail('no section');
+    assert.ok(section.length <= MAX_SIBLINGS, String(section.length));
+    assert.match(
+      section,
+      /\nAnd \d+ more pull requests of this order\.\n<!-- foedrum:siblings -->$/,
+    );
+  });
+
+  it('names a sub-order in a private repository by its place only, with no Brewery title: regression test', () => {
+    const visibility = visibilityOf({ [lib]: 'public', [web]: 'private', [cli]: 'public' });
+    const section = siblingSection(libBlocks(titles), '2-1', visibility, brewery) ?? '';
+    assert.match(section, /pull request 2 \(in a private repository\)/);
+    assert.doesNotMatch(section, /Add the web flag/);
+  });
+
+  it('names a sibling that has a pull request by its link, and no Brewery issue: regression test', () => {
+    const state = libBlocks(titles, [
+      subOrderBatch(3),
+      ...opened('3-1', webPull),
+      subOrderBatch(4),
+      ...opened('4-1', cliPull),
+    ]);
+    const section = siblingSection(state, '2-1', allPublic, brewery) ?? '';
+    assert.match(section, /acme\/web#12: open/);
+    assert.match(section, /acme\/cli#5: open/);
+    assert.doesNotMatch(section, /brewery/i);
   });
 });

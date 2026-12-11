@@ -92,17 +92,27 @@ export const githubReviewReader = (reads: GitHubReads): PullRequestReviewReader 
       what,
       signal,
     );
-    const comments = items.map((item): ReviewComment => {
-      const { path, line, body } = checked(GitHubReviewComment, item, what);
+    const comments: ReviewComment[] = [];
+    let replies = 0;
+    for (const item of items) {
+      const { path, line, body, in_reply_to_id } = checked(GitHubReviewComment, item, what);
+      if (typeof in_reply_to_id === 'number') {
+        replies += 1;
+        continue;
+      }
       const said = keptText(body);
-      return {
+      comments.push({
         path: onOneLine(startOf(path, MAX_REVIEW_PATH_LENGTH)) || '(no path)',
         // None on an outdated comment, or one on the whole file.
         ...(typeof line === 'number' && line > 0 ? { line } : {}),
         body: said.trim() === '' ? '(no text)' : said,
-      };
-    });
+      });
+    }
     const more = comments.length - MOST_REVIEW_COMMENTS;
-    return { comments: comments.slice(0, MOST_REVIEW_COMMENTS), ...(more > 0 ? { more } : {}) };
+    return {
+      comments: comments.slice(0, MOST_REVIEW_COMMENTS),
+      ...(more > 0 ? { more } : {}),
+      ...(replies > 0 ? { replies } : {}),
+    };
   },
 });

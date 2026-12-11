@@ -52,6 +52,13 @@ const commentOf = (path: string, line: number | null, body: string) => ({
   html_url: 'https://github.com/acme/web/pull/12#discussion_r5',
 });
 
+/** A comment that replies in the existing thread whose first comment has the id `to`. */
+const replyOf = (path: string, line: number | null, body: string, to: number | null = 5) => ({
+  ...commentOf(path, line, body),
+  id: 6,
+  in_reply_to_id: to,
+});
+
 describe('githubReviewReader', () => {
   it('reads every review of the pull request, page after page, oldest first', async () => {
     const { reader, requests } = readerWith([
@@ -176,5 +183,78 @@ describe('githubReviewReader', () => {
       requests.map(({ url }) => url),
       [comments, `${api}/repositories/42/pulls/12/reviews/81/comments?page=2`],
     );
+  });
+
+  describe('a reply in an existing thread (in_reply_to_id) is no new comment (#316)', () => {
+    it('leaves each reply out of the comments and counts it', async () => {
+      const { reader } = readerWith([
+        {
+          status: 200,
+          body: [
+            replyOf('src/a.ts', 3, 'Done, thanks.'),
+            commentOf('src/cli.ts', 12, 'Call it --json.'),
+            replyOf('src/b.ts', 4, 'Agreed.', 9),
+          ],
+        },
+      ]);
+      assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
+        comments: [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
+        replies: 2,
+      });
+    });
+
+    it('reads a review of replies only as no comment and the number of its replies', async () => {
+      const { reader } = readerWith([
+        { status: 200, body: [replyOf('src/a.ts', 3, 'One.'), replyOf('src/a.ts', 3, 'Two.')] },
+      ]);
+      assert.deepStrictEqual(await reader.comments(pullRequest, 81), { comments: [], replies: 2 });
+    });
+
+    it('counts a reply on the next page, and leaves it out of the comments', async () => {
+      const { reader } = readerWith([
+        {
+          status: 200,
+          body: [commentOf('src/cli.ts', 12, 'Call it --json.')],
+          headers: {
+            link: `<${api}/repositories/42/pulls/12/reviews/81/comments?page=2>; rel="next"`,
+          },
+        },
+        { status: 200, body: [replyOf('src/a.ts', 3, 'Done.')] },
+      ]);
+      const read = await reader.comments(pullRequest, 81);
+      assert.deepStrictEqual(
+        read.comments.map(({ path }) => path),
+        ['src/cli.ts'],
+      );
+      assert.equal(read.replies, 1);
+    });
+
+    it('keeps room for a new comment after more replies than a record keeps comments', async () => {
+      const replies = Array.from({ length: MOST_REVIEW_COMMENTS + 2 }, (_, at) =>
+        replyOf(`src/r${at}.ts`, at + 1, `Reply ${at}.`),
+      );
+      const { reader } = readerWith([
+        { status: 200, body: [...replies, commentOf('src/new.ts', 7, 'A new remark.')] },
+      ]);
+      assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
+        comments: [{ path: 'src/new.ts', line: 7, body: 'A new remark.' }],
+        replies: MOST_REVIEW_COMMENTS + 2,
+      });
+    });
+
+    it('reads a comment whose in_reply_to_id is null as a new comment, and none as a reply: regression test', async () => {
+      const { reader } = readerWith([
+        {
+          status: 200,
+          body: [replyOf('src/a.ts', 3, 'First.', null), commentOf('src/b.ts', 4, 'Second.')],
+        },
+      ]);
+      assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
+        comments: [
+          { path: 'src/a.ts', line: 3, body: 'First.' },
+          { path: 'src/b.ts', line: 4, body: 'Second.' },
+        ],
+      });
+    });
   });
 });
