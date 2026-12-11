@@ -1254,10 +1254,7 @@ function resumeProofs(
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const latest = new Map<string, Attempt>();
-  const attempts = [...batch.steps.values()]
-    .filter((step) => step.id === proveId)
-    .flatMap((step) => [...step.attempts.values()]);
-  for (const each of attempts) {
+  for (const each of batch.steps.get(proveId)?.attempts.values() ?? []) {
     if (each.proof !== undefined && inListRound(batch, recipe, proveId, each)) {
       latest.set(each.proof.proposal, each);
     }
@@ -1274,9 +1271,7 @@ function resumeProofs(
  */
 function askProved(draft: Draft, batchId: string, listed: string, proveId: string): void {
   const batch = draft.batch(batchId);
-  const attempts = [...batch.steps.values()]
-    .filter((each) => each.id === proveId)
-    .flatMap((each) => [...each.attempts.values()]);
+  const attempts = [...(batch.steps.get(proveId)?.attempts.values() ?? [])];
   if (attempts.some((each) => each.phase !== 'finished' && each.abandoned !== true)) return;
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
