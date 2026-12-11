@@ -38,3 +38,6 @@ General logic errors and missing deadlines (correctness); portability (cross-pla
 ## Reporting
 
 Report only what you can tie to specific lines of the change, with a concrete attack or failure: who controls which input, what they send, and what happens. Say which assumption about trust the finding relies on. Tie every claim about what code does to a line you read that shows it, never to a name, a comment or a type alone. When a finding is one case of a wider class of bug, name the class, so the author looks for the other cases too. Say when the defect was already there before this change, in code the change reaches but neither adds nor alters: such a finding is reported, but it does not hold the change up. If you find nothing, say so; do not invent findings.
+
+## How to prove it
+- **Put a number on growth.** For a list, an input or an output built from the repository or the store, count how big it is in this repository today (`git ls-files`, `git ls-tree -r -l`, `git log --oneline | wc -l`) and what it makes the step that reads it do (files a brewer must open and judge, runs, tokens), and compare both with any cap or limit; a list with no cap whose reader must act on every entry is a finding even when its bytes are small. Say the numbers in the finding.

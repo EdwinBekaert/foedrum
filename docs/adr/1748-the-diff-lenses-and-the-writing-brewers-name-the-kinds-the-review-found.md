@@ -19,7 +19,9 @@ The findings fall into six kinds, each seen more than once:
 - **The default diff lenses name the kinds they look for, each with one line of how to check it on a diff, and no lens is new.**
   Correctness gets kinds 1, 2 and 6, security gets kind 4 and the growth half of kind 3, acceptance gets kind 5 (every item under What to build in the order and every doneWhen of the plan entry, each unmet one named, and an item that a record claims built but the code does not do), and test design names the missing test for each kind.
   The lenses ship to every repository a Brewery works in, so each kind is put in general terms, and a name from Foedrum's own code (`withoutSecrets`, a parallel group) is an example of it, never the only form.
-  Each lens keeps the sections it had, so a Brewery's copy of a lens ([ADR 0440](0440-a-person-writes-a-lens-from-a-copy-of-a-default-lens.md)) still starts from the same shape.
+  Each lens keeps the sections it had, so a Brewery's copy of a lens ([ADR 0440](0440-a-person-writes-a-lens-from-a-copy-of-a-default-lens.md)) still starts from the same shape; correctness and security add one, below.
+- **Correctness and security end with "How to prove it"**: do the audit an order asks for over the whole repository, open every guard the change relies on, date each stored field the change reads with `git log -S`, and count a list's or an input's size in the repository today, and the work it gives the step that reads it, against its cap.
+  Naming the kinds alone did not raise more of the review's findings; these lines found two that the kinds alone missed in two runs each (see the pull request).
 - **The Cellarman's and the Gauger's prompts name the same kinds as things to get right before they end**, so that a change is right the first time and not judged twice.
   Each brewer's version rises with its prompt.
 - **`docs/design/recipes/tasting.md` says what each default diff lens looks for.**
@@ -29,7 +31,7 @@ The findings fall into six kinds, each seen more than once:
 ## Consequences
 - A Taster reads six more kinds in its lens and so a few hundred more tokens a lens; the lens-cost page's figures show what that costs.
 - A Brewery that copied a default lens keeps its old text and gains nothing until it copies again.
-- A kind the lenses name is a way to look, never a finding by itself: a Taster still reports only what it ties to a line of the change.
+- A kind the lenses name is a way to look, never a finding by itself: a Taster still reports only what it ties to a line, of the change or, for an audit the order asks for, of the code the audit reached.
 
 ## Existing Brewery
 Nothing by hand: a Brewery with no copy of a default lens or brewer reads the new text at its next run.
