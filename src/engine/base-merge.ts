@@ -216,6 +216,10 @@ export const unconcludedMerge = async (
   return `${merging} is not in the worktree's HEAD: conclude it with git commit, never abort it`;
 };
 
+/** The folder a started attempt runs in: its own worktree, a resumed one's its session's. */
+export const startedWorktreePath = (attempt: Attempt | undefined): string | undefined =>
+  attempt?.phase === 'started' ? (attempt.worktree?.path ?? attempt.session?.worktree) : undefined;
+
 /**
  * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, the base
  * was in HEAD at its start already (the merge `start` records made no commit and kept no conflict,

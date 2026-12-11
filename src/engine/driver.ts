@@ -30,6 +30,7 @@ import {
   mergeEnding,
   mergeRouteOf,
   nothingToBlend,
+  startedWorktreePath,
   startMergeOf,
   startsWithMerge,
   unconcludedMerge,
@@ -1055,15 +1056,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /** The folder the started attempt `ref` runs in. */
-  const worktreeOf = (state: State, ref: AttemptRef): string | undefined => {
-    const attempt = state.batches
-      .get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt);
-    return attempt?.phase === 'started'
-      ? (attempt.worktree?.path ?? attempt.session?.worktree)
-      : undefined;
-  };
+  const worktreeOf = (state: State, ref: AttemptRef): string | undefined =>
+    startedWorktreePath(attemptOf(state, ref));
 
   /**
    * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
