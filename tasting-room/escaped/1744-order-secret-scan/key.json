@@ -1,0 +1,46 @@
+{
+  "defects": [
+    {
+      "id": "order-scan-text-older-than-its-time",
+      "lens": "diff/correctness",
+      "file": "src/github/order-parts.ts",
+      "lines": [[28, 36]],
+      "what": "the issue's text is read first and its last-changed time from the activity read after it, so a body edit that lands between the two reads is dated by the new edit while the scan saw the old body: the part is recorded as checked at the new time, and every later attempt reads the new body unscanned (read the activity first, then the issue)"
+    },
+    {
+      "id": "order-scan-same-second-edit-unscanned",
+      "lens": "diff/correctness",
+      "file": "src/engine/order-secrets.ts",
+      "lines": [[143, 146]],
+      "what": "GitHub's times are whole seconds, so a second edit in the same second as a scanned one is never scanned (not later than the record)"
+    },
+    {
+      "id": "order-scan-held-step-tests-missing",
+      "lens": "diff/acceptance",
+      "file": "src/engine/driver.ts",
+      "lines": [[1374, 1381]],
+      "what": "the checklist asks for a test of a rewind or a manual retry of the held step and of a batch held before its first step (the Innkeeper's); the code gates them here but no test does"
+    },
+    {
+      "id": "order-scan-help-lacks-answers",
+      "lens": "diff/acceptance",
+      "file": "src/cli/run.ts",
+      "lines": [[264, 269]],
+      "what": "foedrum --help and the answer hint (src/cli/commands.ts:753) do not list the answers continue, keep and stop, which the checklist asks for"
+    },
+    {
+      "id": "order-scan-label-page-lacks-sanitize",
+      "lens": "diff/design-conformance",
+      "file": "docs/design/humans/github.md",
+      "lines": [[60, 60]],
+      "what": "the foedrum:awaiting-answer list leaves out the stop the secret scan holds a batch on, so the page says such a batch gets foedrum:stuck"
+    },
+    {
+      "id": "order-scan-cites-older-adrs",
+      "lens": "diff/design-conformance",
+      "file": "src/engine/order-secrets.ts",
+      "lines": [[1, 1]],
+      "what": "the module's comment cites ADR 0359 and ADR 0368 instead of the record that decides the scan, ADR 1727"
+    }
+  ]
+}

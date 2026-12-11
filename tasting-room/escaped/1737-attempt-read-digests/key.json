@@ -1,0 +1,46 @@
+{
+  "defects": [
+    {
+      "id": "digests-engine-inputs-named",
+      "lens": "diff/design-conformance",
+      "file": "docs/adr/1192a-a-brewer-attempt-records-digests-of-the-brewer-file-inputs-and-rules-it-read.md",
+      "lines": [[15, 15]],
+      "what": "the record says the engine's own inputs have no name and no digest, but retry, answers, change, route and the rewind and answer notes are named and digested; only scan, hand-back and starts-again have no name, so a proof, a fresh attempt with no retry input, would always report retry as changed, and the test that passes uses the scan retry, so it proves nothing here (the comment at src/brewers/attempt-plans.ts:299 says the same)"
+    },
+    {
+      "id": "digests-input-names-repeat",
+      "lens": "diff/correctness",
+      "file": "src/brewers/attempt-plans.ts",
+      "lines": [[300, 304]],
+      "what": "inputs are digested by their name, but a name can repeat (a findings round with joined reviews has two route inputs, and a brewer may name its own input route, change or retry), so a digest by its name is ambiguous"
+    },
+    {
+      "id": "digests-line-endings-not-normalised",
+      "lens": "diff/cross-platform",
+      "file": "src/brewers/attempt-plans.ts",
+      "lines": [[288, 288]],
+      "what": "the text is hashed as it is, so under core.autocrlf=true the same committed brewer file, rule or file input digests differently on Windows and on Linux"
+    },
+    {
+      "id": "digests-brewer-covers-model-and-lens",
+      "lens": "diff/design-conformance",
+      "file": "src/brewers/attempt-plans.ts",
+      "lines": [[298, 298]],
+      "what": "the brewer digest covers the whole loaded brewer, so also the step's model and effort and a Taster's lens, which the record does not say"
+    },
+    {
+      "id": "digests-late-end-refused-as-not-started",
+      "lens": "diff/correctness",
+      "file": "src/engine/fold.ts",
+      "lines": [[1398, 1404]],
+      "what": "attempt.read before step.finished makes a late duplicate end refused as 'is not started' where it was refused as 'was already finished'"
+    },
+    {
+      "id": "digests-event-helper-casts-and-copies",
+      "lens": "diff/test-design",
+      "file": "test/helpers/events.ts",
+      "lines": [[24, 47]],
+      "what": "the test scaffolding the pull request's own review left: casts that type the attempt.read builder as any Event, and copied helpers"
+    }
+  ]
+}

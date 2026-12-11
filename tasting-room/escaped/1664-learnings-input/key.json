@@ -1,0 +1,32 @@
+{
+  "defects": [
+    {
+      "id": "learnings-old-answer-read-as-recipe-command",
+      "lens": "diff/correctness",
+      "file": "src/engine/fold.ts",
+      "lines": [[552, 557]],
+      "what": "choiceTaught reads a choice with no suggested recipe as a recipe command, but an Innkeeper answer written before 30 November has an askedBy and no suggested, so the old store gives false wrong-recipe signs in the learnings input"
+    },
+    {
+      "id": "learnings-restart-on-same-recipe-is-a-sign",
+      "lens": "diff/correctness",
+      "file": "src/engine/fold.ts",
+      "lines": [[1169, 1178]],
+      "what": "a person's restart on the recipe the batch already has is taught as a recipe command, though it shows nothing about a wrong recipe"
+    },
+    {
+      "id": "learnings-adr-drops-recipes-at-the-time",
+      "lens": "diff/design-conformance",
+      "file": "docs/adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md",
+      "lines": [[26, 26]],
+      "what": "the record drops 'counted against the recipes at the time' for a recipe command and a Stuck, since no event records the recipe set then, so those signs are counted against today's recipes"
+    },
+    {
+      "id": "learnings-input-has-no-size-cap",
+      "lens": "diff/security",
+      "file": "docs/adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md",
+      "lines": [[22, 22]],
+      "what": "the text grows with the store and no limit is set on it, so normal growth of the store ends in a prompt too large for the proposing brewer"
+    }
+  ]
+}
