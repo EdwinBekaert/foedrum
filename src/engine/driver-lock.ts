@@ -13,7 +13,7 @@
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
-import { takeFileLock } from '../platform/file-lock.ts';
+import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
 import { Repo } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -50,6 +50,8 @@ export interface DriverLockOptions {
   waitMs?: number;
   /** The cap on check steps the driver runs with, recorded for `foedrum status`; none when it has none. */
   checkConcurrency?: number;
+  /** Takes the lock file's lock; default `takeFileLock`. A test's fake sees the order of the release. */
+  takeLock?: (path: string, waitMs: number) => FileLock | undefined;
 }
 
 /** The work root belongs to another Brewery. */
@@ -167,6 +169,27 @@ export const driverCheckConcurrency = (workRoot: string, owner: string): number 
 };
 
 /**
+ * What the holder file of driver `owner` records of its cap: the cap, or `none` for a driver that
+ * ran with no cap; undefined when it does not run or its file is not there. A file that is there
+ * and does not read (empty, half written, another shape) throws, as one that cannot be read does:
+ * it is no cap of any kind.
+ */
+export const driverRecordedCap = (workRoot: string, owner: string): number | 'none' | undefined => {
+  if (!driverRuns(workRoot, owner)) return undefined;
+  const path = join(workRoot, 'drivers', `${owner}.holder.json`);
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+  const read = readJsonc(text, DriverHolder);
+  if (!read.valid) throw new Error(`The holder file ${path} does not read: ${read.reason}`);
+  return read.value.checkConcurrency ?? 'none';
+};
+
+/**
  * Takes the lock of driver `owner` of `brewery` on the work root, creating the work root when
  * missing. Throws `OtherBreweryError` when the work root is another Brewery's, and
  * `DriverRunningError` when a live process holds the driver's lock. A lock whose process died is
@@ -180,6 +203,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     now = () => new Date(),
     waitMs = WAIT_MS,
     checkConcurrency,
+    takeLock = takeFileLock,
   } = options;
   if (!Repo.safeParse(brewery).success) {
     throw new Error(`The Brewery ${JSON.stringify(brewery)} is no owner/name`);
@@ -194,7 +218,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const holderPath = join(workRoot, 'drivers', `${owner}.holder.json`);
   // A SQLite database in exclusive locking mode (takeFileLock): no stale lock to detect, and no
   // pid that a new process may reuse. A held lock is waited for `waitMs`.
-  const lock = takeFileLock(path, waitMs);
+  const lock = takeLock(path, waitMs);
   if (lock === undefined) throw new DriverRunningError(owner, path, holderOf(holderPath));
   // Written under the lock, for the message a refused driver shows and the cap `foedrum status`
   // names; no driver decides by it. When it cannot be written, the lock goes too: no
@@ -220,11 +244,9 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     release() {
       if (!held) return;
       held = false;
-      // The lock first: a holder file a scanner keeps busy must not keep the lock taken. A process
-      // that takes the lock in between has written its own holder file by now or will overwrite
-      // ours: the file goes only while it is still this driver's, so a restarted serve
-      // keeps the cap it recorded.
-      lock.release();
+      // The file first, while the lock keeps every other process from writing its own: one removed
+      // after the lock went could be a restarted serve's. A file a scanner keeps busy must not keep
+      // the lock taken, so the lock goes however the removal ends.
       try {
         const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
         if (
@@ -236,6 +258,8 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
         }
       } catch {
         // Missing or unreadable: the next holder overwrites it.
+      } finally {
+        lock.release();
       }
     },
   };

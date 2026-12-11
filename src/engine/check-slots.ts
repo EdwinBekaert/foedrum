@@ -72,6 +72,9 @@ export const mergedTreeRef = (batchId: string): AttemptRef => ({
   attempt: 1,
 });
 
+/** Whether `ref` is the check of a merged tree, which only serve runs. */
+export const isMergedTree = (ref: AttemptRef): boolean => ref.stepId === MERGED_TREE_STEP;
+
 /**
  * The checks of open pull requests' merged trees whose record is in `phase`, each with its
  * deadline. A pull request that ended, or whose batch was cancelled, holds no slot, nor
@@ -141,7 +144,8 @@ export const runningChecks = (state: State, slots: CheckSlots): number =>
   checksIn(state, slots, 'started').length;
 
 /**
- * Whether a driver would start the scheduled attempt `ref`: it holds its batch with a live lease.
+ * Whether a driver would start the scheduled attempt `ref`: it holds its batch with a live lease,
+ * or, for a merged tree's check, it is serve.
  */
 export type Starts = (ref: AttemptRef) => boolean;
 
@@ -154,10 +158,7 @@ export type Starts = (ref: AttemptRef) => boolean;
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.
   const waiting = checksIn(state, slots, 'scheduled')
-    // A merged tree's check has no attempt for a driver to start: serve runs it.
-    .filter(
-      (check) => sameAttempt(check, ref) || check.stepId === MERGED_TREE_STEP || starts(check),
-    )
+    .filter((check) => sameAttempt(check, ref) || starts(check))
     .map((check, order) => ({ check, order }))
     .sort(
       (a, b) =>

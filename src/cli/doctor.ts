@@ -852,6 +852,15 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ),
     ...jobObjectProblems(facts),
     ...configProblems(facts),
+    ...(facts.modelsUnreadable === undefined
+      ? []
+      : [
+          {
+            required: true,
+            what: 'models.jsonc cannot be read',
+            fix: `make it a file Foedrum can read, or remove it (${oneLine(printable(facts.modelsUnreadable))})`,
+          },
+        ]),
     ...recipes.problems,
     ...sandboxProblems,
     ...stackProblems(facts),
@@ -933,6 +942,10 @@ const agentLine = (agent: string, lastRun: string | undefined): string =>
     lastRun === undefined ? '' : `; last run: ${lastRun}`
   }`;
 
+// The npm package ships no docs/, so a Brewery has no such file: the page is named by its address.
+const EVALUATION_PAGE =
+  'https://github.com/EdwinBekaert/foedrum/blob/main/docs/design/evaluation.md';
+
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged
  * tasted list of the agent `agent`; none when doctor read no event log or the recipes do not load.
@@ -973,7 +986,7 @@ const tastingLine = (
       ? `Tasting: every model in use in the last ${TASTING_DAYS} days was tasted, and no step has a cheaper level to taste.`
       : `Tasting: no brewer attempt in the last ${TASTING_DAYS} days to read.`;
   }
-  return `Tasting: ${suggestionWords({ untasted, cheaper })}; docs/design/evaluation.md says how a Flight tastes ${
+  return `Tasting: ${suggestionWords({ untasted, cheaper })}; ${EVALUATION_PAGE} says how a Flight tastes ${
     untasted.length + cheaper.length === 1 ? 'it' : 'them'
   }.`;
 };
