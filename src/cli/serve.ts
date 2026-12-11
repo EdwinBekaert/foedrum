@@ -84,6 +84,8 @@ export interface ServeShell {
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Waits `ms`, or less once `signal` aborts, for the timers that run beside a tick; absent, none runs. */
+  timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;

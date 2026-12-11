@@ -1,7 +1,7 @@
 // The heartbeat `foedrum status` reads to tell a serve that runs from none is renewed while a long
 // tick runs (#1753, ADR 1376), through runServe. serve's shell of serve.test.ts over a virtual clock,
-// where the cleanup of the ended batch takes as long as the test says; the shell's waits are the
-// timers beside the loop, as the live line's are.
+// where the cleanup of the ended batch takes as long as the test says; the shell's `timer` is the
+// wait of the timers beside the loop, apart from `wait`, the pause between ticks.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -26,6 +26,7 @@ describe('runServe: the heartbeat during a tick that takes long (#1753)', () => 
     const shell = f.shell({
       clock: timeline.clock,
       wait: timeline.wait,
+      timer: timeline.wait,
       signal: timeline.controller.signal,
       worktrees: async () => ({
         ...fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') }),
