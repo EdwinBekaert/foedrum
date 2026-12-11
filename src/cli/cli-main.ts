@@ -12,6 +12,7 @@ import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
@@ -97,6 +98,9 @@ export const cliFromCheckout = async (
   // that read no cap, undefined when none runs.
   const servedCheckConcurrency = (root: string | undefined): number | 'none' | undefined =>
     root === undefined ? undefined : driverRecordedCap(root, CELLAR_OWNER);
+  // The brewers' test runs that hold a check slot in the work root (ADR 1788).
+  const testRuns = (root: string | undefined): number =>
+    root === undefined ? 0 : testRunsHeld(root);
   // Never creates or changes a store: a read in the wrong folder says so instead of
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
@@ -161,6 +165,7 @@ export const cliFromCheckout = async (
       config: readConfig,
       takesCheckSlot,
       servedCheckConcurrency: () => servedCheckConcurrency(workRoot()),
+      testRunsHeld: () => testRuns(workRoot()),
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
@@ -223,6 +228,7 @@ export const cliFromCheckout = async (
           brewers: () => loadBrewery(cwd).brewers,
           workRoot,
           servedCheckConcurrency,
+          testRunsHeld: testRuns,
           now,
         });
         const terminal = boardTerminal(board.stream, board.env);

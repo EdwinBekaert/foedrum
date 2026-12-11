@@ -1,7 +1,8 @@
 // A Brewery's cap on the check steps that run at once: `checkConcurrency` in foedrum.jsonc. Counted
 // from the folded state across every batch, so each driver and the status board read the same
-// count; brewer steps and actions are not counted and never wait for it. The check of an open pull
-// request's merged tree takes a slot too (docs/design/intake/limits.md).
+// count; brewer steps and actions are not counted and never wait for it, but a brewer's own test
+// run takes a slot (ADR 1788). The check of an open pull request's merged tree takes a slot too
+// (docs/design/intake/limits.md).
 
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
@@ -35,9 +36,8 @@ export interface CheckSlots {
  * Whether a brewer's own test run may start now: the cap leaves a slot after the check attempts,
  * merged-tree checks and other brewer test runs that hold one; always without a cap.
  */
-export const mayStartTestRun = (_state: State, _slots: CheckSlots | undefined): boolean => {
-  throw new Error('not implemented');
-};
+export const mayStartTestRun = (state: State, slots: CheckSlots | undefined): boolean =>
+  slots === undefined || runningChecks(state, slots) < slots.cap;
 
 /**
  * The slots of a cap of `cap` check steps over `recipes`, under the open-order limit `openOrders`;
@@ -149,9 +149,12 @@ const checksIn = (
   ...mergedTreesIn(state, slots, phase === 'started' ? 'taken' : 'waits'),
 ];
 
-/** How many check-step attempts and merged-tree checks have started and not ended, across every batch. */
+/**
+ * How many check-step attempts and merged-tree checks have started and not ended, across every
+ * batch, and the brewer test runs that hold a slot.
+ */
 export const runningChecks = (state: State, slots: CheckSlots): number =>
-  checksIn(state, slots, 'started').length;
+  checksIn(state, slots, 'started').length + (slots.testRuns ?? 0);
 
 /**
  * Whether a driver would start the scheduled attempt `ref`: it holds its batch with a live lease,

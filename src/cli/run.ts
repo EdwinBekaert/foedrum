@@ -111,6 +111,8 @@ export interface CliContext {
    * foedrum.jsonc now differs.
    */
   servedCheckConcurrency?: () => number | 'none' | undefined;
+  /** How many brewer test runs hold a check slot now (ADR 1788); `foedrum status` counts them. */
+  testRunsHeld?: () => number;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
   /**
