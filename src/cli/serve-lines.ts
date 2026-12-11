@@ -53,6 +53,23 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
     }),
   );
 
+const announcedKey = (batchId: string, url: string): string => `${batchId} ${url}`;
+
+/**
+ * The pull requests the stored `events` put on tap: an earlier serve said them opened, so the
+ * `announced` of the serve that starts from them holds them. The ledger's record of an opened pull
+ * request would not do: its effect runs before the batch goes on tap, and a serve stopped between
+ * has said nothing yet.
+ */
+export const announcedIn = (events: readonly Event[]): Set<string> =>
+  new Set(
+    events.flatMap((event) =>
+      event.type === 'batch.on_tap'
+        ? event.pullRequests.map((url) => announcedKey(event.batchId, url))
+        : [],
+    ),
+  );
+
 /**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
  * a step that ended, a batch that got Stuck, a pull request that opened, merged or closed. No line
@@ -81,12 +98,11 @@ export const lastingLines = (
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
-    const key = (url: string): string => `${batch.id} ${url}`;
-    for (const url of onTap(earlier)) announced.add(key(url));
+    for (const url of onTap(earlier)) announced.add(announcedKey(batch.id, url));
     const opened = onTap(batch)
-      .filter((url) => !announced.has(key(url)))
+      .filter((url) => !announced.has(announcedKey(batch.id, url)))
       .map((url) => {
-        announced.add(key(url));
+        announced.add(announcedKey(batch.id, url));
         return `${name} opened pull request ${url}`;
       });
     const ended = Object.entries(batch.pullRequestEnds ?? {})
@@ -250,15 +266,15 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
 
 /**
  * The issues the intake holds, said on one line for each reason: `hold` takes
- * an issue into its reason's set, `release` takes one out, and `lines` gives the line of each
- * reason whose set or words changed since it last said them.
+ * an issue into its reason's set, `release` and `keep` take them out, and `lines` gives the line
+ * of each reason whose set or words changed since it last said them.
  */
 export const heldIssues = () => {
   const holds = new Map<string, string[]>();
   const said = new Map<string, string>();
-  const release = (name: string): void => {
+  const retain = (stays: (name: string) => boolean): void => {
     for (const [reason, names] of holds) {
-      const left = names.filter((each) => each !== name);
+      const left = names.filter(stays);
       if (left.length > 0) {
         holds.set(reason, left);
       } else {
@@ -267,6 +283,7 @@ export const heldIssues = () => {
       }
     }
   };
+  const release = (name: string): void => retain((each) => each !== name);
   return {
     hold: ({ repo, issue, reason }: Extract<IntakeNotice, { kind: 'held' }>): void => {
       const name = `${repo}#${issue}`;
@@ -278,6 +295,11 @@ export const heldIssues = () => {
       issue,
     }: Pick<Extract<IntakeNotice, { kind: 'ordered' }>, 'repo' | 'issue'>) =>
       release(`${repo}#${issue}`),
+    /** Drops the issues the latest pass did not find in its queue: one closed or unlabelled is held no more. */
+    keep: (queued: readonly { repo: string; issue: number }[]): void => {
+      const names = new Set(queued.map(({ repo, issue }) => `${repo}#${issue}`));
+      retain((each) => names.has(each));
+    },
     lines: (): string[] =>
       [...holds].flatMap(([reason, names]) => {
         const waits = names.length === 1 ? 'issue waits' : 'issues wait';

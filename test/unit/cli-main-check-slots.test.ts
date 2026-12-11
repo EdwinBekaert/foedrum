@@ -116,6 +116,20 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     );
   });
 
+  it('counts a serve that runs with no cap as uncapped, and names the cap foedrum.jsonc sets now (#1753)', async () => {
+    // Three checks run beyond the cap of 2 that foedrum.jsonc names now; serve started under none.
+    brewing(2, [
+      ...deepBrew(91, 'green', true),
+      ...deepBrew(92, 'green', true),
+      ...deepBrew(93, 'green', true),
+      ...deepBrew(94, 'green', false),
+    ]);
+    held.push(lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar' }));
+    const stdout = await status();
+    assert.doesNotMatch(stdout, /waits for a check slot/);
+    assert.match(stdout, /checkConcurrency 2 takes effect at the next serve start/);
+  });
+
   it('counts under the cap foedrum.jsonc sets while no serve runs, whatever cap a dead serve left', async () => {
     brewing(4, [
       ...deepBrew(91, 'green', true),
@@ -189,6 +203,19 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     it('holds no check back behind the checks of batches no driver holds', async () => {
       queued([]);
       assert.doesNotMatch(await watched(), /#92 [^\n]*waits for a check slot/);
+    });
+
+    it('counts a serve that runs with no cap as uncapped, and names the cap foedrum.jsonc sets now (#1753)', async () => {
+      brewing(2, [
+        ...deepBrew(90, 'green', true),
+        ...deepBrew(91, 'green', true),
+        ...deepBrew(93, 'green', true),
+        ...deepBrew(92, 'green', false),
+      ]);
+      held.push(lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar' }));
+      const board = await watched();
+      assert.doesNotMatch(board, /waits for a check slot/);
+      assert.match(board, /checkConcurrency 2 takes effect at the next serve start/);
     });
 
     it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {

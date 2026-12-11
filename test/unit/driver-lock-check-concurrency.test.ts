@@ -3,7 +3,7 @@
 // driver-lock.test.ts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
@@ -12,6 +12,7 @@ import {
   driverCheckConcurrency,
   lockDriver,
 } from '../../src/engine/driver-lock.ts';
+import { takeFileLock } from '../../src/platform/file-lock.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const cellar: DriverLockOptions = {
@@ -100,6 +101,39 @@ describe('the cap on check steps in a driver holder file (ADR 1399)', () => {
       const written = restartedBy({ pid: 5151, startedAt: sameStart, checkConcurrency: 4 });
       old.release();
       assert.equal(readFileSync(holderFile(), 'utf8'), written);
+    });
+
+    // The lock taker sees the moment the lock goes: what the holder file is then, and, as a restarted
+    // serve does the moment it holds the lock, it writes its own.
+    const observing = (then: () => void = () => {}) => {
+      const seen: string[] = [];
+      const takeLock: NonNullable<DriverLockOptions['takeLock']> = (path, waitMs) => {
+        const taken = takeFileLock(path, waitMs);
+        return taken === undefined
+          ? undefined
+          : {
+              release: () => {
+                seen.push(existsSync(holderFile()) ? 'holder file there' : 'holder file gone');
+                taken.release();
+                then();
+              },
+            };
+      };
+      return { seen, takeLock };
+    };
+
+    it('removes its holder file before it lets the lock go (#1753)', () => {
+      const { seen, takeLock } = observing();
+      lock({ ...cellar, checkConcurrency: 2, takeLock }).release();
+      assert.deepStrictEqual(seen, ['holder file gone']);
+    });
+
+    it('keeps the holder file a restarted serve writes the moment it holds the lock (#1753)', () => {
+      const written = `${JSON.stringify({ pid: 5151, startedAt: sameStart, checkConcurrency: 4 })}\n`;
+      const { takeLock } = observing(() => writeFileSync(holderFile(), written));
+      lock({ ...cellar, checkConcurrency: 2, takeLock }).release();
+      const kept = existsSync(holderFile()) ? readFileSync(holderFile(), 'utf8') : undefined;
+      assert.equal(kept, written);
     });
 
     it('keeps the holder file of a serve of the same process, started later', () => {

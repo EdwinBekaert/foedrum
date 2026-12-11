@@ -87,6 +87,10 @@ export const listenWhileServing = (
   };
 };
 
+/** Waits `ms`, or less once `signal` aborts. */
+const sleeps = (ms: number, signal: AbortSignal): Promise<void> =>
+  sleep(ms, undefined, { signal }).catch(() => {});
+
 export const serveShell = (setup: ServeSetup, options: ServeShellOptions): ServeShell => {
   const {
     root,
@@ -119,7 +123,8 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     // brewers lead process groups of their own that a terminal's signal does not reach.
     signal: stopOnSignals(listen),
     clock: () => new Date(),
-    wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+    wait: sleeps,
+    timer: sleeps,
     lock: lockDriver,
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
     // repository.

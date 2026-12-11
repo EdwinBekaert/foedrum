@@ -86,6 +86,8 @@ export interface ServeRepository {
   testReport?: TestReportConfig;
   /** What runs before a brewer attempt and a check step's checks, with the network. */
   setup?: RepositorySetup;
+  /** What runs in a worktree of it after the accepted learnings are written to it. */
+  afterRules?: RepositorySetup;
   /** Where its own house-yeast rules are kept; default in the repository. */
   houseYeast?: 'repo' | 'brewery';
   /**
@@ -461,6 +463,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         checks: repository.checks,
         ...(repository.testReport === undefined ? {} : { testReport: repository.testReport }),
         ...(repository.setup === undefined ? {} : { setup: repository.setup }),
+        ...(repository.afterRules === undefined ? {} : { afterRules: repository.afterRules }),
         ...(repository.houseYeast === 'brewery' ? { houseYeast: 'brewery' as const } : {}),
         ...(repository.testMap === 'brewery'
           ? { testMap: breweryTestMap(files.testMaps ?? [], repo, problems) }

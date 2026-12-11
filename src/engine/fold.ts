@@ -1266,11 +1266,16 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one.
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
-      // A later choice of a person, with no question of its own, keeps the step that chose the
-      // recipe before it, so the status comment still lists that step first.
+      // A choice of a person with no question of its own is listed after the step whose recipe-choice
+      // stop it was typed at, else after the step that chose the recipe before it, so the status
+      // comment lists that step first.
       const own = event.source === 'human' ? event.askedBy : undefined;
-      const asking = (before: Batch['recipe']): { askedBy?: string } => {
-        const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
+      const asking = (before: Batch): { askedBy?: string } => {
+        const stopped = askingOf(before.lane);
+        const askedBy =
+          own ??
+          (stopped?.choosesRecipe === true ? stopped.stepId : undefined) ??
+          (before.recipe?.source === 'human' ? before.recipe.askedBy : undefined);
         return askedBy === undefined ? {} : { askedBy };
       };
       // The skips belonged to the run of the recipe before, and so did the marks of its answered
@@ -1300,7 +1305,7 @@ function apply(state: State, event: Event): State {
                   source: event.source,
                   by: event.by,
                   via: event.via,
-                  ...asking(batch.recipe),
+                  ...asking(batch),
                   ...(event.suggested === undefined ? {} : { suggested: event.suggested }),
                 }
               : { ...chose, source: event.source },

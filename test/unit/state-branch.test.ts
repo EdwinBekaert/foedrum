@@ -765,8 +765,18 @@ describe('planFlush', () => {
             return found?.[1] === undefined ? [] : [[Number(found[1]), found[2] ?? ''] as const];
           }),
         );
+      /** The bullet items of the `## Findings` section of `text`, in order. */
+      const bulleted = (text: string): string[] => {
+        const at = text.indexOf('## Findings');
+        return at < 0
+          ? []
+          : text
+              .slice(at)
+              .split('\n')
+              .flatMap((each) => (each.startsWith('- ') ? [each.slice(2)] : []));
+      };
 
-      it("numbers each finding from 1 in the out doc's order, with its severity, file:line and why", () => {
+      it("lists each finding as a bullet in the out doc's order, with its severity, file:line and why, and no number", () => {
         const first: Finding = {
           severity: 'minor',
           why: 'a long name',
@@ -782,13 +792,15 @@ describe('planFlush', () => {
           confidence: 0.9,
         };
         const text = tasting([first, major, third]);
-        const items = numbered(flushed(text));
-        assert.deepEqual([...items.keys()], [1, 2, 3]);
-        assert.match(items.get(1) ?? '', /minor.*a long name/);
-        assert.match(items.get(2) ?? '', /major.*src\/a\.ts:3.*no deadline/);
-        assert.match(items.get(3) ?? '', /blocker.*src\/c\.ts:40.*drops the lock/);
-        // The out doc as the Taster wrote it stays: its frontmatter line and its notes.
         const out = flushed(text);
+        const items = bulleted(out);
+        assert.equal(items.length, 3, out);
+        assert.match(items[0] ?? '', /minor.*a long name/);
+        assert.match(items[1] ?? '', /major.*src\/a\.ts:3.*no deadline/);
+        assert.match(items[2] ?? '', /blocker.*src\/c\.ts:40.*drops the lock/);
+        // Its numbers are the group's, which a report of one Taster cannot know: it shows none.
+        assert.equal(numbered(out).size, 0, out);
+        // The out doc as the Taster wrote it stays: its frontmatter line and its notes.
         assert.ok(out.startsWith(text.slice(0, text.indexOf('\n---\n') + 5)), out);
         assert.ok(out.includes('Notes by lens.'), out);
       });
@@ -803,17 +815,17 @@ describe('planFlush', () => {
             confidence: 0.9,
           },
         ]);
-        const item = numbered(flushed(text)).get(1) ?? '';
+        const item = bulleted(flushed(text))[0] ?? '';
         assert.match(item, /major.*src\/b\.ts.*no test/);
         assert.doesNotMatch(item, /src\/b\.ts:/);
       });
 
       it('shows a why that spans lines on the one line of its item', () => {
         const text = tasting([{ ...major, why: 'no deadline\nso a hang stays' }]);
-        assert.match(numbered(flushed(text)).get(1) ?? '', /no deadline so a hang stays/);
+        assert.match(bulleted(flushed(text))[0] ?? '', /no deadline so a hang stays/);
       });
 
-      it('leaves out the secret a finding quotes, and numbers the finding after it as it was', () => {
+      it('leaves out the secret a finding quotes, and lists the finding after it as it was', () => {
         const leaked = ['ghp', 'a1B2c3D4e5'.repeat(4)].join('_');
         const text = tasting([
           { ...major, why: `it logs ${leaked}` },
@@ -821,7 +833,32 @@ describe('planFlush', () => {
         ]);
         const out = flushed(text);
         assert.ok(!out.includes(leaked), out);
-        assert.match(numbered(out).get(2) ?? '', /minor.*a long name/);
+        const items = bulleted(out);
+        assert.equal(items.length, 2, out);
+        assert.match(items[1] ?? '', /minor.*a long name/);
+      });
+
+      it('shows no number for the first finding of the second Taster of a group, whose number `foedrum answer` takes is not 1 (#1756)', () => {
+        const about = (what: string): Finding => ({ ...major, why: what });
+        const tasted = eventBuilders['step.finished']({
+          batchId: 'b1',
+          stepId: 'correctness',
+          attempt: 1,
+          at: finishedAt,
+          outcome: succeeded,
+        });
+        const files = planFlush(new Map(), [stored(2, tasted)], 1, [
+          doc(tasting([about('c-one'), about('c-two'), about('c-three')]), 'correctness'),
+          doc(tasting([about('s-one'), about('s-two')]), 'security'),
+        ]);
+        const security = files.find(({ path }) => path === 'batches/b1/security-1.md')?.text;
+        assert.ok(security !== undefined, JSON.stringify(files.map(({ path }) => path)));
+        assert.equal(numbered(security).size, 0, security);
+        const items = bulleted(security);
+        assert.equal(items.length, 2, security);
+        assert.match(items[0] ?? '', /s-one/);
+        assert.match(items[1] ?? '', /s-two/);
+        assert.match(security, /foedrum stuck/);
       });
 
       it('writes no list for a Taster that found nothing: regression test', () => {
