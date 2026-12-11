@@ -239,6 +239,11 @@ export interface DriverOptions {
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
   /**
+   * How many brewer test runs hold a check slot now (ADR 1788), read anew at every pass; none by
+   * default.
+   */
+  testRuns?: () => number;
+  /**
    * Whether serve holds the Brewery now: a brew's check then queues behind the checks of merged
    * trees serve runs. Not asked of serve itself. Never by default.
    */

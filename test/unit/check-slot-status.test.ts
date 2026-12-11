@@ -94,6 +94,7 @@ describe("a brewer's test run counts beside the check steps (ADR 1788)", () => {
 
   it('says nothing of a slot when a slot is free beside the run', () => {
     const row = statusRow(scheduled, batch, new Map(), now, withRun(2, 1));
+    assert.match(row[3] ?? '', /green #1 is scheduled, not started yet/);
     assert.doesNotMatch(row[3] ?? '', /check slot/);
   });
 });
