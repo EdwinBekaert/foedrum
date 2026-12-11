@@ -404,7 +404,8 @@ const MEASURED_HEADS: {
   head: string;
   places: { file: string; line: number }[];
 }[] = [
-  { pr: 1737, head: '98e555ac', places: [{ file: 'src/brewers/attempt-plans.ts', line: 115 }] },
+  // `readsOf`, which digests each input by its name though a name may repeat.
+  { pr: 1737, head: '98e555ac', places: [{ file: 'src/brewers/attempt-plans.ts', line: 302 }] },
   { pr: 1740, head: 'c63cc3ae', places: [{ file: 'src/schemas/learning-list.ts', line: 90 }] },
   { pr: 1744, head: '96aba65a', places: [{ file: 'src/github/order-parts.ts', line: 28 }] },
   { pr: 1745, head: 'b2018b51', places: [{ file: 'src/engine/learning-changes.ts', line: 231 }] },
