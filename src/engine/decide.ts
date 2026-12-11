@@ -35,7 +35,7 @@ import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ProposalSource } from '../schemas/lesson.ts';
 import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
-import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
+import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import {
   check,
   type Decision,
@@ -94,6 +94,7 @@ import {
   fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
+  mergedWhileStuck,
   neverRanAgain,
   neverRanDue,
   noRerunWhy,
@@ -113,6 +114,7 @@ import {
   answerFormsOf,
   findingsAnswer,
   typedAnswers,
+  verdictOf,
   whyNoAnswer,
 } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
@@ -352,7 +354,9 @@ export type EngineCommand =
    * The supervisor found the failed checks on `head` of the batch's open pull request judged not
    * this change's by the round that went back for them: they run again, once.
    */
-  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string };
+  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string }
+  /** Every pull request a Stuck batch was sent back from merged: it is done, as one on tap is. */
+  | { kind: 'end_merged'; batchId: string };
 
 /**
  * What is wrong with an open pull request that sends its batch back
@@ -699,6 +703,17 @@ function run(draft: Draft, command: Command): Event[] {
     case 'rerun_checks':
       rerunChecks(draft, command);
       break;
+    case 'end_merged': {
+      const { batchId } = command;
+      const pullRequests = mergedWhileStuck(draft.batch(batchId));
+      if (pullRequests.length === 0) {
+        throw new Refusal(
+          `batch ${batchId} is not Stuck with every pull request it was sent back from merged`,
+        );
+      }
+      draft.push({ type: 'batch.on_tap', batchId, pullRequests });
+      break;
+    }
     case 'retry': {
       const { batchId, by, via } = command;
       const { reason } = stuckLane(draft.batch(batchId), 'retry');
@@ -1107,6 +1122,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         stepId,
         questions: ending.questions,
         ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
+        ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
       return;
     case 'blocked': {
@@ -2190,6 +2206,10 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     acceptProposals(draft, command, reason);
     return;
   }
+  if (recipeOf(draft, draft.batch(batchId)).choosesVerdict(stepId)) {
+    answerVerdict(draft, command, reason);
+    return;
+  }
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
   draft.push({
     type: 'batch.resumed',
@@ -2242,6 +2262,80 @@ function acceptProposals(
   });
   // A list of a recipe with a prove step was proved before it was asked: the batch goes on past it.
   continueAfter(draft, batchId, recipeOf(draft, draft.batch(batchId)).proveStep(stepId) ?? stepId);
+}
+
+/**
+ * The answer to the one question of a step that chooses a verdict (ADR 1730): `brew` goes on to the
+ * step after, as an accepted proposal does, whose attempt is given the note; `close` records the
+ * verdict and its evidence on the answer and puts the batch on tap with no pull request, whatever
+ * the recipe's `openPullRequest` says. A close takes no note, and only a claimed order with no
+ * pull request opened is closed: any other batch is cancelled. A brew takes a note only when a
+ * brewer is the step after.
+ */
+function answerVerdict(
+  draft: Draft,
+  { batchId, by, via, answers, note }: Extract<Command, { kind: 'answer' }>,
+  { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
+): void {
+  const batch = draft.batch(batchId);
+  const called = calledAs(draft.state, batch);
+  const word = answers[0]?.answer;
+  if (word !== 'brew' && word !== 'close') {
+    throw new Refusal(
+      `step ${stepId} chooses a verdict: ${JSON.stringify(word)} is neither brew nor close; type ${typedAnswers(called, answerForms.verdict)}`,
+    );
+  }
+  let closed: { verdict: InfectionVerdict; evidence: string[] } | undefined;
+  if (word === 'brew' && note !== undefined) {
+    // Only a brewer reads a note, as at a rewind (ADR 0470).
+    const recipe = recipeOf(draft, batch);
+    const next = recipe.after(batch, stepId);
+    if (
+      next.kind === 'done' ||
+      recipe.check(next.stepId) ||
+      recipe.action(next.stepId) !== undefined
+    ) {
+      throw new Refusal(
+        `batch ${batchId} takes no --note with brew: the step after ${stepId} is no brewer's, so none reads it; type ${typedAnswers(called, ['brew'])}`,
+      );
+    }
+  }
+  if (word === 'close') {
+    if (note !== undefined) {
+      throw new Refusal(
+        `batch ${batchId} takes no --note with close: it ends the batch, and no brewer reads it; type ${typedAnswers(called, ['close'])}`,
+      );
+    }
+    if (batch.repo === undefined) {
+      throw new Refusal(
+        `batch ${batchId} is no claimed order, so there is no report to close: end it with foedrum cancel ${called}`,
+      );
+    }
+    // A pull request an earlier round opened stays open, unwatched, against a report that is closed.
+    const opened = openedPullRequest(draft.state, batchId);
+    if (opened !== undefined) {
+      throw new Refusal(
+        `batch ${batchId} has the open pull request ${opened}, which a close would leave open against a closed report: type ${typedAnswers(called, ['brew'])}, or end the batch with foedrum cancel ${called}`,
+      );
+    }
+    const shown = verdictOf(questions);
+    if (shown === undefined) {
+      throw new Refusal(`batch ${batchId} has no verdict at ${stepId} to close with`);
+    }
+    closed = { verdict: shown.verdict, evidence: [...shown.evidence] };
+  }
+  draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    ...(closed === undefined ? {} : { closed }),
+    ...(note === undefined ? {} : { note }),
+  });
+  if (closed === undefined) continueAfter(draft, batchId, stepId);
+  else draft.push({ type: 'batch.on_tap', batchId, pullRequests: [] });
 }
 
 /**

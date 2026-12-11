@@ -191,12 +191,14 @@ export const GitHubReview = z.object({
 
 /**
  * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews/{id}/comments`: `line` null on an
- * outdated comment or one on the whole file.
+ * outdated comment or one on the whole file, `in_reply_to_id` the first comment of the thread a
+ * reply answers.
  */
 export const GitHubReviewComment = z.object({
   path: z.string(),
   line: z.int().nullable().optional(),
   body: z.string(),
+  in_reply_to_id: z.int().nullable().optional(),
 });
 
 /** One item of the `statuses` of `GET /repos/{owner}/{repo}/commits/{sha}/status`. */

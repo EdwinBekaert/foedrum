@@ -1593,6 +1593,7 @@ describe('openDriver', () => {
             pending = undefined;
           },
           pending: async () => pending,
+          dirty: async () => false,
           merge: async (path, commit, message, _signal, keep) => {
             calls.push(`merge ${commit} into ${path}: ${message}${keep === true ? ', kept' : ''}`);
             const merged = merges();

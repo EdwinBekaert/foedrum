@@ -26,6 +26,7 @@ import {
   leftForPerson,
   oneLine,
   stuckLines,
+  verdictAt,
 } from '../engine/stuck-text.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
@@ -64,6 +65,14 @@ const openLines = (
       : [`  still open after ${after}:`, ...listed]),
     `  ${STEP_BACK}`,
   ];
+};
+
+/** The verdict of a stop at a check of a bug report and each line of its evidence; none at another stop. */
+const verdictLines = (reason: StuckReason): string[] => {
+  const shown = verdictAt(reason);
+  return shown === undefined
+    ? []
+    : [`  verdict: ${shown.verdict}`, ...shown.evidence.map((line) => `    ${oneLine(line)}`)];
 };
 
 /** What `foedrum stuck` prints: each Stuck batch, in the order they were ordered. */
@@ -125,6 +134,8 @@ export const formatStuck = (state: State): string => {
                   `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
               )
             : []),
+          // What a check of a bug report found, and the lines that show it.
+          ...verdictLines(reason),
           // The issue that changed since its approval, and the one question.
           ...(reason.kind === 'order_changed' && batch.repo !== undefined
             ? [

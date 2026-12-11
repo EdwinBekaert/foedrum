@@ -75,7 +75,7 @@ const BrewerStep = z
       .describe(
         'Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict',
       ),
-    // Only findings are routed: an environment, divergence or unchanged blocker always makes the batch Stuck.
+    // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds (ADR 1785).
     onBlocked: z.strictObject({ findings: Route }).optional(),
     onlyWhenSent: z
       .literal(true)
@@ -117,10 +117,10 @@ const BrewerStep = z
       "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step (ADR 0286)",
     ),
     chooses: z
-      .enum(['recipe', 'proposals'])
+      .enum(['recipe', 'proposals', 'verdict'])
       .optional()
       .describe(
-        "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice) or accepts proposals by their numbers (`proposals`, for learningList); required there (ADR 0232, ADR 0908a)",
+        "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there (ADR 0232, ADR 0908a, ADR 1730)",
       ),
   })
   .refine(({ lens, lenses }) => lens === undefined || lenses === undefined, {

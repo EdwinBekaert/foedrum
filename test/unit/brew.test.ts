@@ -513,12 +513,12 @@ describe('runBrew', () => {
     return f.api.pulls[0]?.body ?? assert.fail('no pull request opened');
   };
 
-  it("names a sibling in a private sub-order's pull request, as the visibility read says (ADR 0300): regression test", async () => {
+  it("names a sibling with no pull request yet in a private sub-order's pull request by its Brewery issue, as the visibility read says (ADR 0300, #316)", async () => {
     const body = await subOrderBody({
       status: 200,
       body: { private: true, visibility: 'private' },
     });
-    assert.match(body, /^2\. acme\/ledger: not opened yet/m);
+    assert.match(body, /^2\. (\S*\/)?Brewery#13: not opened yet/im);
   });
 
   it("hides a sibling it cannot read in a public sub-order's pull request, as the visibility read says (ADR 0300): regression test", async () => {
