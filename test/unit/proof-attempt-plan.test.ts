@@ -319,11 +319,13 @@ describe("createAttemptPlans: a prove attempt's inputs are those of the attempt 
   it('reads the order and the comments up to the highest id the source heard, and none after it', async () => {
     const { plan } = planOf([...source, ...proving([wanted])]);
     const { prompt, commentsHeard } = await plan;
-    assert.deepEqual(
-      blocksOf(prompt, 'order').map(({ text }) => text.includes(body)),
-      [true],
+    // Each comment of the order is an input named `order` too: the body is the one block that holds it.
+    const orderTexts = blocksOf(prompt, 'order').map(({ text }) => text);
+    assert.equal(orderTexts.filter((text) => text.includes(body)).length, 1);
+    assert.ok(
+      orderTexts.some((text) => text.includes('Comment 5.')),
+      'the comment the source heard last is missing',
     );
-    assert.ok(prompt.includes('Comment 5.'), 'the comment the source heard last is missing');
     assert.ok(
       !prompt.includes('Comment 6.'),
       'a comment the source never heard reached the prompt',
