@@ -556,7 +556,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
       { authors, claimant },
     );
     const found = queue.map(({ order, repository, subOrder }) => ({
-      repo: repository?.repo ?? brewery ?? '',
+      // A queue entry with no repository is a Brewery issue, which only a configured Brewery lists.
+      repo: repository?.repo ?? String(brewery),
       issue: subOrder?.issue ?? order.issue,
     }));
     forgetHeldOutside(found);
