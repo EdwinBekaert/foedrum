@@ -1,0 +1,18 @@
+{
+  "defects": [
+    {
+      "id": "list-answer-events-page-lacks-accepted",
+      "lens": "diff/design-conformance",
+      "file": "docs/design/engine/events.md",
+      "lines": [[30, 30]],
+      "what": "the batch.resumed row of the events page does not list the new accepted field"
+    },
+    {
+      "id": "list-answer-adr-says-extends",
+      "lens": "diff/design-conformance",
+      "file": "docs/adr/0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md",
+      "lines": [[3, 3]],
+      "what": "the status line says Extends where the record changes what ADR 0232 decides, which a status line calls Amends"
+    }
+  ]
+}
