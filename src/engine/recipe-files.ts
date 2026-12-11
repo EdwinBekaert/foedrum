@@ -507,12 +507,13 @@ function holds(when: string, settings: Settings): boolean {
   return (String(value) === compare.value) === (compare.op === '==');
 }
 
-/** The actions the engine runs: the openPullRequest action and rack's. */
+/** The actions the engine runs: the openPullRequest action, rack's and writeLearnings. */
 const RUN_ACTIONS: ReadonlySet<string> = new Set([
   'openPullRequest',
   'archive',
   'deleteArchives',
   'deleteTemporary',
+  'writeLearnings',
 ]);
 /** Rack's actions that delete what is older than their `olderThan`. */
 const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary']);
@@ -995,7 +996,7 @@ const strayOlderThan = (id: string): string =>
   `step "${id}" has "olderThan", which only deleteArchives and deleteTemporary read (ADR 0383)`;
 
 /**
- * The line of one of rack's actions: a delete needs its `olderThan`, and no other
+ * The line of an action other than openPullRequest: a delete needs its `olderThan`, and no other
  * action takes one.
  */
 function rackLine(step: ActionStep): StepLoad {

@@ -19,6 +19,10 @@ When the sub-order waited for a **release** of another repository, your prompt a
 
 An item that names a test, a document or a decision record is built only when the change has it. An item whose wording the change meets only by its letter (a function of the right name that does not do the thing) is built in part.
 
+Read every checkbox of the checklist above and every doneWhen of the plan entry, whatever its box shows, and name each one that is unmet: an unmet item is the finding, not an open box.
+
+An item that a record the change adds or cites (an ADR, a design page) claims built, but the code does not do, is built in part: read what the record says against the lines.
+
 **Built but not asked for.** Anything the change builds that no item asks for and the item it serves does not need: a feature, an option, a command, a file, a refactor of code the order does not touch. A safeguard the order did not ask for (a check, guard, retry or scan) is necessity's to weigh: leave it out. Code that an item needs to work (a helper, a type, a test fixture, an update to a document the change makes wrong) is part of that item, not extra.
 
 **No checklist.** When the order has no checklist, there is nothing to check the change against: say so in your notes and approve, with no finding. Do not invent a checklist from the order's prose.
