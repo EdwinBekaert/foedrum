@@ -118,11 +118,16 @@ describe('infectionVerdictOutDoc: the out doc of a check of a bug report (ADR 17
   });
 
   it('refuses a stop with a second question, naming that it asks one', () => {
-    refuses(stops({ questions: [asked(), asked({ q: 'Close it with a comment?' })] }), /question/);
+    refuses(
+      stops({ questions: [asked(), asked({ q: 'Close it with a comment?' })] }),
+      /one question/,
+    );
   });
 
-  it('refuses a stop with no question', () => {
-    refuses(stops({ questions: [] }), /question/);
+  // The out doc contract already refuses an empty list, with its own words that never say "one
+  // question": only the schema's own rule that a stop asks one does.
+  it('refuses a stop with no question, naming that it asks one', () => {
+    refuses(stops({ questions: [] }), /one question/);
   });
 
   for (const options of [
