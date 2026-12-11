@@ -899,6 +899,9 @@ export const Event = z.discriminatedUnion('type', [
       routeBy: Timestamp,
       // When the engine ordered it; absent on orders recorded without it.
       at: Timestamp.optional(),
+      // The claimed target issue's title when the intake claimed it, which its Brewery issue copies
+      // when it opens; absent on a hand order and on a Brewery issue's.
+      title: NonEmpty.optional(),
       // Who ordered it by hand, and from where (`foedrum order`); absent for the intake's orders and
       // sub-orders.
       by: NonEmpty.optional(),

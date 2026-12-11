@@ -84,6 +84,8 @@ export interface OpeningClaim {
   repo: string;
   issue: number;
   at: string | undefined;
+  /** The target issue's title when the intake claimed it. */
+  title?: string | undefined;
 }
 
 /**
@@ -97,7 +99,7 @@ export const openingClaims = (state: State): OpeningClaim[] =>
     batch.repo !== undefined &&
     dueStandingOf(state, batch, batch.repo) === 'held' &&
     claimOrderOf(state, batch.id).issue === undefined
-      ? [{ repo: batch.repo, issue: batch.issue, at: batch.orderedAt }]
+      ? [{ repo: batch.repo, issue: batch.issue, at: batch.orderedAt, title: batch.claimedTitle }]
       : [],
   );
 

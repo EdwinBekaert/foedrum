@@ -372,6 +372,16 @@ export const withLabelsAdded = async (
   return read;
 };
 
+/** The title `listings` give `repo#issue`, or undefined when none lists it. */
+const listedTitle = (
+  listings: readonly Listing[],
+  repo: string,
+  issue: number,
+): string | undefined =>
+  listings
+    .find(({ repository }) => same(repository.repo, repo))
+    ?.issues.find(({ number }) => number === issue)?.title;
+
 /**
  * The queue of one pass in rank order (docs/design/intake/ranking.md): the Brewery's issues the
  * intake would order, the ready sub-orders of its orders and the target issues it would claim, of
@@ -389,10 +399,9 @@ export const intakeQueue = (
   // While a claim's Brewery issue is not recorded, an issue of the claimant's it can be is not
   // told from it (ADR 1381).
   const opening = openingClaims(state);
-  const titleOf = ({ repo, issue }: OpeningClaim): string | undefined =>
-    listed.repositories
-      .find(({ repository }) => same(repository.repo, repo))
-      ?.issues.find(({ number }) => number === issue)?.title;
+  // The title recorded at the claim; a claim ordered by hand has none, so the listing's.
+  const titleOf = ({ repo, issue, title }: OpeningClaim): string | undefined =>
+    title ?? listedTitle(listed.repositories, repo, issue);
   const mayBeClaims = (found: TargetIssue): boolean =>
     same(found.author, claimant.login) &&
     opening.some((claim) => mayBeOpenedBy(claim, found, titleOf(claim)));
@@ -635,7 +644,14 @@ export const createIntake = (options: IntakeOptions): Intake => {
         case 'ours': {
           if (signal.aborted) return ordered;
           const batchId = targetBatchId(log.state(), alias, order.issue, archived());
-          if (issue({ kind: 'order', batchId, order: { issue: order.issue, repo } })) {
+          const title = listedTitle(read, repo, order.issue);
+          const claimed = {
+            kind: 'order' as const,
+            batchId,
+            order: { issue: order.issue, repo },
+            ...(title === undefined ? {} : { title }),
+          };
+          if (issue(claimed)) {
             ordered++;
             tally.start(entry);
             report({ kind: 'ordered', repo, issue: order.issue, batchId });

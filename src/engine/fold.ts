@@ -661,6 +661,8 @@ export interface Batch {
   decomposed?: true;
   /** When it was ordered; absent for an order that did not record it. */
   orderedAt?: string;
+  /** The title its claimed target issue had when the intake claimed it; absent otherwise. */
+  claimedTitle?: string;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
@@ -1198,7 +1200,7 @@ const withoutIdleNote = (state: State, event: Event): State => {
 function apply(state: State, event: Event): State {
   switch (event.type) {
     case 'batch.ordered': {
-      const { batchId, order, parentBatchId, plan, routeBy, at, by } = event;
+      const { batchId, order, parentBatchId, plan, routeBy, at, by, title } = event;
       if (state.batches.has(batchId)) throw reject(`batch ${batchId} was already ordered`);
       if (parentBatchId !== undefined) batchOf(state, parentBatchId);
       const { repo } = order;
@@ -1215,6 +1217,7 @@ function apply(state: State, event: Event): State {
         ...(plan === undefined ? {} : { plan }),
         ...offOf(state, plan),
         ...(at === undefined ? {} : { orderedAt: at }),
+        ...(title === undefined ? {} : { claimedTitle: title }),
         ...(by === undefined ? {} : { orderedBy: by }),
         lane: { kind: 'ordered', routeBy },
         steps: new Map(),
