@@ -55,6 +55,7 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  type Proof,
   pauseOf,
   runningAttempt,
   type State,
@@ -74,6 +75,7 @@ import {
   afterOverrun,
   madeBy,
   type Resumption,
+  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -124,7 +126,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -334,6 +336,17 @@ export const repositoryOf = <R extends { readonly repo: string }>(
     throw new Error(`batch ${batchId} writes in ${repo}, which the Brewery does not list`);
   }
   return found;
+};
+
+/** The commit the source of `proof` started in its worktree at; throws when it ran in none. */
+const sourceStart = (state: State, { source }: Proof): string => {
+  const step = state.batches.get(source.batch)?.steps.get(source.step);
+  const attempt = step?.attempts.get(source.attempt);
+  const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
+  if (ran === undefined) {
+    throw new Error(`${source.step}#${source.attempt} of batch ${source.batch} ran in no worktree`);
+  }
+  return ran.worktree.commit;
 };
 
 /**
@@ -840,13 +853,25 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       return true;
     });
     if (!leased) return false;
-    if (inCheckouts(log.state(), ref.batchId)) return startInCheckouts(ref, key, started);
+    // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
+    const proof = log
+      .state()
+      .batches.get(ref.batchId)
+      ?.steps.get(ref.stepId)
+      ?.attempts.get(ref.attempt)?.proof;
+    if (proof === undefined && inCheckouts(log.state(), ref.batchId)) {
+      return startInCheckouts(ref, key, started);
+    }
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
     let fallback: string | undefined;
     try {
       const state = log.state();
-      repository = repositoryOf(state, ref.batchId, worktrees);
+      repository = repositoryOf(
+        state,
+        proof === undefined ? ref.batchId : proof.source.batch,
+        worktrees,
+      );
       const batch = state.batches.get(ref.batchId);
       if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
       const { recreate } = repository.manager;
@@ -883,12 +908,28 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // At the commits of the steps before it, or for the step a red proof proves, at its own
       // latest success, so its new tests come before the code (ADR 0358). The recipe the attempt
       // was scheduled under decides.
-      const name = attemptRecipeOf(state, ref);
-      const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
-      made = await repository.manager.create(
-        ref,
-        attemptStart(batch, ref.stepId, repository, proven),
-      );
+      if (proof === undefined) {
+        const name = attemptRecipeOf(state, ref);
+        const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
+        made = await repository.manager.create(
+          ref,
+          attemptStart(batch, ref.stepId, repository, proven),
+        );
+      } else {
+        // A prove attempt starts where its source did (ADR 1192g), and ends unrun when no clone or
+        // remote has that commit: the base is no stand-in, since the rules are tried against it.
+        const sha = sourceStart(state, proof);
+        const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
+        if (at.kind === 'gone') {
+          const reason = `the commit its source started at, ${sha}, is in no clone and not on the remote`;
+          if (recordStart(started)) {
+            issue({ kind: 'finish', ...ref, ending: { kind: 'failed', retryable: false, reason } });
+          }
+          releaseAttempt(key);
+          return false;
+        }
+        made = at.worktree;
+      }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
       const ending = { kind: 'failed', retryable: true, reason } as const;

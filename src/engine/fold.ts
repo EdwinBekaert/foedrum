@@ -1427,9 +1427,13 @@ function apply(state: State, event: Event): State {
         };
       });
       const { worktree, stepId, attempt } = event;
+      // A prove attempt starts where its source did, which is no start of this batch (ADR 1192g).
+      const proves =
+        next.batches.get(event.batchId)?.steps.get(stepId)?.attempts.get(attempt)?.proof !==
+        undefined;
       const started = updateBatch(next, event.batchId, (batch) => {
         const onPath = { ...batch, path: [...(batch.path ?? []), { stepId, attempt }] };
-        return worktree === undefined ? onPath : startAt(onPath, worktree, false);
+        return worktree === undefined || proves ? onPath : startAt(onPath, worktree, false);
       });
       // An attempt that starts ends its order's wait for a slot: the order holds one.
       return unwaiting(
@@ -1468,7 +1472,9 @@ function apply(state: State, event: Event): State {
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
         if (current.phase === 'finished') throw attemptError(event, 'was already finished');
-        ran = ranIn(step, current);
+        // A prove attempt's worktree is its source's tree, removed with the batch: no later attempt
+        // continues from it (ADR 1192g).
+        ran = current.proof === undefined ? ranIn(step, current) : undefined;
         // The end of an attempt a stop abandoned finishes it.
         const { abandoned: _, ...unfinished } = current;
         return {

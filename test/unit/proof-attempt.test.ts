@@ -262,4 +262,54 @@ describe('a prove attempt starts in a worktree of the commit its source started 
       );
     });
   });
+
+  describe('when its manager cannot make a worktree at a commit', () => {
+    it('ends the attempt unrun as for a commit that is gone, and starts no brewer', async () => {
+      const bare = {
+        ...fakeWorktrees({ root: join('work', 'web', 'attempts') }),
+        fromCommit: undefined,
+      };
+      const { runner, started } = handRunner();
+      const driver = await open(runner, { web: bare as unknown as FakeWorktrees });
+      await driver.tick();
+      assert.ok(!started.some((ref) => ref.batchId === 'b1'), JSON.stringify(started));
+      const attempt = proveAttempt(driver);
+      assert.ok(attempt?.phase === 'finished', JSON.stringify(attempt));
+      assert.equal(attempt.outcome.kind, 'failed');
+      assert.ok(attempt.outcome.kind === 'failed' && !attempt.outcome.retryable);
+    });
+  });
+
+  describe('when the attempt it proves ran in no worktree', () => {
+    // Batch b2 proves the attempt 2 of the source, which no event records.
+    const unsourced = (): Event[] => [
+      eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 101 } }),
+      recipeChosenBy.label({ batchId: 'b2', recipe: 'repitch', reason: 'label' }),
+      eventBuilders['step.scheduled']({ batchId: 'b2', stepId: 'prove', attempt: 1 }),
+      proofChosenEvent({
+        batchId: 'b2',
+        stepId: 'prove',
+        attempt: 1,
+        proposal: 'name-every-constant',
+        source: { ...source, attempt: 2 },
+      }),
+    ];
+
+    it('fails the attempt retryably, naming the source, and makes no worktree for it', async () => {
+      seed(unsourced());
+      const { runner, started } = handRunner();
+      const driver = await open(runner);
+      await driver.tick();
+      assert.ok(!started.some((ref) => ref.batchId === 'b2'), JSON.stringify(started));
+      assert.deepStrictEqual(madeFor(web, 'b2'), []);
+      const attempt = driver.state().batches.get('b2')?.steps.get('prove')?.attempts.get(1);
+      assert.ok(attempt?.phase === 'finished', JSON.stringify(attempt));
+      assert.equal(attempt.outcome.kind, 'failed');
+      assert.ok(attempt.outcome.kind === 'failed' && attempt.outcome.retryable);
+      assert.match(
+        attempt.outcome.kind === 'failed' ? attempt.outcome.reason : '',
+        /taste#2 of batch 908-1 ran in no worktree/,
+      );
+    });
+  });
 });

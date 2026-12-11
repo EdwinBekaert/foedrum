@@ -402,3 +402,32 @@ describe('createAttemptPlans: a proposal that cannot be found or read fails the 
     );
   });
 });
+
+describe('createAttemptPlans: what a prove attempt records and a brewer without rules (ADR 1192g)', () => {
+  /** The events of a prove attempt that proves `proposal` as the attempt `step` of the source ran. */
+  const provingStep = (step: string, lessons: readonly Lesson[]): Event[] =>
+    proving(lessons).map((event) =>
+      event.type === 'proof.chosen'
+        ? proofChosenEvent({
+            ...proveRef,
+            proposal,
+            source: { batch: '12-1', step, attempt: 1 },
+          })
+        : event,
+    );
+
+  it('records the rules it was given and the proposal as selected, none cut', async () => {
+    const { plan } = planOf([...source, ...proving([wanted])]);
+    const { houseYeast } = await plan;
+    assert.deepEqual(houseYeast?.selected.sort(), [proposal, 'waits']);
+    assert.deepEqual(houseYeast?.cut, []);
+  });
+
+  it('gives a source brewer that reads no rules the proposal alone, with no read of git', async () => {
+    const { plan, gitCalls } = planOf([...source, ...provingStep('draft', [wanted, other])]);
+    const { prompt, houseYeast } = await plan;
+    assert.deepEqual(ruleIds(prompt), [proposal]);
+    assert.deepEqual(houseYeast, { selected: [proposal], cut: [] });
+    assert.deepEqual(gitCalls, []);
+  });
+});

@@ -115,7 +115,10 @@ export interface ServeShell {
   worktrees: (
     repository: ServeRepository,
   ) => Promise<
-    Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'tip' | 'checkout' | 'clean' | 'fetch'>
+    Pick<
+      AttemptWorktrees,
+      'root' | 'create' | 'recreate' | 'fromCommit' | 'tip' | 'checkout' | 'clean' | 'fetch'
+    >
   >;
   /**
    * The pushes of the openPullRequest action, from the clone the repository's
