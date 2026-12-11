@@ -841,6 +841,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const holder = leaseOwner(key);
       if (holder === undefined || holder === owner) tx.releaseLease(key);
     });
+  /** Records the bare start `started` of attempt `ref`, then its `ending`, and lets its lease go. */
+  const endUnrun = (
+    ref: AttemptRef,
+    key: string,
+    started: Extract<RecordedEvent, { type: 'step.started' }>,
+    ending: Ending,
+  ): false => {
+    if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
+    releaseAttempt(key);
+    return false;
+  };
 
   /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
@@ -922,10 +933,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (afterOverrun(batch, ref)) {
         const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
         const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        const ending = { kind: 'failed', retryable: false, reason } as const;
-        if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-        releaseAttempt(key);
-        return false;
+        return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
       }
       // At the commits of the steps before it, or for the step a red proof proves, at its own
       // latest success, so its new tests come before the code (ADR 0358). The recipe the attempt
@@ -944,20 +952,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
         if (at.kind === 'gone') {
           const reason = `the commit its source started at, ${sha}, is in no clone and not on the remote`;
-          if (recordStart(started)) {
-            issue({ kind: 'finish', ...ref, ending: { kind: 'failed', retryable: false, reason } });
-          }
-          releaseAttempt(key);
-          return false;
+          return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
         }
         made = at.worktree;
       }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
-      const ending = { kind: 'failed', retryable: true, reason } as const;
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
+      return endUnrun(ref, key, started, { kind: 'failed', retryable: true, reason });
     }
     const worktree = { repo: repository.repo, ...made };
     const session = brews(ref)
@@ -1015,11 +1016,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     key: string,
     started: Extract<RecordedEvent, { type: 'step.started' }>,
   ): Promise<boolean> => {
-    const fail = (ending: Ending): false => {
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
-    };
+    const fail = (ending: Ending): false => endUnrun(ref, key, started, ending);
     if (!reads(ref)) {
       const reason = `step ${ref.stepId} writes, and a Brewery order in a Brewery of ${worktrees.length} repositories only plans: label it recipe:mash, or file it in its repository with the intake label`;
       return fail({ kind: 'failed', retryable: false, reason });
