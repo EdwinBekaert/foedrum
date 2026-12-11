@@ -4133,6 +4133,20 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     );
   });
 
+  it('fails the attempt’s plan, naming the input and why, when the state branch kept only the placeholder of an out doc that was too large (#1755)', async () => {
+    const placeholder =
+      '[left out: the out doc of gauge#1 is 300000 bytes, more than the 262144 the state branch keeps]\n';
+    const files: Record<string, OutDocRead> = {
+      ...cleaned,
+      [keptAs('gauge', 1)]: { kind: 'text', text: placeholder },
+    };
+    const { plans } = setup(sentBack, files, undefined, fixing.brewers);
+    await assert.rejects(
+      plans.plan(implement),
+      /^Error: the input "tests" was not read: its worktree is gone and the state branch kept only a placeholder$/,
+    );
+  });
+
   it("reads the out doc in its worktree while that exists, and never the state branch's copy: regression test", async () => {
     const files: Record<string, OutDocRead> = {
       [join(treeOf('gauge', 1), 'gauge.md')]: { kind: 'text', text: '# Tests in the worktree' },

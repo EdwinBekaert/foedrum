@@ -594,6 +594,35 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.ok(store.findEffect(key), 'keyed by its place among the round findings');
     });
 
+    /** `count` findings there before the change, each at a place of its own. */
+    const oldFindings = (count: number): TastingFinding[] =>
+      Array.from({ length: count }, (_, at) => ({ ...old, file: `src/old${at + 1}.ts` }));
+
+    it('opens ten issues for twelve marked findings, the ten the merge brief lists, and none for the last two (#1755)', async () => {
+      approvedOnce(oldFindings(12));
+      const issues = await opened();
+      assert.equal(issues.length, 10);
+      for (let at = 1; at <= 10; at++) {
+        assert.ok(
+          store.findEffect({ batchId: '12-1', effect: `pre-existing.taste.1.${at}` }),
+          `finding ${at} is filed`,
+        );
+      }
+      for (const at of [11, 12]) {
+        assert.equal(
+          store.findEffect({ batchId: '12-1', effect: `pre-existing.taste.1.${at}` }),
+          undefined,
+          `finding ${at} is not filed`,
+        );
+      }
+      assert.equal(issues.filter(({ title }) => /src\/old1[12]\.ts/.test(title)).length, 0);
+    });
+
+    it('opens an issue for each of ten marked findings: regression test', async () => {
+      approvedOnce(oldFindings(10));
+      assert.equal((await opened()).length, 10);
+    });
+
     it('opens none when the pull request closed without merging', async () => {
       approvedOnce([old]);
       ended('closed');
