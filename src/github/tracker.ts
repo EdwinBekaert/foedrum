@@ -21,6 +21,7 @@ const targetIssue = (body: unknown, what: string): TargetIssue => {
   const issue = checked(GitHubListedIssue, body, what);
   return {
     number: issue.number,
+    ...(issue.title === undefined ? {} : { title: issue.title }),
     state: issue.state,
     pullRequest: issue.pull_request !== undefined,
     labels: labelNames(issue.labels),

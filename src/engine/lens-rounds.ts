@@ -6,6 +6,8 @@ import {
   type Disposition,
   dispositionsOf,
   type KeptFinding,
+  lensFirst,
+  placeOf,
   tastingOf,
 } from '../schemas/out-doc.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -175,4 +177,25 @@ export const leftByMark = (round: LensRound): boolean[] => {
   return roundFindings(round.ran).map(
     (finding, at) => approved && !finding.introduced && !answered.includes(at),
   );
+};
+
+/**
+ * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding
+ * a later round raised again, at the same place by the same lens, left to that round: its mark, its
+ * disposition or its fix settles the finding, so it is filed and listed once.
+ */
+export const markedOnce = (rounds: readonly LensRound[]): boolean[][] => {
+  const later = new Set<string>();
+  return rounds
+    .toReversed()
+    .map((round) => {
+      const marks = leftByMark(round);
+      const raised = roundFindings(round.ran).map((finding) =>
+        JSON.stringify([lensFirst(finding), placeOf(finding)]),
+      );
+      const once = raised.map((same, at) => marks[at] === true && !later.has(same));
+      for (const same of raised) later.add(same);
+      return once;
+    })
+    .toReversed();
 };

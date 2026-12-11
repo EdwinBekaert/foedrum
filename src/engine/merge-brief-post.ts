@@ -25,7 +25,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { leftByMark, lensRounds, roundFindings } from './lens-rounds.ts';
+import { lensRounds, markedOnce, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -388,21 +388,28 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
- * one the approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges.
+ * one an approving Taster marked as there before the change, which is filed in the Brewery once the
+ * pull request merges, as are those an earlier approving round marked that no later round raised
+ * again.
  */
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
-    const round = lensRounds(steps.batch, stepId).find(
-      ({ attempt }) => attempt === succeeded?.attempt,
-    );
-    const marked = round === undefined ? [] : leftByMark(round);
+    const rounds = lensRounds(steps.batch, stepId);
+    const marks = markedOnce(rounds);
+    const latest = rounds.findIndex(({ attempt }) => attempt === succeeded?.attempt);
     const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
       finding,
-      filed: marked[at] === true,
+      filed: marks[latest]?.[at] === true,
     }));
-    return capped(stepId, findings, mostFindings, ({ finding, filed }) => {
+    const earlier = rounds.flatMap((round, nth) =>
+      nth === latest
+        ? []
+        : roundFindings(round.ran).flatMap((finding, at) =>
+            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
+          ),
+    );
+    return capped(stepId, [...findings, ...earlier], mostFindings, ({ finding, filed }) => {
       const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
       return filed
         ? `pre-existing: ${text}, filed in the Brewery once this merges`

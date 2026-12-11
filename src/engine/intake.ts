@@ -30,8 +30,10 @@ import {
   breweryIssueOf,
   breweryNumberOf,
   claimOfOrder,
-  claimOpening,
   dueStandingOf,
+  mayBeOpenedBy,
+  type OpeningClaim,
+  openingClaims,
   orderRefOf,
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
@@ -381,16 +383,21 @@ export const intakeQueue = (
   listed: { brewery: readonly TargetIssue[]; repositories: readonly Listing[] },
   who: { authors: readonly string[]; claimant: Claimant },
   placed?: OrderRef,
+  earlier?: State,
 ): QueuedIssue[] => {
   const { authors, claimant } = who;
-  // While a claim's Brewery issue is not recorded, no issue of the claimant's is told from it
-  // (ADR 1381).
-  const opening = claimOpening(state);
+  // While a claim's Brewery issue is not recorded, an issue of the claimant's it can be is not
+  // told from it (ADR 1381).
+  const opening = openingClaims(state);
+  const titleOf = ({ repo, issue }: OpeningClaim): string | undefined =>
+    listed.repositories
+      .find(({ repository }) => same(repository.repo, repo))
+      ?.issues.find(({ number }) => number === issue)?.title;
+  const mayBeClaims = (found: TargetIssue): boolean =>
+    same(found.author, claimant.login) &&
+    opening.some((claim) => mayBeOpenedBy(claim, found, titleOf(claim)));
   const orders: QueuedIssue[] = listed.brewery
-    .filter(
-      (found) =>
-        !(opening && same(found.author, claimant.login)) && isBreweryOrder(found, state, authors),
-    )
+    .filter((found) => !mayBeClaims(found) && isBreweryOrder(found, state, authors))
     .map((found) => ({
       order: { issue: found.number },
       created: found.created,
@@ -410,6 +417,7 @@ export const intakeQueue = (
   listed.repositories.forEach(({ repository, issues }, index) => {
     const { repo, filter } = repository;
     const brewed = brewedIn(state, repo);
+    for (const issue of earlier === undefined ? [] : brewedIn(earlier, repo)) brewed.add(issue);
     for (const found of issues) {
       if (!isCandidate(found, { filter, claimant, brewed, authors })) continue;
       const order = { issue: found.number, repo };
@@ -520,6 +528,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
     signal: AbortSignal,
   ): Promise<number> => {
     const listings: Listing[] = [];
+    // A release a tick applies while the pass lists leaves a listing that still shows the label
+    // against a state that no longer holds the issue: what was brewed before the listing is left
+    // alone too.
+    const earlier = log.state();
     for (const repository of repositories) {
       if (signal.aborted) return 0;
       const { repo, filter } = repository;
@@ -549,6 +561,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
       log.state(),
       { brewery: breweryIssues, repositories: read },
       { authors, claimant },
+      undefined,
+      earlier,
     );
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();

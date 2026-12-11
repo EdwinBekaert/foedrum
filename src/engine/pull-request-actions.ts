@@ -27,6 +27,7 @@ import {
   bodyOwner,
   bottleBranch,
   knownCommits,
+  latestPush,
   openedPullRequest,
   type PullRequestTextInput,
   pullRequestKey,
@@ -202,6 +203,8 @@ type ActionEffect =
       revision: string;
       base: string;
       branch: string;
+      /** The commits other batches of the Brewery pushed to `branch`. */
+      pushedBefore: readonly (string | undefined)[];
       /**
        * Where the batch's change starts, and the globs its files are matched against; its files
        * are also checked for what to look at before merging, and sized for the merge brief.
@@ -428,7 +431,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   const targetOf = (effect: ActionEffect): EffectTarget => {
     switch (effect.kind) {
       case 'push': {
-        const { repo, push, revision, base, branch, change, previous, allowed } = effect;
+        const { repo, push, revision, base, branch, pushedBefore, change, previous, allowed } =
+          effect;
         // The files of the change that match a sensitive path, what to look at before merging and
         // how large the change is, read once for commits that go.
         const touched = async (commit: string, signal?: AbortSignal) => {
@@ -479,7 +483,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         };
         // What a branch the batch's name found on the remote means for the first push: a tip in the
         // batch's history is its own, to push onto; any other tip is an ended batch's, to push
-        // over, unless a pull request holds it: an open one, or the newest ended at another tip.
+        // over, unless a pull request holds it: an open one, or the newest ended at another tip when
+        // no other batch of this Brewery pushed the tip itself.
         const leftOnBranch = async (
           commit: string,
           signal?: AbortSignal,
@@ -488,8 +493,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           if (tip === undefined || (await push.isAncestor(tip, commit, signal))) return {};
           const listed = await host.find(repo, branch, signal, true);
           const [newest] = listed;
-          const holder =
-            listed.find(({ open }) => open) ?? (newest?.commit === tip ? undefined : newest);
+          const ours = newest?.commit === tip || pushedBefore.includes(tip);
+          const holder = listed.find(({ open }) => open) ?? (ours ? undefined : newest);
           if (holder === undefined) return { replace: tip };
           return { held: { tip, pullRequest: pullRequestUrl(holder.url) } };
         };
@@ -598,6 +603,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       // The change starts where a diff Taster's does; none before a start.
       const start = batch.starts?.[repo.toLowerCase()]?.commit;
       const paths = repository.sensitivePaths ?? [];
+      // The tips other batches pushed to this branch name, with or without a pull request after.
+      const pushedBefore = [...state.batches.keys()]
+        .filter((id) => id !== batchId)
+        .map((id) => latestPush(state, id))
+        .filter((pushedTo) => pushedTo?.branch === branch)
+        .map((pushedTo) => pushedTo?.commit);
       effects.set(effectKey.encode(pushed), {
         kind: 'push',
         repo,
@@ -605,6 +616,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         revision,
         base: repository.base,
         branch,
+        pushedBefore,
         ...(start === undefined
           ? {}
           : {
