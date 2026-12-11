@@ -59,6 +59,11 @@ const keptText = (text: string): string => {
 const onOneLine = (path: string): string =>
   path.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ').replace(CONTROLS, '');
 
+/** The id GitHub gave the review comment `item`, which finds the thread it starts. */
+const commentIdOf = (_item: unknown): number => {
+  throw new Error('not implemented');
+};
+
 /** GitHub's reviews through the cached `reads`. */
 export const githubReviewReader = (reads: GitHubReads): PullRequestReviewReader => ({
   reviews: async (url, signal) => {
@@ -102,6 +107,7 @@ export const githubReviewReader = (reads: GitHubReads): PullRequestReviewReader 
       }
       const said = keptText(body);
       comments.push({
+        id: commentIdOf(item),
         path: onOneLine(startOf(path, MAX_REVIEW_PATH_LENGTH)) || '(no path)',
         // None on an outdated comment, or one on the whole file.
         ...(typeof line === 'number' && line > 0 ? { line } : {}),

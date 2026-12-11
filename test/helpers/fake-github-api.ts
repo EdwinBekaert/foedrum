@@ -567,7 +567,12 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (found === undefined) return notFound();
     return paged(
       url,
-      found.comments.map(({ path, line, body }) => ({ path, line: line ?? null, body })),
+      found.comments.map(({ path, line, body }, at) => ({
+        id: found.id * 1000 + at + 1,
+        path,
+        line: line ?? null,
+        body,
+      })),
     );
   };
 

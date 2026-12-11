@@ -8,10 +8,14 @@ import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import { type Batch, joinedAfter, joinedUpTo, roundRouteOf } from './fold.ts';
 import { withDispositions } from './lens-rounds.ts';
 
-/** One remark of a review: its body, with no file, or a comment at its file and line. */
+/**
+ * One remark of a review: its body, with no file, or a comment at its file and line, which has the
+ * id of its GitHub review comment.
+ */
 export interface Remark {
   review: number;
   by: string;
+  commentId?: number;
   file?: string;
   line?: number;
   text: string;

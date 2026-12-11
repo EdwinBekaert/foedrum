@@ -73,6 +73,7 @@ import { githubOrderComments, githubOrderText, githubOrderTitle } from '../githu
 import { githubPullRequestDrafts, githubPullRequests } from '../github/pull-requests.ts';
 import { createGitHubReads, type GitHubReads } from '../github/reads.ts';
 import { repositoryVisibilities } from '../github/repository-visibility.ts';
+import { githubReviewThreads } from '../github/review-threads.ts';
 import { githubStatusComments } from '../github/status-comments.ts';
 import { githubSubIssues } from '../github/sub-issues.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -390,7 +391,10 @@ export const wireDriver = async (
     login,
   });
   // What a review round did with each remark, replied on the pull request.
-  const replies = reviewReplyEffects({ host: { find: comments.find, create: comments.create } });
+  const replies = reviewReplyEffects({
+    host: { find: comments.find, create: comments.create },
+    threads: githubReviewThreads({ client, login }),
+  });
   // The failed checks a round's brewer judged not this change's, run again once.
   const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
   // An approved plan's sub-orders, as Brewery sub-issues through the ledger, first, so

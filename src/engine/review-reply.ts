@@ -4,7 +4,7 @@
 
 import { findSecrets, type IsCommit } from '../formats/secrets.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import { commentId, effectMarker, markedComment } from './claim-effects.ts';
+import { commentId, effectMarker, type MarkedComment, markedComment } from './claim-effects.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { unendedPullRequests } from './fold.ts';
@@ -17,8 +17,42 @@ import { plain } from './status-comment.ts';
 /** The code host side of a reply: the Brewery's own comments on a pull request. */
 export type ReviewReplyHost = Pick<MergeBriefHost, 'find' | 'create'>;
 
+/** A review thread on the code host: its node id, and whether it is resolved. */
+export interface ReviewThread {
+  id: string;
+  resolved: boolean;
+  /** The id of the Brewery's own reply in it whose body ends with the marker asked for. */
+  reply?: number;
+}
+
+/**
+ * The review threads of a pull request, each found by the id of the review comment that starts it.
+ * `gone` is the answer for a comment or a thread that was deleted.
+ */
+export interface ReviewThreads {
+  /** The thread that comment `comment` starts, with the Brewery's own reply whose body ends with `end`. */
+  find(
+    repo: string,
+    number: number,
+    comment: number,
+    end: string,
+    signal?: AbortSignal,
+  ): Promise<ReviewThread | 'gone'>;
+  /** Replies in the thread that comment `comment` starts; the reply's id. */
+  reply(
+    repo: string,
+    number: number,
+    comment: number,
+    body: MarkedComment,
+    signal?: AbortSignal,
+  ): Promise<number | 'gone'>;
+  /** Resolves the thread with the node id `thread`. */
+  resolve(repo: string, thread: string, signal?: AbortSignal): Promise<'resolved' | 'gone'>;
+}
+
 export interface ReviewReplyEffectsOptions {
   host: ReviewReplyHost;
+  threads: ReviewThreads;
 }
 
 /** How much of a brewer's why is read for secrets: what `plain` shows, and room past it. */

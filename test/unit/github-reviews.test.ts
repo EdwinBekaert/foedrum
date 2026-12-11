@@ -40,8 +40,8 @@ const reviewOf = (
   html_url: `https://github.com/acme/web/pull/12#pullrequestreview-${id}`,
   author_association: 'OWNER',
 });
-const commentOf = (path: string, line: number | null, body: string) => ({
-  id: 5,
+const commentOf = (path: string, line: number | null, body: string, id = 5) => ({
+  id,
   path,
   line,
   original_line: 9,
@@ -172,7 +172,7 @@ describe('githubReviewReader', () => {
     ]);
     const read = await reader.comments(pullRequest, 81);
     assert.deepStrictEqual(read.comments.slice(0, 1), [
-      { path: 'src/cli.ts', line: 12, body: 'Call it --json.' },
+      { id: 5, path: 'src/cli.ts', line: 12, body: 'Call it --json.' },
     ]);
     assert.equal(read.comments[1]?.path, 'src/old.ts');
     assert.equal(read.comments[1]?.line, undefined);
@@ -183,6 +183,67 @@ describe('githubReviewReader', () => {
       requests.map(({ url }) => url),
       [comments, `${api}/repositories/42/pulls/12/reviews/81/comments?page=2`],
     );
+  });
+
+  describe('a comment keeps the id GitHub gave it, which finds the thread it starts (#1794)', () => {
+    it('keeps the id of each comment, on a line, on none, and on the whole file', async () => {
+      const { reader } = readerWith([
+        {
+          status: 200,
+          body: [
+            commentOf('src/cli.ts', 12, 'Call it --json.', 501),
+            commentOf('src/old.ts', null, 'Remove this file.', 502),
+            commentOf('src/gone.ts', null, 'Outdated.', 503),
+          ],
+        },
+      ]);
+      const { comments: read } = await reader.comments(pullRequest, 81);
+      assert.deepStrictEqual(
+        read.map(({ id, path }) => [id, path]),
+        [
+          [501, 'src/cli.ts'],
+          [502, 'src/old.ts'],
+          [503, 'src/gone.ts'],
+        ],
+      );
+    });
+
+    it('keeps the id of the comment that starts a thread, never the id of a reply in it', async () => {
+      const { reader } = readerWith([
+        {
+          status: 200,
+          body: [
+            commentOf('src/cli.ts', 12, 'Call it --json.', 77),
+            { ...replyOf('src/cli.ts', 12, 'Done, thanks.', 77), id: 78 },
+          ],
+        },
+      ]);
+      const read = await reader.comments(pullRequest, 81);
+      assert.deepStrictEqual(
+        read.comments.map(({ id }) => id),
+        [77],
+      );
+      assert.equal(read.replies, 1);
+    });
+
+    it('keeps the ids of the comments a record keeps, and none of the ones past its cap', async () => {
+      const many = Array.from({ length: MOST_REVIEW_COMMENTS + 2 }, (_, at) =>
+        commentOf(`src/f${at}.ts`, at + 1, `Fix ${at}.`, 1000 + at),
+      );
+      const { reader } = readerWith([{ status: 200, body: many }]);
+      const read = await reader.comments(pullRequest, 81);
+      assert.deepStrictEqual(
+        read.comments.map(({ id }) => id),
+        Array.from({ length: MOST_REVIEW_COMMENTS }, (_, at) => 1000 + at),
+      );
+      assert.equal(read.more, 2);
+    });
+
+    it('refuses a comment of GitHub that has no id', async () => {
+      const { id: _id, ...noId } = commentOf('src/a.ts', 2, 'Fix it.');
+      const { reader } = readerWith([{ status: 200, body: [noId] }]);
+      await assert.rejects(reader.comments(pullRequest, 81), /not what it should be/);
+    });
   });
 
   describe('a reply in an existing thread (in_reply_to_id) is no new comment (#316)', () => {
@@ -198,7 +259,7 @@ describe('githubReviewReader', () => {
         },
       ]);
       assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
-        comments: [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
+        comments: [{ id: 5, path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
         replies: 2,
       });
     });
@@ -237,7 +298,7 @@ describe('githubReviewReader', () => {
         { status: 200, body: [...replies, commentOf('src/new.ts', 7, 'A new remark.')] },
       ]);
       assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
-        comments: [{ path: 'src/new.ts', line: 7, body: 'A new remark.' }],
+        comments: [{ id: 5, path: 'src/new.ts', line: 7, body: 'A new remark.' }],
         replies: MOST_REVIEW_COMMENTS + 2,
       });
     });
@@ -251,8 +312,8 @@ describe('githubReviewReader', () => {
       ]);
       assert.deepStrictEqual(await reader.comments(pullRequest, 81), {
         comments: [
-          { path: 'src/a.ts', line: 3, body: 'First.' },
-          { path: 'src/b.ts', line: 4, body: 'Second.' },
+          { id: 6, path: 'src/a.ts', line: 3, body: 'First.' },
+          { id: 5, path: 'src/b.ts', line: 4, body: 'Second.' },
         ],
       });
     });
