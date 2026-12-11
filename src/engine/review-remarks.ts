@@ -25,9 +25,10 @@ export interface Remark {
 export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
   reviews.flatMap(({ id, by, body, comments }) => [
     ...(body.trim() === '' ? [] : [{ review: id, by, text: body }]),
-    ...comments.map(({ path, line, body: text }) => ({
+    ...comments.map(({ id: commentId, path, line, body: text }) => ({
       review: id,
       by,
+      commentId,
       file: path,
       ...(line === undefined ? {} : { line }),
       text,
