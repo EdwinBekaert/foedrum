@@ -827,7 +827,8 @@
                 "blend",
                 "archive",
                 "deleteArchives",
-                "deleteTemporary"
+                "deleteTemporary",
+                "writeLearnings"
               ]
             },
             "olderThan": {
