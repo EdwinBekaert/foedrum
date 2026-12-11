@@ -11,11 +11,17 @@ export const lostReason = (reason: string): string => `the attempt was lost: ${r
 // The reason of an attempt lost because its lease ran out, as lostReason and expiredLeaseReason
 // make it.
 const LOST_REASON = new RegExp(
-  `^${lostReason(String.raw`the lease of (.+) expired at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`)}$`,
+  `^${lostReason(String.raw`the lease of (.+) expired at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)`)}$`,
 );
 
 /** The owner whose lease ran out, when `reason` is that of an attempt lost for it; else undefined. */
 export const lostLeaseOwner = (reason: string): string | undefined => LOST_REASON.exec(reason)?.[1];
+
+/** The instant the lease ran out, when `outcome` is the end of an attempt lost for it; else undefined. */
+export const lostLeaseExpiry = (outcome: StepOutcome): number | undefined => {
+  const expired = outcome.kind === 'failed' ? LOST_REASON.exec(outcome.reason)?.[2] : undefined;
+  return expired === undefined ? undefined : Date.parse(expired);
+};
 
 /**
  * Why an attempt was lost, in a person's words: the driver that ran it stopped, named by what it

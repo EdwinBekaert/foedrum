@@ -167,6 +167,18 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
           : [],
     );
   const laneOf = (driver: Driver, batchId: string) => driver.state().batches.get(batchId)?.lane;
+  /** The recorded ends of the first attempt of plan of `batchId`. */
+  const planEnds = (batchId: string) =>
+    store
+      .eventsAfter(0)
+      .flatMap(({ event }) =>
+        event.type === 'step.finished' &&
+        event.batchId === batchId &&
+        event.stepId === 'plan' &&
+        event.attempt === 1
+          ? [event]
+          : [],
+      );
   const expiredLease = (ref: AttemptRef, owner = 'gone'): string => {
     const key = attemptKey.encode(ref);
     store.withTransaction((tx) => tx.putLease({ attemptKey: key, owner, expiresAt: now }));
@@ -340,7 +352,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       assert.deepStrictEqual(started, [plan('b2')]);
     });
 
-    it("an end whose reading throws is reported, and the pass's other ends are recorded", async () => {
+    it("an end whose tip cannot be read is recorded as a retryable failure, and the pass's other ends are recorded (#1754)", async () => {
       const { runner, end } = handRunner();
       order('b1');
       order('b2');
@@ -365,11 +377,16 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       end(plan('b1'));
       end(plan('b2'));
       await driver.drive();
-      assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
+      assert.deepStrictEqual(failures(), []);
       assert.equal(driver.state().batches.get('b2')?.steps.get('implement')?.attempts.size, 1);
-      // Its end is not recorded, so its lease stays until it expires and the supervisor loses it.
+      // Its end is recorded as a failure that a retry follows, and its lease is let go.
+      const [recorded, ...others] = planEnds('b1');
+      assert.deepStrictEqual(others, []);
+      assert.equal(recorded?.outcome.kind, 'failed');
+      assert.equal(recorded?.outcome.kind === 'failed' && recorded.outcome.retryable, true);
+      assert.match(recorded?.outcome.kind === 'failed' ? recorded.outcome.reason : '', /boom/);
       assert.ok(
-        store
+        !store
           .currentLeases(now)
           .some(({ attemptKey: key }) => key === attemptKey.encode(plan('b1'))),
       );
@@ -1017,7 +1034,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       assert.deepStrictEqual(said(), ['failed b1 cleanup boom', 'recovered b1 cleanup']);
     });
 
-    it('says an end whose reading throws, since each end is its own (regression test)', async () => {
+    it('says no batch failed of an end whose tip cannot be read, since its attempt ends as a failure (#1754)', async () => {
       const { runner, end } = handRunner();
       order('b1');
       order('b2');
@@ -1042,9 +1059,12 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       await driver.drive();
       end(plan('b2'));
       await driver.drive();
+      for (const batchId of ['b1', 'b2']) {
+        assert.equal(planEnds(batchId)[0]?.outcome.kind, 'failed', `${batchId}'s end is recorded`);
+      }
       assert.deepStrictEqual(
         said().filter((line) => line.startsWith('failed')),
-        ['failed b1 drive boom', 'failed b2 drive boom'],
+        [],
       );
       assert.ok(!said().some((line) => line.startsWith('recovered')));
     });

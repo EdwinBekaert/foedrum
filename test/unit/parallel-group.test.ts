@@ -347,6 +347,52 @@ describe('a parallel group (ADR 0168)', () => {
     });
   });
 
+  describe('after a limit stopped a child (#1754)', () => {
+    const limits: [string, StuckReason][] = [
+      ['its deadline', { kind: 'deadline_passed', stepId: 'correctness', deadlineAt: earlier }],
+      [
+        'a hung process',
+        {
+          kind: 'stalled',
+          stepId: 'correctness',
+          lastProgressAt: earlier,
+          turnsWithoutProgress: 0,
+        },
+      ],
+    ];
+    for (const [why, reason] of limits) {
+      it(`a retry schedules the child and every sibling that had not ended as retries, so each resumes its session: ${why}`, () => {
+        const stuck = [
+          ...inGroup,
+          eventBuilders['batch.stuck']({
+            at,
+            batchId: 'b1',
+            reason,
+            options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+            remindAt,
+          }),
+        ];
+        accepts(stuck, { kind: 'retry', batchId: 'b1', ...by }, [
+          eventBuilders['batch.resumed']({ batchId: 'b1', ...by, action: 'retry' }),
+          eventBuilders['step.scheduled']({
+            batchId: 'b1',
+            stepId: 'correctness',
+            attempt: 2,
+            deadlineAt: inAnHour,
+            retry: true,
+          }),
+          eventBuilders['step.scheduled']({
+            batchId: 'b1',
+            stepId: 'security',
+            attempt: 2,
+            deadlineAt: inAnHour,
+            retry: true,
+          }),
+        ]);
+      });
+    }
+  });
+
   it('refuses a rewind to the group itself, which no attempt runs', () => {
     const question = { q: 'Is it shared?', options: ['yes'], recommended: 'yes', whyBlocking: 'x' };
     const reason: StuckReason = {

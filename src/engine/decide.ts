@@ -2479,7 +2479,8 @@ function settle(draft: Draft, batchId: string, group: string): void {
 
 /**
  * Schedules again every other child of the group `stepId` is a child of that has not ended, so a
- * retry or an answer resumes the group where it stood.
+ * retry or an answer resumes the group where it stood. A child a limit's Stuck stopped is
+ * scheduled as a retry, so it resumes its session (ADR 0457).
  */
 function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
   const batch = draft.batch(batchId);
@@ -2488,7 +2489,13 @@ function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
   if (group === undefined) return;
   for (const child of recipe.children(group) ?? []) {
     if (child !== stepId && !ended(batch, recipe, child)) {
-      schedule(draft, batchId, child, inRewound(batch, child));
+      const step = batch.steps.get(child);
+      const latest = step && latestAttempt(step);
+      const limited = latest?.phase === 'started' && latest.limitStopped === true;
+      schedule(draft, batchId, child, {
+        ...inRewound(batch, child),
+        ...(limited ? { retry: true } : {}),
+      });
     }
   }
 }
@@ -2732,25 +2739,33 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
   return true;
 }
 
+/** The losses to a stopped driver in a row that count against no retry; the next ones count. */
+const MAX_UNCOUNTED_LOSSES = 2;
+
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped, those a
  * Stuck abandoned before they started, and those a person's stop abandoned, whether their end was
- * recorded or not, and those lost because their driver stopped, and the resume of one of those that
- * claude could not set up (ADR 0529).
+ * recorded or not, and those lost because their driver stopped until the step has lost two in a
+ * row, and the resume of one of those that claude could not set up (ADR 0529, ADR 1754).
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
   if (step === undefined) return batch;
+  // Any attempt that is not such a loss ends the run of them.
+  let lossesInARow = 0;
   // Nor does one a Stuck abandoned before it started, a wait for a session's too.
-  const attempts = [...step.attempts].filter(
-    ([, attempt]) =>
+  const attempts = [...step.attempts].filter(([, attempt]) => {
+    const lost = attempt.phase === 'finished' && lostToStoppedDriver(attempt.outcome);
+    lossesInARow = lost ? lossesInARow + 1 : 0;
+    return (
       attempt.stopped !== true &&
       (attempt.phase === 'finished'
         ? attempt.paused !== true &&
-          !lostToStoppedDriver(attempt.outcome) &&
+          (!lost || lossesInARow > MAX_UNCOUNTED_LOSSES) &&
           !unresumedAfterDriverStop(step, attempt)
-        : attempt.phase !== 'scheduled' || attempt.abandoned !== true),
-  );
+        : attempt.phase !== 'scheduled' || attempt.abandoned !== true)
+    );
+  });
   if (attempts.length === step.attempts.size) return batch;
   const counted: Step = { ...step, attempts: new Map(attempts) };
   return { ...batch, steps: new Map(batch.steps).set(stepId, counted) };

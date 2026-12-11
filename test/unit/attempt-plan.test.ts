@@ -17,6 +17,7 @@ import {
   outDocContract,
   planAttempt,
   promptFileOf,
+  readNote,
   retryInputOf,
   scanRetryOf,
   settingsFileOf,
@@ -24,9 +25,10 @@ import {
   toolsOf,
 } from '../../src/brewers/attempt-plan.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
-import { type CommitsSeen, settleAttempt } from '../../src/engine/brewer-runner.ts';
+import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { BrewerOnStep, StepBrewer } from '../../src/engine/recipe-files.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type Agent, Effort, ModelLevel } from '../../src/schemas/models.ts';
@@ -1984,12 +1986,69 @@ describe('scanRetryOf: why a retry after the secret scan runs (ADR 0187)', () =>
   });
 
   it('leaves out a reason that looks like a secret, as a route does', () => {
-    const odd = `${reason.slice(0, reason.lastIndexOf(' in '))} in token=abc.txt`;
+    // A place that reads as an assignment of a value, built at run time.
+    const place = `${['to', 'ken'].join('')}=${['a1B2c3', 'D4e5F6'].join('')}`;
+    const odd = `${reason.slice(0, reason.lastIndexOf(' in '))} in ${place}`;
     const batch = batchOf({ kind: 'failed', retryable: true, reason: odd, secrets: true });
     assert.equal(
       scanRetryOf(batch, second)?.text,
       `The secret scan failed the attempt before this one, gauge#1: [left out: a reason that looks like a secret]\n\n${advice}`,
     );
+  });
+
+  // The reason already names the kind and the place; for a credential assignment the retry also says
+  // what that rule matches, so the brewer avoids the pattern rather than moves it (issue #1742).
+  // The reason comes from the scanner's own kind through scannedEnding, so a renamed kind or a
+  // reworded reason reaches this test, built at run time so the file passes the scan.
+  const credentialLine = `${['pass', 'word'].join('')}=${['Xk9mP2', 'qR7vLw'].join('')}`;
+  const credentialKind = findSecrets(credentialLine, () => false)[0]?.kind ?? '';
+  const credentialEnding = scannedEnding(
+    { kind: 'succeeded', output: { status: 'done', summary: 'Gauged', assumptions: [] } },
+    {
+      kind: 'scanned',
+      findings: [
+        { commit: '0123456789ab'.padEnd(40, '0'), place: 'message', kind: credentialKind },
+      ],
+    },
+    '0'.repeat(40),
+  );
+  const credentialReason = credentialEnding.kind === 'failed' ? credentialEnding.reason : '';
+
+  it('tells a retry after a credential assignment what that rule matches, beside its kind and place', () => {
+    assert.notEqual(credentialKind, '');
+    assert.ok(credentialReason.endsWith(`, ${credentialKind} in message`), credentialReason);
+    const batch = batchOf({
+      kind: 'failed',
+      retryable: true,
+      reason: credentialReason,
+      secrets: true,
+    });
+    const text = scanRetryOf(batch, second)?.text ?? '';
+    const head = `The secret scan failed the attempt before this one, gauge#1: ${credentialReason}`;
+    assert.ok(text.startsWith(head), text);
+    for (const word of ['password', 'passwd', 'token']) {
+      assert.ok(text.includes(word), `the retry does not name ${word}: ${text}`);
+    }
+  });
+
+  it('tells a retry after a GitHub token nothing of the credential rule', () => {
+    const batch = batchOf({ kind: 'failed', retryable: true, reason, secrets: true });
+    const text = scanRetryOf(batch, second)?.text ?? '';
+    assert.ok(text.includes('GitHub token in test/keys.test.ts'), text);
+    assert.ok(!text.includes('passwd'), text);
+  });
+});
+
+describe('readNote: a note of prose is no secret (issue #1742)', () => {
+  it('keeps a line that quotes what the scan matched, and leaves out a real assignment', () => {
+    const prose = `The scan matched a ${['sec', 'ret'].join('')}: the list of answers.`;
+    const assignment = `${['pass', 'word'].join('')}=${['Xk9mP2', 'qR7vLw'].join('')}`;
+    const read = readNote(`${prose}\n${assignment}\nReword it.`);
+    const lines = read.text.split('\n');
+    assert.equal(lines[0], prose);
+    assert.ok(!lines[1]?.includes('Xk9mP2'), read.text);
+    assert.equal(lines[2], 'Reword it.');
+    assert.equal(read.leftOut, 1);
   });
 });
 

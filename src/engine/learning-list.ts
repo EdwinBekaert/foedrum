@@ -67,7 +67,7 @@ const evidenceOf = (state: State, { batch, step, attempt }: LessonSource) => {
  * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
  * there were, those without evidence included.
  */
-const evidenceOfSources = (state: State, sources: readonly LessonSource[]): string[] => {
+export const evidenceOfSources = (state: State, sources: readonly LessonSource[]): string[] => {
   const distinct = sources.filter(
     (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
   );
