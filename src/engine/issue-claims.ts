@@ -35,6 +35,8 @@ export interface TargetIssue {
   assignees: readonly string[];
   /** The GitHub login that opened the issue. */
   author: string;
+  /** Its title, as its listing gives it. */
+  title?: string;
   /** When it was created on GitHub: its arrival in the intake's queue. */
   created: string;
   /**

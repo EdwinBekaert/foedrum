@@ -608,7 +608,7 @@ describe('claimEffects', () => {
     assert.deepStrictEqual(ledger('release.ref'), { result: 'not_ours' });
   });
 
-  it('removes the intake label of a cancelled batch, leaving the assignee and the other labels, and asks no one to unassign (ADR 0466)', async () => {
+  it('removes the intake label of a cancelled batch, leaving the assignee and the other labels, and asks to unassign the issue (ADR 0466)', async () => {
     marks().labels.push(intakeLabel, 'bug');
     order();
     const driver = await open();
@@ -620,8 +620,10 @@ describe('claimEffects', () => {
     assert.deepStrictEqual(marks().assignees, ['alice'], 'the assignee stays');
     assert.deepStrictEqual(ledger('release.intake'), { result: null });
     const body = marks().comments.at(-1)?.body ?? '';
-    assert.match(body, /batch `web-7` was cancelled\./);
-    assert.doesNotMatch(body, /unassign/i);
+    assert.match(
+      body,
+      /batch `web-7` was cancelled\. Unassign the issue to make it available again\.$/,
+    );
     assert.equal(github.refs.has(`${repo}#7`), false);
   });
 

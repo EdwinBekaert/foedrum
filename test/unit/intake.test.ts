@@ -316,6 +316,24 @@ describe('createIntake', () => {
     assert.equal(github.refs.size, 0);
   });
 
+  it('leaves an issue alone whose cancelled batch is released after the pass listed it, though the stale listing still shows its label (ADR 0466)', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    const { tracker } = fakeTracker({ [web]: [issue(7)], [api]: [] });
+    // A tick applies the release while the pass waits on the rest of its reads.
+    const racing: TargetTracker = {
+      ...tracker,
+      issues: async (...asked) => {
+        const listed = await tracker.issues(...asked);
+        if (asked[0] === web) released('web-7', web, 7);
+        return listed;
+      },
+    };
+    await intake(racing).poll();
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled']);
+    assert.equal(github.refs.size, 0, 'no claim');
+  });
+
   it('orders the issue as if never brewed: its new batch has no Brewery issue of the cancelled one (ADR 0466)', async () => {
     accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
     accept({

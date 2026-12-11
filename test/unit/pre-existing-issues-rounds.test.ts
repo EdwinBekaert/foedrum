@@ -141,17 +141,38 @@ const issuesAfter = async (
   }
 };
 
-describe('the round a Taster approval marks as there before the change files (#1434)', () => {
-  it('files nothing for a round before the one the Taster approved last, with no finding', async () => {
-    assert.deepEqual(await issuesAfter([old], [], []), []);
-  });
-
-  it('files the latest round of the Taster, and not the earlier one that marked the same place', async () => {
-    const opened = await issuesAfter([old], [], [old]);
+describe('the rounds a Taster approval marks as there before the change files (#1434)', () => {
+  it('files the finding an earlier approving round marked, though the Taster approved again with none', async () => {
+    const opened = await issuesAfter([old], [], []);
     assert.deepEqual(
       opened.map(({ key }) => key),
-      ['pre-existing.taste.2.1'],
+      ['pre-existing.taste.1.1'],
     );
+    assert.match(opened[0]?.body ?? '', /The retry loop sleeps without a jitter/);
+  });
+
+  it('files a finding that two approving rounds both marked once: regression test', async () => {
+    const opened = await issuesAfter([old], [], [old]);
+    assert.equal(opened.length, 1);
+    assert.match(opened[0]?.body ?? '', /The retry loop sleeps without a jitter/);
+  });
+
+  it('files one issue each for findings two approving rounds marked at different places', async () => {
+    const other: TastingFinding = { ...old, file: 'src/other.ts', why: 'Another old defect' };
+    const opened = await issuesAfter([old], [], [other]);
+    assert.deepEqual(opened.map(({ key }) => key).sort(), [
+      'pre-existing.taste.1.1',
+      'pre-existing.taste.2.1',
+    ]);
+  });
+
+  it('files the finding both approving rounds marked once, beside one only the first marked', async () => {
+    const other: TastingFinding = { ...old, file: 'src/other.ts', why: 'Another old defect' };
+    const opened = await issuesAfter([old, other], [], [old]);
+    assert.equal(opened.length, 2);
+    const bodies = opened.map(({ body }) => body).join('\n');
+    assert.equal(bodies.match(/The retry loop sleeps without a jitter/g)?.length, 1);
+    assert.match(bodies, /Another old defect/);
   });
 
   it('files a finding the brewer left as pre-existing in an earlier round, as before', async () => {
