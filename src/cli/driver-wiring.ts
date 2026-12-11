@@ -454,8 +454,8 @@ export const wireDriver = async (
         say(`the system map of ${event.repo} was not recorded: ${decision.reason}`);
     },
     testMapAt: mapAt,
-    // The Gauger is told which older test files its change reaches.
-    olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt }),
+    // The Gauger is told which older test files its change reaches, or why the list is missing.
+    olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt, say }),
     mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
     // A brewer that asks for house yeast gets the rules that match its change.
     houseYeast: {
