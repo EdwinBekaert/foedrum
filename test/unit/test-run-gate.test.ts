@@ -99,11 +99,33 @@ describe("a brewer's test run gates itself on a check slot (ADR 1788)", () => {
         session('implement-92-1-1'),
         deps(() => other.release()),
       );
-      assert.deepEqual([said, sleeps, testRunsHeld(workRoot)], [[], [1_000], 1]);
+      assert.deepEqual(
+        [said, sleeps, testRunsHeld(workRoot)],
+        [['test run: waits for a check slot'], [1_000], 1],
+      );
       release();
     } finally {
       other.release();
     }
+  });
+
+  it('says the wait once, however many looks it makes', async () => {
+    brewing(deepBrewStep(91, 'green', true));
+    await assert.rejects(gateTestRun(session('implement-92-1-1'), deps()), /waited/);
+    assert.deepEqual(said, ['test run: waits for a check slot']);
+    assert.equal(sleeps.length, 3);
+  });
+
+  it('goes on without a slot, and says so, where a look at the slots throws after the store opened', async () => {
+    brewing([]);
+    // A file where the folder of the locks belongs: counting the locks fails with ENOTDIR.
+    mkdirSync(workRoot, { recursive: true });
+    writeFileSync(join(workRoot, 'test-runs'), 'not a folder');
+    const release = await gateTestRun(session('implement-92-1-1'), deps());
+    release();
+    assert.equal(said.length, 1, said.join('\n'));
+    assert.match(said[0] ?? '', /^test run: no check slot taken \(.+\)$/);
+    assert.deepEqual(sleeps, []);
   });
 
   it('waits behind a check step that holds the one slot, and gives up at its deadline', async () => {

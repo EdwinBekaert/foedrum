@@ -61,6 +61,19 @@ describe("a brewer's test run holds a check slot with a lock (ADR 1788)", () => 
     assert.equal(lock.owner, 'cellarman-91-1-1');
   });
 
+  it('frees its slot and raises no error when its lock file cannot be removed', () => {
+    const lock = lockTestRun(workRoot.path, {
+      owner: 'cellarman-91-1-1',
+      remove: () => {
+        throw Object.assign(new Error('file in use'), { code: 'EPERM' });
+      },
+    });
+    lock.release();
+    assert.equal(lock.held, false);
+    // The file stays, and no process holds it: the next look counts the slot as free.
+    assert.equal(testRunsHeld(workRoot.path), 0);
+  });
+
   it('refuses an owner that is more than one path segment', () => {
     assert.throws(() => lockTestRun(workRoot.path, { owner: '../escape' }), /path segment/);
   });

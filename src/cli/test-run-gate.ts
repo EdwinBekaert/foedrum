@@ -108,9 +108,24 @@ export const gateTestRun = async (
   } catch (error) {
     return noSlot(deps, error);
   }
+  // A look that throws (a work root the run may read but not write) ends the wait with no slot; a
+  // wait is said once, since a brewer's shell kills a command that prints nothing for two minutes.
+  let failed: { error: unknown } | undefined;
+  let said = false;
+  const look = (): boolean => {
+    try {
+      const free = opened.mayStart();
+      if (!free && !said) deps.say('test run: waits for a check slot');
+      said ||= !free;
+      return free;
+    } catch (error) {
+      failed = { error };
+      return true;
+    }
+  };
   try {
     await awaitTestRunSlot({
-      mayStart: opened.mayStart,
+      mayStart: look,
       sleep: deps.sleep,
       now: deps.now,
       deadlineAt: new Date(deps.now().getTime() + deps.waitMs),
@@ -119,6 +134,7 @@ export const gateTestRun = async (
   } finally {
     opened.close();
   }
+  if (failed !== undefined) return noSlot(deps, failed.error);
   try {
     const lock = lockTestRun(opened.workRoot, { owner });
     return () => lock.release();

@@ -34,6 +34,8 @@ export interface TestRunLock {
 export interface TestRunLockOptions {
   /** A path segment that names the attempt whose session runs the tests. */
   owner: string;
+  /** Removes the lock file once the slot is released; a test gives one that fails. */
+  remove?: (path: string) => void;
 }
 
 // The lock files go through takeFileLock, as drivers/*.lock do (src/engine/driver-lock.ts): no other
@@ -47,7 +49,10 @@ const WAIT_MS = 2_000;
  * Takes the check slot of a brewer's test run in the work root, creating its lock file there.
  * Throws when another process holds the lock of the same owner.
  */
-export const lockTestRun = (workRoot: string, { owner }: TestRunLockOptions): TestRunLock => {
+export const lockTestRun = (
+  workRoot: string,
+  { owner, remove = (path) => rmSync(path, { force: true }) }: TestRunLockOptions,
+): TestRunLock => {
   if (!PathSafeId.safeParse(owner).success) {
     throw new Error(`The test run owner ${JSON.stringify(owner)} must be one path segment`);
   }
@@ -66,8 +71,13 @@ export const lockTestRun = (workRoot: string, { owner }: TestRunLockOptions): Te
       if (!held) return;
       held = false;
       lock.release();
-      // A look that counts the locks holds one for a moment, which Windows refuses to remove.
-      rmSync(path, { force: true, maxRetries: 5, retryDelay: 20 });
+      // The slot is free once the lock is released; a file that stays (Windows refuses to remove one
+      // another process's look holds open) is counted as free by the next look.
+      try {
+        remove(path);
+      } catch {
+        // Left behind, never an error of a finished run.
+      }
     },
   };
 };
