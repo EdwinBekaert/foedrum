@@ -221,10 +221,13 @@ describe('a prove attempt starts in a worktree of the commit its source started 
       // It ends because the commit is gone, not for any other reason the driver could end it.
       assert.deepStrictEqual(madeFor(gone, 'b1'), [{ kind: 'fromCommit', ref: proveRef(1), sha }]);
       const attempt = proveAttempt(driver);
-      assert.equal(attempt?.phase, 'finished');
-      assert.notEqual(
-        attempt?.phase === 'finished' ? attempt.outcome.kind : undefined,
-        'succeeded',
+      assert.ok(attempt?.phase === 'finished', JSON.stringify(attempt));
+      // A commit that is gone stays gone: the attempt fails for good, and its reason names the commit.
+      assert.equal(attempt.outcome.kind, 'failed');
+      assert.ok(attempt.outcome.kind === 'failed' && !attempt.outcome.retryable);
+      assert.ok(
+        attempt.outcome.kind === 'failed' && attempt.outcome.reason.includes(sha),
+        JSON.stringify(attempt.outcome),
       );
       for (const event of startedOfB1()) {
         assert.equal('worktree' in event, false, JSON.stringify(event));
