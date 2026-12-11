@@ -196,9 +196,14 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
         const { push, base } = job.destination;
         const result: PushResult = { branch: job.branch, commit, from: commit };
         return {
-          // Pushed by a run before that was killed before it recorded the push.
-          find: async (_key, signal) =>
-            (await push.remoteTip(job.branch, signal)) === commit ? { result } : undefined,
+          // Nothing to push when the base holds the commit, which the code host would refuse a pull
+          // request for; else pushed by a run before that was killed before it recorded the push.
+          find: async (_key, signal) => {
+            if (await push.isAncestor(commit, await push.baseTip(base, signal), signal)) {
+              return { result: { ...result, empty: true } };
+            }
+            return (await push.remoteTip(job.branch, signal)) === commit ? { result } : undefined;
+          },
           // Nothing leaves the machine before the scan of the commit, never by force.
           apply: async (_key, signal): Promise<PushResult> => {
             const found = await push.secretScan(await push.baseTip(base, signal), commit, signal);
@@ -258,7 +263,8 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
         if (
           !pushed.success ||
           pushed.data.refused !== undefined ||
-          pushed.data.rejected !== undefined
+          pushed.data.rejected !== undefined ||
+          pushed.data.empty === true
         ) {
           return [commitKey, pushKey];
         }
@@ -304,6 +310,7 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
             summary: `the push for ${repo} to ${why.branch} was refused by the remote, so nothing was pushed: ${why.rejected}`,
           };
         }
+        if (why?.empty === true) continue;
         const url = state.effects.get(effectKey.encode(keyOf(ref, 'pull_request', repo)));
         if (typeof url !== 'string') {
           return {

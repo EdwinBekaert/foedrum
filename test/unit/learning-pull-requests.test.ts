@@ -808,6 +808,28 @@ describe('the writeLearnings action: what its first tests leave open (ADR 1190e)
     });
   });
 
+  it('pushes nothing and opens nothing for a destination whose change the base holds already', async () => {
+    const fakes = world();
+    const web = fakes.fakeDestination(WEB);
+    const api = fakes.fakeDestination(API);
+    // Nothing changed in the worktree: the commit is the tip of the base.
+    web.destination.worktree = { ...web.destination.worktree, commit: async () => base };
+    const actions = actionsFor(
+      fakes,
+      fakes.fakeDestination(BREWERY_REPO),
+      [web, api],
+      [change(WEB, [ruleFile('two')]), change(API, [ruleFile('three')])],
+    );
+    const { ending, thrown } = await drive(actions, ordered());
+    assert.deepEqual(thrown, []);
+    assert.deepEqual([web.pushes, web.scans], [[], []]);
+    assert.deepEqual(
+      fakes.requests.map(({ repo }) => repo),
+      [API],
+    );
+    assert.deepEqual(urlsOf(ending), ['https://github.com/acme/api/pull/1']);
+  });
+
   describe('a pull request of the branch that is closed', () => {
     const closedAt =
       (commit: string): PullRequestHost['find'] =>
