@@ -28,6 +28,13 @@ const recipes = fakeRecipes({
     maxRounds: 1,
     pullRequests: [web],
   }),
+  // The same, each sending its findings back twice.
+  twice: fakeRecipe({
+    steps: ['implement', 'taste', 'audit'],
+    routes: { taste: { findings: 'implement' }, audit: { findings: 'implement' } },
+    maxRounds: 2,
+    pullRequests: [web],
+  }),
 });
 
 const old: TastingFinding = {
@@ -87,14 +94,12 @@ const run = (log: CommandLog, stepId: string, ending: Ending): void => {
 };
 
 /**
- * Batch 12-1 whose Taster `taste` approved with `first`, whose Taster `audit` asked for changes,
- * with implement answering with `dispositions`, and whose Tasters approved again, `taste` with
- * `second`; its pull request merged. The issues the effects open for it, by key.
+ * Batch 12-1 of `recipe`, which `play` runs through the attempts it ends; its pull request merged.
+ * The issues the effects open for it, by key.
  */
-const issuesAfter = async (
-  first: TastingFinding[],
-  dispositions: Disposition[],
-  second: TastingFinding[],
+const issuesOf = async (
+  recipe: string,
+  play: (end: (stepId: string, ending: Ending) => void) => void,
 ): Promise<{ key: string; body: string }[]> => {
   const store = openSqliteEventStore(':memory:');
   try {
@@ -103,13 +108,8 @@ const issuesAfter = async (
       assert.equal(log.issue(command, now).kind, 'accepted');
     };
     accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
-    accept({ kind: 'route', batchId: '12-1', recipe: 'pair', reason: 'label', source: 'label' });
-    run(log, 'implement', done());
-    run(log, 'taste', approvedWith(first));
-    run(log, 'audit', blocked([made]));
-    run(log, 'implement', done(dispositions));
-    run(log, 'taste', approvedWith(second));
-    run(log, 'audit', approvedWith([]));
+    accept({ kind: 'route', batchId: '12-1', recipe, reason: 'label', source: 'label' });
+    play((stepId, ending) => run(log, stepId, ending));
     accept({
       kind: 'record',
       event: eventBuilders['pull_request.ended']({
@@ -140,6 +140,46 @@ const issuesAfter = async (
     store.close();
   }
 };
+
+/**
+ * Batch 12-1 whose Taster `taste` approved with `first`, whose Taster `audit` asked for changes,
+ * with implement answering with `dispositions`, and whose Tasters approved again, `taste` with
+ * `second`; its pull request merged. The issues the effects open for it, by key.
+ */
+const issuesAfter = (
+  first: TastingFinding[],
+  dispositions: Disposition[],
+  second: TastingFinding[],
+): Promise<{ key: string; body: string }[]> =>
+  issuesOf('pair', (end) => {
+    end('implement', done());
+    end('taste', approvedWith(first));
+    end('audit', blocked([made]));
+    end('implement', done(dispositions));
+    end('taste', approvedWith(second));
+    end('audit', approvedWith([]));
+  });
+
+/**
+ * Batch 12-1 whose `taste` approved with `first`, whose `audit` asked for changes, whose `taste`
+ * then asked for changes with `raised`, with implement answering that with `dispositions`, and
+ * whose Tasters approved with none; its pull request merged. The issues the effects open for it.
+ */
+const issuesAfterRaisedAgain = (
+  first: TastingFinding[],
+  raised: TastingFinding[],
+  dispositions: Disposition[],
+): Promise<{ key: string; body: string }[]> =>
+  issuesOf('twice', (end) => {
+    end('implement', done());
+    end('taste', approvedWith(first));
+    end('audit', blocked([made]));
+    end('implement', done());
+    end('taste', blocked(raised));
+    end('implement', done(dispositions));
+    end('taste', approvedWith([]));
+    end('audit', approvedWith([]));
+  });
 
 describe('the rounds a Taster approval marks as there before the change files (#1434)', () => {
   it('files the finding an earlier approving round marked, though the Taster approved again with none', async () => {
@@ -181,6 +221,26 @@ describe('the rounds a Taster approval marks as there before the change files (#
       opened.map(({ key }) => key),
       ['pre-existing.taste.1.1'],
     );
+  });
+
+  it('files a finding a later round raised again and the brewer left as pre-existing once, from that round, beside one only the first round marked', async () => {
+    const other: TastingFinding = { ...old, file: 'src/other.ts', why: 'Another old defect' };
+    const raised: TastingFinding = { ...old, introduced: true };
+    const opened = await issuesAfterRaisedAgain([old, other], [raised], [leftAsIt]);
+    assert.deepEqual(opened.map(({ key }) => key).sort(), [
+      'pre-existing.taste.1.2',
+      'pre-existing.taste.2.1',
+    ]);
+    const later = opened.find(({ key }) => key === 'pre-existing.taste.2.1');
+    assert.match(later?.body ?? '', /- Left as pre-existing: The loop is on main as it was/);
+    const first = opened.find(({ key }) => key === 'pre-existing.taste.1.2');
+    assert.match(first?.body ?? '', /Another old defect/);
+  });
+
+  it('files nothing for a finding an earlier round marked that a later round raised as introduced and the brewer fixed: regression test', async () => {
+    const raised: TastingFinding = { ...old, introduced: true };
+    const opened = await issuesAfterRaisedAgain([old], [raised], []);
+    assert.deepEqual(opened, []);
   });
 
   it('says in the body that the Taster marked it when no brewer did, and that the brewer did when one did', async () => {
