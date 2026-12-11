@@ -13,7 +13,7 @@
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
-import { takeFileLock } from '../platform/file-lock.ts';
+import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
 import { Repo } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -50,6 +50,8 @@ export interface DriverLockOptions {
   waitMs?: number;
   /** The cap on check steps the driver runs with, recorded for `foedrum status`; none when it has none. */
   checkConcurrency?: number;
+  /** Takes the lock file's lock; default `takeFileLock`. A test's fake sees the order of the release. */
+  takeLock?: (path: string, waitMs: number) => FileLock | undefined;
 }
 
 /** The work root belongs to another Brewery. */

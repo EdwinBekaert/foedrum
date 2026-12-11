@@ -1974,6 +1974,40 @@ describe('foedrum: commands that change state', () => {
       );
     });
 
+    // A `foedrum brew` of one batch holds a lock of its own, named by its session, and the lease of
+    // the batch it drives: only a driver that runs the batch counts (#1753).
+    const brewing = (batchId: string, owner: string): void =>
+      store.withTransaction((tx) =>
+        tx.putBatchLease({ batchId, owner, expiresAt: new Date(iso(3)) }),
+      );
+    const locksOf =
+      (...owners: string[]) =>
+      (owner?: string): boolean =>
+        owner === undefined || owners.includes(owner);
+
+    it('says it when the only driver that runs is a brew of another batch (#1753)', async () => {
+      brewing('23-1', 'session-7');
+      assert.deepStrictEqual(
+        await run(['retry', '24'], { driverRuns: locksOf('session-7') }),
+        ok(`#24 brewing: plan #2 scheduled\n${nothingRuns('24')}`),
+      );
+    });
+
+    it('says nothing of it when a brew drives that same batch: regression test', async () => {
+      brewing('24-1', 'session-7');
+      assert.deepStrictEqual(
+        await run(['retry', '24'], { driverRuns: locksOf('session-7') }),
+        ok('#24 brewing: plan #2 scheduled\n'),
+      );
+    });
+
+    it('says nothing of it when serve runs, though it holds no lease of the batch yet: regression test', async () => {
+      assert.deepStrictEqual(
+        await run(['retry', '24'], { driverRuns: locksOf('cellar') }),
+        ok('#24 brewing: plan #2 scheduled\n'),
+      );
+    });
+
     it('says nothing of it for a command it refused: regression test', async () => {
       assert.deepStrictEqual(
         await run(['retry', '23'], idle),

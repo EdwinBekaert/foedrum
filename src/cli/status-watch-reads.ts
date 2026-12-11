@@ -49,8 +49,10 @@ export interface BoardSlotReads {
   recipes: () => Recipes;
   /** The Brewery's brewers, of which the Brett steps take a check slot, read once for the watch. */
   brewers: () => StepBrewers;
+  /** The work root, found from the Brewery's files once for the watch; none when they name none. */
+  workRoot?: () => string | undefined;
   /** The cap the running serve recorded, read at each board so a serve started during the watch counts. */
-  servedCheckConcurrency: () => number | undefined;
+  servedCheckConcurrency: (workRoot?: string) => number | undefined;
   now: () => Date;
 }
 
