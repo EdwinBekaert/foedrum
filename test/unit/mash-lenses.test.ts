@@ -214,7 +214,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
     const loaded = defaults();
     assert.deepStrictEqual(
       loaded.brewers.find('mash', 'sizing')?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'nip'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip'],
     );
     assert.equal(loaded.brewers.find('nip', 'correctness')?.choices, undefined);
   });
@@ -701,7 +701,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const offered = defaults().brewers.find('deep-mash', 'recipe-fit')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'nip'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip'],
     );
     for (const { name, guidance } of offered) {
       assert.ok(guidance !== undefined, `${name} has no guidance`);
