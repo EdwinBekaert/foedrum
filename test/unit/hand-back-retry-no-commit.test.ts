@@ -62,7 +62,7 @@ describe('the Blender after a guard hand-over (ADR 1683)', () => {
   it('is told to keep the Gauger’s lines and that nothing left to change is a valid end', () => {
     const found = recipeBrewers.find('deep-brew', 'blend');
     assert.ok(found !== undefined);
-    assert.equal(found.brewer.version, 2);
+    assert.equal(found.brewer.version, 3);
     assert.match(found.instructions, /Gauger's round took over/);
     assert.match(found.instructions, /never put the old lines back/);
     assert.match(found.instructions, /nothing left to change is a valid end/i);

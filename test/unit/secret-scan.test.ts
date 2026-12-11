@@ -2,8 +2,11 @@
 // injected. The git command of the commit lookup is tested in secret-scan-commit.test.ts.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { findSecrets, type IsCommit, run } from '../../scripts/secret-scan.ts';
+import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 
 // Synthetic secrets, built at run time so the source never holds a token-shaped string.
 const githubToken = `ghp${'_'}${'a1B2'.repeat(9)}`;
@@ -14,6 +17,15 @@ const awsKeyId = `AKIA${'A1B2'.repeat(4)}`;
 const privateKey = `-----BEGIN ${'RSA PRIVATE'} KEY-----`;
 const base64Secret = `${'Zm9vYmFy'.repeat(4)}QUJDRA12`;
 const fortyHex = `${'c0ffee'.repeat(6)}beef`;
+
+// The credential words and a value, built at run time: this file's own lines are scanned as any
+// other's, and a word before a colon or an equals sign would read as an assignment.
+const passwordWord = ['pass', 'word'].join('');
+const tokenWord = ['to', 'ken'].join('');
+const secretWord = ['sec', 'ret'].join('');
+const credential = ['Xk9mP2', 'qR7vLw'].join('');
+// A value without a digit: only its quotes make it read as a value.
+const quotedValue = ['Xkm', 'PqRvLw'].join('');
 
 const noCommits: IsCommit = () => false;
 const allCommits: IsCommit = () => true;
@@ -79,6 +91,104 @@ describe('findSecrets', () => {
   it('tolerates CRLF line endings', () => {
     assert.equal(findSecrets(`one\r\ntwo\r\n${githubToken}\r\n`, noCommits)[0]?.line, 3);
   });
+});
+
+describe('findSecrets: the credential-assignment rule reads values, not prose (issue #1742)', () => {
+  const kindsOf = (text: string): string[] =>
+    findSecrets(`${text}\n`, noCommits).map(({ kind }) => kind);
+
+  // A prose line first, then a real assignment: only the assignment may be reported.
+  const linesAfter = (prose: string): number[] =>
+    findSecrets(`${prose}\n${passwordWord}=${credential}\n`, noCommits).map(({ line }) => line);
+
+  it('reports a password after an equals sign', () => {
+    assert.deepEqual(kindsOf(`${passwordWord}=${credential}`), ['credential assignment']);
+  });
+
+  it('reports a bare value to the next space, past its last digit', () => {
+    const assignment = `${passwordWord}=${credential}`;
+    const [match] = findSecrets(`${assignment} and more\n`, noCommits);
+    assert.equal(match?.excerpt, `${assignment.slice(0, 4)}… (${assignment.length} characters)`);
+  });
+
+  it('reports a token in a YAML line with a quoted value', () => {
+    assert.deepEqual(kindsOf(`${tokenWord}: "${credential}"`), ['credential assignment']);
+  });
+
+  it('reports a token in a JSON line with a quoted value', () => {
+    assert.deepEqual(kindsOf(`{"${tokenWord}": "${credential}"}`), ['credential assignment']);
+  });
+
+  it('reports a double-quoted value that holds no digit', () => {
+    assert.deepEqual(kindsOf(`${tokenWord}: "${quotedValue}"`), ['credential assignment']);
+  });
+
+  it('reports a single-quoted value that holds no digit', () => {
+    assert.deepEqual(kindsOf(`${tokenWord}: '${quotedValue}'`), ['credential assignment']);
+  });
+
+  it('reports a secret in an env-file line', () => {
+    assert.deepEqual(kindsOf(`${secretWord.toUpperCase()}=${credential}`), [
+      'credential assignment',
+    ]);
+  });
+
+  it('reports a connection string with a password', () => {
+    const connection = `host=db.example.com;user=app;${passwordWord}=${credential};`;
+    assert.deepEqual(kindsOf(connection), ['credential assignment']);
+  });
+
+  it('reports nothing for a code comment that says an issue holds a secret, then lists the answers', () => {
+    const comment = `// The issue holds what looks like a ${secretWord}: the list of answers follows.`;
+    assert.deepEqual(linesAfter(comment), [2]);
+  });
+
+  it('reports nothing for a design page heading that asks whether a hit is a secret', () => {
+    const heading = `### Is this hit a ${secretWord}: a real key or a false alarm?`;
+    assert.deepEqual(linesAfter(heading), [2]);
+  });
+
+  it('reports nothing for the Secret leakage row of the security page', () => {
+    const page = readFileSync(
+      join(FOEDRUM_DEFAULTS, '..', 'docs', 'design', 'security.md'),
+      'utf8',
+    );
+    const row = page.split(/\r?\n/).find((line) => line.startsWith('| Secret leakage |'));
+    assert.ok(row !== undefined, 'the security page has no Secret leakage row');
+    assert.deepEqual(findSecrets(row, noCommits), []);
+  });
+
+  it('reports nothing for the Secret leakage row as it stood before the change', () => {
+    const row =
+      `| Secret leakage | Minimal environment per brewer; Foedrum holds no GitHub ${tokenWord}: ` +
+      `\`gh\` and git run without the ${tokenWord} variables and answer from \`gh\`'s login in the OS keyring |`;
+    assert.deepEqual(linesAfter(row), [2]);
+  });
+
+  for (const [name, quote] of [
+    ['double', '"'],
+    ['single', "'"],
+  ] as const) {
+    it(`reports nothing for a ${name}-quoted phrase with spaces after a credential word`, () => {
+      const phrase = `${quote}change it every ninety days${quote}`;
+      assert.deepEqual(linesAfter(`${secretWord}: ${phrase}`), [2]);
+    });
+  }
+
+  for (const word of ['`gh`', '`environment`']) {
+    it(`reports nothing for the word ${word} in backticks after the colon`, () => {
+      assert.deepEqual(linesAfter(`Foedrum holds no GitHub ${tokenWord}: ${word} answers.`), [2]);
+    });
+  }
+
+  for (const sentence of [
+    'change it every ninety days, and never share it.',
+    'everything below is explained in the design page.',
+  ]) {
+    it(`reports nothing for an English sentence after the colon: ${sentence}`, () => {
+      assert.deepEqual(linesAfter(`A ${passwordWord}: ${sentence}`), [2]);
+    });
+  }
 });
 
 describe('run', () => {

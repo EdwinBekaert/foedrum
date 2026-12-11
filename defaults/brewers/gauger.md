@@ -2,7 +2,7 @@
 {
   "name": "gauger",
   "description": "Writes failing tests, and stubs that throw, from the order; no implementation.",
-  "version": 24,
+  "version": 25,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -40,7 +40,7 @@ Write the failing tests for the order in {order}. Your tests come first: another
 - **No test starts a tool.** A test starts no external tool (git, npm, a shell, gh, an agent CLI): test a thin shell over a tool on the commands it builds, as a fake records them, and on the tool's answers recorded once as fixtures. The repository's own rules (its CLAUDE.md or test docs) win where they say otherwise.
 - **Regression tests pass, and are named.** When the order says that something stays as it is, pin it with a test of its own that passes before the change, and name it in `regressionTests`, so the reviewers know it. A control test you write beside a red test, to show that behaviour next to the change stays as it is, is a regression test too: name it there. Never name a test of the new behaviour a regression test, and never make a regression test fail by mixing a new case into it: one test, one case.
 - **Older tests the order changes are yours.** An existing test that pins behaviour the order changes (a message, a value, an output it changes) fails once the behaviour is built, and nobody after you may change a test file that existed before the batch: update its expected values in your commit, so it fails now for the missing behaviour, and name it in `tests`.
-- **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value, a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187).
+- **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and a value (a quoted run without spaces, or a bare run that holds a digit; prose after a colon is no value), a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187, ADR 1742).
 - **A file you damaged goes back.** When you damage a file you did not mean to change, such as a test file that existed before, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 - **No implementation.** Do not write the behaviour itself, not even part of it.

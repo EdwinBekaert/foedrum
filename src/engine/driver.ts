@@ -256,6 +256,8 @@ export interface DriverOptions {
    * without it, nothing is read and no attempt asks.
    */
   orderCheck?: OrderCheck;
+  /** Runs the start's write of the expired leases, which serve retries while the store is busy; default once. */
+  free?: <T>(run: () => Promise<T>) => Promise<T>;
   /** How long a batch's or an attempt's lease lasts between renewals; default 5 minutes. */
   leaseMs?: number;
   /** Default 2 days. */
@@ -483,6 +485,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     effects,
     orderCheck,
     actions,
+    free = (run) => run(),
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
@@ -525,6 +528,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     leases: () => store.currentLeases(clock()),
     ...(outDoc === undefined ? {} : { outDoc }),
   });
+  const openedAt = clock().getTime();
   let started: DriverStart;
   // The batches it holds: at its start, those its owner held before, which it drives on.
   let held: Set<string>;
@@ -534,7 +538,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         `The deadline of an effect must be a whole number of milliseconds below the lease of ${leaseMs} ms, got ${deadlineMs}`,
       );
     }
-    started = await startDriver({ store, lock, now: clock(), cleanup });
+    started = await free(() => startDriver({ store, lock, now: clock(), cleanup }));
     held = new Set(
       store
         .batchLeases(clock())
@@ -1064,16 +1068,29 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /**
    * The tip of the branch a brewer's attempt `ref` succeeded on, read before the cleanup removes
    * the branch, so its step's commits end there once it is gone (ADR 0478): the branch of the
-   * attempt whose worktree a resumed one ran in. Undefined for any other end, and for an attempt
-   * in a folder of checkouts, which has no worktree record. Throws when git
-   * cannot read the branch.
+   * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
+   * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
+   * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
+   * on a lost attempt.
    */
-  const tipOf = async (ref: AttemptRef, end: AttemptEnd): Promise<string | undefined> => {
-    if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return undefined;
+  const tipOf = async (
+    ref: AttemptRef,
+    end: AttemptEnd,
+  ): Promise<{ end: AttemptEnd; tip?: string }> => {
+    if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return { end };
     const state = log.state();
-    if (inCheckouts(state, ref.batchId)) return undefined;
+    if (inCheckouts(state, ref.batchId)) return { end };
     const { manager } = repositoryOf(state, ref.batchId, worktrees);
-    return manager.tip(madeBy(state.batches.get(ref.batchId), ref));
+    let unread: unknown;
+    for (let read = 0; read < 2; read++) {
+      try {
+        return { end, tip: await manager.tip(madeBy(state.batches.get(ref.batchId), ref)) };
+      } catch (error) {
+        unread = error;
+      }
+    }
+    const reason = `the tip of the branch could not be read: ${messageOf(unread)}`;
+    return { end: { ...end, ending: { kind: 'failed', retryable: true, reason } } };
   };
 
   /**
@@ -1112,19 +1129,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const stopped = step && attemptBefore(step, ref.attempt);
     const keyOf = (attempt: { attempt: number }) =>
       attemptKey.encode({ ...ref, attempt: attempt.attempt });
-    // A lost attempt resumes only where this driver's start expired its lease, as that run died
-    // with its owner, or where a person took the batch over to resume this step, which waits for
-    // its run to end. Another lease that ran out is of a driver that may stall, its run going on in
-    // the worktree, a hung one of this driver too (ADR 0529). The lease must be this
-    // driver's: a start of it that expired an earlier lease of the same key says nothing of the
-    // lease another driver took the attempt under since, nor of the lease this process took when it
-    // started the attempt itself after that: a run of it that has not ended may still go on.
+    // A lost attempt resumes only where its lease was this owner's and its run died with an earlier
+    // process of it: this driver's start expired the lease, or an earlier start did and recorded
+    // the loss before this one began. Or where a person took the batch over to resume this step,
+    // which waits for its run to end. Another lease that ran out is of a driver that may stall, its
+    // run going on in the worktree, a hung one of this driver too (ADR 0529). A loss this process
+    // recorded stays fresh unless its start expired the lease: a run of it that has not ended may
+    // still go on.
     const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
     const expiredHere =
       stopped?.phase === 'finished' &&
       stopped.outcome.kind === 'failed' &&
       lostLeaseOwner(stopped.outcome.reason) === owner &&
-      started.expired.includes(keyOf(stopped)) &&
+      (started.expired.includes(keyOf(stopped)) || Date.parse(stopped.finishedAt) <= openedAt) &&
       !runs.has(keyOf(stopped));
     if (afterDriverStop(batch, ref) && !takenToResume && !expiredHere) {
       return {
@@ -1435,7 +1452,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const paused = stoppedByPause.delete(key);
         let command: EngineCommand | undefined;
         try {
-          command = finishOf(ref, end, paused, await tipOf(ref, end));
+          const read = await tipOf(ref, end);
+          command = finishOf(ref, read.end, paused, read.tip);
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           // An attempt of an ended batch held its worktree until now.
           if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {

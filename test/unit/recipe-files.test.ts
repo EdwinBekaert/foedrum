@@ -2466,6 +2466,80 @@ describe('loadRecipes: a step whose answer accepts proposals (ADR 0908a)', () =>
   });
 });
 
+describe('loadRecipes: a step whose answer a person gives is no child of a parallel group', () => {
+  const taster = brewer('taster', { output: { doc: 'taste.md', schema: 'tasting' } });
+  const committer = brewer('cellarman', {
+    access: 'write',
+    git: { commit: true },
+    produces: 'commits',
+  });
+  const cropper = brewer('cropper', { output: { doc: 'crop.md', schema: 'learningList' } });
+  const innkeeper = brewer('innkeeper', {
+    inputs: [{ name: 'recipes', from: 'recipes' }],
+    output: { doc: 'mash-in.md', schema: 'recipeChoice' },
+  });
+  const lenses = ['correctness', 'security'].map((name) => ({
+    path: `defaults/lenses/diff/${name}.md`,
+    text: `Look at ${name}.`,
+  }));
+  const security = brewerStep('security', 'taster', { lens: 'diff/security' });
+  const crop = brewerStep('crop', 'cropper', { chooses: 'proposals' });
+  const innkeep = brewerStep('innkeep', 'innkeeper', { chooses: 'recipe' });
+  const onFindings = { goto: 'cellarman', maxRounds: 1 };
+  const said = /a step whose answer a person gives cannot be a child of a (parallel )?group/;
+
+  // The step beside a Taster, as a child of a group that sends its findings back to cellarman.
+  const inGroup = (child: unknown): BreweryFiles => ({
+    recipes: [
+      opened(
+        'amber',
+        [
+          brewerStep(undefined, 'cellarman'),
+          { id: 'tasting', parallel: [security, child], onFindings },
+        ],
+        { testFirst: false },
+      ),
+    ],
+    brewers: [committer, taster, cropper, innkeeper],
+    defaults: { lenses },
+  });
+  // The same step on its own in the recipe, beside the other recipe the choice offers.
+  const outside = (step: unknown): BreweryFiles => ({
+    recipes: [
+      pale,
+      opened('amber', [brewerStep(undefined, 'cellarman'), step], { testFirst: false }),
+    ],
+    brewers: [maltster, brewmaster, committer, cropper, innkeeper],
+  });
+  const refusal = (child: unknown, id: string): string => {
+    const problems = problemsOf(inGroup(child));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    const problem = problems[0] ?? '';
+    assert.ok(problem.startsWith(`recipes/amber.jsonc: step "${id}" `), problem);
+    return problem;
+  };
+
+  it('refuses a step that chooses proposals, saying that a step a person answers is no child of a group', () => {
+    assert.match(refusal(crop, 'crop'), said);
+  });
+
+  it('refuses a step that chooses the recipe, saying that a step a person answers is no child of a group', () => {
+    assert.match(refusal(innkeep, 'innkeep'), said);
+  });
+
+  it('loads the step that chooses proposals outside a group', () => {
+    const result = loadRecipes(outside(crop));
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    assert.equal(result.recipes.find('amber')?.choosesProposals('crop'), true);
+  });
+
+  it('loads the step that chooses the recipe outside a group', () => {
+    const result = loadRecipes(outside(innkeep));
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    assert.equal(result.recipes.find('amber')?.choosesRecipe('innkeep'), true);
+  });
+});
+
 describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () => {
   const committing = { access: 'write', tree: 'task', git: { commit: true }, produces: 'commits' };
   const surveyor = brewer('surveyor', {

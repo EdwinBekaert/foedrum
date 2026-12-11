@@ -191,4 +191,58 @@ describe('runServe over a busy database (#1623)', () => {
     assert.equal(busyLines().length, 1, f.lines.join('\n'));
     assert.equal(f.lines.at(-1), 'foedrum serve: stopped');
   });
+
+  it('runs no tick when a stop ends the retry of its alive record (#1750)', async () => {
+    wrapWrites(() => ({
+      putServeSeen: () => {
+        throw busy();
+      },
+    }));
+    const before = f.types();
+    let started = 0;
+    const base = f.shell();
+    const shell = f.shell({
+      wait: async () => f.controller.abort(),
+      runner: (claude, plan) => {
+        const runner = base.runner(claude, plan);
+        return {
+          ...runner,
+          start: (attempt) => {
+            started++;
+            return runner.start(attempt);
+          },
+        };
+      },
+    });
+    assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));
+    assert.equal(started, 0, 'no brewer attempt started: the tick did not run');
+    assert.deepStrictEqual(f.types(), before);
+    assert.equal(f.lines.at(-1), 'foedrum serve: stopped');
+  });
+
+  it('waits, saying once that the database is busy, when a command holds the lock as serve ends a left-over wind-down at startup (#1750)', async () => {
+    const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+      windDownCommand({ by: 'ann' }),
+      t0,
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const { busyNow, seen } = firstCall();
+    wrapWrites((tx) => ({
+      append: (event) => {
+        if (event.type === 'wind_down.ended' && busyNow()) throw busy();
+        return tx.append(event);
+      },
+    }));
+    const code = await runServe(f.setup, f.shell());
+    assert.equal(code, 0, f.lines.join('\n'));
+    assert.deepStrictEqual(busyLines(), [
+      'foedrum serve: the database is busy, another command holds its write lock; trying again',
+    ]);
+    assert.ok(seen.calls >= 2, 'the end of the wind-down was written again after the busy one');
+    assert.deepStrictEqual(
+      f.types().filter((type) => type.startsWith('wind_down')),
+      ['wind_down.started', 'wind_down.ended'],
+    );
+    assert.equal(laneOf('12-1'), 'on_tap', f.lines.join('\n'));
+  });
 });
