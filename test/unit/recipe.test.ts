@@ -123,7 +123,7 @@ describe('Recipe', () => {
 
 describe('step kinds', () => {
   // Typed as a record so that adding a step kind fails the typecheck until this list follows.
-  const examples: Record<StepKind, unknown[]> = {
+  const examples: Record<StepKind | 'prove', unknown[]> = {
     brewer: [
       brewerStep(undefined, 'cellarman'),
       brewerStep('review', 'taster', { lens: 'diff/security' }),
@@ -138,6 +138,7 @@ describe('step kinds', () => {
     gate: [{ id: 'approve-plan', gate: 'human', deadline: '3d' }],
     action: [{ action: 'openPullRequest' }, { id: 'merge', action: 'blend' }],
     fanOut: [{ id: 'brew', fanOut: { recipe: 'half-pint', bottling: 'perRepo' } }],
+    prove: [{ id: 'prove', prove: 'plan' }],
   };
   for (const [kind, steps] of Object.entries(examples)) {
     it(`recognises ${kind} steps`, () => {

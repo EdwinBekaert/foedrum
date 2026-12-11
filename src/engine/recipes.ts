@@ -92,6 +92,11 @@ export interface Recipe {
    */
   choosesVerdict(stepId: string): boolean;
   /**
+   * The prove step that proves the rules of the list `stepId` asks (`prove: "<stepId>"`), or
+   * `undefined` when no prove step names it.
+   */
+  proveStep(stepId: string): string | undefined;
+  /**
    * The step a person's `option` schedules (`chosenBy`), or `undefined` when the recipe has none;
    * no step continues to it.
    */

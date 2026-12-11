@@ -219,17 +219,27 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
 
+/** What the cap foedrum.jsonc names now, `nextCap`, does: it starts with the next serve. */
+const takesEffect = (nextCap: number | 'none'): string =>
+  `${nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${nextCap}`} takes effect at the next serve start`;
+
 /**
  * What a check that waits for a slot says, and how many hold one; the cap foedrum.jsonc names now
  * when the serve that runs counts under another.
  */
 const slotWait = ({ state, slots }: SlotsIn): string => {
-  const next =
-    slots.nextCap === undefined
-      ? ''
-      : `; ${slots.nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${slots.nextCap}`} takes effect at the next serve start`;
+  const next = slots.nextCap === undefined ? '' : `; ${takesEffect(slots.nextCap)}`;
   return `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running${next})`;
 };
+
+/**
+ * The line that says the serve that runs counts no cap, where foedrum.jsonc names one now: no check
+ * waits under a serve that has none, so no waiting check can say it.
+ */
+export const uncappedLine = (slots: CheckSlots | undefined): string | undefined =>
+  slots?.cap === Number.POSITIVE_INFINITY && slots.nextCap !== undefined
+    ? `serve runs with no checkConcurrency; ${takesEffect(slots.nextCap)}`
+    : undefined;
 
 /** The line of a batch whose pull request's merged tree waits for a check slot. */
 const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[] =>

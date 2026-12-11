@@ -5,19 +5,21 @@
 
 import { passed, settleReadings, shortCommand, testsFailing } from '../checks/gravity.ts';
 import type { IsCommit } from '../formats/secrets.ts';
-import type {
-  CoverageListing,
-  GravityReading,
-  RoundsOut,
-  StuckOption,
-  StuckReason,
-  WaitCondition,
+import {
+  type CoverageListing,
+  type GravityReading,
+  PullRequestUrl,
+  type RoundsOut,
+  type StuckOption,
+  type StuckReason,
+  type WaitCondition,
 } from '../schemas/events.ts';
 import { finingOf, gaugeOf, OutDocAssumptions, tastingOf } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { MergeBrief } from '../schemas/status-comment.ts';
 import { MAX_REFUSED, type SensitiveFiles } from '../schemas/store.ts';
+import { z } from '../schemas/zod.ts';
 import {
   type BatchState,
   batchState,
@@ -76,12 +78,15 @@ import { outDocLink, outDocPlace } from './state-branch.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
 import {
   answerForms,
+  answerFormsOf,
   cannotTellText,
   decidesWhat,
   FINDINGS_ANSWER,
   FOR_A_PERSON,
+  findingsAnswer,
   latestFirst,
   leftForPerson,
+  listsProposals,
   optionDoes,
   PUSH_AGAIN,
   ROUTING_DOES,
@@ -782,7 +787,13 @@ const laneText = (
           return [`🍺 ${head}: ${[`the sub-orders brew${named}`, ...approved].join('; ')}`];
         }
         case 'done':
-          return [`🍻 ${head}: ${doneWords(state.how, login)}`];
+          return [
+            `🍻 ${head}: ${
+              state.how.kind === 'no_pull_request' && learnedPullRequests(batch).length > 0
+                ? 'the accepted learnings are written, in the pull requests below'
+                : doneWords(state.how, login)
+            }`,
+          ];
         // batchState never queues or readies an on-tap batch: shown as it would be, never thrown.
         case 'ready':
         case 'queued':
@@ -906,16 +917,19 @@ const nextLines = (
           ? [`Next: ${gateNextStep(called, code)}`]
           : [planNextLine(called, options, batch.id)];
       case 'needs_input': {
-        const answers = reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ');
+        // A recipe choice and a list of proposals take the forms their Options list gives.
+        const forms =
+          reason.choosesRecipe === true || listsProposals(reason)
+            ? answerFormsOf(reason)
+            : [reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' ')];
+        const answers = forms.map((form) => code(`foedrum answer ${called} ${form}`)).join(' or ');
         const others = options.filter((option) => option !== 'answer');
         const or = others.length === 0 ? '' : `, or ${moving(others)}`;
         if (reason.choosesVerdict === true) {
           const typed = answerForms.verdict.map((form) => code(`foedrum answer ${called} ${form}`));
           return [`Next: close the report or brew it anyway with ${typed.join(' or ')}${or}.`];
         }
-        return [
-          `Next: answer the questions above with ${code(`foedrum answer ${called} ${answers}`)}${or}.`,
-        ];
+        return [`Next: answer the questions above with ${answers}${or}.`];
       }
       case 'push_refused':
         return [
@@ -933,7 +947,7 @@ const nextLines = (
       case 'blocked':
         return options.includes('answer')
           ? [
-              `Next: answer the open findings above with ${code(`foedrum answer ${called} ${FINDINGS_ANSWER}`)}, or ${moving(options)}.`,
+              `Next: answer the open findings above with ${code(`foedrum answer ${called} ${findingsAnswer(reason.roundsOut)}`)}, or ${moving(options)}.`,
             ]
           : [
               `Next: ${moving(options, reason.pushRejected === true ? { retry: PUSH_AGAIN } : {})}.`,
@@ -1300,6 +1314,18 @@ const latestSucceeded = (
   }
   return undefined;
 };
+
+const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
+
+/**
+ * The pull requests the writeLearnings step opened, as its output lists them: a learning batch goes
+ * on tap with none to follow (ADR 1190f).
+ */
+const learnedPullRequests = (batch: Batch): string[] =>
+  [...batch.steps.keys()].flatMap((stepId) => {
+    const read = LearnedPullRequests.safeParse(latestSucceeded(batch, stepId)?.output);
+    return read.success ? read.data.pullRequests : [];
+  });
 
 /** The assumptions of the latest out doc of `stepId` that succeeded. */
 const assumptionsOf = (batch: Batch, stepId: string, told: Told): string[] => {
@@ -1748,7 +1774,8 @@ export const renderStatus = (
   const receipts = receiptLines(batch, told);
   if (receipts.length > 0) sections.push(['**Receipts**', ...receipts]);
   if (batch.lane.kind === 'on_tap') {
-    const { pullRequests } = batch.lane;
+    const followed = batch.lane.pullRequests;
+    const pullRequests = followed.length > 0 ? followed : learnedPullRequests(batch);
     sections.push(
       pullRequests.length === 0
         ? [

@@ -4,6 +4,7 @@
 import { HouseYeastSelection } from './house-yeast.ts';
 import { PathSafeId, Repo } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
+import { ProposalSource } from './lesson.ts';
 import {
   BlockerKind,
   KeptFinding,
@@ -901,6 +902,9 @@ export const Event = z.discriminatedUnion('type', [
       routeBy: Timestamp,
       // When the engine ordered it; absent on orders recorded without it.
       at: Timestamp.optional(),
+      // The claimed target issue's title when the intake claimed it, which its Brewery issue copies
+      // when it opens; absent on a hand order and on a Brewery issue's.
+      title: NonEmpty.optional(),
       // Who ordered it by hand, and from where (`foedrum order`); absent for the intake's orders and
       // sub-orders.
       by: NonEmpty.optional(),
@@ -1348,6 +1352,14 @@ export const Event = z.discriminatedUnion('type', [
     ...step,
     at: Timestamp,
     ...AttemptReads.shape,
+  }),
+  // The proposal a scheduled prove attempt proves, and the attempt of an earlier batch it runs
+  // again, recorded before the attempt starts (ADR 1192e).
+  z.strictObject({
+    type: z.literal('proof.chosen'),
+    ...step,
+    proposal: PathSafeId,
+    source: ProposalSource,
   }),
 ]);
 export type Event = z.infer<typeof Event>;

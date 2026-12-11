@@ -24,7 +24,10 @@ export interface LearningsInput {
 const listOrNone = (items: readonly (string | number)[]): string =>
   items.length === 0 ? 'none' : items.join(', ');
 
-/** The lines of what an attempt of `batch` took and handed over, by step and then attempt number. */
+/**
+ * The lines of what an attempt of `batch` took and handed over, by step and then attempt number. A
+ * prove attempt has none: what it hands over proves a rule and teaches no later list (ADR 1192e).
+ */
 const attemptLines = (batch: Batch): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
     // A session resumed after a turn overrun hands over the same line again: it counts once.
@@ -32,7 +35,7 @@ const attemptLines = (batch: Batch): string[] =>
     return [...attempts.values()]
       .sort((a, b) => a.attempt - b.attempt)
       .flatMap((attempt) => {
-        if (attempt.phase !== 'finished') return [];
+        if (attempt.phase !== 'finished' || attempt.proof !== undefined) return [];
         const place = `${batch.id} ${stepId}#${attempt.attempt}`;
         const { receipt, usage, houseYeast } = attempt;
         const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
@@ -83,17 +86,18 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
 
 /**
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
- * attempt of that step, so a model cannot cite what never ran (ADR 0908e).
+ * attempt of that step, so a model cannot cite what never ran (ADR 0908e), and the attempt is no
+ * prove attempt (ADR 1192e).
  */
 export const recordedSources = (state: State, proposals: readonly Proposed[]): Proposed[] =>
   proposals.map((proposal) =>
     'sources' in proposal
       ? {
           ...proposal,
-          sources: proposal.sources.filter(
-            ({ batch, step, attempt }) =>
-              state.batches.get(batch)?.steps.get(step)?.attempts.has(attempt) === true,
-          ),
+          sources: proposal.sources.filter(({ batch, step, attempt }) => {
+            const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+            return ran !== undefined && ran.proof === undefined;
+          }),
         }
       : proposal,
   );

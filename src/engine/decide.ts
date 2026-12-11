@@ -2,7 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
-import { allInClaudeFolder } from '../schemas/claude-folder.ts';
+import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type AttemptReads,
@@ -32,9 +32,10 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { ProposalSource } from '../schemas/lesson.ts';
 import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
-import type { InfectionVerdict, StepOutcome } from '../schemas/step-outcome.ts';
+import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import {
   check,
   type Decision,
@@ -67,6 +68,7 @@ import {
   onFindings,
   orderKey,
   orderOfBatch,
+  type Proof,
   pauseOf,
   roundRouteOf,
   runningAttempt,
@@ -101,7 +103,14 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { answerForms, answerFormsOf, typedAnswers, verdictOf, whyNoAnswer } from './stuck-text.ts';
+import {
+  answerForms,
+  answerFormsOf,
+  findingsAnswer,
+  typedAnswers,
+  verdictOf,
+  whyNoAnswer,
+} from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -228,6 +237,8 @@ export type EngineCommand =
       parentBatchId?: string;
       /** A sub-order's plan entry. */
       plan?: PlanOrigin;
+      /** The claimed target issue's title, as the pass that claimed it listed it. */
+      title?: string;
     }
   | { kind: 'route'; batchId: string; recipe: string; reason: string; source: 'label' | 'router' }
   | {
@@ -531,7 +542,7 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push(command.event);
       break;
     case 'order': {
-      const { batchId, order, parentBatchId, plan } = command;
+      const { batchId, order, parentBatchId, plan, title } = command;
       // The intake's claim of a target issue waits on the code host between its read and this
       // order, so `foedrum order` may have ordered the issue in between.
       if (order.repo !== undefined) refuseOrder(draft.state, batchId, order, busy);
@@ -553,6 +564,7 @@ function run(draft: Draft, command: Command): Event[] {
         ...(plan === undefined ? {} : { plan: { ...plan } }),
         routeBy: draft.after(draft.context.routingMs),
         at: draft.after(0),
+        ...(title === undefined ? {} : { title }),
       });
       break;
     }
@@ -705,6 +717,12 @@ function run(draft: Draft, command: Command): Event[] {
         schedule(draft, batchId, planStep(draft, batchId, reason.stepId));
         break;
       }
+      if (listProvedBy(recipeOf(draft, draft.batch(batchId)), reason.stepId) !== undefined) {
+        resumeProofs(draft, batchId, reason.stepId, (each) =>
+          each.phase === 'finished' || stoppedRunning(each) ? { retry: true } : {},
+        );
+        break;
+      }
       schedule(draft, batchId, reason.stepId, { retry: true });
       resumeGroup(draft, batchId, reason.stepId);
       break;
@@ -720,6 +738,12 @@ function run(draft: Draft, command: Command): Event[] {
       const sender =
         reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
       const from = sender ?? reason.stepId;
+      // A skipped prove attempt leaves its rule unproved: the list is still asked.
+      const listed = listProvedBy(recipe, from);
+      if (listed !== undefined) {
+        askProved(draft, batchId, listed, from);
+        break;
+      }
       // A skip of a child skips the rest of its group.
       continueAfter(draft, batchId, recipe.group(from) ?? from);
       break;
@@ -987,7 +1011,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   if (recipe === undefined || leftRecipe(draft, recipe, batchId, stepId)) return;
   // A pause is a person's choice, no failure: the step runs again whatever attempts it has left.
   if (stopped) {
-    schedule(draft, batchId, stepId, { retry: true });
+    schedule(draft, batchId, stepId, { retry: true, of: attempt });
     return;
   }
   const batch = draft.batch(batchId);
@@ -996,6 +1020,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // A gate's attempt ends at once, and the batch waits for a person's approve.
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
+        return;
+      }
+      // A prove attempt's end: the list it proves is asked once none of its attempts is left.
+      const proved = listProvedBy(recipe, stepId);
+      if (proved !== undefined) {
+        askProved(draft, batchId, proved, stepId);
         return;
       }
       // The code round follows at once, along the findings route of the step that stopped, without
@@ -1034,6 +1064,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         draft,
         batchId,
         stepId,
+        attempt,
         ending.retryable,
         ending.reason,
         ending.timedOut !== true,
@@ -1044,7 +1075,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // An attempt the end cancelled at its start spends no retry: the batch goes on to the action,
       // a group's child once the group has nothing running.
       if (!fixRoundEnded(batch)) {
-        retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
+        retryOrStick(draft, batchId, stepId, attempt, true, 'the attempt was cancelled', false);
         return;
       }
       const group = recipe.group(stepId);
@@ -1053,6 +1084,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'needs_input':
+      if (proveRules(draft, batchId, stepId, ending.questions)) return;
       stick(draft, batchId, {
         kind: 'needs_input',
         stepId,
@@ -1143,6 +1175,125 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       const unhandled: never = ending;
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
+  }
+}
+
+/**
+ * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
+ * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
+ * A cropper's model wrote the source: only what the store holds counts.
+ */
+function provable(state: State, { batch, step, attempt }: ProposalSource, recipe: string): boolean {
+  const ran = state.batches.get(batch)?.steps.get(step);
+  const found = ran?.attempts.get(attempt);
+  return (
+    ran !== undefined &&
+    found?.phase === 'finished' &&
+    found.recipe === recipe &&
+    ranIn(ran, found) !== undefined &&
+    found.read !== undefined &&
+    found.proof === undefined
+  );
+}
+
+/**
+ * Schedules a prove attempt of the prove step of `stepId` for each rule of its list, `questions`,
+ * that cites a source a prove attempt can run again, the first it cites that one can: the list is
+ * asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
+ * recorded as skipped and schedules none.
+ */
+function proveRules(
+  draft: Draft,
+  batchId: string,
+  stepId: string,
+  questions: readonly Question[],
+): boolean {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const proveId = recipe.proveStep(stepId);
+  if (proveId === undefined) return false;
+  const when = recipe.skip(batch, proveId);
+  if (when !== undefined) {
+    draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
+    return false;
+  }
+  const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
+    lessons.flatMap((lesson) => {
+      const { id } = lesson;
+      const sources = 'sources' in lesson ? lesson.sources : [];
+      const recipe = rules.find((rule) => rule.id === id)?.recipe;
+      const source =
+        recipe === undefined
+          ? undefined
+          : sources.find((each) => provable(draft.state, each, recipe));
+      return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
+    }),
+  );
+  for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
+  return proofs.length > 0;
+}
+
+/** The step whose list the prove step `proveId` proves, when it is one. */
+const listProvedBy = (recipe: Recipe, proveId: string): string | undefined =>
+  recipe.steps.find((id) => recipe.proveStep(id) === proveId);
+
+/**
+ * Whether `each`, a prove attempt of step `proveId`, was scheduled once the latest attempt of the
+ * list it proves had started: an earlier round's proofs are no part of this one (ADR 1192e).
+ */
+function inListRound(batch: Batch, recipe: Recipe, proveId: string, each: Attempt): boolean {
+  const listed = listProvedBy(recipe, proveId);
+  const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
+  return each.proofAfter !== undefined && each.proofAfter > at;
+}
+
+/** Whether `each` was running when a stop abandoned it, so a retry resumes its session. */
+const stoppedRunning = (each: Attempt): boolean =>
+  each.phase === 'started' && (each.limitStopped === true || each.stopped === true);
+
+/**
+ * Schedules again the proof of each rule of the round whose latest attempt of the prove step
+ * `proveId` did not succeed, with the marks `marks` gives that attempt. A Stuck names a step, not an
+ * attempt, and abandons the others still running, so the one it stopped is not the step's latest.
+ */
+function resumeProofs(
+  draft: Draft,
+  batchId: string,
+  proveId: string,
+  marks: (each: Attempt) => { route?: ScheduleRoute; retry?: true; answered?: true },
+): void {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const latest = new Map<string, Attempt>();
+  for (const each of batch.steps.get(proveId)?.attempts.values() ?? []) {
+    if (each.proof !== undefined && inListRound(batch, recipe, proveId, each)) {
+      latest.set(each.proof.proposal, each);
+    }
+  }
+  for (const each of latest.values()) {
+    if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
+    schedule(draft, batchId, proveId, { ...marks(each), of: each.attempt });
+  }
+}
+
+/**
+ * Asks the list of `listed` with the question its attempt ended with, once no attempt of its prove
+ * step `proveId` is left to end.
+ */
+function askProved(draft: Draft, batchId: string, listed: string, proveId: string): void {
+  const batch = draft.batch(batchId);
+  const attempts = [...(batch.steps.get(proveId)?.attempts.values() ?? [])];
+  if (attempts.some((each) => each.phase !== 'finished' && each.abandoned !== true)) return;
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
+    stick(draft, batchId, {
+      kind: 'needs_input',
+      stepId: listed,
+      questions: asked.outcome.questions,
+    });
+  } else {
+    continueAfter(draft, batchId, proveId);
   }
 }
 
@@ -1247,6 +1398,7 @@ function retryOrStick(
   draft: Draft,
   batchId: string,
   stepId: string,
+  attempt: number,
   retryable: boolean,
   lastReason: string,
   routed: boolean,
@@ -1255,11 +1407,11 @@ function retryOrStick(
   const recipe = recipeOf(draft, batch);
   if (leftRecipe(draft, recipe, batchId, stepId)) return;
   // An attempt a pause, a person's stop or a stopped driver cut off counts against no retry.
-  const counted = countedAttempts(batch, stepId);
+  const counted = countedAttempts(ofSameProof(batch, recipe, stepId, attempt), stepId);
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once.
     if (recipe.interactive(stepId)) stick(draft, batchId, { kind: 'waiting_for_session', stepId });
-    else schedule(draft, batchId, stepId, { retry: true });
+    else schedule(draft, batchId, stepId, { retry: true, of: attempt });
     return;
   }
   const back = routed ? recipe.loopBack(batch, stepId, 'failed') : undefined;
@@ -1531,20 +1683,27 @@ function lose(draft: Draft, command: Extract<Command, { kind: 'lose' }>): void {
     at: draft.after(0),
     outcome: { kind: 'failed', retryable: true, reason },
   });
-  retryOrStick(draft, batchId, stepId, true, reason, false);
+  retryOrStick(draft, batchId, stepId, attempt, true, reason, false);
 }
 
 const attemptName = (batch: Batch, stepId: string, attempt: number): string =>
   `attempt ${stepId}#${attempt} of batch ${batch.id}`;
 
-/** The attempt, when it is the latest of its step and neither finished nor abandoned. */
+/**
+ * The attempt, when it is the latest of its step, or a prove attempt, and neither finished nor
+ * abandoned: the prove attempts of a step run side by side (ADR 1192e).
+ */
 function running(
   batch: Batch,
   stepId: string,
   attempt: number,
 ): Exclude<Attempt, { phase: 'finished' }> {
   const step = batch.steps.get(stepId);
-  const current = step && runningAttempt(step);
+  const found = step?.attempts.get(attempt);
+  const current =
+    found?.proof !== undefined && found.phase !== 'finished' && found.abandoned !== true
+      ? found
+      : step && runningAttempt(step);
   if (current?.attempt !== attempt) {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} is not running`);
   }
@@ -1609,6 +1768,14 @@ function resumeAsScheduled(
   const step = batch.steps.get(stepId);
   const asked = step === undefined ? undefined : latestAttempt(step);
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
+  if (listProvedBy(recipeOf(draft, batch), stepId) !== undefined) {
+    resumeProofs(draft, batchId, stepId, ({ route, retry, answered }) => ({
+      ...(route === undefined ? {} : { route }),
+      ...(retry === undefined ? {} : { retry }),
+      ...(answered === undefined ? {} : { answered }),
+    }));
+    return;
+  }
   schedule(draft, batchId, stepId, {
     ...(asked?.route === undefined ? {} : { route: asked.route }),
     ...(asked?.retry === undefined ? {} : { retry: asked.retry }),
@@ -1764,7 +1931,15 @@ function answerFindings(
   }
   if (problems.length > 0) {
     throw new Refusal(
-      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
+      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${findingsAnswer(roundsOut)}`,
+    );
+  }
+  const underClaude = roundsOut.open.flatMap((finding, at) =>
+    fix.includes(at + 1) && findingInClaudeFolder(finding) ? [at + 1] : [],
+  );
+  if (underClaude.length > 0) {
+    throw new Refusal(
+      `finding ${underClaude.join(', ')} cannot be fixed: no brewer can change a file under .claude/: ignore it with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>`,
     );
   }
   const worded = Object.values(lists.words ?? {}).flat();
@@ -1919,6 +2094,12 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     action: 'answer',
     ...(command.note === undefined ? {} : { note: command.note }),
   });
+  if (listProvedBy(recipeOf(draft, draft.batch(batchId)), stepId) !== undefined) {
+    resumeProofs(draft, batchId, stepId, (each) =>
+      each.phase === 'finished' && each.outcome.kind === 'needs_input' ? { answered: true } : {},
+    );
+    return;
+  }
   schedule(draft, batchId, stepId, { answered: true });
   resumeGroup(draft, batchId, stepId);
 }
@@ -1954,7 +2135,8 @@ function acceptProposals(
     accepted,
     ...(note === undefined ? {} : { note }),
   });
-  continueAfter(draft, batchId, stepId);
+  // A list of a recipe with a prove step was proved before it was asked: the batch goes on past it.
+  continueAfter(draft, batchId, recipeOf(draft, draft.batch(batchId)).proveStep(stepId) ?? stepId);
 }
 
 /**
@@ -2070,8 +2252,15 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again (ADR 0168)`,
     );
   }
-  // A check step or an action has no brewer to give a note to.
   const recipe = recipeOf(draft, batch);
+  // A prove attempt is scheduled with the proof it runs, which only the end of a list chooses.
+  const proved = listProvedBy(recipe, toStepId);
+  if (proved !== undefined) {
+    throw new Refusal(
+      `step ${toStepId} proves the list of step ${proved}: rewind to ${proved}, which asks the list again (ADR 1192e)`,
+    );
+  }
+  // A check step or an action has no brewer to give a note to.
   if (note !== undefined && (recipe.check(toStepId) || recipe.action(toStepId) !== undefined)) {
     throw new Refusal(
       `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
@@ -2107,7 +2296,18 @@ function schedule(
     retry,
     answered,
     rewound,
-  }: { route?: ScheduleRoute; retry?: true; answered?: true; rewound?: true } = {},
+    proof,
+    of,
+  }: {
+    route?: ScheduleRoute;
+    retry?: true;
+    answered?: true;
+    rewound?: true;
+    /** A prove attempt's: the proposal it proves and its source, recorded right after the schedule. */
+    proof?: Proof;
+    /** The attempt a retry runs again, the step's latest when none is named. */
+    of?: number;
+  } = {},
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
@@ -2122,17 +2322,23 @@ function schedule(
     return;
   }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
+  const attempt = Math.max(0, ...attempts) + 1;
+  // Any later attempt of a prove step proves what the attempt it follows proved, never what a later
+  // one does: only the end of a list chooses a proof.
+  const proved = proof ?? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1)?.proof;
   draft.push({
     type: 'step.scheduled',
     batchId,
     stepId,
-    attempt: Math.max(0, ...attempts) + 1,
+    attempt,
     deadlineAt: draft.after(recipeOf(draft, batch).deadlineMs(stepId)),
     ...(route === undefined ? {} : { route }),
     ...(retry === undefined ? {} : { retry }),
     ...(answered === undefined ? {} : { answered }),
     ...(rewound === undefined ? {} : { rewound }),
   });
+  if (proved !== undefined)
+    draft.push({ type: 'proof.chosen', batchId, stepId, attempt, ...proved });
 }
 
 /**
@@ -2660,18 +2866,21 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
   const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
   for (const [stepId, step] of batch.steps) {
-    const latest = runningAttempt(step);
     // A step its recipe file dropped keeps its deadline: the recipe cannot give it another.
-    if (latest?.phase !== 'scheduled' || !recipe?.has(stepId)) {
-      continue;
+    if (!recipe?.has(stepId)) continue;
+    // The step's latest attempt, and each prove attempt, which run side by side (ADR 1192e).
+    const latest = runningAttempt(step);
+    for (const each of step.attempts.values()) {
+      if (each.phase !== 'scheduled' || each.abandoned === true) continue;
+      if (each !== latest && each.proof === undefined) continue;
+      draft.push({
+        type: 'step.rescheduled',
+        batchId,
+        stepId,
+        attempt: each.attempt,
+        deadlineAt: draft.after(recipe.deadlineMs(stepId)),
+      });
     }
-    draft.push({
-      type: 'step.rescheduled',
-      batchId,
-      stepId,
-      attempt: latest.attempt,
-      deadlineAt: draft.after(recipe.deadlineMs(stepId)),
-    });
   }
 }
 
@@ -2709,6 +2918,21 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
     throw new Refusal(`${name} was not stopped by a pause: it ended ${ending.kind}`);
   }
   return true;
+}
+
+/**
+ * `batch` with the attempts of `stepId` that prove another proposal than `attempt`, or the same one
+ * for an earlier round of its list, left out: the prove attempts of one step run side by side, and
+ * each rule has retries of its own in each round (ADR 1192e).
+ */
+function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
+  const step = batch.steps.get(stepId);
+  const proposal = step?.attempts.get(attempt)?.proof?.proposal;
+  if (step === undefined || proposal === undefined) return batch;
+  const own = [...step.attempts].filter(
+    ([, each]) => each.proof?.proposal === proposal && inListRound(batch, recipe, stepId, each),
+  );
+  return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }
 
 /** The losses to a stopped driver in a row that count against no retry; the next ones count. */

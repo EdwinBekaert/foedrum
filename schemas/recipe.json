@@ -932,9 +932,33 @@
             "fanOut"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+            },
+            "prove": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$",
+              "description": "The earlier step that chooses proposals: each rule of its list is proved before the list is asked (ADR 1192e)"
+            },
+            "when": {
+              "description": "Run the step only when this expression is true",
+              "type": "string",
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+            }
+          },
+          "required": [
+            "id",
+            "prove"
+          ],
+          "additionalProperties": false
         }
       ],
-      "description": "Exactly one of brewer, check, parallel, loop, gate, action or fanOut"
+      "description": "Exactly one of brewer, check, parallel, loop, gate, action, fanOut or prove"
     }
   }
 }

@@ -129,6 +129,26 @@ describe('a parallel group whose findings are all under .claude/ (ADR 1266)', ()
     assert.deepStrictEqual(scheduledAfter(answered), ['polish#1']);
   });
 
+  it('refuses fix on a finding of either child, whichever number it has in the group (#1756)', () => {
+    const events = settled([onClaude(11)], [onClaude(4)]);
+    for (const [fix, ignore] of [
+      [[1], [2]],
+      [[2], [1]],
+      [[1, 2], []],
+    ] as const) {
+      const decision = decide(
+        fold(events),
+        answerFindings([...fix], [...ignore]),
+        context(Number.POSITIVE_INFINITY),
+      );
+      assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+      assert.match(
+        decision.kind === 'refused' ? decision.reason : '',
+        /no brewer can change a file under \.claude\/: ignore it/,
+      );
+    }
+  });
+
   it('lists the findings when more than ten are open, as a lone step does', () => {
     const many = Array.from({ length: 11 }, (_, n) => onClaude(n + 1));
     const lane = laneOf(settled(many, []));

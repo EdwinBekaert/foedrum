@@ -5,7 +5,7 @@
 import { noteWarning } from '../brewers/note-warning.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
-import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
+import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
 import {
   calledAs,
   latestBatch,
@@ -104,7 +104,13 @@ import type { CliContext, CliResult } from './run.ts';
 import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
-import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
+import {
+  describeLane,
+  formatOrderStatus,
+  formatStatus,
+  orderBatches,
+  uncappedLine,
+} from './status.ts';
 import { formatStuck } from './stuck.ts';
 import { readFolded, reading } from './wait-mark.ts';
 
@@ -212,8 +218,9 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
  * sets none or they cannot be read, which the limits' line above the board already says. Given
  * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
  * the driver does: Brett's runs take a slot, a waiting check queues only behind the
- * checks of leased batches, a merged tree's record lapses by the clock, and the cap is the one the
- * running serve read, when it recorded one. Status and the watch board both read them here.
+ * checks of leased batches and of the merged trees serve runs, a merged tree's record lapses by the
+ * clock, and the cap is the one the running serve read, `none` for a serve that read no cap. Status
+ * and the watch board both read them here.
  */
 export const breweryCheckSlots = (
   {
@@ -229,9 +236,11 @@ export const breweryCheckSlots = (
   const served = servedCheckConcurrency?.();
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
+    // A serve that runs with no cap counts every check, whatever cap foedrum.jsonc names now.
+    const servedCap = served === 'none' ? undefined : served;
     const slots = checkSlots(
       recipes(),
-      served ?? checkConcurrency,
+      served === 'none' ? Number.POSITIVE_INFINITY : (served ?? checkConcurrency),
       openOrders,
       takesCheckSlot?.(reads.state),
       now,
@@ -239,8 +248,8 @@ export const breweryCheckSlots = (
     if (slots === undefined) return undefined;
     return {
       ...slots,
-      starts: (ref) => reads.leased.has(ref.batchId),
-      ...(served !== undefined && served !== checkConcurrency
+      starts: (ref) => reads.leased.has(ref.batchId) || (served !== undefined && isMergedTree(ref)),
+      ...(served !== undefined && servedCap !== checkConcurrency
         ? { nextCap: checkConcurrency ?? 'none' }
         : {}),
     };
@@ -317,7 +326,7 @@ const changeBrewery = async (
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
 ): Promise<CliResult> =>
-  writeBrewery(command, context, async (log) => {
+  writeBrewery(command, context, async (log, store) => {
     const human = await build(() => log.state(), issuedBy(context));
     if ('refused' in human) return failed(command, human.refused);
     let decision: ReturnType<CommandLog['issue']>;
@@ -334,7 +343,9 @@ const changeBrewery = async (
     }
     if (decision.kind === 'refused') return failed(command, decision.reason);
     const idle =
-      saysIdle && noDriverRuns(context) ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
+      saysIdle && noDriverRuns(context, () => leaseHolders(store, context, human.batchId))
+        ? nothingRuns(calledOf(log.state(), human.batchId))
+        : '';
     // Only an answer or a rewind carries a note, which is recorded as typed.
     const warning =
       'note' in human && human.note !== undefined ? noteWarning(human.note) : undefined;
@@ -347,13 +358,22 @@ const changeBrewery = async (
 const calledOf = (state: State, batchId: string): string =>
   calledAs(state, foldedBatch(state, batchId));
 
+/** The drivers that hold a live lease of the batch `batchId`. */
+const leaseHolders = (store: EventStore, { now }: CliContext, batchId: string): string[] =>
+  store
+    .batchLeases(now())
+    .filter((lease) => lease.batchId === batchId)
+    .map(({ owner }) => owner);
+
 /**
- * Whether no driver holds the Brewery. It only decides a line of text, after the command recorded
- * its change, so a check that fails says no driver is known to be missing and leaves the line out.
+ * Whether no driver runs a batch: serve is not running, and none of the `holders` of its lease is.
+ * A `foedrum brew` of another batch runs nothing of it. It only decides a line of text, after the
+ * command recorded its change, so a check that fails says no driver is known to be missing and
+ * leaves the line out.
  */
-const noDriverRuns = (context: CliContext): boolean => {
+const noDriverRuns = (context: CliContext, holders: () => readonly string[]): boolean => {
   try {
-    return !context.driverRuns();
+    return ![CELLAR_OWNER, ...holders()].some((owner) => context.driverRuns(owner));
   } catch {
     return false;
   }
@@ -380,7 +400,7 @@ const laneLine = (state: State, batchId: string): string => {
 const writeBrewery = async (
   command: string,
   { cwd, openWritableStore, recipes, mark }: CliContext,
-  use: (log: CommandLog) => Promise<CliResult>,
+  use: (log: CommandLog, store: EventStore) => Promise<CliResult>,
 ): Promise<CliResult> => {
   const path = storePath(cwd);
   const store = openWritableStore(path);
@@ -388,7 +408,7 @@ const writeBrewery = async (
   try {
     const log = createCommandLog({ store, recipes: recipes() });
     await reading(mark, () => log.catchUp());
-    return await use(log);
+    return await use(log, store);
   } catch (error) {
     if (error instanceof InvalidLogError) return failed(command, error.message);
     throw error;
@@ -903,8 +923,13 @@ export const commands: readonly RegisteredCommand[] = [
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
           const slowLoop = store.slowLoop();
+          const slots = breweryCheckSlots(context, {
+            state,
+            leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
+          });
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
+            uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
           ].filter((line) => line !== undefined);
@@ -915,10 +940,7 @@ export const commands: readonly RegisteredCommand[] = [
             limitsHeld(state, context),
             context.now(),
             openOrdersLimit(context),
-            breweryCheckSlots(context, {
-              state,
-              leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
-            }),
+            slots,
           );
           return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },
@@ -1203,7 +1225,7 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ target, recipe, reason }, context) => {
       // The batch a person chose the recipe of: its effects are applied once the store is closed,
       // so its recipe label and its status comment show before the command returns.
-      let chosen: { batchId: string; called: string } | undefined;
+      let chosen: { batchId: string; called: string; holders: string[] } | undefined;
       const choose = async (): Promise<CliResult> => {
         if (typeof target === 'string') {
           return changeBrewery('recipe', context, (state) =>
@@ -1215,7 +1237,7 @@ export const commands: readonly RegisteredCommand[] = [
         // Before anything is ordered, claimed or recorded.
         const unready = await setupRefusal('recipe', context);
         if (unready !== undefined) return unready;
-        return writeBrewery('recipe', context, async (log) => {
+        return writeBrewery('recipe', context, async (log, store) => {
           const { now } = context;
           const issued = issuedBy(context);
           // Before anything is ordered or claimed; decide checks it again.
@@ -1262,7 +1284,11 @@ export const commands: readonly RegisteredCommand[] = [
             return lines.length === 0 ? refused : { ...refused, stdout: `${lines.join('\n')}\n` };
           }
           lines.push(laneLine(log.state(), batchId));
-          chosen = { batchId, called: calledOf(log.state(), batchId) };
+          chosen = {
+            batchId,
+            called: calledOf(log.state(), batchId),
+            holders: leaseHolders(store, context, batchId),
+          };
           return done(`${lines.join('\n')}\n`);
         });
       };
@@ -1274,7 +1300,8 @@ export const commands: readonly RegisteredCommand[] = [
       );
       const more = said.map((line) => `${line}\n`).join('');
       // Its effects are applied first, so the line that nothing runs the batch comes last.
-      const idle = noDriverRuns(context) ? nothingRuns(chosen.called) : '';
+      const { holders } = chosen;
+      const idle = noDriverRuns(context, () => holders) ? nothingRuns(chosen.called) : '';
       return { ...result, stdout: `${result.stdout}${more}${idle}` };
     },
   }),

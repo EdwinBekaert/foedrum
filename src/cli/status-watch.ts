@@ -16,7 +16,7 @@ import { elapsed, fit, runningAttempts } from './live-line.ts';
 import type { BoardTerminal } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
-import { boardRow } from './status.ts';
+import { boardRow, uncappedLine } from './status.ts';
 
 /** What the board needs from the machine. */
 export interface WatchShell {
@@ -195,6 +195,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
         : `${batches.length} live ${batches.length === 1 ? 'batch' : 'batches'}`;
     const above = [
       shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now),
+      uncappedLine(slots),
       behind,
     ].filter((line) => line !== undefined);
     const height = terminal.rows();

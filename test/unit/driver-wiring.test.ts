@@ -6,15 +6,26 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   closeOpened,
+  learningDestinations,
   type Opened,
   tick,
   type WiringOptions,
   wireDriver,
 } from '../../src/cli/driver-wiring.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
-import type { Doing, Driver, DriverNotice } from '../../src/engine/driver.ts';
+import type { ServeSetup } from '../../src/cli/serve-config.ts';
+import type { Doing, Driver, DriverActions, DriverNotice } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { LearningWorktree } from '../../src/engine/learning-pull-requests.ts';
+import { withLearning } from '../../src/engine/rack.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
+import type { RepositorySetup } from '../../src/schemas/brewery-config.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 describe('wireDriver', () => {
@@ -164,6 +175,27 @@ describe('wireDriver', () => {
       );
     });
 
+    it('learning: the shell is asked for the Brewery clone and for each target repository clone, once', async () => {
+      const asked: string[] = [];
+      const clone = (name: string) => {
+        asked.push(name);
+        return {
+          worktree: { open: async () => '/work', write: async () => {}, commit: async () => 'c' },
+          push: fakeBranchPush(),
+        };
+      };
+      await wire(
+        {},
+        {
+          learning: {
+            brewery: () => ({ ...clone('brewery'), base: 'main' }),
+            repository: ({ repo }) => clone(repo),
+          },
+        },
+      );
+      assert.deepStrictEqual(asked.sort(), ['acme/web', 'brewery']);
+    });
+
     it('doing: what the driver is about to spend time on goes to it', async () => {
       const doings: Doing[] = [];
       const { wired } = await wire({ doing: (what) => doings.push(what) });
@@ -195,6 +227,202 @@ describe('wireDriver', () => {
       await wired.driver.tick();
       assert.equal(reads(), 2);
     });
+  });
+});
+
+// The writeLearnings action's destinations: the Brewery and each target repository, each with the
+// push of its own clone, which carries git's credentials. A push of one clone given to another
+// repository would push its commit with that clone's credentials, so each is checked by identity.
+describe('learningDestinations', () => {
+  const f = serveFixture();
+
+  const worktreeOf = (): LearningWorktree => ({
+    open: async () => '/work',
+    write: async () => {},
+    commit: async () => 'c'.repeat(40),
+  });
+  const cloneOf = () => ({ worktree: worktreeOf(), push: fakeBranchPush() });
+
+  /** A shell whose learning clones are recorded as they are asked for, one made for each ask. */
+  const shellOf = (afterRules?: RepositorySetup) => {
+    const web = f.setup.repositories[0] ?? assert.fail('the setup holds no repository');
+    const api = {
+      ...web,
+      repo: 'acme/api',
+      base: 'origin/dev',
+      ...(afterRules === undefined ? {} : { afterRules }),
+    };
+    const setup: ServeSetup = { ...f.setup, repositories: [web, api] };
+    const asked: string[] = [];
+    const made = new Map<string, ReturnType<typeof cloneOf>>();
+    const clone = (name: string) => {
+      asked.push(name);
+      const each = cloneOf();
+      made.set(name, each);
+      return each;
+    };
+    const shell = f.shell({
+      learning: {
+        brewery: () => ({ ...clone('brewery'), base: 'trunk' }),
+        repository: ({ repo }) => clone(repo),
+      },
+    });
+    return { setup, shell, asked, made };
+  };
+
+  it('gives the Brewery its own clone and push, named by the Brewery, at the base the shell says', () => {
+    const { setup, shell, made } = shellOf();
+    const wired = learningDestinations(setup, shell) ?? assert.fail('no destinations');
+    const brewery = made.get('brewery') ?? assert.fail('the Brewery clone was not asked for');
+    assert.equal(wired.brewery.repo, 'Acme/Brewery');
+    assert.equal(wired.brewery.base, 'trunk');
+    assert.equal(wired.brewery.worktree, brewery.worktree);
+    assert.equal(wired.brewery.push, brewery.push);
+  });
+
+  it('gives each target repository the clone and push of its own, at the base its worktrees start from', () => {
+    const { setup, shell, made } = shellOf();
+    const wired = learningDestinations(setup, shell) ?? assert.fail('no destinations');
+    assert.deepStrictEqual(
+      wired.repositories.map(({ repo, base }) => ({ repo, base })),
+      [
+        { repo: 'acme/web', base: 'main' },
+        { repo: 'acme/api', base: 'dev' },
+      ],
+    );
+    for (const destination of wired.repositories) {
+      const own = made.get(destination.repo) ?? assert.fail(`${destination.repo} has no clone`);
+      assert.equal(destination.worktree, own.worktree, destination.repo);
+      assert.equal(destination.push, own.push, destination.repo);
+    }
+  });
+
+  it('never gives one destination the push of another', () => {
+    const { setup, shell } = shellOf();
+    const wired = learningDestinations(setup, shell) ?? assert.fail('no destinations');
+    const all = [wired.brewery, ...wired.repositories];
+    assert.equal(new Set(all.map(({ push }) => push)).size, 3);
+    assert.equal(new Set(all.map(({ worktree }) => worktree)).size, 3);
+  });
+
+  it('gives a repository the afterRules of its configuration, and one without none', () => {
+    const afterRules: RepositorySetup = { command: 'npm run rules:write', timeout: '5m' };
+    const { setup, shell } = shellOf(afterRules);
+    const wired = learningDestinations(setup, shell) ?? assert.fail('no destinations');
+    const [web, api] = wired.repositories;
+    assert.equal(web?.afterRules, undefined);
+    assert.deepStrictEqual(api?.afterRules, afterRules);
+    assert.equal(wired.brewery.afterRules, undefined);
+  });
+
+  it('has no destinations where the shell has no learning clones', () => {
+    assert.equal(learningDestinations(f.setup, f.shell()), undefined);
+  });
+});
+
+// The write step's attempts go to the learning action and the effects it called for to its target;
+// the openPullRequest and rack actions keep theirs.
+describe('withLearning', () => {
+  const recipes = fakeRecipes({
+    repitch: fakeRecipe({
+      steps: ['write'],
+      actions: { write: 'writeLearnings' },
+      pullRequests: [],
+    }),
+    ale: fakeRecipe({ steps: ['open'], actions: { open: 'openPullRequest' }, pullRequests: [] }),
+  });
+  const fake = (name: string) => {
+    const applied: string[] = [];
+    const found: string[] = [];
+    const actions: DriverActions = {
+      due: (_state, ref) =>
+        ['commit', 'push', 'pull_request'].map((stage) => ({
+          ...ref,
+          effect: `${stage}:acme/web`,
+        })),
+      target: {
+        find: async (key) => {
+          found.push(key);
+          return undefined;
+        },
+        apply: async (key) => {
+          applied.push(key);
+          return name;
+        },
+      },
+      ending: () => ({ kind: 'succeeded', output: name }),
+    };
+    return { actions, applied, found };
+  };
+  const ordered = (batchId: string, issue: number, recipe: string): Event[] => [
+    eventBuilders['batch.ordered']({
+      batchId,
+      order: { issue },
+      routeBy: '2026-12-31T00:00:00.000Z',
+    }),
+    recipeChosenBy.label({ batchId, recipe, reason: 'l' }),
+  ];
+  const attemptOf = (batchId: string, stepId: string): Event[] => [
+    eventBuilders['step.scheduled']({
+      batchId,
+      stepId,
+      attempt: 1,
+      deadlineAt: '2026-11-12T13:00:00.000Z',
+    }),
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: 1 }),
+  ];
+  const state = fold([
+    ...ordered('1-1', 1, 'repitch'),
+    ...attemptOf('1-1', 'write'),
+    ...ordered('2-1', 2, 'ale'),
+    ...attemptOf('2-1', 'open'),
+  ]);
+  const write = { batchId: '1-1', stepId: 'write', attempt: 1 };
+  const open = { batchId: '2-1', stepId: 'open', attempt: 1 };
+
+  it('sends the attempt of a writeLearnings step to the learning action, for its effects and its ending', () => {
+    const learning = fake('learning');
+    const others = fake('others');
+    const actions = withLearning(recipes, learning.actions, others.actions);
+    assert.deepStrictEqual(
+      actions.due(state, write).map(({ effect }) => effect),
+      ['commit:acme/web', 'push:acme/web', 'pull_request:acme/web'],
+    );
+    assert.deepStrictEqual(actions.ending(state, write), { kind: 'succeeded', output: 'learning' });
+  });
+
+  it('sends the attempt of any other step to the actions it had before', () => {
+    const actions = withLearning(recipes, fake('learning').actions, fake('others').actions);
+    assert.deepStrictEqual(actions.ending(state, open), { kind: 'succeeded', output: 'others' });
+    assert.equal(actions.due(state, open).length, 3);
+  });
+
+  it('applies and finds the effects the learning action called for by its target', async () => {
+    const learning = fake('learning');
+    const others = fake('others');
+    const actions = withLearning(recipes, learning.actions, others.actions);
+    const keys = actions.due(state, write).map((key) => effectKey.encode(key));
+    for (const key of keys) {
+      assert.equal(await actions.target.find(key), undefined);
+      assert.equal(await actions.target.apply(key), 'learning', key);
+    }
+    assert.deepStrictEqual(learning.applied, keys);
+    assert.deepStrictEqual(learning.found, keys);
+    assert.deepStrictEqual([others.applied, others.found], [[], []]);
+  });
+
+  it('keeps the effects of the other actions with their target, a push of the pull request step among them', async () => {
+    const learning = fake('learning');
+    const others = fake('others');
+    const actions = withLearning(recipes, learning.actions, others.actions);
+    // The write step's keys are asked for first, as the driver does for each attempt.
+    actions.due(state, write);
+    const pushed = effectKey.encode({ batchId: '2-1', effect: 'push' });
+    const archived = effectKey.encode({ batchId: '3-1', effect: 'rack.archive' });
+    assert.equal(await actions.target.apply(pushed), 'others');
+    assert.equal(await actions.target.apply(archived), 'others');
+    assert.deepStrictEqual(others.applied, [pushed, archived]);
+    assert.deepStrictEqual(learning.applied, []);
   });
 });
 

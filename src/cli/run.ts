@@ -106,10 +106,11 @@ export interface CliContext {
    */
   takesCheckSlot?: (state: State) => (ref: AttemptRef) => boolean;
   /**
-   * The `checkConcurrency` the running serve read when it started, none while no serve runs or it
-   * set none; `foedrum status` counts the slots under it and says when foedrum.jsonc now differs.
+   * The `checkConcurrency` the running serve read when it started, `none` when it read no cap, and
+   * none while no serve runs; `foedrum status` counts the slots under it and says when
+   * foedrum.jsonc now differs.
    */
-  servedCheckConcurrency?: () => number | undefined;
+  servedCheckConcurrency?: () => number | 'none' | undefined;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
   /**

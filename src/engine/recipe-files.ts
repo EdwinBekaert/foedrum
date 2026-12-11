@@ -347,6 +347,7 @@ type BrewerStep = Extract<Step, { brewer: string }>;
 type CheckStep = Extract<Step, { check: unknown }>;
 type ActionStep = Extract<Step, { action: string }>;
 type GateStep = Extract<Step, { gate: string }>;
+type ProveStep = Extract<Step, { prove: string }>;
 /** A route back: where to, and how often. */
 type Route = NonNullable<Extract<Step, { parallel: unknown }>['onFindings']>;
 
@@ -396,6 +397,8 @@ interface LineStep {
   passes?: true;
   /** A red proof's: the step whose tests it proves red. */
   proves?: string;
+  /** A prove step's: the step whose list of proposals it proves. */
+  provesList?: string;
   /** The parallel group it is a child of. */
   group?: string;
   /** A child of a group that runs again after every round back for findings. */
@@ -521,13 +524,15 @@ const RUN_ACTIONS: ReadonlySet<string> = new Set([
 const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary']);
 
 /**
- * The step, when the engine runs it (a brewer, a check, a human gate or an action it runs), else
- * why it does not yet, naming the ADR that says so.
+ * The step, when the engine runs it (a brewer, a check, a human gate, a prove step or an action it
+ * runs), else why it does not yet, naming the ADR that says so.
  */
-function runnableStep(step: Step): BrewerStep | CheckStep | ActionStep | GateStep | string {
+function runnableStep(
+  step: Step,
+): BrewerStep | CheckStep | ActionStep | GateStep | ProveStep | string {
   const id = stepId(step);
   const runs =
-    'brewer' in step || 'check' in step || 'gate' in step
+    'brewer' in step || 'check' in step || 'gate' in step || 'prove' in step
       ? step
       : 'action' in step && RUN_ACTIONS.has(step.action)
         ? step
@@ -877,6 +882,7 @@ function lineRecipe(
     choosesRecipe: (id) => byId.get(id)?.chooses === 'recipe',
     choosesProposals: (id) => byId.get(id)?.chooses === 'proposals',
     choosesVerdict: (id) => byId.get(id)?.chooses === 'verdict',
+    proveStep: (id) => steps.find((entry) => entry.provesList === id)?.id,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
     // A group is no check, and no step of the line.
@@ -895,8 +901,11 @@ function lineRecipe(
       return when === undefined || holds(when, read) ? undefined : when;
     },
     after: (_batch, id) => {
-      // A step a person's choice schedules is never the next one.
-      const next = steps.slice(indexOf(id) + 1).find((entry) => entry.chosenBy === undefined);
+      // Neither is a step a person's choice schedules, nor a prove step, which only the end of the
+      // list it proves schedules with a proof.
+      const next = steps
+        .slice(indexOf(id) + 1)
+        .find((entry) => entry.chosenBy === undefined && entry.provesList === undefined);
       if (next !== undefined) return { kind: 'step', stepId: named(next) };
       // The batch goes on tap with the pull request of its action, which is the last step.
       return opens === undefined
@@ -915,6 +924,29 @@ function lineRecipe(
     maxRounds: (id, why) => routeFor(id, why)?.maxRounds,
     routesTo: (id, why) => routeFor(id, why)?.goto,
   };
+}
+
+/**
+ * Why a prove step of `order` cannot prove a list: the step it names does not choose proposals, or
+ * does not come right before it, since the answer to the list goes on after the prove step.
+ */
+function unproposed(order: readonly Step[]): string[] {
+  return order.flatMap((step, index) => {
+    if (!('prove' in step)) return [];
+    const listed = order.find(
+      (each) => 'brewer' in each && stepId(each) === step.prove && each.chooses === 'proposals',
+    );
+    if (listed === undefined) {
+      return [
+        `step "${step.id}" proves the list of step "${step.prove}", which does not have "chooses": "proposals" (ADR 1192e)`,
+      ];
+    }
+    return order[index - 1] === listed
+      ? []
+      : [
+          `step "${step.id}" proves the list of step "${step.prove}", so it comes right after it: the answer to the list goes on after the prove step (ADR 1192e)`,
+        ];
+  });
 }
 
 /** Why the steps of `order` cannot be chosen: two steps chosen by the same option. */
@@ -1013,6 +1045,27 @@ function gateLine(step: GateStep): StepLoad {
     mayRetry: actionMayRetry,
     route: undefined,
     action: 'gate',
+  };
+  return { line };
+}
+
+/** The deadline of a prove attempt, which the list it proves waits for. */
+const PROVE_DEADLINE = '1h';
+
+/**
+ * A prove step's line: the end of the list it proves schedules its attempts, one for each rule, and
+ * the list is asked once they all ended (ADR 1192e).
+ */
+function proveLine(step: ProveStep): StepLoad {
+  const line: LineStep = {
+    id: step.id,
+    when: step.when,
+    deadline: PROVE_DEADLINE,
+    stall: undefined,
+    round: deliveryRound,
+    mayRetry: actionMayRetry,
+    route: undefined,
+    provesList: step.prove,
   };
   return { line };
 }
@@ -1264,6 +1317,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   const runnable = runnableStep(step);
   if (typeof runnable === 'string') return [runnable];
   if ('gate' in runnable) return gateLine(runnable);
+  if ('prove' in runnable) return proveLine(runnable);
   if ('action' in runnable) {
     return runnable.action === 'openPullRequest' ? actionLine(runnable, last) : rackLine(runnable);
   }
@@ -1628,6 +1682,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...unopened(value, order, commits),
       ...unmergedConflicts(value, order, { testFirst }),
       ...chosenTwice(order),
+      ...unproposed(order),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
     const unloaded = steps.length < listed.length;

@@ -1,5 +1,6 @@
 // Step outcome, the single contract every step ends with (docs/design/engine/step-outcome.md).
 
+import { PathSafeId } from './ids.ts';
 import { Lesson } from './lesson.ts';
 import { z } from './zod.ts';
 
@@ -39,6 +40,9 @@ export const Question = z
     // Only an infection verdict's question holds them: the verdict and the lines that show it.
     verdict: InfectionVerdict.exactOptional(),
     evidence: z.array(NonEmpty).exactOptional(),
+    // Only a learning list's question holds it: each rule among its proposals, with the recipe it is
+    // for, which the prove step of its step reads (ADR 1192e).
+    rules: z.array(z.strictObject({ id: PathSafeId, recipe: NonEmpty })).exactOptional(),
   })
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 export type Question = z.infer<typeof Question>;

@@ -481,12 +481,14 @@ describe('claimEffectsDue', () => {
       assert.ok(removal < due.length - 1, 'the ref goes after the label');
     });
 
-    it('says on the target issue that the batch was cancelled, and no more to unassign it', () => {
+    it('says on the target issue that the batch was cancelled, and to unassign the issue to make it available again', () => {
       const comment = withoutOrder().find(({ key }) => key.effect === 'release.comment')?.effect;
       assert.equal(comment?.kind, 'comment');
       const body = comment?.kind === 'comment' ? comment.body : '';
-      assert.match(body, /batch `app-7-1` was cancelled\.$/);
-      assert.doesNotMatch(body, /Unassign/);
+      assert.match(
+        body,
+        /batch `app-7-1` was cancelled\. Unassign the issue to make it available again\.$/,
+      );
     });
 
     it('still removes the claim label and leaves the assignee', () => {
