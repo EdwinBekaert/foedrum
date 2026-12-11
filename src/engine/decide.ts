@@ -1307,13 +1307,13 @@ function resumeProofs(
  * it was answered, and a continue would have scheduled a later attempt of the proof.
  */
 const skipped = (batch: Batch, proveId: string, each: Attempt): boolean =>
-  (batch.stops ?? []).some(
+  batch.stops?.some(
     ({ reason, resolution }) =>
       reason.kind === 'proof_changed' &&
       reason.stepId === proveId &&
       reason.attempt === each.attempt &&
       resolution?.command === 'answer',
-  );
+  ) === true;
 
 /**
  * Asks the list of `listed` with the question its attempt ended with, once no attempt of its prove
