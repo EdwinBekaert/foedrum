@@ -247,6 +247,19 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
 };
 
 /**
+ * The writeLearnings action beside `others`, the actions the driver had before it: an attempt of a
+ * writeLearnings step goes to `learning`, with the effects it called for, and every other attempt
+ * and effect to `others`.
+ */
+export const withLearning = (
+  _recipes: Recipes,
+  _learning: DriverActions,
+  _others: DriverActions,
+): DriverActions => {
+  throw new Error('not implemented');
+};
+
+/**
  * The openPullRequest action and rack's together, for the driver: each attempt goes to the one its
  * step is, and each effect to the one that called for it.
  */

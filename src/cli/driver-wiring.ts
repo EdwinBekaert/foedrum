@@ -40,6 +40,7 @@ import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
+import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
@@ -111,6 +112,23 @@ const heldAwake = (runner: BrewerRunner, awake: AwakeHold): BrewerRunner => ({
   },
   progress: (ref) => runner.progress(ref),
 });
+
+/** The destinations the writeLearnings action writes to: the Brewery and each target repository. */
+export interface LearningDestinations {
+  brewery: LearningDestination;
+  repositories: LearningDestination[];
+}
+
+/**
+ * The Brewery's clone and each target repository's, as the writeLearnings action has them, each
+ * with its own push; none where the shell has no learning clones.
+ */
+export const learningDestinations = (
+  _setup: ServeSetup,
+  _shell: ServeShell,
+): LearningDestinations | undefined => {
+  throw new Error('not implemented');
+};
 
 /** What the wiring has opened so far, for the caller to close however far it got. */
 export interface Opened {

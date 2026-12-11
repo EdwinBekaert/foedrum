@@ -86,6 +86,8 @@ export interface ServeRepository {
   testReport?: TestReportConfig;
   /** What runs before a brewer attempt and a check step's checks, with the network. */
   setup?: RepositorySetup;
+  /** What runs in a worktree of it after the accepted learnings are written to it. */
+  afterRules?: RepositorySetup;
   /** Where its own house-yeast rules are kept; default in the repository. */
   houseYeast?: 'repo' | 'brewery';
   /**

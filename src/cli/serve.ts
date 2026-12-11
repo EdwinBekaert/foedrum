@@ -17,6 +17,7 @@ import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
+import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
@@ -107,6 +108,15 @@ export interface ServeShell {
    * worktrees are added to: the user's, or the managed one.
    */
   push: (repository: ServeRepository) => BranchPush;
+  /**
+   * The clones the writeLearnings action writes to, each with its worktrees and the push that
+   * carries git's credentials: the Brewery's own, and each target repository's. Absent, no
+   * writeLearnings step runs.
+   */
+  learning?: {
+    brewery: () => Pick<LearningDestination, 'base' | 'worktree' | 'push'>;
+    repository: (repository: ServeRepository) => Pick<LearningDestination, 'worktree' | 'push'>;
+  };
   /**
    * The merge of the base into the worktree of a batch's last check, in the clone the
    * repository's worktrees are added to.
