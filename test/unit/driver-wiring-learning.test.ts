@@ -33,6 +33,14 @@ describe('wireDriver: the writeLearnings action', () => {
       recipes: loaded.recipes,
       brewers: loaded.brewers,
       repositories: [{ ...web, afterRules }],
+      brewerEnv: {
+        base: {
+          ANTHROPIC_BASE_URL: 'https://llm.invalid',
+          CLAUDE_CONFIG_DIR: '/home/ann/.claude',
+          KEPT_BY_CHECKS: 'kept',
+        },
+        forced: {},
+      },
     };
     const store = openSqliteEventStore(':memory:');
     // The fixture's issue 12 is the one its fake GitHub holds open.
@@ -108,5 +116,12 @@ describe('wireDriver: the writeLearnings action', () => {
     assert.equal(setupRuns.length, 1, events.join(', '));
     assert.equal(setupRuns[0]?.cwd, '/learning-worktree');
     assert.match(setupRuns[0]?.command ?? '', /npm run rules:write/);
+    // The checks' environment: the brewers' own, without claude's login.
+    const env = setupRuns[0]?.env ?? assert.fail('afterRules ran with no environment');
+    assert.equal(env.KEPT_BY_CHECKS, 'kept');
+    assert.deepStrictEqual(
+      Object.keys(env).filter((name) => /^ANTHROPIC_|^CLAUDE_CONFIG_DIR$/i.test(name)),
+      [],
+    );
   });
 });

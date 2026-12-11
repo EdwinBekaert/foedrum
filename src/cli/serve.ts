@@ -622,6 +622,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         );
       }
     }
+    // The afterRules of a repository run where its setup does, with the same network.
+    if (setup.unsandboxedChecks) {
+      for (const { repo } of setup.repositories.filter((repository) => repository.afterRules)) {
+        say(
+          `${repo}'s afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access (ADR 1190f)`,
+        );
+      }
+    }
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const announced = new Set<string>();

@@ -133,6 +133,33 @@ describe('learningPlan', () => {
     );
   });
 
+  it('plans an attempt once: a base that moves, or a day that turns, after its first plan changes nothing of it', () => {
+    const state = stateOf(answeredList('9-1', 1, proposals, [1]));
+    let clock = today;
+    const held: Record<string, string> = {};
+    const brewery = destinationOf('Acme/Brewery');
+    const plan = learningPlan(
+      f.setup,
+      { brewery, repositories: [], files: new Map([[brewery, () => ({ ...held })]]) },
+      () => clock,
+    );
+    const first = plan(state, ref);
+    assert.equal(first.changes.length, 1);
+
+    // The base now holds the rule the attempt is writing, and the clock is a day on.
+    held['house-yeast/first-rule.md'] = 'held';
+    clock = new Date('2026-12-25T10:00:00.000Z');
+    assert.deepStrictEqual(plan(state, ref), first);
+
+    // Another attempt of the step, and another batch, read the base as it is then.
+    const second = plan(state, { ...ref, attempt: 2 });
+    assert.deepStrictEqual(second.changes, []);
+    assert.match(second.leftOut[0]?.why ?? '', /house-yeast\/first-rule\.md exists at the base/);
+    const other = fold([...repitchOrdered('8-1', 8), ...answeredList('8-1', 1, proposals, [2])]);
+    const otherPlan = plan(other, { ...ref, batchId: '8-1' });
+    assert.ok(otherPlan.changes[0]?.files[0]?.text.includes('"created": "2026-12-25"'));
+  });
+
   it('refuses a batch that has no answered list, with its name', () => {
     assert.throws(() => wired()(stateOf([]), ref), /batch 9-1 has no answered learning list/);
   });

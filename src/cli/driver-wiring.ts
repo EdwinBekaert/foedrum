@@ -16,7 +16,7 @@ import { checksEnv } from '../checks/setup.ts';
 import { surveyed } from '../checks/survey.ts';
 import { addedUnmeasured, refusalCommit, sensitivePathsOf, testMaps } from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
-import type { AttemptRef } from '../engine/attempt-key.ts';
+import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { baseConflictEffects } from '../engine/base-check.ts';
 import type { BrewerRunner, RunningAttempt } from '../engine/brewer-runner.ts';
 import { breweryCloseEffects } from '../engine/brewery-closes.ts';
@@ -163,11 +163,20 @@ export const learningDestinations = (
 /**
  * The changes the answered learning list of the batch of an attempt makes, over the files the
  * destinations hold at their bases; the list is the batch's latest, whose lessons the answer's
- * numbers pick from.
+ * numbers pick from. An attempt is planned once, as the bases and the day were at its first plan:
+ * the action plans it again at every pass and at its ending, and a base that holds a pushed rule by
+ * then would drop that pull request from the ending.
  */
-export const learningPlan =
-  (setup: ServeSetup, destinations: LearningDestinations, clock: () => Date) =>
-  (state: State, ref: AttemptRef): LearningChanges => {
+export const learningPlan = (
+  setup: ServeSetup,
+  destinations: LearningDestinations,
+  clock: () => Date,
+) => {
+  const planned = new Map<string, LearningChanges>();
+  return (state: State, ref: AttemptRef): LearningChanges => {
+    const key = attemptKey.encode(ref);
+    const kept = planned.get(key);
+    if (kept !== undefined) return kept;
     const list = state.batches
       .get(ref.batchId)
       ?.taught?.findLast(
@@ -175,7 +184,7 @@ export const learningPlan =
       );
     if (list === undefined) throw new Error(`batch ${ref.batchId} has no answered learning list`);
     const { brewery, repositories, files } = destinations;
-    return planLearningChanges({
+    const changes = planLearningChanges({
       lessons: list.lessons,
       accepted: list.accepted,
       state,
@@ -189,7 +198,10 @@ export const learningPlan =
         files: files.get(destination)?.() ?? {},
       })),
     });
+    planned.set(key, changes);
+    return changes;
   };
+};
 
 /** What the wiring has opened so far, for the caller to close however far it got. */
 export interface Opened {
