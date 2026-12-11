@@ -904,6 +904,40 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.equal(diagnose(factsOf(files, { tasting })).ok, false);
   });
 
+  // A models.jsonc that is a folder, or that no permission reads: `foedrum serve` then throws EISDIR.
+  describe('a models.jsonc that cannot be read (#1753)', () => {
+    const why = 'EISDIR: illegal operation on a directory, read';
+    const unreadable = (tasting?: DoctorFacts['tasting']) =>
+      factsOf(brewery(), { models: undefined, modelsUnreadable: why, tasting });
+    const problem = (facts: DoctorFacts) =>
+      diagnose(facts).problems.find(({ what }) => what.startsWith('models.jsonc'));
+
+    it('is a required problem that says why, beside an event log doctor could read', () => {
+      const facts = unreadable({ used: [], at });
+      assert.equal(problem(facts)?.required, true);
+      assert.match(problem(facts)?.fix ?? '', /EISDIR/);
+      assert.equal(diagnose(facts).ok, false);
+    });
+
+    it('is a required problem beside an event log in an older format', () => {
+      const facts = unreadable({ used: [], at, olderSchema: 4 });
+      assert.equal(problem(facts)?.required, true);
+      assert.equal(diagnose(facts).ok, false);
+    });
+
+    it('is a required problem beside an event log that cannot be read', () => {
+      const facts = unreadable({ used: [], at, unreadable: 'file is not a database' });
+      assert.equal(problem(facts)?.required, true);
+      assert.equal(diagnose(facts).ok, false);
+    });
+
+    it('is a required problem where doctor read no event log', () => {
+      const facts = unreadable();
+      assert.equal(problem(facts)?.required, true);
+      assert.doesNotMatch(formatDiagnosis(diagnose(facts)), /Foedrum has everything it needs\./);
+    });
+  });
+
   it('reports recipe files that do not load with the setup’s line, as before: regression test', () => {
     const files = brewery({
       brewery: { recipes: [{ path: 'recipes/stout.jsonc', text: '{' }], brewers: [] },
@@ -1961,6 +1995,9 @@ describe('formatDiagnosis: the agent of the last run (ADR 1671d, ADR 1597)', () 
 
 describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const at = new Date('2026-11-30T12:00:00.000Z');
+  // The npm package ships no docs/, so a Brewery has no such file: the page is named by its address.
+  const EVALUATION_PAGE =
+    'https://github.com/EdwinBekaert/foedrum/blob/main/docs/design/evaluation.md';
   const brewers = ['cellarman', 'gauger', 'maltster'].map((name) => ({
     path: `brewers/${name}.md`,
     text: brewerText(name),
@@ -1998,8 +2035,15 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     const tasting = { used: [used('cellarman', 'claude-opus-5-6')], at };
     assert.equal(
       lineOf({ tasting }),
-      'Tasting: 1 model in use was never tasted (claude-opus-5-6 for cellarman); docs/design/evaluation.md says how a Flight tastes it.',
+      `Tasting: 1 model in use was never tasted (claude-opus-5-6 for cellarman); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
+  });
+
+  it('names the evaluation page by its GitHub address, and by no path of Foedrum’s own checkout (#1753)', () => {
+    const tasting = { used: [used('cellarman', 'claude-opus-5-6')], at };
+    const line = lineOf({ tasting }) ?? '';
+    assert.ok(line.includes(`; ${EVALUATION_PAGE} says how a Flight tastes it.`), line);
+    assert.doesNotMatch(line, /(?<!\/blob\/main\/)docs\/design\/evaluation\.md/);
   });
 
   it('names every untasted model with its brewers, and the steps a cheaper level may do for', () => {
@@ -2014,7 +2058,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     };
     assert.equal(
       lineOf({ tasting, models: models(tasted('gauger', 'claude-opus-5-7', 'strong', 'larger')) }),
-      'Tasting: 2 models in use were never tasted (claude-opus-5-6 for cellarman and gauger, claude-sonnet-5-6 for maltster) and 1 step may do on a cheaper level (gauger in nip on standard); docs/design/evaluation.md says how a Flight tastes them.',
+      `Tasting: 2 models in use were never tasted (claude-opus-5-6 for cellarman and gauger, claude-sonnet-5-6 for maltster) and 1 step may do on a cheaper level (gauger in nip on standard); ${EVALUATION_PAGE} says how a Flight tastes them.`,
     );
   });
 
@@ -2030,11 +2074,11 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
       lineOf({ tasting, models: both, config: config({ agent }), brewery });
     assert.equal(
       on('claude_sub'),
-      'Tasting: 1 step may do on a cheaper level (gauger in nip on standard); docs/design/evaluation.md says how a Flight tastes it.',
+      `Tasting: 1 step may do on a cheaper level (gauger in nip on standard); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
     assert.equal(
       on('claude_api'),
-      'Tasting: 1 model in use was never tasted (claude-opus-5-7 for gauger); docs/design/evaluation.md says how a Flight tastes it.',
+      `Tasting: 1 model in use was never tasted (claude-opus-5-7 for gauger); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
   });
 
@@ -2042,7 +2086,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     const tasting = { used: [used('gauger', 'claude-opus-5-7')], at };
     assert.equal(
       lineOf({ tasting, models: models(tasted('gauger', 'claude-opus-5-7', 'strong', 'larger')) }),
-      'Tasting: 1 step may do on a cheaper level (gauger in nip on standard); docs/design/evaluation.md says how a Flight tastes it.',
+      `Tasting: 1 step may do on a cheaper level (gauger in nip on standard); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
   });
 
@@ -2050,7 +2094,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     const tasting = { used: [used('cellarman', 'claude-sonnet-5-6')], at };
     assert.equal(
       lineOf({ tasting }),
-      'Tasting: 1 model in use was never tasted (claude-sonnet-5-6 for cellarman); docs/design/evaluation.md says how a Flight tastes it.',
+      `Tasting: 1 model in use was never tasted (claude-sonnet-5-6 for cellarman); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
     assert.equal(
       // Tasted at another effort than its step's: it covers the model and offers no cheaper level.
@@ -2073,7 +2117,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     const tasting = { used: [used('cellarman', 'claude\nFoedrum has everything it needs.')], at };
     assert.equal(
       lineOf({ tasting }),
-      String.raw`Tasting: 1 model in use was never tasted (claude\u000aFoedrum has everything it needs. for cellarman); docs/design/evaluation.md says how a Flight tastes it.`,
+      String.raw`Tasting: 1 model in use was never tasted (claude\u000aFoedrum has everything it needs. for cellarman); ${EVALUATION_PAGE} says how a Flight tastes it.`,
     );
   });
 

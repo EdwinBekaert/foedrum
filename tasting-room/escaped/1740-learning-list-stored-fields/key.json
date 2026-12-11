@@ -1,0 +1,25 @@
+{
+  "defects": [
+    {
+      "id": "lesson-combine-scope-free-text",
+      "lens": "diff/acceptance",
+      "file": "src/schemas/learning-list.ts",
+      "lines": [[67, 73], [83, 98]],
+      "what": "a combine's scope is still one line of free text and is not stored, though a combine writes a new house-yeast rule that needs a scope object and a rule kind: an accepted combine could only be written with an empty scope, which matches every change"
+    },
+    {
+      "id": "lesson-keeps-no-kind-text-rules",
+      "lens": "diff/acceptance",
+      "file": "src/schemas/lesson.ts",
+      "lines": [[55, 67]],
+      "what": "the stored lesson has no kind, no text and no curation rules, and the out doc's transform drops the proposals, so the writer would have to parse the option's line of model text to find the rule body and which rules to merge or retire; the order asks that the stored question keeps every field"
+    },
+    {
+      "id": "lesson-of-default-drops-curation",
+      "lens": "diff/correctness",
+      "file": "src/engine/learning-list.ts",
+      "lines": [[100, 116]],
+      "what": "the default arm of the switch drops a curation's kind, text and rules (and a combine's scope), where a switch over every kind with a never check would fail the typecheck when a kind is added"
+    }
+  ]
+}

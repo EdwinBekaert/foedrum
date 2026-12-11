@@ -1,14 +1,15 @@
 // Repitch (ADR 0908g): a person's own recipe for the Brewery's lessons. It waits at a human gate,
 // then one read-only cropper step reads what the batches handed over and proposes ways-of-working
-// rules and guidance changes, which the person accepts by number. These pin the recipe's shape, the
-// cropper's access and the words of its prompt; no test can show a model writes good proposals.
+// rules and guidance changes, which the person accepts by number; then the writeLearnings action
+// writes what they accepted. These pin the recipe's shape, the cropper's access and the words of its
+// prompt; no test can show a model writes good proposals.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -24,15 +25,14 @@ const loaded = () => {
   return result;
 };
 
-/** The two steps of repitch: its gate, then its cropper's. */
+/** The steps of repitch: its gate, then its cropper's, then what follows the cropper (`more`). */
 const stepsOf = () => {
   const { recipes, brewers } = loaded();
   const repitch = recipes.find('repitch') ?? assert.fail('the defaults hold no repitch recipe');
   const [gate, crop, ...more] = repitch.steps;
   assert.ok(gate !== undefined && crop !== undefined, repitch.steps.join(', '));
-  assert.deepEqual(more, [], 'repitch has a gate and a cropper step, and no more');
   const cropper = brewers.find('repitch', crop) ?? assert.fail(`step ${crop} has no brewer`);
-  return { repitch, brewers, gate, crop, cropper };
+  return { repitch, brewers, gate, crop, cropper, more };
 };
 
 /** The sentences and lines of the cropper's prompt, for a test of what it asks. */
@@ -50,6 +50,43 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     assert.equal(repitch.choosesProposals(crop), true);
     assert.equal(repitch.choosesRecipe(crop), false);
     assert.equal(repitch.choosesProposals(gate), false);
+  });
+
+  it('runs the write step right after the cropper, and no step after it', () => {
+    const { crop, more, repitch } = stepsOf();
+    assert.equal(more.length, 1, `repitch holds ${repitch.steps.join(', ')}`);
+    const batch: Batch = {
+      id: '1-1',
+      issue: 1,
+      lane: { kind: 'brewing' },
+      steps: new Map(),
+      rewinds: [],
+    };
+    assert.deepEqual(repitch.after(batch, crop), { kind: 'step', stepId: more[0] });
+  });
+
+  it('writes what the person accepted in a writeLearnings action step, which runs no brewer', () => {
+    const { repitch, brewers, more } = stepsOf();
+    const [write] = more;
+    assert.ok(write !== undefined, repitch.steps.join(', '));
+    assert.equal(repitch.action(write), 'writeLearnings');
+    assert.equal(brewers.find('repitch', write), undefined, 'an action runs no brewer');
+    assert.equal(repitch.choosesProposals(write), false);
+    assert.equal(repitch.check(write), false);
+  });
+
+  it('puts the batch on tap after the write step with no pull request to follow', () => {
+    const { repitch, more } = stepsOf();
+    const [write] = more;
+    assert.ok(write !== undefined, repitch.steps.join(', '));
+    const batch: Batch = {
+      id: '1-1',
+      issue: 1,
+      lane: { kind: 'brewing' },
+      steps: new Map(),
+      rewinds: [],
+    };
+    assert.deepEqual(repitch.after(batch, write), { kind: 'done', pullRequests: [] });
   });
 
   it("runs a cropper that reads the learnings, the recipes and the Brewery's repositories as inputs", () => {

@@ -3305,6 +3305,91 @@ describe('statusEffects: the body the latest round left, from the ledger (ADR 02
   });
 });
 
+// A learning batch (repitch) goes on tap with no pull request to follow, but its write step opened
+// one for each repository and the Brewery that took a change: the comment links every one of them.
+describe('statusEffects: the pull requests the write step of a learning batch opened (ADR 1190f)', () => {
+  const web = 'https://github.com/acme/web/pull/3';
+  const api = 'https://github.com/acme/api/pull/8';
+  const own = 'https://github.com/acme/brewery/pull/4';
+  const key = (repo: string) =>
+    effectKey.encode({
+      batchId: '7-1',
+      stepId: 'write',
+      attempt: 1,
+      effect: `pull_request:${repo}`,
+    });
+  /** The write step, finished with the pull requests `urls` as its output. */
+  const written = (urls: string[]): [string, Step] =>
+    step('write', {
+      phase: 'finished',
+      finishedAt: at,
+      startedAt: at,
+      attempt: 1,
+      deadlineAt: at,
+      outcome: { kind: 'succeeded', output: { pullRequests: urls } },
+    });
+  const learned = (urls: string[]): Batch =>
+    batch({
+      recipe: { name: 'repitch', reason: 'label', source: 'label' },
+      lane: { kind: 'on_tap', pullRequests: [] },
+      steps: new Map([written(urls)]),
+    });
+  const shown = async (urls: string[], ledger: [string, string][]): Promise<string[]> => {
+    const comments = fakeComments('alice');
+    const recipes = fakeRecipes({
+      repitch: fakeRecipe({
+        steps: ['approval', 'crop', 'write'],
+        actions: { approval: 'gate', write: 'writeLearnings' },
+        pullRequests: [],
+      }),
+    });
+    const status = statusEffects({
+      brewery,
+      comments: comments.host,
+      recipes,
+      clock: () => new Date(at),
+    });
+    const state: State = {
+      ...emptyState,
+      batches: new Map([['7-1', learned(urls)]]),
+      effects: new Map(ledger),
+    };
+    const [due] = status.due(state, '7-1');
+    await status.target.apply(effectKey.encode(due ?? assert.fail('no revision due')));
+    return (comments.comments[0]?.body ?? assert.fail('no status comment')).split('\n');
+  };
+  /** The lines of the comment that link `url`, the step's own line excepted. */
+  const linking = (lines: string[], url: string) =>
+    lines.filter((line) => line.startsWith('- ') && line.includes(`<${url}>`));
+
+  it('links each pull request it opened on a line of its own, the Brewery’s among them', async () => {
+    const lines = await shown(
+      [web, api, own],
+      [
+        [key('acme/web'), web],
+        [key('acme/api'), api],
+        [key('brewery'), own],
+      ],
+    );
+    for (const url of [web, api, own]) {
+      assert.equal(linking(lines, url).length, 1, `${url}\n${lines.join('\n')}`);
+    }
+    assert.ok(lines.includes('**Pull requests**'), lines.join('\n'));
+  });
+
+  it('does not say there is no pull request once it opened one', async () => {
+    const lines = await shown([web], [[key('acme/web'), web]]);
+    assert.equal(linking(lines, web).length, 1, lines.join('\n'));
+    assert.doesNotMatch(lines.join('\n'), /no pull request/i);
+  });
+
+  it('says no pull request when the write step opened none (regression test)', async () => {
+    const lines = await shown([], []);
+    assert.ok(lines.includes('No pull request.'), lines.join('\n'));
+    assert.ok(!lines.includes('**Pull requests**'), lines.join('\n'));
+  });
+});
+
 describe('statusEffects: the checks of a pull request its latest push left alone (ADR 0213, ADR 0219)', () => {
   const head = 'c'.repeat(40);
   const pushed = { branch: 'b', commit: head, from: 'r' };

@@ -178,6 +178,11 @@ export interface IntakeOptions {
    * in the same pass. Nothing by default.
    */
   ordered?: () => Promise<void>;
+  /**
+   * The issues a pass found in its queue, told before it walks them: a `held` notice comes once
+   * while an issue stays in the queue, so an issue missing here is held no more. Nothing by default.
+   */
+  queued?: (issues: readonly { repo: string; issue: number }[]) => void;
 }
 
 /** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
@@ -530,13 +535,17 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * target issue once this Brewery holds its claim. A claim another Brewery holds costs no
    * capacity; a claim the code host fails ends that repository's claims for this pass, since the
    * cause is likely a rate limit or lost access, not one issue, and the next pass tries again.
+   * A pass that could not list every repository, `breweryRead` for the Brewery's, says nothing of
+   * which issues left the queue: the unread ones would seem to have.
    */
   const orderQueue = async (
     breweryIssues: readonly TargetIssue[],
     free: number,
     signal: AbortSignal,
+    breweryRead: boolean,
   ): Promise<number> => {
     const listings: Listing[] = [];
+    let allRead = breweryRead;
     // A release a tick applies while the pass lists leaves a listing that still shows the label
     // against a state that no longer holds the issue: what was brewed before the listing is left
     // alone too.
@@ -547,6 +556,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       try {
         listings.push({ repository, issues: await tracker.issues(repo, filter, signal) });
       } catch (error) {
+        allRead = false;
         report({ kind: 'failed', what: `claiming in ${repo}`, error });
         listings.push({ repository, issues: [] });
       }
@@ -573,6 +583,15 @@ export const createIntake = (options: IntakeOptions): Intake => {
       undefined,
       earlier,
     );
+    const found = queue.map(({ order, repository, subOrder }) => ({
+      // A queue entry with no repository is a Brewery issue, which only a configured Brewery lists.
+      repo: repository?.repo ?? String(brewery),
+      issue: subOrder?.issue ?? order.issue,
+    }));
+    if (allRead) {
+      forgetHeldOutside(found);
+      options.queued?.(found);
+    }
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();
     // What a limit holds is skipped, keeps its place, and the walk goes on.
@@ -675,7 +694,19 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const key = `${notice.kind}\n${notice.repo}#${notice.issue}\n${notice.reason}`;
     if (said.has(key)) return;
     said.add(key);
+    if (notice.kind === 'held') heldNamed.set(key, `${notice.repo}#${notice.issue}`);
     report(notice);
+  };
+  // The issue each held notice said, by its key in `said`: one that left the queue is reported
+  // held again if it is held again.
+  const heldNamed = new Map<string, string>();
+  const forgetHeldOutside = (queued: readonly { repo: string; issue: number }[]): void => {
+    const names = new Set(queued.map(({ repo, issue: number }) => `${repo}#${number}`));
+    for (const [key, name] of heldNamed) {
+      if (names.has(name)) continue;
+      said.delete(key);
+      heldNamed.delete(key);
+    }
   };
 
   // The issues whose events a read failed on, until one reads them: each said once.
@@ -784,14 +815,17 @@ export const createIntake = (options: IntakeOptions): Intake => {
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
     // The Brewery's issues read in this pass, for routing: target issues never route.
     let listed: readonly TargetIssue[] = [];
+    let breweryRead = true;
     if (brewery !== undefined && (free > 0 || awaitsRouting())) {
       try {
         listed = await tracker.issues(brewery, undefined, signal);
       } catch (error) {
+        breweryRead = false;
         report({ kind: 'failed', what: `listing ${brewery}`, error });
       }
     }
-    const ordered = free > 0 && !signal.aborted ? await orderQueue(listed, free, signal) : 0;
+    const ordered =
+      free > 0 && !signal.aborted ? await orderQueue(listed, free, signal, breweryRead) : 0;
     // What this pass ordered shows its Ordered lane before it is routed.
     if (options.ordered !== undefined && !signal.aborted && ordered > 0 && awaitsRouting()) {
       await options.ordered();
