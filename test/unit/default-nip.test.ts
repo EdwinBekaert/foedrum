@@ -1844,7 +1844,7 @@ describe('the default Gauger', () => {
   it('raises the version of the default Gauger again, whose step 3 changed for the ranked list (#1749)', () => {
     const found = gauger();
     assert.ok(found !== undefined, 'nip has no gauge step');
-    assert.ok(found.brewer.version > 24, String(found.brewer.version));
+    assert.ok(found.brewer.version > 25, String(found.brewer.version));
   });
 
   it("holds the test-design lens's checklist in its prompt, as an input, not a copy", async () => {
