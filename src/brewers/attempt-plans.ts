@@ -257,7 +257,8 @@ const shellTools = new Set(['Bash', 'PowerShell']);
 
 /**
  * The inputs a rebuild has no state of the original's for: each is read from the batch as it is
- * now, or is the caller's, so a rebuilt list would lack it or hold another text without a sign.
+ * now, or is the caller's, so a rebuilt list would lack it or hold another text without a sign. A
+ * rebuild is refused one only when the original read it.
  */
 const unrebuilt = new Set([
   'plan',
@@ -1216,7 +1217,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         `attempt ${ref.stepId}#${ref.attempt} of batch ${ref.batchId} is no finished attempt of a brewer's step that made its own worktree`,
       );
     }
-    const unfilled = found.brewer.inputs.find(({ from }) => unrebuilt.has(from));
+    // Only an input the original recorded reading: one it was never given (no release in its batch)
+    // leaves nothing to rebuild. An original with no record of its reads is refused for each.
+    const unfilled = found.brewer.inputs.find(
+      ({ from, name }) =>
+        unrebuilt.has(from) && (original.read?.inputs.some((read) => read.name === name) ?? true),
+    );
     if (unfilled !== undefined) {
       throw new Error(
         `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,

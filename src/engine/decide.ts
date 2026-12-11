@@ -1084,6 +1084,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'failed': {
+      // A prove attempt that fails for good ran no proof: its rule goes to its next source, or the
+      // list is asked without it, and the batch never sticks on it (ADR 1192g).
+      const proved = listProvedBy(recipe, stepId);
+      if (proved !== undefined && !ending.retryable) {
+        if (!proveNext(draft, batchId, proved, stepId, attempt)) {
+          askProved(draft, batchId, proved, stepId);
+        }
+        return;
+      }
       // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
       // trying again.
       const handOver = handOverOf(recipe, batch, stepId, ending.reason);
@@ -1249,20 +1258,62 @@ function proveRules(
     draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
     return false;
   }
-  const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
-    lessons.flatMap((lesson) => {
-      const { id } = lesson;
-      const sources = 'sources' in lesson ? lesson.sources : [];
-      const recipe = rules.find((rule) => rule.id === id)?.recipe;
-      const source =
-        recipe === undefined
-          ? undefined
-          : sources.find((each) => provable(draft.state, each, recipe));
+  const proofs = questions.flatMap((question) =>
+    (question.lessons ?? []).flatMap(({ id }) => {
+      const [source] = provableSources(draft.state, question, id);
       return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
     }),
   );
   for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
   return proofs.length > 0;
+}
+
+/** The sources the rule `id` of `question` cites that a prove attempt can run again, in its order. */
+function provableSources(state: State, question: Question, id: string): ProposalSource[] {
+  const lesson = question.lessons?.find((each) => each.id === id);
+  const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
+  const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
+  return recipe === undefined ? [] : sources.filter((each) => provable(state, each, recipe));
+}
+
+/**
+ * Schedules the proof of the prove attempt `attempt` of `proveId` again, on the next source its rule
+ * cites that a prove attempt can run and none of this round's attempts of that proof ran. Decide
+ * reads no brewer file, so what a prove attempt cannot run again (the inputs of its source's brewer,
+ * a commit no clone has) shows only when that attempt ends unrun. Whether it scheduled one.
+ */
+function proveNext(
+  draft: Draft,
+  batchId: string,
+  listed: string,
+  proveId: string,
+  attempt: number,
+): boolean {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const proof = batch.steps.get(proveId)?.attempts.get(attempt)?.proof;
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  if (proof === undefined || asked?.phase !== 'finished' || asked.outcome.kind !== 'needs_input') {
+    return false;
+  }
+  const tried = [...(batch.steps.get(proveId)?.attempts.values() ?? [])].flatMap((each) =>
+    each.proof?.proposal === proof.proposal && inListRound(batch, recipe, proveId, each)
+      ? [each.proof.source]
+      : [],
+  );
+  const next = asked.outcome.questions
+    .flatMap((question) => provableSources(draft.state, question, proof.proposal))
+    .find(
+      (each) =>
+        !tried.some(
+          (was) =>
+            was.batch === each.batch && was.step === each.step && was.attempt === each.attempt,
+        ),
+    );
+  if (next === undefined) return false;
+  schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
+  return true;
 }
 
 /** The step whose list the prove step `proveId` proves, when it is one. */
