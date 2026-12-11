@@ -63,6 +63,25 @@ describe('loadRecipes: the step after the step that asks a list skips its prove 
   });
 });
 
+describe('loadRecipes: no route goes to a prove step (ADR 1192e)', () => {
+  const routed = (goto: string) =>
+    brewery([
+      crop,
+      prove,
+      brewerStep('act', 'maltster', { onBlocked: { findings: { goto, maxRounds: 2 } } }),
+    ]);
+
+  it('refuses a route to it, at the route, and loads the same route to the step it proves', () => {
+    const refused = loadRecipes(routed('prove'));
+    assert.equal(refused.valid, false);
+    assert.match(
+      refused.valid ? '' : refused.problems.join('\n'),
+      /recipes\/learn\.jsonc: .*A route never goes to a prove step: only the end of the list it proves schedules it → at steps\[2\]\.onBlocked\.findings\.goto/,
+    );
+    assert.ok(loaded(load(routed('crop'))) !== undefined);
+  });
+});
+
 describe('loadRecipes: a prove step comes right after the step whose list it proves (ADR 1192e)', () => {
   it('refuses a step between the two, naming both, and loads the recipe without it', () => {
     const between = loadRecipes(brewery([crop, brewerStep('review', 'maltster'), prove]));

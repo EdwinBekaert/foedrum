@@ -722,6 +722,12 @@ function run(draft: Draft, command: Command): Event[] {
       const sender =
         reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
       const from = sender ?? reason.stepId;
+      // A skipped prove attempt leaves its rule unproved: the list is still asked.
+      const listed = listProvedBy(recipe, from);
+      if (listed !== undefined) {
+        askProved(draft, batchId, listed, from);
+        break;
+      }
       // A skip of a child skips the rest of its group.
       continueAfter(draft, batchId, recipe.group(from) ?? from);
       break;
@@ -1001,7 +1007,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         return;
       }
       // A prove attempt's end: the list it proves is asked once none of its attempts is left.
-      const proved = recipe.steps.find((id) => recipe.proveStep(id) === stepId);
+      const proved = listProvedBy(recipe, stepId);
       if (proved !== undefined) {
         askProved(draft, batchId, proved, stepId);
         return;
@@ -1210,6 +1216,10 @@ function proveRules(
   return proofs.length > 0;
 }
 
+/** The step whose list the prove step `proveId` proves, when it is one. */
+const listProvedBy = (recipe: Recipe, proveId: string): string | undefined =>
+  recipe.steps.find((id) => recipe.proveStep(id) === proveId);
+
 /**
  * Asks the list of `listed` with the question its attempt ended with, once no attempt of its prove
  * step `proveId` is left to end.
@@ -1343,7 +1353,7 @@ function retryOrStick(
   const recipe = recipeOf(draft, batch);
   if (leftRecipe(draft, recipe, batchId, stepId)) return;
   // An attempt a pause, a person's stop or a stopped driver cut off counts against no retry.
-  const counted = countedAttempts(batch, stepId);
+  const counted = countedAttempts(ofSameProof(batch, stepId, attempt), stepId);
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once.
     if (recipe.interactive(stepId)) stick(draft, batchId, { kind: 'waiting_for_session', stepId });
@@ -2112,7 +2122,7 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   }
   const recipe = recipeOf(draft, batch);
   // A prove attempt is scheduled with the proof it runs, which only the end of a list chooses.
-  const proved = recipe.steps.find((id) => recipe.proveStep(id) === toStepId);
+  const proved = listProvedBy(recipe, toStepId);
   if (proved !== undefined) {
     throw new Refusal(
       `step ${toStepId} proves the list of step ${proved}: rewind to ${proved}, which asks the list again (ADR 1192e)`,
@@ -2181,10 +2191,9 @@ function schedule(
   }
   const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
   const attempt = Math.max(0, ...attempts) + 1;
-  // A retry of a prove attempt proves what that attempt proved, never what a later one does.
-  const proved =
-    proof ??
-    (retry === true ? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1)?.proof : undefined);
+  // Any later attempt of a prove step proves what the attempt it follows proved, never what a later
+  // one does: only the end of a list chooses a proof.
+  const proved = proof ?? batch.steps.get(stepId)?.attempts.get(of ?? attempt - 1)?.proof;
   draft.push({
     type: 'step.scheduled',
     batchId,
@@ -2725,18 +2734,21 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
   const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
   for (const [stepId, step] of batch.steps) {
-    const latest = runningAttempt(step);
     // A step its recipe file dropped keeps its deadline: the recipe cannot give it another.
-    if (latest?.phase !== 'scheduled' || !recipe?.has(stepId)) {
-      continue;
+    if (!recipe?.has(stepId)) continue;
+    // The step's latest attempt, and each prove attempt, which run side by side (ADR 1192e).
+    const latest = runningAttempt(step);
+    for (const each of step.attempts.values()) {
+      if (each.phase !== 'scheduled' || each.abandoned === true) continue;
+      if (each !== latest && each.proof === undefined) continue;
+      draft.push({
+        type: 'step.rescheduled',
+        batchId,
+        stepId,
+        attempt: each.attempt,
+        deadlineAt: draft.after(recipe.deadlineMs(stepId)),
+      });
     }
-    draft.push({
-      type: 'step.rescheduled',
-      batchId,
-      stepId,
-      attempt: latest.attempt,
-      deadlineAt: draft.after(recipe.deadlineMs(stepId)),
-    });
   }
 }
 
@@ -2774,6 +2786,18 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
     throw new Refusal(`${name} was not stopped by a pause: it ended ${ending.kind}`);
   }
   return true;
+}
+
+/**
+ * `batch` with the attempts of `stepId` that prove another proposal than `attempt` left out: the
+ * prove attempts of one step run side by side, and each rule has retries of its own (ADR 1192e).
+ */
+function ofSameProof(batch: Batch, stepId: string, attempt: number): Batch {
+  const step = batch.steps.get(stepId);
+  const proposal = step?.attempts.get(attempt)?.proof?.proposal;
+  if (step === undefined || proposal === undefined) return batch;
+  const own = [...step.attempts].filter(([, each]) => each.proof?.proposal === proposal);
+  return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }
 
 /** The losses to a stopped driver in a row that count against no retry; the next ones count. */

@@ -91,6 +91,33 @@ const acting: Event[] = [
   started('act', 2),
 ];
 
+const cite = { batch: '908-1', step: 'taste', attempt: 1 };
+const rule: LearningProposal = {
+  id: 'poll-needs-a-deadline',
+  kind: 'rule',
+  text: 'A poll needs a deadline',
+  repo: 'brewery',
+  scope: { globs: ['src/**'] },
+  ruleKind: 'semantic',
+  recipe: 'nip',
+  sources: [cite],
+};
+// An attempt of recipe nip a prove attempt can run again: finished, committed and read.
+const taste = ref('taste', 1);
+const store: Event[] = [
+  eventBuilders['batch.ordered']({ batchId: '908-1', order: { issue: 908 } }),
+  recipeChosenBy.label({ batchId: '908-1', recipe: 'nip', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...taste, batchId: '908-1' }),
+  eventBuilders['step.started']({
+    ...taste,
+    batchId: '908-1',
+    at: atNow,
+    worktree: { repo: 'acme/web', path: 'work/908-1', branch: 'foedrum/908-1', commit: sha },
+  }),
+  attemptReadEvent({ ...taste, batchId: '908-1', at: atNow }),
+  eventBuilders['step.finished']({ ...taste, batchId: '908-1', at: atNow }),
+];
+
 describe('admit: the prove attempts of a step run side by side (ADR 1192e)', () => {
   const finish = (stepId: string) =>
     eventBuilders['step.finished']({ ...ref(stepId, 1), at: atNow });
@@ -172,8 +199,8 @@ describe('decide: a retry of a prove attempt proves what the attempt it retries 
   const proofA = { proposal: 'rule-a', source: { batch: '1-1', step: 'taste', attempt: 1 } };
   const proofB = { proposal: 'rule-b', source: { batch: '2-1', step: 'taste', attempt: 2 } };
   // Prove attempt 1 proves rule A, attempt 2 rule B, both started.
-  const twoRules: Event[] = [
-    ...cropped('roomy'),
+  const twoRulesIn = (recipe: string): Event[] => [
+    ...cropped(recipe),
     scheduled('prove', 1),
     proofChosenEvent({ ...ref('prove', 1), ...proofA }),
     scheduled('prove', 2),
@@ -181,6 +208,7 @@ describe('decide: a retry of a prove attempt proves what the attempt it retries 
     started('prove', 1),
     started('prove', 2),
   ];
+  const twoRules = twoRulesIn('roomy');
   const retriedProof = (events: Event[], attempt: number): unknown => {
     const next = fold([...twoRules, ...events]);
     return next.batches.get('b1')?.steps.get('prove')?.attempts.get(attempt)?.proof;
@@ -227,35 +255,134 @@ describe('decide: a retry of a prove attempt proves what the attempt it retries 
     );
     assert.ok(events.some((event) => event.type === 'step.scheduled' && event.retry === true));
   });
+
+  // Recipe `learn` allows two attempts of a step: with the sibling's attempt in the count, the
+  // first failure of either of two rules would leave no retry.
+  it('gives a rule a retry although the attempts of the other rules fill the step', () => {
+    const events = decided(twoRulesIn('learn'), failed(1));
+    const next = fold([...twoRulesIn('learn'), ...events]);
+    const retry = next.batches.get('b1')?.steps.get('prove')?.attempts.get(3);
+    assert.deepStrictEqual(retry?.proof, proofA);
+    assert.equal(
+      events.some((event) => event.type === 'batch.stuck'),
+      false,
+    );
+  });
+
+  it("counts a rule's own attempts against its retries, whichever the other rules ran", () => {
+    const afterFirst = [...twoRulesIn('learn'), ...decided(twoRulesIn('learn'), failed(1))];
+    const retrying = [...afterFirst, started('prove', 3)];
+    const events = decided(retrying, failed(3));
+    const stuck = events.find((event) => event.type === 'batch.stuck');
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(events));
+    assert.deepStrictEqual(stuck.reason, {
+      kind: 'attempts_exhausted',
+      stepId: 'prove',
+      attempts: 2,
+      lastReason: 'tool crashed',
+    });
+  });
+});
+
+describe('decide: a skip of a prove attempt that is Stuck (ADR 1192e)', () => {
+  // The crop that asked the list, and the prove attempts of its rules, the first past its deadline.
+  const asked: Event[] = [
+    ...store,
+    ...cropped('learn').slice(0, 4),
+    eventBuilders['step.finished']({
+      ...ref('crop', 1),
+      at: atNow,
+      outcome: { kind: 'needs_input', questions: [learningQuestion([rule])] },
+    }),
+    scheduled('prove', 1, past),
+    proofChosenEvent(ref('prove', 1)),
+    started('prove', 1),
+  ];
+  const skip: Command = { kind: 'skip', batchId: 'b1', by: 'ann', via: 'terminal' };
+
+  it('asks the list it proves, which no later step would', () => {
+    const stuck = decided(asked, { kind: 'expire', ...ref('prove', 1) });
+    const events = decided([...asked, ...stuck], skip);
+    const next = events.find((event) => event.type === 'batch.stuck');
+    assert.ok(next?.type === 'batch.stuck', JSON.stringify(events));
+    assert.equal(next.reason.kind, 'needs_input');
+    assert.equal(next.reason.stepId, 'crop');
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [],
+    );
+  });
+});
+
+describe('decide: a driver that takes the batch gives each waiting attempt a deadline (ADR 1192e)', () => {
+  const rescheduled = (events: Event[]): string[] =>
+    decided(events, { kind: 'take', batchId: 'b1' }).flatMap((event) =>
+      event.type === 'step.rescheduled' ? [`${event.stepId}#${event.attempt}`] : [],
+    );
+
+  it('reaches every prove attempt that has not started, not only the latest', () => {
+    const prove = [
+      ...cropped(),
+      scheduled('prove', 1, past),
+      proofChosenEvent(ref('prove', 1)),
+      scheduled('prove', 2, past),
+      proofChosenEvent(ref('prove', 2)),
+    ];
+    assert.deepStrictEqual(rescheduled(prove), ['prove#1', 'prove#2']);
+  });
+
+  it('reaches the latest attempt of a plain step only', () => {
+    const acts = [scheduled('act', 1, past), scheduled('act', 2, past)];
+    assert.deepStrictEqual(rescheduled([...cropped(), ...acts]), ['act#2']);
+  });
+});
+
+describe('decide: a prove attempt scheduled again carries its proof (ADR 1192e)', () => {
+  const proofA = { proposal: 'rule-a', source: { batch: '1-1', step: 'taste', attempt: 1 } };
+  const question = {
+    q: 'Keep it?',
+    options: ['keep', 'drop'],
+    recommended: 'keep',
+    whyBlocking: 'it is old',
+  };
+  const asking: Event[] = [
+    ...cropped(),
+    scheduled('prove', 1),
+    proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    started('prove', 1),
+    eventBuilders['step.finished']({
+      ...ref('prove', 1),
+      at: atNow,
+      outcome: { kind: 'needs_input', questions: [question] },
+    }),
+    eventBuilders['batch.stuck']({
+      at: atNow,
+      batchId: 'b1',
+      reason: { kind: 'needs_input', stepId: 'prove', questions: [question] },
+      options: ['answer', 'cancel'],
+      remindAt: ahead,
+    }),
+  ];
+
+  it("records it for the attempt a person's answer schedules", () => {
+    const events = decided(asking, {
+      kind: 'answer',
+      batchId: 'b1',
+      by: 'ann',
+      via: 'terminal',
+      answers: [{ q: question.q, answer: 'keep' }],
+    });
+    const scheduledAgain = events.find((event) => event.type === 'step.scheduled');
+    assert.ok(scheduledAgain?.type === 'step.scheduled', JSON.stringify(events));
+    assert.equal(scheduledAgain.answered, true);
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'proof.chosen'),
+      [proofChosenEvent({ ...ref('prove', 2), ...proofA })],
+    );
+  });
 });
 
 describe("decide: the prove step's `when` and a rewind to it (ADR 1192e)", () => {
-  const cite = { batch: '908-1', step: 'taste', attempt: 1 };
-  const rule: LearningProposal = {
-    id: 'poll-needs-a-deadline',
-    kind: 'rule',
-    text: 'A poll needs a deadline',
-    repo: 'brewery',
-    scope: { globs: ['src/**'] },
-    ruleKind: 'semantic',
-    recipe: 'nip',
-    sources: [cite],
-  };
-  // An attempt of recipe nip a prove attempt can run again: finished, committed and read.
-  const taste = ref('taste', 1);
-  const store: Event[] = [
-    eventBuilders['batch.ordered']({ batchId: '908-1', order: { issue: 908 } }),
-    recipeChosenBy.label({ batchId: '908-1', recipe: 'nip', reason: 'label' }),
-    eventBuilders['step.scheduled']({ ...taste, batchId: '908-1' }),
-    eventBuilders['step.started']({
-      ...taste,
-      batchId: '908-1',
-      at: atNow,
-      worktree: { repo: 'acme/web', path: 'work/908-1', branch: 'foedrum/908-1', commit: sha },
-    }),
-    attemptReadEvent({ ...taste, batchId: '908-1', at: atNow }),
-    eventBuilders['step.finished']({ ...taste, batchId: '908-1', at: atNow }),
-  ];
   const cropEnds: Command = {
     kind: 'finish',
     ...ref('crop', 1),

@@ -365,8 +365,8 @@ function references(step: Step): Reference[] {
   return found;
 }
 
-/** Where a step is: its position in walk order and the path of the list that holds it. */
-type Place = { order: number; list: Path };
+/** Where a step is: its position in walk order, the path of the list that holds it, and whether it is a prove step. */
+type Place = { order: number; list: Path; proves: boolean };
 
 const encloses = (outer: Path, inner: Path): boolean =>
   outer.length <= inner.length && outer.every((part, index) => inner[index] === part);
@@ -385,6 +385,9 @@ function misplaced(kind: Reference['kind'], from: Place, to: Place): string | un
         ? undefined
         : 'A prove step proves the list of an earlier step, which is asked after it';
     case 'route':
+      if (to.proves) {
+        return 'A route never goes to a prove step: only the end of the list it proves schedules it';
+      }
       return to.order < from.order && encloses(to.list, from.list)
         ? undefined
         : 'A route goes back to an earlier step at the same level or in an enclosing loop';
@@ -473,8 +476,8 @@ const RecipeFields = z.strictObject({
 /**
  * A recipe: step ids are unique, every goto, red proof and expression names a step, only the
  * openPullRequest action has an onPullRequestFail or, of the actions, an onConflict route, a route
- * goes back to an earlier step at the same level or in an enclosing loop, and a red proof reads an
- * earlier step's tests.
+ * goes back to an earlier step at the same level or in an enclosing loop, never to a prove step, and
+ * a red proof reads an earlier step's tests.
  */
 export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
   const steps = [...walk(recipe.steps, ['steps'])];
@@ -495,7 +498,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
         path: [...path, 'id'],
       });
     } else {
-      places.set(id, { order, list: path.slice(0, -1) });
+      places.set(id, { order, list: path.slice(0, -1), proves: 'prove' in step });
     }
   }
   for (const [order, { step, path }] of steps.entries()) {
@@ -518,7 +521,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
       });
       continue;
     }
-    const from = { order, list: path.slice(0, -1) };
+    const from = { order, list: path.slice(0, -1), proves: 'prove' in step };
     for (const reference of references(step)) {
       const to = places.get(reference.id);
       const problem =
