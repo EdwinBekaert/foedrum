@@ -173,6 +173,16 @@ describe("the Microbiologist's two brewers", () => {
     assert.match(instructions, /`triage`/);
   });
 
+  it('answers duplicate only for an older order the report names, which it looks up in its worktree or says it could not check', () => {
+    const { instructions } = stepOf('validate');
+    const line =
+      instructions.split('\n').find((text) => text.startsWith('- `duplicate`')) ??
+      assert.fail('no duplicate verdict line');
+    assert.match(line, /report names/i);
+    assert.match(line, /worktree/i);
+    assert.match(line, /could not check/i);
+  });
+
   it('reproduces on strong at moderate effort, writing tests as the Gauger does', () => {
     const { brewer } = stepOf('triage');
     assert.equal(brewer.name, 'microbiologist-reproduce');
@@ -216,6 +226,16 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
     assert.ok(found.instructions.includes(`{${input.name}}`), found.instructions);
     assert.match(found.instructions, /Microbiologist/);
     assert.match(found.instructions, /smallest/i);
+  });
+
+  it('names the Microbiologist as the writer of a wrong test and of the older tests it keeps', () => {
+    const { instructions } = stepOf('implement');
+    for (const start of ['- **A wrong test is a finding.**', '- **Keep the older tests.**']) {
+      const line =
+        instructions.split('\n').find((text) => text.startsWith(start)) ?? assert.fail(start);
+      assert.match(line, /Microbiologist/, line);
+      assert.match(line, /Gauger/, line);
+    }
   });
 
   it('raises its version, whose prompt changed', () => {

@@ -33,11 +33,19 @@ describe('the design pages of the infection check', () => {
     assert.doesNotMatch(text, /never fixes, assigns, labels or closes/);
   });
 
-  it('says the Innkeeper routes it, recipe:infection-check forces it, and the sanitize check comes first', () => {
+  it('says the Innkeeper routes it and recipe:infection-check forces it', () => {
     const text = triage();
     assert.match(text, /Innkeeper/);
     assert.ok(text.includes('recipe:infection-check'), text);
-    assert.match(text, /sanitize/i);
+  });
+
+  it('words the sanitize check as future work of issues #1727 and #1729, with no tasting-room path', () => {
+    const text = triage();
+    assert.match(text, /sanitiz/i);
+    assert.match(text, /future work/i);
+    assert.ok(text.includes('#1727'), text);
+    assert.ok(text.includes('#1729'), text);
+    assert.doesNotMatch(text, /tasting-room/);
   });
 
   it('names the recipe steps and its two stops', () => {
@@ -75,5 +83,44 @@ describe('the decision record of the infection check', () => {
     });
     assert.ok(amending.length > 0, 'no ADR on the infection check amends 0013 and 0043');
     for (const name of amending) assert.match(statusOf(name) ?? '', /Status: Accepted/, name);
+  });
+
+  it('names issues #1727 and #1729 for the sanitize check, never a tasting-room path', () => {
+    const name = adrs.find((file) => file.startsWith('1732-')) ?? assert.fail('no ADR 1732');
+    const text = read('docs', 'adr', name);
+    assert.match(text, /future work/i);
+    assert.ok(text.includes('#1727'), text);
+    assert.ok(text.includes('#1729'), text);
+    assert.doesNotMatch(text, /tasting-room/);
+  });
+});
+
+describe('the roadmap pages and the architecture index after the infection check', () => {
+  const rowOf = (text: string, start: string) =>
+    text.split('\n').find((line) => line.startsWith(start)) ?? assert.fail(`no row ${start}`);
+
+  it('says a claimed bug report is brewed to a pull request or stops with a verdict, not that it becomes a Brewery order', () => {
+    const rows = [
+      rowOf(read('ROADMAP.md'), '| **M5'),
+      rowOf(read('docs', 'milestones', 'README.md'), '| M5'),
+    ];
+    for (const row of rows) {
+      assert.doesNotMatch(row, /bug reports become Brewery orders/i, row);
+      assert.match(row, /pull request/, row);
+      assert.match(row, /verdict/, row);
+    }
+  });
+
+  it('no longer titles the §3.3 row or links the triage page as triage of issues', () => {
+    const text = read('docs', 'architecture.md');
+    assert.ok(text.includes('design/intake/triage.md'), 'the page is still linked');
+    assert.ok(
+      !text.includes('Target-repository issues, triage'),
+      'the §3.3 title still says triage',
+    );
+    assert.ok(
+      !text.includes('[triage](design/intake/triage.md)'),
+      'the link text still says triage',
+    );
   });
 });
