@@ -198,9 +198,11 @@ export const claimEffectTarget = (
           const carried = (await marks.labels(repo, issue, signal)).filter(
             (label) => recipeLabels([label]).length > 0,
           );
+          // Code spans, so a mention or markdown in a name shows as text; a backtick would end the span.
+          const spans = carried.map((label) => `\`${label.replaceAll('`', "'")}\``);
           const clash =
             carried.length > 1
-              ? `\n\nThe issue carries ${carried.join(' and ')}, and none is copied here: label this issue with the one to brew it with.`
+              ? `\n\nThe issue carries ${spans.join(' and ')}, and none is copied here: label this issue with the one to brew it with.`
               : '';
           const body = `${effect.body}${clash}\n\n${effectMarker(key)}`;
           const labels = carried.length === 1 ? carried : [];

@@ -10,7 +10,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, orderKey, orderOfBatch, type State } from '../../src/engine/fold.ts';
 import type { TargetIssue } from '../../src/engine/issue-claims.ts';
-import { openOrders, startTally } from '../../src/engine/limits.ts';
+import { openOrders, startTally, waitingOrders } from '../../src/engine/limits.ts';
 import { splitMerged } from '../../src/engine/order-end.ts';
 import { planIssueEffects } from '../../src/engine/plan-issues.ts';
 import { hasSubOrdersLeft } from '../../src/engine/ranks.ts';
@@ -275,6 +275,51 @@ describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
       tally.hold({ order: { issue: 9, repo: web }, created: createdOf(9), source: 1 }),
       undefined,
     );
+  });
+});
+
+describe('a continued claimed order whose sub-orders have not started waits for a slot (ADR 0464, ADR 0545)', () => {
+  // The split batch web-3 is On tap with both sub-orders to start; order #5 is the one open order.
+  const base: Event[] = [claimedOrdered, orderOpened, split, splitOnTap];
+  const breweryOrder = eventBuilders['batch.ordered']({
+    batchId: '5-1',
+    order: { issue: 5 },
+    routeBy,
+  });
+  const claimed = { issue: 3, repo: web };
+
+  it('is in the waiting list under its claimed key once continued at the limit', () => {
+    const state = fold([
+      ...base,
+      breweryOrder,
+      eventBuilders['order.paused']({ order: claimed }),
+      eventBuilders['order.continued']({ order: claimed }),
+    ]);
+    assert.deepStrictEqual(state.pauses.continued, [`${web}#3`]);
+    assert.deepStrictEqual([...waitingOrders(state, 1).keys()], [`${web}#3`]);
+    assert.deepStrictEqual([...openOrders(state, 1).keys()], ['#5']);
+  });
+
+  it('is in the waiting list behind the order that continued before it, once every order continues at the limit', () => {
+    const state = fold([
+      breweryOrder,
+      ...base,
+      eventBuilders['order.paused']({}),
+      eventBuilders['order.continued']({}),
+    ]);
+    assert.deepStrictEqual(state.pauses.continued, ['#5', `${web}#3`]);
+    assert.deepStrictEqual([...waitingOrders(state, 1).keys()], [`${web}#3`]);
+    assert.deepStrictEqual([...openOrders(state, 1).keys()], ['#5']);
+  });
+
+  it('keeps the slot it has when the open orders are below the limit: regression test', () => {
+    const state = fold([
+      ...base,
+      eventBuilders['order.paused']({ order: claimed }),
+      eventBuilders['order.continued']({ order: claimed }),
+    ]);
+    assert.deepStrictEqual([...openOrders(state, 1).keys()], [`${web}#3`]);
+    assert.deepStrictEqual([...waitingOrders(state, 1).keys()], []);
   });
 });
 

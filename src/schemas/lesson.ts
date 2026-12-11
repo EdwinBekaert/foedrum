@@ -6,11 +6,12 @@ import { LensName, PathSafeId, Repo } from './ids.ts';
 import { z } from './zod.ts';
 
 /** What an attempt of a proposal came from: the step and attempt of a batch. */
-const ProposalSource = z.strictObject({
+export const ProposalSource = z.strictObject({
   batch: PathSafeId,
   step: PathSafeId,
   attempt: z.int().positive(),
 });
+export type ProposalSource = z.infer<typeof ProposalSource>;
 
 /** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
 export const MOST_SOURCES = 50;

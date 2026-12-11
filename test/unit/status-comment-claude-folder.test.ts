@@ -48,6 +48,32 @@ describe('the findings of a stop that are all under .claude/ (ADR 1266)', () => 
     assert.doesNotMatch(text, /Still open after|Another round is unlikely to help/);
   });
 
+  const nextOf = (text: string): string =>
+    text.split('\n').find((line) => line.startsWith('Next:')) ?? '';
+
+  it('offer only ignore on the Next line, since no brewer can fix them (#1756)', () => {
+    const text = rendered(stopped([onClaude]));
+    const next = nextOf(text);
+    assert.match(next, /foedrum answer \S+ ignore <numbers>/, next);
+    assert.doesNotMatch(next, /\bfix\b/, next);
+  });
+
+  it('offer only ignore in the options list either (#1756)', () => {
+    const text = rendered(stopped([onClaude]));
+    assert.match(text, /foedrum answer \S+ ignore <numbers>/);
+    assert.doesNotMatch(text, /fix <numbers>|fix all/);
+  });
+
+  it('keep fix and ignore on the Next line of a stop that lists a finding elsewhere too: regression test', () => {
+    const next = nextOf(rendered(stopped([onClaude, onCode])));
+    assert.match(next, /foedrum answer \S+ fix <numbers> ignore <numbers>/, next);
+  });
+
+  it('keep fix and ignore on the Next line of a stop with no finding under .claude/: regression test', () => {
+    const next = nextOf(rendered(stopped([onCode])));
+    assert.match(next, /foedrum answer \S+ fix <numbers> ignore <numbers>/, next);
+  });
+
   it('keep the heading of a stop that ran out of rounds when one finding is elsewhere: regression test', () => {
     const text = rendered(stopped([onClaude, onCode]));
     assert.match(text, /^Still open after 2 rounds:$/m);

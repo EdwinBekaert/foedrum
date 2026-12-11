@@ -594,6 +594,35 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.ok(store.findEffect(key), 'keyed by its place among the round findings');
     });
 
+    /** `count` findings there before the change, each at a place of its own. */
+    const oldFindings = (count: number): TastingFinding[] =>
+      Array.from({ length: count }, (_, at) => ({ ...old, file: `src/old${at + 1}.ts` }));
+
+    it('opens ten issues for twelve marked findings, the ten the merge brief lists, and none for the last two (#1755)', async () => {
+      approvedOnce(oldFindings(12));
+      const issues = await opened();
+      assert.equal(issues.length, 10);
+      for (let at = 1; at <= 10; at++) {
+        assert.ok(
+          store.findEffect({ batchId: '12-1', effect: `pre-existing.taste.1.${at}` }),
+          `finding ${at} is filed`,
+        );
+      }
+      for (const at of [11, 12]) {
+        assert.equal(
+          store.findEffect({ batchId: '12-1', effect: `pre-existing.taste.1.${at}` }),
+          undefined,
+          `finding ${at} is not filed`,
+        );
+      }
+      assert.equal(issues.filter(({ title }) => /src\/old1[12]\.ts/.test(title)).length, 0);
+    });
+
+    it('opens an issue for each of ten marked findings: regression test', async () => {
+      approvedOnce(oldFindings(10));
+      assert.equal((await opened()).length, 10);
+    });
+
     it('opens none when the pull request closed without merging', async () => {
       approvedOnce([old]);
       ended('closed');
@@ -611,6 +640,43 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       await driver.tick();
       await driver.tick();
       assert.equal(brewery.issues.length, 1);
+    });
+
+    /** Batch 12-1 on tap after taste approved with `first`, audit asked for changes, and taste approved with `second`. */
+    const approvedTwice = (first: TastingFinding[], second: TastingFinding[]): void => {
+      ordered('pair');
+      run('implement', done());
+      run('taste', approvedWith(first));
+      run('audit', blocked([made]));
+      run('implement', done());
+      run('taste', approvedWith(second));
+      run('audit', approved);
+      assert.equal(log.state().batches.get('12-1')?.lane.kind, 'on_tap');
+    };
+
+    it('opens the issue of a finding an earlier approving round marked when the next round approved with none, once', async () => {
+      approvedTwice([old], []);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+      assert.match(brewery.issues[0]?.body ?? '', /The retry loop sleeps without a jitter/);
+      assert.match(brewery.issues[0]?.body ?? '', /#12\b/);
+    });
+
+    it('opens one issue for a finding both approving rounds marked, beside one only the first marked, on every pass', async () => {
+      const other: TastingFinding = { ...old, file: 'src/other.ts', why: 'Another old defect' };
+      approvedTwice([old, other], [old]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      await driver.tick();
+      assert.equal(brewery.issues.length, 2);
+      const bodies = brewery.issues.map(({ body }) => body).join('\n');
+      assert.equal(bodies.match(/The retry loop sleeps without a jitter/g)?.length, 1);
     });
 
     it('is linked in the status comment as filed', async () => {

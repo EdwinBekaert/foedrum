@@ -4,11 +4,14 @@
 
 import { utcMinute } from '../engine/wall-clock.ts';
 
-/**
- * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart, so a
- * tick that takes long, as a slow git does, still reads as a serve that runs.
- */
+/** How long a heartbeat counts as a serve that runs. */
 const SEEN_FRESH_MS = 120_000;
+
+/**
+ * How often serve renews its heartbeat beside the loop, so a tick that takes longer than
+ * `SEEN_FRESH_MS`, as a slow cleanup does, still reads as a serve that runs.
+ */
+export const HEARTBEAT_MS = 30_000;
 
 /** What `behind` says, or nothing when it cannot tell: the board and the text are of the batches. */
 export const behindOrNothing = async (

@@ -162,6 +162,11 @@ const room = (terminal: Pick<LiveTerminal, 'marks' | 'columns'>): number | undef
 
 /** What the live line shows of one batch it reads. */
 export interface LiveBatch {
+  /**
+   * The batch's id, which what the driver does for one batch is told by; without it, the line says
+   * only what the command does for every batch.
+   */
+  id?: string;
   /** The batch's Brewery number as the line says it, `#34`. */
   number: string;
   /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 1210). */
@@ -190,6 +195,10 @@ export interface LiveLinesOptions extends Omit<LiveLineOptions, 'terminal'> {
 
 /** A turn of the event loop, so a call that needs no time ends before the live line waits beside it. */
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** The batch the driver spends time on in `what`. */
+export const doingBatch = (what: Doing): string =>
+  what.kind === 'clean' ? what.batchId : what.key.batchId;
 
 /** What the live line says while the driver spends time on `what`. */
 export const doingWords = (what: Doing): string => {
@@ -234,9 +243,10 @@ const createLive = (
   { signal, clock, wait, batches, lead = () => undefined }: Omit<LiveLineOptions, 'terminal'>,
 ) => {
   // When this driver first saw each running attempt run, and what the command does while a call
-  // takes time, which its words say in place of the attempts'.
+  // takes time, which its words say in place of the attempts' on the line of the batch it is done
+  // for, or on every line when it names none.
   const seenAt = new Map<string, number>();
-  let doing: string | undefined;
+  let doing: { words: string; batchId?: string } | undefined;
   let frame = 0;
   // The lines last fitted to the terminal, each with the column its mark goes in, and whether they show.
   let fitted: string[] | undefined;
@@ -282,12 +292,17 @@ const createLive = (
       held.flatMap((batch) => batch.running.map(({ ref }) => attemptKey.encode(ref))),
     );
     for (const key of seenAt.keys()) if (!running.has(key)) seenAt.delete(key);
-    const shown = held.map(({ number, brewedMs, running, progressOf }) => {
+    const shown = held.map(({ id, number, brewedMs, running, progressOf }) => {
       noticed(running, at);
-      // What it does now, else the attempts that run now, else that nothing runs between two steps.
+      // What it does for the batch now, else the attempts that run now, else that nothing runs
+      // between two steps.
+      const said =
+        doing !== undefined && (doing.batchId === undefined || doing.batchId === id)
+          ? doing.words
+          : undefined;
       const attempts =
-        doing !== undefined
-          ? [[doing]]
+        said !== undefined
+          ? [[said]]
           : running.length === 0
             ? [['between steps']]
             : running.map((attempt) =>
@@ -302,7 +317,7 @@ const createLive = (
       shown.length === 0
         ? [
             fit(
-              `${MARK_ROOM} ${leading === undefined ? '' : `${leading} ; `}${doing ?? 'waiting for work'}`,
+              `${MARK_ROOM} ${leading === undefined ? '' : `${leading} ; `}${doing?.words ?? 'waiting for work'}`,
               columns,
             ),
           ]
@@ -332,9 +347,12 @@ const createLive = (
   return {
     firstSeen,
     noticed,
-    /** Says what the command does while a call takes time, and draws it. */
-    doing: (words: string): void => {
-      doing = words;
+    /**
+     * Says what the command does while a call takes time, and draws it: on the line of the batch
+     * `batchId` when it is given, else on every line.
+     */
+    doing: (words: string, batchId?: string): void => {
+      doing = batchId === undefined ? { words } : { words, batchId };
       draw();
     },
     /** Starts the mark's timer and the redraw on a resize. */
@@ -370,7 +388,7 @@ const createLive = (
      */
     lively: async <T>(words: string | undefined, call: () => Promise<T>): Promise<T> => {
       if (terminal === undefined) return call();
-      doing = words;
+      doing = words === undefined ? undefined : { words };
       const stop = new AbortController();
       const redraws = AbortSignal.any([signal, stop.signal]);
       if (words !== undefined || !onScreen) draw();

@@ -192,8 +192,11 @@ describe('the check slots of the watch board (ADR 1523, ADR 1399)', () => {
   /** The loaders over the Brewery's files, each counting its calls. */
   const loaders = (fields: object = { checkConcurrency: 2 }) => {
     const loaded = loadBrewery(brewery.path);
-    const calls = { config: 0, recipes: 0, brewers: 0, served: 0 };
-    const served: { cap: number | undefined } = { cap: undefined };
+    const calls = { config: 0, recipes: 0, brewers: 0, workRoot: 0, served: 0 };
+    const served: { cap: number | undefined; read: (string | undefined)[] } = {
+      cap: undefined,
+      read: [],
+    };
     const reads = {
       config: () => {
         calls.config++;
@@ -209,8 +212,13 @@ describe('the check slots of the watch board (ADR 1523, ADR 1399)', () => {
         calls.brewers++;
         return loaded.brewers;
       },
-      servedCheckConcurrency: () => {
+      workRoot: () => {
+        calls.workRoot++;
+        return '/work';
+      },
+      servedCheckConcurrency: (workRoot?: string) => {
         calls.served++;
+        served.read.push(workRoot);
         return served.cap;
       },
       now: () => new Date('2026-12-05T10:00:00.000Z'),
@@ -224,6 +232,18 @@ describe('the check slots of the watch board (ADR 1523, ADR 1399)', () => {
     const state = fold(mutating(91));
     for (let board = 0; board < 10; board++) slots({ state, leased: new Set() });
     assert.deepEqual([calls.config, calls.recipes, calls.brewers], [1, 1, 1]);
+  });
+
+  it("finds the work root once across ten boards and reads the running serve's holder file at each (ADR 1523, #1753)", () => {
+    const { reads, calls, served } = loaders();
+    const slots = boardSlots(reads);
+    const state = fold(mutating(91));
+    for (let board = 0; board < 10; board++) slots({ state, leased: new Set() });
+    assert.deepEqual([calls.workRoot, calls.served], [1, 10]);
+    assert.deepEqual(
+      served.read,
+      Array.from({ length: 10 }, () => '/work'),
+    );
   });
 
   it("counts each board's own state against the brewers it read, a Brett step among the checks", () => {

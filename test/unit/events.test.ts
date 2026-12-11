@@ -20,6 +20,7 @@ import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
   eventBuilders,
+  proofChosenEvent,
   recipeChosenBy,
   type Unbuilt,
 } from '../helpers/events.ts';
@@ -67,11 +68,23 @@ const attemptRead = attemptReadEvent({
 });
 const attemptReadValid = { 'attempt.read': attemptRead };
 
+// The proposal a prove attempt proves, and the attempt of an earlier batch it runs again (ADR 1192e),
+// spread into `valid` as the digests are.
+const proofChosen = proofChosenEvent({
+  batchId: 'b1',
+  stepId: 'prove',
+  attempt: 2,
+  proposal: 'name-the-stub',
+  source: { batch: '908-1', step: 'gauge', attempt: 3 },
+});
+const proofChosenValid = { 'proof.chosen': proofChosen };
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
 const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
+  ...proofChosenValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
@@ -404,6 +417,34 @@ describe('Event', () => {
         comments: [{ repo: 'acme/web', issue: 0, id: 502, digest: digest('5') }],
       });
       rejects(Event, { ...attemptRead, rules: [{ digest: digest('6') }] });
+    });
+  });
+
+  describe('proof.chosen records the proposal a prove attempt proves and its source (ADR 1192e)', () => {
+    it('holds the attempt, the proposal and the source as required', () => {
+      accepts(Event, proofChosen);
+      for (const key of ['batchId', 'stepId', 'attempt', 'proposal', 'source']) {
+        rejects(Event, without(proofChosen, key));
+      }
+    });
+
+    it('names the proposal by an id that is one path segment, as a list does', () => {
+      accepts(Event, proofChosen);
+      for (const wrong of ['', 'Poll-Deadline', '../poll', 'poll/deadline']) {
+        rejects(Event, { ...proofChosen, proposal: wrong });
+      }
+    });
+
+    it('names its source by batch, step and a positive attempt, and takes no other field', () => {
+      accepts(Event, proofChosen);
+      const source = { batch: '908-1', step: 'gauge', attempt: 3 };
+      for (const key of Object.keys(source)) {
+        rejects(Event, { ...proofChosen, source: without(source, key) });
+      }
+      rejects(Event, { ...proofChosen, source: { ...source, attempt: 0 } });
+      rejects(Event, { ...proofChosen, source: { ...source, step: '../gauge' } });
+      rejects(Event, { ...proofChosen, source: { ...source, commit: 'a'.repeat(40) } });
+      rejects(Event, { ...proofChosen, extra: true });
     });
   });
 

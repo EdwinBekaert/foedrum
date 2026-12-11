@@ -60,9 +60,32 @@ export const attemptReadEvent = (overrides: Record<string, unknown> = {}): Attem
 
 const attemptReadBuilder = { 'attempt.read': attemptReadEvent };
 
+type ProofChosenOf = Extract<Event, { type: 'proof.chosen' }>;
+/** The proof.chosen event; any Event while the union does not hold it yet. */
+type ProofChosen = [ProofChosenOf] extends [never] ? Event : ProofChosenOf;
+
+/**
+ * A proof.chosen event: the proposal a prove attempt proves and the attempt of an earlier batch it
+ * runs again (ADR 1192e). Typed as it is, and spread into `eventBuilders` below, so the typecheck
+ * passes before and after the union holds the event.
+ */
+export const proofChosenEvent = (overrides: Record<string, unknown> = {}): ProofChosen =>
+  ({
+    type: 'proof.chosen',
+    batchId: 'b1',
+    stepId: 'prove',
+    attempt: 1,
+    proposal: 'poll-needs-a-deadline',
+    source: { batch: '1-1', step: 'taste', attempt: 1 },
+    ...overrides,
+  }) as unknown as ProofChosen;
+
+const proofChosenBuilder = { 'proof.chosen': proofChosenEvent };
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
+  ...proofChosenBuilder,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

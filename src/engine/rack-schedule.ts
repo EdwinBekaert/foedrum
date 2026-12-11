@@ -155,6 +155,7 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
       // A gate, a brewer step and an action rack has not are no cleanup to name.
       case 'gate':
       case 'openPullRequest':
+      case 'writeLearnings':
       case undefined:
         return [];
       default: {

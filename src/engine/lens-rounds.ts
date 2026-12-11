@@ -6,10 +6,12 @@ import {
   type Disposition,
   dispositionsOf,
   type KeptFinding,
+  lensFirst,
+  placeOf,
   tastingOf,
 } from '../schemas/out-doc.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, onFindings } from './fold.ts';
+import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
 
 /**
  * An outcome of a review: a success with a Taster's verdict, or blocked by findings (`onFindings`).
@@ -164,6 +166,12 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
   );
 
 /**
+ * How many findings of one step the merge brief lists, and so the most that an approval's mark
+ * files as pre-existing (ADR 1755).
+ */
+export const MOST_FINDINGS_LISTED = 10;
+
+/**
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
  * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
  * no disposition answered it, since a disposition wins over the mark.
@@ -175,4 +183,50 @@ export const leftByMark = (round: LensRound): boolean[] => {
   return roundFindings(round.ran).map(
     (finding, at) => approved && !finding.introduced && !answered.includes(at),
   );
+};
+
+/**
+ * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding
+ * a later round raised again, at the same place by the same lens, left to that round: its mark, its
+ * disposition or its fix settles the finding, so it is filed and listed once.
+ */
+export const markedOnce = (rounds: readonly LensRound[]): boolean[][] => {
+  const later = new Set<string>();
+  return rounds
+    .toReversed()
+    .map((round) => {
+      const marks = leftByMark(round);
+      const raised = roundFindings(round.ran).map((finding) =>
+        JSON.stringify([lensFirst(finding), placeOf(finding)]),
+      );
+      const once = raised.map((same, at) => marks[at] === true && !later.has(same));
+      for (const same of raised) later.add(same);
+      return once;
+    })
+    .toReversed();
+};
+
+/**
+ * The rounds of `stepId`, the round of its latest attempt when that finished and succeeded (`latest`,
+ * -1 when none), the marks of each round (`markedOnce`), and those of them the merge brief lists and
+ * so files: the brief lists the findings of the latest round, then the marks of the others in round
+ * order, ten in all, so a step files at most that many (ADR 1755).
+ */
+export const markedFindings = (batch: Batch, stepId: string) => {
+  const rounds = lensRounds(batch, stepId);
+  const marks = markedOnce(rounds);
+  const step = batch.steps.get(stepId);
+  const last = step && latestAttempt(step);
+  const succeeded = last?.phase === 'finished' && last.outcome.kind === 'succeeded';
+  const latest = succeeded ? rounds.findIndex(({ attempt }) => attempt === last.attempt) : -1;
+  let room = MOST_FINDINGS_LISTED - Math.min(MOST_FINDINGS_LISTED, marks[latest]?.length ?? 0);
+  const filed = marks.map((round, nth) =>
+    round.map((marked, at) => {
+      if (!marked) return false;
+      if (nth === latest) return at < MOST_FINDINGS_LISTED;
+      room -= 1;
+      return room >= 0;
+    }),
+  );
+  return { rounds, latest, marks, filed };
 };

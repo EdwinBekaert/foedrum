@@ -17,6 +17,8 @@ import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
+import type { BaseFiles } from '../engine/learning-changes.ts';
+import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
@@ -37,11 +39,18 @@ import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLines, doingWords, type LiveBatch, runningAttempts } from './live-line.ts';
+import {
+  createLiveLines,
+  doingBatch,
+  doingWords,
+  type LiveBatch,
+  runningAttempts,
+} from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
+  announcedIn,
   cleanedLine,
   commandLines,
   cutOffLine,
@@ -49,7 +58,11 @@ import {
   lastingLines,
   readFailureLine,
 } from './serve-lines.ts';
+import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
+
+/** The files a learning clone holds at its base, by their path from its root. */
+export type BaseFilesRead = () => BaseFiles;
 
 /** The terminal `foedrum brew` keeps its live line on. */
 export interface LiveTerminal {
@@ -84,6 +97,8 @@ export interface ServeShell {
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Waits `ms`, or less once `signal` aborts, for the timers that run beside a tick; absent, none runs. */
+  timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
@@ -107,6 +122,20 @@ export interface ServeShell {
    * worktrees are added to: the user's, or the managed one.
    */
   push: (repository: ServeRepository) => BranchPush;
+  /**
+   * The clones the writeLearnings action writes to, each with its worktrees and the push that
+   * carries git's credentials: the Brewery's own, and each target repository's. Absent, no
+   * writeLearnings step runs. `files` reads what the clone holds at its base, which the changes of
+   * an answered list are planned over; a clone without it holds none.
+   */
+  learning?: {
+    brewery: () => Pick<LearningDestination, 'base' | 'worktree' | 'push'> & {
+      files?: BaseFilesRead;
+    };
+    repository: (
+      repository: ServeRepository,
+    ) => Pick<LearningDestination, 'worktree' | 'push'> & { files?: BaseFilesRead };
+  };
   /**
    * The merge of the base into the worktree of a batch's last check, in the clone the
    * repository's worktrees are added to.
@@ -410,6 +439,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
+  let beating: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
   const spent = new Map<string, LoopPart>();
   const spend = ({ part, batchId, ms }: LoopPart): void => {
@@ -451,7 +481,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         },
         say,
         report,
-        doing: (what) => drawing.doing(doingWords(what)),
+        doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
         drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
         timed: spend,
       },
@@ -468,6 +498,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         if (batch.lane.kind !== 'brewing') return [];
         return [
           {
+            id,
             number: saidAs(driver.state(), batch),
             brewedMs: (at) => brewedMs(batch, at, store.expiredLeases(new Date(at))) ?? 0,
             running: runningAttempts(batch),
@@ -483,6 +514,23 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     stopRuns = new AbortController();
     const runs = stopRuns.signal;
     signal.addEventListener('abort', () => stopRuns?.abort(), { once: true });
+    // Beside the loop, which writes the heartbeat once for each tick: a tick that outlasts what a
+    // heartbeat counts for would read as no serve. A write that fails, a busy database too, is lost
+    // for the next pause to write again: it never retries, so it neither outlasts `runs` nor says the
+    // busy line the loop's own writes say.
+    const timer = shell.timer;
+    beating =
+      timer === undefined
+        ? undefined
+        : (async () => {
+            while (!runs.aborted) {
+              await timer(HEARTBEAT_MS, runs);
+              if (runs.aborted) continue;
+              try {
+                store.withTransaction((tx) => tx.putServeSeen(clock()));
+              } catch {}
+            }
+          })();
     merged =
       shell.mergedTree === undefined
         ? undefined
@@ -531,6 +579,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             : formatIntakeNotice(notice),
         );
       },
+      queued: holding.keep,
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),
@@ -603,9 +652,17 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         );
       }
     }
+    // The afterRules of a repository run where its setup does, with the same network.
+    if (setup.unsandboxedChecks) {
+      for (const { repo } of setup.repositories.filter((repository) => repository.afterRules)) {
+        say(
+          `${repo}'s afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access (ADR 1190f)`,
+        );
+      }
+    }
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
-    const announced = new Set<string>();
+    const announced = announcedIn(store.eventsAfter(0).map(({ event }) => event));
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.
@@ -700,6 +757,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await polling;
     await racking?.settled();
     await merged?.settled();
+    await beating;
     // Closing the driver stops its runs and lets the lock go; without one, the lock goes here.
     try {
       closeOpened(opened);

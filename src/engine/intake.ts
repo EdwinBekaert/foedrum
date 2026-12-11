@@ -30,8 +30,10 @@ import {
   breweryIssueOf,
   breweryNumberOf,
   claimOfOrder,
-  claimOpening,
   dueStandingOf,
+  mayBeOpenedBy,
+  type OpeningClaim,
+  openingClaims,
   orderRefOf,
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
@@ -176,6 +178,11 @@ export interface IntakeOptions {
    * in the same pass. Nothing by default.
    */
   ordered?: () => Promise<void>;
+  /**
+   * The issues a pass found in its queue, told before it walks them: a `held` notice comes once
+   * while an issue stays in the queue, so an issue missing here is held no more. Nothing by default.
+   */
+  queued?: (issues: readonly { repo: string; issue: number }[]) => void;
 }
 
 /** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
@@ -370,6 +377,16 @@ export const withLabelsAdded = async (
   return read;
 };
 
+/** The title `listings` give `repo#issue`, or undefined when none lists it. */
+const listedTitle = (
+  listings: readonly Listing[],
+  repo: string,
+  issue: number,
+): string | undefined =>
+  listings
+    .find(({ repository }) => same(repository.repo, repo))
+    ?.issues.find(({ number }) => number === issue)?.title;
+
 /**
  * The queue of one pass in rank order (docs/design/intake/ranking.md): the Brewery's issues the
  * intake would order, the ready sub-orders of its orders and the target issues it would claim, of
@@ -381,16 +398,20 @@ export const intakeQueue = (
   listed: { brewery: readonly TargetIssue[]; repositories: readonly Listing[] },
   who: { authors: readonly string[]; claimant: Claimant },
   placed?: OrderRef,
+  earlier?: State,
 ): QueuedIssue[] => {
   const { authors, claimant } = who;
-  // While a claim's Brewery issue is not recorded, no issue of the claimant's is told from it
-  // (ADR 1381).
-  const opening = claimOpening(state);
+  // While a claim's Brewery issue is not recorded, an issue of the claimant's it can be is not
+  // told from it (ADR 1381).
+  const opening = openingClaims(state);
+  // The title recorded at the claim; a claim ordered by hand has none, so the listing's.
+  const titleOf = ({ repo, issue, title }: OpeningClaim): string | undefined =>
+    title ?? listedTitle(listed.repositories, repo, issue);
+  const mayBeClaims = (found: TargetIssue): boolean =>
+    same(found.author, claimant.login) &&
+    opening.some((claim) => mayBeOpenedBy(claim, found, titleOf(claim)));
   const orders: QueuedIssue[] = listed.brewery
-    .filter(
-      (found) =>
-        !(opening && same(found.author, claimant.login)) && isBreweryOrder(found, state, authors),
-    )
+    .filter((found) => !mayBeClaims(found) && isBreweryOrder(found, state, authors))
     .map((found) => ({
       order: { issue: found.number },
       created: found.created,
@@ -410,6 +431,7 @@ export const intakeQueue = (
   listed.repositories.forEach(({ repository, issues }, index) => {
     const { repo, filter } = repository;
     const brewed = brewedIn(state, repo);
+    for (const issue of earlier === undefined ? [] : brewedIn(earlier, repo)) brewed.add(issue);
     for (const found of issues) {
       if (!isCandidate(found, { filter, claimant, brewed, authors })) continue;
       const order = { issue: found.number, repo };
@@ -513,19 +535,28 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * target issue once this Brewery holds its claim. A claim another Brewery holds costs no
    * capacity; a claim the code host fails ends that repository's claims for this pass, since the
    * cause is likely a rate limit or lost access, not one issue, and the next pass tries again.
+   * A pass that could not list every repository, `breweryRead` for the Brewery's, says nothing of
+   * which issues left the queue: the unread ones would seem to have.
    */
   const orderQueue = async (
     breweryIssues: readonly TargetIssue[],
     free: number,
     signal: AbortSignal,
+    breweryRead: boolean,
   ): Promise<number> => {
     const listings: Listing[] = [];
+    let allRead = breweryRead;
+    // A release a tick applies while the pass lists leaves a listing that still shows the label
+    // against a state that no longer holds the issue: what was brewed before the listing is left
+    // alone too.
+    const earlier = log.state();
     for (const repository of repositories) {
       if (signal.aborted) return 0;
       const { repo, filter } = repository;
       try {
         listings.push({ repository, issues: await tracker.issues(repo, filter, signal) });
       } catch (error) {
+        allRead = false;
         report({ kind: 'failed', what: `claiming in ${repo}`, error });
         listings.push({ repository, issues: [] });
       }
@@ -549,7 +580,18 @@ export const createIntake = (options: IntakeOptions): Intake => {
       log.state(),
       { brewery: breweryIssues, repositories: read },
       { authors, claimant },
+      undefined,
+      earlier,
     );
+    const found = queue.map(({ order, repository, subOrder }) => ({
+      // A queue entry with no repository is a Brewery issue, which only a configured Brewery lists.
+      repo: repository?.repo ?? String(brewery),
+      issue: subOrder?.issue ?? order.issue,
+    }));
+    if (allRead) {
+      forgetHeldOutside(found);
+      options.queued?.(found);
+    }
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();
     // What a limit holds is skipped, keeps its place, and the walk goes on.
@@ -621,7 +663,14 @@ export const createIntake = (options: IntakeOptions): Intake => {
         case 'ours': {
           if (signal.aborted) return ordered;
           const batchId = targetBatchId(log.state(), alias, order.issue, archived());
-          if (issue({ kind: 'order', batchId, order: { issue: order.issue, repo } })) {
+          const title = listedTitle(read, repo, order.issue);
+          const claimed = {
+            kind: 'order' as const,
+            batchId,
+            order: { issue: order.issue, repo },
+            ...(title === undefined ? {} : { title }),
+          };
+          if (issue(claimed)) {
             ordered++;
             tally.start(entry);
             report({ kind: 'ordered', repo, issue: order.issue, batchId });
@@ -645,7 +694,19 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const key = `${notice.kind}\n${notice.repo}#${notice.issue}\n${notice.reason}`;
     if (said.has(key)) return;
     said.add(key);
+    if (notice.kind === 'held') heldNamed.set(key, `${notice.repo}#${notice.issue}`);
     report(notice);
+  };
+  // The issue each held notice said, by its key in `said`: one that left the queue is reported
+  // held again if it is held again.
+  const heldNamed = new Map<string, string>();
+  const forgetHeldOutside = (queued: readonly { repo: string; issue: number }[]): void => {
+    const names = new Set(queued.map(({ repo, issue: number }) => `${repo}#${number}`));
+    for (const [key, name] of heldNamed) {
+      if (names.has(name)) continue;
+      said.delete(key);
+      heldNamed.delete(key);
+    }
   };
 
   // The issues whose events a read failed on, until one reads them: each said once.
@@ -754,14 +815,17 @@ export const createIntake = (options: IntakeOptions): Intake => {
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
     // The Brewery's issues read in this pass, for routing: target issues never route.
     let listed: readonly TargetIssue[] = [];
+    let breweryRead = true;
     if (brewery !== undefined && (free > 0 || awaitsRouting())) {
       try {
         listed = await tracker.issues(brewery, undefined, signal);
       } catch (error) {
+        breweryRead = false;
         report({ kind: 'failed', what: `listing ${brewery}`, error });
       }
     }
-    const ordered = free > 0 && !signal.aborted ? await orderQueue(listed, free, signal) : 0;
+    const ordered =
+      free > 0 && !signal.aborted ? await orderQueue(listed, free, signal, breweryRead) : 0;
     // What this pass ordered shows its Ordered lane before it is routed.
     if (options.ordered !== undefined && !signal.aborted && ordered > 0 && awaitsRouting()) {
       await options.ordered();

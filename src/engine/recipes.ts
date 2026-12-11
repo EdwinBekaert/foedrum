@@ -16,11 +16,12 @@ export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';
 export type ChosenOption = ChosenBy;
 
 /**
- * An action step the engine runs itself, never a brewer: rack's three, and a `gate: "human"` step,
- * whose attempt ends at once and waits for approve.
+ * An action step the engine runs itself, never a brewer: rack's three, `writeLearnings`, and a
+ * `gate: "human"` step, whose attempt ends at once and waits for approve.
  */
 export type RecipeAction =
   | 'openPullRequest'
+  | 'writeLearnings'
   | 'gate'
   | 'archive'
   | 'deleteArchives'
@@ -85,6 +86,11 @@ export interface Recipe {
    * (`chooses: "proposals"`).
    */
   choosesProposals(stepId: string): boolean;
+  /**
+   * The prove step that proves the rules of the list `stepId` asks (`prove: "<stepId>"`), or
+   * `undefined` when no prove step names it.
+   */
+  proveStep(stepId: string): string | undefined;
   /**
    * The step a person's `option` schedules (`chosenBy`), or `undefined` when the recipe has none;
    * no step continues to it.

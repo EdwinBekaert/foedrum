@@ -1475,6 +1475,129 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /- `taste`: open: /);
     });
 
+    it('lists a finding an earlier approving round marked as there before the change, though the Taster approved the fix round with none', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting([
+          {
+            severity: 'minor',
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: 'src/old.ts',
+            line: 9,
+          },
+        ]),
+        { commit: head },
+      );
+      open();
+      finished([failed('ci/test')]);
+      accept({
+        kind: 'fix_pull_request',
+        batchId: 'web-7',
+        pullRequest: url,
+        head,
+        cause: { kind: 'checks' },
+      });
+      run('implement');
+      run('taste', tasting(), { commit: fixed });
+      open(2, fixed);
+      finished([passed('ci/test')], fixed);
+      assert.match(
+        await brief(),
+        /- `taste`: pre-existing: [^\n]*src\/old\.ts:9[^\n]*No jitter[^\n]*filed in the Brewery once this merges\n/,
+      );
+    });
+
+    it('lists a finding two approving rounds both marked as there before the change once: regression test', async () => {
+      const marked = {
+        severity: 'minor' as const,
+        why: 'No jitter',
+        introduced: false,
+        confidence: 0.5,
+        file: 'src/old.ts',
+        line: 9,
+      };
+      order('lined');
+      run('implement');
+      run('taste', tasting([marked]), { commit: head });
+      open();
+      finished([failed('ci/test')]);
+      accept({
+        kind: 'fix_pull_request',
+        batchId: 'web-7',
+        pullRequest: url,
+        head,
+        cause: { kind: 'checks' },
+      });
+      run('implement');
+      run('taste', tasting([marked]), { commit: fixed });
+      open(2, fixed);
+      finished([passed('ci/test')], fixed);
+      const lines = (await brief())
+        .split('\n')
+        .filter((line) => line.startsWith('- `taste`: ') && line.includes('src/old.ts:9'));
+      assert.equal(lines.length, 1);
+      assert.match(
+        lines[0] ?? '',
+        /pre-existing: [^\n]*No jitter[^\n]*filed in the Brewery once this merges$/,
+      );
+    });
+
+    it('says the findings it does not list were not filed, when an approving Taster marked twelve as there before the change (#1755)', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting(
+          Array.from({ length: 12 }, (_, at) => ({
+            severity: 'minor' as const,
+            why: 'No jitter',
+            introduced: false,
+            confidence: 0.5,
+            file: `src/old${at + 1}.ts`,
+            line: 9,
+          })),
+        ),
+        { commit: head },
+      );
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.equal(body.match(/filed in the Brewery once this merges/g)?.length, 10);
+      assert.match(body, /- `taste`: and 2 more[^\n]*not filed/);
+    });
+
+    it('lists ten of twelve findings the change introduced and says none were not filed (#1755)', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting(
+          Array.from({ length: 12 }, (_, at) => ({
+            severity: 'minor' as const,
+            why: 'Odd name',
+            introduced: true,
+            confidence: 0.9,
+            file: `src/new${at + 1}.ts`,
+            line: 3,
+          })),
+        ),
+        { commit: head },
+      );
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.equal(
+        body.match(/- `taste`: open: minor in src\/new\d+\.ts:3: Odd name\n/g)?.length,
+        10,
+      );
+      assert.match(body, /- `taste`: and 2 more\n/);
+      assert.doesNotMatch(body, /not filed/);
+    });
+
     it('keeps a minor finding the change introduced open beside one an approving Taster marked as there before the change (#1434)', async () => {
       order('lined');
       run('implement');

@@ -30,8 +30,19 @@ const attemptReadOverrides = {
     rules: [{ id: 'waits', digest: '6'.repeat(64) }],
   },
 };
+// The overrides of proof.chosen, spread in the same way (ADR 1192e).
+const proofChosenOverrides = {
+  'proof.chosen': {
+    batchId: 'b-over',
+    stepId: 'prove-two',
+    attempt: 2,
+    proposal: 'name-the-stub',
+    source: { batch: '2-1', step: 'gauge', attempt: 3 },
+  },
+};
 const overrides: OverrideTable = {
   ...attemptReadOverrides,
+  ...proofChosenOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },

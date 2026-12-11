@@ -1,0 +1,384 @@
+// A prove step (ADR 1192e): the step kind the recipe schema reads, and what decide does when the step
+// that asks a list of proposals ends. Each rule of the list that cites a provable source gets one
+// prove attempt, named by a `proof.chosen` event, before the list is asked; the answer then goes on
+// to the step after the prove step. A guidance change, a curation and a rule with no provable source
+// get none. Folded events and decide; no process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { type Command, type Context, decide } from '../../src/engine/decide.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { learningQuestion } from '../../src/engine/learning-list.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { LearningProposal, Proposed } from '../../src/schemas/learning-list.ts';
+import { Recipe } from '../../src/schemas/recipe.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  proofChosenEvent,
+  recipeChosenBy,
+} from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+
+describe('the recipe schema: a prove step (ADR 1192e)', () => {
+  const crop = {
+    id: 'crop',
+    brewer: 'cropper',
+    model: 'standard',
+    effort: 'moderate',
+    chooses: 'proposals',
+  };
+  const recipeOf = (steps: readonly unknown[]) => ({
+    name: 'learn',
+    type: 'brew',
+    description: 'Propose what the Brewery learns, and prove it',
+    steps,
+  });
+  const issuesOf = (steps: readonly unknown[]) => {
+    const read = Recipe.safeParse(recipeOf(steps));
+    return read.success ? [] : read.error.issues;
+  };
+  const problem = (steps: readonly unknown[], path: string, message: RegExp) =>
+    issuesOf(steps).some((issue) => issue.path.join('.') === path && message.test(issue.message));
+
+  it('reads a prove step that names the step before it', () => {
+    const read = Recipe.safeParse(recipeOf([crop, { id: 'prove', prove: 'crop' }]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+  });
+
+  it('refuses a prove step that names no step, at its prove field', () => {
+    assert.ok(Recipe.safeParse(recipeOf([crop, { id: 'prove', prove: 'crop' }])).success);
+    const steps = [crop, { id: 'prove', prove: 'nothing' }];
+    assert.ok(
+      problem(steps, 'steps.1.prove', /No step has the id "nothing"/),
+      JSON.stringify(issuesOf(steps)),
+    );
+  });
+
+  it('refuses a prove step that comes before the step it names, at its prove field', () => {
+    assert.ok(Recipe.safeParse(recipeOf([crop, { id: 'prove', prove: 'crop' }])).success);
+    const steps = [{ id: 'prove', prove: 'crop' }, crop];
+    assert.ok(problem(steps, 'steps.0.prove', /earlier step/), JSON.stringify(issuesOf(steps)));
+  });
+});
+
+const now = new Date('2026-10-15T12:00:00.000Z');
+const atNow = now.toISOString();
+const sha = 'c'.repeat(40);
+const by = { by: 'octocat', via: 'comment' } as const;
+
+// `learn` asks its list at `crop` and proves its rules at `prove`, before `act`; `plain` asks the
+// same list and has no prove step.
+const context: Context = {
+  now,
+  reminderMs: 48 * hour,
+  routingMs: hour,
+  recipes: fakeRecipes({
+    learn: fakeRecipe({
+      steps: ['crop', 'prove', 'act'],
+      proposes: ['crop'],
+      proves: { prove: 'crop' },
+      pullRequests: [],
+    }),
+    plain: fakeRecipe({ steps: ['crop', 'act'], proposes: ['crop'], pullRequests: [] }),
+  }),
+};
+
+const cite = (batch: string, step = 'taste', attempt = 1) => ({ batch, step, attempt });
+const rule = (
+  id: string,
+  sources: LearningProposal['sources'],
+  recipe = 'nip',
+): LearningProposal => ({
+  id,
+  kind: 'rule',
+  text: `${id} text`,
+  repo: 'brewery',
+  scope: { globs: ['src/**'] },
+  ruleKind: 'semantic',
+  recipe,
+  sources,
+});
+const guidance = (id: string, sources: LearningProposal['sources']): LearningProposal => ({
+  id,
+  kind: 'guidance',
+  text: `${id} text`,
+  scope: 'src',
+  recipe: 'deep-brew',
+  field: 'bestUsed',
+  sources,
+});
+const curation: Proposed = {
+  id: 'retire-the-old-rule',
+  kind: 'retire',
+  text: 'Retire a rule nobody needs',
+  scope: 'house-yeast',
+  rules: ['old-rule'],
+};
+
+interface Ran {
+  recipe?: string;
+  finished?: boolean;
+  worktree?: boolean;
+  read?: boolean;
+  proof?: boolean;
+}
+
+/** Batch `batchId`, of issue `issue`, after attempt 1 of `stepId`, as `ran` says how far it got. */
+const ran = (
+  batchId: string,
+  issue: number,
+  stepId: string,
+  { recipe = 'nip', finished = true, worktree = true, read = true, proof = false }: Ran = {},
+): Event[] => {
+  const ref = { batchId, stepId, attempt: 1 };
+  const where = {
+    repo: 'acme/web',
+    path: `work/${batchId}`,
+    branch: `foedrum/${batchId}`,
+    commit: sha,
+  };
+  return [
+    eventBuilders['batch.ordered']({ batchId, order: { issue } }),
+    recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+    eventBuilders['step.scheduled'](ref),
+    ...(proof ? [proofChosenEvent(ref)] : []),
+    eventBuilders['step.started']({ ...ref, at: atNow, ...(worktree ? { worktree: where } : {}) }),
+    ...(read ? [attemptReadEvent({ ...ref, at: atNow })] : []),
+    ...(finished ? [eventBuilders['step.finished']({ ...ref, at: atNow })] : []),
+  ];
+};
+
+/** Two earlier batches of the recipe nip, whose attempts a rule may cite. */
+const store: Event[] = [...ran('908-1', 908, 'taste'), ...ran('909-1', 909, 'gauge')];
+
+/** Batch b1 of recipe `recipe`, with attempt 1 of its `crop` started. */
+const cropping = (recipe = 'learn'): Event[] => [
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+  recipeChosenBy.label({ batchId: 'b1', recipe, reason: 'label' }),
+  eventBuilders['step.scheduled']({ batchId: 'b1', stepId: 'crop', attempt: 1 }),
+  eventBuilders['step.started']({ batchId: 'b1', stepId: 'crop', attempt: 1, at: atNow }),
+];
+
+/** The end of `crop` with the list of `proposals`, as the engine builds its question. */
+const cropEnds = (proposals: readonly Proposed[]): Command => ({
+  kind: 'finish',
+  batchId: 'b1',
+  stepId: 'crop',
+  attempt: 1,
+  ending: { kind: 'needs_input', questions: [learningQuestion(proposals)] },
+});
+
+const decided = (events: readonly Event[], command: Command): Event[] => {
+  const decision = decide(fold([...events]), command, context);
+  assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  return decision.kind === 'accepted' ? [...decision.events] : [];
+};
+
+const chosenIn = (events: readonly Event[]) =>
+  events.filter((event) => String(event.type) === 'proof.chosen');
+const scheduledIn = (events: readonly Event[]): string[] =>
+  events.flatMap((event) =>
+    event.type === 'step.scheduled' ? [`${event.stepId}#${event.attempt}`] : [],
+  );
+const stuckIn = (events: readonly Event[]) =>
+  events.filter((event) => event.type === 'batch.stuck');
+const proofOf = (attempt: number, proposal: string, source: LearningProposal['sources'][number]) =>
+  proofChosenEvent({ batchId: 'b1', stepId: 'prove', attempt, proposal, source });
+
+describe('decide: the end of a list chooses a proof for each rule that has a provable source (ADR 1192e)', () => {
+  it('gives two rules and a guidance change two proof.chosen and two attempts, before the list is asked', () => {
+    const proposals = [
+      rule('poll-needs-a-deadline', [cite('908-1')]),
+      guidance('say-when-the-order-is-wide', [cite('908-1')]),
+      rule('name-the-stub', [cite('909-1', 'gauge')]),
+    ];
+    const events = decided([...store, ...cropping()], cropEnds(proposals));
+    assert.deepStrictEqual(chosenIn(events), [
+      proofOf(1, 'poll-needs-a-deadline', cite('908-1')),
+      proofOf(2, 'name-the-stub', cite('909-1', 'gauge')),
+    ]);
+    assert.deepStrictEqual(scheduledIn(events), ['prove#1', 'prove#2']);
+    assert.deepStrictEqual(stuckIn(events), []);
+    // Each attempt is scheduled before its choice is recorded.
+    const at = (type: string, attempt: number) =>
+      events.findIndex(
+        (event) => String(event.type) === type && 'attempt' in event && event.attempt === attempt,
+      );
+    for (const attempt of [1, 2]) {
+      assert.ok(
+        at('step.scheduled', attempt) >= 0 &&
+          at('step.scheduled', attempt) < at('proof.chosen', attempt),
+      );
+    }
+  });
+
+  it('chooses the first source a rule cites that can be proved, in the order it cites them', () => {
+    const elsewhere = ran('910-1', 910, 'taste', { recipe: 'deep-brew' });
+    const proposals = [rule('wide', [cite('910-1'), cite('909-1', 'gauge'), cite('908-1')])];
+    const events = decided([...store, ...elsewhere, ...cropping()], cropEnds(proposals));
+    assert.deepStrictEqual(chosenIn(events), [proofOf(1, 'wide', cite('909-1', 'gauge'))]);
+    assert.deepStrictEqual(scheduledIn(events), ['prove#1']);
+  });
+
+  // Each case lists a rule with the source that cannot be proved beside one whose source can, so
+  // that a decide that chooses nothing, or everything, fails.
+  const unprovable: [string, Event[], LearningProposal['sources'][number]][] = [
+    [
+      'of another recipe than the rule names',
+      ran('911-1', 911, 'taste', { recipe: 'deep-brew' }),
+      cite('911-1'),
+    ],
+    ['that did not finish', ran('911-1', 911, 'taste', { finished: false }), cite('911-1')],
+    ['that has no commit', ran('911-1', 911, 'taste', { worktree: false }), cite('911-1')],
+    ['that recorded no attempt.read', ran('911-1', 911, 'taste', { read: false }), cite('911-1')],
+    [
+      'that is itself a prove attempt',
+      ran('911-1', 911, 'prove', { proof: true }),
+      cite('911-1', 'prove'),
+    ],
+    ['of a batch the store lacks', [], cite('999-1')],
+    ['of a step the batch never ran', [], cite('908-1', 'nothing')],
+    ['of an attempt number the step never had', [], cite('908-1', 'taste', 4)],
+  ];
+  for (const [what, events, source] of unprovable) {
+    it(`never chooses a source ${what}`, () => {
+      const proposals = [
+        rule('bad-source', [source]),
+        rule('name-the-stub', [cite('909-1', 'gauge')]),
+      ];
+      const ended = decided([...store, ...events, ...cropping()], cropEnds(proposals));
+      assert.deepStrictEqual(chosenIn(ended), [
+        proofOf(1, 'name-the-stub', cite('909-1', 'gauge')),
+      ]);
+      assert.deepStrictEqual(scheduledIn(ended), ['prove#1']);
+    });
+  }
+
+  it('asks a list that holds no rule at once, as it did before the prove step (regression test)', () => {
+    const proposals = [guidance('say-when-the-order-is-wide', [cite('908-1')]), curation];
+    const events = decided([...store, ...cropping()], cropEnds(proposals));
+    assert.deepStrictEqual(chosenIn(events), []);
+    assert.deepStrictEqual(scheduledIn(events), []);
+    const [stuck] = stuckIn(events);
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(events));
+    assert.deepStrictEqual(stuck.reason, {
+      kind: 'needs_input',
+      stepId: 'crop',
+      questions: [learningQuestion(proposals)],
+    });
+  });
+
+  it('asks a list at once in a recipe that has no prove step, whatever its rules cite (regression test)', () => {
+    const proposals = [rule('poll-needs-a-deadline', [cite('908-1')])];
+    const events = decided([...store, ...cropping('plain')], cropEnds(proposals));
+    assert.deepStrictEqual(chosenIn(events), []);
+    assert.deepStrictEqual(scheduledIn(events), []);
+    assert.equal(stuckIn(events).length, 1);
+  });
+});
+
+describe('decide: the list is asked once every prove attempt ended, and its answer skips the prove step (ADR 1192e)', () => {
+  const proposals = [
+    rule('poll-needs-a-deadline', [cite('908-1')]),
+    rule('name-the-stub', [cite('909-1', 'gauge')]),
+  ];
+  const question = learningQuestion(proposals);
+  const succeeded = { kind: 'succeeded', output: null } as const;
+  const proveEnds = (attempt: number): Command => ({
+    kind: 'finish',
+    batchId: 'b1',
+    stepId: 'prove',
+    attempt,
+    ending: succeeded,
+  });
+  /** The log once `crop` ended with `proposals` and each prove attempt it scheduled started. */
+  const proving = (list: readonly Proposed[]): Event[] => {
+    const before = [...store, ...cropping()];
+    const ended = decided(before, cropEnds(list));
+    const started = scheduledIn(ended).map((place) =>
+      eventBuilders['step.started']({
+        batchId: 'b1',
+        stepId: 'prove',
+        attempt: Number(place.split('#')[1]),
+        at: atNow,
+      }),
+    );
+    return [...before, ...ended, ...started];
+  };
+
+  it('waits while a prove attempt still runs, then asks the list at crop with its own question', () => {
+    const events = proving(proposals);
+    assert.deepStrictEqual(chosenIn(events).length, 2);
+    const first = decided(events, proveEnds(1));
+    assert.deepStrictEqual(stuckIn(first), []);
+    assert.deepStrictEqual(scheduledIn(first), []);
+    const last = decided([...events, ...first], proveEnds(2));
+    const [stuck] = stuckIn(last);
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(last));
+    assert.deepStrictEqual(stuck.reason, {
+      kind: 'needs_input',
+      stepId: 'crop',
+      questions: [question],
+    });
+    assert.deepStrictEqual(scheduledIn(last), []);
+  });
+
+  it('goes on to the step after the prove step when a person answers the list it proved', () => {
+    const events = proving(proposals);
+    const first = decided(events, proveEnds(1));
+    const last = decided([...events, ...first], proveEnds(2));
+    const answer: Command = {
+      kind: 'answer',
+      batchId: 'b1',
+      ...by,
+      answers: [{ q: question.q, answer: '1' }],
+    };
+    const answered = decided([...events, ...first, ...last], answer);
+    assert.deepStrictEqual(scheduledIn(answered), ['act#1']);
+  });
+
+  it('goes on to the step after the prove step when a list with nothing to prove is answered', () => {
+    const list = [guidance('say-when-the-order-is-wide', [cite('908-1')]), curation];
+    const before = [...store, ...cropping()];
+    const asked = decided(before, cropEnds(list));
+    const answer: Command = {
+      kind: 'answer',
+      batchId: 'b1',
+      ...by,
+      answers: [{ q: learningQuestion(list).q, answer: 'none' }],
+    };
+    const answered = decided([...before, ...asked], answer);
+    assert.deepStrictEqual(scheduledIn(answered), ['act#1']);
+  });
+});
+
+describe('fold: a proof.chosen (ADR 1192e)', () => {
+  const ref = { batchId: 'b1', stepId: 'prove', attempt: 1 };
+  const scheduled: Event[] = [
+    eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+    recipeChosenBy.label({ batchId: 'b1', recipe: 'learn', reason: 'label' }),
+    eventBuilders['step.scheduled'](ref),
+  ];
+  const started = eventBuilders['step.started']({ ...ref, at: atNow });
+
+  it('is kept for an attempt that was scheduled', () => {
+    assert.doesNotThrow(() => fold([...scheduled, proofChosenEvent(ref)]));
+  });
+
+  it('is refused for an attempt that was never scheduled', () => {
+    assert.doesNotThrow(() => fold([...scheduled, proofChosenEvent(ref)]));
+    assert.throws(() => fold([...scheduled, proofChosenEvent({ ...ref, attempt: 2 })]), {
+      name: 'InvalidLogError',
+      message: /attempt prove#2 of batch b1 was never scheduled/,
+    });
+  });
+
+  it('is refused for an attempt that already started', () => {
+    assert.doesNotThrow(() => fold([...scheduled, proofChosenEvent(ref)]));
+    assert.throws(() => fold([...scheduled, started, proofChosenEvent(ref)]), {
+      name: 'InvalidLogError',
+      message: /attempt prove#1 of batch b1 is not scheduled/,
+    });
+  });
+});

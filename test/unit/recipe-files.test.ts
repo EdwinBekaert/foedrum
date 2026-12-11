@@ -302,6 +302,28 @@ describe('loadRecipes: fails closed', () => {
     ]);
   });
 
+  it('loads a writeLearnings step as an action the engine runs, with no olderThan (ADR 1190e)', () => {
+    const steps = [brewerStep(undefined, 'maltster'), { action: 'writeLearnings' }];
+    const found = loaded(loadRecipes(brewery({ recipes: [recipe('learn', steps)] }))).find('learn');
+    assert.deepEqual(
+      found?.steps.map((id) => [id, found.action(id), found.olderThan(id)]),
+      [
+        ['maltster', undefined, undefined],
+        ['write-learnings', 'writeLearnings', undefined],
+      ],
+    );
+  });
+
+  it('refuses an olderThan on a writeLearnings step (ADR 1190e)', () => {
+    const steps = [
+      brewerStep(undefined, 'maltster'),
+      { action: 'writeLearnings', olderThan: '2d' },
+    ];
+    assert.deepEqual(problemsOf(brewery({ recipes: [recipe('learn', steps)] })), [
+      'recipes/learn.jsonc: step "write-learnings" has "olderThan", which only deleteArchives and deleteTemporary read (ADR 0383)',
+    ]);
+  });
+
   it('reports every problem of every file, brewers first, and a broken brewer file once', () => {
     const files = brewery({
       recipes: [
@@ -2440,6 +2462,36 @@ describe('loadRecipes: a step whose answer accepts proposals (ADR 0908a)', () =>
     assert.match(
       problemsOf(files({ chooses: 'recipe' })).join('\n'),
       /give the step "chooses": "proposals"/,
+    );
+  });
+});
+
+describe('loadRecipes: a prove step proves the rules of a list before it is asked (ADR 1192e)', () => {
+  const cropper = brewer('cropper', { output: { doc: 'crop.md', schema: 'learningList' } });
+  const learn = (steps: readonly unknown[]) =>
+    brewery({ recipes: [pale, recipe('learn', steps)], brewers: [maltster, brewmaster, cropper] });
+  const crop = { id: 'crop', brewer: 'cropper', chooses: 'proposals' };
+
+  it('loads the step in its line and names it as the prove step of the step whose list it proves', () => {
+    const recipes = loaded(loadRecipes(learn([crop, { id: 'prove', prove: 'crop' }])));
+    const found = recipes.find('learn');
+    assert.ok(found !== undefined);
+    assert.deepEqual(found.steps, ['crop', 'prove']);
+    assert.equal(found.has('prove'), true);
+    assert.equal(found.proveStep('crop'), 'prove');
+    assert.equal(found.proveStep('prove'), undefined);
+    assert.equal(recipes.find('pale')?.proveStep('plan'), undefined);
+  });
+
+  it('refuses a prove step whose step does not choose proposals, naming both', () => {
+    const wrong = brewery({
+      recipes: [
+        recipe('pale', [brewerStep('maltster', 'maltster'), { id: 'prove', prove: 'maltster' }]),
+      ],
+    });
+    assert.match(
+      problemsOf(wrong).join('\n'),
+      /"prove"[\s\S]*"maltster"[\s\S]*"chooses": "proposals"/,
     );
   });
 });

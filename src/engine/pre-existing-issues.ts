@@ -11,8 +11,8 @@ import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
-import { type Batch, latestAttempt, type State } from './fold.ts';
-import { leftByMark, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import type { Batch, State } from './fold.ts';
+import { markedFindings, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
@@ -80,26 +80,25 @@ const endShownIn = (state: State, batchId: string): boolean =>
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
  * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
  * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
- * every pull request of it merged. Only the step's latest attempt is marked so: the leftovers of
- * the pull request and the merge brief list no other round's findings, and none is filed unlisted.
+ * every pull request of it merged. Every approving round's mark counts, a finding a later round
+ * raised again once, from that round, and only as many as the merge brief lists (`markedFindings`).
  */
 const preExistingOf = (batch: Batch): PreExisting[] => {
   if (!merged(batch)) return [];
-  return [...batch.steps.entries()].flatMap(([stepId, step]) =>
-    lensRounds(batch, stepId).flatMap((round) => {
+  return [...batch.steps.keys()].flatMap((stepId) => {
+    const { rounds, filed } = markedFindings(batch, stepId);
+    return rounds.flatMap((round, nth) => {
       const { attempt, ran, dispositions, by = stepId } = round;
-      const latest = attempt === latestAttempt(step)?.attempt;
-      const marked = leftByMark(round);
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          if (left === undefined && !(latest && marked[at])) return [];
+          if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
           return [{ key, stepId, attempt, finding, left, by }];
         },
       );
-    }),
-  );
+    });
+  });
 };
 
 /** The issues the ledger has for the pre-existing findings of `batchId`, in the order they are due. */

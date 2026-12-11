@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
+import { CELLAR_OWNER } from '../schemas/commands.ts';
 import {
   type CheckoutRef,
   ClaudeReport,
@@ -34,7 +35,7 @@ import {
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
 import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
-import { type CheckSlots, checkSlots, waitsForSlot } from './check-slots.ts';
+import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -161,7 +162,7 @@ export type DriverNotice =
   | { kind: 'cleaned'; batchId: string; report: CleanReport };
 
 /** What the driver spends time on that a person waits for: an effect it applies, a batch's cleanup. */
-export type Doing = { kind: 'effect'; key: EffectKey } | { kind: 'clean' };
+export type Doing = { kind: 'effect'; key: EffectKey } | { kind: 'clean'; batchId: string };
 
 export interface DriverOptions {
   store: EventStore;
@@ -238,6 +239,11 @@ export interface DriverOptions {
    * mutants run the repository's tests. None by default.
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
+  /**
+   * Whether serve holds the Brewery now: a brew's check then queues behind the checks of merged
+   * trees serve runs. Not asked of serve itself. Never by default.
+   */
+  serveRuns?: () => boolean;
   /**
    * Whether it opens an interactive step's session: `foedrum brew` on a terminal. A
    * driver that opens none, by default, parks such a step's attempt Stuck, waiting for a session.
@@ -487,6 +493,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     holds = () => true,
     checkConcurrency,
     takesCheckSlot = () => false,
+    serveRuns = () => false,
     sessions = false,
     alsoCleans = [],
     effects,
@@ -600,8 +607,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
-  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease.
+  // Serve's lock is looked at once for a tick, by the first check that asks, since the look touches
+  // the file system; outside a tick, each ask looks.
+  let ticking = false;
+  let serveHeld: boolean | undefined;
+  const serveHolds = (): boolean => {
+    if (!ticking) return serveRuns();
+    serveHeld ??= serveRuns();
+    return serveHeld;
+  };
+  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
+  // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
   const starts = (ref: AttemptRef): boolean =>
+    (isMergedTree(ref) && (owner === CELLAR_OWNER || serveHolds())) ||
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
   // The attempts this process started, by key: it stops their runs itself, so a retry of one it
   // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
@@ -1527,7 +1545,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
           // while its git steps run. An ended batch gets no new lease, so asking early misses none.
           if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
-          doing({ kind: 'clean' });
+          doing({ kind: 'clean', batchId });
           report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
           toClean.delete(batchId);
         } catch (error) {
@@ -1838,6 +1856,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   const tick = async (): Promise<void> => {
+    ticking = true;
+    serveHeld = undefined;
+    try {
+      await tickOnce();
+    } finally {
+      ticking = false;
+    }
+  };
+
+  const tickOnce = async (): Promise<void> => {
     const now = clock();
     heartbeat();
     others = new Set(

@@ -10,7 +10,7 @@ import {
   type PullRequestHost,
   pullRequestActions,
 } from '../../src/engine/pull-request-actions.ts';
-import { brewingToOpen, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
+import { brewingToOpen, brewingToOpenAfter, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
@@ -99,6 +99,50 @@ describe('pullRequestActions: who holds the branch the first push finds (ADR 050
     const result = (await actions.target.apply(pushKey)) as { replaced?: string };
     assert.equal(result.replaced, tip);
     assert.deepEqual(replaces, [`${FAKE_COMMIT} over ${tip}`]);
+  });
+
+  describe('a tip an ended batch of this Brewery pushed with no pull request recorded', () => {
+    /** An earlier batch that pushed `commit` to this branch, opened no pull request and was cancelled. */
+    const pushedBy = (commit: string) => [
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: '11-1', effect: 'push' }),
+        result: { branch, commit, from },
+      }),
+      eventBuilders['batch.cancelled']({
+        at: '2026-10-15T15:00:00.000Z',
+        batchId: '11-1',
+        by: 'ann',
+        via: 'terminal',
+      }),
+    ];
+
+    it('is replaced, not held, though the newest pull request ended at another tip', async () => {
+      const { actions, replaces, pushes } = setup([closedAt(8, older)]);
+      actions.due(brewingToOpenAfter(pushedBy(tip)), OPENING_ACTION);
+      const result = (await actions.target.apply(pushKey)) as { held?: unknown; replaced?: string };
+      assert.equal(result.held, undefined);
+      assert.equal(result.replaced, tip);
+      assert.deepEqual(replaces, [`${FAKE_COMMIT} over ${tip}`]);
+      assert.deepEqual(pushes, []);
+    });
+
+    it("is still held by a person's open pull request: regression test", async () => {
+      const person: FoundPullRequest = { url: urlOf(5), open: true, commit: tip };
+      const { actions, replaces } = setup([], [person]);
+      actions.due(brewingToOpenAfter(pushedBy(tip)), OPENING_ACTION);
+      const result = (await actions.target.apply(pushKey)) as { held?: unknown };
+      assert.deepEqual(result.held, { tip, pullRequest: urlOf(5) });
+      assert.deepEqual(replaces, []);
+    });
+
+    it('is not the tip when the ended batch pushed another commit, which the newest pull request holds: regression test', async () => {
+      const { actions, replaces } = setup([closedAt(8, older)]);
+      actions.due(brewingToOpenAfter(pushedBy('9'.repeat(40))), OPENING_ACTION);
+      const result = (await actions.target.apply(pushKey)) as { held?: unknown };
+      assert.deepEqual(result.held, { tip, pullRequest: urlOf(8) });
+      assert.deepEqual(replaces, []);
+    });
   });
 
   it("asks the open effect's find for the Brewery's own pull requests only", async () => {

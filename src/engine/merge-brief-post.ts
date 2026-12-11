@@ -25,7 +25,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { leftByMark, lensRounds, roundFindings } from './lens-rounds.ts';
+import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -86,7 +86,7 @@ export interface MergeBriefEffectsOptions {
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */
 const scanned = 1_000;
 /** How many findings of one step, and dispositions in all, the brief lists. */
-const mostFindings = 10;
+const mostFindings = MOST_FINDINGS_LISTED;
 const mostDispositions = 30;
 
 /** A text a brewer wrote at `stepId` as one inert line. */
@@ -388,26 +388,40 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
- * one the approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges.
+ * one an approving Taster marked as there before the change, which is filed in the Brewery once the
+ * pull request merges, as are those an earlier approving round marked that no later round raised
+ * again.
  */
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
-    const round = lensRounds(steps.batch, stepId).find(
-      ({ attempt }) => attempt === succeeded?.attempt,
-    );
-    const marked = round === undefined ? [] : leftByMark(round);
+    const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
     const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
       finding,
-      filed: marked[at] === true,
+      filed: marks[latest]?.[at] === true,
     }));
-    return capped(stepId, findings, mostFindings, ({ finding, filed }) => {
-      const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
-      return filed
-        ? `pre-existing: ${text}, filed in the Brewery once this merges`
-        : `open: ${text}`;
-    });
+    const earlier = rounds.flatMap((round, nth) =>
+      nth === latest
+        ? []
+        : roundFindings(round.ran).flatMap((finding, at) =>
+            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
+          ),
+    );
+    const unfiled = marks.some((round, nth) =>
+      round.some((marked, at) => marked && filed[nth]?.[at] !== true),
+    );
+    return capped(
+      stepId,
+      [...findings, ...earlier],
+      mostFindings,
+      ({ finding, filed }) => {
+        const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
+        return filed
+          ? `pre-existing: ${text}, filed in the Brewery once this merges`
+          : `open: ${text}`;
+      },
+      unfiled ? ', those marked as there before the change are not filed' : '',
+    );
   });
 
 /**
