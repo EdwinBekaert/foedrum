@@ -2570,7 +2570,7 @@ describe('loadRecipes: a step whose answer is the verdict of a check of a bug re
     assert.equal(result.recipes.find('pale')?.choosesVerdict('plan'), false);
   });
 
-  it('refuses the step without "chooses", whose answer nothing would act on', () => {
+  it('refuses an infectionVerdict step without "chooses", whose answer nothing would act on', () => {
     assert.match(
       problemsOf(files({})).join('\n'),
       /step "check" has the brewer "inspector", which answers with the out doc schema "infectionVerdict": give the step "chooses": "verdict" \(ADR 1730\)/,
