@@ -125,6 +125,14 @@ describe('the default recipe infection-check: its steps and routes', () => {
     assert.equal(recipe.routesTo('green', 'conflict'), 'blend');
   });
 
+  it('sends a test the Cellarman finds wrong back to triage, and bounds each round back', () => {
+    const recipe = recipeOf();
+    assert.equal(recipe.routesTo('implement', 'findings'), 'triage');
+    assert.equal(recipe.maxRounds('implement', 'findings'), 3);
+    assert.equal(recipe.maxRounds('taste-tests', 'findings'), 2);
+    assert.equal(recipe.maxRounds('correctness', 'findings'), 3);
+  });
+
   it('has no Microbiologist step in nip, which stays as it is: regression test', () => {
     const nip = recipeOf('nip');
     assert.equal(nip.has('validate'), false);

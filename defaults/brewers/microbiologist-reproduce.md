@@ -50,6 +50,10 @@ Prove the bug report in {order}. Write the test that fails on the latest main, i
 4. Run the test files you wrote and check that each one fails for the reason above. Run only those, and never run the whole test suite: a whole-suite run starts a worker process per test file and slows every other batch on the machine. When there is a {testChanged} input, it is the repository's test of the changed code: run it to check your tests while you work. Use the commands the repository uses (its scripts, its README, its CI), each that the repository's tools let you: a command they do not allow is denied, so do not try it again or another way.
 5. Run the repository's formatter on the files you wrote, then its lint and typecheck, and fix what they find in those files. Commit the tests, with a message that says what the report's test shows.
 
+## When a step sent the batch back to you
+
+{route} names why: the red proof that a new test did not fail for the right reason, the Taster that read your tests before any code was written, or the Cellarman that found a test wrong. Change each test it names so that it fails on a failed assertion for the behaviour the report describes, and commit. When one is right as it stands, say why in a comment beside the test and in your out doc, and commit that. Never end blocked with findings to disagree with {route}: that sends the batch to the step before you, which reads it as a report no test could show, and asks whether it is not reproducible.
+
 ## When no test fails
 
 When you tried and no test fails on the latest main as the report describes, commit nothing and end blocked with `"blockerKind": "findings"` in the frontmatter. In the out doc's text say what you tried: each test you wrote or ran and what it showed, and the code you read. The step before you reads it, and asks whether the report is not reproducible.
