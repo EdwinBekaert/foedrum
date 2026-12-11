@@ -238,6 +238,17 @@ describe('claimEffects', () => {
         assert.deepStrictEqual(notices, []);
       });
 
+      it('puts the names of two clashing recipe labels in code spans, so a mention in one mentions no one (#1755)', async () => {
+        marks().labels.push('recipe:@a', 'recipe:b');
+        order();
+        const driver = await open();
+        await driver.tick();
+        const said = saidOn(opened()[0]?.number);
+        assert.ok(said.includes('`recipe:@a`'), said);
+        assert.ok(said.includes('`recipe:b`'), said);
+        assert.ok(!said.replaceAll('`recipe:@a`', '').includes('@a'), said);
+      });
+
       it('opens the Brewery issue though the claimed issue carries two recipe labels, and only once: regression test', async () => {
         marks().labels.push('recipe:nip', 'recipe:half');
         order();
