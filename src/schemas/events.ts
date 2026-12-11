@@ -164,9 +164,11 @@ export const ReviewId = z.int().positive();
 
 /**
  * A comment of a review at its file and, unless outdated or on the whole file, its line: a
- * person's words, untrusted, read for secrets when recorded.
+ * person's words, untrusted, read for secrets when recorded. Its `id` is the GitHub review comment
+ * id, which finds the thread the comment starts.
  */
 export const ReviewComment = z.strictObject({
+  id: z.int().positive(),
   path: z.string().min(1).max(MAX_REVIEW_PATH_LENGTH),
   line: z.int().positive().optional(),
   body: z.string().min(1).max(MAX_REVIEW_TEXT_LENGTH),

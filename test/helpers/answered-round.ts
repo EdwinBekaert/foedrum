@@ -11,8 +11,8 @@ const deadlineAt = '2026-10-15T13:00:00.000Z';
 
 /** The review `askedReview` is a record of: one body and two comments, one with no line. */
 export const reviewBody = 'Name the flag.';
-export const lineComment = { path: 'src/cli.ts', line: 12, body: 'Call it --json.' };
-export const fileComment = { path: 'src/old.ts', body: 'Remove this file.' };
+export const lineComment = { id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' };
+export const fileComment = { id: 502, path: 'src/old.ts', body: 'Remove this file.' };
 export const askedReview: AskedReview = {
   id: 81,
   by: 'ada',

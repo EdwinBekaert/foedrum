@@ -95,13 +95,14 @@ export const githubReviewReader = (reads: GitHubReads): PullRequestReviewReader 
     const comments: ReviewComment[] = [];
     let replies = 0;
     for (const item of items) {
-      const { path, line, body, in_reply_to_id } = checked(GitHubReviewComment, item, what);
+      const { id, path, line, body, in_reply_to_id } = checked(GitHubReviewComment, item, what);
       if (typeof in_reply_to_id === 'number') {
         replies += 1;
         continue;
       }
       const said = keptText(body);
       comments.push({
+        id,
         path: onOneLine(startOf(path, MAX_REVIEW_PATH_LENGTH)) || '(no path)',
         // None on an outdated comment, or one on the whole file.
         ...(typeof line === 'number' && line > 0 ? { line } : {}),
