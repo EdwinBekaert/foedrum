@@ -1975,9 +1975,13 @@ function failedBefore(batch: Batch, ref: AttemptRef) {
   return { attempt: before.attempt, outcome: before.outcome, finishedAt: before.finishedAt };
 }
 
+const credentialRuleAdvice =
+  'A credential assignment is the word password, passwd, token or secret, then an equals sign or a colon, then a quoted value without spaces or a bare value that holds a digit; prose after a colon is not one. Write that line another way, so that no such value follows the word.';
+
 /**
  * What a retry is told when the secret scan failed the attempt before it: its reason,
- * and to write that text another way; none for any other attempt.
+ * and to write that text another way, with what the credential rule matches when that
+ * was the kind; none for any other attempt.
  */
 export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const before = failedBefore(batch, ref);
@@ -1992,6 +1996,7 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
     text: [
       `The secret scan failed the attempt before this one, ${name}: ${said}`,
       "This attempt starts where that one started, without its commits. Write what the scan named so that it does not look like a secret: build a key-shaped value, such as a test fixture, at run time (['ghp', 'x'].join('_')), never as a literal.",
+      ...(said.includes('credential assignment') ? [credentialRuleAdvice] : []),
     ].join('\n\n'),
   };
 }
