@@ -56,7 +56,9 @@ export const listsProposals = ({
 export const answerFormsOf = (reason: StuckReason): string[] => {
   switch (reason.kind) {
     case 'blocked':
-      return answerForms.findings;
+      return reason.roundsOut !== undefined && leftForPerson(reason.roundsOut)
+        ? [IGNORE_ANSWER]
+        : answerForms.findings;
     case 'order_changed':
       return ['continue', 'stop'];
     case 'push_refused':

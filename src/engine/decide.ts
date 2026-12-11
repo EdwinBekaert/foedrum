@@ -101,7 +101,13 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
-import { answerForms, answerFormsOf, typedAnswers, whyNoAnswer } from './stuck-text.ts';
+import {
+  answerForms,
+  answerFormsOf,
+  findingsAnswer,
+  typedAnswers,
+  whyNoAnswer,
+} from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 
@@ -1763,7 +1769,7 @@ function answerFindings(
   }
   if (problems.length > 0) {
     throw new Refusal(
-      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
+      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${findingsAnswer(roundsOut)}`,
     );
   }
   const underClaude = roundsOut.open.flatMap((finding, at) =>

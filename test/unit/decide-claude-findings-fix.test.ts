@@ -45,6 +45,25 @@ describe('a fix on a finding under .claude/ is refused (#1756)', () => {
     refusedWith(mixed, answerFindings([1, 2], []), withoutGauger, refusal);
   });
 
+  it('names ignore alone as the line to type when a number is missing at a stop left for a person', () => {
+    const twoOnClaude = stopWithOpenFindings({ open: [onClaude, { ...onClaude, line: 12 }] });
+    refusedWith(
+      twoOnClaude,
+      answerFindings([], [1]),
+      withoutGauger,
+      /neither list.*foedrum answer \S+ ignore <numbers>$/,
+    );
+  });
+
+  it('names fix and ignore as the line to type when a number is missing at a stop with code too: regression test', () => {
+    refusedWith(
+      mixed,
+      answerFindings([], [1]),
+      withoutGauger,
+      /neither list.*foedrum answer \S+ fix <numbers> ignore <numbers>$/,
+    );
+  });
+
   it('takes ignore on the finding under .claude/, and goes on after the step: regression test', () => {
     const answered = accepted(only, answerFindings([], [1]), withoutGauger);
     assert.deepStrictEqual(
