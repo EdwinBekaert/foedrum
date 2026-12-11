@@ -344,6 +344,44 @@ describe("createAttemptPlans: a prove attempt's inputs are those of the attempt 
   });
 });
 
+describe('createAttemptPlans: a prove attempt refuses a source whose reads the rebuild cannot make again (ADR 1192g)', () => {
+  const digest = 'c'.repeat(64);
+  /** The source, with the inputs its note#1 recorded reading, by name and in order, before it finished. */
+  const sourceThatRead = (names: readonly string[]): Event[] =>
+    source.flatMap((event) =>
+      event.type === 'step.started' && event.stepId === 'note' && event.attempt === 1
+        ? [
+            event,
+            eventBuilders['attempt.read']({
+              batchId: '12-1',
+              stepId: 'note',
+              attempt: 1,
+              inputs: names.map((name) => ({ name, digest })),
+            }),
+          ]
+        : [event],
+    );
+
+  it('plans a source that read exactly the inputs its brewer file declares', async () => {
+    const { plan } = planOf([...sourceThatRead(['order', 'draft']), ...proving([wanted])]);
+    const { prompt } = await plan;
+    assert.deepEqual(
+      blocksOf(prompt, 'draft').map(({ text }) => text),
+      ['# Draft of the first round'],
+    );
+  });
+
+  it('fails for a source that was given the reason of a retry, which a rebuild does not make again', async () => {
+    const { plan } = planOf([...sourceThatRead(['order', 'draft', 'retry']), ...proving([wanted])]);
+    await assert.rejects(plan, /retry/);
+  });
+
+  it('fails for a source that was given the findings of a routed round, which a rebuild does not make again', async () => {
+    const { plan } = planOf([...sourceThatRead(['order', 'route', 'draft']), ...proving([wanted])]);
+    await assert.rejects(plan, /route/);
+  });
+});
+
 describe("createAttemptPlans: a prove attempt's rules are the source's plus the proposal (ADR 1192g)", () => {
   it('gives the rules the source was given and the proposal, and no other rule of the repository', async () => {
     const { plan } = planOf([...source, ...proving([wanted, other])]);
