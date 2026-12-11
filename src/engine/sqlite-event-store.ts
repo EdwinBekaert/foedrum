@@ -279,7 +279,6 @@ export const openSqliteEventStore = (
   );
   const selectEvents = db.prepare('SELECT id, body FROM events WHERE id > ? ORDER BY id LIMIT ?');
   const selectAnyEvent = db.prepare('SELECT 1 FROM events LIMIT 1');
-  const selectAllEvents = db.prepare('SELECT id, body FROM events ORDER BY id');
   const selectLeaseKeys = db.prepare('SELECT attempt_key FROM leases');
   const deleteEvent = db.prepare('DELETE FROM events WHERE id = ?');
   const deleteEffectOf = db.prepare('DELETE FROM effects WHERE event_id = ?');
@@ -620,13 +619,28 @@ export const openSqliteEventStore = (
         }),
       ),
 
-    forget: (batchIds) =>
-      withTransaction(() => {
-        const gone = new Set(batchIds);
-        db.exec('INSERT INTO forgetting (singleton) VALUES (1)');
-        for (const { id, body } of rows<{ id: number; body: string }>(selectAllEvents)) {
+    // The log is read and parsed before the write lock is taken; inside it only the events added
+    // meanwhile are, so a command typed during an archive does not wait on the whole log (ADR 1750).
+    forget: (batchIds) => {
+      const gone = new Set<string>(batchIds);
+      const doomed: number[] = [];
+      let readThrough = 0;
+      const find = (): void => {
+        for (const { id, body } of rows<{ id: number; body: string }>(
+          selectEvents,
+          readThrough,
+          -1,
+        )) {
+          readThrough = id;
           const batchId = batchOf(parseStored(id, body));
-          if (batchId === undefined || !gone.has(batchId)) continue;
+          if (batchId !== undefined && gone.has(batchId)) doomed.push(id);
+        }
+      };
+      find();
+      return withTransaction(() => {
+        find();
+        db.exec('INSERT INTO forgetting (singleton) VALUES (1)');
+        for (const id of doomed) {
           deleteEffectOf.run(id);
           deleteEvent.run(id);
         }
@@ -641,7 +655,8 @@ export const openSqliteEventStore = (
         }
         db.exec('DELETE FROM forgetting');
         forgets += 1;
-      }),
+      });
+    },
 
     forgotten: () => forgets,
 

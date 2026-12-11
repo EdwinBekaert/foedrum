@@ -219,7 +219,7 @@ describe('afterLimitStop', () => {
     assert.equal(after([...started('plan'), stopped, retry]), false);
   });
 
-  it('is false for a retry of a step the limit did not stop', () => {
+  it('is true for the retry of a started attempt the Stuck abandoned beside the step it names, as a sibling in a group is (#1754)', () => {
     const other = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:30:00.000Z',
       batchId: 'b1',
@@ -227,7 +227,24 @@ describe('afterLimitStop', () => {
       options: ['retry'],
       remindAt: deadlineAt,
     });
-    assert.equal(after([...started('plan'), other, retry]), false);
+    assert.equal(after([...started('plan'), ...started('implement'), other, retry]), true);
+  });
+
+  it('is false for a retry of an attempt that had not started when another step’s limit stopped the batch: regression test', () => {
+    const other = eventBuilders['batch.stuck']({
+      at: '2026-10-15T12:30:00.000Z',
+      batchId: 'b1',
+      reason: { ...late, stepId: 'implement' },
+      options: ['retry'],
+      remindAt: deadlineAt,
+    });
+    const waiting = eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      deadlineAt,
+    });
+    assert.equal(after([waiting, ...started('implement'), other, retry]), false);
   });
 
   it('is false for the first attempt, which has none before it', () => {

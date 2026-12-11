@@ -1524,9 +1524,7 @@ function apply(state: State, event: Event): State {
           steps: abandon(
             batch.steps,
             reason.kind === 'stopped',
-            reason.kind === 'deadline_passed' || reason.kind === 'stalled'
-              ? reason.stepId
-              : undefined,
+            reason.kind === 'deadline_passed' || reason.kind === 'stalled',
             event.at,
           ),
           stoppedAt: event.at,
@@ -2431,14 +2429,14 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
 
 /**
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
- * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt of
- * `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped` (ADR 0457). A
- * started attempt it abandons records `at`, when its brewed time ends.
+ * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt a
+ * deadline's or a stall's Stuck abandons (`limited`), whichever step it names, is marked
+ * `limitStopped` (ADR 0457). A started attempt it abandons records `at`, when its brewed time ends.
  */
 function abandon(
   steps: ReadonlyMap<string, Step>,
   stopped: boolean,
-  limitedStep: string | undefined,
+  limited: boolean,
   at: string,
 ): ReadonlyMap<string, Step> {
   const abandoned = new Map<string, Step>();
@@ -2454,7 +2452,7 @@ function abandon(
               abandoned: true,
               ...(stopped ? { stopped: true } : {}),
               ...(attempt.phase === 'started' ? { abandonedAt: at } : {}),
-              ...(attempt.phase === 'started' && id === limitedStep ? { limitStopped: true } : {}),
+              ...(attempt.phase === 'started' && limited ? { limitStopped: true } : {}),
             },
       );
     }
