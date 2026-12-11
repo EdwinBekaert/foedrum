@@ -316,6 +316,44 @@ describe('decide: a skip of a prove attempt that is Stuck (ADR 1192e)', () => {
   });
 });
 
+describe('decide: a Stuck prove step that has no attempt in the batch (ADR 1192e)', () => {
+  // The stop names the prove step, which the batch never scheduled.
+  const noAttempt: Event[] = [
+    ...store,
+    ...cropped('learn').slice(0, 4),
+    eventBuilders['step.finished']({
+      ...ref('crop', 1),
+      at: atNow,
+      outcome: { kind: 'needs_input', questions: [learningQuestion([rule])] },
+    }),
+    eventBuilders['batch.stuck']({
+      at: atNow,
+      batchId: 'b1',
+      reason: { kind: 'deadline_passed', stepId: 'prove', deadlineAt: past },
+      options: ['retry', 'skip', 'cancel'],
+      remindAt: ahead,
+    }),
+  ];
+  const person = { batchId: 'b1', by: 'ann', via: 'terminal' } as const;
+
+  it('asks the list on a skip', () => {
+    const next = decided(noAttempt, { kind: 'skip', ...person }).find(
+      (event) => event.type === 'batch.stuck',
+    );
+    assert.ok(next?.type === 'batch.stuck');
+    assert.equal(next.reason.kind, 'needs_input');
+    assert.equal(next.reason.stepId, 'crop');
+  });
+
+  it('schedules nothing on a retry', () => {
+    const events = decided(noAttempt, { kind: 'retry', ...person });
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [],
+    );
+  });
+});
+
 describe('decide: a driver that takes the batch gives each waiting attempt a deadline (ADR 1192e)', () => {
   const rescheduled = (events: Event[]): string[] =>
     decided(events, { kind: 'take', batchId: 'b1' }).flatMap((event) =>
