@@ -95,13 +95,9 @@ export const olderTestsReaching = (
 ): string[] => {
   const key = (path: string): string => (foldCase ? path.toLowerCase() : path);
   // An inline module's tests have no area of their own, so its files read as code.
-  const tests = [...testFiles].filter(
-    ([path]) => areaOf(modules, path, foldCase)?.area === 'tests',
-  );
-  const imports = tests.map(([path, text]) => ({
-    path,
-    from: new Set(importedPaths(path, text).map(key)),
-  }));
+  const imports = [...testFiles]
+    .filter(([path]) => areaOf(modules, path, foldCase)?.area === 'tests')
+    .map(([path, text]) => ({ path, from: new Set(importedPaths(path, text).map(key)) }));
   const named = new Set(touched.map(key));
   // A touched file is imported with its extension or without.
   const touchedFiles = touched.map((path) => [key(path), key(path.replace(/\.[^./]+$/, ''))]);
@@ -109,7 +105,7 @@ export const olderTestsReaching = (
     names.some((name) => from.has(name));
   const hubFiles = touchedFiles.filter(
     (names) =>
-      imports.filter(({ from }) => imported(names, from)).length > HUB_SHARE * tests.length,
+      imports.filter(({ from }) => imported(names, from)).length > HUB_SHARE * imports.length,
   );
   const rankOf = (path: string, from: ReadonlySet<string>): number | undefined => {
     if (named.has(key(path))) return 0;
