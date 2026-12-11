@@ -33,7 +33,7 @@ The measurement's counts are the baseline for these cases, from one run in which
 
 What the keys hold differs from the 38 of the measurement, so a run's `defects` is not 38:
 
-- Each key holds one defect for each finding it places at its `head`, 34 in all. A finding about several files is one defect on one file, as #1744's help text (`src/cli/run.ts`; the answer hint of `src/cli/commands.ts` is not placed) and #1625's minor items (placed on ADR 1612's status line).
+- Each key holds one defect for each finding it places at its `head`, 35 in all. #1737's finding about the engine's inputs is two defects, one on its decision record and one on the comment of `src/brewers/attempt-plans.ts:299`. A finding about several files is one defect on one file, as #1744's help text (`src/cli/run.ts`; the answer hint of `src/cli/commands.ts` is not placed) and #1625's minor items (placed on ADR 1612's status line).
 - #1655's finding of a step that chooses proposals inside a parallel group was a key that was wrong: the loader already refuses it at that head (`ungrouped`, `src/engine/recipe-files.ts:1079`), so it is not in the key.
 - #1634's test gaps and #1744's notes marked "not for this PR" are not in the keys: no line at `head` is named for them.
-- The `order.md` of each of the eight is written again from the findings and the decision records the pull request wrote, not copied from its issue: the issue's own text was not at hand.
+- The `order.md` of each of the eight is the text the measurement of 11 December gave its Tasters: the issue, and for a sub-order its sub-order issue, plan entry and parent order, with no requirement taken from a finding.

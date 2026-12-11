@@ -8,6 +8,13 @@
       "what": "the record says the engine's own inputs have no name and no digest, but retry, answers, change, route and the rewind and answer notes are named and digested; only scan, hand-back and starts-again have no name, so a proof, a fresh attempt with no retry input, would always report retry as changed, and the test that passes uses the scan retry, so it proves nothing here (the comment at src/brewers/attempt-plans.ts:299 says the same)"
     },
     {
+      "id": "digests-engine-inputs-comment",
+      "lens": "diff/correctness",
+      "file": "src/brewers/attempt-plans.ts",
+      "lines": [[299, 299]],
+      "what": "the comment says engine inputs get no digest, but they are named and digested"
+    },
+    {
       "id": "digests-input-names-repeat",
       "lens": "diff/correctness",
       "file": "src/brewers/attempt-plans.ts",
