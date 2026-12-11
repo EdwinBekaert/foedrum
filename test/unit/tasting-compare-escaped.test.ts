@@ -394,6 +394,97 @@ describe('the escaped-defect set in tasting-room/escaped', () => {
   });
 });
 
+/** The eight heads of the #1748 measurement of 11 December: pull request, head prefix, and the lines the re-review put at head (merged heads only). */
+const MEASURED_HEADS: {
+  pr: number;
+  head: string;
+  places: { file: string; line: number }[];
+}[] = [
+  { pr: 1737, head: '98e555ac', places: [] },
+  { pr: 1740, head: 'c63cc3ae', places: [] },
+  { pr: 1744, head: '96aba65a', places: [] },
+  { pr: 1745, head: 'b2018b51', places: [] },
+  { pr: 1625, head: 'c1a9ebc3', places: [] },
+  {
+    pr: 1634,
+    head: '9860b0ac',
+    places: [
+      { file: 'src/engine/sqlite-event-store.ts', line: 626 },
+      { file: 'src/cli/serve.ts', line: 621 },
+      { file: 'src/cli/serve.ts', line: 440 },
+    ],
+  },
+  { pr: 1655, head: 'ad3a5b0e', places: [{ file: 'src/engine/decide.ts', line: 2324 }] },
+  { pr: 1664, head: 'd229bb66', places: [{ file: 'src/engine/fold.ts', line: 610 }] },
+];
+
+describe('the eight heads measured for #1748 are cases of the escaped set', () => {
+  const folders = existsSync(escapedFolder)
+    ? readdirSync(escapedFolder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    : [];
+  const caseOf = (head: string) =>
+    folders.filter((name) => {
+      const file = join(escapedFolder, name, 'case.json');
+      return existsSync(file) && readCase(readFileSync(file, 'utf8')).head.startsWith(head);
+    });
+
+  for (const { pr, head, places } of MEASURED_HEADS) {
+    it(`has one case for #${pr} at ${head}, with its order and a key of defects`, () => {
+      const found = caseOf(head);
+      assert.equal(found.length, 1, `${found.length} cases have the head ${head}`);
+      const [name] = found;
+      assert.ok(name?.startsWith(`${pr}-`), `${name} is named for #${pr}`);
+      const folder = join(escapedFolder, name as string);
+      assert.notEqual(
+        readFileSync(join(folder, 'order.md'), 'utf8').trim(),
+        '',
+        'order.md is empty',
+      );
+      const key = readKey(readFileSync(join(folder, 'key.json'), 'utf8'));
+      assert.ok(key.defects.length > 0, `${name} holds no defect`);
+      for (const { file, line } of places) {
+        assert.ok(
+          key.defects.some(
+            (defect) =>
+              defect.file === file && defect.lines.some(([from, to]) => from <= line && line <= to),
+          ),
+          `${name} has no defect at ${file}:${line}`,
+        );
+      }
+    });
+  }
+
+  it('keeps the four heads a review sent back and the four merged heads apart from the nine older cases', () => {
+    const measured = MEASURED_HEADS.flatMap(({ head }) => caseOf(head));
+    assert.equal(new Set(measured).size, MEASURED_HEADS.length);
+    assert.ok(folders.length >= 9 + MEASURED_HEADS.length, `${folders.length} case folders`);
+  });
+});
+
+describe("the escaped set's README on the #1748 measurement", () => {
+  const readmeFile = join(escapedFolder, 'README.md');
+  const text = existsSync(readmeFile) ? readFileSync(readmeFile, 'utf8') : '';
+
+  it('tells a person to score a lens, Taster prompt or model change with --runs 3 or more', () => {
+    assert.match(text, /--runs 3 or more/);
+    assert.match(text, /one run cannot tell two texts apart/);
+  });
+
+  it('says the eight cases came from the #1748 measurement of 11 December', () => {
+    assert.match(text, /#1748/);
+    assert.match(text, /11 December/);
+  });
+
+  it('gives the counts of that measurement as the baseline', () => {
+    assert.match(text, /16 of 38/, 'old text, all findings');
+    assert.match(text, /17 of 38/, 'new text, all findings');
+    assert.match(text, /6 of 11/, 'old text, major or medium');
+    assert.match(text, /4 of 11/, 'new text, major or medium');
+  });
+});
+
 describe('the escaped run is by hand only', () => {
   it('is started by no CI workflow and no package script', () => {
     const workflows = join(repo, '.github', 'workflows');
