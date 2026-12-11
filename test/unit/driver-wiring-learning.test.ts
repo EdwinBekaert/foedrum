@@ -24,7 +24,7 @@ describe('wireDriver: the writeLearnings action', () => {
     const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const writeStep =
-      loaded.recipes.find('repitch')?.steps[2] ?? assert.fail('repitch has no 3rd step');
+      loaded.recipes.find('repitch')?.steps[3] ?? assert.fail('repitch has no 4th step');
     const [web] = f.setup.repositories;
     assert.ok(web !== undefined, 'the setup holds no repository');
     const afterRules = { command: 'npm run rules:write', timeout: '5m' };
