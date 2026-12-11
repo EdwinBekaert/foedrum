@@ -512,6 +512,69 @@ describe("decide: a person's retry, answer or continue of a prove step (ADR 1192
     assert.deepStrictEqual(attemptOf(continued, 4)?.proof, proofB);
   });
 
+  it('gives a rule scheduled again the route, retry and answer marks of the attempt it runs again', () => {
+    const marks = { route: { from: 'crop', why: 'failed' }, retry: true, answered: true };
+    const waiting: Event[] = [
+      ...cropped(),
+      scheduled('prove', 1),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+      scheduled('prove', 2, ahead, marks),
+      proofChosenEvent({ ...ref('prove', 2), ...proofB }),
+    ];
+    const changed = decided(waiting, {
+      kind: 'order_changed',
+      ...ref('prove', 2),
+      changes: [{ what: 'body', by: 'stranger', at: past }],
+      more: 0,
+      upTo: past,
+    });
+    const history = [...waiting, ...changed];
+    const continued = [
+      ...history,
+      ...decided(history, {
+        kind: 'answer',
+        ...person,
+        answers: [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }],
+      }),
+    ];
+    const own = attemptOf(continued, 3);
+    const marked = attemptOf(continued, 4);
+    assert.deepStrictEqual(own?.proof, proofA);
+    assert.equal(own?.route, undefined);
+    assert.equal(own?.retry, undefined);
+    assert.equal(own?.answered, undefined);
+    assert.deepStrictEqual(marked?.proof, proofB);
+    assert.deepStrictEqual(marked?.route, marks.route);
+    assert.equal(marked?.retry, true);
+    assert.equal(marked?.answered, true);
+  });
+
+  it('runs again the rules of a list whose step has not started yet on the batch', () => {
+    const waiting: Event[] = [
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'learn', reason: 'label' }),
+      scheduled('prove', 1),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    ];
+    const changed = decided(waiting, {
+      kind: 'order_changed',
+      ...ref('prove', 1),
+      changes: [{ what: 'body', by: 'stranger', at: past }],
+      more: 0,
+      upTo: past,
+    });
+    const history = [...waiting, ...changed];
+    const continued = [
+      ...history,
+      ...decided(history, {
+        kind: 'answer',
+        ...person,
+        answers: [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }],
+      }),
+    ];
+    assert.deepStrictEqual(attemptOf(continued, 2)?.proof, proofA);
+  });
+
   it('counts the retries of a rule in the round of its list, not the rounds before', () => {
     // Round one of the list: rule A failed its one attempt. Round two asks the list again.
     const roundTwo: Event[] = [

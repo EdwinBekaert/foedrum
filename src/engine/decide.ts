@@ -1233,7 +1233,7 @@ const listProvedBy = (recipe: Recipe, proveId: string): string | undefined =>
 function inListRound(batch: Batch, recipe: Recipe, proveId: string, each: Attempt): boolean {
   const listed = listProvedBy(recipe, proveId);
   const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
-  return (each.proofAfter ?? 0) > at;
+  return each.proofAfter !== undefined && each.proofAfter > at;
 }
 
 /** Whether `each` was running when a stop abandoned it, so a retry resumes its session. */
@@ -1254,7 +1254,10 @@ function resumeProofs(
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const latest = new Map<string, Attempt>();
-  for (const each of batch.steps.get(proveId)?.attempts.values() ?? []) {
+  const attempts = [...batch.steps.values()]
+    .filter((step) => step.id === proveId)
+    .flatMap((step) => [...step.attempts.values()]);
+  for (const each of attempts) {
     if (each.proof !== undefined && inListRound(batch, recipe, proveId, each)) {
       latest.set(each.proof.proposal, each);
     }
