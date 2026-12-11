@@ -87,6 +87,11 @@ export interface Recipe {
    */
   choosesProposals(stepId: string): boolean;
   /**
+   * Whether the answer to the question of `stepId` is the verdict of a check of a bug report, close
+   * or brew (`chooses: "verdict"`).
+   */
+  choosesVerdict(stepId: string): boolean;
+  /**
    * The step a person's `option` schedules (`chosenBy`), or `undefined` when the recipe has none;
    * no step continues to it.
    */

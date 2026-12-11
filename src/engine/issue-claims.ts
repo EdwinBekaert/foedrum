@@ -6,6 +6,7 @@
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
 import { ClaimRecord } from '../schemas/claim.ts';
+import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { Lane } from './fold.ts';
 
@@ -272,6 +273,11 @@ export interface ClaimedBatch {
   splitPullRequests?: string[] | undefined;
   /** Whether its claim ref is released already: a release before `release.target` owes no close. */
   refReleased?: boolean | undefined;
+  /**
+   * The verdict and evidence of the answer that closed the bug report (ADR 1730): the release
+   * comments them on the target issue and closes it.
+   */
+  closed?: { verdict: InfectionVerdict; evidence: readonly string[] } | undefined;
 }
 
 /** What an effect of a claim does on the code host. */

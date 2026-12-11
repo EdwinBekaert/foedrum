@@ -13,7 +13,7 @@ import {
 } from './out-doc.ts';
 import { CheckName, RelativePath } from './primitives.ts';
 import { RecipeType } from './recipe.ts';
-import { NonEmpty, Question, StepOutcome } from './step-outcome.ts';
+import { InfectionVerdict, NonEmpty, Question, StepOutcome } from './step-outcome.ts';
 import { CommitSha, EffectKeyText, MAX_CONFLICTS, ScanFinding } from './store.ts';
 import { SystemMapEntry } from './system-map.ts';
 import { z } from './zod.ts';
@@ -633,6 +633,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     questions: z.array(Question).min(1),
     // Only when the answer chooses the batch's recipe: it takes no note.
     choosesRecipe: z.literal(true).optional(),
+    // Only when the answer is the verdict of a check of a bug report: close or brew (ADR 1730).
+    choosesVerdict: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('blocked'),
@@ -1039,6 +1041,11 @@ export const Event = z.discriminatedUnion('type', [
         .optional(),
       // An answer to a list of proposals (ADR 0908a): their numbers in the list, none for `none`.
       accepted: z.array(FindingNumber).max(MOST_PROPOSALS).optional(),
+      // An answer that closed the bug report a check said does not stand (ADR 1730): the verdict and
+      // the evidence of the question it answered.
+      closed: z
+        .strictObject({ verdict: InfectionVerdict, evidence: z.array(NonEmpty).min(1) })
+        .optional(),
       // What the person added to an answer: for the fix round, the session that asked, or the step
       // after a choice of proposals.
       note: NonEmpty.optional(),

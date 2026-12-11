@@ -20,12 +20,25 @@ export const BrewerQuestion = z
   .strictObject(asked)
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 
+/** Why a check of a bug report says it does not stand (ADR 1730). */
+export const InfectionVerdict = z.enum([
+  'not_a_bug',
+  'duplicate',
+  'fixed_on_main',
+  'fixed_in_pull_request',
+  'not_reproducible',
+]);
+export type InfectionVerdict = z.infer<typeof InfectionVerdict>;
+
 /** A question as the store keeps it: a brewer's, and for a learning list the lessons the engine adds. */
 export const Question = z
   .strictObject({
     ...asked,
     // Only a learning list's question holds them: one per option but the last, in its order.
     lessons: z.array(Lesson).exactOptional(),
+    // Only an infection verdict's question holds them: the verdict and the lines that show it.
+    verdict: InfectionVerdict.exactOptional(),
+    evidence: z.array(NonEmpty).exactOptional(),
   })
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 export type Question = z.infer<typeof Question>;
