@@ -4,6 +4,7 @@
 import { HouseYeastSelection } from './house-yeast.ts';
 import { PathSafeId, Repo } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
+import { ProposalSource } from './lesson.ts';
 import {
   BlockerKind,
   KeptFinding,
@@ -1342,6 +1343,14 @@ export const Event = z.discriminatedUnion('type', [
     ...step,
     at: Timestamp,
     ...AttemptReads.shape,
+  }),
+  // The proposal a scheduled prove attempt proves, and the attempt of an earlier batch it runs
+  // again, recorded before the attempt starts (ADR 1192e).
+  z.strictObject({
+    type: z.literal('proof.chosen'),
+    ...step,
+    proposal: PathSafeId,
+    source: ProposalSource,
   }),
 ]);
 export type Event = z.infer<typeof Event>;

@@ -299,14 +299,19 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
 
 type Running = AttemptRef & { phase: 'scheduled' | 'started'; deadlineAt: string };
 
-/** The attempts of a brewing batch that run: each the latest of its step, neither finished nor abandoned. */
+/**
+ * The attempts of a brewing batch that run: each the latest of its step, or a prove attempt (they
+ * run side by side, ADR 1192e), neither finished nor abandoned.
+ */
 function running(batch: Batch): Running[] {
   if (batch.lane.kind !== 'brewing') return [];
   const result: Running[] = [];
   for (const [stepId, step] of batch.steps) {
     const latest = runningAttempt(step);
-    if (latest !== undefined) {
-      const { phase, attempt, deadlineAt } = latest;
+    for (const each of step.attempts.values()) {
+      if (each.phase === 'finished' || each.abandoned === true) continue;
+      if (each !== latest && each.proof === undefined) continue;
+      const { phase, attempt, deadlineAt } = each;
       result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt });
     }
   }

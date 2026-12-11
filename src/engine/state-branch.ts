@@ -60,6 +60,7 @@ export const batchOf = (event: Event): string | undefined => {
     case 'step.started':
     case 'step.finished':
     case 'attempt.read':
+    case 'proof.chosen':
     case 'input.received':
     case 'batch.stuck':
     case 'batch.resumed':

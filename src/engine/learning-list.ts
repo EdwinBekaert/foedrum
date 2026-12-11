@@ -132,9 +132,10 @@ const lessonOf = (proposal: Proposed): Lesson => {
 /**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
- * It keeps each proposal's id, sources and what it is written with as its `lessons`, and says which
- * proposals the check left out (`refused`) on its last line. Given the `state` of the store, each
- * option goes on to quote the evidence of its first sources, on the same line.
+ * It keeps each proposal's id, sources and what it is written with as its `lessons`, each rule's id
+ * and recipe as its `rules`, and says which proposals the check left out (`refused`) on its last
+ * line. Given the `state` of the store, each option goes on to quote the evidence of its first
+ * sources, on the same line.
  */
 export const learningQuestion = (
   proposals: readonly Proposed[],
@@ -158,6 +159,9 @@ export const learningQuestion = (
     refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
   }`,
   lessons: proposals.map(lessonOf),
+  rules: proposals.flatMap((proposal) =>
+    proposal.kind === 'rule' ? [{ id: proposal.id, recipe: proposal.recipe }] : [],
+  ),
 });
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
