@@ -417,14 +417,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
+  // The counts it starts with, which foedrum.jsonc may change at any tick.
+  const started: Counts = {
+    concurrency: setup.intake.capacity,
+    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+  };
   try {
     // The counts it runs with go in the holder file, for `foedrum status`.
-    lock = shell.lock(setup.workRoot, {
-      brewery: setup.brewery,
-      owner: CELLAR_OWNER,
-      concurrency: setup.intake.capacity,
-      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
-    });
+    lock = shell.lock(setup.workRoot, { brewery: setup.brewery, owner: CELLAR_OWNER, ...started });
   } catch (error) {
     say(messageOf(error));
     return 1;
@@ -682,10 +682,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     };
     // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
     // driver and the holder file at once.
-    let applied: Counts = {
-      concurrency: setup.intake.capacity,
-      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
-    };
+    let applied = started;
     const counts =
       shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {

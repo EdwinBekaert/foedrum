@@ -1,6 +1,7 @@
 // The counts `concurrency` and `checkConcurrency` of foedrum.jsonc as text (ADR 1758): edited in place
 // with the file's comments and layout kept, read, and followed by serve at every tick.
 
+import type { HolderCounts } from '../engine/driver-lock.ts';
 import { stringEnd, toJson } from '../formats/jsonc.ts';
 import { messageOf } from '../platform/errors.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -8,10 +9,7 @@ import { readJsonc } from '../schemas/read.ts';
 import { DEFAULT_CONCURRENCY, joinedLines } from './serve-config.ts';
 
 /** How many batches brew at once, and how many check steps run at once, none without a cap. */
-export interface Counts {
-  concurrency: number;
-  checkConcurrency?: number;
-}
+export type Counts = HolderCounts;
 
 /** The index of the first character from `from` on that is no white space. */
 const nonSpace = (json: string, from: number): number => {
