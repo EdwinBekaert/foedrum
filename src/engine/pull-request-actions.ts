@@ -204,7 +204,7 @@ type ActionEffect =
       base: string;
       branch: string;
       /** The commits other batches of the Brewery pushed to `branch`. */
-      pushedBefore: readonly (string | undefined)[];
+      pushedBefore: readonly string[];
       /**
        * Where the batch's change starts, and the globs its files are matched against; its files
        * are also checked for what to look at before merging, and sized for the merge brief.
@@ -606,9 +606,10 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       // The tips other batches pushed to this branch name, with or without a pull request after.
       const pushedBefore = [...state.batches.keys()]
         .filter((id) => id !== batchId)
-        .map((id) => latestPush(state, id))
-        .filter((pushedTo) => pushedTo?.branch === branch)
-        .map((pushedTo) => pushedTo?.commit);
+        .flatMap((id) => {
+          const pushedTo = latestPush(state, id);
+          return pushedTo?.branch === branch ? [pushedTo.commit] : [];
+        });
       effects.set(effectKey.encode(pushed), {
         kind: 'push',
         repo,
