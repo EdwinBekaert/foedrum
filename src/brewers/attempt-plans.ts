@@ -419,6 +419,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           reason: 'its worktree is gone and the state branch kept only a placeholder',
         };
       }
+    } else if (
+      file.kind === 'text' &&
+      source.kind === 'out-doc' &&
+      read.root === stateRoot &&
+      file.text.startsWith(LEFT_OUT)
+    ) {
+      // A rebuild reads the branch's copy directly, and the placeholder is no input there either.
+      file = { kind: 'unread', reason: 'the state branch kept only a placeholder' };
     }
     const found = source.kind === 'out-doc' || source.kind === 'plan' ? laterRead(file) : file;
     switch (found.kind) {
