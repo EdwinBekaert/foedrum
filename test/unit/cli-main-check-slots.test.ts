@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { type DriverLock, lockDriver } from '../../src/engine/driver-lock.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { lockTestRun, type TestRunLock } from '../../src/engine/test-run-slots.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -42,15 +43,18 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
   let brewery: TempDir;
   let workRoot: string;
   let held: DriverLock[];
+  let runs: TestRunLock[];
   beforeEach(() => {
     brewery = makeTempDir('cli-check-slots');
     workRoot = join(brewery.path, 'work');
     held = [];
+    runs = [];
     mkdirSync(join(brewery.path, '.foedrum'));
     writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify({ workRoot }));
   });
   afterEach(() => {
     for (const lock of held) lock.release();
+    for (const lock of runs) lock.release();
     removeTree(brewery.path);
   });
 
@@ -84,6 +88,26 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
   it("counts a started Brett step of the Brewery's brewers toward the cap", async () => {
     brewing(1, [...deepBrew(91, 'mutants', true), ...deepBrew(92, 'green', false)]);
     assert.match(await status(), /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+  });
+
+  it("counts a brewer's test run, which holds its lock in the work root, toward the cap (ADR 1788)", async () => {
+    brewing(1, deepBrew(92, 'green', false));
+    runs.push(lockTestRun(workRoot, { owner: 'cellarman-91-1-1' }));
+    assert.match(await status(), /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+  });
+
+  it("counts a brewer's test run beside a running check step", async () => {
+    brewing(2, [...deepBrew(91, 'green', true), ...deepBrew(92, 'green', false)]);
+    runs.push(lockTestRun(workRoot, { owner: 'gauger-93-1-1' }));
+    assert.match(await status(), /92-1 .*green #1 waits for a check slot \(2 of 2 running\)/);
+  });
+
+  it("counts a brewer's test run no more once it released its slot", async () => {
+    brewing(1, deepBrew(92, 'green', false));
+    lockTestRun(workRoot, { owner: 'cellarman-91-1-1' }).release();
+    const stdout = await status();
+    assert.match(stdout, /92-1 .*ready /);
+    assert.doesNotMatch(stdout, /waits for a check slot/);
   });
 
   it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {

@@ -27,7 +27,17 @@ export interface CheckSlots {
    * `none` when it names no cap now: it takes effect at the next serve start.
    */
   nextCap?: number | 'none';
+  /** How many brewer test runs hold a slot now (`testRunsHeld`); none counts no run. */
+  testRuns?: number;
 }
+
+/**
+ * Whether a brewer's own test run may start now: the cap leaves a slot after the check attempts,
+ * merged-tree checks and other brewer test runs that hold one; always without a cap.
+ */
+export const mayStartTestRun = (_state: State, _slots: CheckSlots | undefined): boolean => {
+  throw new Error('not implemented');
+};
 
 /**
  * The slots of a cap of `cap` check steps over `recipes`, under the open-order limit `openOrders`;
