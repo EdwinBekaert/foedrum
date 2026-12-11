@@ -31,7 +31,8 @@ A pause changes no state: the surface shows the state underneath and who paused 
 
 `foedrum brew`, `replay` and `resume` still name the lane, and every `Next:` line is as it was, but for a split order's, which says each pull request comes to you to merge.
 
-`foedrum recipe`, `retry`, `skip` and `answer` end with `nothing runs it until foedrum serve or foedrum brew <n>` when no driver runs the batch: serve's lock is not held, and no driver whose lock is held has the batch's lease (`driverRuns`, `src/engine/driver-lock.ts`). A `foedrum brew` of another batch runs nothing of it.
+`foedrum recipe`, `retry`, `skip` and `answer` end with `nothing runs it until foedrum serve or foedrum brew <n>` when no driver runs the batch: serve's lock is not held, and no driver whose lock is held has the batch's lease (`driverRuns`, `src/engine/driver-lock.ts`).
+A `foedrum brew` of another batch runs nothing of it.
 `foedrum recipe` and `foedrum order` refuse, before they record anything, with each problem of the Brewery's own files that serve's setup finds, but for gh's login (`setupFileProblems`, `src/cli/serve-config.ts`), so an order can still be placed offline.
 
 **Code, batch state:** `batchState` and `waitingWords` in `src/engine/batch-state.ts`, shown by the status comment (`laneText`, `src/engine/status-comment.ts`), the plan comment's Gate, `foedrum status` (`describeState`, `src/cli/status.ts`) and `foedrum stuck` ([ADR 0385](../../adr/0385-a-person-reads-a-batch-as-one-of-four-states.md))
