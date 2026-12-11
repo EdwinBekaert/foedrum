@@ -656,14 +656,18 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const key = `${notice.kind}\n${notice.repo}#${notice.issue}\n${notice.reason}`;
     if (said.has(key)) return;
     said.add(key);
+    if (notice.kind === 'held') heldNamed.set(key, `${notice.repo}#${notice.issue}`);
     report(notice);
   };
-  // An issue that left the queue is reported held again if it is held again.
+  // The issue each held notice said, by its key in `said`: one that left the queue is reported
+  // held again if it is held again.
+  const heldNamed = new Map<string, string>();
   const forgetHeldOutside = (queued: readonly { repo: string; issue: number }[]): void => {
     const names = new Set(queued.map(({ repo, issue: number }) => `${repo}#${number}`));
-    for (const key of said) {
-      const [kind, name = ''] = key.split('\n');
-      if (kind === 'held' && !names.has(name)) said.delete(key);
+    for (const [key, name] of heldNamed) {
+      if (names.has(name)) continue;
+      said.delete(key);
+      heldNamed.delete(key);
     }
   };
 
