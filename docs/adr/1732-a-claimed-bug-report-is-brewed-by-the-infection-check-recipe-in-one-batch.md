@@ -14,7 +14,7 @@ Decided with the maintainer on 10 December: a claimed bug report is claimed as a
 - **Two stops, and two rounds back.** A verdict at `validate` waits for a person, who closes the report or brews it anyway. A `triage` that finds no failing test ends blocked with findings and goes back to `validate` once, which then asks `not_reproducible` with what was tried; a second such end leaves the batch Stuck. A red proof that fails, and the Taster of the tests, go back to `triage`.
 - **The Cellarman reads the Microbiologist's out doc** as a second tests input, from `step:triage`, left out of recipes with no such step ([ADR 0305](0305-a-step-input-of-a-step-the-recipe-lacks-is-left-out.md)). Its tests are the specification, and the fix is the smallest change that makes them pass, never a refactor.
 - **Guidance.** The recipe is offered for a report that something is wrong that nobody has confirmed, not for a change whose cause is known, and Nip's and Deep-brew's `notWhen` send such a report to it.
-- **A sanitize check is future work:** a check of every claimed issue's text before any step reads it is planned in `tasting-room/escaped/1744-order-secret-scan` and has no code yet. Until it comes, the brewers read a bug report as untrusted input.
+- **The sanitize checks are future work:** when #1727 merges, a claimed issue that looks like it holds a secret stops; when #1729 merges, a stranger's text is sanitized before anything reads it. Neither has code yet. Until they come, the brewers read a bug report as untrusted input.
 
 ## Consequences
 - The Microbiologist is two brewers, `microbiologist-validate` and `microbiologist-reproduce`, both on the `strong` level at `moderate` effort.

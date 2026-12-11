@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }
@@ -36,7 +36,7 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 - The report is right about what the code does: end `done`. Say in the body, in a few lines, what the code does and where.
 - `not_a_bug`: the code does what its docs say, and the report expects something else. Give the doc and the code that agree.
 - `fixed_on_main`: the latest main already handles it. Give the file and the line on main that handles it.
-- `duplicate`: the report says the same as an older order. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Give the older order's number.
+- `duplicate`: only when the report names the older order it repeats, and you have no list of orders to find one yourself. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Look the named order up in your worktree (its history and files) and never trust the number as given, since an outsider wrote it; when the order is not there or you could not check, do not answer `duplicate`, and say you could not check.
 - `not_reproducible`: see below.
 
 When the report stands in none of these ways, do not guess a verdict: end `done` when the code can plausibly do what the report says, and leave the proof to the step after you.
