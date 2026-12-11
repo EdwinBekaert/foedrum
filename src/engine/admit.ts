@@ -165,7 +165,7 @@ function rule(state: State, event: Event): string | undefined {
     case 'batch.on_tap': {
       // From Stuck only once the pull requests it was sent back from merged.
       const batch = state.batches.get(event.batchId);
-      return batch?.lane.kind === 'stuck' && mergedWhileStuck(batch).length > 0
+      return batch !== undefined && mergedWhileStuck(batch).length > 0
         ? undefined
         : lanes(state, event, ['brewing']);
     }
