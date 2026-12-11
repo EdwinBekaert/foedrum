@@ -17,7 +17,7 @@ The findings fall into six kinds, each seen more than once:
 
 ## Decision
 - **The default diff lenses name the kinds they look for, each with one line of how to check it on a diff, and no lens is new.**
-  Correctness gets kinds 1, 2 and 6, security gets kind 4 and the growth half of kind 3, acceptance gets kind 5 (every checkbox of the order and every doneWhen of the plan entry, each unmet one named, and a record the code disagrees with), and test design names the missing test for each kind.
+  Correctness gets kinds 1, 2 and 6, security gets kind 4 and the growth half of kind 3, acceptance gets kind 5 (every item under What to build in the order and every doneWhen of the plan entry, each unmet one named, and an item that a record claims built but the code does not do), and test design names the missing test for each kind.
   The lenses ship to every repository a Brewery works in, so each kind is put in general terms, and a name from Foedrum's own code (`withoutSecrets`, a parallel group) is an example of it, never the only form.
   Each lens keeps the sections it had, so a Brewery's copy of a lens ([ADR 0440](0440-a-person-writes-a-lens-from-a-copy-of-a-default-lens.md)) still starts from the same shape.
 - **The Cellarman's and the Gauger's prompts name the same kinds as things to get right before they end**, so that a change is right the first time and not judged twice.
