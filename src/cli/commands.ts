@@ -217,8 +217,8 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
  * The Brewery's cap on check steps, from foedrum.jsonc and its recipes; none when it
  * sets none or they cannot be read, which the limits' line above the board already says. Given
  * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
- * the driver does: Brett's runs take a slot, a waiting check queues only behind the
- * checks of leased batches and of the merged trees serve runs, a merged tree's record lapses by the
+ * the driver does: Brett's runs and the brewers' test runs take a slot, a waiting check queues only
+ * behind the checks of leased batches and of the merged trees serve runs, a merged tree's record lapses by the
  * clock, and the cap is the one the running serve read, `none` for a serve that read no cap. Status
  * and the watch board both read them here.
  */
@@ -229,11 +229,16 @@ export const breweryCheckSlots = (
     now,
     takesCheckSlot,
     servedCheckConcurrency,
-  }: Pick<CliContext, 'config' | 'recipes' | 'now' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
+    testRunsHeld,
+  }: Pick<
+    CliContext,
+    'config' | 'recipes' | 'now' | 'takesCheckSlot' | 'servedCheckConcurrency' | 'testRunsHeld'
+  >,
   reads: { state: State; leased: ReadonlySet<string> },
 ): CheckSlots | undefined => {
   // Outside the try: a holder file that cannot be read is reported, not counted under another cap.
   const served = servedCheckConcurrency?.();
+  const testRuns = testRunsHeld?.();
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
     // A serve that runs with no cap counts every check, whatever cap foedrum.jsonc names now.
@@ -248,6 +253,7 @@ export const breweryCheckSlots = (
     if (slots === undefined) return undefined;
     return {
       ...slots,
+      ...(testRuns === undefined ? {} : { testRuns }),
       starts: (ref) => reads.leased.has(ref.batchId) || (served !== undefined && isMergedTree(ref)),
       ...(served !== undefined && servedCap !== checkConcurrency
         ? { nextCap: checkConcurrency ?? 'none' }
