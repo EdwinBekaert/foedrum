@@ -1135,6 +1135,73 @@ describe('openDriver', () => {
       assert.deepStrictEqual(finishedTips('b1'), [['plan#1', undefined]]);
     });
 
+    /** `manager` whose `tip` throws for its first `failures` reads, then answers as `manager` does. */
+    const unreadableTip = (manager: FakeWorktrees, failures: number) => {
+      let reads = 0;
+      const flaky: FakeWorktrees = {
+        ...manager,
+        async tip(ref) {
+          reads++;
+          if (reads <= failures)
+            throw new Error('fatal: Unable to create index.lock: File exists.');
+          return manager.tip(ref);
+        },
+      };
+      return { flaky, reads: () => reads };
+    };
+
+    /** How the first attempt of plan of `batchId` finished, as the store recorded it. */
+    const planEnd = (batchId: string) =>
+      store
+        .eventsAfter(0)
+        .flatMap(({ event }) =>
+          event.type === 'step.finished' &&
+          event.batchId === batchId &&
+          event.stepId === 'plan' &&
+          event.attempt === 1
+            ? [event]
+            : [],
+        );
+
+    it('reads the tip again once when the first read throws, and records the success with it (#1754)', async () => {
+      const { runner, end } = handRunner();
+      const planTip = 'e'.repeat(40);
+      const { flaky, reads } = unreadableTip(
+        fakeWorktrees({ tips: { 'foedrum/b1/plan/1': planTip } }),
+        1,
+      );
+      order('b1');
+      const driver = await open({ runner, ...worktreesOf(flaky) });
+      await driver.drive();
+      end(plan('b1'));
+      await driver.drive();
+      assert.equal(reads(), 2);
+      assert.deepStrictEqual(finishedTips('b1'), [['plan#1', planTip]]);
+      assert.equal(planEnd('b1')[0]?.outcome.kind, 'succeeded');
+    });
+
+    it('ends the attempt as a retryable failure naming the git error when the tip cannot be read twice (#1754)', async () => {
+      const { runner, end } = handRunner();
+      const { flaky, reads } = unreadableTip(fakeWorktrees(), Number.POSITIVE_INFINITY);
+      order('b1');
+      const driver = await open({ runner, ...worktreesOf(flaky) });
+      await driver.drive();
+      end(plan('b1'));
+      await driver.drive();
+      // One read and the one more, no third.
+      assert.equal(reads(), 2);
+      const [recorded, ...others] = planEnd('b1');
+      assert.deepStrictEqual(others, []);
+      assert.equal(recorded?.tip, undefined);
+      const outcome = recorded?.outcome;
+      assert.equal(outcome?.kind, 'failed');
+      assert.equal(outcome?.kind === 'failed' && outcome.retryable, true);
+      assert.match(
+        outcome?.kind === 'failed' ? outcome.reason : '',
+        /Unable to create index\.lock: File exists/,
+      );
+    });
+
     it('makes no worktree of an attempt another driver leased after the pass read its leases (ADR 0124)', async () => {
       const { runner, started } = handRunner();
       const manager = fakeWorktrees();

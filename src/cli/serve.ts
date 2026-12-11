@@ -469,7 +469,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         return [
           {
             number: saidAs(driver.state(), batch),
-            brewedMs: (at) => brewedMs(batch, at) ?? 0,
+            brewedMs: (at) => brewedMs(batch, at, store.expiredLeases(new Date(at))) ?? 0,
             running: runningAttempts(batch),
             progressOf: (ref) => driver.progress(ref),
           },
