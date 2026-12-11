@@ -39,7 +39,7 @@ import type { BlockerKind } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
-import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
+import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -110,6 +110,13 @@ export interface Proof {
   source: ProposalSource;
 }
 
+/** A person's continue that approved the source issue of a prove attempt up to `upTo` (ADR 1192f). */
+export interface ProofApproval {
+  upTo: string;
+  by: string;
+  via: Surface;
+}
+
 /**
  * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
  * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
@@ -136,6 +143,8 @@ export type Attempt =
       proof?: Proof;
       /** With a proof: how many attempts of the batch had started, which dates it against its list's. */
       proofAfter?: number;
+      /** With a proof: a person's continue that approved its source issue, as it was up to `upTo`. */
+      proofApproved?: ProofApproval;
       abandoned?: true;
       /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
@@ -161,6 +170,7 @@ export type Attempt =
       chosen?: Chosen;
       proof?: Proof;
       proofAfter?: number;
+      proofApproved?: ProofApproval;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -199,6 +209,7 @@ export type Attempt =
       chosen?: Chosen;
       proof?: Proof;
       proofAfter?: number;
+      proofApproved?: ProofApproval;
       session?: SessionRef;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
@@ -825,6 +836,11 @@ export interface Batch {
    * binds it to its attempt, the one the note is for.
    */
   answerNote?: { note: string; for?: { stepId: string; attempt: number } };
+  /**
+   * The answer that closed the bug report a check said does not stand (ADR 1730): its verdict and
+   * evidence, and who closed it, from where.
+   */
+  closed?: { verdict: InfectionVerdict; evidence: readonly string[]; by: string; via: string };
   /** The person's sign-off of its plan; absent while none was given. */
   approval?: Approval;
 }
@@ -1442,6 +1458,14 @@ function apply(state: State, event: Event): State {
         return { ...current, proof: { proposal, source }, proofAfter };
       });
     }
+    case 'proof.approved': {
+      const { upTo, by, via } = event;
+      return updateAttempt(state, event, (current) => {
+        if (current.phase !== 'scheduled') throw attemptError(event, 'is not scheduled');
+        if (current.proof === undefined) throw attemptError(event, 'has no proof');
+        return { ...current, proofApproved: { upTo, by, via } };
+      });
+    }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
       // the one whose session it continues.
@@ -1547,7 +1571,7 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
-      const { findings, note, accepted } = event;
+      const { findings, note, accepted, closed } = event;
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
@@ -1572,6 +1596,13 @@ function apply(state: State, event: Event): State {
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
           choosing: { option: 'lauter', by, via },
+        }));
+      }
+      // The close of a bug report, with who answered and from where: the batch goes on tap next.
+      if (closed !== undefined) {
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          closed: { ...closed, by, via },
         }));
       }
       const asking = askingOf(lane);
@@ -2072,7 +2103,7 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<
   Event,
-  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'step.finished' }
+  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'proof.approved' | 'step.finished' }
 >;
 
 /**
@@ -2361,6 +2392,7 @@ function resolving(batch: Batch, resolution: Resolution): Batch {
 const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'stopped',
   'order_changed',
+  'proof_changed',
   'waiting_for_session',
 ]);
 

@@ -6,8 +6,11 @@
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
 import { ClaimRecord } from '../schemas/claim.ts';
+import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { Lane } from './fold.ts';
+import { withoutSecrets } from './out-doc-text.ts';
+import { plainWithin } from './plain-within.ts';
 
 /** Which issues of a repository a Brewery brews: all of `labels`, and `milestone` when set. */
 export type { IntakeFilter };
@@ -274,6 +277,11 @@ export interface ClaimedBatch {
   splitPullRequests?: string[] | undefined;
   /** Whether its claim ref is released already: a release before `release.target` owes no close. */
   refReleased?: boolean | undefined;
+  /**
+   * The verdict and evidence of the answer that closed the bug report (ADR 1730): the release
+   * comments them on the target issue and closes it.
+   */
+  closed?: { verdict: InfectionVerdict; evidence: readonly string[] } | undefined;
 }
 
 /** What an effect of a claim does on the code host. */
@@ -363,6 +371,27 @@ const splitReleased = ({ splitDropped, splitPullRequests }: ClaimedBatch): strin
     ? `is done: its sub-orders' pull requests were merged (${splitPullRequests?.join(', ')}), so this issue is closed.`
     : `ended: a sub-order was dropped, not built, so this issue stays open for a person to decide.${available}`;
 
+/** The longest a line of evidence is on the report, after escaping: its own 300 characters at most, each perhaps escaped. */
+const MOST_EVIDENCE_SHOWN = 1_000;
+
+// A report closed by the verdict of its check gets the verdict and each line of its evidence, which a
+// model wrote: secrets left out, and Markdown, HTML and mentions shown as text. No commit is known
+// here, so a full commit hash is cut to the short one before the scan reads it as a key.
+const closedReleased = ({ verdict, evidence }: NonNullable<ClaimedBatch['closed']>): string => {
+  const lines = evidence.map(
+    (line) =>
+      `- ${plainWithin(
+        withoutSecrets(
+          line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12)),
+          '',
+          () => false,
+        ),
+        MOST_EVIDENCE_SHOWN,
+      )}`,
+  );
+  return `ended: its check says the report does not stand (\`${verdict}\`), so this issue is closed.\n\nEvidence:\n${lines.join('\n')}`;
+};
+
 /**
  * The effects of the batch's claim that are due, in the order to apply them: the marks while the
  * batch is live or its pull requests are open, the release once it is cancelled or every pull
@@ -427,16 +456,17 @@ export const claimEffectsDue = (
   // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
   // recorded, and takes the intake label off the target issue; otherwise both stay open. A split
   // batch's sub-orders close nothing there, so its release closes the target issue once none was
-  // dropped (ADR 1717); a release whose ref is gone owes no close, whatever its ledger lacks.
+  // dropped (ADR 1717); a report closed by its check's verdict closes both (ADR 1730). A release
+  // whose ref is gone owes no close, whatever its ledger lacks.
+  const { closed } = batch;
   const closing: DueClaimEffect[] = [];
-  if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
+  if (order !== undefined && (release === 'merged' || closed !== undefined)) {
+    closing.push(closeOrder(order));
+  }
   const split = batch.splitMerged !== undefined;
-  if (
-    release === 'merged' &&
-    split &&
-    batch.splitDropped === undefined &&
-    batch.refReleased !== true
-  ) {
+  const closesTarget =
+    closed !== undefined || (release === 'merged' && split && batch.splitDropped === undefined);
+  if (closesTarget && batch.refReleased !== true) {
     closing.push(due('release.target', { kind: 'issue_state', repo, issue, state: 'closed' }));
   }
   if (lane.kind === 'cancelled') {
@@ -457,13 +487,19 @@ export const claimEffectsDue = (
   }
   // The assignee stays: removing it would hand the issue to the next Brewery that polls.
   // The ref goes last, so the issue is never claimable while the marks are still on it.
+  const ended =
+    closed !== undefined
+      ? closedReleased(closed)
+      : release === 'merged' && split
+        ? splitReleased(batch)
+        : released[release];
   return [
     due('release.label', { kind: 'remove_label', repo, issue, label: claimLabel }),
     due('release.comment', {
       kind: 'comment',
       repo,
       issue,
-      body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${release === 'merged' && split ? splitReleased(batch) : released[release]}`,
+      body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${ended}`,
     }),
     ...closing,
     due(releaseRef, { kind: 'release_ref', repo, issue, brewery }),

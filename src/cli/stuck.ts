@@ -4,7 +4,11 @@
 
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
-import { issueUrl, ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
+import {
+  issueUrl,
+  ORDER_CHANGED_QUESTION,
+  PROOF_CHANGED_QUESTION,
+} from '../engine/order-changes.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
@@ -22,6 +26,7 @@ import {
   leftForPerson,
   oneLine,
   stuckLines,
+  verdictAt,
 } from '../engine/stuck-text.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
@@ -60,6 +65,14 @@ const openLines = (
       : [`  still open after ${after}:`, ...listed]),
     `  ${STEP_BACK}`,
   ];
+};
+
+/** The verdict of a stop at a check of a bug report and each line of its evidence; none at another stop. */
+const verdictLines = (reason: StuckReason): string[] => {
+  const shown = verdictAt(reason);
+  return shown === undefined
+    ? []
+    : [`  verdict: ${shown.verdict}`, ...shown.evidence.map((line) => `    ${oneLine(line)}`)];
 };
 
 /** What `foedrum stuck` prints: each Stuck batch, in the order they were ordered. */
@@ -121,11 +134,20 @@ export const formatStuck = (state: State): string => {
                   `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
               )
             : []),
+          // What a check of a bug report found, and the lines that show it.
+          ...verdictLines(reason),
           // The issue that changed since its approval, and the one question.
           ...(reason.kind === 'order_changed' && batch.repo !== undefined
             ? [
                 `  issue: ${issueUrl(batch.repo, batch.issue)}`,
                 `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
+              ]
+            : []),
+          // The source issue that changed since its approval, and the one question.
+          ...(reason.kind === 'proof_changed'
+            ? [
+                `  issue: ${issueUrl(reason.repo, reason.issue)}`,
+                `  1. ${PROOF_CHANGED_QUESTION} (continue, skip)`,
               ]
             : []),
           // What the scan found, and the one question.

@@ -2570,6 +2570,110 @@ describe('loadRecipes: a step whose answer a person gives is no child of a paral
   });
 });
 
+describe('loadRecipes: a step whose answer is the verdict of a check of a bug report (ADR 1730)', () => {
+  const inspector = brewer('inspector', {
+    output: { doc: 'verdict.md', schema: 'infectionVerdict' },
+  });
+  const innkeeper = brewer('innkeeper', {
+    inputs: [{ name: 'recipes', from: 'recipes' }],
+    output: { doc: 'mash-in.md', schema: 'recipeChoice' },
+  });
+  const report = (step: Record<string, unknown> = { chooses: 'verdict' }) =>
+    recipe('report', [
+      { id: 'check', brewer: 'inspector', ...step },
+      brewerStep('plan', 'brewmaster'),
+    ]);
+  const files = (step?: Record<string, unknown>) =>
+    brewery({
+      recipes: [pale, report(step)],
+      brewers: [maltster, brewmaster, inspector, innkeeper],
+    });
+
+  it('marks the step, and no other, as one whose answer is a verdict', () => {
+    const result = loadRecipes(files());
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    const found = result.recipes.find('report');
+    assert.equal(found?.choosesVerdict('check'), true);
+    assert.equal(found?.choosesVerdict('plan'), false);
+    assert.equal(found?.choosesRecipe('check'), false);
+    assert.equal(found?.choosesProposals('check'), false);
+    assert.equal(result.recipes.find('pale')?.choosesVerdict('plan'), false);
+  });
+
+  it('refuses an infectionVerdict step without "chooses", whose answer nothing would act on', () => {
+    assert.match(
+      problemsOf(files({})).join('\n'),
+      /step "check" has the brewer "inspector", which answers with the out doc schema "infectionVerdict": give the step "chooses": "verdict" \(ADR 1730\)/,
+    );
+  });
+
+  it('refuses "chooses": "recipe" on a brewer that answers with infectionVerdict, saying what to give', () => {
+    assert.match(
+      problemsOf(files({ chooses: 'recipe' })).join('\n'),
+      /give the step "chooses": "verdict"/,
+    );
+  });
+
+  it('refuses "chooses": "verdict" on a step whose brewer does not answer with infectionVerdict', () => {
+    const wrong = brewery({
+      recipes: [recipe('pale', [{ brewer: 'maltster', chooses: 'verdict' }])],
+    });
+    assert.match(
+      problemsOf(wrong).join('\n'),
+      /step "maltster" has "chooses", but its brewer "maltster" does not answer with the out doc schema "infectionVerdict" \(ADR 1730\)/,
+    );
+  });
+
+  it('refuses "chooses": "verdict" on a brewer that answers with recipeChoice, saying what to give', () => {
+    const wrong = brewery({
+      recipes: [
+        pale,
+        recipe('mash-in', [{ id: 'innkeep', brewer: 'innkeeper', chooses: 'verdict' }]),
+      ],
+      brewers: [maltster, brewmaster, innkeeper],
+    });
+    assert.match(problemsOf(wrong).join('\n'), /give the step "chooses": "recipe"/);
+  });
+
+  it('refuses the step as a child of a parallel group, saying that a step a person answers is no child of a group', () => {
+    const taster = brewer('taster', { output: { doc: 'taste.md', schema: 'tasting' } });
+    const committer = brewer('cellarman', {
+      access: 'write',
+      git: { commit: true },
+      produces: 'commits',
+    });
+    const lenses = ['correctness', 'security'].map((name) => ({
+      path: `defaults/lenses/diff/${name}.md`,
+      text: `Look at ${name}.`,
+    }));
+    const problems = problemsOf({
+      recipes: [
+        opened(
+          'amber',
+          [
+            brewerStep(undefined, 'cellarman'),
+            {
+              id: 'tasting',
+              parallel: [
+                brewerStep('security', 'taster', { lens: 'diff/security' }),
+                { id: 'check', brewer: 'inspector', chooses: 'verdict' },
+              ],
+              onFindings: { goto: 'cellarman', maxRounds: 1 },
+            },
+          ],
+          { testFirst: false },
+        ),
+      ],
+      brewers: [committer, taster, inspector],
+      defaults: { lenses },
+    });
+    assert.match(
+      problems.join('\n'),
+      /step "check" .*a step whose answer a person gives cannot be a child of a (parallel )?group/,
+    );
+  });
+});
+
 describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () => {
   const committing = { access: 'write', tree: 'task', git: { commit: true }, produces: 'commits' };
   const surveyor = brewer('surveyor', {

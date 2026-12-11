@@ -7,6 +7,7 @@
 import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
+import type { InfectionVerdict, Question } from '../schemas/step-outcome.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
@@ -31,11 +32,13 @@ const NOTE = '[--note "<text>"]';
 
 const ACCEPT_SOME = `1,3 ${NOTE}`;
 const ACCEPT_NONE = `none ${NOTE}`;
+const BREW = `brew ${NOTE}`;
 
 /**
  * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
  * note: a quoted answer for each of `count` questions, in order; the open findings by number or all
- * of them; the proposals to accept by number, or none (ADR 0908a).
+ * of them; the proposals to accept by number, or none (ADR 0908a); brew a bug report or close it
+ * (ADR 1730).
  */
 export const answerForms = {
   questions: (count: number): string =>
@@ -44,6 +47,8 @@ export const answerForms = {
   proposals: [ACCEPT_SOME, ACCEPT_NONE],
   // The answer to a recipe choice takes no note: no brewer reads it.
   recipe: '"<recipe>"',
+  // A close takes no note: it ends the batch, and no brewer is left to read it.
+  verdict: [BREW, 'close'],
 };
 
 /** Whether the questions of a stop are the engine's list of proposals: only it holds lessons. */
@@ -52,6 +57,24 @@ export const listsProposals = ({
 }: Extract<StuckReason, { kind: 'needs_input' }>): boolean =>
   questions.some(({ lessons }) => lessons !== undefined);
 
+/** The verdict of a check of a bug report and the lines of evidence that show it. */
+interface Verdict {
+  verdict: InfectionVerdict;
+  evidence: readonly string[];
+}
+
+/** The verdict that `questions` hold, in the first that holds one with its evidence. */
+export const verdictOf = (questions: readonly Question[]): Verdict | undefined =>
+  questions.flatMap(({ verdict, evidence }) =>
+    verdict === undefined || evidence === undefined ? [] : [{ verdict, evidence }],
+  )[0];
+
+/** The verdict a stop of `reason` is at, when the step that asked chooses one; none at another stop. */
+export const verdictAt = (reason: StuckReason): Verdict | undefined =>
+  reason.kind === 'needs_input' && reason.choosesVerdict === true
+    ? verdictOf(reason.questions)
+    : undefined;
+
 /** The forms of `answer` at a stop of `reason` that takes typed words; none at another stop. */
 export const answerFormsOf = (reason: StuckReason): string[] => {
   switch (reason.kind) {
@@ -59,10 +82,13 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
       return leftForPerson(reason.roundsOut) ? [IGNORE_ANSWER] : answerForms.findings;
     case 'order_changed':
       return ['continue', 'stop'];
+    case 'proof_changed':
+      return ['continue', 'skip'];
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'needs_input':
       if (reason.choosesRecipe === true) return [answerForms.recipe];
+      if (reason.choosesVerdict === true) return answerForms.verdict;
       return listsProposals(reason)
         ? answerForms.proposals
         : [answerForms.questions(reason.questions.length)];
@@ -160,11 +186,20 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   plan_review: 'whether the batch may go on as it is, or must be corrected or planned again',
   stopped: 'whether the batch goes on from where it stopped, or ends',
   order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
+  proof_changed:
+    'whether the issue as it is now is still the one to prove, or the proof is left out',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
 };
 
+/** What the person decides at a verdict's stop. */
+const DECIDES_VERDICT =
+  'whether to close the report with its verdict, or brew it anyway, or the batch goes another way';
+
 /** What the person decides at a stop of `reason`. */
-export const decidesWhat = (reason: StuckReason): string => DECIDES[reason.kind];
+export const decidesWhat = (reason: StuckReason): string =>
+  reason.kind === 'needs_input' && reason.choosesVerdict === true
+    ? DECIDES_VERDICT
+    : DECIDES[reason.kind];
 
 /** One option of a stop: the command a person types, and what it does. */
 interface StuckLine {
@@ -185,6 +220,12 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
           answer(answerForms.recipe, 'choose the recipe that brews the order, from its first step'),
         ];
       }
+      if (reason.choosesVerdict === true) {
+        return [
+          answer(BREW, 'brew the order anyway, from the step after the check'),
+          answer('close', 'comment the verdict on the report, close it and end the batch'),
+        ];
+      }
       return listsProposals(reason)
         ? [
             answer(ACCEPT_SOME, 'accept the proposals with these numbers, and no other'),
@@ -198,6 +239,11 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
           ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
+    case 'proof_changed':
+      return [
+        answer('continue', 'run the proof on the issue as it is now'),
+        answer('skip', 'leave this proof out'),
+      ];
     case 'push_refused':
       return [
         answer('allow "..."', 'let the push of this commit go, with your reason'),
@@ -350,6 +396,8 @@ export const cannotTellText = (
         return batch.repo === undefined
           ? "the order's issue"
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
+      case 'proof_changed':
+        return `the issue at ${command(issueUrl(reason.repo, reason.issue))}`;
       case 'push_refused':
         return 'the findings above';
       case 'attempts_exhausted':
