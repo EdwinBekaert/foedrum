@@ -24,6 +24,12 @@ export interface ReviewReplyEffectsOptions {
 /** How much of a brewer's why is read for secrets: what `plain` shows, and room past it. */
 const scanned = 1_000;
 
+/**
+ * The longest reply text: GitHub refuses a comment body past 65,536 characters, and the rest is
+ * room for the marker and the line that counts the remarks left out (ADR 1755).
+ */
+const MOST_TEXT = 65_536 - 1_000;
+
 /** A reply that is due: where it goes, and its text. */
 interface DueReply {
   repo: string;
@@ -61,7 +67,14 @@ const replyText = (
         : `${disposition.disposition}${disposition.why === undefined ? '' : `: ${told(disposition.why, isCommit)}`}`;
     return `- ${where}: ${said}`;
   });
-  return [`Foedrum went through the remarks of ${names}:`, '', ...lines].join('\n');
+  const head = `Foedrum went through the remarks of ${names}:`;
+  let room = MOST_TEXT - head.length;
+  const shown = lines.filter((line) => {
+    room -= line.length + 1;
+    return room >= 0;
+  });
+  const left = lines.length - shown.length;
+  return [head, '', ...shown, ...(left > 0 ? [`- and ${left} more remarks`] : [])].join('\n');
 };
 
 /** The reply of each review round that is done, for the driver: due once, found after a kill. */
