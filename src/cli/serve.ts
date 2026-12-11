@@ -339,13 +339,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // says so once, waits a pass and goes again, never ends serve (ADR 1623); a spell that lasts says
   // so again every BUSY_REMINDER_MS. False when a stop ended the retry: the write is lost, and the
   // next serve finds it undone.
-  const whenFree = async (write: () => void): Promise<boolean> => {
+  const retried = async <T>(write: () => T | Promise<T>): Promise<{ done: T } | undefined> => {
     let busySince: number | undefined;
     let reminded = 0;
     for (;;) {
       try {
-        write();
-        return true;
+        return { done: await write() };
       } catch (error) {
         if (!isSqliteBusy(error)) throw error;
         const now = clock().getTime();
@@ -362,9 +361,17 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           }
         }
         await wait(intervalMs, signal);
-        if (signal.aborted) return false;
+        if (signal.aborted) return undefined;
       }
     }
+  };
+  const whenFree = async (write: () => void): Promise<boolean> =>
+    (await retried(write)) !== undefined;
+  // The start's own writes, before the loop: a stop that ends the retry is the stop of the start.
+  const startWhenFree = async <T>(run: () => Promise<T>): Promise<T> => {
+    const result = await retried(run);
+    if (result === undefined) throw signal.reason;
+    return result.done;
   };
   // The cleanup lines of a tick wait for the tick's lasting lines, so a cleanup follows the work it
   // cleans: the driver cleans a batch that ended inside the tick.
@@ -422,6 +429,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       {
         // The Cellar takes every free batch.
         takes: () => true,
+        free: startWhenFree,
         // A wind-down a serve that ended another way left over, in the store or on the state branch,
         // is ended once the store is caught up, before the setup that takes long: this serve takes
         // orders as usual. One typed after the store opened is this serve's, since serve holds its
@@ -430,14 +438,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         starting: (store) => {
           const first = createCommandLog({ store, recipes: setup.recipes });
           const opened = store.lastEventId();
-          return ({ decision }) => {
+          return async ({ decision }) => {
             const from =
               decision === 'restore'
                 ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
                 : opened;
             const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
             if (first.state().windDown !== undefined && !typed) {
-              first.issue({ kind: 'end-wind-down' }, clock());
+              await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
             }
           };
         },
@@ -461,7 +469,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         return [
           {
             number: saidAs(driver.state(), batch),
-            brewedMs: (at) => brewedMs(batch, at) ?? 0,
+            brewedMs: (at) => brewedMs(batch, at, store.expiredLeases(new Date(at))) ?? 0,
             running: runningAttempts(batch),
             progressOf: (ref) => driver.progress(ref),
           },
@@ -618,7 +626,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
-      await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
+      const alive = await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
+      if (!alive) {
+        settle(waited);
+        break;
+      }
       const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));

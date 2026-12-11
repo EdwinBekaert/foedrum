@@ -881,9 +881,27 @@ describe('decide lose: a lost attempt is retried (ADR 0027)', () => {
     });
   }
 
-  it('schedules a check step again after a stopped driver, however often it did before (#1372)', () => {
+  it('schedules a check step again after a second loss to a stopped driver in a row (#1372)', () => {
+    const events = afterLosses('green', [stopped]);
+    accepts(events, lose('green', 2), [lost('green', 2), retried('green', 3)]);
+  });
+
+  it('makes the batch Stuck on a check step a stopped driver keeps losing, four times in a row (#1754)', () => {
+    // Green has three attempts. The first two losses count against none, the third and fourth
+    // count two, so the history stands; the fifth is the third counted and leaves none.
     const events = afterLosses('green', [stopped, stopped, stopped, stopped]);
-    accepts(events, lose('green', 5), [lost('green', 5), retried('green', 6)]);
+    const decision = decide(fold(events), lose('green', 5), context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const recorded = decision.kind === 'accepted' ? decision.events : [];
+    assert.deepStrictEqual(recorded[0], lost('green', 5));
+    assert.deepStrictEqual(
+      recorded.map(({ type }) => type),
+      ['step.finished', 'batch.stuck'],
+    );
+    const stuck = recorded[1];
+    assert.ok(stuck?.type === 'batch.stuck');
+    assert.equal(stuck.reason.kind, 'attempts_exhausted');
+    assert.equal(stuck.reason.kind === 'attempts_exhausted' && stuck.reason.stepId, 'green');
   });
 
   it('counts none of the attempts a stopped driver lost against a failure that comes after (#1372)', () => {

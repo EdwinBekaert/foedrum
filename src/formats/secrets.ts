@@ -24,7 +24,13 @@ const PATTERNS: Pattern[] = [
   { kind: 'AWS access key id', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { kind: 'private key', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
   { kind: 'npm auth token', regex: /_authToken\s*=\S*/g },
-  { kind: 'credential assignment', regex: /\b(?:password|passwd|token|secret)\s*[=:]\s*\S+/gi },
+  // A value, not prose: one quoted run without spaces, or a bare run with a digit in its first 200
+  // characters. The digit-free bounded class keeps a failed search short on a long line with no digit.
+  {
+    kind: 'credential assignment',
+    regex:
+      /\b(?:password|passwd|token|secret)["']?\s*[=:]\s*(?:"[^"\s]+"|'[^'\s]+'|[^\s\d]{0,200}\d\S*)/gi,
+  },
   { kind: 'long hexadecimal string', regex: /\b[0-9a-f]{32,}\b/gi },
   { kind: 'long base64 string', regex: /[A-Za-z0-9+/]{40,}={0,2}/g },
 ];
