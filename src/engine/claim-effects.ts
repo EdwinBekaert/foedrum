@@ -265,6 +265,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
               : 'a pull request in a private repository',
           ),
           refReleased: refReleased(state, batchId),
+          closed: batch.closed,
         },
         claimant,
         (url) => ends[url] ?? 'open',

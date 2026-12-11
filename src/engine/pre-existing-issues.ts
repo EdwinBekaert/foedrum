@@ -14,9 +14,10 @@ import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { markedFindings, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
-import { code, longest, plainWithin } from './status-comment.ts';
+import { code, longest } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
 /** The label of every issue a pre-existing finding opens. */

@@ -51,6 +51,7 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
+import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
@@ -198,11 +199,13 @@ export function attemptLimits(
                   ? recipeChoiceOutDocOf(choices)
                   : name === LEARNING_LIST
                     ? learningListOutDocOf(choices, check, repositories)
-                    : name === SURVEY
-                      ? SurveyOutDoc
-                      : name === MUTANTS
-                        ? MutantsOutDoc
-                        : OutDocFrontmatter;
+                    : name === INFECTION_VERDICT
+                      ? infectionVerdictOutDoc()
+                      : name === SURVEY
+                        ? SurveyOutDoc
+                        : name === MUTANTS
+                          ? MutantsOutDoc
+                          : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

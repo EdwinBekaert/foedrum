@@ -87,6 +87,11 @@ export interface Recipe {
    */
   choosesProposals(stepId: string): boolean;
   /**
+   * Whether the answer to the question of `stepId` is the verdict of a check of a bug report, close
+   * or brew (`chooses: "verdict"`).
+   */
+  choosesVerdict(stepId: string): boolean;
+  /**
    * The prove step that proves the rules of the list `stepId` asks (`prove: "<stepId>"`), or
    * `undefined` when no prove step names it.
    */

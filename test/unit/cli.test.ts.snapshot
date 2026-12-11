@@ -183,6 +183,8 @@ answer takes, by the stop the batch waits at:
               foedrum answer <issue> fix all [--note "<text>"]
   proposals   foedrum answer <issue> 1,3 [--note "<text>"]
               foedrum answer <issue> none [--note "<text>"]
+  verdict     foedrum answer <issue> brew [--note "<text>"]
+              foedrum answer <issue> close
 
 Every command takes --via <plugin|terminal> but serve: the surface its events record.
 
