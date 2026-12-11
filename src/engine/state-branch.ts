@@ -150,6 +150,9 @@ export const outDocLink = (
 /** The most bytes of an out doc's text the state branch keeps; past it, a fixed line takes its place. */
 export const MAX_BRANCH_OUT_DOC_BYTES = 256 * 1024;
 
+/** How that fixed line begins; an out doc begins with its frontmatter. */
+export const LEFT_OUT = '[left out: ';
+
 /**
  * Whether `name` is a folder of the archive, `archive/<date>/`, which holds the batches rack
  * archived that day: a date as `YYYY-MM-DD`. Foedrum reads only these folder names.
@@ -298,7 +301,7 @@ const outDocFile = (doc: KeptOutDoc): BranchFile => {
     const list = findingsList(doc.text, doc.stepId);
     return { path, text: list === '' ? kept : `${kept}${kept.endsWith('\n') ? '' : '\n'}${list}` };
   }
-  const text = `[left out: the out doc of ${doc.stepId}#${doc.attempt} is ${bytes} bytes, more than the ${MAX_BRANCH_OUT_DOC_BYTES} the state branch keeps]\n`;
+  const text = `${LEFT_OUT}the out doc of ${doc.stepId}#${doc.attempt} is ${bytes} bytes, more than the ${MAX_BRANCH_OUT_DOC_BYTES} the state branch keeps]\n`;
   return { path, text };
 };
 

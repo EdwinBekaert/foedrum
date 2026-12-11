@@ -1,6 +1,7 @@
 // The terminal `foedrum serve` keeps its live lines on (#1667, amending ADR 0427): when it is given,
 // what it does to the stream, which is Node's `tty.WriteStream`, and how a lasting line goes over
-// the lines. A fake stream records the calls and a fake screen keeps the rows: no terminal is touched.
+// the lines, a burst of them with one redraw after it (#1771). A fake stream records the calls, a fake
+// screen keeps the rows and cued timers end a burst: no terminal is touched.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -10,6 +11,15 @@ import {
   liveLinesTerminal,
   type TerminalStream,
 } from '../../src/cli/live-terminal.ts';
+import { cuedTimers } from '../helpers/load.ts';
+
+/** The one write of a frame of `lines`, after going `up` screen rows to the first line before. */
+const frame = (lines: readonly string[], up = 0): string =>
+  `${up > 0 ? `\x1b[${up}A` : ''}\r${lines.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
+
+/** The call the fake stream records for the one write of a frame. */
+const frameCall = (lines: readonly string[], up = 0): string =>
+  `write(${JSON.stringify(frame(lines, up))})`;
 
 /** A stream that records each call, in order, and the resize handlers it holds. */
 const fakeStream = (more: Partial<TerminalStream> = {}) => {
@@ -49,6 +59,10 @@ const fakeStream = (more: Partial<TerminalStream> = {}) => {
   };
   return { stream, calls, handlers };
 };
+
+/** The parts of a write: an escape that moves up or clears, a carriage return, a line feed, text. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escapes are what it reads.
+const WRITE_PARTS = /\u001b\[(\d*)([AKJ])|\r|\n|[^\u001b\r\n]+/g;
 
 /**
  * A stream over a screen of rows, as a console keeps them: the cursor has a column and a row,
@@ -92,18 +106,30 @@ const fakeRows = () => {
       screen.length = row + 1;
       return show();
     },
+    // A frame's escapes as a console reads them: up `n` rows, clear to the right, clear below; a
+    // carriage return goes to the line's start. The screen shows once the whole write is read.
     write: (text) => {
-      text.split('\n').forEach((part, i) => {
-        if (i > 0) {
+      for (const [token, count, code] of text.matchAll(WRITE_PARTS)) {
+        if (code === 'A') {
+          row = Math.max(0, row - Number(count || '1'));
+        } else if (code === 'K') {
+          screen[row] = (screen[row] ?? '').slice(0, column);
+        } else if (code === 'J') {
+          screen[row] = (screen[row] ?? '').slice(0, column);
+          screen.length = row + 1;
+        } else if (token === '\r') {
+          column = 0;
+        } else if (token === '\n') {
           row += 1;
           column = 0;
           screen[row] ??= '';
+        } else {
+          const current = screen[row] ?? '';
+          screen[row] =
+            current.slice(0, column).padEnd(column) + token + current.slice(column + token.length);
+          column += token.length;
         }
-        const current = screen[row] ?? '';
-        screen[row] =
-          current.slice(0, column).padEnd(column) + part + current.slice(column + part.length);
-        column += part.length;
-      });
+      }
       return show();
     },
   };
@@ -181,40 +207,18 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     assert.equal(handlers.size, 0);
   });
 
-  it('writes the first lines as lines: each then clearLine(1), a line feed between, never moving the cursor up', () => {
+  it('writes the first lines as lines in one write: each cleared to its right, a line feed between, never moving the cursor up', () => {
     const { terminal, calls } = terminalOf();
     terminal.redraw(['| #12 brewed 5s', '| #13 brewed 5s']);
-    assert.deepEqual(
-      calls.filter((call) => call !== 'cursorTo(0)'),
-      [
-        'write("| #12 brewed 5s")',
-        'clearLine(1)',
-        'write("\\n")',
-        'write("| #13 brewed 5s")',
-        'clearLine(1)',
-        'clearScreenDown()',
-      ],
-    );
+    assert.deepEqual(calls, [frameCall(['| #12 brewed 5s', '| #13 brewed 5s'])]);
   });
 
-  it('redraws by going back up to the first line, then each line over the old one, with nothing cleared before the text (ADR 0188)', () => {
+  it('redraws in one write by going back up to the first line, then each line over the old one, with nothing cleared before the text (ADR 0188)', () => {
     const { terminal, calls } = terminalOf();
     terminal.redraw(['| a', '| b', '| c']);
     calls.length = 0;
     terminal.redraw(['/ a', '/ b', '/ c']);
-    assert.deepEqual(calls, [
-      'moveCursor(0, -2)',
-      'cursorTo(0)',
-      'write("/ a")',
-      'clearLine(1)',
-      'write("\\n")',
-      'write("/ b")',
-      'clearLine(1)',
-      'write("\\n")',
-      'write("/ c")',
-      'clearLine(1)',
-      'clearScreenDown()',
-    ]);
+    assert.deepEqual(calls, [frameCall(['/ a', '/ b', '/ c'], 2)]);
   });
 
   it('goes back up by the screen rows the lines before take at the width now, as a terminal rewraps them when it gets narrower (ADR 0189)', () => {
@@ -224,7 +228,7 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     calls.length = 0;
     terminal.redraw(['z']);
     // 50 characters take three rows of 20, an empty line one, 40 take two.
-    assert.equal(calls[0], 'moveCursor(0, -5)');
+    assert.deepEqual(calls, [frameCall(['z'], 5)]);
   });
 
   it('leaves nothing of more lines behind fewer, and never shows a blank screen between two draws', () => {
@@ -274,12 +278,15 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     assert.equal(calls[0], 'moveCursor(0, -3)');
   });
 
-  it('prints a lasting line above the lines: clears them, writes the line, and draws them again', () => {
+  it('prints a lasting line above the lines: clears them, writes the line, and draws them again once its burst is over', () => {
     const screen = fakeRows();
-    const terminal = liveLinesTerminal(screen.stream, {});
+    const timers = cuedTimers();
+    const terminal = liveLinesTerminal(screen.stream, {}, 'linux', timers);
     assert.ok(terminal, 'a terminal is given');
     terminal.redraw(['| #12 brewed 5s', '| #13 brewed 5s']);
     terminal.print('foedrum serve: #14 opened pull request #3');
+    assert.deepEqual(screen.rows(), ['foedrum serve: #14 opened pull request #3', '']);
+    timers.fire();
     assert.deepEqual(screen.rows(), [
       'foedrum serve: #14 opened pull request #3',
       '| #12 brewed 5s',
@@ -289,13 +296,16 @@ describe('liveLinesTerminal: what it does to the stream', () => {
 
   it('draws over the lines it drew again, in place, after a lasting line', () => {
     const screen = fakeRows();
-    const terminal = liveLinesTerminal(screen.stream, {});
+    const timers = cuedTimers();
+    const terminal = liveLinesTerminal(screen.stream, {}, 'linux', timers);
     assert.ok(terminal, 'a terminal is given');
     terminal.redraw(['| #12', '| #13']);
     terminal.print('first');
     terminal.redraw(['/ #12', '/ #13']);
+    timers.fire();
     terminal.print('second');
     terminal.redraw(['- #12']);
+    timers.fire();
     assert.deepEqual(screen.rows(), ['first', 'second', '- #12']);
   });
 
@@ -307,5 +317,85 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     calls.length = 0;
     terminal.print('second');
     assert.deepEqual(calls, ['write("second\\n")']);
+  });
+});
+
+describe('liveLinesTerminal: a burst of lasting lines redraws the lines once (#1771)', () => {
+  const terminalOf = () => {
+    const fake = fakeStream();
+    const timers = cuedTimers();
+    const terminal = liveLinesTerminal(fake.stream, { TERM: 'xterm' }, 'linux', timers);
+    assert.ok(terminal, 'a terminal is given');
+    return { ...fake, timers, terminal };
+  };
+  const lines = ['| #12 brewed 5s', '| #13 brewed 5s'];
+  const clearOfTwo = ['moveCursor(0, -1)', 'cursorTo(0)', 'clearScreenDown()'];
+  const five = ['one', 'two', 'three', 'four', 'five'];
+  const written = (line: string): string => `write(${JSON.stringify(`${line}\n`)})`;
+
+  it('clears the lines once and draws them once for five lasting lines in a burst', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    calls.length = 0;
+    for (const line of five) terminal.print(line);
+    timers.fire();
+    assert.deepEqual(calls, [...clearOfTwo, ...five.map(written), frameCall(lines)]);
+  });
+
+  it('clears the lines once and draws them once for five lasting lines that each clear, print and redraw, as serve does', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    calls.length = 0;
+    for (const line of five) {
+      terminal.clear();
+      terminal.print(line);
+      terminal.redraw(lines);
+    }
+    timers.fire();
+    assert.deepEqual(calls, [...clearOfTwo, ...five.map(written), frameCall(lines)]);
+  });
+
+  it('gives a lasting line after the burst is over a clear and a redraw of its own', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    terminal.print('first');
+    timers.fire();
+    calls.length = 0;
+    terminal.print('second');
+    timers.fire();
+    assert.deepEqual(calls, [...clearOfTwo, written('second'), frameCall(lines)]);
+  });
+
+  it('draws the lines the timer asks for while a burst is pending once, when the burst is over', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    terminal.print('lasting');
+    calls.length = 0;
+    terminal.redraw(['/ #12 brewed 6s', '/ #13 brewed 6s']);
+    terminal.redraw(['- #12 brewed 6s', '- #13 brewed 6s']);
+    assert.deepEqual(calls, []);
+    timers.fire();
+    assert.deepEqual(calls, [frameCall(['- #12 brewed 6s', '- #13 brewed 6s'])]);
+  });
+
+  it('draws nothing once the lines are cleared to stop, though a burst was pending', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    terminal.print('lasting');
+    terminal.redraw(lines);
+    terminal.clear();
+    calls.length = 0;
+    timers.fire();
+    assert.deepEqual(calls, []);
+  });
+
+  it('draws at once again once the burst is over', () => {
+    const { terminal, calls, timers } = terminalOf();
+    terminal.redraw(lines);
+    terminal.print('lasting');
+    timers.fire();
+    calls.length = 0;
+    terminal.redraw(['/ #12 brewed 6s', '/ #13 brewed 6s']);
+    assert.deepEqual(calls, [frameCall(['/ #12 brewed 6s', '/ #13 brewed 6s'], 1)]);
   });
 });

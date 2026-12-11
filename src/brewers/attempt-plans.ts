@@ -44,6 +44,7 @@ import {
   heardKey,
   ranIn,
 } from '../engine/session-resume.ts';
+import { LEFT_OUT } from '../engine/state-branch.ts';
 import { entryOf, type MapModules, manifestsAt, modulesOf } from '../engine/system-map.ts';
 import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
@@ -411,6 +412,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         MAX_INPUT_BYTES,
         stateRoot,
       );
+      // The branch keeps a fixed line for an out doc it holds no more of; it is no input (ADR 1755).
+      if (file.kind === 'text' && file.text.startsWith(LEFT_OUT)) {
+        file = {
+          kind: 'unread',
+          reason: 'its worktree is gone and the state branch kept only a placeholder',
+        };
+      }
     }
     const found = source.kind === 'out-doc' || source.kind === 'plan' ? laterRead(file) : file;
     switch (found.kind) {

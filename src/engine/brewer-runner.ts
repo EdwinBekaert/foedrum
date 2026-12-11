@@ -17,6 +17,7 @@ import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
   type Disposition,
   dispositionsOf,
+  MOST_DISPOSITIONS,
   type OutDocFrontmatter,
   type ReadOutDoc,
   readOutDoc,
@@ -263,7 +264,8 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 /**
  * Whether `output` answers each finding of `route` with its own disposition of `answers` (any but
  * `fixed` without it) at its place, in the step that found it; a route with no finding is
- * answered by none.
+ * answered by none. An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
+ * route, the first in the order its prompt names them, need one (ADR 1755).
  */
 function dismissesEvery(
   output: OutDocFrontmatter,
@@ -274,7 +276,7 @@ function dismissesEvery(
   const left = dispositionsOf(output).filter(({ disposition }) =>
     answers === undefined ? disposition !== 'fixed' : answers.includes(disposition),
   );
-  return route.findings.every((found) => {
+  return route.findings.slice(0, MOST_DISPOSITIONS).every((found) => {
     const at = left.findIndex(
       ({ step, file, line }) =>
         (step ?? route.from) === (found.step ?? route.from) &&
