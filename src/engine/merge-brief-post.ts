@@ -25,7 +25,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { lensRounds, MOST_FINDINGS_LISTED, markedOnce, roundFindings } from './lens-rounds.ts';
+import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -395,9 +395,7 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
-    const rounds = lensRounds(steps.batch, stepId);
-    const marks = markedOnce(rounds);
-    const latest = rounds.findIndex(({ attempt }) => attempt === succeeded?.attempt);
+    const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
     const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
       finding,
       filed: marks[latest]?.[at] === true,
@@ -406,10 +404,12 @@ const openLines = (steps: Steps, told: Told): string[] =>
       nth === latest
         ? []
         : roundFindings(round.ran).flatMap((finding, at) =>
-            marks[nth]?.[at] === true && at < mostFindings ? [{ finding, filed: true }] : [],
+            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
           ),
     );
-    const unfiled = findings.slice(mostFindings).some(({ filed }) => filed);
+    const unfiled = marks.some((round, nth) =>
+      round.some((marked, at) => marked && filed[nth]?.[at] !== true),
+    );
     return capped(
       stepId,
       [...findings, ...earlier],

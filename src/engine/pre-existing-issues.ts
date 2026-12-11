@@ -12,13 +12,7 @@ import { breweryIssueOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import {
-  lensRounds,
-  MOST_FINDINGS_LISTED,
-  markedOnce,
-  roundFindings,
-  withDispositions,
-} from './lens-rounds.ts';
+import { markedFindings, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
@@ -87,21 +81,18 @@ const endShownIn = (state: State, batchId: string): boolean =>
  * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
  * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Every approving round's mark counts, a finding a later round
- * raised again once, from that round (`markedOnce`), as the merge brief lists them.
+ * raised again once, from that round, and only as many as the merge brief lists (`markedFindings`).
  */
 const preExistingOf = (batch: Batch): PreExisting[] => {
   if (!merged(batch)) return [];
   return [...batch.steps.keys()].flatMap((stepId) => {
-    const rounds = lensRounds(batch, stepId);
-    const marks = markedOnce(rounds);
+    const { rounds, filed } = markedFindings(batch, stepId);
     return rounds.flatMap((round, nth) => {
       const { attempt, ran, dispositions, by = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          if (left === undefined && !(marks[nth]?.[at] === true && at < MOST_FINDINGS_LISTED)) {
-            return [];
-          }
+          if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
           return [{ key, stepId, attempt, finding, left, by }];
         },
