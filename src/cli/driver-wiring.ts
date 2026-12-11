@@ -457,9 +457,9 @@ export const wireDriver = async (
           brewery: learning.brewery,
           repositories: learning.repositories,
           host: pullRequests,
-          exec: shell.exec,
+          exec: shell.setup,
           platform: process.platform,
-          // As the checks run: the brewers' environment, without a token variable.
+          // As a setup runs: the brewers' environment, without a token variable.
           env: checksEnv(setup.brewerEnv, process.platform),
           now: clock,
           plan: learningPlan(setup, learning, clock),

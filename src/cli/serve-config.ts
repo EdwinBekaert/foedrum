@@ -463,6 +463,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         checks: repository.checks,
         ...(repository.testReport === undefined ? {} : { testReport: repository.testReport }),
         ...(repository.setup === undefined ? {} : { setup: repository.setup }),
+        ...(repository.afterRules === undefined ? {} : { afterRules: repository.afterRules }),
         ...(repository.houseYeast === 'brewery' ? { houseYeast: 'brewery' as const } : {}),
         ...(repository.testMap === 'brewery'
           ? { testMap: breweryTestMap(files.testMaps ?? [], repo, problems) }
