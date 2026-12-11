@@ -2,7 +2,7 @@
 {
   "name": "finer-polish",
   "description": "Does an order that keeps behaviour, moving, rewriting or sharing tests and cleaning comments and docs, without changing what the code does, and commits it.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -83,7 +83,7 @@ In the body, say which commands you ran and how they ended.
 
 Foedrum builds the pull request's description from your out doc, and shows your `removed` list there as a table, each check beside the test that holds it now. When you are done, add these keys to its frontmatter, written for a reviewer who has not read the order (the frontmatter is JSON, so write a line break in a value as `\n`). They describe the batch's whole change, from the commit the batch started at, not only what you did in this round: the pull request shows only the sections of your latest attempt that wrote any. When {earlierSections} is there, you are a later round, for a Taster's finding or a failed check: it holds the sections an earlier attempt wrote. Return them updated for the whole change: keep what still holds, and change what your round made stale or add what it added. When it is not there, this is the first round.
 
-- `howItWorks` (Markdown, at most 10,000 characters): first a sentence that says which part of the repository the change touches and what that part is, then what the change does there. Add one Mermaid picture in a ```` ```mermaid ```` block when the change has a shape, such as tests moving from integration to unit tests, or a helper several test files now share, and none when it has not. Keep the picture and every code block at the top level, never in a list or a quote, or Foedrum leaves the section out. No heading: Foedrum writes "How it works" above it. Without it, the body says the Finer wrote none.
+- `howItWorks` (Markdown, at most 10,000 characters): first a sentence that says which part of the repository the change touches and what that part is, then what the change does there. Add one Mermaid picture in a ```` ```mermaid ```` block when the change has a shape, such as tests moving from integration to unit tests, or a helper several test files now share, and none when it has not. In the picture, quote every label and give every node a plain id that is no mermaid word (`end`, `graph`, `subgraph`, `style`, `class`; write `done`, not `end`) and never starts with `o` or `x` right after a link, or GitHub shows a parse error instead of the picture. Keep the picture and every code block at the top level, never in a list or a quote, or Foedrum leaves the section out. No heading: Foedrum writes "How it works" above it. Without it, the body says the Finer wrote none.
 - `seeIt` (one line, at most 1,000 characters): how a person sees the change work, such as the command that runs the moved tests and what it prints.
 - `beforeAfter` (optional, at most 20 rows): when a reader can compare, such as an integration test's time at the base and its unit test's at HEAD, rows of `{ "case": "...", "before": "...", "after": "..." }`, each value one line of at most 200 characters. Foedrum renders the table.
 
