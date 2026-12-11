@@ -1,0 +1,127 @@
+// Infection check: a bug report nobody has confirmed yet. The Microbiologist validates it, a red test
+// proves the bug on the latest main, the Cellarman makes the smallest fix in the same batch, and the
+// pull request closes the report. docs/design/intake/triage.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "infection-check",
+  "type": "brew",
+  "description": "Checks a bug report nobody has confirmed, proves the bug with a failing test, and fixes it with the smallest change",
+  "guidance": {
+    "chooseWhen": "A report that something is wrong that nobody has confirmed yet: first check that it is right, prove it with a failing test, then fix it.",
+    "notWhen": "A change whose cause is known: choose nip or deep-brew for it. A report that is a feature request or a question.",
+    "bestUsed": "On a report of one behaviour that a test can show. A report the code does not bear out ends at a verdict a person closes, or brews anyway."
+  },
+  "steps": [
+    // Ends without a session when the base's map is fresh, or the Brewery keeps it.
+    { "id": "survey", "brewer": "maltster-survey", "model": "standard", "effort": "moderate" },
+    {
+      // A run that still disagrees after its round back leaves the batch Stuck on its environment.
+      "id": "survey-check",
+      "check": "test",
+      "of": "survey",
+      "onFail": { "goto": "survey", "maxRounds": 1 }
+    },
+    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    {
+      // Ends done when the report is right, or stops at a verdict a person closes or brews anyway.
+      "id": "validate",
+      "brewer": "microbiologist-validate",
+      "model": "strong",
+      "effort": "moderate",
+      "chooses": "verdict"
+    },
+    {
+      // A report whose bug no test shows goes back to validate once, to be asked again.
+      "id": "triage",
+      "brewer": "microbiologist-reproduce",
+      "model": "strong",
+      "effort": "moderate",
+      "onBlocked": { "findings": { "goto": "validate", "maxRounds": 1 } }
+    },
+    {
+      "id": "red",
+      "check": "test",
+      "expect": "fail",
+      "of": "triage",
+      "onFail": { "goto": "triage", "maxRounds": 1 }
+    },
+    {
+      // Reads the Microbiologist's tests alone, before any code is written against them.
+      "id": "taste-tests",
+      "brewer": "taster",
+      "model": "standard",
+      "effort": "moderate",
+      "lens": "diff/test-design",
+      "onFindings": { "goto": "triage", "maxRounds": 2 }
+    },
+    {
+      "id": "implement",
+      "brewer": "cellarman",
+      "model": "standard",
+      "effort": "larger",
+      // Cellarman may not change the Microbiologist's tests: one it finds wrong goes back to triage.
+      "onBlocked": { "findings": { "goto": "triage", "maxRounds": 3 } }
+    },
+    { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
+    {
+      // Only the onConflict routes below send the batch here.
+      "id": "blend",
+      "brewer": "blender",
+      "model": "strong",
+      "effort": "moderate",
+      "onlyWhenSent": true
+    },
+    {
+      // A failure goes back to Cellarman even when the Finer broke it; the Finer then runs again.
+      "id": "green",
+      "check": ["build", "typecheck", "lint", "format", "test"],
+      // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
+      // checks share the machine; a killed check starts again from zero (ADR 0511).
+      "deadline": "60m",
+      "onFail": { "goto": "implement", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
+    },
+    // When one Taster asks for changes, every finding of the four goes back, minor ones too.
+    {
+      "id": "taste",
+      "parallel": [
+        {
+          "id": "correctness",
+          "brewer": "taster",
+          "model": "standard",
+          "lens": "diff/correctness",
+          "effort": "larger",
+          "everyRound": true
+        },
+        {
+          "id": "acceptance",
+          "brewer": "taster",
+          "model": "standard",
+          "lens": "diff/acceptance",
+          "effort": "larger"
+        },
+        {
+          "id": "security",
+          "brewer": "taster",
+          "model": "standard",
+          "lens": "diff/security",
+          "effort": "larger"
+        },
+        {
+          "id": "design-conformance",
+          "brewer": "taster",
+          "model": "standard",
+          "effort": "moderate",
+          "lens": "diff/design-conformance"
+        }
+      ],
+      "onFindings": { "goto": "implement", "maxRounds": 3 }
+    },
+    // The fix of a check that fails on the pull request's head is pushed to the same pull request.
+    {
+      "action": "openPullRequest",
+      "onPullRequestFail": { "goto": "implement", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
+    }
+  ]
+}
