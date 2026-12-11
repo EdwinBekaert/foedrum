@@ -849,7 +849,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       cancel('1-1');
       await pass.poll();
       // One brews, and the new count is 2: a place is free, so the issue is ordered.
-      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 brewing half', '3-1 brewing half']);
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled half', '2-1 brewing half', '3-1 brewing half']);
     });
 
     it('holds the issue while as many brew as the lowered capacity, and orders it once one is left fewer', async () => {
@@ -862,10 +862,10 @@ describe('the limits of a pass (ADR 0217)', () => {
       cancel('1-1');
       await pass.poll();
       // One still brews, and the new count is 1: nothing starts.
-      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 brewing half']);
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled half', '2-1 brewing half']);
       cancel('2-1');
       await pass.poll();
-      assert.deepStrictEqual(lanes(), ['1-1 cancelled', '2-1 cancelled', '3-1 brewing half']);
+      assert.deepStrictEqual(lanes(), ['1-1 cancelled half', '2-1 cancelled half', '3-1 brewing half']);
     });
 
     it('refuses a capacity that is no whole number of batches when it is set, and keeps the one it had', async () => {
