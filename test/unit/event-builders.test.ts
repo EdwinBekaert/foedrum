@@ -48,7 +48,7 @@ const proofApprovedOverrides = {
     attempt: 2,
     upTo: '2031-01-02T03:04:05.000Z',
     by: 'grace',
-    via: 'dashboard',
+    via: 'dashboard' as const,
   },
 };
 const overrides: OverrideTable = {
