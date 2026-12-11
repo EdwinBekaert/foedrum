@@ -88,6 +88,9 @@ GitHub shows a parse error instead of a mermaid picture that breaks its syntax, 
 - In a `sequenceDiagram`, `;` ends a statement and `#` starts an entity code, so neither may appear
   in a message or a note: write `,` instead, or `#59;` for a semicolon you need.
 - In a `flowchart`, quote every node and edge label, always: `A["f(x) > 0"]`, `B{"ready?"}`, `-->|"yes"|`. A bare label breaks as soon as it holds `( ) [ ] { } < > |`, and a quoted one never does; write a `"` inside it as `#quot;`.
+- In a `flowchart`, give every node a plain id that is no mermaid word (`end`, `graph`, `subgraph`,
+  `style`, `class`): write `done`, not `end`, and never start an id with `o` or `x` right after a
+  link, which turns the link into a circle or cross edge.
 - Use `<br/>` for a line break, never a real newline inside a label.
 - Read the block once more for these before posting it.
 
