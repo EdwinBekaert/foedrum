@@ -2,6 +2,7 @@
 // Node's `tty.WriteStream` behind `LiveTerminal` and `LiveLinesTerminal`, given only when standard
 // output is a TTY, `TERM` is not `dumb` and `CI` is not set.
 
+import { realTimers, type Timers } from '../platform/processes.ts';
 import type { LiveLinesTerminal, LiveTerminal } from './serve.ts';
 
 /** The part of `tty.WriteStream` the live line and the board use. */
@@ -38,15 +39,37 @@ export interface BoardTerminal {
  * takes at the width now.
  */
 const backUp = (stream: TerminalStream, shown: readonly string[]): void => {
-  const width = stream.columns;
-  const up = shown.reduce(
-    (sum, line) =>
-      sum + (width === undefined || width < 1 ? 1 : Math.max(1, Math.ceil(line.length / width))),
-    0,
-  );
-  if (up > 1) stream.moveCursor(0, 1 - up);
+  const up = rowsUp(stream.columns, shown);
+  if (up > 0) stream.moveCursor(0, -up);
   stream.cursorTo(0);
 };
+
+/** The screen rows from the last of the `shown` lines up to the first, at the width `width` now. */
+const rowsUp = (width: number | undefined, shown: readonly string[]): number =>
+  Math.max(
+    0,
+    shown.reduce(
+      (sum, line) =>
+        sum + (width === undefined || width < 1 ? 1 : Math.max(1, Math.ceil(line.length / width))),
+      0,
+    ) - 1,
+  );
+
+/**
+ * `drawOver`'s moves and clears as the escapes a terminal reads, in one string: written at once, a
+ * frame never shows half drawn (#1771).
+ */
+const frameOver = (
+  width: number | undefined,
+  shown: readonly string[],
+  lines: readonly string[],
+): string => {
+  const up = rowsUp(width, shown);
+  return `${up > 0 ? `\x1b[${up}A` : ''}\r${lines.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
+};
+
+/** How long a burst of lasting lines lasts: the lines are drawn again once, when it is over. */
+const BURST_MS = 50;
 
 /**
  * Draws `lines` over the `shown` ones: back up to the first, then each line over the old one with
@@ -146,17 +169,21 @@ export const liveLinesTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform,
+  timers: Timers = realTimers,
 ): StdoutLinesTerminal | undefined => {
   if (!takesLive(stream, env)) return undefined;
   // The lines on screen now, so a lasting line from anywhere can go above them.
   let shown: readonly string[] = [];
-  const clear = (): void => {
+  // While a burst of lasting lines is on, the lines to draw once it is over, if any (#1771).
+  let burst: { lines: readonly string[] | undefined } | undefined;
+  const erase = (): void => {
+    if (shown.length === 0) return;
     backUp(stream, shown);
     stream.clearScreenDown();
     shown = [];
   };
-  const redraw = (lines: readonly string[]): void => {
-    drawOver(stream, shown, lines);
+  const draw = (lines: readonly string[]): void => {
+    stream.write(frameOver(stream.columns, shown, lines));
     shown = lines;
   };
   return {
@@ -164,13 +191,32 @@ export const liveLinesTerminal = (
     columns: () => stream.columns,
     rows: () => stream.rows,
     onResize: resizing(stream),
-    clear,
-    redraw,
+    // Cleared to stop, the lines are not drawn again when the burst is over.
+    clear: () => {
+      if (burst !== undefined) burst.lines = undefined;
+      erase();
+    },
+    redraw: (lines) => {
+      if (burst === undefined) draw(lines);
+      else burst.lines = lines;
+    },
+    // The lines are drawn again once, when the burst the line starts or is part of is over.
     print: (line) => {
       const live = shown;
-      if (live.length > 0) clear();
+      erase();
       stream.write(`${line}\n`);
-      if (live.length > 0) redraw(live);
+      if (burst === undefined) {
+        const started: { lines: readonly string[] | undefined } = { lines: undefined };
+        burst = started;
+        timers.set(() => {
+          burst = undefined;
+          // The lines are for display: one that cannot be drawn ends nothing.
+          try {
+            if (started.lines !== undefined) draw(started.lines);
+          } catch {}
+        }, BURST_MS);
+      }
+      if (live.length > 0) burst.lines = live;
     },
   };
 };
