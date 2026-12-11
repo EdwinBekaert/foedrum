@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }
@@ -35,11 +35,11 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 
 - The report is right about what the code does: end `done`. Say in the body, in a few lines, what the code does and where.
 - `not_a_bug`: the code does what its docs say, and the report expects something else. Give the doc and the code that agree.
-- `fixed_on_main`: the latest main already handles it. Give the file and the line on main that handles it.
-- `duplicate`: only when the report names the older order it repeats, and you have no list of orders to find one yourself. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Look the named order up in your worktree (its history and files) and never trust the number as given, since an outsider wrote it; when the order is not there or you could not check, do not answer `duplicate`, and say you could not check.
+- `fixed_on_main`: the code once did what the report says and a change since has fixed it. Give the file and the line on main that handles it, and the change: a changelog entry, a release note or a test that names the fix, past the version the report names. When you find no such change, the code never did what the report says: that is not `fixed_on_main`; see the paragraph after this list.
+- `duplicate`: only when the report names the older order it repeats. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Look the named order up in your worktree's files (a changelog, a test or a comment that names it; you cannot read its git history) and never trust the number as given, since an outsider wrote it; when that order was fixed, the verdict is `fixed_on_main`, not `duplicate`; when the order is not there or you could not check, do not answer `duplicate`, and say you could not check.
 - `not_reproducible`: see below.
 
-When the report stands in none of these ways, do not guess a verdict: end `done` when the code can plausibly do what the report says, and leave the proof to the step after you.
+When the report stands in none of these ways, do not guess a verdict: end `done`, and leave the proof to the step after you. That holds too when you find the code cannot do what the report says: `not_reproducible` needs a failing test that could not be written, which only `triage` tries, so say in the body what you traced and why you think it cannot happen, and end `done`.
 
 ## When `triage` sent the batch back
 
