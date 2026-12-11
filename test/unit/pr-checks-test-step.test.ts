@@ -206,7 +206,9 @@ describe('recordChecks and the repository’s CI test step (#1758, amends ADR 05
     const broken = fakeReader([failedJob('ci / test', 9)], { 9: new Error('GitHub answered 502') });
     await pass(broken.reader);
     assert.equal(failures.length, 1);
-    assert.equal((failures[0]?.error as Error).message, 'GitHub answered 502');
+    const error = failures[0]?.error;
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, 'GitHub answered 502');
     assert.deepStrictEqual(types(), []);
     await pass(fakeReader([failedJob('ci / test', 9)], { 9: failedBefore }).reader);
     assert.deepStrictEqual(types(), ['pull_request.checks_finished']);
