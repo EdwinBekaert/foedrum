@@ -107,6 +107,9 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
       const tip = await mergeHead(path, signal);
       return tip === undefined ? undefined : { tip, files: await unmergedFiles(path, signal) };
     },
+    dirty: async () => {
+      throw new Error('not implemented');
+    },
     merge: async (path, commit, message, signal, keep = false) => {
       // A commit of its own, also when the start is behind the base, and no editor.
       const args = ['merge', '--no-ff', '--no-edit', '--no-verify', '-m', message];

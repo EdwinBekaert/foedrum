@@ -151,6 +151,8 @@ export const siblingSection = (
   state: State,
   batchId: string,
   visibility: VisibilityOf,
+  /** The Brewery's repository, `owner/name`, which names a sub-order with no pull request yet. */
+  _brewery?: string,
 ): string | undefined => {
   const batch = state.batches.get(batchId);
   if (batch === undefined || batch.repo !== undefined) return undefined;
@@ -246,6 +248,8 @@ export interface SiblingEffectsOptions {
   host: Pick<PullRequestHost, 'body' | 'update'>;
   /** Which target repositories the section may name in a public pull request. */
   visibility: VisibilityOf;
+  /** The Brewery's repository, `owner/name`, as `siblingSection` takes it. */
+  brewery?: string;
 }
 
 /** A revision that is due: the pull request it goes on, and the section it writes. */

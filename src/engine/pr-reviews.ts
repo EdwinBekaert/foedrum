@@ -28,12 +28,15 @@ export interface ReadReview {
 export interface PullRequestReviewReader {
   /** Every review of the pull request at `url`, oldest first, page after page. */
   reviews(url: string, signal?: AbortSignal): Promise<readonly ReadReview[]>;
-  /** The comments of review `review`, as many as a record keeps, and how many more. */
+  /**
+   * The new line comments of review `review`, as many as a record keeps, and how many more. A
+   * reply in an existing thread is none of them: `replies` counts them, when there are any.
+   */
   comments(
     url: string,
     review: number,
     signal?: AbortSignal,
-  ): Promise<{ comments: readonly ReviewComment[]; more?: number }>;
+  ): Promise<{ comments: readonly ReviewComment[]; more?: number; replies?: number }>;
 }
 
 export interface ReviewReadOptions {

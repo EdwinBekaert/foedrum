@@ -45,6 +45,8 @@ export interface WorktreeMerge {
   abort(path: string, signal?: AbortSignal): Promise<void>;
   /** The merge in progress in the worktree, with the files still unmerged; none when none is. */
   pending(path: string, signal?: AbortSignal): Promise<PendingMerge | undefined>;
+  /** Whether the worktree holds a change: a file modified, staged or untracked. */
+  dirty(path: string, signal?: AbortSignal): Promise<boolean>;
   /**
    * Merges `commit` into HEAD as a commit of its own with `message`; on a conflict, the files it
    * conflicts in, with the merge aborted, or with `keep` the merge left in progress with the
