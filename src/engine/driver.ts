@@ -27,8 +27,11 @@ import {
   type BaseMerge,
   baseMergeKey,
   baseMergeTarget,
+  cleanWorktree,
   mergeEnding,
   mergeRouteOf,
+  nothingToBlend,
+  startedWorktreePath,
   startMergeOf,
   startsWithMerge,
   unconcludedMerge,
@@ -66,7 +69,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
-import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
+import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
   afterDriverStop,
@@ -1053,25 +1056,43 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return false;
   };
 
+  /** The folder the started attempt `ref` runs in. */
+  const worktreeOf = (state: State, ref: AttemptRef): string | undefined =>
+    startedWorktreePath(attemptOf(state, ref));
+
   /**
    * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
-   * unconcluded in its worktree. Never throws: git that cannot answer fails it the same.
+   * unconcluded in its worktree, and a blend's `unchanged` made a success when its merge was
+   * concluded before it ran. Never throws: git that cannot answer fails it the same.
    */
   const concluded = async (ref: AttemptRef, end: AttemptEnd): Promise<AttemptEnd> => {
-    if (end.ending.kind !== 'succeeded' || worktrees.length === 0) return end;
+    const { ending } = end;
+    const unchanged = ending.kind === 'blocked' && ending.blockerKind === 'unchanged';
+    if ((ending.kind !== 'succeeded' && !unchanged) || worktrees.length === 0) return end;
     try {
       const state = log.state();
       const result = startMergeOf(state, ref);
+      if (ending.kind === 'blocked') {
+        const batch = state.batches.get(ref.batchId);
+        const name = attemptRecipeOf(state, ref);
+        const sentOnly =
+          batch !== undefined &&
+          name !== undefined &&
+          recipes.find(name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
+        // Nothing in progress and no change but the step's own out doc, which its brewer wrote there.
+        const clean = async (): Promise<boolean> => {
+          const { merge } = repositoryOf(state, ref.batchId, worktrees);
+          return cleanWorktree(merge, worktreeOf(state, ref), limits(ref).outDoc.file);
+        };
+        // Git that cannot answer leaves the end as the brewer gave it, never a retry of the blend.
+        const nothing = await nothingToBlend({ sentOnly, start: result, clean }).catch(() => false);
+        if (!nothing) return end;
+        const output = { status: 'done', summary: ending.summary, assumptions: [] };
+        return { ...end, ending: { kind: 'succeeded', output } };
+      }
       if (result?.kept === undefined) return end;
       const { merge } = repositoryOf(state, ref.batchId, worktrees);
-      const attempt = state.batches
-        .get(ref.batchId)
-        ?.steps.get(ref.stepId)
-        ?.attempts.get(ref.attempt);
-      const path =
-        attempt?.phase === 'started'
-          ? (attempt.worktree?.path ?? attempt.session?.worktree)
-          : undefined;
+      const path = worktreeOf(state, ref);
       if (merge === undefined || path === undefined) return end;
       const reason = await unconcludedMerge(merge, path, result);
       return reason === undefined

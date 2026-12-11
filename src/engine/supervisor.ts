@@ -13,6 +13,7 @@ import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  mergedWhileStuck,
   neverRanDue,
   pullRequestProblem,
   pullRequestRoute,
@@ -176,6 +177,11 @@ export const planTick = (input: TickInput): TickPlan => {
   }
   for (const batch of state.batches.values()) {
     reading(batch.id, () => fixCommand(state, batch, recipes));
+  }
+  for (const batch of state.batches.values()) {
+    reading(batch.id, () =>
+      mergedWhileStuck(batch).length > 0 ? { kind: 'end_merged', batchId: batch.id } : undefined,
+    );
   }
   return {
     commands: [...commands.values(), ...siblingsLost],

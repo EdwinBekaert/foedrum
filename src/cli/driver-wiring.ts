@@ -414,7 +414,11 @@ export const wireDriver = async (
   );
   await visibilities.read(signal);
   // Each sub-order pull request's section naming its order's others, as they open and end.
-  const siblings = siblingEffects({ host: pullRequests, visibility: visibilities.of });
+  const siblings = siblingEffects({
+    host: pullRequests,
+    visibility: visibilities.of,
+    brewery: setup.brewery,
+  });
   // A Brewery issue whose batch's pull requests merged, closed with a comment.
   const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
   // Who approves a claimed order's issue, and by which labels.

@@ -94,6 +94,7 @@ import {
   fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
+  mergedWhileStuck,
   neverRanAgain,
   neverRanDue,
   noRerunWhy,
@@ -353,7 +354,9 @@ export type EngineCommand =
    * The supervisor found the failed checks on `head` of the batch's open pull request judged not
    * this change's by the round that went back for them: they run again, once.
    */
-  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string };
+  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string }
+  /** Every pull request a Stuck batch was sent back from merged: it is done, as one on tap is. */
+  | { kind: 'end_merged'; batchId: string };
 
 /**
  * What is wrong with an open pull request that sends its batch back
@@ -700,6 +703,17 @@ function run(draft: Draft, command: Command): Event[] {
     case 'rerun_checks':
       rerunChecks(draft, command);
       break;
+    case 'end_merged': {
+      const { batchId } = command;
+      const pullRequests = mergedWhileStuck(draft.batch(batchId));
+      if (pullRequests.length === 0) {
+        throw new Refusal(
+          `batch ${batchId} is not Stuck with every pull request it was sent back from merged`,
+        );
+      }
+      draft.push({ type: 'batch.on_tap', batchId, pullRequests });
+      break;
+    }
     case 'retry': {
       const { batchId, by, via } = command;
       const { reason } = stuckLane(draft.batch(batchId), 'retry');
