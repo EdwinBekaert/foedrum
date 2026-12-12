@@ -1268,6 +1268,9 @@ function proveRules(
   return proofs.length > 0;
 }
 
+const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
+  a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
 /** The sources the rule `id` of `question` cites that a prove attempt can run again, in its order. */
 function provableSources(state: State, question: Question, id: string): ProposalSource[] {
   const lesson = question.lessons?.find((each) => each.id === id);
@@ -1310,13 +1313,7 @@ function proveNext(
   );
   const next = asked.outcome.questions
     .flatMap((question) => provableSources(draft.state, question, proof.proposal))
-    .find(
-      (each) =>
-        !tried.some(
-          (was) =>
-            was.batch === each.batch && was.step === each.step && was.attempt === each.attempt,
-        ),
-    );
+    .find((each) => !tried.some((was) => sameSource(was, each)));
   if (next === undefined) return false;
   schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
   return true;
@@ -3147,9 +3144,7 @@ function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: numb
   const own = [...step.attempts].filter(
     ([, each]) =>
       each.proof?.proposal === proof.proposal &&
-      each.proof.source.batch === proof.source.batch &&
-      each.proof.source.step === proof.source.step &&
-      each.proof.source.attempt === proof.source.attempt &&
+      sameSource(each.proof.source, proof.source) &&
       inListRound(batch, recipe, stepId, each),
   );
   return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
