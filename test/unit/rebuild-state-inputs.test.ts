@@ -81,16 +81,11 @@ const brewed = (
   more: {
     commit?: string;
     output?: Extract<StepOutcome, { kind: 'succeeded' }>['output'];
-    route?: { from: string; why: 'findings' | 'failed' };
     heard?: { repo: string; issue: number; id: number }[];
     handover?: string[];
   } = {},
 ): Event[] => [
-  eventBuilders['step.scheduled']({
-    ...at,
-    deadlineAt,
-    ...(more.route === undefined ? {} : { route: more.route }),
-  }),
+  eventBuilders['step.scheduled']({ ...at, deadlineAt }),
   eventBuilders['step.started']({
     ...at,
     at: hour(from),
@@ -521,7 +516,7 @@ describe('rebuildInputs replays the inputs the Maltsters read', () => {
   });
 });
 
-describe('rebuildInputs replays the inputs a Brewmaster read when a findings route sent it back', () => {
+describe('rebuildInputs replays the inputs a Brewmaster read when a person chose its step to correct the plan', () => {
   const brewmaster = brewerOf('brewmaster', [
     asked.order,
     { name: 'repositories', from: 'repositories' },
@@ -529,16 +524,19 @@ describe('rebuildInputs replays the inputs a Brewmaster read when a findings rou
     { name: 'subOrderLines', from: 'sub-order-lines' },
     { name: 'plan', from: 'plan' },
   ]);
-  const loaded = loadedOf([brewerStep('plan', 'brewmaster')], [brewmaster]);
+  const fix = brewerStep('fix', 'brewmaster', {
+    interactive: true,
+    prompt: 'Walk the plan through with me.',
+    chosenBy: 'lauter',
+  });
+  const loaded = loadedOf([brewerStep('plan', 'brewmaster'), fix], [brewmaster]);
   const firstPlan = '# The first plan\n';
   const run = (more: Partial<Replay> = {}) =>
     replay({
       loaded,
       before: [...ordered(), ...brewed(ref('plan'), 5, 6, { output: planOutput })],
-      original: brewed(ref('plan', 2), 10, undefined, {
-        route: { from: 'taste', why: 'findings' },
-      }),
-      ref: ref('plan', 2),
+      original: brewed(ref('fix'), 10, undefined),
+      ref: ref('fix'),
       finishedAt: 11,
       disk: {
         [join(treeOf('plan', 1), 'brewmaster.md')]: copy(firstPlan),
@@ -572,8 +570,8 @@ describe('rebuildInputs replays the inputs a Brewmaster read when a findings rou
   it('reads the plan of the attempt that was the latest when it started, not one a later attempt wrote', async () => {
     const replayed = await run({
       after: ({ events, disk }) => {
-        events.push(...brewed(ref('plan', 3), 14, 15, { output: planOutput }));
-        disk.set(keptAs('12-1', 'plan', 3), copy('# The third plan\n'));
+        events.push(...brewed(ref('plan', 2), 14, 15, { output: planOutput }));
+        disk.set(keptAs('12-1', 'plan', 2), copy('# The second plan\n'));
       },
     });
     assertSameRead(replayed, names);
@@ -627,7 +625,7 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
     const replayed = await run();
     assert.match(
       textOf(replayed.rebuilt, 'repositories') ?? '',
-      /- acme\/api, base origin\/main: read it in api\/\n- acme\/web, base origin\/trunk: read it in acme\.web\/\n/,
+      /- acme\/api, base origin\/main: read it in api\/\n- acme\/web, base origin\/trunk: read it in acme\.web\//,
     );
   });
 
