@@ -141,13 +141,20 @@ const under = (path: string, folder: string): boolean => {
   return lower === folderLower || lower.startsWith(`${folderLower}/`);
 };
 
+// Each sub-order writes its decision records under its own id (ADR 1455), so two never write one.
+const RECORDS = 'docs/adr';
+
 /**
  * Whether two sub-orders share a path, or one a path under a folder the other touches. One without
- * `touches` overlaps none.
+ * `touches` overlaps none, and the decision records folder is no overlap.
  */
 const overlap = (one: SubOrder, other: SubOrder): boolean =>
   sameRepo(one.repo, other.repo) &&
-  (one.touches ?? []).some((a) => (other.touches ?? []).some((b) => under(a, b) || under(b, a)));
+  (one.touches ?? [])
+    .filter((a) => !under(a, RECORDS))
+    .some((a) =>
+      (other.touches ?? []).some((b) => !under(b, RECORDS) && (under(a, b) || under(b, a))),
+    );
 
 /**
  * The sub-orders that have a batch Ordered or Brewing, with that batch's id. An Ordered one counts,
