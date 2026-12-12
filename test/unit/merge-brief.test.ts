@@ -3059,7 +3059,7 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
     });
 
-    it('records a draft it finds a draft already, without turning it', async () => {
+    it('records a draft it finds a draft already as held, without turning it', async () => {
       nip();
       const { drafts, asked, set } = fakeDrafts();
       finished([passed('ci/test')]);
@@ -3068,7 +3068,7 @@ describe('the merge brief (ADR 0225)', () => {
       set(true);
       assert.deepStrictEqual(await both(drafts), ['brief.1.hidden', 'brief.1.draft.1']);
       assert.ok(!asked.includes(`markDraft ${url}`));
-      assert.deepStrictEqual(log.state().effects.get(keyOf('brief.1.draft.1')), { draft: true });
+      assert.deepStrictEqual(log.state().effects.get(keyOf('brief.1.draft.1')), { held: true });
     });
 
     it('keeps a pull request a person turned back into a draft a draft when its next brief is current, and the brief still posts', async () => {
