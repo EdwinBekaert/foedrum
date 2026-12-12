@@ -1171,8 +1171,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * The tip of the branch a brewer's attempt `ref` succeeded on, read before the cleanup removes
-   * the branch, so its step's commits end there once it is gone (ADR 0478): the branch of the
+   * The tip of the branch a brewer's attempt `ref` succeeded or ended blocked on findings on, read
+   * before the cleanup removes the branch, so its step's commits end there once it is gone
+   * (ADR 0478), and the Gauger's round routed back starts there (ADR 1798d): the branch of the
    * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
    * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
    * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
@@ -1182,7 +1183,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     ref: AttemptRef,
     end: AttemptEnd,
   ): Promise<{ end: AttemptEnd; tip?: string }> => {
-    if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return { end };
+    const { ending } = end;
+    const kept =
+      ending.kind === 'succeeded' ||
+      (ending.kind === 'blocked' && ending.blockerKind === 'findings');
+    if (!kept || !brews(ref) || worktrees.length === 0) return { end };
     const state = log.state();
     if (inCheckouts(state, ref.batchId)) return { end };
     const { manager } = repositoryOf(state, ref.batchId, worktrees);

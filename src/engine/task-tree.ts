@@ -1,9 +1,9 @@
 // Where a new attempt's worktree starts: at the batch's task tree, the commits of the steps before
-// it, or for the step a red proof proves, at its own latest success. Pure;
-// the worktree manager resolves the revision after its fetch.
+// it, or for the step a red proof proves, at the tip of a later round that ended blocked on
+// findings. Pure; the worktree manager resolves the revision after its fetch.
 
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
-import type { Batch } from './fold.ts';
+import { type Batch, onFindings } from './fold.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { ranIn } from './session-resume.ts';
 
@@ -56,30 +56,56 @@ export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boo
 };
 
 /**
- * The revision a new attempt at `stepId` of `batch` starts at: for the step a red proof
- * proves (`proven`), once it succeeded in the batch's current run and while no open pull request
- * sent the batch back, where its latest success ended, so its new commits come before the code;
- * else the task tree.
+ * The latest attempt of the batch's current run that ended blocked on findings and recorded a
+ * tip, after the task tree's attempt: the code a brewer committed before it asked for a test to
+ * change. Its end passed the tests guard, which reads a blocked end like a success.
+ */
+const blockedAfterTaskTree = (
+  batch: Batch,
+  repository: { readonly repo: string },
+): { stepId: string; attempt: number } | undefined => {
+  const path = batch.path ?? [];
+  const { taskTree } = batch;
+  const treeAt =
+    taskTree?.kind === 'attempt'
+      ? path.findIndex(
+          ({ stepId, attempt }) => stepId === taskTree.stepId && attempt === taskTree.attempt,
+        )
+      : -1;
+  for (const each of path.slice(Math.max(batch.runFrom ?? 0, treeAt + 1)).reverse()) {
+    const step = batch.steps.get(each.stepId);
+    const attempt = step?.attempts.get(each.attempt);
+    if (
+      step === undefined ||
+      attempt?.phase !== 'finished' ||
+      !onFindings(attempt.outcome) ||
+      attempt.tip === undefined
+    ) {
+      continue;
+    }
+    const ran = ranIn(step, attempt);
+    return ran !== undefined && sameRepo(ran.worktree.repo, repository.repo)
+      ? { stepId: each.stepId, attempt: ran.attempt }
+      : undefined;
+  }
+  return undefined;
+};
+
+/**
+ * The revision a new attempt of `batch` starts at: the task tree, the latest code. For the step a
+ * red proof proves (`proven`), while no open pull request sent the batch back, the tip of a later
+ * round that ended blocked on findings instead, so its commits are held.
  */
 export const attemptStart = (
   batch: Batch,
-  stepId: string,
+  _stepId: string,
   repository: { readonly repo: string; readonly base: string },
   proven: boolean,
 ): string => {
-  const step = batch.steps.get(stepId);
   // An open pull request's branch holds the code already, and is never pushed again without it.
-  if (!proven || step === undefined || sentBackFrom(batch).size > 0) {
-    return taskTreeStart(batch, repository);
-  }
-  const done = [...step.attempts.values()].findLast(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-  const ran = done === undefined ? undefined : ranIn(step, done);
-  const current = done !== undefined && inCurrentRun(batch, stepId, done.attempt);
-  if (ran === undefined || !current || !sameRepo(ran.worktree.repo, repository.repo)) {
-    return taskTreeStart(batch, repository);
-  }
+  if (!proven || sentBackFrom(batch).size > 0) return taskTreeStart(batch, repository);
+  const blocked = blockedAfterTaskTree(batch, repository);
+  if (blocked === undefined) return taskTreeStart(batch, repository);
   // Built from the attempt, never the recorded branch.
-  return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt })}`;
+  return `refs/heads/${attemptBranch({ batchId: batch.id, ...blocked })}`;
 };

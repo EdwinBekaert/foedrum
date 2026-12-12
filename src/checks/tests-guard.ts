@@ -238,7 +238,15 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
-    if (end.ending.kind !== 'succeeded') return end;
+    // A round that ends blocked on findings is read as a success: the Gauger's next round starts at
+    // its tip (ADR 1798d).
+    const { ending } = end;
+    if (
+      ending.kind !== 'succeeded' &&
+      !(ending.kind === 'blocked' && ending.blockerKind === 'findings')
+    ) {
+      return end;
+    }
     const of = protects(ref);
     if (of === undefined) return end;
     const batch = state().batches.get(ref.batchId);

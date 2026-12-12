@@ -84,8 +84,8 @@
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     {
-      // A survivor round starts at the Gauger's own latest success, without the code: it adds the
-      // tests that catch the survivors, and Cellarman writes the code again.
+      // A survivor round starts at the task tree, the latest code: it adds the tests that catch the
+      // survivors, and Cellarman writes the code again from the red proof's tip (ADR 1798d).
       "id": "mutants",
       "brewer": "brett",
       "model": "standard",
