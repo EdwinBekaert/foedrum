@@ -820,6 +820,20 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
     assert.doesNotMatch(textOf(replayed.rebuilt, 'learnings') ?? '', /second round/);
   });
 
+  it("holds no line a later attempt of the original's own step handed over", async () => {
+    const replayed = await crop({
+      after: ({ events }) => {
+        events.push(
+          ...brewed(ref('brew', 2), 14, 15, { handover: ['Handed over by the next brew attempt'] }),
+        );
+      },
+    });
+    assertSameRead(replayed, names);
+    const learnings = textOf(replayed.rebuilt, 'learnings') ?? '';
+    assert.match(learnings, /Name every stub in the order/);
+    assert.doesNotMatch(learnings, /next brew attempt/);
+  });
+
   it("still tells a fresh cropper every batch's line as the store stands, a batch that handed over since the last cropper too: regression test", async () => {
     const world: World = {
       events: [
@@ -878,8 +892,8 @@ describe('rebuildInputs replays the checks that ran on the commit the original s
     [brewerStep('green', 'sampler'), brewerStep('brew', 'sampler')],
     [sampler],
   );
-  const check = (attempt: number, from: number, exit: 0 | 1): Event[] => {
-    const green = ref('green', attempt);
+  const check = (attempt: number, from: number, exit: 0 | 1, stepId = 'green'): Event[] => {
+    const green = ref(stepId, attempt);
     return [
       eventBuilders['step.scheduled']({ ...green, deadlineAt }),
       eventBuilders['step.started']({
@@ -887,8 +901,8 @@ describe('rebuildInputs replays the checks that ran on the commit the original s
         at: hour(from),
         worktree: {
           repo: 'acme/api',
-          path: treeOf('green', attempt),
-          branch: `foedrum/12-1/green/${attempt}`,
+          path: treeOf(stepId, attempt),
+          branch: `foedrum/12-1/${stepId}/${attempt}`,
           commit: head,
         },
       }),
@@ -937,5 +951,28 @@ describe('rebuildInputs replays the checks that ran on the commit the original s
     assertSameRead(replayed, ['order', 'checks']);
     assert.match(textOf(replayed.rebuilt, 'checks') ?? '', /passed/);
     assert.doesNotMatch(textOf(replayed.rebuilt, 'checks') ?? '', /failed/);
+  });
+
+  it("holds no reading of a later attempt of the original's own step that checked the same commit", async () => {
+    const replayed = await run({
+      after: ({ events }) => {
+        events.push(...check(2, 14, 1, 'brew'));
+      },
+    });
+    assertSameRead(replayed, ['order', 'checks']);
+    const checks = textOf(replayed.rebuilt, 'checks') ?? '';
+    assert.match(checks, /- Step green:\n\s+- .*passed/);
+    assert.doesNotMatch(checks, /Step brew/);
+  });
+
+  // The fresh attempt was its step's latest, with no reading yet: a check an earlier attempt of the
+  // same step ran on the commit is no check it read, and the rebuild keeps the original as it was.
+  it("reads no checks from an earlier attempt of the original's own step, whose latest attempt the original was: regression test", async () => {
+    const replayed = await run({
+      original: brewed(ref('green', 2), 10, undefined, { commit: head }),
+      ref: ref('green', 2),
+    });
+    assertSameRead(replayed, ['order']);
+    assert.equal(textOf(replayed.rebuilt, 'checks'), undefined);
   });
 });
