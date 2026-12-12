@@ -572,11 +572,12 @@ describe('learningQuestion: the proof marks only what the check and the store gi
     assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 
-  it('shows no mark of a guidance change, which no prove attempt runs', () => {
+  it('says a guidance change that cites no Innkeeper attempt has none to compare (ADR 1455)', () => {
     const guidance = proposalOf(RULE, 'A poll needs a deadline', [SOURCE], { kind: 'guidance' });
     const { options } = marked(guidance);
     assert.match(options[0] ?? '', /^1\. guidance: A poll needs a deadline/);
-    assert.doesNotMatch(options[0] ?? '', /proof/);
+    assert.match(options[0] ?? '', /proof: no Innkeeper attempt to compare$/);
+    assert.doesNotMatch(options[0] ?? '', /mistake/);
   });
 
   it('shows no mark of a curation, which cites no source', () => {
