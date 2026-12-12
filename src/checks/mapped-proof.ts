@@ -456,9 +456,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);
     }
-    // A file the batch itself added is as much its own to update as one the base holds; an edit
-    // names an old path, so it is not an addition.
-    const files = new Set([...atBase.files, ...addedPaths(whole)]);
+    // A file an earlier round added is as much the batch's own to update as one the base holds; an
+    // edit names an old path, so it is not an addition, and the round's own additions are not earlier.
+    const earlier = whole.slice(0, whole.length - changed.files.length);
+    const files = new Set([...atBase.files, ...addedPaths(earlier)]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
