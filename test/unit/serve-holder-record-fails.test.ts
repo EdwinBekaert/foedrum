@@ -48,7 +48,14 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
       createCommandLog({ store: f.store, recipes: f.setup.recipes }).state().batches.get(batchId)
         ?.lane.kind;
     const file = { text: config({ concurrency: 1 }) };
-    const broken = { ...f.lock, record: () => assert.fail('disk full') };
+    let tries = 0;
+    const broken = {
+      ...f.lock,
+      record: () => {
+        tries++;
+        assert.fail('disk full');
+      },
+    };
     let now = t0.getTime();
     let waits = 0;
     const code = await runServe(
@@ -73,5 +80,51 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
     const said = f.lines.filter((line) => line.includes('the holder file could not record'));
     assert.equal(said.length, 1, f.lines.join('\n'));
     assert.match(said[0] ?? '', /disk full/);
+    // The same count is written again at every tick it is not recorded, in silence.
+    assert.ok(tries > 1, `tries: ${tries}`);
+  });
+
+  it('writes the count again at the next tick when a write failed, so status names it', async () => {
+    const result = serveSetup(
+      serveInputs({
+        files: {
+          ...serveInputs().files,
+          config: config({ concurrency: 1 }),
+          local: local({ workRoot: f.dir.path }),
+        },
+      }),
+    );
+    assert.equal(result.kind, 'ready');
+    f.setup = result.kind === 'ready' ? result.setup : assert.fail();
+    f.store = { ...openSqliteEventStore(':memory:'), close: () => void f.closed++ };
+    const file = { text: config({ concurrency: 1 }) };
+    const written: number[] = [];
+    let failures = 1;
+    const flaky = {
+      ...f.lock,
+      record: (counts: { concurrency: number }) => {
+        if (failures-- > 0) assert.fail('disk full');
+        written.push(counts.concurrency);
+      },
+    };
+    let now = t0.getTime();
+    let waits = 0;
+    await runServe(
+      { ...f.setup, intake: { ...f.setup.intake, pollEveryMs: 0 } },
+      f.shell({
+        fetch: fakeGitHubApi({ login: 'ann', issues: {} }).fetch,
+        runner: () => hanging,
+        lock: () => flaky,
+        configText: () => file.text,
+        clock: () => new Date(now),
+        wait: async () => {
+          waits++;
+          now += 5000;
+          if (waits === 2) file.text = config({ concurrency: 2 });
+          if (written.length > 0 || waits > 50) f.controller.abort();
+        },
+      }),
+    );
+    assert.deepStrictEqual(written, [2]);
   });
 });

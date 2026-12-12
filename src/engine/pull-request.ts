@@ -81,8 +81,8 @@ export const allowedPushKey = (batchId: string, round = 1): BatchEffectKey => ({
 });
 
 /**
- * The effect that pushes `round` once more at a person's `n`th retry of a push the remote refused:
- * `push.again.<n>`, then `push.<round>.again.<n>`.
+ * The effect that pushes `round` once more at a person's `n`th retry of a push the remote refused or
+ * a branch another pull request holds: `push.again.<n>`, then `push.<round>.again.<n>`.
  */
 export const againPushKey = (batchId: string, round: number, n: number): BatchEffectKey => ({
   batchId,
@@ -110,7 +110,8 @@ export const retriesPushed = (state: State, batchId: string, round: number): num
 /**
  * What the ledger recorded for each push of `batchId`, round by round from the first, as far as
  * they go: a round pushes only after the one before, a round's push after an allowance stands for
- * its refused one, and its latest push after a retry stands for the one the remote refused. Unread
+ * its refused one, and its latest push after a retry stands for the one the remote refused or a held
+ * branch stopped. Unread
  * here: each reader passes over a result that is no push.
  */
 export const recordedPushes = (state: State, batchId: string): unknown[] =>

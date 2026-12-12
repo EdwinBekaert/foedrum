@@ -205,7 +205,7 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
-      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again. */
+      /** The push the remote refused or another pull request's branch held, on an openPullRequest action's end: a retry pushes it again. */
       rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause. */
       conflict?: { tip: string };

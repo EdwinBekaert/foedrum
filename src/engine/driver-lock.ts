@@ -10,18 +10,11 @@
 // closes; any other open and close in the same process, even a read, would free the lock while the
 // driver still runs.
 
-import {
-  linkSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
+import { replaceFileSync } from '../platform/replace-file.ts';
 import { Repo } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -74,6 +67,8 @@ export interface DriverLockOptions {
   concurrency?: number;
   /** Takes the lock file's lock; default `takeFileLock`. A test's fake sees the order of the release. */
   takeLock?: (path: string, waitMs: number) => FileLock | undefined;
+  /** Renames the holder file's partial copy over it; default `renameSync`. A test's fake fails it. */
+  rename?: (from: string, to: string) => void;
 }
 
 /** The work root belongs to another Brewery. */
@@ -235,6 +230,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     concurrency,
     checkConcurrency,
     takeLock = takeFileLock,
+    rename,
   } = options;
   if (!Repo.safeParse(brewery).success) {
     throw new Error(`The Brewery ${JSON.stringify(brewery)} is no owner/name`);
@@ -293,7 +289,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       // Renamed over the file: `foedrum status` reads it while serve runs, never half written.
       const partial = `${holderPath}.tmp`;
       writeFileSync(partial, `${JSON.stringify({ pid, startedAt, ...counts })}\n`);
-      renameSync(partial, holderPath);
+      replaceFileSync(partial, holderPath, rename === undefined ? {} : { rename });
     },
     release() {
       if (!held) return;

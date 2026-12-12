@@ -683,6 +683,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
     // driver and the holder file at once.
     let applied = started;
+    // What the holder file records, apart from `applied`: a write that failed is made again.
+    let recorded = started;
+    let failure: string | undefined;
     const counts =
       shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {
@@ -695,13 +698,18 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       if (wanted.checkConcurrency !== applied.checkConcurrency) {
         driver.setCheckConcurrency(wanted.checkConcurrency);
       }
-      if (wanted !== applied) {
-        applied = wanted;
-        // The holder file only tells `foedrum status`: a write that fails stops no run.
+      applied = wanted;
+      if (wanted !== recorded) {
+        // The holder file only tells `foedrum status`: a write that fails stops no run, and is
+        // tried again at the next tick, saying nothing more while it fails the same way.
         try {
           lock.record(wanted);
+          recorded = wanted;
+          failure = undefined;
         } catch (error) {
-          say(`the holder file could not record the counts: ${messageOf(error)}`);
+          const line = `the holder file could not record the counts: ${messageOf(error)}`;
+          if (line !== failure) say(line);
+          failure = line;
         }
       }
       polled('intake poll', parts, poll);
