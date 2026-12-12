@@ -16,6 +16,18 @@ export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord
 export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
 
+/**
+ * What the engine found of a brewer's claim that a test file catches a survivor: the survivor's
+ * place, the file named, and whether the file killed the mutant (the finding is answered, by the
+ * named test) or left it open, with why.
+ */
+export interface SurvivorAnswer {
+  file: string;
+  line: number;
+  test: string;
+  verdict: { kind: 'killed'; by: string } | { kind: 'open'; why: string };
+}
+
 /** The most unjudged mutants of a Brett step the status comment and the merge brief name. */
 const MOST_UNJUDGED = 10;
 

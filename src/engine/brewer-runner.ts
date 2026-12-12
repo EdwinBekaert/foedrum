@@ -30,6 +30,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
 import type { ProgressSource } from './supervisor.ts';
+import type { SurvivorAnswer } from './survivors.ts';
 
 /** A finding of a findings route's input at its place, and the step that found it when not the routing one. */
 interface RouteFinding {
@@ -113,6 +114,8 @@ export interface AttemptEnd {
   unreported?: UnreportedTests;
   /** A Brett attempt's mutants, with what the engine's runs found. */
   mutants?: readonly MutantRecord[];
+  /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
+  survivorAnswers?: readonly SurvivorAnswer[];
   /** The house-yeast rules the attempt's plan gave it. */
   houseYeast?: HouseYeastSelection;
   /** The highest comment id per issue the attempt's plan told it. */
