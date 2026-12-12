@@ -446,6 +446,31 @@ describe('claimed, at the edge of the step’s deadline', () => {
     assert.equal(calls.length, 2);
   });
 
+  it('no run starts when the clock stands exactly at the last moment a run may end', async () => {
+    const { end, calls, opened } = setup({
+      runner: gauger([claim(TEST)]),
+      runs: killsSubtraction,
+      clock: () => new Date(lastEnd),
+    });
+    const { verdict } = only(await end());
+    assert.equal(verdict.kind, 'open');
+    assert.match(verdict.kind === 'open' ? verdict.why : '', /deadline/);
+    // Not even the unmutated file runs: it would have no time to end.
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('the unmutated file runs when the clock stands a millisecond before the last moment a run may end', async () => {
+    const { end, calls } = setup({
+      runner: gauger([claim(TEST)]),
+      runs: killsSubtraction,
+      clock: () => new Date(lastEnd - 1),
+    });
+    assert.equal(only(await end()).verdict.kind, 'killed');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]?.edit, undefined);
+  });
+
   it('no mutant run starts when the unmutated file ended exactly at the last moment a run may end', async () => {
     let now = Date.parse(T0);
     const runs = (edit: Edited | undefined): TestRunEnd => {
