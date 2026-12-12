@@ -455,7 +455,7 @@ describe('learningQuestion: the mark names each input that changed since the sou
     assert.match(option, /file changed since/);
   });
 
-  it('keeps the option bounded when the proof changed sixty comments and sixty inputs', () => {
+  it('names the first eight of sixty comments and sixty inputs the proof changed and counts the rest', () => {
     const many = Array.from({ length: 60 }, (_, n) => n + 1);
     const read = (word: string): AttemptReads => ({
       ...READ,
@@ -473,6 +473,8 @@ describe('learningQuestion: the mark names each input that changed since the sou
       ...proofEvents({ ...PROOF, read: read('proof') }),
     ]);
     assert.match(option, /proof: mistake gone/);
+    assert.match(option, /and 112 more changed/);
+    assert.equal(option.match(/\b(?:changed|edited) since/g)?.length, 8, option);
     assert.ok(option.length < 1_500, `${option.length} characters: ${option}`);
   });
 });
