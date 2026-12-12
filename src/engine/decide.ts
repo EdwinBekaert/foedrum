@@ -79,7 +79,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
-import { provableAttempt, readAccepted, withProofMarks } from './learning-list.ts';
+import { provable, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -1264,9 +1264,7 @@ function provableSources(state: State, question: Question, id: string): Proposal
   const lesson = question.lessons?.find((each) => each.id === id);
   const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
   const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
-  return recipe === undefined
-    ? []
-    : sources.filter((each) => provableAttempt(state, each, recipe) !== undefined);
+  return recipe === undefined ? [] : sources.filter((each) => provable(state, each, recipe));
 }
 
 /**

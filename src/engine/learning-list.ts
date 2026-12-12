@@ -136,25 +136,25 @@ type Finished = Extract<Attempt, { phase: 'finished' }>;
 type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
 
 /**
- * The finished attempt `source` names when a prove attempt can run it again for a rule of `recipe`
- * (ADR 1192e): an attempt of that recipe that committed and recorded what it read, and is no prove
- * attempt itself. A cropper's model wrote the source: only what the store holds counts.
+ * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
+ * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
+ * A cropper's model wrote the source: only what the store holds counts.
  */
-export const provableAttempt = (
+export const provable = (
   state: State,
   { batch, step, attempt }: LessonSource,
   recipe: string,
-): Finished | undefined => {
+): boolean => {
   const ran = state.batches.get(batch)?.steps.get(step);
   const found = ran?.attempts.get(attempt);
-  return ran !== undefined &&
+  return (
+    ran !== undefined &&
     found?.phase === 'finished' &&
     found.recipe === recipe &&
     ranIn(ran, found) !== undefined &&
     found.read !== undefined &&
     found.proof === undefined
-    ? found
-    : undefined;
+  );
 };
 
 /** The inputs of one attempt alone: a proof never reads its source's, so they are no change. */
@@ -258,9 +258,7 @@ const latestProof = (state: State, id: string): { ended: Finished; proof: Proof 
  * None while no proof of the rule has ended, or its source is not in the store.
  */
 const markOf = (state: State, { id, sources, recipe }: RuleLesson): string | undefined => {
-  if (!sources.some((source) => provableAttempt(state, source, recipe) !== undefined)) {
-    return NO_PROVABLE_SOURCE;
-  }
+  if (!sources.some((source) => provable(state, source, recipe))) return NO_PROVABLE_SOURCE;
   const latest = latestProof(state, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
