@@ -64,6 +64,7 @@ import {
   BrewersCommand,
   CancelCommand,
   CELLAR_OWNER,
+  ConcurrencyCommand,
   ContinueCommand,
   DoctorCommand,
   DropCommand,
@@ -93,6 +94,7 @@ import type { Event, OpenFinding, OrderRef, Surface } from '../schemas/events.ts
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
+import { setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
@@ -934,8 +936,10 @@ export const commands: readonly RegisteredCommand[] = [
             state,
             leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
           });
+          const served = context.servedConcurrency?.();
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
+            served === undefined ? undefined : `serve runs with concurrency ${served}`,
             uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
@@ -1566,6 +1570,26 @@ export const commands: readonly RegisteredCommand[] = [
           'The Brewery is winding down: nothing new starts, the batches that brew go on, and serve stops when none brews\n',
         );
       });
+    },
+  }),
+  define({
+    name: 'concurrency',
+    summary: 'Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc',
+    changesState: false,
+    positionals: ['count'],
+    options: { checks: 'count' },
+    schema: ConcurrencyCommand,
+    handler: async ({ count, checks }, { configFile }) => {
+      if (configFile === undefined) return failed('concurrency', 'foedrum.jsonc cannot be written');
+      const edited = setConcurrency(configFile.read(), {
+        concurrency: count,
+        ...(checks === undefined ? {} : { checkConcurrency: checks }),
+      });
+      if (edited.kind === 'refused') return failed('concurrency', `foedrum.jsonc ${edited.reason}`);
+      configFile.write(edited.text);
+      return done(
+        `foedrum.jsonc: concurrency ${count}${checks === undefined ? '' : `, checkConcurrency ${checks}`}\n`,
+      );
     },
   }),
   define({

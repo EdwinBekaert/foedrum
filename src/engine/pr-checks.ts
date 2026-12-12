@@ -13,6 +13,7 @@ import {
   LOG_NOT_KEPT,
   MAX_HEAD_CHECKS,
   MOST_FAILED_CHECKS,
+  pullRequestOf,
 } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
@@ -28,6 +29,12 @@ export type ReadCheck = Omit<HeadCheck, 'conclusion' | 'log'> & {
   job?: number;
 };
 
+/** A step of an Actions job as the code host lists it: its name, and how it ended once it has. */
+export interface JobStep {
+  name: string;
+  conclusion?: CheckConclusion;
+}
+
 /** What the pass reads of an open pull request's checks; GitHub's is `githubCheckReader`. */
 export interface PullRequestCheckReader {
   /** The full sha of the commit the pull request at `url` heads now. */
@@ -39,6 +46,13 @@ export interface PullRequestCheckReader {
    * excerpt, or why it could not be read; it throws only for a read to try on a later pass.
    */
   log(url: string, job: number, signal?: AbortSignal): Promise<CheckLog>;
+  /**
+   * The steps of the Actions job `job` in the repository of the pull request at `url`, in the order
+   * they run; undefined when the code host has none to give (no such job, a refused read); it throws
+   * only for a read to try on a later pass. A reader without it names no step, so no job reads as
+   * failed before the tests.
+   */
+  steps?(url: string, job: number, signal?: AbortSignal): Promise<readonly JobStep[] | undefined>;
 }
 
 export interface CheckReadOptions {
@@ -47,6 +61,11 @@ export interface CheckReadOptions {
   clock: () => Date;
   /** What it could not do: a head or checks it could not read, a refused record. */
   failed: (what: string, error: unknown) => void;
+  /**
+   * The name of the CI step of `repo` that runs its tests, when the repository names one: a failed
+   * job whose first failed step comes before it never ran the tests. None by default.
+   */
+  testStep?: (repo: string) => string | undefined;
 }
 
 /** Whether a check that finished with `conclusion` passed. */
@@ -80,12 +99,14 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
  * an expired log, a failed read, the pass's minute up). `logRead` is whether the record read this
  * check's log at all: only the first `MOST_FAILED_CHECKS` failed jobs have theirs read,
  * so a later one has no log because it was not read, not because it never started. Every other
- * failed conclusion ran the tests or says nothing of it.
+ * failed conclusion ran the tests or says nothing of it. A job whose first failed step came before
+ * the repository's named test step (`beforeTests`) never ran them either (ADR 1758).
  */
 export const neverRan = (
-  { conclusion, log }: Pick<HeadCheck, 'conclusion' | 'log'>,
+  { conclusion, log, beforeTests }: Pick<HeadCheck, 'conclusion' | 'log' | 'beforeTests'>,
   logRead: boolean,
 ): boolean =>
+  beforeTests === true ||
   conclusion === 'startup_failure' ||
   (conclusion === 'cancelled' &&
     (log === undefined
@@ -115,6 +136,13 @@ const LOG_READS_MS = 60_000;
 /** Why a failed job's log was not read once the pass's time for logs was up. */
 const LATE = 'it was not read within the minute a pass gives job logs';
 
+/** Whether the first failed step of a job comes before its step named `testStep`. */
+const failedBefore = (steps: readonly JobStep[], testStep: string): boolean => {
+  const failedAt = steps.findIndex(({ conclusion }) => conclusion === 'failure');
+  const testAt = steps.findIndex(({ name }) => name === testStep);
+  return failedAt !== -1 && testAt !== -1 && failedAt < testAt;
+};
+
 /**
  * `checks` as a record keeps them, each of the first `MOST_FAILED_CHECKS` failed Actions jobs with
  * its log, read one at a time until the pass's minute ends at `until`. Undefined for no
@@ -122,13 +150,14 @@ const LATE = 'it was not read within the minute a pass gives job logs';
  * record whose first read would start after `until`, which the next pass reads.
  */
 const withLogs = async (
-  { reader, clock, failed }: CheckReadOptions,
+  { reader, clock, failed, testStep: testStepOf }: CheckReadOptions,
   url: string,
   checks: readonly FinishedCheck[],
   signal: AbortSignal,
   until: number,
 ): Promise<HeadCheck[] | undefined> => {
   const recorded: HeadCheck[] = [];
+  const testStep = testStepOf?.(pullRequestOf(url).repo);
   let read = 0;
   for (const { job, ...check } of checks) {
     if (job === undefined || checkPassed(check.conclusion) || read >= MOST_FAILED_CHECKS) {
@@ -149,7 +178,21 @@ const withLogs = async (
       return undefined;
     }
     if (signal.aborted) return undefined;
-    recorded.push({ ...check, log });
+    let steps: readonly JobStep[] | undefined;
+    try {
+      steps = testStep === undefined ? undefined : await reader.steps?.(url, job, signal);
+    } catch (error) {
+      if (!signal.aborted) failed(`reading the job steps of ${url}`, error);
+      return undefined;
+    }
+    if (signal.aborted) return undefined;
+    recorded.push({
+      ...check,
+      log,
+      ...(testStep !== undefined && steps !== undefined && failedBefore(steps, testStep)
+        ? { beforeTests: true as const }
+        : {}),
+    });
   }
   return recorded;
 };

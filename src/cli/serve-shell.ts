@@ -2,8 +2,8 @@
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
 // claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
@@ -126,6 +126,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     wait: sleeps,
     timer: sleeps,
     lock: lockDriver,
+    configText: () => readFileSync(join(root, 'foedrum.jsonc'), 'utf8'),
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
     // repository.
     behind: (stop) => fetchBehind(git, checkout(), stop),

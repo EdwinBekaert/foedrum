@@ -80,6 +80,7 @@ import {
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { readAccepted } from './learning-list.ts';
+import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
   ORDER_CHANGED_QUESTION,
@@ -204,7 +205,7 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
-      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again. */
+      /** The push the remote refused or another pull request's branch held, on an openPullRequest action's end: a retry pushes it again. */
       rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause. */
       conflict?: { tip: string };
@@ -2414,6 +2415,17 @@ function chooseRecipe(
     );
   }
   const { type: recipeType, firstStep } = find(draft, recipe);
+  // As the router holds a route at the recipe's limit: an answer is no way past it (ADR 1758).
+  const held = routeHold(
+    draft.state,
+    recipe,
+    limitsOf(Number.POSITIVE_INFINITY, draft.context.recipes),
+  );
+  if (held !== undefined) {
+    throw new Refusal(
+      `step ${stepId} cannot start the recipe ${recipe} yet: ${holdText(held)}; answer again once one ends`,
+    );
+  }
   const taken = recipe === recommended ? 'as suggested' : `not the suggested ${recommended}`;
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
   draft.push({

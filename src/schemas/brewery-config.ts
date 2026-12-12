@@ -66,6 +66,13 @@ const Checks = z
       .describe(
         "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
       ),
+    ciTestStep: z
+      .string()
+      .refine((name) => name.trim() !== '', 'Must not be empty')
+      .optional()
+      .describe(
+        "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
+      ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {
     message: 'A testChanged needs a test check, which the pull request runs in full',

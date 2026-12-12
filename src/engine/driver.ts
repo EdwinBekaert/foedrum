@@ -316,6 +316,11 @@ export interface Driver {
    * the scheduled attempt `ref`: what the check of a merged tree queues by.
    */
   readonly checkSlots: CheckSlots | undefined;
+  /**
+   * Gives the checks the cap `cap` from the next drive, none when undefined: a check that runs is
+   * never stopped for it, and no due check starts while that many or more run.
+   */
+  setCheckConcurrency(cap: number | undefined): void;
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
@@ -634,16 +639,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
   // its deadline (ADR 0539, ADR 1788).
-  const cap = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
-  const slots: CheckSlots | undefined =
-    cap === undefined
+  const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
+    const made = checkSlots(recipes, cap, openOrders, takesCheckSlot, clock);
+    return made === undefined
       ? undefined
       : {
-          ...cap,
+          ...made,
           get testRuns() {
             return testRunsNow();
           },
         };
+  };
+  let slots = slotsOf(checkConcurrency);
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
@@ -669,13 +676,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       },
     },
     recipes,
-    ...(slots === undefined
-      ? {}
-      : {
-          checkSlots: slots,
-          slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
-          starts,
-        }),
+    // Read at every tick: the cap follows foedrum.jsonc (`setCheckConcurrency`).
+    get checkSlots() {
+      return slots;
+    },
+    slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
+    starts,
     progress: runner,
     clock,
     reminderMs,
@@ -2018,7 +2024,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     tick,
     applyEffects: () => applyEffects(),
     state: log.state,
-    checkSlots: slots,
+    get checkSlots() {
+      return slots;
+    },
+    setCheckConcurrency: (cap) => {
+      slots = slotsOf(cap);
+    },
     starts,
     progress: (ref) => runner.progress(ref),
     close: () => {

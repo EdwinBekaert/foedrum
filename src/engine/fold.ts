@@ -716,7 +716,7 @@ export interface Batch {
   approvedUpTo?: string;
   /** The latest refused push a person let go, for its exact commit; absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
-  /** How many times a person's retry pushed a push the remote refused once more; absent before one. */
+  /** How many times a person's retry pushed a push the remote refused or a branch another pull request holds once more; absent before one. */
   pushRetries?: number;
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
@@ -1653,7 +1653,8 @@ function apply(state: State, event: Event): State {
           withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
         );
       }
-      // A retry of a push the remote refused pushes it once more, under a key of its own.
+      // A retry of a push the remote refused, or of a branch another pull request holds, pushes it
+      // once more, under a key of its own.
       if (
         event.action === 'retry' &&
         lane?.kind === 'stuck' &&
@@ -1972,16 +1973,16 @@ function apply(state: State, event: Event): State {
       const { order } = event;
       const { pauses } = state;
       const { continued = [] } = pauses;
-      // The batches a pause holds from starting their next attempt, Ordered, Brewing or
-      // Conditioning (a Stuck one has none waiting): the orders they are for wait for a slot once
-      // the pause lifts, in the order their batches were ordered, behind those that continued
-      // before. So do the orders a pause holds whose sub-orders have no batch yet, by
-      // their latest batch; a claimed order's breakdown is under its Brewery issue (ADR 0545).
+      // The batches a pause holds from starting their next attempt, Ordered, Brewing, Conditioning
+      // or Stuck (its retry starts one): the orders they are for wait for a slot once the pause
+      // lifts, in the order their batches were ordered, behind those that continued before. So do
+      // the orders a pause holds whose sub-orders have no batch yet, by their latest batch; a
+      // claimed order's breakdown is under its Brewery issue (ADR 1758).
       const held = [...state.batches.values()].filter((batch) => {
         const brewery = breweryIssueOf(state, batch);
         const breakdown = brewery === undefined ? undefined : state.orders.get(brewery);
         return (
-          (['ordered', 'brewing', 'conditioning'].includes(batch.lane.kind) &&
+          (['ordered', 'brewing', 'conditioning', 'stuck'].includes(batch.lane.kind) &&
             pauseOf(state, batch) !== undefined) ||
           (batch.lane.kind !== 'cancelled' &&
             breakdown?.batchIds.at(-1) === batch.id &&

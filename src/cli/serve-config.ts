@@ -82,6 +82,11 @@ export interface ServeRepository {
   tools: readonly string[];
   /** The command behind each of its checks, or null where it has none. */
   checks: RepositoryChecks;
+  /**
+   * The name of the step of its CI jobs that runs its tests: a failed job whose first failed step
+   * comes before it never ran the tests.
+   */
+  ciTestStep?: string;
   /** Where its test check writes its structured report, read for a test map's freshness. */
   testReport?: TestReportConfig;
   /** What runs before a brewer attempt and a check step's checks, with the network. */
@@ -215,12 +220,12 @@ export type ServeSetupResult =
 
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
-const DEFAULT_CONCURRENCY = 1;
+export const DEFAULT_CONCURRENCY = 1;
 const DEFAULT_LESSON_REPEATS = 2;
 const DEFAULT_POLL = '60s';
 
 /** A reason's lines joined with spaces, as doctor prints it; brew's `oneLine` escapes them. */
-const joinedLines = (reason: string): string =>
+export const joinedLines = (reason: string): string =>
   reason
     .split('\n')
     .map((line) => line.trim())
@@ -461,6 +466,9 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         ...(clone === undefined ? {} : { clone }),
         tools: repository.tools,
         checks: repository.checks,
+        ...(repository.checks.ciTestStep === undefined
+          ? {}
+          : { ciTestStep: repository.checks.ciTestStep }),
         ...(repository.testReport === undefined ? {} : { testReport: repository.testReport }),
         ...(repository.setup === undefined ? {} : { setup: repository.setup }),
         ...(repository.afterRules === undefined ? {} : { afterRules: repository.afterRules }),
