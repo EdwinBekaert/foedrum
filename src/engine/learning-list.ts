@@ -141,6 +141,7 @@ export const learningQuestion = (
   proposals: readonly Proposed[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
+  _lessonRepeats?: number,
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [
