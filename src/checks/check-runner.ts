@@ -332,7 +332,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       ];
     });
     const preparing = planned.some((check) => check.kind === 'run')
-      ? prepare(worktree, deadlineAt, signal, belowNormal)
+      ? // Setup at normal priority: below normal, npm ci's many small writes starve behind the other
+        // runs, 178 s against 6 s (ADR 1814). Only the scratch tree's test line yields.
+        prepare(worktree, deadlineAt, signal)
       : undefined;
     const before = preparing === undefined ? [] : await preparing;
     if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
