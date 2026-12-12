@@ -79,7 +79,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
-import { readAccepted } from './learning-list.ts';
+import { provableAttempt, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -450,6 +450,11 @@ export interface Context {
   reminderMs: number;
   /** How long an Ordered batch may wait to be routed, in milliseconds. */
   routingMs: number;
+  /**
+   * The Brewery's `lessonRepeats`, which a learning list is marked by its proofs with (ADR 1192h);
+   * without it the list is asked as its crop made it.
+   */
+  lessonRepeats?: number | undefined;
 }
 
 /** The options a Stuck batch offers for `reason`. */
@@ -1221,24 +1226,6 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
 }
 
 /**
- * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
- * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
- * A cropper's model wrote the source: only what the store holds counts.
- */
-function provable(state: State, { batch, step, attempt }: ProposalSource, recipe: string): boolean {
-  const ran = state.batches.get(batch)?.steps.get(step);
-  const found = ran?.attempts.get(attempt);
-  return (
-    ran !== undefined &&
-    found?.phase === 'finished' &&
-    found.recipe === recipe &&
-    ranIn(ran, found) !== undefined &&
-    found.read !== undefined &&
-    found.proof === undefined
-  );
-}
-
-/**
  * Schedules a prove attempt of the prove step of `stepId` for each rule of its list, `questions`,
  * that cites a source a prove attempt can run again, the first it cites that one can: the list is
  * asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
@@ -1277,7 +1264,9 @@ function provableSources(state: State, question: Question, id: string): Proposal
   const lesson = question.lessons?.find((each) => each.id === id);
   const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
   const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
-  return recipe === undefined ? [] : sources.filter((each) => provable(state, each, recipe));
+  return recipe === undefined
+    ? []
+    : sources.filter((each) => provableAttempt(state, each, recipe) !== undefined);
 }
 
 /**
@@ -1397,10 +1386,17 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
+    const { lessonRepeats } = draft.context;
+    // The proofs ended after the crop's question was made: its marks are read from the store now.
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
-      questions: asked.outcome.questions,
+      questions:
+        lessonRepeats === undefined
+          ? asked.outcome.questions
+          : asked.outcome.questions.map((question) =>
+              withProofMarks(question, draft.state, lessonRepeats),
+            ),
     });
   } else {
     continueAfter(draft, batchId, proveId);

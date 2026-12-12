@@ -281,6 +281,8 @@ export interface DriverOptions {
   reminderMs?: number;
   /** Default 1 hour. */
   routingMs?: number;
+  /** The Brewery's `lessonRepeats`, which marks a learning list by its proofs when it is asked. */
+  lessonRepeats?: number;
   report?: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, before it starts, for a live line to name. */
   doing?: (what: Doing) => void;
@@ -524,6 +526,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
+    lessonRepeats,
     report: reportTo = () => {},
     doing: doingTo = () => {},
     drove = () => {},
@@ -554,7 +557,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const deadlineMs = effects?.deadlineMs ?? Math.floor(leaseMs / 2);
   const lock = options.lock();
   const { owner } = lock;
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs });
+  const log = createCommandLog({ store, recipes, reminderMs, routingMs, lessonRepeats });
   // What the worktree cleanup goes over: each repository's worktrees, and what goes with them.
   const cleaners = [...worktrees.map(({ manager }) => manager), ...alsoCleans];
   const cleanup = createWorktreeCleanup({
@@ -686,6 +689,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     clock,
     reminderMs,
     routingMs,
+    lessonRepeats,
     report: (notice) => {
       if (notice.kind === 'batch_failed') sayFailure(notice);
       else if (notice.kind === 'command_failed') sayCommandFailure(notice);

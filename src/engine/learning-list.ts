@@ -4,11 +4,14 @@
 
 import { proposeRule } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
+import type { AttemptReads } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
-import type { Question } from '../schemas/step-outcome.ts';
-import type { State } from './fold.ts';
-import { receiptParts } from './receipt.ts';
+import type { Question, StepOutcome } from '../schemas/step-outcome.ts';
+import type { Attempt, State } from './fold.ts';
+import { withoutSecrets } from './out-doc-text.ts';
+import { ranIn } from './ran-in.ts';
+import { counted, receiptParts } from './receipt.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -129,41 +132,242 @@ const lessonOf = (proposal: Proposed): Lesson => {
   }
 };
 
+type Finished = Extract<Attempt, { phase: 'finished' }>;
+type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
+
+/**
+ * The finished attempt `source` names when a prove attempt can run it again for a rule of `recipe`
+ * (ADR 1192e): an attempt of that recipe that committed and recorded what it read, and is no prove
+ * attempt itself. A cropper's model wrote the source: only what the store holds counts.
+ */
+export const provableAttempt = (
+  state: State,
+  { batch, step, attempt }: LessonSource,
+  recipe: string,
+): Finished | undefined => {
+  const ran = state.batches.get(batch)?.steps.get(step);
+  const found = ran?.attempts.get(attempt);
+  return ran !== undefined &&
+    found?.phase === 'finished' &&
+    found.recipe === recipe &&
+    ranIn(ran, found) !== undefined &&
+    found.read !== undefined &&
+    found.proof === undefined
+    ? found
+    : undefined;
+};
+
+/** Whether a proof's end says what its run found: a stop's end and a question say nothing. */
+const spoke = ({ kind }: StepOutcome): boolean => kind === 'succeeded' || kind === 'failed';
+
+/**
+ * The latest proof of the rule `id` of `recipe` that ended with a result, and the source it ran
+ * again, whichever list it was in: an earlier proof shows where the latest ran nothing.
+ */
+const latestProof = (state: State, id: string, recipe: string) => {
+  let latest: { proof: Finished; source: Finished } | undefined;
+  for (const batch of state.batches.values()) {
+    for (const step of batch.steps.values()) {
+      for (const proof of step.attempts.values()) {
+        if (proof.phase !== 'finished' || proof.proof?.proposal !== id || !spoke(proof.outcome)) {
+          continue;
+        }
+        const source = provableAttempt(state, proof.proof.source, recipe);
+        if (source === undefined) continue;
+        if (latest === undefined || proof.finishedAt >= latest.proof.finishedAt) {
+          latest = { proof, source };
+        }
+      }
+    }
+  }
+  return latest;
+};
+
+/**
+ * What an attempt left, as keys: each handover line by its text, each tool error and each denied call
+ * by its tool family and prefix (a family with no prefix by itself).
+ */
+const leftBy = ({ handover = [], receipt }: Finished): Set<string> => {
+  const family = (kind: string, tool: string, prefixes: readonly string[]) =>
+    (prefixes.length === 0 ? [''] : prefixes).map((prefix) => JSON.stringify([kind, tool, prefix]));
+  return new Set([
+    ...handover.map((line) => JSON.stringify(['handover', line])),
+    ...(receipt?.toolErrors ?? []).flatMap(({ tool, prefixes }) => family('error', tool, prefixes)),
+    ...(receipt?.denied ?? []).flatMap(({ tool, refused }) => family('denied', tool, refused)),
+  ]);
+};
+
+/** The inputs that belong to one attempt, never to what it was asked to do again. */
+const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note']);
+
+/** One thing an attempt read, by a key that two attempts share, and the words for it changing. */
+interface Read {
+  key: string;
+  shown: string;
+  digest: string;
+}
+
+/** `text` on one line and cut, as a name from a stream or a file may be longer or hold line breaks. */
+const plain = (text: string): string => cutLine(text.replace(/\s+/g, ' '));
+
+/** The shown words of each read that differs between `was` and `now`, or that only one of them holds. */
+const differing = (was: readonly Read[], now: readonly Read[]): string[] => {
+  const before = new Map(was.map(({ key, digest }) => [key, digest]));
+  const after = new Map(now.map(({ key, digest }) => [key, digest]));
+  const seen = new Set<string>();
+  return [...was, ...now].flatMap(({ key, shown }) => {
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return before.get(key) === after.get(key) ? [] : [shown];
+  });
+};
+
+/** Each input by its name and its place among the inputs of that name. */
+const inputReads = (inputs: AttemptReads['inputs']): Read[] => {
+  const places = new Map<string, number>();
+  return inputs
+    .filter(({ name }) => !OWN_INPUTS.has(name))
+    .map(({ name, digest }) => {
+      const place = places.get(name) ?? 0;
+      places.set(name, place + 1);
+      const shown = name === 'order' ? 'issue text edited since' : `${plain(name)} changed since`;
+      return { key: `${name}#${place}`, shown, digest };
+    });
+};
+
+const commentReads = (comments: AttemptReads['comments']): Read[] =>
+  comments.map(({ repo, issue, id, digest }) => ({
+    // GitHub reads a repository's name in any case.
+    key: `${repo.toLowerCase()}#${issue}#${id}`,
+    shown: `comment ${id} of ${plain(repo)}#${issue} edited since`,
+    digest,
+  }));
+
+/** The rules by id, but the rule `proposed`, which only the proof was given. */
+const ruleReads = (rules: AttemptReads['rules'], proposed: string): Read[] =>
+  rules
+    .filter(({ id }) => id !== proposed)
+    .map(({ id, digest }) => ({ key: id, shown: `rule ${plain(id)} changed since`, digest }));
+
+/** The models an attempt's receipt names, as one text. */
+const modelsOf = (attempt: Finished): string | undefined =>
+  attempt.receipt?.models?.map(({ model }) => plain(model)).join(', ');
+
+/** How many changes the mark names; the rest are counted. */
+const MOST_CHANGES_SHOWN = 8;
+
+/**
+ * What the proof `now` read or ran on that its source `was` did not: the brewer prompt, each input,
+ * comment and rule by its digest, and the model, the first `MOST_CHANGES_SHOWN`, then how many more.
+ * A proof that recorded no digests names none.
+ */
+const changesOf = (was: Finished, now: Finished, proposed: string): string[] => {
+  const { read: before } = was;
+  const { read: after } = now;
+  const [wasModel, nowModel] = [modelsOf(was), modelsOf(now)];
+  const changes =
+    before === undefined || after === undefined
+      ? []
+      : [
+          ...(before.brewer === after.brewer ? [] : ['brewer prompt changed since']),
+          ...differing(inputReads(before.inputs), inputReads(after.inputs)),
+          ...differing(commentReads(before.comments), commentReads(after.comments)),
+          ...differing(ruleReads(before.rules, proposed), ruleReads(after.rules, proposed)),
+        ];
+  const all = [
+    ...changes,
+    ...(wasModel !== undefined && nowModel !== undefined && wasModel !== nowModel
+      ? [`model was ${wasModel}, now ${nowModel}`]
+      : []),
+  ];
+  const more = all.length - MOST_CHANGES_SHOWN;
+  return [...all.slice(0, MOST_CHANGES_SHOWN), ...(more > 0 ? [`and ${more} more changed`] : [])];
+};
+
+/**
+ * What a rule's option says of its proof (ADR 1192h): none while no proof of it ended with a result,
+ * `proof: no provable source` when it cites no attempt a prove attempt can run, the reason of a proof
+ * that ran nothing (read for a secret, cut and JSON-quoted as a handover line is), else `mistake
+ * again` when the proof left what its source left, or `mistake gone`, with the proof's turns and what
+ * it read or ran on that its source did not.
+ */
+const proofMark = (state: State, { id, sources, recipe }: RuleLesson): string | undefined => {
+  if (!sources.some((source) => provableAttempt(state, source, recipe) !== undefined)) {
+    return 'proof: no provable source';
+  }
+  const found = latestProof(state, id, recipe);
+  if (found === undefined) return undefined;
+  const { proof, source } = found;
+  if (proof.outcome.kind === 'failed') {
+    return `proof: ${quoted(cutLine(withoutSecrets(proof.outcome.reason, '', () => false)))}`;
+  }
+  const proved = leftBy(proof);
+  const again = [...leftBy(source)].some((left) => proved.has(left));
+  return [
+    `proof: mistake ${again ? 'again' : 'gone'}`,
+    ...(proof.receipt === undefined ? [] : [counted(proof.receipt.turns, 'turn')]),
+    ...changesOf(source, proof, id),
+  ].join(', ');
+};
+
+/**
+ * `question` with the mark of each rule's proof after its option, and, with a repeat setting of 1,
+ * the line that a proof of a single run may be luck.
+ */
+export const withProofMarks = (
+  question: Question,
+  state: State,
+  lessonRepeats: number,
+): Question => ({
+  ...question,
+  options: question.options.map((option, at) => {
+    const lesson = question.lessons?.[at];
+    const mark = lesson?.kind === 'rule' ? proofMark(state, lesson) : undefined;
+    return mark === undefined ? option : `${option} ${mark}`;
+  }),
+  whyBlocking: `${question.whyBlocking}${lessonRepeats === 1 ? '; a proof of a single run may be luck' : ''}`,
+});
+
 /**
  * The one question of a list of `proposals`: an option for each, in order, one line numbered from 1,
  * then `none`. It recommends `none`, since nothing the Brewery learns changes without a person's yes.
  * It keeps each proposal's id, sources and what it is written with as its `lessons`, each rule's id
  * and recipe as its `rules`, and says which proposals the check left out (`refused`) on its last
  * line. Given the `state` of the store, each option goes on to quote the evidence of its first
- * sources, on the same line.
+ * sources, on the same line; given the check's `lessonRepeats` too, it marks each rule by its proof.
  */
 export const learningQuestion = (
   proposals: readonly Proposed[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
-  _lessonRepeats?: number,
-): Question => ({
-  q: 'Which proposals do you accept?',
-  options: [
-    ...proposals.map((proposal, at) => {
-      const { kind, text } = proposal;
-      return [
-        `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
-        ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
-        ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
-      ].join(' ');
-    }),
-    NONE,
-  ],
-  recommended: NONE,
-  whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
-    refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
-  }`,
-  lessons: proposals.map(lessonOf),
-  rules: proposals.flatMap((proposal) =>
-    proposal.kind === 'rule' ? [{ id: proposal.id, recipe: proposal.recipe }] : [],
-  ),
-});
+  lessonRepeats?: number,
+): Question => {
+  const question: Question = {
+    q: 'Which proposals do you accept?',
+    options: [
+      ...proposals.map((proposal, at) => {
+        const { kind, text } = proposal;
+        return [
+          `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
+          ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
+          ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
+        ].join(' ');
+      }),
+      NONE,
+    ],
+    recommended: NONE,
+    whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
+      refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
+    }`,
+    lessons: proposals.map(lessonOf),
+    rules: proposals.flatMap((proposal) =>
+      proposal.kind === 'rule' ? [{ id: proposal.id, recipe: proposal.recipe }] : [],
+    ),
+  };
+  return state === undefined || lessonRepeats === undefined
+    ? question
+    : withProofMarks(question, state, lessonRepeats);
+};
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
 export interface LessonFacts {

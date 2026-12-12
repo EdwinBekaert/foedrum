@@ -287,7 +287,11 @@ export const runBrew = async (
       }),
     );
     progressOf = (ref) => driver.progress(ref);
-    const log = createCommandLog({ store, recipes: setup.recipes });
+    const log = createCommandLog({
+      store,
+      recipes: setup.recipes,
+      lessonRepeats: setup.lessonRepeats,
+    });
     const heldElsewhere = (id: string): BatchLease | undefined =>
       store.batchLeases(clock()).find((lease) => lease.batchId === id && lease.owner !== owner);
 
