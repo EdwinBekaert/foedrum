@@ -421,6 +421,80 @@ describe('guardTests (ADR 0078)', () => {
   });
 });
 
+describe('guardTests: a Gauger of several rounds with the Cellarman between them', () => {
+  const secondTip = 'e'.repeat(40);
+  /** Where the Cellarman's first attempt ended, and the Gauger's second round started. */
+  const codeAt = 'f'.repeat(40);
+  const second: AttemptRef = { ...ref, attempt: 2 };
+  const at = '2026-10-15T12:00:00.000Z';
+  const attemptTwo = (stepId: string, commit: string) => ({
+    ...worktree(stepId, commit),
+    path: join(root, stepId, '2'),
+    branch: `foedrum/12-1/${stepId}/2`,
+  });
+  /** The Gauger's round 1, the Cellarman's attempt 1, the round 2 it sent back, and attempt 2 of the Cellarman. */
+  const rounds: Event[] = [
+    ...ordered,
+    ...gauged,
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at, ...ref, worktree: worktree('implement', gaugeTip) }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      tip: codeAt,
+    }),
+    eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      deadlineAt,
+      route: { from: 'implement', why: 'findings' },
+    }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      worktree: attemptTwo('gauge', codeAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      outcome: { kind: 'succeeded', output: null },
+      tip: secondTip,
+    }),
+    eventBuilders['step.scheduled']({ ...second, deadlineAt }),
+    eventBuilders['step.started']({ at, ...second, worktree: attemptTwo('implement', secondTip) }),
+  ];
+  const rangesOf = (calls: readonly { args: readonly string[] }[]): string[] =>
+    calls
+      .filter(({ args }) => args.includes('diff') && args.at(-1) === '--')
+      .map(({ args }) => `${args.at(-3)}..${args.at(-2)}`);
+
+  it("reads each round of the Gauger from where it started to its tip, never across the Cellarman's code between them", async () => {
+    const { calls, runner } = setup({ events: rounds, tip: tips.kept });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = rangesOf(calls);
+    assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
+    assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
+    assert.ok(!ranges.includes(`${gaugeStart}..${secondTip}`));
+  });
+
+  it('is blocked on the environment when git cannot read a round of the Gauger', async () => {
+    const { runner } = setup({ events: rounds, tip: tips.kept, gone: [codeAt] });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the guard testsUnchanged cannot read the commits of step implement: fatal: bad revision '${codeAt}'`,
+    });
+  });
+});
+
 describe('guardTests: the test map (ADR 0274)', () => {
   const failedOn = (line: string) => ({
     kind: 'failed',

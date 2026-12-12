@@ -208,3 +208,104 @@ describe('keptTestsReader (ADR 0528)', () => {
     assert.deepEqual(kept && [[...kept.files], [...kept.lines]], [[], []]);
   });
 });
+
+describe('keptTestsReader: a Gauger of several rounds with the Cellarman between them', () => {
+  /** Where the Cellarman's code ends and round 2 starts, and the tips of the two rounds. */
+  const codeAt = 'c'.repeat(40);
+  const firstTip = tipOf(1);
+  const secondTip = tipOf(2);
+  const added = (file: string, lines: string[], at = 1): string =>
+    [
+      `diff --git a/${file} b/${file}`,
+      'new file mode 100644',
+      '--- /dev/null',
+      `+++ b/${file}`,
+      `@@ -0,0 +${at}${lines.length === 1 ? '' : `,${lines.length}`} @@`,
+      ...lines.map((line) => `+${line}`),
+      '',
+    ].join('\n');
+  const answers: Record<string, string> = {
+    [`${base}..${firstTip}`]: added('test/add.test.mjs', [
+      '// adds',
+      "test('adds', () => {",
+      '});',
+    ]),
+    [`${codeAt}..${secondTip}`]: added('test/b.test.mjs', ['// b'], 5),
+    // Both rounds and the Cellarman's code between them, which a test file of its own is part of.
+    [`${base}..${secondTip}`]:
+      added('test/add.test.mjs', ['// adds', "test('adds', () => {", '});']) +
+      added('test/cellarman.test.mjs', ['// the Cellarman'], 7) +
+      added('test/b.test.mjs', ['// b'], 5),
+    [`${secondTip}..${tasterStart}`]: '',
+  };
+  const events: Event[] = [
+    ...orderedEvents,
+    ...attemptStartedAt('gauge', 1, base),
+    // Round 2 was sent back by the Cellarman, whose code lies from the first round's tip to `codeAt`.
+    ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
+    ...attemptStartedAt('taste', 1, tasterStart),
+  ];
+  const setupRounds = (answered: Record<string, string> = answers) => {
+    const calls: string[] = [];
+    const asked: string[] = [];
+    const git: Git = async (_cwd, args) => {
+      if (args.includes('-r')) return ok('README.md\0src/a.mjs\0test/old.test.mjs\0');
+      const range = `${args.at(-3)}..${args.at(-2)}`;
+      calls.push(range);
+      const answer = answered[range];
+      return answer === undefined
+        ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
+        : ok(answer);
+    };
+    const state = fold(events);
+    const read = keptTestsReader({
+      state: () => state,
+      provenOf: () => 'gauge',
+      git,
+      clone: (repo) => `/work/${repo}/clone`,
+      testMap: async (_repo, commit) => {
+        asked.push(commit);
+        return moduleMap;
+      },
+      platform: 'linux',
+    });
+    return { read, calls, asked };
+  };
+
+  it('keeps the lines each round added, and none the Cellarman’s code between them added', async () => {
+    const { read } = setupRounds();
+    const kept = await read(ref);
+    assert.deepEqual(kept && [...kept.files], ['test/old.test.mjs']);
+    assert.deepEqual(
+      kept &&
+        [...kept.lines]
+          .map(([path, at]) => [path, [...at].sort((a, b) => a - b)] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
+      [
+        ['test/add.test.mjs', [1, 2, 3]],
+        ['test/b.test.mjs', [5]],
+      ],
+    );
+  });
+
+  it('reads each round from where it started to its tip, and what changed after the last one', async () => {
+    const { read, calls } = setupRounds();
+    await read(ref);
+    assert.deepEqual(
+      [...calls].sort(),
+      [`${base}..${firstTip}`, `${codeAt}..${secondTip}`, `${secondTip}..${tasterStart}`].sort(),
+    );
+  });
+
+  it("reads the Gauger's map where its last round ended: regression test", async () => {
+    const { read, asked } = setupRounds();
+    await read(ref);
+    assert.deepEqual(asked, [base, secondTip]);
+  });
+
+  it('is undefined when git cannot read one of the rounds', async () => {
+    const { [`${codeAt}..${secondTip}`]: _round, ...without } = answers;
+    const { read } = setupRounds(without);
+    assert.equal(await read(ref), undefined);
+  });
+});

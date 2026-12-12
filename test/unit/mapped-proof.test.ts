@@ -1082,6 +1082,32 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
+  it('reads each round of the Gauger from where it started to its tip, never from where the first round started to the last tip', async () => {
+    const { end, order } = await prove({ ...round, ...wrote({ 'web.tap': olderTap(1) }) });
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = order
+      .filter((line) => line.startsWith('git ') && line.includes(' diff '))
+      .map((line) => line.split(' ').slice(-3, -1).join('..'));
+    assert.ok(ranges.includes(`${start}..${tipOf(1)}`));
+    assert.ok(ranges.includes(`${roundStart}..${tipOf(2)}`));
+    assert.ok(!ranges.includes(`${start}..${tipOf(2)}`));
+  });
+
+  it("refuses a round that updated a test file only the Cellarman's code between the rounds added", async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': olderTap(1) }),
+      diffs: {
+        ...round.diffs,
+        // The two rounds and the Cellarman's code, which added the test file the second round updates.
+        [`${start}..${tipOf(2)}`]:
+          changing('test/add.test.mjs') + changing('test/old.test.mjs') + roundDiff,
+      },
+      atBase: nul('README.md'),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
   it('refuses a round that changed a test file the base does not hold', async () => {
     const { end } = await prove({
       ...round,

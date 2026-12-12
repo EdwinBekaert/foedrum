@@ -224,6 +224,109 @@ describe('createNamesSince: the names of the files a narrowed run ran (ADR 1506)
   });
 });
 
+describe('createNamesSince: a Gauger of several rounds with the Cellarman between them', () => {
+  const codeAt = 'd'.repeat(40);
+  const secondTip = 'f'.repeat(40);
+  /** Round 2, which the Cellarman's findings route sent back, started where the Cellarman's code ended. */
+  const secondRound = (): Event[] => {
+    const ref = { batchId: '12-1', stepId: 'gauge', attempt: 2 };
+    return [
+      eventBuilders['step.scheduled']({
+        ...ref,
+        deadlineAt: '2026-10-17T12:30:00.000Z',
+        route: { from: 'implement', why: 'findings' },
+      }),
+      eventBuilders['step.started']({
+        ...ref,
+        at: '2026-10-17T12:00:00.000Z',
+        worktree: {
+          repo: 'acme/api',
+          path: join('/work', 'acme.api', 'attempts', '12-1', 'gauge', '2'),
+          branch: 'foedrum/12-1/gauge/2',
+          commit: codeAt,
+        },
+      }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at: '2026-10-17T12:00:00.000Z',
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Gauged', tests: [ADDS, SUBTRACTS] },
+        },
+        tip: secondTip,
+      }),
+    ];
+  };
+  /** The batch: the first round, the second round and the green's own attempt after both. */
+  const twoRounds = () =>
+    foldedBatch(
+      fold([
+        eventBuilders['batch.ordered']({
+          batchId: '12-1',
+          order: { issue: 12 },
+          routeBy: '2026-12-06T12:30:00.000Z',
+        }),
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+        ...worktreeAttempt('gauge', 1, start, {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Gauged', tests: [ADDS] },
+        }).map((event) => (event.type === 'step.finished' ? { ...event, tip: gaugeTip } : event)),
+        ...secondRound(),
+        ...worktreeAttempt('green', 1, 'c'.repeat(40), { kind: 'succeeded', output: null }),
+      ]),
+      '12-1',
+    );
+  const rangeDiffs: Record<string, string> = {
+    [`${start}..${gaugeTip}`]: addedIn('test/calc.test.ts', ADDS),
+    [`${codeAt}..${secondTip}`]: addedIn('test/other.test.ts', SUBTRACTS),
+    // Both rounds and the Cellarman's code between them: a test file of its own.
+    [`${start}..${secondTip}`]:
+      addedIn('test/calc.test.ts', ADDS) +
+      addedIn('test/cellarman.test.ts', SUBTRACTS) +
+      addedIn('test/other.test.ts', SUBTRACTS),
+  };
+  const sinceOn = (answers: Record<string, string>) => {
+    const asked: string[] = [];
+    const git: Git = async (_cwd, args) => {
+      const range = `${args.at(-3)}..${args.at(-2)}`;
+      asked.push(range);
+      const answer = answers[range];
+      return answer === undefined
+        ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
+        : { code: 0, stdout: answer, stderr: '' };
+    };
+    const reports = {
+      reports: [
+        ran(['adds numbers', 'test/calc.test.ts'], ['subtracts numbers', 'test/other.test.ts']),
+      ],
+    };
+    const since = createNamesSince({
+      checks,
+      git,
+      clone: () => '/clones/acme.api',
+      platform: 'linux',
+      testReportsOf: () => reports,
+    });
+    return { since, asked };
+  };
+
+  it('records the names of the files of every round, reading each round from where it started to its tip', async () => {
+    const { since, asked } = sinceOn(rangeDiffs);
+    const end = await since(twoRounds(), passing(), tree, maps(web), signal);
+    assert.deepEqual([...(end.unreported?.tests ?? [])].sort(), [ADDS, SUBTRACTS].sort());
+    assert.deepEqual(asked, [`${start}..${gaugeTip}`, `${codeAt}..${secondTip}`]);
+  });
+
+  it('keeps the earlier record when one round cannot be read', async () => {
+    const { since } = sinceOn({
+      [`${start}..${gaugeTip}`]: rangeDiffs[`${start}..${gaugeTip}`] ?? '',
+      [`${start}..${secondTip}`]: rangeDiffs[`${start}..${secondTip}`] ?? '',
+    });
+    const end = passing();
+    assert.equal(await since(twoRounds(), end, tree, maps(web), signal), end);
+  });
+});
+
 describe('namedInFiles: the names an added line of a ran file holds (ADR 1506)', () => {
   const named = { tests: [ADDS], regressionTests: [SUBTRACTS] };
   const diff = parseDiff(gauged);
