@@ -467,7 +467,7 @@ export const planLensInputs = (
  * out doc yet. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
  * scheduled under, the attempt whose out doc an input reads; without one, in the planned
  * attempt's. A lens input's text is in `lenses`, a repositories input's in `brewery`, the recipes
- * input's in `choices`, the sub-order lines input's in `subOrderLines`, and each other input the engine fills in the parameter of its name, left
+ * input's in `choices`, and each other input the engine fills in the parameter of its name, left
  * out when that is undefined. `breweryIssue` is the Brewery issue that is a claimed batch's order,
  * which its order input's source names. The inputs are docs/design/recipes/brewers.md's.
  */
