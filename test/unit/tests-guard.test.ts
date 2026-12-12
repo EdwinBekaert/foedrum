@@ -126,6 +126,8 @@ const setup = ({
   platform = 'linux',
   offLine = [],
   gone = [],
+  history = [],
+  cannotPlace = false,
 }: {
   events?: Event[];
   behaviour?: Behaviour;
@@ -152,6 +154,13 @@ const setup = ({
   offLine?: readonly string[];
   /** The refs the cleanup removed: git cannot read a revision that names one, as in a clone after it. */
   gone?: readonly string[];
+  /** Commits on one line, oldest first: a pair on it is answered by its order, as git answers a line. */
+  history?: readonly string[];
+  /**
+   * Git fails for a question about a commit that is no branch of the attempt, as the placing of
+   * the proven step's rounds asks it; the base merges' questions, about the branch, it answers.
+   */
+  cannotPlace?: boolean;
 } = {}) => {
   const mapReads: [string, string][] = [];
   const calls: { cwd: string; args: readonly string[]; options?: GitOptions }[] = [];
@@ -180,6 +189,18 @@ const setup = ({
       }
       if (args.includes('rev-list')) return Promise.resolve(ok(revList));
       if (args[0] === 'merge-base') {
+        if (cannotPlace && !args[3]?.startsWith('refs/heads/')) {
+          return Promise.resolve({
+            code: 128,
+            stdout: '',
+            stderr: 'fatal: Not a valid commit name\n',
+          });
+        }
+        const older = history.indexOf(args[2] ?? '');
+        const newer = history.indexOf(args[3] ?? '');
+        if (older !== -1 && newer !== -1) {
+          return Promise.resolve({ code: older <= newer ? 0 : 1, stdout: '', stderr: '' });
+        }
         // A merge is on the line to the attempt's branch, which holds it; the commit the attempt
         // started at, which the driver recorded before the merge, gets the opposite answer.
         const off = offLine.includes(args[2] ?? '');
@@ -418,6 +439,204 @@ describe('guardTests (ADR 0078)', () => {
     assert.deepEqual(end.ending, { kind: 'cancelled' });
     assert.equal(runner.progress(ref), undefined);
     release(ok(''));
+  });
+});
+
+describe('guardTests: a Gauger of several rounds with the Cellarman between them', () => {
+  const secondTip = 'e'.repeat(40);
+  /** Where the Cellarman's first attempt ended, and the Gauger's second round started. */
+  const codeAt = 'f'.repeat(40);
+  const second: AttemptRef = { ...ref, attempt: 2 };
+  const at = '2026-10-15T12:00:00.000Z';
+  const attemptTwo = (stepId: string, commit: string) => ({
+    ...worktree(stepId, commit),
+    path: join(root, stepId, '2'),
+    branch: `foedrum/12-1/${stepId}/2`,
+  });
+  /** The Gauger's round 1, the Cellarman's attempt 1, the round 2 it sent back, and attempt 2 of the Cellarman. */
+  const rounds: Event[] = [
+    ...ordered,
+    ...gauged,
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at, ...ref, worktree: worktree('implement', gaugeTip) }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      tip: codeAt,
+    }),
+    eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      deadlineAt,
+      route: { from: 'implement', why: 'findings' },
+    }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      worktree: attemptTwo('gauge', codeAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      outcome: { kind: 'succeeded', output: null },
+      tip: secondTip,
+    }),
+    eventBuilders['step.scheduled']({ ...second, deadlineAt }),
+    eventBuilders['step.started']({ at, ...second, worktree: attemptTwo('implement', secondTip) }),
+  ];
+  const rangesOf = (calls: readonly { args: readonly string[] }[]): string[] =>
+    calls
+      .filter(({ args }) => args.includes('diff') && args.at(-1) === '--')
+      .map(({ args }) => `${args.at(-3)}..${args.at(-2)}`);
+
+  it("reads each round of the Gauger from where it started to its tip, never across the Cellarman's code between them", async () => {
+    const { calls, runner } = setup({ events: rounds, tip: tips.kept });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = rangesOf(calls);
+    assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
+    assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
+    assert.ok(!ranges.includes(`${gaugeStart}..${secondTip}`));
+  });
+
+  /** The Gauger's first round, the Cellarman's code, a rewind to the gauge step at its end, and the second round it scheduled. */
+  const rewound = (): Event[] => [
+    ...ordered,
+    ...gauged,
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at, ...ref, worktree: worktree('implement', gaugeTip) }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      tip: codeAt,
+    }),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'gauge',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': codeAt },
+    }),
+    eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 2, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      worktree: attemptTwo('gauge', codeAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      outcome: { kind: 'succeeded', output: null },
+      tip: secondTip,
+    }),
+    eventBuilders['step.scheduled']({ ...second, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      ...second,
+      worktree: attemptTwo('implement', secondTip),
+    }),
+  ];
+
+  it("reads each round of the Gauger from where it started to its tip when a rewind to the gauge step scheduled the second at the Cellarman's code", async () => {
+    const { calls, runner } = setup({
+      events: rewound(),
+      tip: tips.kept,
+      history: [gaugeStart, gaugeTip, codeAt, secondTip],
+    });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = rangesOf(calls);
+    assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
+    assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
+    assert.ok(!ranges.includes(`${gaugeStart}..${secondTip}`));
+  });
+
+  it('reads the last round whole when a rewind to the Cellarman put the batch in the code it wrote after that round', async () => {
+    // The Cellarman's second attempt committed up to `afterAt`; the person rewound to `insideAt`,
+    // a commit of it that no attempt started at or recorded as its tip.
+    const afterAt = '9'.repeat(40);
+    const insideAt = '8'.repeat(40);
+    const third: AttemptRef = { ...ref, attempt: 3 };
+    const events: Event[] = [
+      ...rounds.slice(0, -2),
+      eventBuilders['step.scheduled']({ ...second, deadlineAt }),
+      eventBuilders['step.started']({
+        at,
+        ...second,
+        worktree: attemptTwo('implement', secondTip),
+      }),
+      eventBuilders['step.finished']({
+        at,
+        ...second,
+        outcome: { kind: 'succeeded', output: null },
+        tip: afterAt,
+      }),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'implement',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'acme/api': insideAt },
+      }),
+      eventBuilders['step.scheduled']({ ...third, deadlineAt }),
+      eventBuilders['step.started']({
+        at,
+        ...third,
+        worktree: {
+          ...worktree('implement', insideAt),
+          path: join(root, 'implement', '3'),
+          branch: 'foedrum/12-1/implement/3',
+        },
+      }),
+    ];
+    const { calls, runner } = setup({
+      events,
+      tip: tips.kept,
+      history: [gaugeStart, gaugeTip, codeAt, secondTip, insideAt, afterAt],
+    });
+    const end = await runner.start({ ref: third, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = rangesOf(calls);
+    assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
+    assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
+    assert.ok(!ranges.includes(`${codeAt}..${insideAt}`));
+  });
+
+  it('is blocked on the environment when git cannot tell where the rewind put the batch among the rounds', async () => {
+    const { runner } = setup({
+      events: rewound(),
+      tip: tips.kept,
+      cannotPlace: true,
+    });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'blocked');
+    assert.ok(end.ending.kind === 'blocked');
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(
+      end.ending.summary,
+      /^the guard testsUnchanged cannot read the commits of step implement: .*Not a valid commit name/,
+    );
+  });
+
+  it('is blocked on the environment when git cannot read a round of the Gauger', async () => {
+    const { runner } = setup({ events: rounds, tip: tips.kept, gone: [codeAt] });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the guard testsUnchanged cannot read the commits of step implement: fatal: bad revision '${codeAt}'`,
+    });
   });
 });
 

@@ -7,12 +7,13 @@ import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine } from '../platform/errors.ts';
+import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
   blocked,
@@ -47,10 +48,13 @@ import {
 import type { TimedRun } from './setup.ts';
 import {
   keptPaths,
+  type Rounds,
   readDiff,
   readFileAt,
   readFilesAt,
+  readRounds,
   sentBackRound,
+  spanOf,
   stepCommits,
   stepTests,
 } from './step-commits.ts';
@@ -426,7 +430,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     batch: Batch,
     of: string,
     to: string,
-    whole: readonly DiffFile[],
+    rounds: Rounds,
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
@@ -454,9 +458,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);
     }
-    // A file the batch itself added is as much its own to update as one the base holds; an edit
-    // names an old path, so it is not an addition.
-    const files = new Set([...atBase.files, ...addedPaths(whole)]);
+    // A file an earlier round added is as much the batch's own to update as one the base holds; an
+    // edit names an old path, so it is not an addition, and the round's own additions are not earlier.
+    const [first, ...others] = rounds.slice(0, -1);
+    const earlier =
+      first === undefined
+        ? { files: [] }
+        : await readRounds(git, clone(repo), [first, ...others], { signal });
+    if ('error' in earlier) {
+      return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
+    }
+    const files = new Set([...atBase.files, ...addedPaths(earlier.files)]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
@@ -483,23 +495,31 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
       return blocked('environment', needsTestMap(recipe, worktree.repo, kept));
     }
-    const commits = stepCommits(batch, of);
-    if (commits === undefined) {
+    let rounds: Rounds | undefined;
+    try {
+      rounds = await stepCommits(batch, of, isAncestorIn(git, clone(worktree.repo), signal));
+    } catch (error) {
+      return blocked(
+        'environment',
+        `the commits of step ${of} cannot be read: ${messageOf(error)}`,
+      );
+    }
+    if (rounds === undefined) {
       return blocked(
         'divergence',
         `step ${ref.stepId} proves the tests of step ${of}, which has no attempt that succeeded`,
       );
     }
     // In the clone, never by discovery in the worktree, which git would find by its `.git` file.
-    const diff = await readDiff(git, clone(worktree.repo), commits, { signal });
+    const diff = await readRounds(git, clone(worktree.repo), rounds, { signal });
     if ('error' in diff) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${diff.error}`);
     }
     const sentBack = await sentBackOf(
       batch,
       of,
-      commits.to,
-      diff.files,
+      spanOf(rounds).to,
+      rounds,
       maps.base?.commit,
       worktree.repo,
       signal,

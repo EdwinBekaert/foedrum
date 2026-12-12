@@ -370,8 +370,10 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
     );
   });
 
-  it("reads the proven step's commits from its first attempt's start, after a route sent it back", async () => {
-    // The second attempt starts at the first's commits: its own diff would miss the first's tests.
+  it("reads each round of the proven step from its own start to its own tip, never one range from the first round's start", async () => {
+    // The second round starts where the first ended, with whatever lies between them: one range
+    // from the first start to the last tip would read that too.
+    const secondStart = 'd'.repeat(40);
     const secondRef = { ...gaugeRef, attempt: 2 };
     const again: Event[] = [
       eventBuilders['step.scheduled']({ ...secondRef, deadlineAt }),
@@ -381,7 +383,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
           repo: 'acme/api',
           path: join(root, 'gauge', '2'),
           branch: 'foedrum/12-1/gauge/2',
-          commit: 'd'.repeat(40),
+          commit: secondStart,
         },
       }),
       eventBuilders['step.finished']({
@@ -395,7 +397,13 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       events: [...ordered, ...gauged, ...again, ...redStarted],
     });
     await run();
-    assert.match(order[0] ?? '', new RegExp(` ${gaugeStart} ${secondGaugeTip} -- in `));
+    const diffs = order.filter((line) => line.startsWith('git -c core.quotePath=false diff '));
+    assert.match(diffs[0] ?? '', new RegExp(` ${gaugeStart} ${gaugeTip} -- in `));
+    assert.match(diffs[1] ?? '', new RegExp(` ${secondStart} ${secondGaugeTip} -- in `));
+    assert.ok(
+      diffs.every((line) => !line.includes(` ${gaugeStart} ${secondGaugeTip} `)),
+      diffs.join('\n'),
+    );
   });
 
   it("reads the proven step's commits on the branch of the worktree its resumed attempt ran in (#327, ADR 0117)", async () => {

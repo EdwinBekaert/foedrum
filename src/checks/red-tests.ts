@@ -8,7 +8,7 @@ import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
-import { readDiff, stepCommits } from './step-commits.ts';
+import { readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { effectiveMap, type ReadTestMapAt } from './test-map.ts';
 import { guardedFiles } from './tests-unchanged.ts';
 
@@ -30,9 +30,12 @@ export interface RedTestsRead {
 /** The red step's test files in `repo`, as the repository names them. */
 export async function redTestFiles(read: RedTestsRead): Promise<string[]> {
   const { batch, of, repo } = read;
-  const proven = of === undefined ? undefined : stepCommits(batch, of);
-  if (proven === undefined) return [];
-  const diff = await readDiff(inClone(read.git), read.clone, proven);
+  const rounds =
+    of === undefined
+      ? undefined
+      : await stepCommits(batch, of, isAncestorIn(read.git, read.clone)).catch(() => undefined);
+  if (rounds === undefined) return [];
+  const diff = await readRounds(inClone(read.git), read.clone, rounds);
   if ('error' in diff) return [];
   // The base's map and the red step's, as the guard keeps them.
   const base =
@@ -41,7 +44,7 @@ export async function redTestFiles(read: RedTestsRead): Promise<string[]> {
       isAncestor: isAncestorIn(read.git, read.clone),
     })) ?? batch.starts?.[repo.toLowerCase()]?.commit;
   const maps: (TestMap | undefined)[] = [];
-  for (const commit of [base, proven.to]) {
+  for (const commit of [base, spanOf(rounds).to]) {
     const map = commit === undefined ? undefined : await read.testMap(repo, commit);
     maps.push(map?.kind === 'map' ? map.map : undefined);
   }

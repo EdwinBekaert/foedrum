@@ -34,14 +34,17 @@ export const attemptOf = (
   ];
 };
 
-/** A person's rewind of 12-1 to `stepId`, with its note when it has one. */
-export const rewoundTo = (stepId: string, note?: string): Event =>
+/**
+ * A person's rewind of 12-1 to `stepId`, with its note when it has one, putting acme/api at `commit`:
+ * by default at 'a' × 40.
+ */
+export const rewoundTo = (stepId: string, note?: string, commit = 'a'.repeat(40)): Event =>
   eventBuilders['batch.rewound']({
     batchId: '12-1',
     toStepId: stepId,
     by: 'octocat',
     via: 'terminal',
-    shas: { 'acme/api': 'a'.repeat(40) },
+    shas: { 'acme/api': commit },
     ...(note === undefined ? {} : { note }),
   });
 

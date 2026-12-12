@@ -241,13 +241,15 @@ export function judgeMapped(
     : { proven: true };
 }
 
-/** The lines each file of `diff` adds, by the file's new path. */
-const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> =>
-  new Map(
-    diff.flatMap(({ newPath, addedAt }) =>
-      newPath === undefined ? [] : [[newPath, new Set(addedAt ?? [])] as const],
-    ),
-  );
+/** The lines the files of `diff` add, by new path: a file in two rounds of the step holds both's. */
+const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> => {
+  const added = new Map<string, Set<number>>();
+  for (const { newPath, addedAt = [] } of diff) {
+    if (newPath !== undefined)
+      added.set(newPath, new Set([...(added.get(newPath) ?? []), ...addedAt]));
+  }
+  return added;
+};
 
 /** A skipped test, the added file it lies in as `added` names it, and its line there. */
 export interface AddedSkip {

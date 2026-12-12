@@ -7,13 +7,14 @@ import type { Batch } from '../engine/fold.ts';
 import { unreportedOf } from '../engine/named-tests.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import { namedOfPassing } from './failing-names.ts';
 import { keptName } from './gravity.ts';
 import type { ModuleReports, StepMaps } from './module-reports.ts';
 import { namedInFiles, unreportedNames, unreportedRecord } from './named-tests.ts';
 import { type MappedReport, testFileOf } from './red-proof.ts';
-import { readDiff, stepCommits } from './step-commits.ts';
+import { readRounds, stepCommits } from './step-commits.ts';
 
 /** The comparison of a narrowed run: `end`, or `end` with the batch's record of the tests not proven. */
 export type NamesSince = (
@@ -37,7 +38,14 @@ export function createNamesSince(options: NamesSinceOptions): NamesSince {
   /** Anything unread leaves the earlier record standing whole. */
   return async (batch, end, worktree, maps, signal) => {
     const found = namedOfPassing(checks, batch, end, maps);
-    const commits = found === undefined ? undefined : stepCommits(batch, found.proven);
+    const commits =
+      found === undefined
+        ? undefined
+        : await stepCommits(
+            batch,
+            found.proven,
+            isAncestorIn(git, clone(worktree.repo), signal),
+          ).catch(() => undefined);
     if (found === undefined || commits === undefined) return end;
     const read: MappedReport[] = [];
     for (const { module } of found.modules) {
@@ -57,7 +65,7 @@ export function createNamesSince(options: NamesSinceOptions): NamesSince {
         }),
       ),
     );
-    const diff = await readDiff(git, clone(worktree.repo), commits, { signal });
+    const diff = await readRounds(git, clone(worktree.repo), commits, { signal });
     if ('error' in diff) return end;
     const compared = namedInFiles(found.named, diff.files, ran, foldCase);
     const missing = unreportedNames({ tests: compared, regressionTests: [] }, read);

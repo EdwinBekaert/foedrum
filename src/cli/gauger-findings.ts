@@ -3,13 +3,14 @@
 // Gauger takes before the engine, which runs no git, sends them there (ADR 0506).
 
 import { redTestFiles } from '../checks/red-tests.ts';
-import { firstWorktree, stepCommits } from '../checks/step-commits.ts';
+import { firstWorktree, spanOf, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { provenStepOf } from '../engine/guard-refusal.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { OpenFinding } from '../schemas/events.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 
 export interface GaugerSources {
@@ -25,9 +26,10 @@ export interface GaugerSources {
 
 /**
  * The Gauger of `batch`: the step that a recipe it brewed proves and that has succeeded, the
- * batch's recipe now or one a person moved it away from, as its attempts name them.
+ * batch's recipe now or one a person moved it away from, as its attempts name them, with the clone
+ * of its repository; rejects when git cannot place its rounds.
  */
-const gaugerOf = (batch: Batch, recipes: Recipes) => {
+const gaugerOf = async (batch: Batch, { git, recipes, clone }: GaugerSources) => {
   const attempts = [...batch.steps.values()].flatMap(({ attempts }) => [...attempts.values()]);
   const names = new Set(
     [batch.recipe?.name, ...attempts.map(({ recipe }) => recipe)].filter(
@@ -38,11 +40,11 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
     const recipe = recipes.find(name);
     const proven = recipe === undefined ? undefined : provenStepOf(recipe);
     if (proven === undefined) continue;
-    const commits = stepCommits(batch, proven);
     const worktree = firstWorktree(batch, proven);
-    if (commits !== undefined && worktree !== undefined) {
-      return { of: proven, commits, repo: worktree.repo };
-    }
+    const cloneOf = worktree === undefined ? undefined : clone(worktree.repo);
+    if (worktree === undefined || cloneOf === undefined) continue;
+    const commits = await stepCommits(batch, proven, isAncestorIn(git, cloneOf));
+    if (commits !== undefined) return { of: proven, commits, repo: worktree.repo, clone: cloneOf };
   }
   return undefined;
 };
@@ -57,17 +59,17 @@ export async function gaugerFixes(
   batchId: string,
   open: readonly OpenFinding[],
   fix: readonly number[],
-  { git, recipes, clone, testMap, platform }: GaugerSources,
+  sources: GaugerSources,
 ): Promise<number[]> {
+  const { git, testMap, platform } = sources;
   const batch = foldedBatch(state, batchId);
-  const gauger = gaugerOf(batch, recipes);
-  const cloneOf = gauger === undefined ? undefined : clone(gauger.repo);
-  if (gauger === undefined || cloneOf === undefined) return [];
+  const gauger = await gaugerOf(batch, sources).catch(() => undefined);
+  if (gauger === undefined) return [];
   const files = await redTestFiles({
     git,
-    clone: cloneOf,
-    head: gauger.commits.to,
-    testMap: testMap(cloneOf),
+    clone: gauger.clone,
+    head: spanOf(gauger.commits).to,
+    testMap: testMap(gauger.clone),
     state,
     batch,
     repo: gauger.repo,

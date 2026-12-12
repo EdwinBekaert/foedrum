@@ -16,6 +16,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
 import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 
@@ -165,12 +166,14 @@ const prove = async ({
   platform = 'linux' as NodeJS.Platform,
   realPathOf = (path: string) => path,
   cellarman = undefined as MappedProofOptions['cellarman'],
+  /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
+  history = {} as Parents,
 } = {}) => {
   const order: string[] = [];
   let over = false;
   const listing = (answer: string | GitResult): GitResult =>
     typeof answer === 'string' ? ok(answer) : answer;
-  const { git, calls } = fakeGit((_cwd, args) => {
+  const { git: reading, calls } = fakeGit((_cwd, args) => {
     order.push(`git ${args.join(' ')}`);
     if (args.includes('--diff-filter=D')) return listing(deleted);
     if (args[0] === 'ls-tree') return listing(atBase);
@@ -178,6 +181,7 @@ const prove = async ({
     const range = `${args.at(-3)}..${args.at(-2)}`;
     return listing(diffs[range] ?? gitFailure(`fatal: bad revision '${range}'\n`));
   });
+  const { git } = gitOnHistory(history, reading);
   const reports: ReportFiles = {
     clear: (file) => {
       order.push(`clear ${file}`);
@@ -1082,6 +1086,32 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
+  it('reads each round of the Gauger from where it started to its tip, never from where the first round started to the last tip', async () => {
+    const { end, order } = await prove({ ...round, ...wrote({ 'web.tap': olderTap(1) }) });
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = order
+      .filter((line) => line.startsWith('git ') && line.includes(' diff '))
+      .map((line) => line.split(' ').slice(-3, -1).join('..'));
+    assert.ok(ranges.includes(`${start}..${tipOf(1)}`));
+    assert.ok(ranges.includes(`${roundStart}..${tipOf(2)}`));
+    assert.ok(!ranges.includes(`${start}..${tipOf(2)}`));
+  });
+
+  it("refuses a round that updated a test file only the Cellarman's code between the rounds added", async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': olderTap(1) }),
+      diffs: {
+        ...round.diffs,
+        // The two rounds and the Cellarman's code, which added the test file the second round updates.
+        [`${start}..${tipOf(2)}`]:
+          changing('test/add.test.mjs') + changing('test/old.test.mjs') + roundDiff,
+      },
+      atBase: nul('README.md'),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
   it('refuses a round that changed a test file the base does not hold', async () => {
     const { end } = await prove({
       ...round,
@@ -1138,5 +1168,128 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
       assert.deepEqual(end.ending, blockedOn('environment', summary));
       assert.deepEqual(ran(order), []);
     }
+  });
+});
+
+describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled at the Cellarman’s code', () => {
+  /** Where the Cellarman's code ended, which the person rewound the batch to. */
+  const codeAt = roundStart;
+  /** The Cellarman's attempt `attempt`, which started at `from` and committed up to `tip`. */
+  const implemented = (attempt: number, from: string, tip: string): Event[] => {
+    const implement = { batchId: '12-1', stepId: 'implement', attempt };
+    return [
+      eventBuilders['step.scheduled']({ ...implement, deadlineAt }),
+      eventBuilders['step.started']({
+        ...implement,
+        worktree: {
+          repo: 'acme/api',
+          path: `/work/acme.api/attempts/12-1/implement/${attempt}`,
+          branch: `foedrum/12-1/implement/${attempt}`,
+          commit: from,
+        },
+      }),
+      eventBuilders['step.finished']({
+        ...implement,
+        outcome: { kind: 'succeeded', output: null },
+        tip,
+      }),
+    ];
+  };
+  const rewoundToGauge = (commit: string): Event =>
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'gauge',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': commit },
+    });
+  const events = [
+    ...ordered,
+    ...gauged,
+    ...implemented(1, tipOf(1), codeAt),
+    rewoundToGauge(codeAt),
+    ...attemptStartedAt('gauge', 2, codeAt),
+    ...redStarted,
+  ];
+  /** The history: the first round, the Cellarman's code up to `codeAt`, the second round. */
+  const history = lineOf(start, tipOf(1), codeAt, tipOf(2));
+  const named = { ...repository, testFiles: 'npm test -- {files}' };
+  const diffs = {
+    [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+    [`${codeAt}..${tipOf(2)}`]: changing('test/more.test.mjs'),
+    // The old single range, which holds the test file the Cellarman's code added between the rounds.
+    [`${start}..${tipOf(2)}`]: changing(
+      'test/add.test.mjs',
+      'test/code.test.mjs',
+      'test/more.test.mjs',
+    ),
+  };
+
+  it('runs the test files of the Gauger’s rounds, never the one the Cellarman’s code between them added', async () => {
+    const { end, order } = await prove({ ...webWrote(), events, diffs, checks: named, history });
+    assert.deepEqual(ran(order), ['run npm test -- test/add.test.mjs test/more.test.mjs']);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('reads each round from where it started to its tip, never across the code between them', async () => {
+    const { order } = await prove({ ...webWrote(), events, diffs, checks: named, history });
+    const ranges = order
+      .filter((line) => line.startsWith('git ') && line.includes(' diff '))
+      .map((line) => line.split(' ').slice(-3, -1).join('..'));
+    assert.ok(ranges.includes(`${start}..${tipOf(1)}`));
+    assert.ok(ranges.includes(`${codeAt}..${tipOf(2)}`));
+    assert.ok(!ranges.includes(`${start}..${tipOf(2)}`));
+  });
+
+  it('reads the second round whole when the rewind to the gauge step put the batch in the Cellarman’s code after it', async () => {
+    // The Cellarman wrote code after the second round, up to `after`; the person rewound to `inside`
+    // it, a commit no attempt started at or recorded as its tip.
+    const inside = 'f'.repeat(40);
+    const after = 'e'.repeat(40);
+    const more = [
+      ...ordered,
+      ...gauged,
+      ...implemented(1, tipOf(1), codeAt),
+      ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
+      ...implemented(2, tipOf(2), after),
+      rewoundToGauge(inside),
+      ...attemptStartedAt('gauge', 3, inside),
+      ...redStarted,
+    ];
+    const ranges = {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${codeAt}..${tipOf(2)}`]: changing('test/more.test.mjs'),
+      [`${inside}..${tipOf(3)}`]: changing('test/third.test.mjs'),
+    };
+    const { end, order } = await prove({
+      ...webWrote(),
+      events: more,
+      diffs: ranges,
+      checks: named,
+      history: { ...lineOf(start, tipOf(1), codeAt, tipOf(2), inside, after), [tipOf(3)]: inside },
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(ran(order), [
+      'run npm test -- test/add.test.mjs test/more.test.mjs test/third.test.mjs',
+    ]);
+  });
+
+  it('is blocked on the environment when git cannot tell where the rewind put the batch among the rounds', async () => {
+    // The history lacks the start of the first round: `merge-base` fails for it.
+    const { end, order } = await prove({
+      ...webWrote(),
+      events,
+      diffs,
+      checks: named,
+      history: lineOf(tipOf(1), codeAt, tipOf(2)),
+    });
+    const { ending } = end;
+    assert.ok(ending.kind === 'blocked');
+    assert.equal(ending.blockerKind, 'environment');
+    assert.match(
+      ending.summary,
+      /^the commits of step gauge cannot be read: .*fatal: Not a valid commit name/,
+    );
+    assert.deepEqual(ran(order), []);
   });
 });
