@@ -734,7 +734,7 @@ describe('the list a person is asked once its proofs ended carries their marks a
     assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
   });
 
-  it('marks the rule by the proof of its own list, not by a later proof of the same rule id in another batch', () => {
+  it('marks the rule by the proof of the same rule id that ended last, though it ran in another batch than this list', () => {
     const other = [
       ...listEvents('13-1', 13),
       ...proof({ handover: [SAID], finishedAt: '2026-10-15T13:00:00.000Z' }, 1, {
@@ -743,8 +743,8 @@ describe('the list a person is asked once its proofs ended carries their marks a
       }),
     ];
     const question = askedAfterProofs(2, PROOF_RAN, other);
-    assert.match(question.options[0] ?? '', /proof: mistake gone/);
-    assert.doesNotMatch(question.options[0] ?? '', /mistake again/);
+    assert.match(question.options[0] ?? '', /proof: mistake again/);
+    assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
   });
 });
 
