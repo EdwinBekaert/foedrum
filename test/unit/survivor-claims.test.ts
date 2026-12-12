@@ -405,6 +405,85 @@ describe('claimed, a named test file that catches the survivor', () => {
   });
 });
 
+describe('claimed, at the edge of the step’s deadline', () => {
+  /** The last moment a run may end: a minute before the step's deadline. */
+  const lastEnd = Date.parse(deadlineAt) - 60_000;
+
+  /** A run its deadline ended, as the real runner reports it. */
+  const timedOut = (): TestRunEnd => ({
+    kind: 'ran',
+    reading: {
+      result: 'killed',
+      check: 'test',
+      command: 'npm test',
+      durationMs: 0,
+      killed: 'timed-out',
+      tail: '',
+    },
+    reports: [],
+  });
+
+  it('a mutant run cut off at the step’s deadline leaves the finding open, and says the deadline came', async () => {
+    let now = Date.parse(T0);
+    // The unmutated file ends a second before the last moment, so the mutant's own budget of at
+    // least a minute reaches past it and its run ends at the step's deadline.
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      if (edit === undefined) {
+        now = lastEnd - 1000;
+        return ran(baseline);
+      }
+      return timedOut();
+    };
+    const { end, calls } = setup({
+      runner: gauger([claim(TEST)]),
+      runs,
+      clock: () => new Date(now),
+    });
+    const { verdict } = only(await end());
+    assert.equal(verdict.kind, 'open');
+    assert.match(verdict.kind === 'open' ? verdict.why : '', /deadline/);
+    // The mutant did run: the baseline, then the mutant, and nothing after the cut.
+    assert.equal(calls.length, 2);
+  });
+
+  it('no mutant run starts when the unmutated file ended exactly at the last moment a run may end', async () => {
+    let now = Date.parse(T0);
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      if (edit === undefined) now = lastEnd;
+      return edit === undefined ? ran(baseline) : killsSubtraction(edit);
+    };
+    const { end, calls, opened } = setup({
+      runner: gauger([claim(TEST)]),
+      runs,
+      clock: () => new Date(now),
+    });
+    const { verdict } = only(await end());
+    assert.equal(verdict.kind, 'open');
+    assert.match(verdict.kind === 'open' ? verdict.why : '', /deadline/);
+    // Only the unmutated file ran: its tree holds no edit, and no mutant's tree was opened.
+    assert.equal(calls.length, 1);
+    assert.deepStrictEqual(
+      opened.map(({ edit }) => edit),
+      [undefined],
+    );
+  });
+
+  it('a mutant run starts when the unmutated file ended a millisecond before the last moment', async () => {
+    let now = Date.parse(T0);
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      if (edit === undefined) now = lastEnd - 1;
+      return killsSubtraction(edit);
+    };
+    const { end, calls } = setup({
+      runner: gauger([claim(TEST)]),
+      runs,
+      clock: () => new Date(now),
+    });
+    assert.equal(only(await end()).verdict.kind, 'killed');
+    assert.equal(calls.length, 2);
+  });
+});
+
 describe('claimed, the checks a named test file goes through', () => {
   const refused: [string, string, RegExp][] = [
     ['src/add.mjs', 'a file outside the test areas', /outside the test areas of the map/],
