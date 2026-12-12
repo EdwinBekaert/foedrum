@@ -42,6 +42,19 @@
       "minimum": 1,
       "maximum": 9007199254740991
     },
+    "planning": {
+      "description": "How plans are cut into sub-orders",
+      "type": "object",
+      "properties": {
+        "subOrderLines": {
+          "description": "The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default 1500 (ADR 1802)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
     "agent": {
       "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)",
       "type": "string",
