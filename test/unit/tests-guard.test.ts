@@ -126,6 +126,7 @@ const setup = ({
   platform = 'linux',
   offLine = [],
   gone = [],
+  history = [],
 }: {
   events?: Event[];
   behaviour?: Behaviour;
@@ -152,6 +153,8 @@ const setup = ({
   offLine?: readonly string[];
   /** The refs the cleanup removed: git cannot read a revision that names one, as in a clone after it. */
   gone?: readonly string[];
+  /** Commits on one line, oldest first: a pair on it is answered by its order, as git answers a line. */
+  history?: readonly string[];
 } = {}) => {
   const mapReads: [string, string][] = [];
   const calls: { cwd: string; args: readonly string[]; options?: GitOptions }[] = [];
@@ -180,6 +183,11 @@ const setup = ({
       }
       if (args.includes('rev-list')) return Promise.resolve(ok(revList));
       if (args[0] === 'merge-base') {
+        const older = history.indexOf(args[2] ?? '');
+        const newer = history.indexOf(args[3] ?? '');
+        if (older !== -1 && newer !== -1) {
+          return Promise.resolve({ code: older <= newer ? 0 : 1, stdout: '', stderr: '' });
+        }
         // A merge is on the line to the attempt's branch, which holds it; the commit the attempt
         // started at, which the driver recorded before the merge, gets the opposite answer.
         const off = offLine.includes(args[2] ?? '');
@@ -526,7 +534,11 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
         worktree: attemptTwo('implement', secondTip),
       }),
     ];
-    const { calls, runner } = setup({ events, tip: tips.kept });
+    const { calls, runner } = setup({
+      events,
+      tip: tips.kept,
+      history: [gaugeStart, gaugeTip, codeAt, secondTip],
+    });
     const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
     assert.equal(end.ending.kind, 'succeeded');
     const ranges = rangesOf(calls);
