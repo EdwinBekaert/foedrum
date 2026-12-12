@@ -149,9 +149,21 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     }
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
-    // A clean merge with checks to run is the merged-check run's to record.
+    // A clean merge with checks to run is the merged-check run's to record, once the pull request
+    // is ready: a draft's is neither run nor recorded, so the pass that finds it ready hands it on.
     if (merged.kind === 'clean' && repository.checks?.wants(batch) === true) {
-      repository.checks.due({
+      const { checks } = repository;
+      // A conflict or a failed run of its head turned it into a draft (`readyOf`): a clean merge now
+      // is the re-run that can clear it.
+      const latest = baseChecksOn(batch, open.url, open.head).at(-1);
+      const turnedBack = latest?.conflicts !== undefined || latest?.failed !== undefined;
+      try {
+        if (!turnedBack && (await checks.isDraft?.(open.url, signal)) === true) continue;
+      } catch (error) {
+        failed(`reading whether ${open.url} is a draft`, error);
+        continue;
+      }
+      checks.due({
         batchId: batch.id,
         pullRequest: open.url,
         branch: repository.base,

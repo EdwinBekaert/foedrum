@@ -3,9 +3,10 @@
 // to a draft once it is not (a new head outdated it, or a re-run of its head no longer passes),
 // while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
-// the code host before it is applied.
+// the code host before it is applied. A draft found where Foedrum had not started to turn the pull
+// request into one is a person's: recorded as held, and no later brief marks it ready (ADR 1818).
 
-import type { MergeBriefDraft, MergeBriefReady } from '../schemas/status-comment.ts';
+import { MergeBriefDraft, type MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -40,6 +41,19 @@ const marks = (state: State, batchId: string, n: number, to: 'ready' | 'draft'):
   return k;
 };
 
+/** Whether a draft mark of briefs 1 to `n` of `batchId` found the pull request a draft already. */
+const heldByPerson = (state: State, batchId: string, n: number): boolean => {
+  for (let brief = 1; brief <= n; brief++) {
+    for (let k = marks(state, batchId, brief, 'draft'); k > 0; k--) {
+      const mark = MergeBriefDraft.safeParse(
+        state.effects.get(effectKey.encode(markKey(batchId, brief, 'draft', k))),
+      );
+      if (mark.success && 'held' in mark.data) return true;
+    }
+  }
+  return false;
+};
+
 /** What a due key does to which pull request. */
 interface DueDraftState {
   pullRequest: string;
@@ -54,6 +68,8 @@ interface DueDraftState {
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
   const { host } = options;
+  // The draft marks this value started to apply: a draft found after one is Foedrum's own.
+  const started = new Set<string>();
   // The pull request behind each key `due` gave; the driver asks `due` before it applies a key.
   const dues = new Map<string, DueDraftState>();
   const dueFor = (key: string): DueDraftState => {
@@ -76,6 +92,7 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const ready = marks(state, batchId, n, 'ready');
       const drafted = marks(state, batchId, n, 'draft');
       if (briefNow(state, batch) !== undefined) {
+        if (heldByPerson(state, batchId, n)) return [];
         return ready > drafted
           ? []
           : due(markKey(batchId, n, 'ready', ready + 1), latest.pullRequest, 'ready');
@@ -96,7 +113,8 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
         const { pullRequest, to } = dueFor(key);
         const draft = await host.isDraft(pullRequest, signal);
         if (to === 'ready') return draft ? undefined : { result: { ready: true } };
-        return draft ? { result: { draft: true } } : undefined;
+        if (!draft) return undefined;
+        return { result: started.has(key) ? { draft: true } : { held: true } };
       },
       apply: async (key, signal): Promise<MergeBriefReady | MergeBriefDraft> => {
         const { pullRequest, to } = dueFor(key);
@@ -104,6 +122,7 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
           await host.markReady(pullRequest, signal);
           return { ready: true };
         }
+        started.add(key);
         return (await host.markDraft(pullRequest, signal)) === 'draft'
           ? { draft: true }
           : { draftless: true };
