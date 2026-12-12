@@ -200,15 +200,18 @@ export function judgeMapped(
   const failing = failures.filter(({ leaf }) => leaf);
   // A round that only updated older tests has nothing new to make fail: the first round's red
   // tests, still failing without the code, show the behaviour missing. So has one that started on
-  // code and changed nothing: it asks no test to fail that the earlier round did not show.
+  // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
+  const addsOnCode = run.round?.addsTest === true && run.round.onCode;
   const updatesOlderTests =
     run.round !== undefined &&
-    !run.round.addsTest &&
+    (!run.round.addsTest || addsOnCode) &&
     (run.round.diff.length > 0 || run.round.onCode) &&
     run.round.diff.every(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
-      return path !== undefined && heldKeys.has(keyOf(path, foldCase)) && inTests(path);
+      return (
+        path !== undefined && (addsOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)
+      );
     });
   if (failing.length === 0 && !updatesOlderTests) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));

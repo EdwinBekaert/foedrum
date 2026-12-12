@@ -371,17 +371,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.push(text.text);
       }
     }
+    const changesKind =
+      sentBack !== undefined &&
+      kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
     const round =
       sentBack === undefined
         ? undefined
         : {
             ...sentBack,
             // A kind's run names no test: a round that changed a test file of a kind, even an older
-            // one, is proven by the kind failing, never taken on trust.
+            // one, is proven by the kind failing, never taken on trust, started on code or not.
+            onCode: sentBack.onCode && !changesKind,
             addsTest:
-              kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(
-                ({ files }) => files.length > 0,
-              ) ||
+              changesKind ||
               roundAddsTest(
                 judged,
                 sentBack.diff,
