@@ -1166,3 +1166,64 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     }
   });
 });
+
+describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled at the Cellarman’s code', () => {
+  /** Where the Cellarman's code ended, which the person rewound the batch to. */
+  const codeAt = roundStart;
+  const implement = { batchId: '12-1', stepId: 'implement', attempt: 1 };
+  const events = [
+    ...ordered,
+    ...gauged,
+    eventBuilders['step.scheduled']({ ...implement, deadlineAt }),
+    eventBuilders['step.started']({
+      ...implement,
+      worktree: {
+        repo: 'acme/api',
+        path: '/work/acme.api/attempts/12-1/implement/1',
+        branch: 'foedrum/12-1/implement/1',
+        commit: tipOf(1),
+      },
+    }),
+    eventBuilders['step.finished']({
+      ...implement,
+      outcome: { kind: 'succeeded', output: null },
+      tip: codeAt,
+    }),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'gauge',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': codeAt },
+    }),
+    ...attemptStartedAt('gauge', 2, codeAt),
+    ...redStarted,
+  ];
+  const named = { ...repository, testFiles: 'npm test -- {files}' };
+  const diffs = {
+    [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+    [`${codeAt}..${tipOf(2)}`]: changing('test/more.test.mjs'),
+    // The old single range, which holds the test file the Cellarman's code added between the rounds.
+    [`${start}..${tipOf(2)}`]: changing(
+      'test/add.test.mjs',
+      'test/code.test.mjs',
+      'test/more.test.mjs',
+    ),
+  };
+
+  it('runs the test files of the Gauger’s rounds, never the one the Cellarman’s code between them added', async () => {
+    const { end, order } = await prove({ ...webWrote(), events, diffs, checks: named });
+    assert.deepEqual(ran(order), ['run npm test -- test/add.test.mjs test/more.test.mjs']);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('reads each round from where it started to its tip, never across the code between them', async () => {
+    const { order } = await prove({ ...webWrote(), events, diffs, checks: named });
+    const ranges = order
+      .filter((line) => line.startsWith('git ') && line.includes(' diff '))
+      .map((line) => line.split(' ').slice(-3, -1).join('..'));
+    assert.ok(ranges.includes(`${start}..${tipOf(1)}`));
+    assert.ok(ranges.includes(`${codeAt}..${tipOf(2)}`));
+    assert.ok(!ranges.includes(`${start}..${tipOf(2)}`));
+  });
+});

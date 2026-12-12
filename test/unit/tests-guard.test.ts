@@ -484,6 +484,57 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
     assert.ok(!ranges.includes(`${gaugeStart}..${secondTip}`));
   });
 
+  it("reads each round of the Gauger from where it started to its tip when a rewind to the gauge step scheduled the second at the Cellarman's code", async () => {
+    const events: Event[] = [
+      ...ordered,
+      ...gauged,
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+      eventBuilders['step.started']({ at, ...ref, worktree: worktree('implement', gaugeTip) }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+        tip: codeAt,
+      }),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'gauge',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'acme/api': codeAt },
+      }),
+      eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 2, deadlineAt }),
+      eventBuilders['step.started']({
+        at,
+        batchId: '12-1',
+        stepId: 'gauge',
+        attempt: 2,
+        worktree: attemptTwo('gauge', codeAt),
+      }),
+      eventBuilders['step.finished']({
+        at,
+        batchId: '12-1',
+        stepId: 'gauge',
+        attempt: 2,
+        outcome: { kind: 'succeeded', output: null },
+        tip: secondTip,
+      }),
+      eventBuilders['step.scheduled']({ ...second, deadlineAt }),
+      eventBuilders['step.started']({
+        at,
+        ...second,
+        worktree: attemptTwo('implement', secondTip),
+      }),
+    ];
+    const { calls, runner } = setup({ events, tip: tips.kept });
+    const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const ranges = rangesOf(calls);
+    assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
+    assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
+    assert.ok(!ranges.includes(`${gaugeStart}..${secondTip}`));
+  });
+
   it('is blocked on the environment when git cannot read a round of the Gauger', async () => {
     const { runner } = setup({ events: rounds, tip: tips.kept, gone: [codeAt] });
     const end = await runner.start({ ref: second, limits: defaultLimits }).ended;

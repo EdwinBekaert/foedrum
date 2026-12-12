@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { inspect, isDeepStrictEqual } from 'node:util';
 import { readFilesAt, sentBackByCellarman, stepCommits } from '../../src/checks/step-commits.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
@@ -158,12 +159,33 @@ describe('stepCommits (ADR 0478)', () => {
     commit,
   });
   const succeeded: StepOutcome = { kind: 'succeeded', output: null };
-  /** The range of each round (ADR 1798a); read as the list it is, whatever type `stepCommits` still has. */
   const commitsOf = (events: Event[]) => {
     const batch = fold([...ordered, ...events]).batches.get('12-1');
     assert.ok(batch);
-    return stepCommits(batch, 'gauge') as unknown as { from: string; to: string }[] | undefined;
+    return stepCommits(batch, 'gauge');
   };
+  /** The step after the Gauger, scheduled, and a person's rewind of the batch to it with its tree at `sha`. */
+  const rewoundToImplement = (sha: string): Event[] => [
+    eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'implement',
+      attempt: 1,
+      deadlineAt,
+    }),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'implement',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'Acme/API': sha },
+    }),
+  ];
+  /** That `actual` is one of the lists `allowed`, whole: a rewind may drop a round or cut it to an empty range. */
+  const isOneOf = (actual: unknown, allowed: readonly unknown[]): void =>
+    assert.ok(
+      allowed.some((each) => isDeepStrictEqual(actual, each)),
+      `${inspect(actual)} is none of ${inspect(allowed)}`,
+    );
 
   it('ends at the tip the attempt that succeeded recorded, never at its branch, which the cleanup removes', () => {
     const commits = commitsOf([
@@ -250,27 +272,46 @@ describe('stepCommits (ADR 0478)', () => {
       eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
       eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, FIRST_TIP) }),
       eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
-      // The next step, whose attempt the person rewinds to.
-      eventBuilders['step.scheduled']({
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
-        deadlineAt,
-      }),
-      // A person's rewind of the batch to the next step, its tree at the first tip.
-      eventBuilders['batch.rewound']({
-        batchId: '12-1',
-        toStepId: 'implement',
-        by: 'maintainer',
-        via: 'terminal',
-        shas: { 'Acme/API': FIRST_TIP },
-      }),
+      // The tree of the batch goes back to the first tip.
+      ...rewoundToImplement(FIRST_TIP),
     ]);
-    // The rounds stay apart: the first as it was, and none reaches the tip the rewind went back past.
-    assert.ok(Array.isArray(commits), 'a range for each round');
-    assert.deepEqual(commits[0], { from: START, to: FIRST_TIP });
-    assert.equal(commits.at(-1)?.to, FIRST_TIP);
-    assert.ok(commits.every(({ to }) => to !== SECOND_TIP));
+    // The first round as it was; the second, which lies past the rewind, is left out or cut to nothing.
+    isOneOf(commits, [
+      [{ from: START, to: FIRST_TIP }],
+      [
+        { from: START, to: FIRST_TIP },
+        { from: FIRST_TIP, to: FIRST_TIP },
+      ],
+    ]);
+  });
+
+  it('puts no range past where a later rewind put the batch, nor one that runs backwards, when several rounds lie behind it', () => {
+    const THIRD_TIP = 'f'.repeat(40);
+    const commits = commitsOf([
+      eventBuilders['step.scheduled']({ ...ids(1), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(1), worktree: worktreeOf(1, START) }),
+      eventBuilders['step.finished']({ at, ...ids(1), outcome: succeeded, tip: FIRST_TIP }),
+      eventBuilders['step.scheduled']({ ...ids(2), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(2), worktree: worktreeOf(2, FIRST_TIP) }),
+      eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
+      eventBuilders['step.scheduled']({ ...ids(3), deadlineAt }),
+      eventBuilders['step.started']({ at, ...ids(3), worktree: worktreeOf(3, SECOND_TIP) }),
+      eventBuilders['step.finished']({ at, ...ids(3), outcome: succeeded, tip: THIRD_TIP }),
+      // A person rewinds to the next step at the commit before the second and third rounds.
+      ...rewoundToImplement(FIRST_TIP),
+    ]);
+    isOneOf(commits, [
+      [{ from: START, to: FIRST_TIP }],
+      [
+        { from: START, to: FIRST_TIP },
+        { from: FIRST_TIP, to: FIRST_TIP },
+      ],
+      [
+        { from: START, to: FIRST_TIP },
+        { from: FIRST_TIP, to: FIRST_TIP },
+        { from: FIRST_TIP, to: FIRST_TIP },
+      ],
+    ]);
   });
 
   it('ends at the tip of a success after the rewind, which ran from where it put the batch', () => {
@@ -290,9 +331,7 @@ describe('stepCommits (ADR 0478)', () => {
       eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: FIRST_TIP }),
     ]);
     // The round the rewind dropped is no commit of the batch: its tip is read nowhere.
-    assert.ok(Array.isArray(commits), 'a range for each round');
-    assert.deepEqual(commits.at(-1), { from: START, to: FIRST_TIP });
-    assert.ok(commits.every(({ to }) => to !== SECOND_TIP));
+    assert.deepEqual(commits, [{ from: START, to: FIRST_TIP }]);
   });
 
   describe('a round of its own for each round of the Gauger, leaving out the code between them', () => {
@@ -435,11 +474,11 @@ describe('stepCommits (ADR 0478)', () => {
         }),
         ...gaugeRound(2, CODE, { tip: SECOND_TIP }),
       ]);
-      assert.ok(Array.isArray(commits), 'a range for each round');
-      assert.deepEqual(commits.at(-1), { from: CODE, to: SECOND_TIP });
-      // An earlier round keeps its own tip: none runs from where the Gauger first started across the code.
-      assert.ok(commits.every(({ from, to }) => from !== START || to === FIRST_TIP));
-      assert.ok(commits.every(({ to }) => to !== CODE));
+      // The first round keeps its own tip: no range runs from where the Gauger first started across the code.
+      assert.deepEqual(commits, [
+        { from: START, to: FIRST_TIP },
+        { from: CODE, to: SECOND_TIP },
+      ]);
     });
   });
 });
