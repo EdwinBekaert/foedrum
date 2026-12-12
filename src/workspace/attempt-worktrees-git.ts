@@ -114,6 +114,12 @@ export interface AttemptWorktrees {
    */
   tip(ref: AttemptRef): Promise<string>;
   /**
+   * The commit `base` (a ref such as `origin/main`) is at in the clone now, read with no fetch: the
+   * tip the fetch of `create` just left, which a base merge takes instead of fetching the base a
+   * second time. Throws when `base` is no commit of the clone.
+   */
+  baseTip?(base: string): Promise<string>;
+  /**
    * Fetches the clone's remote, one fetch at a time with `create`'s: a plan's check reads a base
    * the clone has no ref of yet. Throws when the fetch fails.
    */
@@ -495,6 +501,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       }
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
+    baseTip: () => Promise.reject(new Error('not implemented')),
     async tip(ref) {
       const branch = attemptBranch(ref);
       const tip = await commitOf(`refs/heads/${branch}`);

@@ -130,7 +130,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit'>>;
+    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -326,6 +326,12 @@ export interface Driver {
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
+  /**
+   * Resolves once every cleanup of an ended batch's worktrees that a drive handed over, running
+   * beside the tick, has settled: none runs or waits then. Never rejects: a cleanup that throws is
+   * said as the batch's cleanup failing, and stays for a later drive.
+   */
+  cleaning(): Promise<void>;
   /** Stops the runs it still has and lets its lock go; its batch leases expire on their own. */
   close(): void;
 }
@@ -2035,6 +2041,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     starts,
     progress: (ref) => runner.progress(ref),
+    cleaning: () => Promise.reject(new Error('not implemented')),
     close: () => {
       // Their ends are not recorded: the next start of this owner loses them.
       for (const { run } of runs.values()) {

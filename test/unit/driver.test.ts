@@ -1247,6 +1247,7 @@ describe('openDriver', () => {
       await driver.drive();
       end({ batchId: 'b1', stepId: 'implement', attempt: 1 });
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(
         manager.cleans().map(({ scope }) => scope),
         [{}, { batchId: 'b1' }],
@@ -1429,6 +1430,7 @@ describe('openDriver', () => {
       await driver.drive();
       end({ batchId: 'b1', stepId: 'implement', attempt: 1 });
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(
         manager.cleans().at(-1)?.claims.outDocs,
         new Map([
@@ -1650,6 +1652,7 @@ describe('openDriver', () => {
       assert.deepStrictEqual(started, []);
       assert.deepStrictEqual(store.currentLeases(now), []);
       assert.equal(driver.state().batches.get('b1')?.lane.kind, 'cancelled');
+      await driver.cleaning();
       // After the repair at its start, the worktree it made is cleaned once its lease went.
       assert.deepStrictEqual(
         manager.cleans().map(({ claims, scope }) => [claims.leased, scope]),
@@ -1674,20 +1677,24 @@ describe('openDriver', () => {
       intake.issue({ kind: 'cancel', batchId: 'b1', by: 'ada', via: 'terminal' }, now);
       // Cleaned while plan#1's lease is alive: the manager keeps its worktree.
       await driver.tick();
+      await driver.cleaning();
       const scopes = () => manager.cleans().map(({ scope }) => scope);
       assert.deepStrictEqual(scopes(), [{}, { batchId: 'b1' }]);
       // Not again while the lease is alive.
       now = at(2);
       await driver.tick();
+      await driver.cleaning();
       assert.deepStrictEqual(scopes(), [{}, { batchId: 'b1' }], 'while the lease is alive');
       now = at(6);
       await driver.tick();
+      await driver.cleaning();
       assert.deepStrictEqual(scopes(), [{}, { batchId: 'b1' }, { batchId: 'b1' }]);
       // The first cleanup kept plan#1's worktree under its lease; the second one claims it no more.
       const leased = () => manager.cleans().map(({ claims }) => claims.leased);
       assert.deepStrictEqual(leased().slice(1), [[plan('b1')], []]);
       now = at(7);
       await driver.tick();
+      await driver.cleaning();
       assert.deepStrictEqual(scopes(), [{}, { batchId: 'b1' }, { batchId: 'b1' }], 'once');
     });
 
@@ -1710,8 +1717,10 @@ describe('openDriver', () => {
       await driver.drive();
       intake.issue({ kind: 'cancel', batchId: 'b1', by: 'ada', via: 'terminal' }, now);
       await driver.tick();
+      await driver.cleaning();
       now = at(7);
       await driver.tick();
+      await driver.cleaning();
       assert.deepStrictEqual(
         manager.cleans().map(({ scope }) => scope),
         [{}, { batchId: 'b1' }, { batchId: 'b1' }],
@@ -3912,6 +3921,7 @@ describe('openDriver', () => {
       await driver.drive();
       end({ batchId: 'b1', stepId: 'implement', attempt: 1 });
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(
         settings.cleans().map(({ scope }) => scope),
         [{}, { batchId: 'b1' }],
@@ -4861,6 +4871,7 @@ describe('openDriver', () => {
       assert.equal(driver.state().batches.get('b1')?.lane.kind, 'stuck');
       intake.issue({ kind: 'cancel', batchId: 'b1', by: 'ada', via: 'terminal' }, now);
       await driver.tick();
+      await driver.cleaning();
       assert.deepStrictEqual(
         manager.cleans().map(({ scope }) => scope),
         [{}, { batchId: 'b1' }],
