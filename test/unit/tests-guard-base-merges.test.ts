@@ -438,6 +438,7 @@ describe('guardTests after a merge of the base that rewrote a line of the Gauger
       eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
       rewound,
       ...implementing(MERGED_1, 2),
+      merged(MAIN_1, MERGED_1, { ...ref, attempt: 2 }),
     ];
     const { end, calls } = await guarded(graph, MERGED_1, events, 2);
     assert.equal(outcome(end), 'succeeded');
