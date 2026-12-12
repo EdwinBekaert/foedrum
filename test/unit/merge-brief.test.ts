@@ -3071,6 +3071,25 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(log.state().effects.get(keyOf('brief.1.draft.1')), { draft: true });
     });
 
+    it('keeps a pull request a person turned back into a draft a draft when its next brief is current, and the brief still posts', async () => {
+      nip();
+      const { drafts, asked, set } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      // A person holds the pull request: a draft again, before the fix round outdates its brief.
+      set(true);
+      fixRound();
+      await both(drafts);
+      finished([passed('ci/test'), passed('ci/late')], fixed);
+      const keys = await both(drafts);
+      assert.ok(keys.includes('brief.2'), keys.join(', '));
+      assert.deepStrictEqual(
+        asked.filter((line) => line.startsWith('markReady')),
+        [`markReady ${url}`],
+      );
+      assert.ok(await drafts.isDraft(url));
+    });
+
     it('records a repository that cannot have drafts as draftless', async () => {
       nip();
       const { drafts } = fakeDrafts(true);

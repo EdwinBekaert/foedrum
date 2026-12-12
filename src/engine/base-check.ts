@@ -36,9 +36,14 @@ export interface BaseCheckRepository {
   branchTip(branch: string, signal?: AbortSignal): Promise<string | undefined>;
   /**
    * The run of the checks on the merged tree: whether `batch` has checks to run, and the hand-off
-   * of a clean merge, which the pass then does not record.
+   * of a clean merge, which the pass then does not record. `isDraft` says whether the pull request
+   * `url` is a draft on the code host, whose clean merge is handed on once it is ready.
    */
-  checks?: { wants(batch: Batch): boolean; due(due: MergedCheckDue): void };
+  checks?: {
+    wants(batch: Batch): boolean;
+    due(due: MergedCheckDue): void;
+    isDraft?(url: string, signal?: AbortSignal): Promise<boolean>;
+  };
 }
 
 export interface BaseCheckOptions {

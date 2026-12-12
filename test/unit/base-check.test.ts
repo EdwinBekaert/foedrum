@@ -559,6 +559,106 @@ describe('checkBases', () => {
         [[tip2, 1]],
       );
     });
+
+    describe('a draft pull request', () => {
+      /** The run's side of the hand-off, with a code host that answers whether the pull request is a draft. */
+      const hosting = (state: { draft: boolean | Error }) => {
+        const handed: MergedCheckDue[] = [];
+        const asked: string[] = [];
+        const checks = {
+          wants: () => true,
+          due: (due: MergedCheckDue) => void handed.push(due),
+          isDraft: async (url: string) => {
+            asked.push(url);
+            if (state.draft instanceof Error) throw state.draft;
+            return state.draft;
+          },
+        };
+        return { handed, asked, checks };
+      };
+
+      it('gets the merge-tree of a moved tip and no whole-suite run', async () => {
+        onTap();
+        const { repository, calls } = fakeRepository({ [tip1]: clean });
+        const { handed, asked, checks } = hosting({ draft: true });
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(
+          calls.filter((call) => call.startsWith('merge-tree')),
+          ['merge-tree a c'],
+        );
+        assert.deepStrictEqual(asked, [pullRequest]);
+        assert.deepStrictEqual(handed, []);
+      });
+
+      it('is held through each move of main: its merge-tree runs for every tip, none of them hands a run on', async () => {
+        onTap();
+        const { repository, calls, state } = fakeRepository({ [tip1]: clean, [tip2]: clean });
+        const { handed, checks } = hosting({ draft: true });
+        await pass({ ...repository, checks });
+        state.at = tip2;
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(
+          calls.filter((call) => call.startsWith('merge-tree')),
+          ['merge-tree a c', 'merge-tree a d'],
+        );
+        assert.deepStrictEqual(handed, []);
+      });
+
+      it('gets one whole-suite run, for the tip it held, once it is marked ready', async () => {
+        onTap();
+        const { repository } = fakeRepository({ [tip1]: clean });
+        const host = { draft: true as boolean | Error };
+        const { handed, checks } = hosting(host);
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(handed, []);
+        host.draft = false;
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(handed, [
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+        ]);
+      });
+
+      it('still records a conflict of its merge: regression test', async () => {
+        onTap();
+        const { repository } = fakeRepository({ [tip1]: conflicts('src/a.ts') });
+        const { handed, checks } = hosting({ draft: true });
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(handed, []);
+        assert.deepStrictEqual(batch().baseChecks, [
+          { pullRequest, branch: 'main', tip: tip1, head, conflicts: ['src/a.ts'] },
+        ]);
+      });
+
+      it('hands the clean merge of a pull request that is ready on, as before: regression test', async () => {
+        onTap();
+        const { repository } = fakeRepository({ [tip1]: clean });
+        const { handed, checks } = hosting({ draft: false });
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(handed, [
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+        ]);
+        assert.equal(batch().baseChecks, undefined);
+      });
+
+      it('hands nothing on and records nothing when the draft state cannot be read, and says so', async () => {
+        onTap();
+        const { repository } = fakeRepository({ [tip1]: clean });
+        const refused = new Error('GitHub answered 502');
+        const host = { draft: refused as boolean | Error };
+        const { handed, checks } = hosting(host);
+        await pass({ ...repository, checks });
+        assert.deepStrictEqual(handed, []);
+        assert.equal(batch().baseChecks, undefined);
+        assert.deepStrictEqual(
+          failures.map(({ error }) => error),
+          [refused],
+        );
+        // A read that works the next pass hands the run on: nothing was recorded to hold it back.
+        host.draft = false;
+        await pass({ ...repository, checks });
+        assert.equal(handed.length, 1);
+      });
+    });
   });
 
   describe('the status comment', () => {

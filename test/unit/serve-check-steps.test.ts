@@ -24,6 +24,11 @@ describe('runServe', () => {
   const f = serveFixture();
   const { shell } = f;
 
+  /** A brewed pull request opens as a draft, which no whole-suite check of its merged tree reads. */
+  const markReady = (): void => {
+    for (const pull of f.api.pulls) pull.draft = false;
+  };
+
   describe('a recipe with a check step (ADR 0069)', () => {
     const outsideSandbox =
       'foedrum serve: check steps run outside an OS sandbox on native Windows: their commands can run code a brewer wrote, with network and home-folder access (ADR 0076)';
@@ -289,6 +294,7 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
+            markReady();
             if (checked().length > 0 || f.calls.length > 60) f.controller.abort();
           },
         }),
@@ -310,6 +316,78 @@ describe('runServe', () => {
         exitCode: 1,
         tail: 'not ok 1 - adds\n',
       });
+    });
+
+    it("holds the whole-suite check of a draft pull request's merged tree, merge-tree tested all the while, until it is marked ready", async () => {
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+      log.issue(
+        { kind: 'route', batchId: '13-1', recipe: 'porter', reason: 'label', source: 'label' },
+        t0,
+      );
+      const mergedRoot = join(f.dir.path, 'merged', 'one.tree');
+      const ran: string[] = [];
+      const exec: ExecProcess = async (file, _args, options) => {
+        ran.push(`${file} in ${options.cwd}`);
+        return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
+      };
+      const succeeding: BrewerRunner = {
+        start: () => ({
+          ended: Promise.resolve({
+            ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
+          }),
+          stop: () => {},
+        }),
+        progress: () => undefined,
+      };
+      const trees: string[] = [];
+      let merges = 0;
+      let waits = 0;
+      // What serve had done when the maintainer marked the pull request ready.
+      let held: { draft: boolean | undefined; merges: number; trees: string[] } | undefined;
+      const checked = () => log.state().batches.get('13-1')?.baseChecks ?? [];
+      const code = await runServe(
+        { ...f.setup, intake: { ...f.setup.intake, pollEveryMs: 0 } },
+        shell({
+          runner: () => succeeding,
+          exec,
+          push: (repository) =>
+            fakeBranchPush({
+              baseTip: async () => (f.pushes.length > 0 ? 'e' : 'b').repeat(40),
+              remoteTip: async () => (f.pushes.length > 0 ? FAKE_COMMIT : undefined),
+              push: async (commit, branch) => {
+                f.pushes.push(`${repository.repo} ${commit} ${branch}`);
+              },
+            }),
+          mergeTree: () => async () => {
+            merges += 1;
+            return { kind: 'clean' };
+          },
+          mergedTree: () => async (head, tip, use) => {
+            trees.push(`${head} ${tip}`);
+            return use(mergedRoot);
+          },
+          wait: async () => {
+            f.calls.push('wait');
+            const [pull] = f.api.pulls;
+            if (pull !== undefined) waits += 1;
+            if (pull !== undefined && waits === 12) {
+              held = { draft: pull.draft, merges, trees: [...trees] };
+              pull.draft = false;
+            }
+            if (checked().length > 0 || f.calls.length > 120) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+      assert.deepStrictEqual(held, { draft: true, merges: held?.merges ?? 0, trees: [] });
+      assert.ok((held?.merges ?? 0) > 0, 'the draft got the merge-tree test');
+      assert.deepStrictEqual(trees, [`${FAKE_COMMIT} ${'e'.repeat(40)}`]);
+      assert.deepStrictEqual(
+        ran.filter((line) => line.endsWith(mergedRoot)),
+        [`npm test in ${mergedRoot}`],
+      );
+      assert.equal(checked()[0]?.tip, 'e'.repeat(40));
     });
 
     // Serve closes the store and lets the lock go: a run underway is stopped and settles first.
@@ -368,6 +446,7 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
+            markReady();
             if (f.calls.length > 80) f.controller.abort();
           },
         }),
@@ -457,6 +536,7 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
+            markReady();
             if (f.calls.length > 80) f.controller.abort();
           },
         }),

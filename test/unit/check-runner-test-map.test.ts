@@ -363,6 +363,76 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
       assert.equal(test !== undefined && 'command' in test ? test.command : undefined, 'npm test');
     });
 
+    describe("the repository's test line of the merged tree", () => {
+      // The repository's own test line measures coverage, which nothing reads on the merged tree.
+      const covered = 'npm test --experimental-test-coverage';
+      const maps = { [tip]: mapOf(web), [head]: mapOf(web) };
+      const tree = { repo: 'acme/api', path: merged };
+      const testLines = (spawned: { line: string }[]): string[] =>
+        spawned.map(({ line }) => line).filter((line) => line.startsWith('npm test'));
+
+      it('runs its testMerged line in place of its test line, with no coverage flag', async () => {
+        const checksOf = { ...repository, test: covered, testMerged: 'npm test' };
+        const { runner, spawned } = setup({ maps, checksOf });
+        const end = await runner.checkTree(['test'], tree, deadlineAt, live, { head, tip });
+        assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+        const test = end.readings?.find((reading) => reading.check === 'test');
+        assert.equal(
+          test !== undefined && 'command' in test ? test.command : undefined,
+          'npm test',
+        );
+        assert.deepEqual(testLines(spawned), ['npm test']);
+      });
+
+      it('runs its testMerged line, not its testChanged, when it names both', async () => {
+        const checksOf = {
+          ...repository,
+          test: covered,
+          testChanged: 'npm test -- --changed {base}',
+          testMerged: 'npm test',
+        };
+        const { runner, spawned } = setup({ maps, checksOf });
+        await runner.checkTree(['test'], tree, deadlineAt, live, { head, tip });
+        assert.deepEqual(testLines(spawned), ['npm test']);
+      });
+
+      it("runs the platform's line of a testMerged that has one", async () => {
+        const testMerged = { run: 'npm test -- --other', linux: 'npm test -- --linux' };
+        const checksOf = { ...repository, test: covered, testMerged };
+        const { runner, spawned } = setup({ maps, checksOf });
+        await runner.checkTree(['test'], tree, deadlineAt, live, { head, tip });
+        assert.deepEqual(testLines(spawned), ['npm test -- --linux']);
+      });
+
+      it("leaves the merged tree's other checks as the repository names them", async () => {
+        const checksOf = { ...repository, test: covered, testMerged: 'npm test' };
+        const { runner, spawned } = setup({ maps, checksOf });
+        await runner.checkTree(['typecheck', 'test'], tree, deadlineAt, live, { head, tip });
+        assert.deepEqual(
+          spawned.map(({ line }) => line),
+          ['npm run typecheck', 'npm test'],
+        );
+      });
+
+      it('runs its test line as written when it names no testMerged: regression test', async () => {
+        const { runner, spawned } = setup({ maps, checksOf: { ...repository, test: covered } });
+        await runner.checkTree(['test'], tree, deadlineAt, live, { head, tip });
+        assert.deepEqual(testLines(spawned), [covered]);
+      });
+
+      it("keeps the coverage of a check step's own run, though the repository names a testMerged: regression test", async () => {
+        const checksOf = { ...repository, test: covered, testMerged: 'npm test' };
+        const { run, spawned } = setup({
+          checks: ['test'],
+          maps: { [base]: mapOf(web), [tip]: mapOf(web) },
+          checksOf,
+        });
+        const end = await run();
+        assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+        assert.deepEqual(testLines(spawned), [covered]);
+      });
+    });
+
     it('a failing check on the merged tree names its failing tests from the test map', async () => {
       const { runner, asked } = setup({
         testExit: 1,
