@@ -37,10 +37,19 @@ describe('a fixed disposition names the test file that catches the survivor', ()
   });
 
   it('a test belongs to a fixed disposition only: a dismissed one that names a test is refused (regression test)', () => {
-    const read = OutDocFrontmatter.safeParse(
-      frontmatter({ disposition: 'dismissed', why: 'a test catches it', test: TEST }),
-    );
+    const dismissed = { disposition: 'dismissed', why: 'a test catches it' };
+    const read = OutDocFrontmatter.safeParse(frontmatter({ ...dismissed, test: TEST }));
     assert.equal(read.success, false);
+    // The refusal is for the `test` key: an unknown key's issue lists it, a refined one's path ends in it.
+    assert.deepStrictEqual(
+      read.error?.issues.map(
+        (issue) => issue.path.at(-1) === 'test' || ('keys' in issue && issue.keys.includes('test')),
+      ),
+      [true],
+      read.error?.message,
+    );
+    const without = OutDocFrontmatter.safeParse(frontmatter(dismissed));
+    assert.equal(without.success, true, without.error?.message);
   });
 });
 
