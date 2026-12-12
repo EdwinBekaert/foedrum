@@ -21,6 +21,11 @@ export interface CommandLogOptions {
   reminderMs?: number;
   /** Default `defaultRoutingMs`. */
   routingMs?: number;
+  /**
+   * The Brewery's `lessonRepeats`: a writer whose commands end or skip a proof gives it, or the list
+   * those commands ask is unmarked.
+   */
+  lessonRepeats?: number | undefined;
 }
 
 /**
@@ -46,7 +51,13 @@ export interface FoldingCommandLog extends CommandLog {
 }
 
 export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog => {
-  const { store, recipes, reminderMs = defaultReminderMs, routingMs = defaultRoutingMs } = options;
+  const {
+    store,
+    recipes,
+    reminderMs = defaultReminderMs,
+    routingMs = defaultRoutingMs,
+    lessonRepeats,
+  } = options;
   // The folded state, caught up with whatever was committed since it was last read.
   let folded = { state: emptyState, lastId: 0, forgets: store.forgotten() };
   // The folded state, started again from the first event when a forget since then took events from it.
@@ -87,7 +98,7 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     return store.withTransaction((tx) => {
       const made = typeof command === 'function' ? command(tx) : command;
       if ('refused' in made) return { kind: 'refused', reason: made.refused };
-      const decided = decide(state(), made, { now, recipes, reminderMs, routingMs });
+      const decided = decide(state(), made, { now, recipes, reminderMs, routingMs, lessonRepeats });
       if (decided.kind === 'accepted') {
         for (const event of decided.events) tx.append(event);
         also(tx);

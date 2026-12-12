@@ -770,6 +770,7 @@ export const wireDriver = async (
     free,
     limits: plans.limits,
     openOrders: setup.intake.openOrders,
+    lessonRepeats: setup.lessonRepeats,
     outDoc: plans.outDoc,
     worktrees,
     // A check step runs no claude, so it has no session.

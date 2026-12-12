@@ -14,7 +14,7 @@ export interface AttemptReceipt {
   usage?: Usage;
 }
 
-const counted = (n: number, one: string, many = `${one}s`): string =>
+export const counted = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 
 /** `2m 38s`, `45s`, `1h 2m`. */
