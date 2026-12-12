@@ -1,4 +1,4 @@
-// The proof of a guidance change (ADR 1455): when the step that asks a list of proposals ends, each
+// The proof of a guidance change (ADR 1193): when the step that asks a list of proposals ends, each
 // guidance change that cites an attempt of the Innkeeper gets one prove attempt, which asks the
 // Innkeeper again for the same order. A change cites the Innkeeper's attempt itself (a person
 // switched the batch's recipe) or a later attempt of that batch (it went Stuck with its rounds used
@@ -203,7 +203,7 @@ const stuckIn = (events: readonly Event[]) =>
 const proofOf = (attempt: number, proposal: string, source: LearningProposal['sources'][number]) =>
   proofChosenEvent({ batchId: 'b1', stepId: 'prove', attempt, proposal, source });
 
-describe('decide: the end of a list chooses a proof for a guidance change that cites an Innkeeper attempt (ADR 1455)', () => {
+describe('decide: the end of a list chooses a proof for a guidance change that cites an Innkeeper attempt (ADR 1193)', () => {
   it('runs the Innkeeper attempt a guidance change cites, before the list is asked', () => {
     const proposals = [guidance('say-when-the-order-is-wide', [cite('7-1')])];
     const events = decided([...switchedBatch('7-1', 7), ...cropping()], cropEnds(proposals));
@@ -281,7 +281,7 @@ describe('decide: the end of a list chooses a proof for a guidance change that c
   });
 });
 
-describe('decide: the Innkeeper ends its proof with a question, which is no stop (ADR 1455)', () => {
+describe('decide: the Innkeeper ends its proof with a question, which is no stop (ADR 1193)', () => {
   const proposals = [
     guidance('say-when-the-order-is-wide', [cite('7-1')]),
     guidance('say-when-the-fix-is-small', [cite('8-1')]),
@@ -346,5 +346,50 @@ describe('decide: the Innkeeper ends its proof with a question, which is no stop
     };
     const answered = decided([...events, ...first, ...last], answer);
     assert.deepStrictEqual(scheduledIn(answered), ['act#1']);
+  });
+});
+
+describe("decide: a finished guidance proof is not run again by another proof's stop", () => {
+  const proposals = [
+    guidance('say-when-the-order-is-wide', [cite('7-1')]),
+    rule('poll-needs-a-deadline', [cite('9-1', 'taste')]),
+  ];
+  const ruleQuestion: Question = {
+    q: 'Which path does the poll take?',
+    options: ['a', 'b'],
+    recommended: 'a',
+    whyBlocking: 'The path decides the deadline',
+  };
+
+  it("schedules only the rule's proof again when a person answers its question", () => {
+    const before = [...plain('9-1', 9), ...switchedBatch('7-1', 7), ...cropping()];
+    const ended = decided(before, cropEnds(proposals));
+    assert.deepStrictEqual(scheduledIn(ended), ['prove#1', 'prove#2']);
+    const started = [1, 2].map((attempt) =>
+      eventBuilders['step.started']({ batchId: 'b1', stepId: 'prove', attempt, at: atNow }),
+    );
+    const events = [...before, ...ended, ...started];
+    const innkeeper = decided(events, {
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'prove',
+      attempt: 1,
+      ending: { kind: 'needs_input', questions: [innkeeperQuestion('nip')] },
+    });
+    const asked = decided([...events, ...innkeeper], {
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'prove',
+      attempt: 2,
+      ending: { kind: 'needs_input', questions: [ruleQuestion] },
+    });
+    assert.equal(stuckIn(asked).length, 1, JSON.stringify(asked));
+    const answered = decided([...events, ...innkeeper, ...asked], {
+      kind: 'answer',
+      batchId: 'b1',
+      ...by,
+      answers: [{ q: ruleQuestion.q, answer: 'a' }],
+    });
+    assert.deepStrictEqual(scheduledIn(answered), ['prove#3']);
   });
 });

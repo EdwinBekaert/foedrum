@@ -1,6 +1,6 @@
-# 1455b. The learning list asks the Innkeeper again for each guidance change
+# 1193. The learning list asks the Innkeeper again for each guidance change
 
-Date: 2026-12-12 · Status: Accepted · Amends [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (a guidance change is proved too) and [1192h](1192h-the-learning-list-marks-each-rule-by-its-proof-run.md) (a guidance change has a mark)
+Date: 2026-12-12 · Status: Accepted · Amends [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (a guidance change is proved too), [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md) (a prove attempt also rebuilds the repositories input) and [1192h](1192h-the-learning-list-marks-each-rule-by-its-proof-run.md) (a guidance change has a mark)
 
 ## Context
 The learning list proposes guidance changes from two signs: a person switched a batch's recipe from the one the Innkeeper suggested, or a batch went Stuck with its review rounds used up. The person who accepts one reads only the evidence of its sources, never whether the Innkeeper would now choose differently. The proof run of a past step ([1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md)) runs a past attempt again with one change, which is what a guidance change needs.

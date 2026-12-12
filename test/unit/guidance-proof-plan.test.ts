@@ -1,4 +1,4 @@
-// The plan of a prove attempt that asks the Innkeeper again (ADR 1455): it runs the Innkeeper's brewer
+// The plan of a prove attempt that asks the Innkeeper again (ADR 1193): it runs the Innkeeper's brewer
 // with the inputs of the attempt it proves made again, and one change to its `recipes` input: the
 // guidance line the proposal is to, of the recipe it names, says the proposal's text. Every other
 // line of every recipe is what the Brewery offers now. The proposal is no rule, so it is given as no
@@ -217,7 +217,7 @@ const offered = (name: string, guidance = testGuidance): string =>
   `  Not when: ${guidance.notWhen}\n` +
   `  Best used: ${guidance.bestUsed}\n`;
 
-describe("createAttemptPlans: a proof of a guidance change asks the Innkeeper with one line of a recipe's guidance changed (ADR 1455)", () => {
+describe("createAttemptPlans: a proof of a guidance change asks the Innkeeper with one line of a recipe's guidance changed (ADR 1193)", () => {
   it('gives the recipe the proposal names its text on the line it names, and the Brewery’s guidance on every other', async () => {
     const lesson = guidance();
     const prompt = await promptOf([lesson]);

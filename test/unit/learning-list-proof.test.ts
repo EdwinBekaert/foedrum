@@ -572,7 +572,7 @@ describe('learningQuestion: the proof marks only what the check and the store gi
     assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 
-  it('says a guidance change that cites no Innkeeper attempt has none to compare (ADR 1455)', () => {
+  it('says a guidance change that cites no Innkeeper attempt has none to compare (ADR 1193)', () => {
     const guidance = proposalOf(RULE, 'A poll needs a deadline', [SOURCE], { kind: 'guidance' });
     const { options } = marked(guidance);
     assert.match(options[0] ?? '', /^1\. guidance: A poll needs a deadline/);

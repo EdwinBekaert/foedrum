@@ -1,4 +1,4 @@
-// What an option of a learning list says of the proof of its guidance change (ADR 1455): the prove
+// What an option of a learning list says of the proof of its guidance change (ADR 1193): the prove
 // attempt asked the Innkeeper again for the same order, with only that recipe's guidance line changed,
 // and the Innkeeper's question names the recipe it suggests now. The option of a guidance change ends,
 // after its evidence, with
@@ -185,7 +185,7 @@ const questionOf = (events: readonly Event[], sources = [INNKEEP]): Question => 
 const optionOf = (events: readonly Event[], sources = [INNKEEP]): string =>
   questionOf(events, sources).options[0] ?? '';
 
-describe('learningQuestion: a guidance change is marked by what the Innkeeper suggests now (ADR 1455)', () => {
+describe('learningQuestion: a guidance change is marked by what the Innkeeper suggests now (ADR 1193)', () => {
   const switched = (suggestedNow: string) => [
     ...switchedTo('nip', 'deep-brew'),
     ...listEvents(),
@@ -205,6 +205,19 @@ describe('learningQuestion: a guidance change is marked by what the Innkeeper su
       option,
       /proof: now suggests deep-brew, not nip, the recipe the person switched to/,
     );
+  });
+
+  it('compares a batch a person switched with the recipe command with the recipe they switched to', () => {
+    const events = [
+      ...stuckIn('nip'),
+      recipeChosenBy.human({ batchId: '7-1', recipe: 'deep-brew' }),
+      ...listEvents(),
+      ...proving({ recommended: 'deep-brew' }),
+    ];
+    assert.deepEqual(signsOf(events).includes('recipe-command'), true);
+    const option = optionOf(events, [TASTE]);
+    assert.match(option, /proof: now suggests deep-brew, the recipe the person switched to/);
+    assert.doesNotMatch(option, /was nip/);
   });
 
   it('compares a batch that went Stuck with the recipe its Innkeeper attempt suggested, and says the same', () => {
@@ -240,7 +253,7 @@ describe('learningQuestion: a guidance change is marked by what the Innkeeper su
   });
 });
 
-describe('learningQuestion: a guidance change with no Innkeeper attempt to compare says so (ADR 1455)', () => {
+describe('learningQuestion: a guidance change with no Innkeeper attempt to compare says so (ADR 1193)', () => {
   const none = /proof: no Innkeeper attempt to compare$/;
 
   it('says so of a change that cites a batch that never asked the Innkeeper', () => {
@@ -268,7 +281,7 @@ describe('learningQuestion: a guidance change with no Innkeeper attempt to compa
   });
 });
 
-describe('learningQuestion: the mark of a guidance change names what changed since, but not its own change (ADR 1455)', () => {
+describe('learningQuestion: the mark of a guidance change names what changed since, but not its own change (ADR 1193)', () => {
   it('names the order when its text was edited, and no recipes change, which the proof made itself', () => {
     const events = [
       ...switchedTo('nip', 'deep-brew'),
@@ -313,7 +326,7 @@ describe('learningQuestion: the mark of a guidance change names what changed sin
   });
 });
 
-describe("learningQuestion: the Innkeeper's recipe is model text and stays on its line (ADR 1455)", () => {
+describe("learningQuestion: the Innkeeper's recipe is model text and stays on its line (ADR 1193)", () => {
   const withSuggestion = (recommended: string): Question =>
     questionOf([...switchedTo('nip', 'deep-brew'), ...listEvents(), ...proving({ recommended })]);
 

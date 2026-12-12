@@ -1132,7 +1132,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     }
     case 'needs_input': {
       // The Innkeeper ends every attempt with a question, so the proof of a guidance change that
-      // asked it again is ended, not stopped (ADR 1455b).
+      // asked it again is ended, not stopped (ADR 1193).
       const proved = listProvedBy(recipe, stepId);
       const proposal = batch.steps.get(stepId)?.attempts.get(attempt)?.proof?.proposal;
       if (proved !== undefined && provesGuidance(batch, proved, proposal)) {
@@ -1379,8 +1379,18 @@ function resumeProofs(
       latest.set(each.proof.proposal, each);
     }
   }
+  const listed = listProvedBy(recipe, proveId);
   for (const each of latest.values()) {
     if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
+    // A guidance change's proof ends with the Innkeeper's question: that is its result, not a stop.
+    if (
+      each.phase === 'finished' &&
+      each.outcome.kind === 'needs_input' &&
+      listed !== undefined &&
+      provesGuidance(batch, listed, each.proof?.proposal)
+    ) {
+      continue;
+    }
     const approved = approving?.attempt === each.attempt ? approving.approval : undefined;
     // The stop that held it is answered by now, whether the answer was a continue or a skip.
     if (approved === undefined && skipped(batch, proveId, each)) continue;

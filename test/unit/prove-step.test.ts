@@ -2,7 +2,7 @@
 // that asks a list of proposals ends. Each rule of the list that cites a provable source gets one
 // prove attempt, named by a `proof.chosen` event, before the list is asked; the answer then goes on
 // to the step after the prove step. A guidance change gets one only when it cites an attempt of the
-// Innkeeper (ADR 1455); a curation and a rule with no provable source get none. Folded events and
+// Innkeeper (ADR 1193); a curation and a rule with no provable source get none. Folded events and
 // decide; no process starts.
 
 import assert from 'node:assert/strict';

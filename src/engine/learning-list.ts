@@ -159,7 +159,7 @@ const runnable = (state: State, { batch, step, attempt }: LessonSource): Finishe
 
 /**
  * The Innkeeper's attempt of each batch among `sources` that has one, in the order they are cited
- * (ADR 1455b): the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
+ * (ADR 1193): the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
  * runnable one that ended with a question, in a step `chooses` says chooses the recipe.
  */
 export const innkeeperSources = (
@@ -367,7 +367,7 @@ const suggestionOf = (outcome: Finished['outcome']): string | undefined =>
   outcome.kind === 'needs_input' ? outcome.questions[0]?.recommended : undefined;
 
 /**
- * What an option says of the latest proof of its guidance change (ADR 1455b): no Innkeeper attempt
+ * What an option says of the latest proof of its guidance change (ADR 1193): no Innkeeper attempt
  * when none a source cites can be asked again; else, after the proof asked the Innkeeper again, the
  * recipe it suggests now, against the recipe a person switched the batch to, or against what its
  * attempt suggested before, then what the proof read that its source did not, but for the `recipes`
@@ -391,10 +391,12 @@ const guidanceMarkOf = (
   const now = suggestionOf(ended.outcome);
   const was = suggestionOf(ran.outcome);
   if (now === undefined || was === undefined) return undefined;
+  // The latest switch a person made: an answer that chose another recipe, or the recipe command.
   const switched = state.batches
     .get(batch)
-    ?.taught?.find(
-      (sign): sign is Extract<Taught, { kind: 'not-suggested' }> => sign.kind === 'not-suggested',
+    ?.taught?.findLast(
+      (sign): sign is Extract<Taught, { kind: 'not-suggested' | 'recipe-command' }> =>
+        sign.kind === 'not-suggested' || sign.kind === 'recipe-command',
     );
   const shown = recipeShown(now);
   const head =
@@ -407,7 +409,7 @@ const guidanceMarkOf = (
 /**
  * `question` with the mark of each rule's and each guidance change's proof among `proofs`, the prove
  * attempts of this round of its list, after its option, and, with a repeat setting of 1, the line
- * that a proof of a single run may be luck (ADR 1192h, ADR 1455b).
+ * that a proof of a single run may be luck (ADR 1192h, ADR 1193).
  */
 export const withProofMarks = (
   question: Question,

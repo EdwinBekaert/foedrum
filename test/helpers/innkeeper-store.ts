@@ -1,4 +1,4 @@
-// The Innkeeper's attempt a guidance proof runs again (ADR 1455), as the events of a store hold it.
+// The Innkeeper's attempt a guidance proof runs again (ADR 1193), as the events of a store hold it.
 
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';

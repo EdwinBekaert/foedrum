@@ -1355,7 +1355,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
    * The inputs of a prove attempt (ADR 1192g): those the attempt it proves read, made again; the
    * rules that attempt was given, read at the start of its batch's change; and the proposal, as its
    * list's lesson says it, which no person accepted yet and no file holds: a rule as an input of its
-   * own, a guidance change as the one line it changes in the recipes input (ADR 1455b).
+   * own, a guidance change as the one line it changes in the recipes input (ADR 1193).
    */
   const proofInputs = async (
     batch: Batch,

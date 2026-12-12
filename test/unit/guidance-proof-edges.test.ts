@@ -1,4 +1,4 @@
-// The edges of the proof of a guidance change (ADR 1455) that its other tests leave out: which
+// The edges of the proof of a guidance change (ADR 1193) that its other tests leave out: which
 // attempts count as the Innkeeper's, and the proofs that tell nothing of what the Innkeeper suggests
 // now. Folded events; no process starts.
 
@@ -26,7 +26,7 @@ import {
 const ID = 'say-when-the-order-is-wide';
 const INNKEEP = cite('7-1', 'innkeep');
 
-describe('innkeeperSources: an attempt is the Innkeeper when its step chooses the recipe (ADR 1455)', () => {
+describe('innkeeperSources: an attempt is the Innkeeper when its step chooses the recipe (ADR 1193)', () => {
   it('asks which step of which recipe chooses, and finds the attempt when it does', () => {
     const asked: [string, string][] = [];
     const state = fold(innkeeperEvents('7-1'));
@@ -58,7 +58,7 @@ describe('innkeeperSources: an attempt is the Innkeeper when its step chooses th
   });
 });
 
-describe('learningQuestion: a proof that tells nothing of the Innkeeper marks nothing (ADR 1455)', () => {
+describe('learningQuestion: a proof that tells nothing of the Innkeeper marks nothing (ADR 1193)', () => {
   const change = proposalOf(ID, 'Say when the order is wide', [INNKEEP], {
     kind: 'guidance',
     recipe: 'deep-brew',
