@@ -473,7 +473,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { from: round.from, diff: changed.files, held, redTests: round.redTests };
+    return { from: round.from, diff: changed.files, held, redTests: round.redTests, onCode: false };
   };
 
   /** A red proof of what step `of` committed. */

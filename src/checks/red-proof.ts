@@ -71,6 +71,8 @@ export interface SentBackRound {
   held: readonly string[];
   /** Whether the round added a test. */
   addsTest: boolean;
+  /** Whether the round started on code: the commits before it hold code no Gauger round wrote. */
+  onCode: boolean;
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
 }
