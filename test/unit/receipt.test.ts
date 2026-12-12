@@ -8,6 +8,7 @@ import { type Attempt, type Batch, emptyState, type Step } from '../../src/engin
 import { brewedOf, receiptParts, receiptsOf, totalParts } from '../../src/engine/receipt.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import { Receipt, type Usage } from '../../src/schemas/events.ts';
+import { baselineRecord, withBaselines } from '../helpers/baselines.ts';
 import { exitedReading, mutantRecord } from '../helpers/readings.ts';
 
 const at = '2026-10-24T09:00:00.000Z';
@@ -773,5 +774,95 @@ describe("a step's engine work in the receipts (ADR 0436)", () => {
     const text = renderStatus(skipped, ['green']);
     assert.doesNotMatch(text, /Receipts/);
     assert.deepEqual(totalParts(skipped), []);
+  });
+});
+
+// A Brett attempt's baseline runs are the engine's work in it as its mutants' runs are (#1816): the
+// receipts, the total and `foedrum status` hold their time in the engine's.
+describe("a Brett attempt's baseline runs in the engine's time (#1816)", () => {
+  const survived = (line: number, durationMs: number) =>
+    mutantRecord({ line, description: `mutant ${line}`, durationMs });
+  /** The mutant runs of a step that took 294, 91 and 46 seconds: 7m 11s. */
+  const mutants = [survived(1, 294_000), survived(2, 91_000), survived(3, 46_000)];
+  /** A batch of one Brett attempt: 12 seconds of the brewer's, then the engine's runs. */
+  const brettBatch = (
+    ran: readonly ReturnType<typeof survived>[],
+    baselines?: readonly { durationMs: number }[],
+  ): Batch => {
+    const attempt = finished(1, {
+      startedAt: at,
+      finishedAt: later(762_000),
+      receipt: receipt({ durationMs: 12_000, turns: 4 }),
+      usage: tokens(200_000),
+      mutants: [...ran],
+    });
+    return batch({
+      orderedAt: at,
+      steps: new Map([
+        step('brett', baselines === undefined ? attempt : withBaselines(attempt, baselines)),
+      ]),
+      path: [{ stepId: 'brett', attempt: 1 }],
+    });
+  };
+  /** The lines of the status comment's Receipts section. */
+  const receiptLines = (of: Batch): string[] => {
+    const lines = renderStatus(of, ['brett']).split('\n');
+    const from = lines.indexOf('**Receipts**');
+    assert.ok(from > 0, lines.join('\n'));
+    const rest = lines.slice(from + 1);
+    const end = rest.indexOf('');
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const withBaseline = brettBatch(mutants, [baselineRecord(10_000)]);
+
+  it("adds the baseline run's time to the engine's in the batch's total", () => {
+    assert.equal(totalParts(withBaseline)[1], '12m 42s wall (brewers 12s, engine 7m 21s)');
+  });
+
+  it('adds the time of each baseline run an attempt recorded', () => {
+    const two = brettBatch(mutants, [baselineRecord(10_000), baselineRecord(5_000)]);
+    assert.equal(totalParts(two)[1], '12m 42s wall (brewers 12s, engine 7m 26s)');
+  });
+
+  it("names the same engine time in the attempt's line in the status comment, and in its total", () => {
+    const lines = receiptLines(withBaseline);
+    assert.equal(lines[1], '- `brett #1 mutants` · 3 mutants · 7m 21s');
+    assert.match(
+      lines.at(-1) ?? '',
+      /^- \*\*Total\*\* · 1 attempt · 12m 42s wall \(brewers 12s, engine 7m 21s\) · /,
+    );
+  });
+
+  it("names the same engine time in the batch's row of foedrum status", () => {
+    const state = { ...emptyState, batches: new Map([[withBaseline.id, withBaseline]]) };
+    const row = formatStatus(state)
+      .split('\n')
+      .find((line) => line.trimStart().startsWith('7-1'));
+    assert.match(
+      row ?? '',
+      /; batch total: 1 attempt \/ 12m 42s wall \(brewers 12s, engine 7m 21s\) \/ /,
+    );
+  });
+
+  it('counts the baseline of an attempt whose mutants all ran no test of their own', () => {
+    const idle = [survived(1, 0), survived(2, 0)];
+    const lines = receiptLines(brettBatch(idle, [baselineRecord(10_000)]));
+    assert.equal(lines[1], '- `brett #1 mutants` · 2 mutants · 10s');
+  });
+
+  it('counts the mutants runs only for an attempt recorded before baselines were (regression test)', () => {
+    const old = brettBatch(mutants);
+    assert.equal(receiptLines(old)[1], '- `brett #1 mutants` · 3 mutants · 7m 11s');
+    assert.equal(totalParts(old)[1], '12m 42s wall (brewers 12s, engine 7m 11s)');
+  });
+
+  it('adds nothing to the engine for an attempt that ran no test, which has no baseline (regression test)', () => {
+    const none = brettBatch([survived(1, 0), survived(2, 0)]);
+    assert.equal(receiptLines(none)[1], '- `brett #1 mutants` · 2 mutants · 0s');
+    assert.equal(totalParts(none)[1], '12m 42s wall (brewers 12s, engine 0s)');
+  });
+
+  it("leaves a baseline run out of the brewers' time and of the attempts the pull request counts (regression test)", () => {
+    assert.deepEqual(brewedOf(withBaseline), { attempts: 1, brewersMs: 12_000, tokens: 200_000 });
   });
 });
