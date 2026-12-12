@@ -3,7 +3,7 @@
 // over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { modelOf } from '../../src/brewers/attempt-plan.ts';
@@ -26,7 +26,7 @@ import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { local, serveInputs } from '../helpers/serve-brewery.ts';
+import { config as configOf, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const defaults = () => {
@@ -91,7 +91,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
   it('each default plan lens loads under plan/ and names its question', () => {
     const questions: Record<string, string> = {
       coverage: 'builds what the order asks',
-      sizing: 'about 1,000 lines or one mechanism',
+      sizing: "within the Brewery's number of changed lines",
       'naive-reader': 'as the brewer that builds it',
       'order-and-overlap': 'touch the same files',
       testability: 'a test or a run can show',
@@ -198,6 +198,91 @@ describe('the default recipes that plan (ADR 0321)', () => {
         /`major` when a sub-order would fail, wait forever or meet a conflict/,
       );
       assert.match(reporting, /`minor` when the plan works and only runs slower than it could/);
+    });
+  });
+
+  describe("the sizing plan lens and the Brewery's sub-order size (#1802)", () => {
+    const lensText = (): string =>
+      defaults().catalog.lenses.find(({ name }) => name === 'plan/sizing')?.text ??
+      assert.fail('no plan/sizing');
+    /** The "Look for" bullet that starts with the bold `label`, its continuation lines joined. */
+    const bulletOf = (label: string): string =>
+      lensText()
+        .split(/^- /m)
+        .find((bullet) => bullet.startsWith(`**${label}.**`)) ?? assert.fail(`no bullet ${label}`);
+
+    it('names no fixed number of lines: the Brewery gives it', () => {
+      assert.doesNotMatch(lensText(), /1,000|1,500|\b1000\b|\b1500\b/);
+      assert.match(bulletOf('Too big'), /\bpast about\b/i);
+    });
+
+    it('reports two mechanisms only when the two could be built side by side, not when they change the same files', () => {
+      const bullet = bulletOf('Two mechanisms');
+      assert.match(bullet, /\bside by side\b/i);
+      assert.match(bullet, /\bsame files\b/i);
+      assert.match(bullet, /\b(?:chain|one after another)\b/i);
+    });
+
+    it('calls a chain of entries on the same files that together stay under the number cut too fine, and proposes the merge', () => {
+      const bullet = bulletOf('Cut too fine');
+      assert.match(bullet, /\bchain\b/i);
+      assert.match(bullet, /\bsame files\b/i);
+      assert.match(bullet, /\bunder\b/i);
+      assert.match(bullet, /\bmerge\b/i);
+    });
+
+    it('still tells a plan cut too fine by a function and its only caller in the next entry: regression test', () => {
+      assert.match(
+        bulletOf('Cut too fine'),
+        /a function in one and its only caller in the next, with nothing to show in between/,
+      );
+    });
+
+    it('still judges the work a person reviews, not a raw count: regression test', () => {
+      assert.match(
+        lensText(),
+        /A tool's generated output and a fixture count for less than code: judge the work a person reviews, not a raw count\./,
+      );
+    });
+  });
+
+  describe("the Brewmaster's prompt and the Brewery's sub-order size (#1802)", () => {
+    const brewmaster = (): string =>
+      readFileSync(join(FOEDRUM_DEFAULTS, 'brewers', 'brewmaster.md'), 'utf8');
+    /** The bullet of "Break it into sub-orders" that sizes a sub-order: the one that says "exactly one repository". */
+    const sizeBullet = (): string =>
+      brewmaster()
+        .split(/^- /m)
+        .find((bullet) => bullet.includes('exactly one repository')) ??
+      assert.fail('no bullet that says "exactly one repository"');
+
+    it('names no fixed number of lines: the Brewery gives it', () => {
+      assert.doesNotMatch(brewmaster(), /1,000|1,500|\b1000\b|\b1500\b/);
+      assert.match(brewmaster(), /changed lines/);
+    });
+
+    it('puts related mechanisms that change the same files in one sub-order, and splits by mechanism only where the parts can be built side by side or one passes the number', () => {
+      const bullet = sizeBullet();
+      assert.match(bullet, /\bsame files\b/i);
+      assert.match(bullet, /\bone after another\b/i);
+      assert.match(bullet, /\bside by side\b/i);
+      assert.match(bullet, /\bnumber\b/i);
+    });
+
+    it('asks for each sub-order in exactly one repository, and for a small, clear order as one sub-order: regression test', () => {
+      const bullet = sizeBullet();
+      assert.match(bullet, /\bexactly one repository of \{repositories\}/);
+      assert.match(
+        bullet,
+        /A small, clear order is one sub-order: do not split for its own sake\./,
+      );
+    });
+
+    it('still ends a sub-order that waits for another with a dependency, so sub-orders without a wait run side by side: regression test', () => {
+      assert.match(
+        brewmaster(),
+        /sub-orders without a wait between them can be built side by side/,
+      );
     });
   });
 
@@ -429,6 +514,54 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.equal(models.get('coverage#1'), 'opus');
     assert.equal(models.get('sizing#1'), 'sonnet');
     assert.equal(models.get('naive-reader#1'), 'sonnet');
+  });
+
+  describe('the sub-order size the Brewery sets (#1802)', () => {
+    const script = () => ({
+      plan: [planned],
+      coverage: [approves],
+      sizing: [approves],
+      'naive-reader': [approves],
+    });
+    /** The setup of a Brewery whose foedrum.jsonc sets `planning`, or none. */
+    const sizedBy = (planning?: { subOrderLines: number }): ServeSetup => {
+      const files = serveInputs().files;
+      const brewery = readBreweryFiles(dir.path);
+      const result = serveSetup(
+        serveInputs({
+          files: {
+            ...files,
+            config: configOf(planning === undefined ? {} : { planning }),
+            local: local({ workRoot: dir.path }),
+            brewery: {
+              ...files.brewery,
+              ...(brewery.defaults === undefined ? {} : { defaults: brewery.defaults }),
+            },
+          },
+        }),
+      );
+      return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
+    };
+    const brewWith = async (planning?: { subOrderLines: number }) => {
+      setup = sizedBy(planning);
+      assert.equal(await runBrew(setup, shell(script()), request), 3, lines.join('\n'));
+    };
+
+    it('tells the Brewmaster and the sizing Taster the number foedrum.jsonc sets, and no fixed one', async () => {
+      await brewWith({ subOrderLines: 800 });
+      for (const key of ['plan#1', 'sizing#1']) {
+        assert.match(prompts.get(key) ?? '', /\b800\b/, key);
+        assert.doesNotMatch(prompts.get(key) ?? '', /1,500|1,000|\b1500\b/, key);
+      }
+    });
+
+    it('tells them 1,500 when foedrum.jsonc sets none', async () => {
+      await brewWith();
+      for (const key of ['plan#1', 'sizing#1']) {
+        assert.match(prompts.get(key) ?? '', /1,500/, key);
+        assert.doesNotMatch(prompts.get(key) ?? '', /1,000/, key);
+      }
+    });
   });
 
   it("gives each plan lens's Taster the recipes a sub-order may name", async () => {

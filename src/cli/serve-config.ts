@@ -25,6 +25,7 @@ import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
   BreweryConfig,
+  DEFAULT_SUB_ORDER_LINES,
   githubHostOf,
   type RepositorySource,
   type TestReportConfig,
@@ -183,6 +184,8 @@ export interface ServeSetup {
   checkConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
   lessonRepeats: number;
+  /** The most changed lines a sub-order of a plan holds, which plans and their sizing lens read. */
+  subOrderLines: number;
 }
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
@@ -573,6 +576,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
+      subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
       ...(config.checkConcurrency === undefined
         ? {}
         : { checkConcurrency: config.checkConcurrency }),
