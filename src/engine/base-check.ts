@@ -14,6 +14,7 @@ import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts'
 import type { MergedCheckDue } from './merged-checks.ts';
 import { openOf } from './pull-request.ts';
 import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-fix.ts';
+import { personsDraft } from './ready-for-review.ts';
 import { type Recipes, skippedByWhen } from './recipes.ts';
 import { checkOf, plain, readingText, roundsText } from './status-comment.ts';
 
@@ -37,7 +38,7 @@ export interface BaseCheckRepository {
   /**
    * The run of the checks on the merged tree: whether `batch` has checks to run, and the hand-off
    * of a clean merge, which the pass then does not record. `isDraft` says whether the pull request
-   * `url` is a draft on the code host, whose clean merge is handed on once it is ready.
+   * `url` is a draft on the code host, asked only of a draft a person holds (`personsDraft`).
    */
   checks?: {
     wants(batch: Batch): boolean;
@@ -149,16 +150,15 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     }
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
-    // A clean merge with checks to run is the merged-check run's to record, once the pull request
-    // is ready: a draft's is neither run nor recorded, so the pass that finds it ready hands it on.
+    // A clean merge with checks to run is the merged-check run's to record, except while a person
+    // holds its pull request as a draft (ADR 1818): that one is neither run nor recorded, so the
+    // pass that finds it ready hands it on. A draft Foedrum made is run, which can clear it.
     if (merged.kind === 'clean' && repository.checks?.wants(batch) === true) {
       const { checks } = repository;
-      // A conflict or a failed run of its head turned it into a draft (`readyOf`): a clean merge now
-      // is the re-run that can clear it.
-      const latest = baseChecksOn(batch, open.url, open.head).at(-1);
-      const turnedBack = latest?.conflicts !== undefined || latest?.failed !== undefined;
       try {
-        if (!turnedBack && (await checks.isDraft?.(open.url, signal)) === true) continue;
+        if (personsDraft(state, batch.id) && (await checks.isDraft?.(open.url, signal)) === true) {
+          continue;
+        }
       } catch (error) {
         failed(`reading whether ${open.url} is a draft`, error);
         continue;

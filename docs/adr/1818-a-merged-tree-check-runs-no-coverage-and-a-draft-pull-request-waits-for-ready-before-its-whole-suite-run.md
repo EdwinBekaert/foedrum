@@ -14,11 +14,12 @@ A pull request held until a milestone closes got 6 whole-suite runs that day, 10
   A check step's own run keeps `test`, coverage included, so its uncovered-line check still reads it.
   A `testMerged` needs a `test` check, as `testChanged` and `testFiles` do.
 - **A draft pull request gets the merge-tree conflict test on every move of its base and no whole-suite check until it is marked ready.**
-  The pass reads the pull request's draft state only for a clean merge of a batch with checks to run; a draft's clean merge is neither handed on nor recorded, so the first pass that finds it ready hands on the run for the tip it then merges.
+  Only a draft a person holds waits: the pass reads the pull request's draft state for a clean merge of a batch with checks to run when the marks of its merge briefs say a person holds it, and a draft's clean merge is then neither handed on nor recorded, so the first pass that finds it ready hands on the run for the tip it then merges.
   A conflict of a draft is recorded and posted as before.
   A draft state that cannot be read hands nothing on and records nothing, and the pass says so; the next pass reads it again.
-- **A draft that Foedrum turned back for its merged-tree check is handed on.**
-  The merge brief turns a pull request into a draft while the latest check of its head found a conflict or a failed run; only a new run can clear that, so a clean merge of such a draft is handed on, and the pass does not read its draft state.
+- **A draft Foedrum made is handed on.**
+  A draft Foedrum opened, or turned back into a draft after it made it ready (while the latest check of its head found a conflict or a failed run, for one), is its own: only a new run can clear it, so its clean merge is handed on, and the pass does not read its draft state.
+  The marks of the ledger say whose a draft is: it is a person's when a draft mark of any brief found it a draft already (`held`), or when the latest brief has more marks to ready than to a draft (`personsDraft`).
 - **A pull request a person made a draft stays a draft.**
   When Foedrum is to turn a pull request back into a draft and finds it a draft already, with no mark of its own started, it records the mark as `held`, without turning it, and no later merge brief marks that pull request ready.
   Its merge brief still posts.
@@ -28,6 +29,6 @@ A pull request held until a milestone closes got 6 whole-suite runs that day, 10
 - A held pull request that a person marks as a draft stops costing whole-suite runs, while a conflict with its base is still found and posted.
 - Marking it ready runs one whole-suite check, for the tip of the base at that pass.
 - A repository's own coverage still runs in its pull request's CI and in a check step's attempt; only the merged-tree run leaves it out.
-- A draft costs one merge-tree and one read of the pull request on GitHub per pass, since the tip it held is never recorded.
+- A draft a person holds costs one merge-tree and one read of the pull request on GitHub per pass, since the tip it held is never recorded.
 - A serve process that ends between a turn into a draft and its record cannot tell it from a person's draft on its next start: the pull request is then held.
 - Existing Brewery: nothing to change; a repository sets `testMerged` in `foedrum.jsonc` to drop the flags.

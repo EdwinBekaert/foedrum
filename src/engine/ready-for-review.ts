@@ -59,8 +59,14 @@ const heldByPerson = (state: State, batchId: string, n: number): boolean => {
  * the pull request a draft already (`held`) of any brief, or more marks to ready than to a draft of
  * its latest brief, so Foedrum made it ready and did not turn it back.
  */
-export const personsDraft = (_state: State, _batchId: string): boolean => {
-  throw new Error('not implemented');
+export const personsDraft = (state: State, batchId: string): boolean => {
+  const { next, latest } = latestBrief(state, batchId);
+  if (latest === undefined) return false;
+  const n = next - 1;
+  return (
+    heldByPerson(state, batchId, n) ||
+    marks(state, batchId, n, 'ready') > marks(state, batchId, n, 'draft')
+  );
 };
 
 /** What a due key does to which pull request. */
