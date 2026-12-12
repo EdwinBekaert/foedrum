@@ -40,8 +40,8 @@ export function gaugerFindings(
 
 /**
  * What the guard keeps of the Gauger's tests: the test files `held` by the batch's base, and the
- * lines the `red` step's diff added to a file `isTest` says is a test file (a file the step deleted
- * or that is no test file keeps no line).
+ * lines the `red` step's diffs, its rounds one after the other, added to a file `isTest` says is a
+ * test file (a file the step deleted or that is no test file keeps no line).
  */
 export function keptTestsOf(input: {
   held: ReadonlySet<string>;
@@ -50,8 +50,11 @@ export function keptTestsOf(input: {
 }): KeptTests {
   const { held, red, isTest } = input;
   const lines = new Map<string, ReadonlySet<number>>();
-  for (const { newPath, addedAt } of red) {
-    if (newPath !== undefined && isTest(newPath)) lines.set(newPath, new Set(addedAt));
+  for (const { oldPath, newPath, addedAt = [] } of red) {
+    if (newPath === undefined && oldPath !== undefined) lines.delete(oldPath);
+    if (newPath !== undefined && isTest(newPath)) {
+      lines.set(newPath, new Set([...(lines.get(newPath) ?? []), ...addedAt]));
+    }
   }
   return { files: held, lines };
 }

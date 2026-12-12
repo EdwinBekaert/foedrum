@@ -3,7 +3,7 @@
 // Gauger takes before the engine, which runs no git, sends them there (ADR 0506).
 
 import { redTestFiles } from '../checks/red-tests.ts';
-import { firstWorktree, stepCommits } from '../checks/step-commits.ts';
+import { firstWorktree, spanOf, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { provenStepOf } from '../engine/guard-refusal.ts';
@@ -66,7 +66,7 @@ export async function gaugerFixes(
   const files = await redTestFiles({
     git,
     clone: cloneOf,
-    head: gauger.commits.to,
+    head: spanOf(gauger.commits).to,
     testMap: testMap(cloneOf),
     state,
     batch,

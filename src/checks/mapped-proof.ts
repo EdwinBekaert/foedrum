@@ -50,7 +50,9 @@ import {
   readDiff,
   readFileAt,
   readFilesAt,
+  readRounds,
   sentBackRound,
+  spanOf,
   stepCommits,
   stepTests,
 } from './step-commits.ts';
@@ -483,22 +485,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
       return blocked('environment', needsTestMap(recipe, worktree.repo, kept));
     }
-    const commits = stepCommits(batch, of);
-    if (commits === undefined) {
+    const rounds = stepCommits(batch, of);
+    if (rounds === undefined) {
       return blocked(
         'divergence',
         `step ${ref.stepId} proves the tests of step ${of}, which has no attempt that succeeded`,
       );
     }
     // In the clone, never by discovery in the worktree, which git would find by its `.git` file.
-    const diff = await readDiff(git, clone(worktree.repo), commits, { signal });
+    const diff = await readRounds(git, clone(worktree.repo), rounds, { signal });
     if ('error' in diff) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${diff.error}`);
     }
     const sentBack = await sentBackOf(
       batch,
       of,
-      commits.to,
+      spanOf(rounds).to,
       diff.files,
       maps.base?.commit,
       worktree.repo,

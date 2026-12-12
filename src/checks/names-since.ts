@@ -13,7 +13,7 @@ import { keptName } from './gravity.ts';
 import type { ModuleReports, StepMaps } from './module-reports.ts';
 import { namedInFiles, unreportedNames, unreportedRecord } from './named-tests.ts';
 import { type MappedReport, testFileOf } from './red-proof.ts';
-import { readDiff, stepCommits } from './step-commits.ts';
+import { readRounds, stepCommits } from './step-commits.ts';
 
 /** The comparison of a narrowed run: `end`, or `end` with the batch's record of the tests not proven. */
 export type NamesSince = (
@@ -57,7 +57,7 @@ export function createNamesSince(options: NamesSinceOptions): NamesSince {
         }),
       ),
     );
-    const diff = await readDiff(git, clone(worktree.repo), commits, { signal });
+    const diff = await readRounds(git, clone(worktree.repo), commits, { signal });
     if ('error' in diff) return end;
     const compared = namedInFiles(found.named, diff.files, ran, foldCase);
     const missing = unreportedNames({ tests: compared, regressionTests: [] }, read);

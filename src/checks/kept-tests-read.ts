@@ -12,7 +12,7 @@ import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { type KeptTests, keptTestsOf } from './kept-findings.ts';
-import { readDiff, readFilesAt, stepCommits } from './step-commits.ts';
+import { readDiff, readFilesAt, readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { areaOf, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
 /** The line `line` of a test file as the red step left it, after a later step's change of the file. */
@@ -52,8 +52,9 @@ export function keptTestsReader(
     const attempt = step?.attempts.get(ref.attempt);
     const of = provenOf(ref);
     const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
-    const proven = batch === undefined || of === undefined ? undefined : stepCommits(batch, of);
-    if (ran === undefined || proven === undefined) return undefined;
+    const rounds = batch === undefined || of === undefined ? undefined : stepCommits(batch, of);
+    if (ran === undefined || rounds === undefined) return undefined;
+    const { to } = spanOf(rounds);
     const { repo } = ran.worktree;
     const cwd = clone(repo);
     // The base as the guard reads it, whose test files are the Gauger's to change.
@@ -70,7 +71,7 @@ export function keptTestsReader(
     }
     if (base === undefined) return undefined;
     const maps: (TestMap | undefined)[] = [];
-    for (const commit of [base, proven.to]) {
+    for (const commit of [base, to]) {
       const map = await testMap(repo, commit);
       if (map.kind === 'unreadable') return undefined;
       maps.push(map.kind === 'map' ? map.map : undefined);
@@ -81,8 +82,8 @@ export function keptTestsReader(
     const isTest = (path: string): boolean => areaOf(modules, path, foldCase)?.area === 'tests';
     const [files, red, since] = await Promise.all([
       readFilesAt(git, cwd, base),
-      readDiff(git, cwd, proven),
-      readDiff(git, cwd, { from: proven.to, to: ran.worktree.commit }, { removedAt: true }),
+      readRounds(git, cwd, rounds),
+      readDiff(git, cwd, { from: to, to: ran.worktree.commit }, { removedAt: true }),
     ]);
     if ('error' in files || 'error' in red || 'error' in since) return undefined;
     const kept = keptTestsOf({ held: new Set(files.files.filter(isTest)), red: red.files, isTest });

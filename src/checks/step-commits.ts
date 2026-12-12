@@ -33,28 +33,73 @@ export const firstWorktree = (batch: Batch, stepId: string) =>
     .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
     .find((each) => each !== undefined);
 
-/**
- * The commits of step `stepId`, from where its first attempt started to the tip its latest success
- * recorded, which outlives the branches; a success before the latest rewind ends where the rewind
- * put the repository, as a person may rewind past its tip.
- */
-export function stepCommits(
-  batch: Batch,
-  stepId: string,
-): { from: string; to: string } | undefined {
-  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  const worktree = firstWorktree(batch, stepId);
-  const from = worktree?.commit;
-  const done = attempts.findLast(succeeded);
-  const rewound =
-    done === undefined || inCurrentRun(batch, stepId, done.attempt)
-      ? undefined
-      : Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
-          ([repo]) => repo.toLowerCase() === worktree?.repo.toLowerCase(),
-        )?.[1];
-  const to = rewound ?? done?.tip;
-  return from === undefined || to === undefined ? undefined : { from, to };
+/** The commits from `from` to `to`: one round of a step. */
+export interface CommitRange {
+  from: string;
+  to: string;
 }
+
+/** The rounds of a step, oldest first: at least one. */
+export type Rounds = readonly [CommitRange, ...CommitRange[]];
+
+/**
+ * The commits of step `stepId`, one range per round that succeeded: from where the round started to
+ * the tip it recorded, which outlives the branches, so the code another step committed between two
+ * rounds lies in none. The rules are docs/design/checks/red-proof.md's (ADR 1798a).
+ */
+export function stepCommits(batch: Batch, stepId: string): Rounds | undefined {
+  const step = batch.steps.get(stepId);
+  if (step === undefined) return undefined;
+  const path = batch.path ?? [];
+  const runFrom = batch.runFrom ?? 0;
+  let rounds: (CommitRange & { at: number })[] = [];
+  for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
+    const from = startOf(step, attempt);
+    if (from === undefined || tip === undefined) continue;
+    // A round run again from the same commit replaces it and the rounds after it: a rewind dropped them.
+    const again = rounds.findIndex((round) => round.from === from);
+    if (again !== -1) rounds.splice(again);
+    const start = roundStartOf(step, attempt);
+    rounds.push({
+      from,
+      to: tip,
+      at: path.findIndex((each) => each.stepId === stepId && each.attempt === start),
+    });
+  }
+  const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
+  const put = Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
+    ([each]) => each.toLowerCase() === repo,
+  )?.[1];
+  if (put !== undefined) {
+    // The run before the latest rewind, which put the repository at `put`.
+    const before = path.slice(0, runFrom);
+    const started = before.findIndex((each) => {
+      const found = batch.steps.get(each.stepId);
+      return found !== undefined && startOf(found, each.attempt) === put;
+    });
+    const tipped = before.some((each) => {
+      const found = batch.steps.get(each.stepId)?.attempts.get(each.attempt);
+      return found?.phase === 'finished' && found.tip === put;
+    });
+    const last = rounds.filter(({ at }) => at < runFrom).length - 1;
+    if (started !== -1) {
+      // The attempt that started there and all after it are dropped, the rounds among them.
+      rounds = rounds.filter(({ at }) => at < started || at >= runFrom);
+    } else if (!tipped) {
+      // In the last round: its commits after `put` are dropped. A tip another attempt recorded is
+      // where that attempt's commits end, never inside a round.
+      rounds = rounds.map((round, index) => (index === last ? { ...round, to: put } : round));
+    }
+  }
+  const [first, ...rest] = rounds.map(({ from, to }) => ({ from, to }));
+  return first === undefined ? undefined : [first, ...rest];
+}
+
+/** From the first round's start to the last round's tip: where the step's commits begin and end. */
+export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
+  from: first.from,
+  to: (rest.at(-1) ?? first).to,
+});
 
 /**
  * Whether attempt `attempt`'s round was sent back by a findings route, or by the failed route of the
@@ -184,9 +229,34 @@ export async function readDiff(
   return { files: parseDiff(result.stdout, removedAt) };
 }
 
-/** The paths of the files of `diff` the change leaves in place: those it did not delete. */
-export const keptPaths = (diff: readonly DiffFile[]): string[] =>
-  diff.flatMap(({ newPath }) => (newPath === undefined ? [] : [newPath]));
+/** The files changed in each of `rounds`, one after the other: a file two rounds changed is there twice. */
+export async function readRounds(
+  git: Git,
+  cwd: string,
+  rounds: Rounds,
+  options: Parameters<typeof readDiff>[3] = {},
+): Promise<{ files: DiffFile[] } | { error: string }> {
+  const files: DiffFile[] = [];
+  for (const range of rounds) {
+    const read = await readDiff(git, cwd, range, options);
+    if ('error' in read) return read;
+    files.push(...read.files);
+  }
+  return { files };
+}
+
+/**
+ * The paths of the files of `diff`, in order, the change leaves in place: each once, and none that
+ * a later change in it deleted.
+ */
+export const keptPaths = (diff: readonly DiffFile[]): string[] => {
+  const kept = new Set<string>();
+  for (const { oldPath, newPath } of diff) {
+    if (oldPath !== undefined) kept.delete(oldPath);
+    if (newPath !== undefined) kept.add(newPath);
+  }
+  return [...kept];
+};
 
 /** The text of `path` at `commit`, read in `cwd`, the repository's clone; or why not. */
 export async function readFileAt(

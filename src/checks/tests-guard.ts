@@ -16,7 +16,7 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitResult } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
-import { readDiff, stepCommits } from './step-commits.ts';
+import { readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 import {
   type BaseMerge,
@@ -241,8 +241,9 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     if (batch === undefined || ran === undefined) return end;
     const { worktree } = ran;
     // A step the batch skipped, or that never succeeded, committed no tests to keep.
-    const proven = stepCommits(batch, of);
-    if (proven === undefined) return end;
+    const rounds = stepCommits(batch, of);
+    if (rounds === undefined) return end;
+    const proven = spanOf(rounds);
     const cwd = clone(worktree.repo);
     // Its branch, which the task tree carries on whatever HEAD is.
     const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
@@ -292,7 +293,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
         return { ...end, ending: { kind: 'blocked', blockerKind: 'environment', summary } };
       };
       // Never by discovery in the worktree, whose .git file the brewer can rewrite.
-      const tests = await readDiff(git, cwd, proven, { signal });
+      const tests = await readRounds(git, cwd, rounds, { signal });
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in tests) return unreadable(tests.error);
       // Each test file as the attempt left it, and as it was where the proven step started, so a
