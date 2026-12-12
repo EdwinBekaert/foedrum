@@ -54,14 +54,15 @@ export const replaceFileSync = (
   options: ReplaceFileSyncOptions = {},
 ): void => {
   const { attempts = 5, delayMs = 50, rename = renameSync, sleep = sleepSync } = options;
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1; attempt < attempts; attempt++) {
     try {
       rename(from, to);
       return;
     } catch (error) {
       const code = errorCode(error);
-      if (attempt >= attempts || code === undefined || !RETRYABLE_CODES.has(code)) throw error;
+      if (code === undefined || !RETRYABLE_CODES.has(code)) throw error;
       sleep(delayMs * 2 ** (attempt - 1));
     }
   }
+  rename(from, to);
 };
