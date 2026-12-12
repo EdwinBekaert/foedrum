@@ -85,6 +85,10 @@ export const testRunsOf = ({
   ...mutants.filter(({ durationMs }) => durationMs > 0),
 ];
 
+/** The time the `runs` took together, in milliseconds. */
+export const timeOf = (runs: readonly { durationMs: number }[]): number =>
+  runs.reduce((total, { durationMs }) => total + durationMs, 0);
+
 /**
  * The engine's own work in `ended`: its repository's setup, its other readings (a check step's
  * checks), and Brett's test runs; a check that skipped never ran, and takes no time.
@@ -96,8 +100,6 @@ const engineLines = (
   const ran = (ended.readings ?? []).flatMap((reading) =>
     reading.result === 'skipped' ? [] : [reading],
   );
-  const timeOf = (readings: readonly { durationMs: number }[]) =>
-    readings.reduce((total, { durationMs }) => total + durationMs, 0);
   const setup = ran.filter((reading) => reading.setup === true);
   const checks = ran.filter((reading) => reading.setup !== true);
   const mutants = ended.mutants ?? [];
