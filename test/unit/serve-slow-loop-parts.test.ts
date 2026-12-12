@@ -5,6 +5,7 @@
 // real time passes (CLAUDE.md: no test holds the wall clock to a limit).
 
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
@@ -51,6 +52,7 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
     // flush waits for it, so the cleanup ends inside the loop whose line names it, not in the pause.
     // A cleanup the drive itself waits for never sees that flush: it gives up after a few hundred
     // macrotasks and `heldUntil` says so.
+    const settingsFolder = join(f.dir.path, 'attempt-settings', '12-1');
     let cleanBegun = false;
     let flushed = false;
     let heldUntil: 'flush' | 'fallback' | undefined;
@@ -82,6 +84,12 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
           if (cleanBegun) {
             flushed = true;
             await cleanDone;
+            // The batch's cleanup goes on to the settings cleaner after the manager's clean: the
+            // flush waits for its files to go too, so the pass ends inside this tick.
+            for (let polls = 0; polls < 300; polls++) {
+              if (!existsSync(settingsFolder)) break;
+              await new Promise((resolve) => setImmediate(resolve));
+            }
           }
           return { kind: 'unchanged' };
         },
