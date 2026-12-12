@@ -3071,6 +3071,52 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(log.state().effects.get(keyOf('brief.1.draft.1')), { held: true });
     });
 
+    describe('a turn back into a draft that landed and was not recorded', () => {
+      /**
+       * The first pass turns the pull request into a draft and is given up before it records the
+       * mark; the next pass, on the same effects value, finds that draft and records it.
+       */
+      const landedUnrecorded = async () => {
+        nip();
+        const { drafts, asked } = fakeDrafts();
+        const giveUp = new Error('the pass was given up after the mark landed');
+        const failing: PullRequestDrafts = {
+          ...drafts,
+          markDraft: async (pullRequest, signal) => {
+            await drafts.markDraft(pullRequest, signal);
+            throw giveUp;
+          },
+        };
+        finished([passed('ci/test')]);
+        assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+        fixRound();
+        const effects = readyForReviewEffects({ host: failing });
+        await assert.rejects(post(effects), giveUp);
+        // The draft is on the code host, and nothing of it is in the ledger.
+        assert.ok(await drafts.isDraft(url));
+        assert.ok(!log.state().effects.has(keyOf('brief.1.draft.1')));
+        assert.deepStrictEqual(await post(effects), ['brief.1.draft.1']);
+        return { drafts, asked };
+      };
+
+      it('is recorded as Foedrum turning it back, not as a person holding it: regression test', async () => {
+        await landedUnrecorded();
+        assert.deepStrictEqual(log.state().effects.get(keyOf('brief.1.draft.1')), { draft: true });
+      });
+
+      it('leaves the next current brief to mark the pull request ready again: regression test', async () => {
+        const { drafts, asked } = await landedUnrecorded();
+        finished([passed('ci/test'), passed('ci/late')], fixed);
+        const keys = await both(drafts);
+        assert.ok(keys.includes('brief.2.ready.1'), keys.join(', '));
+        assert.deepStrictEqual(
+          asked.filter((line) => line.startsWith('markReady')),
+          [`markReady ${url}`, `markReady ${url}`],
+        );
+        assert.ok(!(await drafts.isDraft(url)));
+      });
+    });
+
     it('keeps a pull request a person turned back into a draft a draft when its next brief is current, and the brief still posts', async () => {
       nip();
       const { drafts, asked, set } = fakeDrafts();

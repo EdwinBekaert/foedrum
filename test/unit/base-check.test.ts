@@ -658,6 +658,80 @@ describe('checkBases', () => {
         await pass({ ...repository, checks });
         assert.equal(handed.length, 1);
       });
+
+      // `readyOf` turns a pull request into a draft while its latest check of the head conflicts or
+      // failed, so only that check releases a draft whose merge is clean again.
+      describe('and the latest check of its own head', () => {
+        /** A reading of a check that failed on the merged tree. */
+        const failedReading: GravityReading = {
+          result: 'exited',
+          durationMs: 0,
+          check: 'test',
+          command: 'npm test',
+          exitCode: 1,
+          tail: 'not ok 1 - adds',
+        };
+        /** A check of the pull request's head, recorded as the pass or the merged-check run records it. */
+        const checked = (found: BaseChecked): void =>
+          accept({
+            kind: 'record',
+            event: eventBuilders['pull_request.base_checked']({
+              batchId: 'web-7',
+              pullRequest,
+              branch: 'main',
+              head,
+              ...found,
+            }),
+          });
+        /** One pass on a draft against a base that moved to `at`, whose merge is clean. */
+        const draftPass = async (at: string) => {
+          const { repository, state } = fakeRepository({ [at]: clean });
+          state.at = at;
+          const { handed, checks } = hosting({ draft: true });
+          await pass({ ...repository, checks });
+          return handed;
+        };
+
+        it('is handed on once its merge is clean again after a conflict of its latest check: regression test', async () => {
+          onTap();
+          // A clean check first and the conflict after it: only the latest decides.
+          checked({ tip: tip1 });
+          checked({ tip: tip2, conflicts: ['src/a.ts'] });
+          assert.deepStrictEqual(await draftPass(tip3), [
+            { batchId: 'web-7', pullRequest, branch: 'main', tip: tip3, head, checked: 2 },
+          ]);
+        });
+
+        it('is handed on once its merge is clean again after a failed run on the merged tree: regression test', async () => {
+          onTap();
+          checked({ tip: tip1, failed: failedReading });
+          assert.deepStrictEqual(await draftPass(tip2), [
+            { batchId: 'web-7', pullRequest, branch: 'main', tip: tip2, head, checked: 1 },
+          ]);
+        });
+
+        it('is held again when its latest check is clean, though a conflict came before it', async () => {
+          onTap();
+          checked({ tip: tip1, conflicts: ['src/a.ts'] });
+          checked({ tip: tip2 });
+          assert.deepStrictEqual(await draftPass(tip3), []);
+          assert.equal(batch().baseChecks?.length, 2);
+        });
+
+        it('is held when its latest check could not run on the merged tree', async () => {
+          onTap();
+          checked({ tip: tip1, unchecked: 'the worktree could not be made' });
+          assert.deepStrictEqual(await draftPass(tip2), []);
+          assert.equal(batch().baseChecks?.length, 1);
+        });
+
+        it('is held when the conflict is the check of an older head, not of its own', async () => {
+          onTap();
+          checked({ tip: tip1, head: 'f'.repeat(40), conflicts: ['src/a.ts'] });
+          assert.deepStrictEqual(await draftPass(tip1), []);
+          assert.equal(batch().baseChecks?.length, 1);
+        });
+      });
     });
   });
 
