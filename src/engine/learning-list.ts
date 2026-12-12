@@ -325,31 +325,28 @@ export const learningQuestion = (
   proposals: readonly Proposed[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
-): Question => {
-  const question: Question = {
-    q: 'Which proposals do you accept?',
-    options: [
-      ...proposals.map((proposal, at) => {
-        const { kind, text } = proposal;
-        return [
-          `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
-          ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
-          ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
-        ].join(' ');
-      }),
-      NONE,
-    ],
-    recommended: NONE,
-    whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
-      refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
-    }`,
-    lessons: proposals.map(lessonOf),
-    rules: proposals.flatMap((proposal) =>
-      proposal.kind === 'rule' ? [{ id: proposal.id, recipe: proposal.recipe }] : [],
-    ),
-  };
-  return question;
-};
+): Question => ({
+  q: 'Which proposals do you accept?',
+  options: [
+    ...proposals.map((proposal, at) => {
+      const { kind, text } = proposal;
+      return [
+        `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
+        ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
+        ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
+      ].join(' ');
+    }),
+    NONE,
+  ],
+  recommended: NONE,
+  whyBlocking: `A person accepts what the Brewery learns, by the numbers of its proposals${
+    refused.length === 0 ? '' : `; ${leftOutLine(refused, proposals.length + refused.length)}`
+  }`,
+  lessons: proposals.map(lessonOf),
+  rules: proposals.flatMap((proposal) =>
+    proposal.kind === 'rule' ? [{ id: proposal.id, recipe: proposal.recipe }] : [],
+  ),
+});
 
 /** What the store records of the batches a list's proposals cite and of the lists a person answered. */
 export interface LessonFacts {
