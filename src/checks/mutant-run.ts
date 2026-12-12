@@ -19,6 +19,7 @@ import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import {
+  type BaselineRecord,
   MAX_MUTANT_TEXT,
   MOST_RECORDED_MUTANTS,
   type MutantRecord,
@@ -312,8 +313,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
 
   /**
    * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
-   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place as soon as
-   * the run ends, so a throw keeps what ran.
+   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place and each
+   * unmutated run's into `baselines` as soon as the run ends, so a throw keeps what ran.
    */
   const judge = async (
     { ref, limits }: AttemptStart,
@@ -321,6 +322,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     signal: AbortSignal,
     records: MutantRecord[],
     ranFor: number[],
+    baselines: BaselineRecord[],
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     // An out doc whose mutants cannot be read proposes none, as an empty list does.
@@ -467,7 +469,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const started = clock().getTime();
       // Its run ends in time for the attempt to end by its deadline, and none starts after that.
       const run = started < lastEnd ? await runIn(lastEnd, undefined, files) : undefined;
-      const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
+      const took = clock().getTime() - started;
+      if (run !== undefined) baselines.push({ durationMs: Math.max(0, took) });
+      const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * took);
       const found = { run, budget };
       unmutated.set(key, found);
       if (run?.kind === 'ran' && run.files === undefined) wholeCheck = found;
@@ -614,8 +618,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   ): Promise<AttemptEnd> => {
     const records: MutantRecord[] = [];
     const ranFor: number[] = [];
+    const baselines: BaselineRecord[] = [];
+    // The unmutated runs go on the end however judging ended.
+    const recorded = (judgedEnd: AttemptEnd): AttemptEnd =>
+      baselines.length === 0 ? judgedEnd : { ...judgedEnd, baselines };
     try {
-      return await judge(start, end, signal, records, ranFor);
+      return recorded(await judge(start, end, signal, records, ranFor, baselines));
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
@@ -625,7 +633,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const mutants = proposed.map((mutant, index) =>
         recordOf(mutant, mutant.line, why, ranFor[index]),
       );
-      return { ...end, mutants };
+      return recorded({ ...end, mutants });
     }
   };
 
