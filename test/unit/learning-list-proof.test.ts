@@ -749,8 +749,8 @@ describe('the list a person is asked once its proofs ended carries their marks a
 });
 
 // A crop whose rules cite no source a prove attempt can run schedules no proof, so the batch sticks on
-// the crop's own question at once; the list a person is asked is marked there too.
-describe('the list of a crop that schedules no proof is marked when the batch sticks on it (ADR 1192h)', () => {
+// the crop's own question at once, as the crop wrote it: no proof of that list ended to mark it by.
+describe('the list of a crop that schedules no proof is asked as the crop wrote it (ADR 1192h)', () => {
   const asked = (lessonRepeats: number | undefined, proves = true): Question => {
     const history = [...source(), ...cropEvents()];
     const question = learningQuestion([rule([cite('9-9', 'taste')])], [], fold(history));
@@ -768,16 +768,16 @@ describe('the list of a crop that schedules no proof is marked when the batch st
     return first;
   };
 
-  it('says no provable source of the rule it sticks on', () => {
+  it('marks nothing of the rule it sticks on at a lessonRepeats of 2, though no source of it can be proved', () => {
     const question = asked(2);
-    assert.match(question.options[0] ?? '', /proof: no provable source$/);
-    assert.doesNotMatch(textOf(question), /luck/);
+    assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
+    assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 
-  it('says a single run may be luck at a lessonRepeats of 1', () => {
+  it('says nothing of luck at a lessonRepeats of 1 when the batch sticks on the crop, as no proof ran', () => {
     const question = asked(1);
-    assert.match(question.options[0] ?? '', /proof: no provable source$/);
-    assert.match(textOf(question), /luck/);
+    assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
+    assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 
   it('marks nothing when the check gave the batch no repeat setting', () => {
