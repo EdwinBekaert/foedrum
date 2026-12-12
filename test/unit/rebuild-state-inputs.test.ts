@@ -13,6 +13,7 @@ import type { PromptInput } from '../../src/brewers/prompt.ts';
 import { NO_CHECKS } from '../../src/checks/gravity.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { LEFT_OUT, MAX_BRANCH_OUT_DOC_BYTES } from '../../src/engine/state-branch.ts';
 import type { OrderComment } from '../../src/github/order-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
@@ -21,6 +22,7 @@ import { digestOf } from '../helpers/digest.ts';
 import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { mapEntryOf } from '../helpers/system-map.ts';
 
 const workRoot = join('/root');
 const stateRoot = join(workRoot, 'state');
@@ -577,6 +579,27 @@ describe('rebuildInputs replays the inputs a Brewmaster read when a person chose
     assertSameRead(replayed, names);
     assert.equal(textOf(replayed.rebuilt, 'plan'), firstPlan);
   });
+
+  const leftOut = `${LEFT_OUT}the out doc of plan#1 is ${MAX_BRANCH_OUT_DOC_BYTES + 1} bytes, more than the ${MAX_BRANCH_OUT_DOC_BYTES} the state branch keeps]\n`;
+  /** The plan as its worktree holds it, and as the state branch kept it. */
+  const planCopies = (kept: string, worktree = firstPlan) => ({
+    [join(treeOf('plan', 1), 'brewmaster.md')]: copy(worktree),
+    [keptAs('12-1', 'plan', 1)]: copy(kept),
+  });
+
+  it('fails, naming the plan input and the placeholder, when the state branch kept only the left-out line of the plan', async () => {
+    await assert.rejects(
+      run({ disk: planCopies(leftOut) }),
+      /^Error: the input "plan" was not read: .*placeholder/,
+    );
+  });
+
+  it('hands over a plan copy that holds a left-out line within its text, not as its first line', async () => {
+    const text = `${firstPlan}The order said:\n${leftOut}That was all.\n`;
+    const replayed = await run({ disk: planCopies(text, text) });
+    assertSameRead(replayed, names);
+    assert.equal(textOf(replayed.rebuilt, 'plan'), text);
+  });
 });
 
 /** The folder of checkouts a Brewery order's read-only attempt runs in. */
@@ -645,6 +668,32 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
       replayed.original.read?.comments.map(({ id }) => id),
       [501, 502],
     );
+  });
+
+  it('holds the system map entry each repository had when the original started, not one recorded since for a base that moved', async () => {
+    const replayed = await run({
+      before: [
+        ...ordered(),
+        eventBuilders['system.mapped']({
+          repo: 'acme/api',
+          commit: 'a'.repeat(40),
+          entry: mapEntryOf('api-before'),
+        }),
+      ],
+      after: ({ events }) => {
+        events.push(
+          eventBuilders['system.mapped']({
+            repo: 'acme/api',
+            commit: 'd'.repeat(40),
+            entry: mapEntryOf('api-after'),
+          }),
+        );
+      },
+    });
+    assertSameRead(replayed, ['order', 'repositories', 'recipes']);
+    const text = textOf(replayed.rebuilt, 'repositories') ?? '';
+    assert.match(text, /publishes `api-before` \(npm\)/);
+    assert.doesNotMatch(text, /api-after/);
   });
 
   it('reads no git and records no system map entry, which a fresh attempt does when a base moved', async () => {
