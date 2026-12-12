@@ -430,7 +430,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     batch: Batch,
     of: string,
     to: string,
-    whole: readonly DiffFile[],
+    rounds: Rounds,
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
@@ -460,8 +460,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     // A file an earlier round added is as much the batch's own to update as one the base holds; an
     // edit names an old path, so it is not an addition, and the round's own additions are not earlier.
-    const earlier = whole.slice(0, whole.length - changed.files.length);
-    const files = new Set([...atBase.files, ...addedPaths(earlier)]);
+    const [first, ...others] = rounds.slice(0, -1);
+    const earlier =
+      first === undefined
+        ? { files: [] }
+        : await readRounds(git, clone(repo), [first, ...others], { signal });
+    if ('error' in earlier) {
+      return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
+    }
+    const files = new Set([...atBase.files, ...addedPaths(earlier.files)]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
@@ -512,7 +519,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       batch,
       of,
       spanOf(rounds).to,
-      diff.files,
+      rounds,
       maps.base?.commit,
       worktree.repo,
       signal,

@@ -283,6 +283,22 @@ describe('stepCommits: where a rewind put the batch, by ancestry (ADR 1798a)', (
     }
   }
 
+  it('keeps the cut of a round a first rewind cut when a second rewind puts the batch on the new line', async () => {
+    const events = [
+      ...twoRounds,
+      rewoundTo('gauge', INSIDE),
+      ...attemptOf('gauge', 3, INSIDE, { tip: T3 }),
+      ...attemptOf('implement', 2, T3, { outcome: failed }),
+      rewoundTo('implement', T3),
+      ...attemptOf('implement', 3, T3, { outcome: failed }),
+    ];
+    assert.deepEqual(await commitsOf(events, { ...lineOfRounds, [T3]: INSIDE }), [
+      rounds.first,
+      rounds.cut,
+      { from: INSIDE, to: T3 },
+    ]);
+  });
+
   it('keeps a round of the run after the rewind when a recipe is chosen after it', async () => {
     const events = [
       ...twoRounds,

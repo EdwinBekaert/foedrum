@@ -47,17 +47,31 @@ export type IsAncestor = (commit: string, of: string) => Promise<boolean>;
 
 /**
  * What of `round` a rewind that put the repository at `put` leaves, asked of git: the round is gone
- * when `put` is its start or before it, or on another line; whole when `put` is at or after its tip;
- * cut at `put` when that lies inside it.
+ * when `put` is its start or before it; whole when `put` is at or after its tip; cut at `put` when
+ * that lies inside it. When `put` lies on another line than its tip, an earlier rewind cut it: it
+ * ends at the latest of the `earlier` rewinds' commits, newest first, that lies inside it on the
+ * line to `put`, and is gone when none does.
  */
 const leftBy = async (
   { from, to }: CommitRange,
   put: string,
+  earlier: readonly string[],
   isAncestor: IsAncestor,
 ): Promise<CommitRange[]> => {
   if (from === put || !(await isAncestor(from, put))) return [];
   if (await isAncestor(to, put)) return [{ from, to }];
-  return (await isAncestor(put, to)) ? [{ from, to: put }] : [];
+  if (await isAncestor(put, to)) return [{ from, to: put }];
+  for (const cut of earlier) {
+    if (
+      cut !== from &&
+      (await isAncestor(from, cut)) &&
+      (await isAncestor(cut, to)) &&
+      (await isAncestor(cut, put))
+    ) {
+      return [{ from, to: cut }];
+    }
+  }
+  return [];
 };
 
 /**
@@ -88,9 +102,16 @@ export async function stepCommits(
     });
   }
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
-  const put = Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
-    ([each]) => each.toLowerCase() === repo,
-  )?.[1];
+  // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
+  const shaOf = ({ shas }: Batch['rewinds'][number]) =>
+    Object.entries(shas).find(([each]) => each.toLowerCase() === repo)?.[1];
+  const last = batch.rewinds.at(-1);
+  const put = last === undefined ? undefined : shaOf(last);
+  const earlier = batch.rewinds
+    .slice(0, -1)
+    .map(shaOf)
+    .filter((sha): sha is string => sha !== undefined)
+    .reverse();
   // The rewound step's next attempt starts at `put`: a round it or an attempt after it began is of
   // the run after the rewind, and git is not asked about it. Before that attempt started, the run
   // before ends where the rewind recorded it.
@@ -102,7 +123,9 @@ export async function stepCommits(
   const left: CommitRange[] = [];
   for (const { at, ...range } of rounds) {
     const kept =
-      put === undefined || at >= runBefore ? [range] : await leftBy(range, put, isAncestor);
+      put === undefined || at >= runBefore
+        ? [range]
+        : await leftBy(range, put, earlier, isAncestor);
     left.push(...kept);
   }
   const [first, ...rest] = left;
