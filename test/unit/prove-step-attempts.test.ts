@@ -284,6 +284,76 @@ describe('decide: a retry of a prove attempt proves what the attempt it retries 
       lastReason: 'tool crashed',
     });
   });
+
+  // One rule proved on two sources (attempts 1 and 2), or two rules on one source.
+  const sameRule = { proposal: 'rule-a', source: { batch: '3-1', step: 'taste', attempt: 1 } };
+  const sameSource = { proposal: 'rule-b', source: proofA.source };
+  const provingTwo = (second: typeof sameRule): Event[] => [
+    ...cropped('learn'),
+    scheduled('prove', 1),
+    proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    scheduled('prove', 2),
+    proofChosenEvent({ ...ref('prove', 2), ...second }),
+    started('prove', 1),
+    started('prove', 2),
+  ];
+  const endedUnrun = (attempt: number): Command => ({
+    kind: 'finish',
+    ...ref('prove', attempt),
+    ending: { kind: 'failed', retryable: false, reason: 'its commit is gone' },
+  });
+
+  it("gives a source a retry although the rule's attempts on its other sources ended unrun", () => {
+    const first = decided(provingTwo(sameRule), endedUnrun(1));
+    const history = [...provingTwo(sameRule), ...first];
+    const events = decided(history, failed(2));
+    assert.equal(
+      events.some((event) => event.type === 'batch.stuck'),
+      false,
+      JSON.stringify(events),
+    );
+    const retry = fold([...history, ...events])
+      .batches.get('b1')
+      ?.steps.get('prove')
+      ?.attempts.get(3);
+    assert.deepStrictEqual(retry?.proof, sameRule);
+    assert.equal(retry?.retry, true);
+  });
+
+  it("counts a source's own attempts of a rule against its retries", () => {
+    // Attempt 1 failed and was retried as attempt 2, on the same source: two attempts of recipe learn.
+    const history = [
+      ...cropped('learn'),
+      scheduled('prove', 1),
+      proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+      started('prove', 1),
+      eventBuilders['step.finished']({
+        ...ref('prove', 1),
+        at: atNow,
+        outcome: { kind: 'failed', retryable: true, reason: 'tool crashed' },
+      }),
+      scheduled('prove', 2, ahead, { retry: true }),
+      proofChosenEvent({ ...ref('prove', 2), ...proofA }),
+      started('prove', 2),
+    ];
+    const stuck = decided(history, failed(2)).find((event) => event.type === 'batch.stuck');
+    assert.ok(stuck?.type === 'batch.stuck');
+    assert.equal(stuck.reason.kind, 'attempts_exhausted');
+  });
+
+  it('gives a rule a retry although the attempts of the other rules on its source fill the step', () => {
+    const history = provingTwo(sameSource);
+    const events = decided(history, failed(1));
+    const retry = fold([...history, ...events])
+      .batches.get('b1')
+      ?.steps.get('prove')
+      ?.attempts.get(3);
+    assert.deepStrictEqual(retry?.proof, proofA);
+    assert.equal(
+      events.some((event) => event.type === 'batch.stuck'),
+      false,
+    );
+  });
 });
 
 describe('decide: a skip of a prove attempt that is Stuck (ADR 1192e)', () => {
@@ -478,6 +548,36 @@ describe("decide: a person's retry, answer or continue of a prove step (ADR 1192
       ['act'],
     );
     assert.equal(attemptOf([...twoRules, finishedB, ...events], 3), undefined);
+  });
+
+  // Rule A's attempt 1 is past its deadline while rule B's attempt 2, the step's latest, still runs.
+  const aDue: Event[] = [
+    ...cropped(),
+    scheduled('prove', 1, past),
+    proofChosenEvent({ ...ref('prove', 1), ...proofA }),
+    scheduled('prove', 2),
+    proofChosenEvent({ ...ref('prove', 2), ...proofB }),
+    started('prove', 1),
+    started('prove', 2),
+  ];
+
+  it("schedules the rule whose attempt a deadline stopped, not the latest rule, and the rule it abandoned, in a person's retry", () => {
+    const stopped = decided(aDue, { kind: 'expire', ...ref('prove', 1) });
+    const history = [...aDue, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.deepStrictEqual(attemptOf(retried, 3)?.proof, proofA);
+    assert.equal(attemptOf(retried, 3)?.retry, true);
+    assert.deepStrictEqual(attemptOf(retried, 4)?.proof, proofB);
+    assert.equal(attemptOf(retried, 5), undefined);
+  });
+
+  it("leaves a rule that succeeded as it is when a person's retry runs the rule a deadline stopped again", () => {
+    const finishedB = eventBuilders['step.finished']({ ...ref('prove', 2), at: atNow });
+    const stopped = decided([...aDue, finishedB], { kind: 'expire', ...ref('prove', 1) });
+    const history = [...aDue, finishedB, ...stopped];
+    const retried = [...history, ...decided(history, { kind: 'retry', ...person })];
+    assert.deepStrictEqual(attemptOf(retried, 3)?.proof, proofA);
+    assert.equal(attemptOf(retried, 4), undefined);
   });
 
   it('resumes the session of a rule whose running attempt a deadline stopped', () => {
