@@ -161,13 +161,15 @@ export function sentBackByCellarman(
  * The round of step `stepId` its latest success ends, when it was sent back
  * (`sentBackByCellarman`), with the first round's red tests and commits; or the round a rewind with
  * a note scheduled (ADR 1639), with the red tests of the run before and no first round, since it
- * rewrites that run's tests; else undefined.
+ * rewrites that run's tests; else undefined. A rewind's round with no note is named only when
+ * `withoutNote` is set, and says `noted: false`: it is the caller's to prove (ADR 1798b).
  */
 export function sentBackRound(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
-): { from: string; redTests: readonly string[]; first?: CommitRange } | undefined {
+  withoutNote = false,
+): { from: string; redTests: readonly string[]; first?: CommitRange; noted?: false } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const wins = [...step.attempts.values()].filter(succeeded);
@@ -177,7 +179,7 @@ export function sentBackRound(
   if (first === undefined || done === undefined) return undefined;
   // A round that is its own first round has no red tests before it to keep, but a rewound one's run
   // before.
-  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done);
+  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done, withoutNote);
   if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
   const from = startOf(step, done.attempt);
   const firstFrom = startOf(step, first.attempt);
@@ -191,21 +193,27 @@ export function sentBackRound(
 }
 
 /**
- * The round `done` ends, when a rewind with a note scheduled it, with the red tests of the latest
- * success of the run before; else undefined.
+ * The round `done` ends, when a rewind scheduled it with a note, or with none when `withoutNote`,
+ * with the red tests of the latest success of the run before; else undefined.
  */
 const rewoundRound = (
   batch: Batch,
   step: Step,
   wins: readonly Succeeded[],
   done: Succeeded,
-): { from: string; redTests: readonly string[] } | undefined => {
+  withoutNote: boolean,
+): { from: string; redTests: readonly string[]; noted?: false } | undefined => {
   const before = wins.findLast(({ attempt }) => !inCurrentRun(batch, step.id, attempt));
   const from = startOf(step, done.attempt);
   if (before === undefined || from === undefined) return undefined;
-  if (batch.rewinds.at(-1)?.note === undefined) return undefined;
+  const noted = batch.rewinds.at(-1)?.note !== undefined;
+  if (!noted && !withoutNote) return undefined;
   if (!inRewindRound(batch, step.id, done.attempt)) return undefined;
-  return { from, redTests: gaugeOf(before.outcome.output)?.tests ?? [] };
+  return {
+    from,
+    redTests: gaugeOf(before.outcome.output)?.tests ?? [],
+    ...(noted ? {} : { noted: false }),
+  };
 };
 
 /** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
