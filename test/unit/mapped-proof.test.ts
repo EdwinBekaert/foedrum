@@ -1621,6 +1621,36 @@ describe('createMappedProof: a Gauger round on code that added a test (ADR 1798b
     );
   });
 
+  it('refuses such a round that changed a test file of a kind whose run passed: regression test', async () => {
+    const slow = {
+      kind: 'slow',
+      paths: ['it/**'],
+      coverage: { format: 'lcov' as const, path: 'it/lcov.info' },
+    };
+    const kindTest = 'it/a.test.mjs';
+    const line = `npm run slow -- ${kindTest}`;
+    const firstTestOnly = [
+      'TAP version 13',
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      '1..1',
+    ].join('\n');
+    const { end } = await prove({
+      ...around(changing(kindTest)),
+      ...wrote({ 'web.tap': firstTestOnly, 'it/lcov.info': '' }),
+      maps: {
+        [start]: mapOf({ ...web, kinds: [slow] }),
+        [redStart]: mapOf({ ...web, kinds: [slow] }),
+      },
+      checks: { ...repository, kinds: { slow: 'npm run slow -- {files}' } },
+      runs: { 'npm test': { exitCode: 0 }, [line]: { exitCode: 0 } },
+      events: sentBackBy('mutants'),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
   it('refuses a round that added a test and started where the round before it ended, with no code between: regression test', async () => {
     const { end } = await prove({
       ...around(changing(survivorTest)),
