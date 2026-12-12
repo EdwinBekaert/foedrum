@@ -27,10 +27,10 @@ import { type MutantEdit, mutantsOf } from '../schemas/out-doc.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, TreeEdit } from '../workspace/merge-tree-git.ts';
-import type { TestRun, TestRunEnd, TreeIn } from './check-runner.ts';
+import type { TestRun, TestRunEnd } from './check-runner.ts';
 import { keptName, listable } from './gravity.ts';
 import { judgeRun } from './mutant-verdict.ts';
-import { type ChangedFile, editFile, isPlainPath, mutantCheck } from './mutants.ts';
+import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
 import { readDiff } from './step-commits.ts';
@@ -59,7 +59,7 @@ export interface MutantRunOptions {
 }
 
 /** How long before the step's deadline the last run must end, so the attempt ends in time. */
-const DEADLINE_MARGIN_MS = 60_000;
+export const DEADLINE_MARGIN_MS = 60_000;
 
 /** A mutant's run may take this many times the unmutated run of its files, at least `LEAST_RUN_MS`. */
 const RUN_FACTOR = 3;
@@ -76,12 +76,18 @@ const NOT_A_FILE: ReadonlySet<string> = new Set(['tree', 'commit']);
 const MAX_LEFT_OUT_NAME = 100;
 
 /** A test file's name as the step's summary and a mutant's reason say it: cut, and quoted. */
-const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_OUT_NAME));
+export const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_OUT_NAME));
 
 /** Whether `file` can be named to a test run, as a plain path and one word of a command line. */
 const nameable = (file: string): boolean => isPlainPath(file) && listable(file);
 
-const notJudged = (why: string): MutantVerdict => ({
+/** What a run of a mutant says: a verdict of a run, not of the mutant check or of a missing test. */
+export type RunMutantVerdict = Extract<
+  MutantVerdict,
+  { kind: 'killed' | 'survived' | 'timedOut' | 'notJudged' }
+>;
+
+const notJudged = (why: string): RunMutantVerdict => ({
   kind: 'notJudged',
   why: keptName(why, MAX_MUTANT_TEXT),
 });
@@ -110,7 +116,7 @@ const recordOf = (
 });
 
 /** A run fit to judge mutants against, or why it is not. */
-const baselineOf = (
+export const baselineOf = (
   run: TestRunEnd,
   name: string,
 ): { run: Extract<TestRunEnd, { kind: 'ran' }> } | { why: string } => {
@@ -133,6 +139,173 @@ const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
 /** Why git failed: its last line on stderr, or how it ended. */
 const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
+
+/** Where a test file is checked before a run is given it: the commit's tree, as the map reads it. */
+export interface TestFileWhere {
+  git: Git;
+  /** The clone git reads the commit in. */
+  cwd: string;
+  commit: string;
+  modules: readonly EffectiveModule[];
+  foldCase: boolean;
+  signal: AbortSignal;
+}
+
+/** The test files among `paths` that a files-only run names, whatever their module. */
+const testFilesIn = (
+  { modules, foldCase }: Pick<TestFileWhere, 'modules' | 'foldCase'>,
+  paths: readonly string[],
+): string[] => [...namedTestFiles(modules, paths, foldCase).values()].flat();
+
+/**
+ * Why `file` is no test file a run may be given at the commit, or undefined when it is one: a plain
+ * path inside a test area of the map, a file at the commit, and no helper, fixture, data file or
+ * test kind. `unchecked` when git did not finish, so nobody checked it.
+ */
+export async function unusableTest(
+  file: string,
+  where: TestFileWhere,
+): Promise<{ why: string; unchecked: boolean } | undefined> {
+  if (!nameable(file))
+    return { why: 'not a plain path a command line can carry', unchecked: false };
+  const inTests = areaOf(where.modules, file, where.foldCase)?.area === 'tests';
+  if (!inTests) return { why: 'outside the test areas of the map', unchecked: false };
+  const options = { maxOutputBytes: 1024, timeoutMs: READ_MS, signal: where.signal };
+  const found = await where.git(where.cwd, ['cat-file', '-t', `${where.commit}:${file}`], options);
+  // A git that did not finish has not said the file is missing: that is its own reason.
+  if (found.code === null || found.killed !== undefined) {
+    const why = `git could not tell if it is in the attempt's commit: ${gitFailed(found.stderr, found.code)}`;
+    return { why, unchecked: true };
+  }
+  if (found.code !== 0) return { why: "not in the attempt's commit", unchecked: false };
+  // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
+  if (NOT_A_FILE.has(found.stdout.trim())) {
+    return { why: "not a file in the attempt's commit", unchecked: false };
+  }
+  if (testFilesIn(where, [file]).length === 0) {
+    const why = 'a helper, a fixture, a data file or a file of a test kind, which no run is given';
+    return { why, unchecked: false };
+  }
+  return undefined;
+}
+
+/** What a test run in a scratch tree needs. */
+export interface TreeRun {
+  scratch: CommitTree;
+  testRun: TestRun;
+  repo: string;
+  commit: string;
+  modules: readonly EffectiveModule[];
+  signal: AbortSignal;
+}
+
+/** A run of `files`, else the whole test check, in a fresh scratch tree with `edit` in it. */
+export async function runInTree(
+  where: TreeRun,
+  until: number,
+  edit?: TreeEdit,
+  files?: readonly string[],
+): Promise<TestRunEnd> {
+  const { scratch, testRun, repo, commit, modules, signal } = where;
+  const deadline = new Date(until).toISOString();
+  try {
+    return await scratch(
+      commit,
+      (path) =>
+        testRun(
+          { repo, path },
+          modules,
+          deadline,
+          signal,
+          files === undefined ? undefined : { files },
+        ),
+      edit === undefined ? { signal } : { signal, edit },
+    );
+  } catch (error) {
+    return { kind: 'unrun', why: `its test run failed: ${messageOf(error)}` };
+  }
+}
+
+/** The edit of a scratch tree that applies `mutant` to its file as git checked it out. */
+export const lineEdit = (mutant: Mutant): TreeEdit => ({
+  file: mutant.file,
+  // The line edit on the file as git checked it out, so its line endings and encoding stay
+  // those of the unmutated tree.
+  rewrite: (checkedOut: string): string => {
+    const edited = editFile(mutant, checkedOut);
+    if (!edited.ok) throw new Error(edited.reason);
+    return edited.content;
+  },
+});
+
+/** An unmutated run, if one could start, and how long a mutant's run against it may take. */
+export interface Unmutated {
+  run: TestRunEnd | undefined;
+  budget: number;
+}
+
+/**
+ * The unmutated run of a set of test files, each set run once: a mutant's run is compared with it
+ * and timed by it. A repository without `testFiles` runs the whole check for any set, so its first
+ * run is the one baseline of them all. A run ends in time for the attempt to end by its deadline,
+ * `lastEnd`, and none starts after that.
+ */
+export const unmutatedRuns = (
+  run: (files: readonly string[]) => Promise<TestRunEnd>,
+  clock: () => Date,
+  lastEnd: number,
+): ((files: readonly string[]) => Promise<Unmutated>) => {
+  const unmutated = new Map<string, Unmutated>();
+  let wholeCheck: Unmutated | undefined;
+  return async (files) => {
+    if (wholeCheck !== undefined) return wholeCheck;
+    const key = files.join(' ');
+    const known = unmutated.get(key);
+    if (known !== undefined) return known;
+    const started = clock().getTime();
+    const ran = started < lastEnd ? await run(files) : undefined;
+    const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
+    const found = { run: ran, budget };
+    unmutated.set(key, found);
+    if (ran?.kind === 'ran' && ran.files === undefined) wholeCheck = found;
+    return found;
+  };
+};
+
+/**
+ * What a mutant's `run` says against the unmutated run's reports: its own deadline `until` kills
+ * it, the step's, `lastEnd`, says nothing. A survivor's `confirming` run of the whole check may
+ * leave out its files, so there a test that no longer reports does not kill it.
+ */
+export const verdictOfRun = (
+  run: TestRunEnd,
+  { until, lastEnd }: { until: number; lastEnd: number },
+  before: readonly MappedReport[],
+  module: string,
+  confirming = false,
+): RunMutantVerdict => {
+  if (run.kind === 'unrun') return notJudged(run.why);
+  const { reading } = run;
+  if (reading.result === 'killed' && reading.killed === 'timed-out') {
+    return until < lastEnd
+      ? { kind: 'timedOut' }
+      : notJudged("the step's deadline came before its run ended");
+  }
+  if (reading.result !== 'exited') return notJudged(`its test check ended ${reading.result}`);
+  const judged = judgeRun(
+    before,
+    run.reports,
+    module,
+    reading.exitCode !== 0,
+    undefined,
+    !confirming,
+  );
+  // A test's name is the run's text: one of blanks only is said so.
+  if (judged.kind === 'killed') {
+    return { kind: 'killed', by: keptName(judged.by) || '(a name of blanks)' };
+  }
+  return judged.kind === 'notJudged' ? notJudged(judged.why) : judged;
+};
 
 /**
  * The line of the new text that line `line` of the old text is, or undefined when the round removed
@@ -382,40 +555,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
       return { mutant, verdict: mutantCheck(mutant, target) };
     });
-    const at = (path: string): TreeIn => ({ repo, path });
-    const scratch = tree(repo);
-
-    /** A run of `files`, else the whole test check, in a fresh scratch tree with `edit` in it. */
-    const runIn = async (
-      until: number,
-      edit?: TreeEdit,
-      files?: readonly string[],
-    ): Promise<TestRunEnd> => {
-      const deadline = new Date(until).toISOString();
-      try {
-        return await scratch(
-          commit,
-          (path) =>
-            testRun(
-              at(path),
-              change.modules,
-              deadline,
-              signal,
-              files === undefined ? undefined : { files },
-            ),
-          edit === undefined ? { signal } : { signal, edit },
-        );
-      } catch (error) {
-        return { kind: 'unrun', why: `its test run failed: ${messageOf(error)}` };
-      }
-    };
+    const treeRun = { scratch: tree(repo), testRun, repo, commit, modules: change.modules, signal };
+    const runIn = (until: number, edit?: TreeEdit, files?: readonly string[]) =>
+      runInTree(treeRun, until, edit, files);
 
     // The test files the batch added or changed run with every mutant, as the red proof names them:
     // a helper, a fixture or a data file is no test file.
-    const inTests = (path: string) => areaOf(change.modules, path, foldCase)?.area === 'tests';
-    const testFilesOf = (paths: readonly string[]): string[] =>
-      [...namedTestFiles(change.modules, paths, foldCase).values()].flat();
-    const batchTests = testFilesOf(
+    const where = { git, cwd: clone(repo), commit, modules: change.modules, foldCase, signal };
+    const batchTests = testFilesIn(
+      where,
       change.batch.flatMap(({ newPath }) =>
         newPath !== undefined && nameable(newPath) ? [newPath] : [],
       ),
@@ -429,86 +577,21 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const usableTest = async (file: string): Promise<boolean> => {
       const known = usable.get(file);
       if (known !== undefined) return known;
-      let why: string | undefined;
-      if (!nameable(file)) why = 'not a plain path a command line can carry';
-      else if (!inTests(file)) why = 'outside the test areas of the map';
-      else {
-        const options = { maxOutputBytes: 1024, timeoutMs: READ_MS, signal };
-        const found = await git(clone(repo), ['cat-file', '-t', `${commit}:${file}`], options);
-        // A git that did not finish has not said the file is missing: that is its own reason.
-        if (found.code === null || found.killed !== undefined) {
-          why = `git could not tell if it is in the attempt's commit: ${gitFailed(found.stderr, found.code)}`;
-          unchecked.set(file, why);
-        } else if (found.code !== 0) why = "not in the attempt's commit";
-        // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
-        else if (NOT_A_FILE.has(found.stdout.trim())) why = "not a file in the attempt's commit";
-        else if (testFilesOf([file]).length === 0) {
-          why = 'a helper, a fixture, a data file or a file of a test kind, which no run is given';
-        }
+      const found = await unusableTest(file, where);
+      if (found !== undefined) {
+        leftOut.add(`${nameOf(file)} (${found.why})`);
+        if (found.unchecked) unchecked.set(file, found.why);
       }
-      if (why !== undefined) leftOut.add(`${nameOf(file)} (${why})`);
-      usable.set(file, why === undefined);
-      return why === undefined;
+      usable.set(file, found === undefined);
+      return found === undefined;
     };
 
     // Each set of files runs unmutated once: the mutant's run is compared with it, and timed by it.
-    // A repository without `testFiles` runs the whole check for any set, so its first run is the
-    // one baseline of them all.
-    const unmutated = new Map<string, { run: TestRunEnd | undefined; budget: number }>();
-    let wholeCheck: { run: TestRunEnd | undefined; budget: number } | undefined;
-    const unmutatedOf = async (files: readonly string[]) => {
-      if (wholeCheck !== undefined) return wholeCheck;
-      const key = files.join(' ');
-      const known = unmutated.get(key);
-      if (known !== undefined) return known;
-      const started = clock().getTime();
-      // Its run ends in time for the attempt to end by its deadline, and none starts after that.
-      const run = started < lastEnd ? await runIn(lastEnd, undefined, files) : undefined;
-      const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
-      const found = { run, budget };
-      unmutated.set(key, found);
-      if (run?.kind === 'ran' && run.files === undefined) wholeCheck = found;
-      return found;
-    };
+    const unmutatedOf = unmutatedRuns((files) => runIn(lastEnd, undefined, files), clock, lastEnd);
 
     // The unmutated whole check, run once when the first survivor needs it: a survivor's
     // confirming run is judged against it, since it runs tests its files leave out.
     let entire: TestRunEnd | undefined;
-
-    /**
-     * What a mutant's `run` says against the unmutated run: its own deadline kills it, the step's
-     * says nothing. A survivor's `confirming` run of the whole check may leave out its files, so
-     * there a test that no longer reports does not kill it.
-     */
-    const verdictOf = (
-      run: TestRunEnd,
-      until: number,
-      before: readonly MappedReport[],
-      module: string,
-      confirming = false,
-    ): MutantVerdict => {
-      if (run.kind === 'unrun') return notJudged(run.why);
-      const { reading } = run;
-      if (reading.result === 'killed' && reading.killed === 'timed-out') {
-        return until < lastEnd
-          ? { kind: 'timedOut' }
-          : notJudged("the step's deadline came before its run ended");
-      }
-      if (reading.result !== 'exited') return notJudged(`its test check ended ${reading.result}`);
-      const judged = judgeRun(
-        before,
-        run.reports,
-        module,
-        reading.exitCode !== 0,
-        undefined,
-        !confirming,
-      );
-      // A test's name is the run's text: one of blanks only is said so.
-      if (judged.kind === 'killed') {
-        return { kind: 'killed', by: keptName(judged.by) || '(a name of blanks)' };
-      }
-      return judged.kind === 'notJudged' ? notJudged(judged.why) : judged;
-    };
 
     for (const each of checked) {
       const { mutant } = each;
@@ -559,20 +642,11 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         continue;
       }
       const until = Math.min(lastEnd, now + before.budget);
-      // The line edit on the file as git checked it out, so its line endings and encoding stay
-      // those of the unmutated tree.
-      const edit = {
-        file: mutant.file,
-        rewrite: (checkedOut: string): string => {
-          const edited = editFile(mutant, checkedOut);
-          if (!edited.ok) throw new Error(edited.reason);
-          return edited.content;
-        },
-      };
+      const edit = lineEdit(mutant);
       const module = areaOf(change.modules, mutant.file, foldCase)?.module ?? '';
       const run = await runIn(until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
-      let judged = verdictOf(run, until, baseline.run.reports, module);
+      let judged = verdictOfRun(run, { until, lastEnd }, baseline.run.reports, module);
       // A mutant that survives its files is run again on the whole test check, until the step's
       // deadline, when its files are fewer than the check: a test outside its files may kill it,
       // and one that ends it leaves the mutant not judged, never survived. That run is judged
@@ -587,7 +661,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
           else {
             const confirm = await runIn(lastEnd, edit);
             ranFor[place] = Math.max(0, clock().getTime() - now);
-            judged = verdictOf(confirm, lastEnd, whole.run.reports, module, true);
+            const last = { until: lastEnd, lastEnd };
+            judged = verdictOfRun(confirm, last, whole.run.reports, module, true);
           }
         }
       }

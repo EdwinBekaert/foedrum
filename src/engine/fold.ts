@@ -28,6 +28,7 @@ import type {
   StuckOption,
   StuckReason,
   Surface,
+  SurvivorAnswer,
   UnreportedTests,
   Usage,
   WaitCondition,
@@ -250,6 +251,8 @@ export type Attempt =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** The claims of its out doc that a test file catches a survivor, with what the engine found. */
+      survivorAnswers?: readonly SurvivorAnswer[];
     };
 
 export interface Input {
@@ -1516,6 +1519,9 @@ function apply(state: State, event: Event): State {
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
+          ...(event.survivorAnswers === undefined
+            ? {}
+            : { survivorAnswers: event.survivorAnswers }),
         };
       });
       if (event.outcome.kind !== 'succeeded') return next;

@@ -64,7 +64,8 @@ export interface AttemptLimits {
   /**
    * For a brewer a findings route brought back: the dispositions that answer one of its findings
    * with no commit, `not-this-changes` for the one finding of a failing check, `dismissed` and
-   * `pre-existing` for a Taster's finding or a review's remark. Without it, any but `fixed` answers.
+   * `pre-existing` for a Taster's finding or a review's remark, and `fixed` too for a survivor,
+   * when it names the test that catches it. Without it, any but `fixed` answers.
    */
   answers?: readonly Disposition['disposition'][];
   /**
@@ -267,7 +268,8 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 /**
  * Whether `output` answers each finding of `route` with its own disposition of `answers` (any but
  * `fixed` without it) at its place, in the step that found it; a route with no finding is
- * answered by none. An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
+ * answered by none. A `fixed` answers it only when it names the `test` that catches the survivor
+ * (ADR 1810). An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
  * route, the first in the order its prompt names them, need one (ADR 1755).
  */
 function dismissesEvery(
@@ -276,8 +278,10 @@ function dismissesEvery(
   answers: AttemptLimits['answers'],
 ): boolean {
   if (route === undefined || route.findings.length === 0) return false;
-  const left = dispositionsOf(output).filter(({ disposition }) =>
-    answers === undefined ? disposition !== 'fixed' : answers.includes(disposition),
+  const left = dispositionsOf(output).filter((each) =>
+    each.disposition === 'fixed'
+      ? answers?.includes('fixed') === true && each.test !== undefined
+      : answers === undefined || answers.includes(each.disposition),
   );
   return route.findings.slice(0, MOST_DISPOSITIONS).every((found) => {
     const at = left.findIndex(

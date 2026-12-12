@@ -4,9 +4,10 @@
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import type { State } from './fold.ts';
+import { type Batch, latestAttempt, roundRouteOf, type State } from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
 import { ranIn } from './session-resume.ts';
+import { survivorsOf } from './survivors.ts';
 
 /** The Brett attempt before a later round: where it tested, and what it found. */
 export interface MutantRound {
@@ -72,6 +73,41 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
   if (!tasted || ran === undefined || untested) return undefined;
   const { repo, commit } = ran.worktree;
   return { attempt: earlier.attempt, repo, commit, mutants };
+}
+
+/**
+ * The survivors a findings round answers: the step that found them, where its attempt tested, and
+ * the deadline of the round attempt that answers them.
+ */
+export interface SurvivorRound {
+  from: string;
+  repo: string;
+  commit: string;
+  survivors: readonly MutantRecord[];
+  deadlineAt: string;
+}
+
+/**
+ * The survivors of the step that the round attempt `ref` is in was sent back along, when its
+ * latest attempt finished with some; the round's attempts, retries included, answer them.
+ */
+export function survivorRoundOf(
+  batch: Batch | undefined,
+  ref: AttemptRef,
+): SurvivorRound | undefined {
+  const step = batch?.steps.get(ref.stepId);
+  const attempt = step?.attempts.get(ref.attempt);
+  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  const found = route?.why === 'findings' ? batch?.steps.get(route.from) : undefined;
+  const latest = found === undefined ? undefined : latestAttempt(found);
+  if (attempt === undefined || found === undefined || latest?.phase !== 'finished') {
+    return undefined;
+  }
+  const survivors = survivorsOf(latest.mutants);
+  const ran = ranIn(found, latest);
+  if (survivors.length === 0 || ran === undefined) return undefined;
+  const { repo, commit } = ran.worktree;
+  return { from: found.id, repo, commit, survivors, deadlineAt: attempt.deadlineAt };
 }
 
 /**
