@@ -1872,7 +1872,8 @@ describe('openDriver', () => {
       merge.worktree.head = async () => MERGED;
       const { driver, hand } = await brewToGreen(merge);
       assert.deepStrictEqual(hand.started, [implement, green]);
-      assert.deepStrictEqual(calls, []);
+      // The found merge is checked against the base tip the engine fetches.
+      assert.deepStrictEqual(calls, ['fetch main']);
       assert.deepStrictEqual(ledgerOf(driver), { base: BASE, merged: MERGED });
     });
 
@@ -2509,7 +2510,8 @@ describe('openDriver', () => {
         merge.worktree.head = async () => MERGED;
         const { driver, hand } = await drive(merge);
         assert.deepStrictEqual(hand.started, [fix]);
-        assert.deepStrictEqual(calls, []);
+        // The found merge is checked against the base tip the engine fetches.
+        assert.deepStrictEqual(calls, ['fetch main']);
         assert.deepStrictEqual(fixLedger(driver), { base: BASE, merged: MERGED });
       });
 
@@ -2595,7 +2597,8 @@ describe('openDriver', () => {
           leave({ tip: BASE, files: files.slice(0, 1) });
           const { driver, hand } = await drive(merge);
           assert.deepStrictEqual(hand.started, [fix]);
-          assert.deepStrictEqual(calls, []);
+          // The found merge is checked against the base tip the engine fetches.
+          assert.deepStrictEqual(calls, ['fetch main']);
           assert.deepStrictEqual(fixLedger(driver), {
             base: BASE,
             kept: { files: files.slice(0, 1), more: 0 },
