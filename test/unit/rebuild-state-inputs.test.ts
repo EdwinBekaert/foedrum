@@ -150,9 +150,16 @@ interface Replay {
   /** The original attempt, which finishes at hour `finishedAt`. */
   ref: Ref;
   finishedAt: number;
+  /** What the original succeeded with; a step that writes a plan finishes with it. */
+  output?: Extract<StepOutcome, { kind: 'succeeded' }>['output'];
   disk?: Record<string, OutDocRead>;
   thread?: OrderComment[];
   options?: Partial<Parameters<typeof createAttemptPlans>[0]>;
+  /**
+   * Changes the world while the original ran: after its prompt was made, before the engine
+   * records its digests and its end.
+   */
+  during?: (world: World) => void;
   /** Changes the world after the original attempt finished and before it is rebuilt. */
   after?: (world: World) => void;
 }
@@ -195,12 +202,13 @@ const replay = async (setup: Replay): Promise<Replayed> => {
   };
   const plans = plansOf(setup.loaded, world, setup.options);
   const original = await plans.plan({ ref: setup.ref, limits: plans.limits(setup.ref) });
+  setup.during?.(world);
   world.events.push(
     attemptReadEvent({ ...setup.ref, at: hour(setup.finishedAt), ...original.read }),
     eventBuilders['step.finished']({
       ...setup.ref,
       at: hour(setup.finishedAt),
-      outcome: { kind: 'succeeded', output: null },
+      outcome: { kind: 'succeeded', output: setup.output ?? null },
       ...(original.commentsHeard === undefined
         ? {}
         : { commentsHeard: [...original.commentsHeard] }),
@@ -560,13 +568,14 @@ describe('rebuildInputs replays the inputs the Maltsters read', () => {
 });
 
 describe('rebuildInputs replays the inputs a Brewmaster read when a person chose its step to correct the plan', () => {
-  const brewmaster = brewerOf('brewmaster', [
+  const asks = [
     asked.order,
     { name: 'repositories', from: 'repositories' },
     { name: 'recipes', from: 'recipes' },
     { name: 'subOrderLines', from: 'sub-order-lines' },
     { name: 'plan', from: 'plan' },
-  ]);
+  ];
+  const brewmaster = brewerOf('brewmaster', asks);
   const fix = brewerStep('fix', 'brewmaster', {
     interactive: true,
     prompt: 'Walk the plan through with me.',
@@ -641,6 +650,25 @@ describe('rebuildInputs replays the inputs a Brewmaster read when a person chose
     assertSameRead(replayed, names);
     assert.equal(textOf(replayed.rebuilt, 'plan'), text);
   });
+
+  it("reads the plan the original read, not the corrected plan the original's own step wrote and the state branch kept", async () => {
+    const corrected = '# The corrected plan\n';
+    const writing = loadedOf(
+      [brewerStep('plan', 'brewmaster'), fix],
+      [brewerOf('brewmaster', asks, 'plan')],
+    );
+    const replayed = await run({
+      loaded: writing,
+      output: planOutput,
+      disk: { ...planCopies(firstPlan), [keptAs('12-1', 'fix', 1)]: copy(corrected) },
+      options: {
+        repositories: [{ repo: 'acme/api', base: 'origin/main' }],
+        subOrderLines: 1500,
+      },
+    });
+    assertSameRead(replayed, names);
+    assert.equal(textOf(replayed.rebuilt, 'plan'), firstPlan);
+  });
 });
 
 /** The folder of checkouts a Brewery order's read-only attempt runs in. */
@@ -711,30 +739,38 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
     );
   });
 
-  it('holds the system map entry each repository had when the original started, not one recorded since for a base that moved', async () => {
+  const mapRecorded = (name: string, commit: string) =>
+    eventBuilders['system.mapped']({
+      repo: 'acme/api',
+      commit: commit.repeat(40),
+      entry: mapEntryOf(name),
+    });
+  const withMapBefore = [...ordered(), mapRecorded('api-before', 'a')];
+
+  it('holds the system map entry each repository had when the original read it, not one recorded after it finished for a base that moved', async () => {
     const replayed = await run({
-      before: [
-        ...ordered(),
-        eventBuilders['system.mapped']({
-          repo: 'acme/api',
-          commit: 'a'.repeat(40),
-          entry: mapEntryOf('api-before'),
-        }),
-      ],
+      before: withMapBefore,
       after: ({ events }) => {
-        events.push(
-          eventBuilders['system.mapped']({
-            repo: 'acme/api',
-            commit: 'd'.repeat(40),
-            entry: mapEntryOf('api-after'),
-          }),
-        );
+        events.push(mapRecorded('api-after', 'd'));
       },
     });
     assertSameRead(replayed, ['order', 'repositories', 'recipes']);
     const text = textOf(replayed.rebuilt, 'repositories') ?? '';
     assert.match(text, /publishes `api-before` \(npm\)/);
     assert.doesNotMatch(text, /api-after/);
+  });
+
+  it('holds the system map entry each repository had when the original read it, not one recorded while it ran for a base that moved', async () => {
+    const replayed = await run({
+      before: withMapBefore,
+      during: ({ events }) => {
+        events.push(mapRecorded('api-during', 'e'));
+      },
+    });
+    assertSameRead(replayed, ['order', 'repositories', 'recipes']);
+    const text = textOf(replayed.rebuilt, 'repositories') ?? '';
+    assert.match(text, /publishes `api-before` \(npm\)/);
+    assert.doesNotMatch(text, /api-during/);
   });
 
   it('reads no git and records no system map entry, which a fresh attempt does when a base moved', async () => {
