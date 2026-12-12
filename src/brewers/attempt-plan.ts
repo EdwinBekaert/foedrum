@@ -436,20 +436,29 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
   },
 });
 
+/** The input `name`: the most changed lines a sub-order holds, as the Brewery sets it. */
+const subOrderLinesInput = (name: string, lines: number): PlannedInput => ({
+  name,
+  source: { kind: 'sub-order-lines' },
+  read: { kind: 'text', text: `${lines.toLocaleString('en-US')} changed lines` },
+});
+
 /**
  * What the engine gives a step whose lenses review a plan, after its brewer's own inputs: the
- * batch's latest plan as `plan`, the Brewery's repositories as `repositories`, and its recipes as
- * `recipes`, the list the Brewmaster reads.
+ * batch's latest plan as `plan`, the Brewery's repositories as `repositories`, its recipes as
+ * `recipes`, the list the Brewmaster reads, and the size of a sub-order as `subOrderLines`.
  */
 export const planLensInputs = (
   batch: Batch,
   stepBrewer: (stepId: string, attempt?: number) => StepBrewer | undefined,
   brewery: BreweryRepositories,
   choices: readonly RecipeChoice[] = [],
+  subOrderLines?: number,
 ): PlannedInput[] => [
   planInput('plan', batch, stepBrewer),
   repositoriesInput('repositories', brewery),
   recipesInput('recipes', choices),
+  ...(subOrderLines === undefined ? [] : [subOrderLinesInput('subOrderLines', subOrderLines)]),
 ];
 
 /**
@@ -458,7 +467,7 @@ export const planLensInputs = (
  * out doc yet. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
  * scheduled under, the attempt whose out doc an input reads; without one, in the planned
  * attempt's. A lens input's text is in `lenses`, a repositories input's in `brewery`, the recipes
- * input's in `choices`, and each other input the engine fills in the parameter of its name, left
+ * input's in `choices`, the sub-order lines input's in `subOrderLines`, and each other input the engine fills in the parameter of its name, left
  * out when that is undefined. `breweryIssue` is the Brewery issue that is a claimed batch's order,
  * which its order input's source names. The inputs are docs/design/recipes/brewers.md's.
  */
@@ -480,6 +489,7 @@ export function inputsOf(
   testLine?: TestLineInput,
   testChanged?: TestChangedInput,
   learnings?: LearningsInput,
+  subOrderLines?: number,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -496,6 +506,7 @@ export function inputsOf(
     (from === 'test-line' && testLine === undefined) ||
     (from === 'test-changed' && testChanged === undefined) ||
     (from === 'learnings' && learnings === undefined) ||
+    (from === 'sub-order-lines' && subOrderLines === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -513,6 +524,9 @@ export function inputsOf(
         return repositoriesInput(name, brewery);
       }
       if (from === 'recipes') return recipesInput(name, choices);
+      if (from === 'sub-order-lines' && subOrderLines !== undefined) {
+        return subOrderLinesInput(name, subOrderLines);
+      }
       if (from === 'plan-entry' && batch.plan !== undefined) {
         const origin = batch.plan;
         if (planEntry === undefined) {

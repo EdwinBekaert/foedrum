@@ -184,6 +184,9 @@ const RepositoryAfterRules = RepositorySetup.extend({
   ),
 });
 
+/** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
+export const DEFAULT_SUB_ORDER_LINES = 1500;
+
 /** The longest description of a repository. */
 export const MAX_DESCRIPTION_LENGTH = 200;
 const RepositoryDescription = z
@@ -281,6 +284,18 @@ export const BreweryConfig = z
       .describe(
         'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)',
       ),
+    planning: z
+      .strictObject({
+        subOrderLines: z
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES} (ADR 1802)`,
+          ),
+      })
+      .optional()
+      .describe('How plans are cut into sub-orders'),
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)',
     ),
