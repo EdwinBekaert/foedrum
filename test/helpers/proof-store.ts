@@ -3,7 +3,7 @@
 // the recipes of both.
 
 import { learningQuestion } from '../../src/engine/learning-list.ts';
-import type { AttemptReads, Event } from '../../src/schemas/events.ts';
+import type { AttemptReads, Event, Receipt } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { attemptReadEvent, eventBuilders, proofChosenEvent, recipeChosenBy } from './events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
@@ -37,27 +37,104 @@ export const proofRecipes = () =>
     stout: fakeRecipe({ steps: ['taste'] }),
   });
 
-/** Batch 1-1, whose attempt `SOURCE` finished in a worktree, read `READ` and handed over `SAID`. */
-export const sourceEvents = (): Event[] => {
-  const ref = { batchId: SOURCE.batch, stepId: SOURCE.step, attempt: SOURCE.attempt };
+/** The line a proof hands over unless a test says otherwise: not the one its source handed over. */
+export const PROOF_SAID = 'The proof never made that mistake';
+
+/** What one attempt left, as its events record it. */
+export interface Ran {
+  handover?: string[] | undefined;
+  receipt?: Receipt | undefined;
+  /** What it read: the digests of `READ` by default, none when false. */
+  read?: AttemptReads | boolean;
+  /** It ended without a result, for this reason. */
+  failed?: string | undefined;
+  /** A stop ended it, with no result and no reason. */
+  cancelled?: boolean;
+  finishedAt?: string;
+}
+
+interface Ref {
+  batchId: string;
+  stepId: string;
+  attempt: number;
+}
+
+/** One attempt's events: scheduled, chosen when a proof, started, what it read, and its end unless `unfinished`. */
+const attemptEvents = (
+  ref: Ref,
+  { handover, receipt, read = true, failed, cancelled = false, finishedAt = at }: Ran,
+  more: {
+    worktree?: boolean;
+    chosen?: { proposal: string; source: typeof SOURCE };
+    unfinished?: boolean;
+  } = {},
+): Event[] => {
+  const model = receipt?.models?.[0]?.model;
+  const digests = read === true ? READ : read;
   return [
-    eventBuilders['batch.ordered']({ batchId: ref.batchId, order: { issue: 1 }, routeBy: at }),
-    recipeChosenBy.label({ batchId: ref.batchId, recipe: 'stout', reason: 'label' }),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    ...(more.chosen === undefined ? [] : [proofChosenEvent({ ...ref, ...more.chosen })]),
     eventBuilders['step.started']({
       ...ref,
       at,
-      worktree: { repo: 'acme/web', path: 'work/1-1', branch: 'foedrum/1-1', commit: sha },
+      ...(more.worktree === true
+        ? {
+            worktree: {
+              repo: 'acme/web',
+              path: `work/${ref.batchId}`,
+              branch: `foedrum/${ref.batchId}`,
+              commit: sha,
+            },
+          }
+        : {}),
     }),
-    attemptReadEvent({ ...ref, at, ...READ }),
-    eventBuilders['step.finished']({ ...ref, at, handover: [SAID] }),
+    ...(digests === false ? [] : [attemptReadEvent({ ...ref, at, ...digests })]),
+    ...(more.unfinished === true
+      ? []
+      : [
+          eventBuilders['step.finished']({
+            ...ref,
+            at: finishedAt,
+            ...(handover === undefined ? {} : { handover }),
+            ...(receipt === undefined ? {} : { receipt }),
+            ...(model === undefined ? {} : { claude: { version: '2.1.0', model } }),
+            ...(failed === undefined
+              ? {}
+              : { outcome: { kind: 'failed' as const, retryable: false, reason: failed } }),
+            ...(cancelled ? { outcome: { kind: 'cancelled' as const } } : {}),
+          }),
+        ]),
   ];
 };
 
-/** Batch 12-1, ordered and brewing recipe `pale`. */
-export const listEvents = (): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: CROP.batchId, order: { issue: 12 }, routeBy: at }),
-  recipeChosenBy.label({ batchId: CROP.batchId, recipe: 'pale', reason: 'label' }),
+/**
+ * A source batch (1-1 of recipe `stout` by default), whose attempt 1 of `step` ended as `ran` says
+ * (handing over `SAID` by default), run in a worktree unless `worktree` is false.
+ */
+export const sourceEvents = (
+  ran: Ran = {},
+  {
+    batch = SOURCE.batch,
+    issue = 1,
+    recipe = 'stout',
+    step = SOURCE.step,
+    worktree = true,
+    unfinished = false,
+  } = {},
+): Event[] => [
+  eventBuilders['batch.ordered']({ batchId: batch, order: { issue }, routeBy: at }),
+  recipeChosenBy.label({ batchId: batch, recipe, reason: 'label' }),
+  ...attemptEvents(
+    { batchId: batch, stepId: step, attempt: 1 },
+    { handover: [SAID], ...ran },
+    { worktree, unfinished },
+  ),
+];
+
+/** Batch 12-1 (or `batch` of issue `issue`), ordered and brewing recipe `pale`. */
+export const listEvents = (batch = CROP.batchId, issue = 12): Event[] => [
+  eventBuilders['batch.ordered']({ batchId: batch, order: { issue }, routeBy: at }),
+  recipeChosenBy.label({ batchId: batch, recipe: 'pale', reason: 'label' }),
 ];
 
 /** Batch 12-1, whose crop attempt runs. */
@@ -68,30 +145,24 @@ export const cropEvents = (): Event[] => [
 ];
 
 /**
- * Attempt `attempt` of the prove step of batch 12-1, which runs `source` again for the rule and
- * finished at `finishedAt`: with the digests it read unless `read` is false, and ran nothing for the
- * reason `failed` when it has one.
+ * Attempt `attempt` of the prove step of batch 12-1 (or `batch`), which runs `source` again for the
+ * rule and ended as `ran` says: with the digests it read unless `read` is false, and ran nothing for
+ * the reason `failed` when it has one.
  */
 export const proofEvents = (
   attempt: number,
-  { source = SOURCE, finishedAt = at, read = true, failed = undefined as string | undefined } = {},
-): Event[] => {
-  const ref = { ...PROVE, attempt };
-  return [
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    proofChosenEvent({ ...ref, proposal: RULE, source }),
-    eventBuilders['step.started']({ ...ref, at }),
-    ...(read ? [attemptReadEvent({ ...ref, at, ...READ })] : []),
-    eventBuilders['step.finished']({
-      ...ref,
-      at: finishedAt,
-      handover: ['The proof never made that mistake'],
-      ...(failed === undefined
-        ? {}
-        : { outcome: { kind: 'failed' as const, retryable: false, reason: failed } }),
-    }),
-  ];
-};
+  {
+    source = SOURCE,
+    proposal = RULE,
+    batch = PROVE.batchId,
+    ...ran
+  }: Ran & { source?: typeof SOURCE; proposal?: string; batch?: string } = {},
+): Event[] =>
+  attemptEvents(
+    { ...PROVE, batchId: batch, attempt },
+    { handover: [PROOF_SAID], ...ran },
+    { chosen: { proposal, source } },
+  );
 
 /** The question the crop ends with: one option for the rule that cites `SOURCE`, and `none`. */
 export const ruleQuestion = (): Question =>

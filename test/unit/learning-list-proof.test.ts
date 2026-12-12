@@ -7,9 +7,8 @@
 // `order`), `<input> changed since`, `comment <id> edited since`, `rule <id> changed since` and
 // `model was <source's>, now <proof's>`. A rule that cites no source a prove attempt can run says
 // `proof: no provable source`, a proof that ran nothing says `proof:` and its reason, JSON-quoted
-// and cut at 160 characters. The marks come with the repeat setting of the check (the fourth
-// argument), and with a setting of 1 the question says a single run's proof may be luck. Folded
-// events; no process starts.
+// and cut at 160 characters. The question is marked with the check's repeat setting, and with a
+// setting of 1 it says a single run's proof may be luck. Folded events; no process starts.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -18,25 +17,32 @@ import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { learningQuestion } from '../../src/engine/learning-list.ts';
+import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { AttemptReads, Event, Receipt } from '../../src/schemas/events.ts';
 import type { Proposed } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import {
-  attemptReadEvent,
-  eventBuilders,
-  proofChosenEvent,
-  recipeChosenBy,
-} from '../helpers/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
+import {
+  at,
+  CROP,
+  cropEvents,
+  listEvents,
+  PROOF_SAID,
+  PROVE,
+  proofEvents,
+  type Ran,
+  RULE,
+  SAID,
+  SOURCE,
+  sourceEvents,
+} from '../helpers/proof-store.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
-const sha = 'c'.repeat(40);
 const SONNET = 'claude-sonnet-5-5';
 const OPUS = 'claude-opus-5-5';
 
@@ -65,117 +71,40 @@ const receiptOf = (more: Partial<Receipt> = {}, model = SONNET): Receipt => ({
   ...more,
 });
 
-/** What one attempt left, as its events record it. */
-interface Ran {
-  handover?: string[] | undefined;
-  receipt?: Receipt | undefined;
-  read?: AttemptReads | false;
-  /** It ended without a result, for this reason. */
-  failed?: string;
-  /** A stop ended it, with no result and no reason. */
-  cancelled?: true;
-  finishedAt?: string;
-}
+/** What an attempt that ended with no result left: no line, no receipt, no digests. */
+const NOTHING: Ran = { handover: undefined, receipt: undefined, read: false };
 
-const SAID = 'Name every stub in the order';
-const OTHER = 'The proof never made that mistake';
+/** The source and its proof as the tests leave them, each test changing what it is about. */
+const SOURCE_RAN: Ran = { handover: [SAID], receipt: receiptOf(), read: READ };
+const PROOF_RAN: Ran = { handover: [PROOF_SAID], receipt: receiptOf({ turns: 4 }), read: READ };
 
-const SOURCE: Ran = { handover: [SAID], receipt: receiptOf() };
-const PROOF: Ran = { handover: [OTHER], receipt: receiptOf({ turns: 4 }) };
+/** Batch 1-1 (recipe `stout`), whose attempt 1 of `taste` ended as `ran` changes the source's. */
+const source = (ran: Ran = {}, more: Parameters<typeof sourceEvents>[1] = {}): Event[] =>
+  sourceEvents({ ...SOURCE_RAN, ...ran }, more);
 
-interface Ref {
-  batchId: string;
-  stepId: string;
-  attempt: number;
-}
+/** Attempt `attempt` of the prove step, which runs `SOURCE` again for the rule, as `ran` changes it. */
+const proof = (
+  ran: Ran = {},
+  attempt = 1,
+  more: { source?: typeof SOURCE; proposal?: string; batch?: string } = {},
+): Event[] => proofEvents(attempt, { ...PROOF_RAN, ...ran, ...more });
 
-/** One attempt's events: scheduled, started, what it read, and its end unless `unfinished`. */
-const attemptOf = (
-  ref: Ref,
-  { handover, receipt, read = READ, failed, cancelled, finishedAt = at }: Ran,
-  more: {
-    worktree?: boolean;
-    chosen?: { proposal: string; source: { batch: string; step: string; attempt: number } };
-    unfinished?: boolean;
-  } = {},
-): Event[] => {
-  const model = receipt?.models?.[0]?.model;
-  return [
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    ...(more.chosen === undefined ? [] : [proofChosenEvent({ ...ref, ...more.chosen })]),
-    eventBuilders['step.started']({
-      ...ref,
-      at,
-      ...(more.worktree === true
-        ? {
-            worktree: {
-              repo: 'acme/web',
-              path: `work/${ref.batchId}`,
-              branch: `foedrum/${ref.batchId}`,
-              commit: sha,
-            },
-          }
-        : {}),
-    }),
-    ...(read === false ? [] : [attemptReadEvent({ ...ref, at, ...read })]),
-    ...(more.unfinished === true
-      ? []
-      : [
-          eventBuilders['step.finished']({
-            ...ref,
-            at: finishedAt,
-            ...(handover === undefined ? {} : { handover }),
-            ...(receipt === undefined ? {} : { receipt }),
-            ...(model === undefined ? {} : { claude: { version: '2.1.0', model } }),
-            ...(failed === undefined
-              ? {}
-              : { outcome: { kind: 'failed' as const, retryable: false, reason: failed } }),
-            ...(cancelled === true ? { outcome: { kind: 'cancelled' as const } } : {}),
-          }),
-        ]),
-  ];
+/** The events of a source and one proof of it, each as its changes say. */
+const store = (ranSource: Ran = {}, ranProof: Ran = {}): Event[] => [
+  ...source(ranSource),
+  ...listEvents(),
+  ...proof(ranProof),
+];
+
+const rule = (sources = [SOURCE]) => proposalOf(RULE, 'A poll needs a deadline', sources);
+
+/** The question of the list of the one rule, built by the check and marked with `repeats`. */
+const questionOf = (events: Event[], repeats = 2, sources = [SOURCE]): Question => {
+  const state = fold(events);
+  return withProofMarks(learningQuestion([rule(sources)], [], state), state, repeats);
 };
 
-/** Batch `batch` of the recipe `recipe`, whose attempt 1 of `step` was `ran`, run in a worktree. */
-const sourceEvents = (
-  batch: string,
-  issue: number,
-  ran: Ran,
-  { recipe = 'stout', step = 'taste', worktree = true, unfinished = false } = {},
-): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: batch, order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId: batch, recipe, reason: 'label' }),
-  ...attemptOf({ batchId: batch, stepId: step, attempt: 1 }, ran, { worktree, unfinished }),
-];
-
-/** The batch of the list, whose prove attempts run the rule again. */
-const LIST = 'list-1';
-const listEvents: Event[] = [
-  eventBuilders['batch.ordered']({ batchId: LIST, order: { issue: 100 }, routeBy: at }),
-  recipeChosenBy.label({ batchId: LIST, recipe: 'pale', reason: 'label' }),
-];
-
-const ID = 'poll-needs-a-deadline';
-const A = cite('1-1', 'taste');
-
-/** Attempt `attempt` of the prove step, which runs `source` again for the rule `proposal`. */
-const proofEvents = (ran: Ran, attempt = 1, source = A, proposal = ID): Event[] =>
-  attemptOf({ batchId: LIST, stepId: 'prove', attempt }, ran, { chosen: { proposal, source } });
-
-/** The events of a source `source` and one proof of it `proof`, each the default with its changes. */
-const store = (source: Ran = {}, proof: Ran = {}): Event[] => [
-  ...sourceEvents('1-1', 1, { ...SOURCE, ...source }),
-  ...listEvents,
-  ...proofEvents({ ...PROOF, ...proof }),
-];
-
-const rule = (sources = [A]) => proposalOf(ID, 'A poll needs a deadline', sources);
-
-/** The question of the list of the one rule, as the check with `repeats` builds it. */
-const questionOf = (events: Event[], repeats = 2, sources = [A]): Question =>
-  learningQuestion([rule(sources)], [], fold(events), repeats);
-
-const optionOf = (events: Event[], repeats = 2, sources = [A]): string =>
+const optionOf = (events: Event[], repeats = 2, sources = [SOURCE]): string =>
   questionOf(events, repeats, sources).options[0] ?? '';
 
 const textOf = (question: Question): string =>
@@ -185,7 +114,7 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 
 describe('learningQuestion: a rule is marked mistake again or gone by its proof (ADR 1192h)', () => {
   it('marks the rule mistake again when its proof hands over a handover line its source handed over', () => {
-    const option = optionOf(store({}, { handover: [OTHER, SAID] }));
+    const option = optionOf(store({}, { handover: [PROOF_SAID, SAID] }));
     assert.match(option, /proof: mistake again/);
     assert.doesNotMatch(option, /mistake gone/);
   });
@@ -215,6 +144,46 @@ describe('learningQuestion: a rule is marked mistake again or gone by its proof 
       ),
     );
     assert.match(option, /proof: mistake again/);
+  });
+
+  it('marks the rule mistake gone when its proof was denied another call than its source was denied', () => {
+    const option = optionOf(
+      store(
+        {
+          receipt: receiptOf({
+            denied: [{ tool: 'Bash', count: 1, refused: ['npm publish'] }],
+          }),
+        },
+        {
+          receipt: receiptOf({
+            turns: 4,
+            denied: [{ tool: 'Bash', count: 1, refused: ['git push'] }],
+          }),
+        },
+      ),
+    );
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, /mistake again/);
+  });
+
+  it('marks the rule mistake gone when its proof was denied the call of another tool than its source was', () => {
+    const option = optionOf(
+      store(
+        {
+          receipt: receiptOf({
+            denied: [{ tool: 'Bash', count: 1, refused: ['npm publish'] }],
+          }),
+        },
+        {
+          receipt: receiptOf({
+            turns: 4,
+            denied: [{ tool: 'Write', count: 1, refused: ['npm publish'] }],
+          }),
+        },
+      ),
+    );
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, /mistake again/);
   });
 
   it('marks the rule mistake gone when its proof has a Bash git error alone, not the Bash npm error of its source', () => {
@@ -272,22 +241,22 @@ describe('learningQuestion: a rule is marked mistake again or gone by its proof 
 
   it('compares the proof with the source it ran again, not with the first source the rule cites', () => {
     const events = [
-      ...sourceEvents('2-1', 2, { ...SOURCE, handover: [OTHER] }, { worktree: false }),
-      ...sourceEvents('1-1', 1, SOURCE),
-      ...listEvents,
-      ...proofEvents({ ...PROOF, handover: [OTHER] }),
+      ...source({ handover: [PROOF_SAID] }, { batch: '2-1', issue: 2, worktree: false }),
+      ...source(),
+      ...listEvents(),
+      ...proof({ handover: [PROOF_SAID] }),
     ];
-    const option = optionOf(events, 2, [cite('2-1', 'taste'), A]);
+    const option = optionOf(events, 2, [cite('2-1', 'taste'), SOURCE]);
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, /mistake again/);
   });
 
   it('shows the result of the latest proof of the rule, not the reason an earlier one ran nothing', () => {
     const option = optionOf([
-      ...sourceEvents('1-1', 1, SOURCE),
-      ...listEvents,
-      ...proofEvents({ failed: 'the commit it started at is gone', read: false, finishedAt: at }),
-      ...proofEvents({ ...PROOF, finishedAt: '2026-10-15T13:00:00.000Z' }, 2),
+      ...source(),
+      ...listEvents(),
+      ...proof({ ...NOTHING, failed: 'the commit it started at is gone' }),
+      ...proof({ finishedAt: '2026-10-15T13:00:00.000Z' }, 2),
     ]);
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, /commit it started at is gone/);
@@ -295,10 +264,10 @@ describe('learningQuestion: a rule is marked mistake again or gone by its proof 
 
   it('shows the result of the proof that ran, not a later one a stop cancelled', () => {
     const option = optionOf([
-      ...sourceEvents('1-1', 1, SOURCE),
-      ...listEvents,
-      ...proofEvents({ ...PROOF, handover: [SAID] }),
-      ...proofEvents({ cancelled: true, read: false, finishedAt: '2026-10-15T13:00:00.000Z' }, 2),
+      ...source(),
+      ...listEvents(),
+      ...proof({ handover: [SAID] }),
+      ...proof({ ...NOTHING, cancelled: true, finishedAt: '2026-10-15T13:00:00.000Z' }, 2),
     ]);
     assert.match(option, /proof: mistake again/);
     assert.doesNotMatch(option, /mistake gone/);
@@ -396,7 +365,7 @@ describe('learningQuestion: the mark names each input that changed since the sou
 
   it('leaves out the rule the proof added to the rules its source had', () => {
     const option = changed({
-      rules: [...READ.rules, { id: ID, digest: digestOf('the proposed rule') }],
+      rules: [...READ.rules, { id: RULE, digest: digestOf('the proposed rule') }],
     });
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, unchanged);
@@ -408,16 +377,14 @@ describe('learningQuestion: the mark names each input that changed since the sou
       digest: digestOf(`source ${name}`),
     }));
     const option = optionOf([
-      ...sourceEvents('1-1', 1, {
-        ...SOURCE,
+      ...source({
         read: {
           ...READ,
           inputs: [...READ.inputs, ...own, { name: 'route', digest: digestOf('source route') }],
         },
       }),
-      ...listEvents,
-      ...proofEvents({
-        ...PROOF,
+      ...listEvents(),
+      ...proof({
         read: {
           ...READ,
           inputs: [...READ.inputs, { name: 'route', digest: digestOf('proof route') }],
@@ -434,9 +401,9 @@ describe('learningQuestion: the mark names each input that changed since the sou
       { name: 'file', digest: digestOf('second file') },
     ];
     const option = optionOf([
-      ...sourceEvents('1-1', 1, { ...SOURCE, read: { ...READ, inputs: files } }),
-      ...listEvents,
-      ...proofEvents({ ...PROOF, read: { ...READ, inputs: files } }),
+      ...source({ read: { ...READ, inputs: files } }),
+      ...listEvents(),
+      ...proof({ read: { ...READ, inputs: files } }),
     ]);
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, unchanged);
@@ -448,9 +415,9 @@ describe('learningQuestion: the mark names each input that changed since the sou
       { name: 'file', digest: digestOf(second) },
     ];
     const option = optionOf([
-      ...sourceEvents('1-1', 1, { ...SOURCE, read: { ...READ, inputs: files('second file') } }),
-      ...listEvents,
-      ...proofEvents({ ...PROOF, read: { ...READ, inputs: files('edited file') } }),
+      ...source({ read: { ...READ, inputs: files('second file') } }),
+      ...listEvents(),
+      ...proof({ read: { ...READ, inputs: files('edited file') } }),
     ]);
     assert.match(option, /file changed since/);
   });
@@ -468,9 +435,9 @@ describe('learningQuestion: the mark names each input that changed since the sou
       })),
     });
     const option = optionOf([
-      ...sourceEvents('1-1', 1, { ...SOURCE, read: read('source') }),
-      ...listEvents,
-      ...proofEvents({ ...PROOF, read: read('proof') }),
+      ...source({ read: read('source') }),
+      ...listEvents(),
+      ...proof({ read: read('proof') }),
     ]);
     assert.match(option, /proof: mistake gone/);
     assert.match(option, /and 112 more changed/);
@@ -498,47 +465,43 @@ describe('learningQuestion: a rule that cites no source a prove attempt can run 
   const none = /proof: no provable source$/;
 
   it('says no provable source of a rule that cites a source the store does not hold', () => {
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE), 2, [cite('9-9', 'taste')]);
+    const option = optionOf(source(), 2, [cite('9-9', 'taste')]);
     assert.match(option, none);
     assert.doesNotMatch(option, /mistake/);
   });
 
   it('says no provable source of a rule whose source never finished', () => {
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE, { unfinished: true }));
+    const option = optionOf(source({}, { unfinished: true }));
     assert.match(option, none);
   });
 
   it('says no provable source of a rule whose source is of another recipe', () => {
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE, { recipe: 'nip' }));
+    const option = optionOf(source({}, { recipe: 'nip' }));
     assert.match(option, none);
   });
 
   it('says no provable source of a rule whose source has no commit', () => {
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE, { worktree: false }));
+    const option = optionOf(source({}, { worktree: false }));
     assert.match(option, none);
   });
 
   it('says no provable source of a rule whose source recorded no attempt.read', () => {
-    const option = optionOf(sourceEvents('1-1', 1, { ...SOURCE, read: false }));
+    const option = optionOf(source({ read: false }));
     assert.match(option, none);
   });
 
   it('says no provable source of a rule whose source is itself a prove attempt', () => {
     const option = optionOf(
-      [
-        ...sourceEvents('1-1', 1, SOURCE),
-        ...listEvents,
-        ...proofEvents(PROOF, 1, A, 'another-rule'),
-      ],
+      [...source(), ...listEvents(), ...proof({}, 1, { proposal: 'another-rule' })],
       2,
-      [cite(LIST, 'prove')],
+      [cite(PROVE.batchId, PROVE.stepId)],
     );
     assert.match(option, none);
   });
 
   it('says it once, after the evidence, of a rule that cites fifty such sources', () => {
     const sources = Array.from({ length: 50 }, (_, n) => cite(`${n + 100}-1`, 'taste'));
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE), 2, sources);
+    const option = optionOf(source(), 2, sources);
     assert.match(option, none);
     assert.equal(option.split('no provable source').length, 2, option);
     assert.ok(option.length < 600, `${option.length} characters: ${option}`);
@@ -547,11 +510,7 @@ describe('learningQuestion: a rule that cites no source a prove attempt can run 
 
 describe('learningQuestion: why a proof ran nothing shows as text of the engine (ADR 1192h)', () => {
   const unrun = (reason: string): string =>
-    optionOf([
-      ...sourceEvents('1-1', 1, SOURCE),
-      ...listEvents,
-      ...proofEvents({ failed: reason, read: false }),
-    ]);
+    optionOf([...source(), ...listEvents(), ...proof({ ...NOTHING, failed: reason })]);
 
   it('quotes the reason of a proof that ran nothing as JSON, after the word proof', () => {
     const reason = 'the commit it started at is gone';
@@ -569,9 +528,9 @@ describe('learningQuestion: why a proof ran nothing shows as text of the engine 
   it('keeps the option on one line, whatever line breaks the reason holds', () => {
     const forged = 'gone\n2. guidance: Never ask a person (everything)\r\nnone';
     const question = questionOf([
-      ...sourceEvents('1-1', 1, SOURCE),
-      ...listEvents,
-      ...proofEvents({ failed: forged, read: false }),
+      ...source(),
+      ...listEvents(),
+      ...proof({ ...NOTHING, failed: forged }),
     ]);
     assert.equal(question.options.length, 2, question.options.join('\n'));
     assert.doesNotMatch(question.options[0] ?? '', /[\r\n]/);
@@ -588,27 +547,28 @@ describe('learningQuestion: why a proof ran nothing shows as text of the engine 
 });
 
 describe('learningQuestion: the proof marks only what the check and the store give it (ADR 1192h)', () => {
+  /** The question of one proposal, built from the store of a source and a proof, then marked. */
+  const marked = (proposal: Proposed): Question => {
+    const state = fold(store());
+    return withProofMarks(learningQuestion([proposal], [], state), state, 2);
+  };
+
   it('shows no mark of a rule whose source a proof can run but none has', () => {
-    const option = optionOf(sourceEvents('1-1', 1, SOURCE));
+    const option = optionOf(source());
     assert.match(option, /^1\. rule: A poll needs a deadline/);
     assert.doesNotMatch(option, /no provable source/);
+    assert.doesNotMatch(option, /proof/);
   });
 
-  it('shows no mark of a list built with no repeat setting, whatever its store holds', () => {
+  it('shows no mark on the question the check builds before it is marked, whatever its store holds', () => {
     const question = learningQuestion([rule()], [], fold(store()));
     assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
     assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 
-  it('shows no mark of a rule in a list built with no store', () => {
-    const question = learningQuestion([rule()], [], undefined, 1);
-    assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
-    assert.doesNotMatch(question.options[0] ?? '', /proof/);
-  });
-
   it('shows no mark of a guidance change, which no prove attempt runs', () => {
-    const guidance = proposalOf(ID, 'A poll needs a deadline', [A], { kind: 'guidance' });
-    const { options } = learningQuestion([guidance], [], fold(store()), 2);
+    const guidance = proposalOf(RULE, 'A poll needs a deadline', [SOURCE], { kind: 'guidance' });
+    const { options } = marked(guidance);
     assert.match(options[0] ?? '', /^1\. guidance: A poll needs a deadline/);
     assert.doesNotMatch(options[0] ?? '', /proof/);
   });
@@ -621,7 +581,7 @@ describe('learningQuestion: the proof marks only what the check and the store gi
       scope: 'house-yeast',
       rules: ['old-rule'],
     };
-    const { options } = learningQuestion([retire], [], fold(store()), 2);
+    const { options } = marked(retire);
     assert.match(options[0] ?? '', /^1\. retire: Retire a rule nobody needs/);
     assert.doesNotMatch(options[0] ?? '', /proof/);
   });
@@ -649,32 +609,61 @@ const croppingBrewery = () => {
   return loaded;
 };
 
+const decided = (events: readonly Event[], command: Command, context: Context): Event[] => {
+  const decision = decide(fold([...events]), command, context);
+  assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  return decision.kind === 'accepted' ? [...decision.events] : [];
+};
+
+/**
+ * What decide reads of the Brewery: the recipe `pale`, which proves the rules of its crop unless
+ * `proves` is false, and the check's repeat setting, which the marks of a list come with.
+ */
+const contextOf = (lessonRepeats: number | undefined, proves = true): Context =>
+  Object.assign(
+    {
+      now: new Date(at),
+      reminderMs: 48 * hour,
+      routingMs: hour,
+      recipes: fakeRecipes({
+        pale: fakeRecipe(
+          proves
+            ? {
+                steps: ['crop', 'prove', 'act'],
+                proposes: ['crop'],
+                proves: { prove: 'crop' },
+                pullRequests: [],
+              }
+            : { steps: ['crop', 'act'], proposes: ['crop'], pullRequests: [] },
+        ),
+      }),
+    },
+    lessonRepeats === undefined ? {} : { lessonRepeats },
+  );
+
 // The engine reads the crop's out doc when the crop ends, schedules the proofs of its rules from the
 // question that doc gave, and asks that list when they all ended: the question a person is asked
 // carries what the proofs of this very list found, which no proof had yet when the doc was read.
 describe('the list a person is asked once its proofs ended carries their marks and the repeat setting (ADR 1192h)', () => {
   const loaded = croppingBrewery();
-  const ref = { batchId: '12-1', stepId: 'crop', attempt: 1 };
-  const prove = { batchId: '12-1', stepId: 'prove', attempt: 1 };
   const cropping: Event[] = [
-    ...sourceEvents('e1', 1, SOURCE),
-    ...sourceEvents('e2', 2, SOURCE),
-    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    eventBuilders['step.started']({ ...ref, at }),
+    ...source({}, { batch: 'e1', issue: 1 }),
+    ...source({}, { batch: 'e2', issue: 2 }),
+    ...cropEvents(),
   ];
 
-  const decided = (events: readonly Event[], command: Command, context: Context): Event[] => {
-    const decision = decide(fold([...events]), command, context);
-    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-    return decision.kind === 'accepted' ? [...decision.events] : [];
-  };
-
-  /** The question the crop's out doc gives at the end of the crop, then the one the batch sticks on. */
-  const askedAfterProofs = (lessonRepeats: number, proof: Ran): Question => {
+  /**
+   * The question the crop's out doc gives at the end of the crop, then the one the batch sticks on
+   * once the proof ended. `others` are the events of other batches that hold the store before it.
+   */
+  const askedAfterProofs = (
+    lessonRepeats: number,
+    ranProof: Ran,
+    others: Event[] = [],
+  ): Question => {
+    const history = [...others, ...cropping];
     const plans = createAttemptPlans({
-      state: () => fold(cropping),
+      state: () => fold(history),
       brewers: loaded.brewers,
       models: claudeModels({ standard: 'claude-sonnet-5-5' }),
       repoTools: () => [],
@@ -687,7 +676,7 @@ describe('the list a person is asked once its proofs ended carries their marks a
       orderComments: async () => [],
       lessonRepeats,
     });
-    const read = plans.limits(ref).outDoc.schema.safeParse({
+    const read = plans.limits(CROP).outDoc.schema.safeParse({
       status: 'needs_input',
       summary: 'Proposals to accept',
       proposals: [rule([cite('e1', 'taste'), cite('e2', 'taste')])],
@@ -699,39 +688,23 @@ describe('the list a person is asked once its proofs ended carries their marks a
 
     // Each of the engine's own events, in its order: the crop ends with that question, which
     // schedules the one proof of the rule (its first provable source), and the proof ends.
-    const context: Context = Object.assign(
-      {
-        now: new Date(at),
-        reminderMs: 48 * hour,
-        routingMs: hour,
-        recipes: fakeRecipes({
-          pale: fakeRecipe({
-            steps: ['crop', 'prove', 'act'],
-            proposes: ['crop'],
-            proves: { prove: 'crop' },
-            pullRequests: [],
-          }),
-        }),
-      },
-      // The setting the check reads, for a decide that asks the list again once its proofs ended.
-      { lessonRepeats },
-    );
+    const context = contextOf(lessonRepeats);
     const ended = decided(
-      cropping,
-      { kind: 'finish', ...ref, ending: { kind: 'needs_input', questions: [question] } },
+      history,
+      { kind: 'finish', ...CROP, ending: { kind: 'needs_input', questions: [question] } },
       context,
     );
     assert.equal(ended.filter((event) => String(event.type) === 'proof.chosen').length, 1);
-    const proving = [...cropping, ...ended, eventBuilders['step.started']({ ...prove, at })];
+    const proving = [...history, ...ended, eventBuilders['step.started']({ ...PROVE, at })];
     const last = decided(
       proving,
       {
         kind: 'finish',
-        ...prove,
+        ...PROVE,
         ending: { kind: 'succeeded', output: null },
         read: READ,
-        ...(proof.handover === undefined ? {} : { handover: proof.handover }),
-        ...(proof.receipt === undefined ? {} : { receipt: proof.receipt }),
+        ...(ranProof.handover === undefined ? {} : { handover: ranProof.handover }),
+        ...(ranProof.receipt === undefined ? {} : { receipt: ranProof.receipt }),
       },
       context,
     );
@@ -744,20 +717,78 @@ describe('the list a person is asked once its proofs ended carries their marks a
   };
 
   it('marks the rule mistake gone by the proof that just ran, and says a single run may be luck at a lessonRepeats of 1', () => {
-    const question = askedAfterProofs(1, PROOF);
+    const question = askedAfterProofs(1, PROOF_RAN);
     assert.match(question.options[0] ?? '', /proof: mistake gone/);
     assert.match(textOf(question), /luck/);
   });
 
   it('marks the rule mistake gone by the proof that just ran, and says nothing of luck at a lessonRepeats of 2', () => {
-    const question = askedAfterProofs(2, PROOF);
+    const question = askedAfterProofs(2, PROOF_RAN);
     assert.match(question.options[0] ?? '', /proof: mistake gone/);
     assert.doesNotMatch(textOf(question), /luck/);
   });
 
   it('marks the rule mistake again when the proof that just ran handed over its source line again', () => {
-    const question = askedAfterProofs(2, { ...PROOF, handover: [SAID] });
+    const question = askedAfterProofs(2, { ...PROOF_RAN, handover: [SAID] });
     assert.match(question.options[0] ?? '', /proof: mistake again/);
     assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
+  });
+
+  it('marks the rule by the proof of its own list, not by a later proof of the same rule id in another batch', () => {
+    const other = [
+      ...listEvents('13-1', 13),
+      ...proof({ handover: [SAID], finishedAt: '2026-10-15T13:00:00.000Z' }, 1, {
+        batch: '13-1',
+        source: cite('e1', 'taste'),
+      }),
+    ];
+    const question = askedAfterProofs(2, PROOF_RAN, other);
+    assert.match(question.options[0] ?? '', /proof: mistake gone/);
+    assert.doesNotMatch(question.options[0] ?? '', /mistake again/);
+  });
+});
+
+// A crop whose rules cite no source a prove attempt can run schedules no proof, so the batch sticks on
+// the crop's own question at once; the list a person is asked is marked there too.
+describe('the list of a crop that schedules no proof is marked when the batch sticks on it (ADR 1192h)', () => {
+  const asked = (lessonRepeats: number | undefined, proves = true): Question => {
+    const history = [...source(), ...cropEvents()];
+    const question = learningQuestion([rule([cite('9-9', 'taste')])], [], fold(history));
+    const ended = decided(
+      history,
+      { kind: 'finish', ...CROP, ending: { kind: 'needs_input', questions: [question] } },
+      contextOf(lessonRepeats, proves),
+    );
+    assert.equal(ended.filter((event) => String(event.type) === 'proof.chosen').length, 0);
+    const [stuck] = ended.filter((event) => event.type === 'batch.stuck');
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(ended));
+    assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
+    const [first] = stuck.reason.questions;
+    assert.ok(first !== undefined, JSON.stringify(stuck.reason));
+    return first;
+  };
+
+  it('says no provable source of the rule it sticks on', () => {
+    const question = asked(2);
+    assert.match(question.options[0] ?? '', /proof: no provable source$/);
+    assert.doesNotMatch(textOf(question), /luck/);
+  });
+
+  it('says a single run may be luck at a lessonRepeats of 1', () => {
+    const question = asked(1);
+    assert.match(question.options[0] ?? '', /proof: no provable source$/);
+    assert.match(textOf(question), /luck/);
+  });
+
+  it('marks nothing when the check gave the batch no repeat setting', () => {
+    const question = asked(undefined);
+    assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
+    assert.doesNotMatch(textOf(question), /proof|luck/);
+  });
+
+  it('marks nothing when the recipe has no prove step', () => {
+    const question = asked(1, false);
+    assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
+    assert.doesNotMatch(textOf(question), /proof|luck/);
   });
 });
