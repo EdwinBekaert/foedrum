@@ -109,11 +109,11 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     );
     assert.match(
       await status(),
-      /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at the next serve start\)/,
+      /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at serve's next tick\)/,
     );
   });
 
-  it('says no cap takes effect at the next serve start when foedrum.jsonc names none now', async () => {
+  it("says no cap takes effect at serve's next tick when foedrum.jsonc names none now", async () => {
     brewing(undefined, [
       ...deepBrewStep(91, 'green', true),
       ...deepBrewStep(92, 'green', true),
@@ -124,7 +124,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     );
     assert.match(
       await status(),
-      /93-1 .*green #1 waits for a check slot \(2 of 2 running; no checkConcurrency takes effect at the next serve start\)/,
+      /93-1 .*green #1 waits for a check slot \(2 of 2 running; no checkConcurrency takes effect at serve's next tick\)/,
     );
   });
 
@@ -139,7 +139,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     held.push(lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar' }));
     const stdout = await status();
     assert.doesNotMatch(stdout, /waits for a check slot/);
-    assert.match(stdout, /checkConcurrency 2 takes effect at the next serve start/);
+    assert.match(stdout, /checkConcurrency 2 takes effect at serve's next tick/);
   });
 
   it('counts under the cap foedrum.jsonc sets while no serve runs, whatever cap a dead serve left', async () => {
@@ -158,6 +158,29 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     assert.match(stdout, /93-1 .*ready /);
     assert.doesNotMatch(stdout, /waits for a check slot/);
     assert.doesNotMatch(stdout, /takes effect/);
+  });
+
+  it('names the concurrency the running serve recorded, which a change of foedrum.jsonc moves (#1758)', async () => {
+    brewing(undefined, deepBrewStep(91, 'green', true));
+    const serve = lockDriver(workRoot, {
+      brewery: 'Acme/Brewery',
+      owner: 'cellar',
+      concurrency: 3,
+    });
+    held.push(serve);
+    assert.ok((await status()).split('\n').includes('serve runs with concurrency 3'));
+    serve.record({ concurrency: 1 });
+    assert.ok((await status()).split('\n').includes('serve runs with concurrency 1'));
+  });
+
+  it('names no concurrency while no serve runs, whatever a dead serve left in its holder file: regression test', async () => {
+    brewing(undefined, deepBrewStep(91, 'green', true));
+    mkdirSync(join(workRoot, 'drivers'), { recursive: true });
+    writeFileSync(
+      join(workRoot, 'drivers', 'cellar.holder.json'),
+      JSON.stringify({ pid: 4242, startedAt, concurrency: 3 }),
+    );
+    assert.doesNotMatch(await status(), /serve runs with concurrency/);
   });
 
   it('fails with the read error when the holder file of the running serve cannot be read', async () => {
@@ -227,7 +250,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
       held.push(lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar' }));
       const board = await watched();
       assert.doesNotMatch(board, /waits for a check slot/);
-      assert.match(board, /checkConcurrency 2 takes effect at the next serve start/);
+      assert.match(board, /checkConcurrency 2 takes effect at serve's next tick/);
     });
 
     it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {
@@ -242,7 +265,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
       // The board puts what follows the row's semicolon on a line under it.
       assert.match(
         await watched(),
-        /#92 [^\n]*green #1 waits for a check slot \(2 of 2 running[^\n]*\n {2}checkConcurrency 4 takes effect at the next serve start\)/,
+        /#92 [^\n]*green #1 waits for a check slot \(2 of 2 running[^\n]*\n {2}checkConcurrency 4 takes effect at serve's next tick\)/,
       );
     });
   });

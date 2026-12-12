@@ -486,6 +486,7 @@ const fakeLocks = () => {
         get held() {
           return !taken.released && !life.dead;
         },
+        record: () => {},
         release: () => {
           taken.released = true;
         },

@@ -726,6 +726,10 @@
                     }
                   ]
                 }
+              },
+              "ciTestStep": {
+                "description": "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
+                "type": "string"
               }
             },
             "required": [

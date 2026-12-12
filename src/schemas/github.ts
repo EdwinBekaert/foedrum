@@ -177,6 +177,14 @@ export const GitHubCheckRun = z.object({
   html_url: z.string().nullable().optional(),
 });
 
+/** `GET /repos/{owner}/{repo}/actions/jobs/{job_id}`: the steps of an Actions job, `conclusion` null until one ends. */
+export const GitHubJob = z.object({
+  // GitHub's job schema does not require `steps`.
+  steps: z
+    .array(z.object({ name: z.string(), conclusion: z.string().nullable().optional() }))
+    .optional(),
+});
+
 /**
  * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews`: `user` null for a deleted account,
  * `commit_id` null when GitHub has none.

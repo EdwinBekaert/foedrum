@@ -62,6 +62,19 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       event: eventBuilders['step.started']({ at: t0.toISOString(), batchId, stepId: 'plan' }),
     });
   const waiting = (): readonly string[] | undefined => log.state().pauses.continued;
+  /** Orders the issue `number`, runs its plan and ends it blocked: its batch is Stuck. */
+  const stuck = (number: number): void => {
+    brewing(number);
+    start(`${number}-1`);
+    accept({
+      kind: 'finish',
+      batchId: `${number}-1`,
+      stepId: 'plan',
+      attempt: 1,
+      ending: { kind: 'blocked', blockerKind: 'environment', summary: 'CI is down' },
+    });
+    assert.equal(log.state().batches.get(`${number}-1`)?.lane.kind, 'stuck');
+  };
 
   describe('the fold', () => {
     it('keeps the orders in the order they continued, and none of an order with an attempt running', () => {
@@ -148,6 +161,49 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
     });
   });
 
+  describe('a Stuck order (#1758, amends ADR 0464)', () => {
+    it('waits for a slot when it continues and another order took the one its pause freed', () => {
+      stuck(2);
+      accept(pauseCommand(2));
+      brewing(1);
+      accept(continueCommand(2));
+      assert.deepStrictEqual(waiting(), ['#2']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
+    });
+
+    it('keeps waiting when a retry gives its step another attempt', () => {
+      stuck(2);
+      accept(pauseCommand(2));
+      brewing(1);
+      accept(continueCommand(2));
+      accept({ kind: 'retry', batchId: '2-1', by: 'ada', via: 'terminal' });
+      assert.equal(log.state().batches.get('2-1')?.lane.kind, 'brewing');
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
+    });
+
+    it('lists each Stuck order a continue --all lets go, in the order of their batches, behind the one that takes the slot', () => {
+      stuck(1);
+      brewing(2);
+      stuck(3);
+      accept(pauseCommand());
+      accept(continueCommand());
+      assert.deepStrictEqual(waiting(), ['#1', '#2', '#3']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2', '#3']);
+    });
+
+    it('takes a slot at once when the others leave one: regression test', () => {
+      stuck(2);
+      accept(pauseCommand(2));
+      brewing(1);
+      accept(continueCommand(2));
+      assert.deepStrictEqual([...openOrders(log.state(), 2).keys()].sort(), ['#1', '#2']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 2).keys()], []);
+    });
+  });
+
   describe('the supervisor', () => {
     const noProgress = { progress: () => undefined };
     /** The commands a tick at minute 61 plans for the order of batch 2-1, under `openOrders`. */
@@ -186,6 +242,42 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
     };
     const deadlineOf = (driver: Driver, batchId: string): string | undefined =>
       driver.state().batches.get(batchId)?.steps.get('plan')?.attempts.get(1)?.deadlineAt;
+
+    it('starts no attempt of a continued Stuck order that retries while it waits, and starts it once a slot frees', async () => {
+      // Order 2 is Stuck and paused; order 1 takes the slot; order 2 continues and retries.
+      stuck(2);
+      accept(pauseCommand(2));
+      brewing(1);
+      accept(continueCommand(2));
+      accept({ kind: 'retry', batchId: '2-1', by: 'ada', via: 'terminal' });
+      const started: string[] = [];
+      const runner: BrewerRunner = {
+        start: ({ ref }) => {
+          started.push(`${ref.batchId} ${ref.stepId}#${ref.attempt}`);
+          return { ended: new Promise<AttemptEnd>(() => {}), stop: () => {} };
+        },
+        progress: () => undefined,
+      };
+      const driver = await openDriver({
+        store,
+        runner,
+        recipes,
+        clock: () => t0,
+        lock: () => fakeLock('cellar'),
+        takes: () => true,
+        stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+        limits: () => defaultLimits,
+        openOrders: 1,
+      });
+      drivers.push(driver);
+      await driver.tick();
+      await driver.tick();
+      assert.deepStrictEqual(started, ['1-1 plan#1']);
+      accept({ kind: 'cancel', batchId: '1-1', by: 'ada', via: 'terminal' });
+      await driver.tick();
+      await driver.tick();
+      assert.deepStrictEqual(started, ['1-1 plan#1', '2-1 plan#2']);
+    });
 
     it('gives the attempt of an order a new deadline from the moment its slot comes', async () => {
       let now = t0;
@@ -375,6 +467,36 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     const winding = createCommandLog({ store, recipes }).issue(windDownCommand(), t0);
     assert.equal(winding.kind, 'accepted');
     assert.match((await run(['status'], 1)).stdout, /^winding down: 1 batch still brewing,/);
+  });
+
+  it('names a Stuck order that waits for a slot after continue, as it names a Brewing one', async () => {
+    order(1);
+    order(2);
+    const log = createCommandLog({ store, recipes });
+    const stuck: Command[] = [
+      {
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: t0.toISOString(),
+          batchId: '2-1',
+          stepId: 'plan',
+        }),
+      },
+      {
+        kind: 'finish',
+        batchId: '2-1',
+        stepId: 'plan',
+        attempt: 1,
+        ending: { kind: 'blocked', blockerKind: 'environment', summary: 'CI is down' },
+      },
+    ];
+    for (const command of stuck) assert.equal(log.issue(command, t0).kind, 'accepted');
+    assert.equal(log.state().batches.get('2-1')?.lane.kind, 'stuck');
+    assert.equal((await run(['pause', '2'], 1)).exitCode, 0);
+    assert.equal(
+      (await run(['continue', '2'], 1)).stdout,
+      `#2 continues; #2 waits for a slot: ${because}\n`,
+    );
   });
 
   it('names only the order it continues, though an earlier continue waits too', async () => {

@@ -420,6 +420,7 @@ describe('runServe', () => {
             owner: 'cellar',
             path: join(f.dir.path, 'drivers', 'cellar.lock'),
             held: true,
+            record: () => {},
             release: () => {
               events.push('lock released');
             },

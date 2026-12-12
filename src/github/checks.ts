@@ -16,7 +16,12 @@ import {
   MAX_LOG_UNREAD_LENGTH,
   pullRequestOf,
 } from '../schemas/events.ts';
-import { GitHubCheckRun, GitHubCommitStatus, GitHubPullRequestHead } from '../schemas/github.ts';
+import {
+  GitHubCheckRun,
+  GitHubCommitStatus,
+  GitHubJob,
+  GitHubPullRequestHead,
+} from '../schemas/github.ts';
 import { CommitSha } from '../schemas/store.ts';
 import { checked, refused, repoPath } from './answers.ts';
 import { type GitHubClient, GitHubRateLimited, type GitHubTextAnswer } from './client.ts';
@@ -165,5 +170,24 @@ export const githubCheckReader = (
     // What gh printed of a log it refused for its escape sequences, or a log with nothing in it.
     if (answer.text.trim() === '') return { unread: LOG_EMPTY };
     return { excerpt: jobLogExcerpt(answer.text) };
+  },
+  steps: async (url, job, signal) => {
+    const { repo } = pullRequestOf(url);
+    if (!Number.isSafeInteger(job) || job < 1) throw new Error(`${job} is no job id`);
+    const what = `the steps of job ${job} in ${repo}`;
+    // Not through the cached reads: the pass reads a job's steps once.
+    const answer = await client.rest(
+      'GET',
+      `/repos/${repoPath(repo)}/actions/jobs/${job}`,
+      undefined,
+      signal,
+    );
+    // A job GitHub has no steps to give for counts its failure as before.
+    if (answer.status !== 200) return undefined;
+    return checked(GitHubJob, answer.body, what).steps?.map(({ name, conclusion }) =>
+      conclusion === null || conclusion === undefined
+        ? { name }
+        : { name, conclusion: conclusionOf(conclusion) },
+    );
   },
 });

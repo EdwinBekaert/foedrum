@@ -106,11 +106,21 @@ export interface CliContext {
    */
   takesCheckSlot?: (state: State) => (ref: AttemptRef) => boolean;
   /**
-   * The `checkConcurrency` the running serve read when it started, `none` when it read no cap, and
-   * none while no serve runs; `foedrum status` counts the slots under it and says when
-   * foedrum.jsonc now differs.
+   * The `checkConcurrency` the running serve runs with now, `none` when it has no cap, and none
+   * while no serve runs; `foedrum status` counts the slots under it and says when foedrum.jsonc
+   * names another.
    */
   servedCheckConcurrency?: () => number | 'none' | undefined;
+  /**
+   * The `concurrency` the running serve records in its holder file, the count it runs with now;
+   * none while no serve runs. `foedrum status` names it.
+   */
+  servedConcurrency?: () => number | undefined;
+  /**
+   * The Brewery's foedrum.jsonc as text: `read` it and `write` it back whole. Only `concurrency`
+   * calls it; a context without it cannot write the file.
+   */
+  configFile?: { read: () => string; write: (text: string) => void };
   /** How many brewer test runs hold a check slot now (ADR 1788); `foedrum status` counts them. */
   testRunsHeld?: () => number;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */

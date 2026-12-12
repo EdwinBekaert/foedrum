@@ -47,7 +47,7 @@ export const maxInputLength = 1_048_576;
 
 // Comments and trailing commas become spaces (line breaks kept), so positions in the
 // result match the input.
-function toJson(text: string): string {
+export function toJson(text: string): string {
   const out: string[] = [];
   let comma = -1; // index in `out` of a comma that may turn out to be trailing
   let last = ''; // last character outside comments and whitespace
@@ -187,7 +187,7 @@ export function parseErrorAt(text: string, offset: number, reason: string): Pars
 }
 
 // Index just past the string starting at `start`, or the end of the line if it is unterminated.
-function stringEnd(text: string, start: number): number {
+export function stringEnd(text: string, start: number): number {
   let i = start + 1;
   while (i < text.length && text[i] !== '"' && text[i] !== '\n') {
     i += text[i] === '\\' ? 2 : 1;
