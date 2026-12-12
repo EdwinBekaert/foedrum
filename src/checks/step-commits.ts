@@ -144,7 +144,7 @@ export function sentBackRound(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
-): { from: string; redTests: readonly string[]; first?: { from: string; to: string } } | undefined {
+): { from: string; redTests: readonly string[]; first?: CommitRange } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const wins = [...step.attempts.values()].filter(succeeded);
@@ -210,7 +210,7 @@ const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 export async function readDiff(
   git: Git,
   cwd: string,
-  range: { from: string; to: string },
+  range: CommitRange,
   options: { signal?: AbortSignal; paths?: readonly string[]; removedAt?: boolean } = {},
 ): Promise<{ files: DiffFile[] } | { error: string }> {
   const { signal, paths = [], removedAt = false } = options;
