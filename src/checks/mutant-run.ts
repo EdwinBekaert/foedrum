@@ -12,6 +12,7 @@ import {
   mutantRoundBefore,
   mutantRoundSinceMerge,
 } from '../engine/mutant-rounds.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -326,12 +327,14 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const proposed = mutantsOf(end.ending.output) ?? [];
     const earlier = mutantRoundBefore(state(), ref);
     if (proposed.length === 0 && earlier === undefined) return end;
-    const attempt = state()
-      .batches.get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt);
-    // A Brewery order's read-only attempt has checkouts, and no worktree to run.
-    const worktree = attempt?.phase === 'started' ? attempt.worktree : undefined;
+    const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
+    const attempt = step?.attempts.get(ref.attempt);
+    // A Brewery order's read-only attempt has checkouts, and no worktree to run. A resumed attempt
+    // records none of its own: it runs in the one its session started in.
+    const worktree =
+      attempt?.phase === 'started' && step !== undefined
+        ? ranIn(step, attempt)?.worktree
+        : undefined;
     if (attempt === undefined || worktree === undefined) return end;
     const { repo, commit } = worktree;
     // The base merged on the line to the commit; a round from before that merge is no round: the
