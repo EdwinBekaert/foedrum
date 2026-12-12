@@ -61,8 +61,9 @@ function loadError(text: string): string | undefined {
 export type MappedReport = TestReport & { module?: string };
 
 /**
- * A Gauger round a findings route, the Cellarman's hand-over or a rewind with a note sent back,
- * which the red proof may prove by a run that shows no failing test when it only updated older tests.
+ * A Gauger round a findings route, the Cellarman's hand-over or a rewind sent back, which the red
+ * proof may prove by a run that shows no failing test when it only updated older tests, or, started
+ * on code, changed nothing.
  */
 export interface SentBackRound {
   /** The round's own change: its commits from where its worktree started to its success. */
@@ -198,12 +199,13 @@ export function judgeMapped(
   // A suite's own result follows its tests'.
   const failing = failures.filter(({ leaf }) => leaf);
   // A round that only updated older tests has nothing new to make fail: the first round's red
-  // tests, still failing without the code, show the behaviour missing.
+  // tests, still failing without the code, show the behaviour missing. So has one that started on
+  // code and changed nothing: it asks no test to fail that the earlier round did not show.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const updatesOlderTests =
     run.round !== undefined &&
     !run.round.addsTest &&
-    run.round.diff.length > 0 &&
+    (run.round.diff.length > 0 || run.round.onCode) &&
     run.round.diff.every(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && heldKeys.has(keyOf(path, foldCase)) && inTests(path);

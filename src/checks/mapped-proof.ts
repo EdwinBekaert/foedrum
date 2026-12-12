@@ -423,8 +423,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines, or a rewind with a note scheduled
-   * it; else undefined.
+   * hand-over sent it back and it kept the first round's lines, or a rewind scheduled it with a
+   * note, or with none when it starts on code; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -437,8 +437,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
     if (base === undefined || cellarman === undefined) return undefined;
-    const round = sentBackRound(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+    const round = sentBackRound(
+      batch,
+      of,
+      (id, scheduledUnder) => cellarman(scheduledUnder, id),
+      true,
+    );
     if (round === undefined) return undefined;
+    // The round starts on code when the round before it ended elsewhere: commits no Gauger round
+    // wrote lie between. A rewind with no note asked for nothing, so only such a round is proven here.
+    const onCode = rounds.slice(-2, -1).some(({ to }) => to !== round.from);
+    if (round.noted === false && !onCode) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
@@ -473,7 +482,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { from: round.from, diff: changed.files, held, redTests: round.redTests, onCode: false };
+    return { from: round.from, diff: changed.files, held, redTests: round.redTests, onCode };
   };
 
   /** A red proof of what step `of` committed. */
