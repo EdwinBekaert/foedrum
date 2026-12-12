@@ -30,7 +30,10 @@ export interface RedTestsRead {
 /** The red step's test files in `repo`, as the repository names them. */
 export async function redTestFiles(read: RedTestsRead): Promise<string[]> {
   const { batch, of, repo } = read;
-  const rounds = of === undefined ? undefined : stepCommits(batch, of);
+  const rounds =
+    of === undefined
+      ? undefined
+      : await stepCommits(batch, of, isAncestorIn(read.git, read.clone)).catch(() => undefined);
   if (rounds === undefined) return [];
   const diff = await readRounds(inClone(read.git), read.clone, rounds);
   if ('error' in diff) return [];

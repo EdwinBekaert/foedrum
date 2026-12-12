@@ -7,6 +7,7 @@ import type { Batch } from '../engine/fold.ts';
 import { unreportedOf } from '../engine/named-tests.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import { namedOfPassing } from './failing-names.ts';
 import { keptName } from './gravity.ts';
@@ -37,7 +38,14 @@ export function createNamesSince(options: NamesSinceOptions): NamesSince {
   /** Anything unread leaves the earlier record standing whole. */
   return async (batch, end, worktree, maps, signal) => {
     const found = namedOfPassing(checks, batch, end, maps);
-    const commits = found === undefined ? undefined : stepCommits(batch, found.proven);
+    const commits =
+      found === undefined
+        ? undefined
+        : await stepCommits(
+            batch,
+            found.proven,
+            isAncestorIn(git, clone(worktree.repo), signal),
+          ).catch(() => undefined);
     if (found === undefined || commits === undefined) return end;
     const read: MappedReport[] = [];
     for (const { module } of found.modules) {

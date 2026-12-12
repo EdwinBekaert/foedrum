@@ -16,7 +16,7 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitResult } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
-import { readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
+import { type Rounds, readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 import {
   type BaseMerge,
@@ -241,10 +241,19 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     if (batch === undefined || ran === undefined) return end;
     const { worktree } = ran;
     // A step the batch skipped, or that never succeeded, committed no tests to keep.
-    const rounds = stepCommits(batch, of);
+    const cwd = clone(worktree.repo);
+    const unreadable = (error: string): AttemptEnd => {
+      const summary = `the guard testsUnchanged cannot read the commits of step ${ref.stepId}: ${error}`;
+      return { ...end, ending: { kind: 'blocked', blockerKind: 'environment', summary } };
+    };
+    let rounds: Rounds | undefined;
+    try {
+      rounds = await stepCommits(batch, of, isAncestorIn(git, cwd, signal));
+    } catch (error) {
+      return unreadable(messageOf(error));
+    }
     if (rounds === undefined) return end;
     const proven = spanOf(rounds);
-    const cwd = clone(worktree.repo);
     // Its branch, which the task tree carries on whatever HEAD is.
     const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
     const foldCase = foldsCase(platform);
@@ -288,10 +297,6 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
           ending: { kind: 'blocked', blockerKind: 'environment', summary: kept.summary },
         };
       }
-      const unreadable = (error: string): AttemptEnd => {
-        const summary = `the guard testsUnchanged cannot read the commits of step ${ref.stepId}: ${error}`;
-        return { ...end, ending: { kind: 'blocked', blockerKind: 'environment', summary } };
-      };
       // Never by discovery in the worktree, whose .git file the brewer can rewrite.
       const tests = await readRounds(git, cwd, rounds, { signal });
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };

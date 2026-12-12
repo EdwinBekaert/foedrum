@@ -52,11 +52,13 @@ export function keptTestsReader(
     const attempt = step?.attempts.get(ref.attempt);
     const of = provenOf(ref);
     const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
-    const rounds = batch === undefined || of === undefined ? undefined : stepCommits(batch, of);
-    if (ran === undefined || rounds === undefined) return undefined;
-    const { to } = spanOf(rounds);
+    if (batch === undefined || of === undefined || ran === undefined) return undefined;
     const { repo } = ran.worktree;
     const cwd = clone(repo);
+    // Git could not place the rounds: the findings keep to the step's own route.
+    const rounds = await stepCommits(batch, of, isAncestorIn(git, cwd)).catch(() => undefined);
+    if (rounds === undefined) return undefined;
+    const { to } = spanOf(rounds);
     // The base as the guard reads it, whose test files are the Gauger's to change.
     let base: string | undefined;
     try {
@@ -64,7 +66,7 @@ export function keptTestsReader(
         (await mergedBaseOnLine(state(), ref.batchId, {
           head: ran.worktree.commit,
           isAncestor: isAncestorIn(git, cwd),
-        })) ?? batch?.starts?.[repo.toLowerCase()]?.commit;
+        })) ?? batch.starts?.[repo.toLowerCase()]?.commit;
     } catch {
       // Git could not say which merge is on the line: its findings keep to the step's own route.
       return undefined;

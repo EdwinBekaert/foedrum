@@ -7,12 +7,13 @@ import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine } from '../platform/errors.ts';
+import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
   blocked,
@@ -47,6 +48,7 @@ import {
 import type { TimedRun } from './setup.ts';
 import {
   keptPaths,
+  type Rounds,
   readDiff,
   readFileAt,
   readFilesAt,
@@ -486,7 +488,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
       return blocked('environment', needsTestMap(recipe, worktree.repo, kept));
     }
-    const rounds = stepCommits(batch, of);
+    let rounds: Rounds | undefined;
+    try {
+      rounds = await stepCommits(batch, of, isAncestorIn(git, clone(worktree.repo), signal));
+    } catch (error) {
+      return blocked(
+        'environment',
+        `the commits of step ${of} cannot be read: ${messageOf(error)}`,
+      );
+    }
     if (rounds === undefined) {
       return blocked(
         'divergence',

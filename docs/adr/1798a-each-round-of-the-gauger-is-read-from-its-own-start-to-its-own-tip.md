@@ -11,14 +11,16 @@ That reaches every test-first batch with a second Gauger round.
 ## Decision
 - `stepCommits` gives one range for each round of the step that succeeded: from the commit the round's worktree started at (a retry or an answer is the round it follows) to the tip it recorded.
 - A round the batch ran again from the same commit is left out with the rounds after it, whichever rewind caused it, so a second rewind does not bring back what the first dropped.
-- After a rewind, the rounds of the run before it that started at or after the first attempt that started where the rewind put the batch are left out; no range runs backwards.
-- When no attempt of the run before started there, the commit lies inside the last of its rounds, which ends there (ADR 0495), unless it is the tip another attempt recorded: that commit ends the attempt's code, outside every round.
+- After a rewind, git says where the commit it put the batch at (`put`) lies among the rounds of the run before it, by `git merge-base --is-ancestor` in the repository's clone: a round whose start is `put` or not before it is left out; a round whose tip is at or before `put` stays whole; a round with `put` inside it ends at `put` (ADR 0495); a round with `put` on no line through its tip is left out.
+- A round that began at or after the attempt the rewind scheduled is of the run after the rewind and is not asked; while that attempt has not started, the run before ends where the rewind recorded it.
+- When git cannot say, the reader fails: the red proof and the guard block on the environment, and the other readers read nothing.
 - The red proof, the tests guard, `redTestFiles`, the narrowed green, the kept-tests reader and `gaugerFixes` read the rounds one after the other (`readRounds`); where one commit is wanted, the first round's start and the last round's tip (`spanOf`) serve: the maps, the merges of the base, the file at the proven step's start.
 - A file two rounds changed holds the added lines of both for the skip check and for the lines a Taster's findings keep, and a path a later round deleted is no kept path.
 
 ## Consequences
-- A commit a person names inside the Cellarman's code, which no attempt recorded as its tip, is read as inside the last round, as it was before this record: that round's range then holds the code up to it.
+- A commit a person names inside the Cellarman's code, after the last round or between two rounds, cuts no round and leaves out the rounds that started after it: the code lies in no round.
 - Only the latest rewind cuts a round: a second rewind does not cut again a round the first one cut.
+- `stepCommits` is asynchronous and asks git up to three questions per round of the run before the latest rewind; a batch that was never rewound asks none.
 - The line numbers of a round's added lines are those of that round's tip, not moved through the rounds after it.
 - Each round is one `git diff`: a batch with n rounds reads n diffs where it read one.
 - Code: `stepCommits`, `spanOf`, `readRounds` and `keptPaths` in `src/checks/step-commits.ts`, `keptTestsOf` in `src/checks/kept-findings.ts`, `addedLinesOf` in `src/checks/red-proof.ts`.

@@ -42,21 +42,38 @@ export interface CommitRange {
 /** The rounds of a step, oldest first: at least one. */
 export type Rounds = readonly [CommitRange, ...CommitRange[]];
 
+/** Git's answer whether `commit` is on the line to `of`; rejects when git cannot say. */
+export type IsAncestor = (commit: string, of: string) => Promise<boolean>;
+
+/**
+ * What of `round` a rewind that put the repository at `put` leaves, asked of git: the round is gone
+ * when `put` is its start or before it, or on another line; whole when `put` is at or after its tip;
+ * cut at `put` when that lies inside it.
+ */
+const leftBy = async (
+  { from, to }: CommitRange,
+  put: string,
+  isAncestor: IsAncestor,
+): Promise<CommitRange[]> => {
+  if (from === put || !(await isAncestor(from, put))) return [];
+  if (await isAncestor(to, put)) return [{ from, to }];
+  return (await isAncestor(put, to)) ? [{ from, to: put }] : [];
+};
+
 /**
  * The commits of step `stepId`, one range per round that succeeded: from where the round started to
  * the tip it recorded, which outlives the branches, so the code another step committed between two
  * rounds lies in none. The rules are docs/design/checks/red-proof.md's (ADR 1798a).
  */
-export function stepCommits(
+export async function stepCommits(
   batch: Batch,
   stepId: string,
-  _isAncestor?: (commit: string, of: string) => Promise<boolean>,
-): Rounds | undefined {
+  isAncestor: IsAncestor,
+): Promise<Rounds | undefined> {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const path = batch.path ?? [];
-  const runFrom = batch.runFrom ?? 0;
-  let rounds: (CommitRange & { at: number })[] = [];
+  const rounds: (CommitRange & { at: number })[] = [];
   for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
     const from = startOf(step, attempt);
     if (from === undefined || tip === undefined) continue;
@@ -74,28 +91,21 @@ export function stepCommits(
   const put = Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
     ([each]) => each.toLowerCase() === repo,
   )?.[1];
-  if (put !== undefined) {
-    // The run before the latest rewind, which put the repository at `put`.
-    const before = path.slice(0, runFrom);
-    const started = before.findIndex((each) => {
-      const found = batch.steps.get(each.stepId);
-      return found !== undefined && startOf(found, each.attempt) === put;
-    });
-    const tipped = before.some((each) => {
-      const found = batch.steps.get(each.stepId)?.attempts.get(each.attempt);
-      return found?.phase === 'finished' && found.tip === put;
-    });
-    const last = rounds.filter(({ at }) => at < runFrom).length - 1;
-    if (started !== -1) {
-      // The attempt that started there and all after it are dropped, the rounds among them.
-      rounds = rounds.filter(({ at }) => at < started || at >= runFrom);
-    } else if (!tipped) {
-      // In the last round: its commits after `put` are dropped. A tip another attempt recorded is
-      // where that attempt's commits end, never inside a round.
-      rounds = rounds.map((round, index) => (index === last ? { ...round, to: put } : round));
-    }
+  // The rewound step's next attempt starts at `put`: a round it or an attempt after it began is of
+  // the run after the rewind, and git is not asked about it. Before that attempt started, the run
+  // before ends where the rewind recorded it.
+  const next = batch.rewindAttempt;
+  const scheduled = path.findIndex(
+    ({ stepId: id, attempt }) => id === next?.stepId && attempt === next.attempt,
+  );
+  const runBefore = scheduled === -1 ? (batch.runFrom ?? 0) : scheduled;
+  const left: CommitRange[] = [];
+  for (const { at, ...range } of rounds) {
+    const kept =
+      put === undefined || at >= runBefore ? [range] : await leftBy(range, put, isAncestor);
+    left.push(...kept);
   }
-  const [first, ...rest] = rounds.map(({ from, to }) => ({ from, to }));
+  const [first, ...rest] = left;
   return first === undefined ? undefined : [first, ...rest];
 }
 
