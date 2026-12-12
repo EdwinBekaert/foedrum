@@ -1469,5 +1469,24 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
       });
       assert.deepEqual(end.ending, green);
     });
+
+    it('refuses a round that only updated two older test files when the rewind put the batch where the first round ended, with no code: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        events: [
+          ...ordered,
+          ...firstNamed,
+          rewoundToGauge(tipOf(1)),
+          ...attemptStartedAt('gauge', 2, tipOf(1)),
+          ...redStarted,
+        ],
+        history: lineOf(start, tipOf(1), tipOf(2)),
+        diffs: {
+          [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+          [`${tipOf(1)}..${tipOf(2)}`]: twoOlder,
+        },
+      });
+      assert.deepEqual(end.ending, green);
+    });
   });
 });
