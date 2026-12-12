@@ -193,6 +193,11 @@ export interface AttemptPlansOptions {
    * (`foedrum.jsonc`); without it, the list offers every proposal.
    */
   lessonRepeats?: number;
+  /**
+   * The most changed lines a sub-order holds (`planning.subOrderLines`), for a brewer that asks for
+   * it (`from: "sub-order-lines"`) and for the lenses that review a plan.
+   */
+  subOrderLines?: number;
   /** The Brewery's work root. */
   workRoot: string;
   /** The brewer's minimal base environment and the runner's forced variables. */
@@ -1038,6 +1043,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       found.brewer.inputs.some(({ from }) => from === 'learnings')
         ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []))
         : undefined,
+      options.subOrderLines,
     );
     // A step's lenses together share one folder.
     const diffLens = stepLenses[0]?.startsWith('diff/') === true;
@@ -1045,7 +1051,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     let mapDoc: string | undefined;
     for (const input of [
       ...planned,
-      ...(planLens ? planLensInputs(batch, stepBrewer, repositories, found.choices) : []),
+      ...(planLens
+        ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
+        : []),
     ]) {
       const text = await textOf(batch, input);
       inputs.push({ name: input.name, source: input.source, text });
