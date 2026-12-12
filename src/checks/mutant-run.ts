@@ -471,21 +471,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return found;
     };
 
-    // The unmutated whole check, run once when the first survivor needs it: a survivor's
-    // confirming run is judged against it, since it runs tests its files leave out.
-    let entire: TestRunEnd | undefined;
-
     /**
      * What a mutant's `run` says against the unmutated run: its own deadline kills it, the step's
-     * says nothing. A survivor's `confirming` run of the whole check may leave out its files, so
-     * there a test that no longer reports does not kill it.
+     * says nothing.
      */
     const verdictOf = (
       run: TestRunEnd,
       until: number,
       before: readonly MappedReport[],
       module: string,
-      confirming = false,
     ): MutantVerdict => {
       if (run.kind === 'unrun') return notJudged(run.why);
       const { reading } = run;
@@ -495,14 +489,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
           : notJudged("the step's deadline came before its run ended");
       }
       if (reading.result !== 'exited') return notJudged(`its test check ended ${reading.result}`);
-      const judged = judgeRun(
-        before,
-        run.reports,
-        module,
-        reading.exitCode !== 0,
-        undefined,
-        !confirming,
-      );
+      const judged = judgeRun(before, run.reports, module, reading.exitCode !== 0);
       // A test's name is the run's text: one of blanks only is said so.
       if (judged.kind === 'killed') {
         return { kind: 'killed', by: keptName(judged.by) || '(a name of blanks)' };
@@ -572,26 +559,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const module = areaOf(change.modules, mutant.file, foldCase)?.module ?? '';
       const run = await runIn(until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
-      let judged = verdictOf(run, until, baseline.run.reports, module);
-      // A mutant that survives its files is run again on the whole test check, until the step's
-      // deadline, when its files are fewer than the check: a test outside its files may kill it,
-      // and one that ends it leaves the mutant not judged, never survived. That run is judged
-      // against the unmutated whole check, so a test that already failed kills nothing.
-      if (judged.kind === 'survived' && baseline.run.files !== undefined) {
-        if (clock().getTime() >= lastEnd) {
-          judged = notJudged("the step's deadline came before its confirming run could start");
-        } else {
-          entire ??= await runIn(lastEnd);
-          const whole = baselineOf(entire, 'the whole-check baseline');
-          if ('why' in whole) judged = notJudged(whole.why);
-          else {
-            const confirm = await runIn(lastEnd, edit);
-            ranFor[place] = Math.max(0, clock().getTime() - now);
-            judged = verdictOf(confirm, lastEnd, whole.run.reports, module, true);
-          }
-        }
-      }
-      record(judged);
+      // A mutant its own test files do not catch survives: a test further off that would catch it is
+      // no test of this code (ADR 1808).
+      record(verdictOf(run, until, baseline.run.reports, module));
     }
     // The verdicts kept from earlier rounds are cut, oldest first, to what the step's event holds.
     const cut = Math.max(0, kept.length + records.length - MOST_RECORDED_MUTANTS);

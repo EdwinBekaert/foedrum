@@ -265,7 +265,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
       },
     ]);
     // The repository has no `checks.testFiles`: the unmutated run and the two valid mutants each
-    // ran in a tree of their own, and the survivor gets no confirming run.
+    // ran in a tree of their own.
     assert.equal(trees, 3);
     const replay = formatReplay(
       batch,
