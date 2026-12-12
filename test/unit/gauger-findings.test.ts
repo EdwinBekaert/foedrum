@@ -9,6 +9,7 @@ import { type GaugerSources, gaugerFixes } from '../../src/cli/gauger-findings.t
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
@@ -181,6 +182,38 @@ describe('which fixes are about a test file the Gauger committed (ADR 0506)', ()
     const asked = reads.filter((read) => read.includes(' diff '));
     assert.equal(asked.length, 2);
     assert.ok(asked.every((read) => !read.includes(`${from} ${secondTip}`)));
+  });
+
+  describe('after a rewind of the batch to the Taster at the Gauger’s tip', () => {
+    const rewound = () =>
+      stateOf([
+        ...stopAfterGauger({ from, tip }),
+        eventBuilders['batch.rewound']({
+          batchId: 'b1',
+          toStepId: 'taste',
+          by: 'maintainer',
+          via: 'terminal',
+          shas: { 'acme/api': tip },
+        }),
+      ]);
+    /** The sources with git answering ancestry from `history`: a commit it lacks fails git. */
+    const placing = (history: Parents): Partial<GaugerSources> => ({
+      git: gitOnHistory(history, sources().git).git,
+    });
+
+    it('marks the findings about the Gauger’s test files once git places its round before the rewind: regression test', async () => {
+      reads = [];
+      assert.deepStrictEqual(
+        await fixed(open, all, placing(lineOf(from, tip)), rewound()),
+        [1, 2, 3],
+      );
+    });
+
+    it('marks none when git cannot place the Gauger’s round before the rewind', async () => {
+      reads = [];
+      // The history lacks the start of the round, so `merge-base` fails for it.
+      assert.deepStrictEqual(await fixed(open, all, placing(lineOf(tip)), rewound()), []);
+    });
   });
 
   it('marks none when the batch’s Gauger has not succeeded, and reads no git', async () => {

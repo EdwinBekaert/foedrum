@@ -11,6 +11,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
@@ -243,12 +244,14 @@ const setup = ({
   atStart = { 'test/old.test.mjs': olderAtStart } as Record<string, string | undefined>,
   /** The paths the red proof read at the round's start, in order. */
   startReads = [] as string[],
+  /** The history git answers `merge-base --is-ancestor` from: the first round, then the second. */
+  history = lineOf(baseCommit, tipOf(1), roundStart, tipOf(2)) as Parents,
 } = {}) => {
   const filesAtStart: Record<string, string | undefined> = {
     'test/add.test.mjs': unrelatedAtStart,
     ...atStart,
   };
-  const git: Git = (_cwd, args) => {
+  const reading: Git = (_cwd, args) => {
     // A file read at the round's start, as `<commit>:<path>` whatever the git command that reads it.
     const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
     if (startRead !== undefined) {
@@ -267,13 +270,13 @@ const setup = ({
     }
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
     if (args[0] === 'ls-tree') return Promise.resolve(atBase);
-    if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
     if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
     // The first round's own change ends at the tip its attempt recorded.
     if (args.at(-2) === tipOf(1)) return Promise.resolve(firstAnswer);
     return Promise.resolve(stepAnswer);
   };
+  const { git } = gitOnHistory(history, reading);
   const checks: StepChecks = {
     find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
     any: () => true,

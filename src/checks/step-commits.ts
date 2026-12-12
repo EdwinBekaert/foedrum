@@ -47,7 +47,11 @@ export type Rounds = readonly [CommitRange, ...CommitRange[]];
  * the tip it recorded, which outlives the branches, so the code another step committed between two
  * rounds lies in none. The rules are docs/design/checks/red-proof.md's (ADR 1798a).
  */
-export function stepCommits(batch: Batch, stepId: string): Rounds | undefined {
+export function stepCommits(
+  batch: Batch,
+  stepId: string,
+  _isAncestor?: (commit: string, of: string) => Promise<boolean>,
+): Rounds | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const path = batch.path ?? [];

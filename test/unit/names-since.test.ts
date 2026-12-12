@@ -18,6 +18,7 @@ import { parseDiff } from '../../src/formats/unified-diff.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
@@ -82,11 +83,14 @@ const batchOf = ({
   tip = gaugeTip as string | null,
   earlier,
   recipe = true,
+  more = [],
 }: {
   tests?: string[];
   tip?: string | null;
   earlier?: string[];
   recipe?: boolean;
+  /** The events after the green step's attempt. */
+  more?: Event[];
 } = {}) =>
   foldedBatch(
     fold([
@@ -108,6 +112,7 @@ const batchOf = ({
             ? { ...event, unreported: { tests: earlier, more: 0 } }
             : event,
       ),
+      ...more,
     ]),
     '12-1',
   );
@@ -126,12 +131,22 @@ const ran = (...points: [name: string, file: string][]) => ({
 
 const setup = (
   answer: ReturnType<ModuleReports>,
-  { diff = gauged, platform = 'linux' }: { diff?: string | null; platform?: NodeJS.Platform } = {},
+  {
+    diff = gauged,
+    platform = 'linux',
+    history,
+  }: {
+    diff?: string | null;
+    platform?: NodeJS.Platform;
+    /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
+    history?: Parents;
+  } = {},
 ) => {
-  const git: Git = async () =>
+  const reading: Git = async () =>
     diff === null
       ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
       : { code: 0, stdout: diff, stderr: '' };
+  const git = history === undefined ? reading : gitOnHistory(history, reading).git;
   return createNamesSince({
     checks,
     git,
@@ -197,6 +212,35 @@ describe('createNamesSince: the names of the files a narrowed run ran (ADR 1506)
       await setup(answer)(batchOf({ tip: null }), noTip, tree, maps(web), signal),
       noTip,
     );
+  });
+
+  describe('after a rewind of the batch to the green step', () => {
+    const rewound = (): Event[] => [
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'green',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'acme/api': gaugeTip },
+      }),
+    ];
+    const answer = { reports: [ran(['adds numbers', 'test/calc.test.ts'])] };
+
+    it('records the name of a ran file once git places the Gauger’s round before the rewind: regression test', async () => {
+      const since = setup(answer, { history: lineOf(start, gaugeTip) });
+      const end = await since(batchOf({ more: rewound() }), passing(), tree, maps(web), signal);
+      assert.deepEqual(end.unreported, { tests: [ADDS], more: 0 });
+    });
+
+    it('keeps the earlier record when git cannot place the Gauger’s round before the rewind', async () => {
+      // The history lacks the start of the round, so `merge-base` fails for it.
+      const since = setup(answer, { history: lineOf(gaugeTip) });
+      const unplaced = passing();
+      assert.equal(
+        await since(batchOf({ more: rewound() }), unplaced, tree, maps(web), signal),
+        unplaced,
+      );
+    });
   });
 
   it('keeps the earlier record when no added line of a ran file holds a name', async () => {

@@ -10,6 +10,7 @@ import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { orderedEvents } from '../helpers/rewind-events.ts';
@@ -245,10 +246,15 @@ describe('keptTestsReader: a Gauger of several rounds with the Cellarman between
     ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
     ...attemptStartedAt('taste', 1, tasterStart),
   ];
-  const setupRounds = (answered: Record<string, string> = answers) => {
+  const setupRounds = (
+    answered: Record<string, string> = answers,
+    of: Event[] = events,
+    /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
+    history: Parents = {},
+  ) => {
     const calls: string[] = [];
     const asked: string[] = [];
-    const git: Git = async (_cwd, args) => {
+    const reading: Git = async (_cwd, args) => {
       if (args.includes('-r')) return ok('README.md\0src/a.mjs\0test/old.test.mjs\0');
       const range = `${args.at(-3)}..${args.at(-2)}`;
       calls.push(range);
@@ -257,7 +263,8 @@ describe('keptTestsReader: a Gauger of several rounds with the Cellarman between
         ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
         : ok(answer);
     };
-    const state = fold(events);
+    const { git } = gitOnHistory(history, reading);
+    const state = fold(of);
     const read = keptTestsReader({
       state: () => state,
       provenOf: () => 'gauge',
@@ -307,5 +314,55 @@ describe('keptTestsReader: a Gauger of several rounds with the Cellarman between
     const { [`${codeAt}..${secondTip}`]: _round, ...without } = answers;
     const { read } = setupRounds(without);
     assert.equal(await read(ref), undefined);
+  });
+
+  describe('after a rewind of the batch to the Taster', () => {
+    /** The rounds, the person's rewind to the Taster's step at `commit`, and the Taster's next attempt. */
+    const rewoundAt = (commit: string): Event[] => [
+      ...orderedEvents,
+      ...attemptStartedAt('gauge', 1, base),
+      ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
+      ...attemptStartedAt('taste', 1, tasterStart),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'taste',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'acme/api': commit },
+      }),
+      ...attemptStartedAt('taste', 2, tasterStart),
+    ];
+    const second: AttemptRef = { ...ref, attempt: 2 };
+    const linesOf = (kept: Awaited<ReturnType<ReturnType<typeof setupRounds>['read']>>) =>
+      kept &&
+      [...kept.lines]
+        .map(([path, at]) => [path, [...at].sort((a, b) => a - b)] as const)
+        .sort(([a], [b]) => a.localeCompare(b));
+    const keptLines = [
+      ['test/add.test.mjs', [1, 2, 3]],
+      ['test/b.test.mjs', [5]],
+    ];
+
+    it('keeps the lines of each round once git places them before a rewind at the last tip: regression test', async () => {
+      const history = lineOf(base, firstTip, codeAt, secondTip, tasterStart);
+      const { read } = setupRounds(answers, rewoundAt(secondTip), history);
+      assert.deepEqual(linesOf(await read(second)), keptLines);
+    });
+
+    it('keeps the last round whole after a rewind into the Cellarman’s code after it', async () => {
+      // The Cellarman wrote code up to `inside` after round 2; no attempt started or ended there.
+      const inside = 'f'.repeat(40);
+      const history = lineOf(base, firstTip, codeAt, secondTip, inside, tasterStart);
+      const { read, calls } = setupRounds(answers, rewoundAt(inside), history);
+      assert.deepEqual(linesOf(await read(second)), keptLines);
+      assert.ok(!calls.includes(`${codeAt}..${inside}`));
+    });
+
+    it('is undefined when git cannot place the rounds before the rewind', async () => {
+      // The history lacks the start of the first round, so `merge-base` fails for it.
+      const history = lineOf(firstTip, codeAt, secondTip, tasterStart);
+      const { read } = setupRounds(answers, rewoundAt(secondTip), history);
+      assert.equal(await read(second), undefined);
+    });
   });
 });

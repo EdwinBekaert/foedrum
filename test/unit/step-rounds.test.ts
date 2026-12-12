@@ -19,7 +19,8 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { isAncestorOf, lineOf, type Parents } from '../helpers/commit-history.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { batchOf, deadlineAt } from '../helpers/rewind-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -81,7 +82,31 @@ const rewoundTo = (toStepId: string, commit: string, repo = 'acme/api'): Event =
     shas: { [repo]: commit },
   });
 
-const commitsOf = (events: Event[]) => stepCommits(batchOf(events), 'gauge');
+/** A commit in the Cellarman's code between the Gauger's rounds, and one in its code after the last. */
+const BETWEEN = sha('7');
+const AFTER = sha('8');
+
+/**
+ * The history of `twoRounds`: the Gauger's first round, the Cellarman's code, and the second round,
+ * which holds `INSIDE`; the Cellarman's code after it reaches `AFTER`.
+ */
+const lineOfRounds = lineOf(START, T1, BETWEEN, CODE, INSIDE, T2, AFTER);
+
+/**
+ * The commits of the gauge step after `events`, with git answering ancestry from `history`: a
+ * commit it lacks is git failing, so a test that names no history shows that nothing was asked.
+ */
+const commitsOf = async (
+  events: Event[],
+  history: Parents = {},
+  asked: [commit: string, of: string][] = [],
+) => {
+  const ancestry = isAncestorOf(history);
+  return stepCommits(batchOf(events), 'gauge', (commit, of) => {
+    asked.push([commit, of]);
+    return ancestry(commit, of);
+  });
+};
 
 /** The Gauger's first round, the Cellarman's code, and the Gauger's second round. */
 const twoRounds: Event[] = [
@@ -91,90 +116,182 @@ const twoRounds: Event[] = [
 ];
 
 describe('stepCommits: which rounds of the Gauger it gives (ADR 1798a)', () => {
-  it('has no commits for a step the batch has none of', () => {
-    assert.equal(stepCommits(batchOf([]), 'gauge'), undefined);
+  it('has no commits for a step the batch has none of', async () => {
+    assert.equal(await stepCommits(batchOf([]), 'gauge', isAncestorOf({})), undefined);
   });
 
-  it('gives no range for a round that recorded no tip or whose worktree is not known, and keeps the rest', () => {
+  it('gives no range for a round that recorded no tip or whose worktree is not known, and keeps the rest', async () => {
     const events = [
       ...attemptOf('gauge', 1, START, { tip: T1 }),
       ...attemptOf('gauge', 2, CODE),
       ...attemptOf('gauge', 3, undefined, { tip: T3 }),
     ];
-    assert.deepEqual(commitsOf(events), [{ from: START, to: T1 }]);
-    assert.equal(commitsOf(attemptOf('gauge', 1, undefined, { tip: T1 })), undefined);
+    assert.deepEqual(await commitsOf(events), [{ from: START, to: T1 }]);
+    assert.equal(await commitsOf(attemptOf('gauge', 1, undefined, { tip: T1 })), undefined);
   });
 
-  it('gives every round of a batch that holds no path', () => {
-    const batch = batchOf(twoRounds);
-    delete batch.path;
-    assert.deepEqual(stepCommits(batch, 'gauge'), [
+  it('asks git nothing when the batch was never rewound: regression test', async () => {
+    const asked: [string, string][] = [];
+    assert.deepEqual(await commitsOf(twoRounds, lineOfRounds, asked), [
       { from: START, to: T1 },
       { from: CODE, to: T2 },
     ]);
+    assert.deepEqual(asked, []);
   });
 
-  it('keeps a round whole when the rewind names another repository than the Gauger worked in', () => {
+  it('keeps a round whole when the rewind names another repository than the Gauger worked in', async () => {
+    const asked: [string, string][] = [];
     const events = [...twoRounds, rewoundTo('implement', T1, 'other/repo')];
-    assert.deepEqual(commitsOf(events), [
+    assert.deepEqual(await commitsOf(events, lineOfRounds, asked), [
       { from: START, to: T1 },
       { from: CODE, to: T2 },
     ]);
+    assert.deepEqual(asked, []);
   });
 
-  it('leaves out a round of the code between the rounds that started after the commit a rewind put the batch at', () => {
+  it('leaves out a round of the code between the rounds that started after the commit a rewind put the batch at', async () => {
     // Rewound to the Cellarman at T1, where its first attempt started: its code and the round after it are gone.
-    assert.deepEqual(commitsOf([...twoRounds, rewoundTo('implement', T1)]), [
+    assert.deepEqual(await commitsOf([...twoRounds, rewoundTo('implement', T1)], lineOfRounds), [
       { from: START, to: T1 },
     ]);
   });
 
-  it('leaves out the rounds a first rewind dropped when a second rewind follows, whichever commit it names', () => {
+  it('leaves out the rounds a first rewind dropped when a second rewind follows, whichever commit it names', async () => {
     const events = [
       ...twoRounds,
       // Rewound to the Gauger at the start: the second round and the code before it run again.
       rewoundTo('gauge', START),
       ...attemptOf('gauge', 3, START, { tip: T3 }),
-      ...attemptOf('implement', 2, T3, { tip: sha('9'), outcome: failed }),
+      ...attemptOf('implement', 2, T3, { tip: sha('6'), outcome: failed }),
       rewoundTo('implement', T3),
     ];
-    assert.deepEqual(commitsOf(events), [{ from: START, to: T3 }]);
+    // The third round branches off the start: the first two rounds lie on no line through T3.
+    const history = { ...lineOfRounds, [T3]: START };
+    assert.deepEqual(await commitsOf(events, history), [{ from: START, to: T3 }]);
   });
 
-  it('cuts the last round at the commit a rewind put the batch inside it, though the Cellarman ran after it', () => {
+  it('cuts the last round at the commit a rewind put the batch inside it, though the Cellarman ran after it', async () => {
     const events = [
       ...twoRounds,
       ...attemptOf('implement', 2, T2, { outcome: failed }),
       rewoundTo('implement', INSIDE),
     ];
-    assert.deepEqual(commitsOf(events), [
+    assert.deepEqual(await commitsOf(events, lineOfRounds), [
       { from: START, to: T1 },
       { from: CODE, to: INSIDE },
     ]);
   });
 
-  it('keeps that cut once the Cellarman started again at the commit the rewind put the batch', () => {
+  it('keeps that cut once the Cellarman started again at the commit the rewind put the batch', async () => {
     const events = [
       ...twoRounds,
       rewoundTo('implement', INSIDE),
       ...attemptOf('implement', 2, INSIDE, { outcome: failed }),
     ];
-    assert.deepEqual(commitsOf(events), [
+    assert.deepEqual(await commitsOf(events, lineOfRounds), [
       { from: START, to: T1 },
       { from: CODE, to: INSIDE },
     ]);
   });
 
-  it('cuts the last round before the one the Gauger starts at the commit a rewind to it put the batch inside', () => {
+  it('cuts the last round before the one the Gauger starts at the commit a rewind to it put the batch inside', async () => {
     const events = [
       ...twoRounds,
       rewoundTo('gauge', INSIDE),
       ...attemptOf('gauge', 3, INSIDE, { tip: T3 }),
     ];
-    assert.deepEqual(commitsOf(events), [
+    const history = { ...lineOfRounds, [T3]: INSIDE };
+    assert.deepEqual(await commitsOf(events, history), [
       { from: START, to: T1 },
       { from: CODE, to: INSIDE },
       { from: INSIDE, to: T3 },
+    ]);
+  });
+});
+
+// Each row is a rewind of the batch at `commit` to `step`, after `twoRounds` and, when `cellarman`
+// says so, the Cellarman's second attempt, which ran after the last round and wrote the code
+// `AFTER` ends. `kept` is what the Gauger's commits are afterwards (ADR 1798a).
+describe('stepCommits: where a rewind put the batch, by ancestry (ADR 1798a)', () => {
+  const rounds = {
+    first: { from: START, to: T1 },
+    second: { from: CODE, to: T2 },
+    cut: { from: CODE, to: INSIDE },
+  };
+  const rows: {
+    name: string;
+    step: string;
+    commit: string;
+    cellarman: boolean;
+    kept: { from: string; to: string }[];
+    unchanged?: true;
+  }[] = [
+    {
+      name: 'in the Cellarman’s code after the last round, which the last round does not hold',
+      step: 'implement',
+      commit: AFTER,
+      cellarman: true,
+      kept: [rounds.first, rounds.second],
+    },
+    {
+      name: 'in the Cellarman’s code between the two rounds, which no round holds',
+      step: 'implement',
+      commit: BETWEEN,
+      cellarman: false,
+      kept: [rounds.first],
+    },
+    {
+      name: 'in the last round',
+      step: 'implement',
+      commit: INSIDE,
+      cellarman: true,
+      kept: [rounds.first, rounds.cut],
+      unchanged: true,
+    },
+    {
+      name: 'at the tip of the last round',
+      step: 'implement',
+      commit: T2,
+      cellarman: true,
+      kept: [rounds.first, rounds.second],
+      unchanged: true,
+    },
+    {
+      name: 'at the start of the last round',
+      step: 'gauge',
+      commit: CODE,
+      cellarman: false,
+      kept: [rounds.first],
+      unchanged: true,
+    },
+  ];
+
+  for (const { name, step, commit, cellarman, kept, unchanged } of rows) {
+    const regression = unchanged === true ? ': regression test' : '';
+    // The attempt the rewind schedules: the next one of its step, after those of `twoRounds` and the Cellarman's second.
+    const nextAttempt = step === 'gauge' || cellarman ? 3 : 2;
+    for (const next of [false, true]) {
+      it(`rewound to the ${step} step ${name}, ${next ? 'once its next attempt ran' : 'before it ran'}${regression}`, async () => {
+        const events = [
+          ...twoRounds,
+          ...(cellarman ? attemptOf('implement', 2, T2, { outcome: failed }) : []),
+          rewoundTo(step, commit),
+          ...(next ? attemptOf(step, nextAttempt, commit, { outcome: failed }) : []),
+        ];
+        assert.deepEqual(await commitsOf(events, lineOfRounds), kept);
+      });
+    }
+  }
+
+  it('keeps a round of the run after the rewind when a recipe is chosen after it', async () => {
+    const events = [
+      ...twoRounds,
+      rewoundTo('gauge', START),
+      ...attemptOf('gauge', 3, START, { tip: T3 }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'deep-brew', reason: 'label' }),
+    ];
+    assert.deepEqual(await commitsOf(events, { ...lineOfRounds, [T3]: START }), [
+      { from: START, to: T3 },
     ]);
   });
 });
