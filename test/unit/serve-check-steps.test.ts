@@ -11,6 +11,7 @@ import type { WorktreeMerge } from '../../src/engine/base-merge.ts';
 import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { ExecOptions, ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -23,11 +24,6 @@ import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 describe('runServe', () => {
   const f = serveFixture();
   const { shell } = f;
-
-  /** A brewed pull request opens as a draft, which no whole-suite check of its merged tree reads. */
-  const markReady = (): void => {
-    for (const pull of f.api.pulls) pull.draft = false;
-  };
 
   describe('a recipe with a check step (ADR 0069)', () => {
     const outsideSandbox =
@@ -294,7 +290,6 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
-            markReady();
             if (checked().length > 0 || f.calls.length > 60) f.controller.abort();
           },
         }),
@@ -318,7 +313,7 @@ describe('runServe', () => {
       });
     });
 
-    it("holds the whole-suite check of a draft pull request's merged tree, merge-tree tested all the while, until it is marked ready", async () => {
+    it('holds the whole-suite check of a draft a person holds, merge-tree tested all the while, until it is marked ready (ADR 1818)', async () => {
       const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
       log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
       log.issue(
@@ -372,6 +367,27 @@ describe('runServe', () => {
             // The serve fixture holds batch 12-1's pull request too: the one under test is batch 13-1's.
             const pull = f.api.pulls.find((each) => each.head.includes('/13-1/'));
             if (pull !== undefined) waits += 1;
+            // Foedrum marked the pull request ready, so the draft it is on the code host is a person's.
+            if (pull !== undefined && waits === 1) {
+              const url = `https://github.com/${pull.repo}/pull/${pull.number}`;
+              const brief = { batchId: '13-1', effect: 'brief.1' };
+              const marked = { batchId: '13-1', effect: 'brief.1.ready.1' };
+              const applied = (key: typeof brief, result: unknown) =>
+                log.issue(
+                  {
+                    kind: 'record',
+                    event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
+                  },
+                  t0,
+                );
+              applied(brief, {
+                comment: 1,
+                pullRequest: url,
+                head: FAKE_COMMIT,
+                digest: '1'.repeat(16),
+              });
+              applied(marked, { ready: true });
+            }
             if (pull !== undefined && waits === 12) {
               held = { draft: pull.draft, merges, trees: [...trees] };
               pull.draft = false;
@@ -450,7 +466,6 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
-            markReady();
             if (f.calls.length > 80) f.controller.abort();
           },
         }),
@@ -540,7 +555,6 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
-            markReady();
             if (f.calls.length > 80) f.controller.abort();
           },
         }),

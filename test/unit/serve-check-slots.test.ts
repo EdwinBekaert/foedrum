@@ -49,11 +49,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     progress: () => undefined,
   };
 
-  /** A brewed pull request opens as a draft, which no whole-suite check of its merged tree reads. */
-  const markReady = (): void => {
-    for (const pull of f.api.pulls) pull.draft = false;
-  };
-
   const order = (log: ReturnType<typeof createCommandLog>, issue: number, recipe: string) => {
     const batchId = `${issue}-1`;
     log.issue({ kind: 'order', batchId, order: { issue } }, t0);
@@ -138,7 +133,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
         mergedTree: () => async (_head, _tip, use) => use(mergedRoot),
         wait: async () => {
           f.calls.push('wait');
-          markReady();
           ticks += 1;
           const state = log.state();
           if (state.batches.get('13-1')?.lane.kind === 'on_tap' && !state.batches.has('14-1')) {
@@ -426,7 +420,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
           mergedTree: () => async (_head, _tip, use) => use(mergedRoot),
           wait: async () => {
             f.calls.push('wait');
-            markReady();
             const state = log.state();
             if (state.batches.get('13-1')?.lane.kind === 'on_tap' && !state.batches.has('14-1')) {
               order(log, 14, 'tasting');
