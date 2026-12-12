@@ -216,6 +216,15 @@ describe('affectedTests', () => {
       assert.deepEqual(affectedTests([prompt], texts), some());
     });
 
+    it('reaches no test that names a path part which only starts with brewers, in either quote', () => {
+      const texts = tree({
+        ...recipes,
+        'test/unit/single.test.ts': "const dir = join(root, 'brewers-old');\n",
+        'test/unit/double.test.ts': 'const dir = join(root, "brewers2");\n',
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some());
+    });
+
     it('reaches no test file when no test names the prompt or its folder', () => {
       assert.deepEqual(affectedTests([prompt], tree(recipes)), some());
     });
