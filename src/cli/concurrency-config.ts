@@ -92,9 +92,7 @@ export const setConcurrency = (
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const edits: { start: number; end: number; insert: string }[] = [];
   const added: string[] = [];
-  const wanted = { concurrency: change.concurrency, checkConcurrency: change.checkConcurrency };
-  for (const [key, count] of Object.entries(wanted)) {
-    if (count === undefined) continue;
+  for (const [key, count] of Object.entries(change)) {
     const found = values.get(key);
     // JSON writes a count that is no number as null, which the schema refuses by its name.
     const value = JSON.stringify(count);
