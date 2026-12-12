@@ -1195,10 +1195,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   /**
    * The inputs a finished attempt read, made again, with the batch, the brewer and the worktree they
-   * were made for. A brewer that reads house-yeast rules is let through only when `ruled`: its
-   * caller makes them, as a plan of a fresh attempt does.
+   * were made for. `proofTree` is the worktree of a prove attempt, which reads the files the
+   * original read at its commit and makes the house-yeast rules a brewer reads; with none, a brewer
+   * that reads rules is refused.
    */
-  const rebuilt = async (ref: AttemptRef, ruled: boolean) => {
+  const rebuilt = async (ref: AttemptRef, proofTree?: string) => {
     const batch = state().batches.get(ref.batchId);
     const original = batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
     const found = brewerOf(ref);
@@ -1228,7 +1229,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,
       );
     }
-    if (addsInputs.has(found.brewer.output.schema) || (found.brewer.houseYeast && !ruled)) {
+    if (
+      addsInputs.has(found.brewer.output.schema) ||
+      (found.brewer.houseYeast && proofTree === undefined)
+    ) {
       throw new Error(
         `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the change, earlier findings, the Brewery's rules), which a rebuild cannot make as they were`,
       );
@@ -1262,7 +1266,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         attempt === undefined
           ? brewers.find(recipe, id)
           : brewerOf({ batchId: ref.batchId, stepId: id, attempt }),
-      own.path,
+      proofTree ?? own.path,
       found.lenses,
       undefined,
       found.choices,
@@ -1313,6 +1317,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const proofInputs = async (
     batch: Batch,
     { proposal, source }: Proof,
+    worktree: string,
   ): Promise<Awaited<ReturnType<typeof inputsFor>>> => {
     // The id names the rule's file in the prompt: it must be a path segment.
     const lesson = [...batch.steps.values()]
@@ -1333,7 +1338,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     }
     const ran = await rebuilt(
       { batchId: source.batch, stepId: source.step, attempt: source.attempt },
-      true,
+      worktree,
     );
     const { houseYeast } = options;
     // A brewer with no lens writes the change: it follows every lens's rules.
@@ -1382,7 +1387,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const worktree = own ?? { path: session.worktree };
       const recipe = attemptRecipeOf(state(), ref) ?? '';
       const found = brewerOf(ref);
-      if (found === undefined) throw new Error(`recipe ${recipe} has no step ${stepId}`);
+      if (found === undefined) {
+        // A prove attempt's brewer is its source's, in the source's recipe.
+        const of = brewerRefOf(state(), ref);
+        throw new Error(`recipe ${attemptRecipeOf(state(), of) ?? ''} has no step ${of.stepId}`);
+      }
       const proof = proofOf(state(), ref);
       // A resumed session holds the inputs its first attempt read and the answers of the rounds
       // before, so an answered attempt gets this round's alone. Only a retry or an answered attempt
@@ -1420,10 +1429,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               metByRoute(batch, stepId),
             );
       // A resumed session reads no inputs again, but hears the comments made since it last read
-      // them, when any prompt reaches it and it reads the order at all.
+      // them, when any prompt reaches it and it reads the order at all. A prove attempt hears none:
+      // its batch's issue is not the order its brewer reads.
       const orderInput = found.brewer.inputs.find(({ from }) => from === 'order');
       const hears =
         resumes !== undefined &&
+        proof === undefined &&
         step !== undefined &&
         orderInput !== undefined &&
         options.opensResumed !== true;
@@ -1438,7 +1449,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         resumes === undefined
           ? proof === undefined
             ? await inputsFor(batch, ref, found, worktree, checkouts)
-            : await proofInputs(batch, proof)
+            : await proofInputs(batch, proof, worktree.path)
           : {
               inputs: [
                 latest,
@@ -1609,6 +1620,6 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
-    rebuildInputs: async (ref) => (await rebuilt(ref, false)).inputs,
+    rebuildInputs: async (ref) => (await rebuilt(ref)).inputs,
   };
 }

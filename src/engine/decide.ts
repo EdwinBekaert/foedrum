@@ -3135,16 +3135,22 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 }
 
 /**
- * `batch` with the attempts of `stepId` that prove another proposal than `attempt`, or the same one
- * for an earlier round of its list, left out: the prove attempts of one step run side by side, and
- * each rule has retries of its own in each round (ADR 1192e).
+ * `batch` with the attempts of `stepId` that prove another proposal or another source than
+ * `attempt`, or the same ones for an earlier round of its list, left out: the prove attempts of
+ * one step run side by side, and each rule on each source has retries of its own in each round
+ * (ADR 1192e).
  */
 function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
   const step = batch.steps.get(stepId);
-  const proposal = step?.attempts.get(attempt)?.proof?.proposal;
-  if (step === undefined || proposal === undefined) return batch;
+  const proof = step?.attempts.get(attempt)?.proof;
+  if (step === undefined || proof === undefined) return batch;
   const own = [...step.attempts].filter(
-    ([, each]) => each.proof?.proposal === proposal && inListRound(batch, recipe, stepId, each),
+    ([, each]) =>
+      each.proof?.proposal === proof.proposal &&
+      each.proof.source.batch === proof.source.batch &&
+      each.proof.source.step === proof.source.step &&
+      each.proof.source.attempt === proof.source.attempt &&
+      inListRound(batch, recipe, stepId, each),
   );
   return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }

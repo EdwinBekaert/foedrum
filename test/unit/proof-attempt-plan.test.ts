@@ -469,3 +469,125 @@ describe('createAttemptPlans: what a prove attempt records and a brewer without 
     assert.deepEqual(gitCalls, []);
   });
 });
+
+describe('createAttemptPlans: a prove attempt that resumes a session (ADR 1192g)', () => {
+  const resumedId = ['1a2b3c4d', 'd9cb', '469f', 'a165', '70867728951f'].join('-');
+  const retryRef = { batchId: 'b1', stepId: 'prove', attempt: 2 };
+  /** prove#1 failed, and prove#2 proves the same source in a session that resumes its session. */
+  const retried = (): Event[] => {
+    const path = treeOf('b1', 'prove', 2);
+    return [
+      ...proving([wanted]),
+      eventBuilders['step.finished']({
+        ...proveRef,
+        at: hour(17),
+        outcome: { kind: 'failed', retryable: true, reason: 'tool crashed' },
+      }),
+      eventBuilders['step.scheduled']({ ...retryRef, deadlineAt, retry: true }),
+      proofChosenEvent({
+        ...retryRef,
+        proposal,
+        source: { batch: '12-1', step: 'note', attempt: 1 },
+      }),
+      eventBuilders['step.started']({
+        ...retryRef,
+        at: hour(18),
+        session: { id: resumedId, agent: 'claude_sub', resumes: sessionId, worktree: path },
+        worktree: { repo: 'acme/api', path, branch: 'foedrum/b1/prove/2', commit: head },
+      }),
+    ];
+  };
+
+  it("hears no comment: its batch's issue is not the order its brewer reads", async () => {
+    const { plans } = setup([...source, ...retried()]);
+    const planned = await plans.plan({ ref: retryRef, limits: plans.limits(retryRef) });
+    assert.equal(planned.call.session.kind, 'resume');
+    assert.ok(!/Comment \d\./.test(planned.prompt), planned.prompt);
+  });
+});
+
+describe('createAttemptPlans: a prove attempt reads a file input in its own worktree (ADR 1192g)', () => {
+  const withFile = loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/amber.jsonc',
+        text: recipeText('amber', [brewerStep('note', 'scribe')], { testFirst: false }),
+      },
+      {
+        path: 'recipes/learn.jsonc',
+        text: recipeText('learn', [
+          brewerStep('crop', 'cropper', { chooses: 'proposals' }),
+          { id: 'prove', prove: 'crop' },
+        ]),
+      },
+    ],
+    brewers: [
+      {
+        path: 'brewers/scribe.md',
+        text: brewerText('scribe', {
+          output: { doc: 'note.md', schema: 'outDoc' },
+          inputs: [{ name: 'spec', from: 'file:docs/spec.md' }],
+        }),
+      },
+      {
+        path: 'brewers/cropper.md',
+        text: brewerText('cropper', { output: { doc: 'crop.md', schema: 'learningList' } }),
+      },
+    ],
+  });
+  assert.ok(withFile.valid, withFile.valid ? '' : withFile.problems.join('\n'));
+
+  it("reads it where the prove attempt's worktree stands, not in the worktree of the attempt it proves", async () => {
+    const reads: { file: string; root: string }[] = [];
+    const events = [...source, ...proving([wanted])];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: withFile.brewers,
+      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      sandbox: false,
+      workRoot,
+      env: { base: {}, forced: {} },
+      platform: 'linux',
+      orderText: async () => body,
+      orderComments: async () => [],
+      git: repository(),
+      houseYeast: { files: [], keptIn: () => 'repo' },
+      files: {
+        read: (file, _maxBytes, root) => {
+          reads.push({ file, root });
+          return copy('The spec at the commit.');
+        },
+        makeFolder: () => {},
+      },
+      random: () => Buffer.from(nonce, 'hex'),
+    });
+    const { prompt } = await plans.plan({ ref: proveRef, limits: plans.limits(proveRef) });
+    const own = treeOf('b1', 'prove', 1);
+    assert.deepEqual(reads, [{ file: join(own, 'docs', 'spec.md'), root: own }]);
+    assert.deepEqual(
+      blocksOf(prompt, 'spec').map(({ text }) => text),
+      ['The spec at the commit.'],
+    );
+  });
+});
+
+describe("createAttemptPlans: a prove attempt whose source's step its recipe lost (ADR 1192g)", () => {
+  it("names the source's recipe and step, not the prove attempt's", async () => {
+    const lost = proving([wanted]).map((event) =>
+      event.type === 'proof.chosen'
+        ? proofChosenEvent({
+            ...proveRef,
+            proposal,
+            source: { batch: '12-1', step: 'retired', attempt: 1 },
+          })
+        : event,
+    );
+    const { plans } = setup([...source, ...lost]);
+    await assert.rejects(
+      plans.plan({ ref: proveRef, limits: plans.limits(proveRef) }),
+      /recipe amber has no step retired/,
+    );
+  });
+});
