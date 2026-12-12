@@ -774,6 +774,18 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
     assert.doesNotMatch(textOf(replayed.rebuilt, 'learnings') ?? '', /Never read after/);
   });
 
+  it('holds the line of a batch that handed over at the very moment the original started', async () => {
+    const replayed = await crop({
+      before: [
+        ...handed('1-1', 2, ['Name every stub in the order']),
+        ...handed('3-1', 10, ['Handed over as the cropper started']),
+        ...ordered(),
+      ],
+    });
+    assertSameRead(replayed, names);
+    assert.match(textOf(replayed.rebuilt, 'learnings') ?? '', /Handed over as the cropper started/);
+  });
+
   it('holds no line a later attempt of a batch the original ran in handed over', async () => {
     const replayed = await crop({
       after: ({ events }) => {
@@ -803,6 +815,40 @@ describe("rebuildInputs replays the inputs of a Brewery order's attempt, in its 
     const { prompt } = await plans.plan({ ref: ref('brew'), limits: plans.limits(ref('brew')) });
     assert.match(prompt, /Read by the next cropper/);
     assert.match(prompt, /Name every stub in the order/);
+  });
+});
+
+describe('rebuildInputs leaves out what the engine tells a retry on its own', () => {
+  const loaded = loadedOf([brewerStep('brew', 'sampler')], [brewerOf('sampler', [asked.order])]);
+  const scanned = 'the secret scan found a key-shaped value in src/config.ts';
+  /** brew#1 failed the secret scan, and brew#2, a retry of it, started. */
+  const retrying = (): Event[] => [
+    ...ordered(),
+    ...brewed(ref('brew', 1), 6, undefined),
+    eventBuilders['step.finished']({
+      ...ref('brew', 1),
+      at: hour(7),
+      outcome: { kind: 'failed', retryable: true, reason: scanned, secrets: true },
+    }),
+  ];
+
+  it("rebuilds a retry's order alone, with no word of the scan that failed the attempt before it: regression test", async () => {
+    const replayed = await replay({
+      loaded,
+      before: retrying(),
+      original: [
+        eventBuilders['step.scheduled']({ ...ref('brew', 2), deadlineAt, retry: true }),
+        ...brewed(ref('brew', 2), 10, undefined).slice(1),
+      ],
+      ref: ref('brew', 2),
+      finishedAt: 11,
+    });
+    assert.match(replayed.original.prompt, /The secret scan failed the attempt before this one/);
+    assertSameRead(replayed, ['order']);
+    assert.deepEqual(
+      replayed.rebuilt.map(({ source }) => source.kind),
+      ['issue-body'],
+    );
   });
 });
 
