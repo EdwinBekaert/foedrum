@@ -494,6 +494,27 @@ describe('rebuildInputs replays the inputs a Cellarman read, in its second round
     assert.equal(textOf(replayed.rebuilt, 'tests'), '# Tests of the first round');
   });
 
+  it('reads the Gauger copy of an attempt that finished at the very moment the original started', async () => {
+    const replayed = await run({
+      before: [
+        ...subOrder(),
+        ...brewed(ref('map'), 5, 6, { commit: 'a'.repeat(40) }),
+        ...brewed(ref('gauge'), 7, 8),
+        ...brewed(ref('implement'), 9, 10, { output: firstRound }),
+        ...brewed(ref('gauge', 2), 10, 11),
+      ],
+      disk: {
+        ...mapped(),
+        [join(treeOf('gauge', 1), 'gauge.md')]: copy('# Tests of the first round'),
+        [keptAs('12-1', 'gauge', 1)]: copy('# Tests of the first round'),
+        [join(treeOf('gauge', 2), 'gauge.md')]: copy('# Tests of the rewound round'),
+        [keptAs('12-1', 'gauge', 2)]: copy('# Tests of the rewound round'),
+      },
+    });
+    assertSameRead(replayed, names);
+    assert.equal(textOf(replayed.rebuilt, 'tests'), '# Tests of the rewound round');
+  });
+
   it("leaves out the sections of a round that finished after the original's own started", async () => {
     const replayed = await run({
       after: ({ events }) => {
