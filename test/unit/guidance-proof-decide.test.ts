@@ -256,7 +256,7 @@ describe('decide: the end of a list chooses a proof for a guidance change that c
     ['of a batch the store lacks', [], cite('999-1')],
   ];
   for (const [what, events, source] of unprovable) {
-    it(`never chooses a source ${what}`, () => {
+    it(`never proves a guidance change by a source ${what}`, () => {
       const proposals = [guidance('bad-source', [source]), guidance('good-source', [cite('7-1')])];
       const ended = decided(
         [...switchedBatch('7-1', 7), ...events, ...cropping()],
@@ -334,7 +334,7 @@ describe('decide: the Innkeeper ends its proof with a question, which is no stop
     assert.deepStrictEqual(scheduledIn(last), []);
   });
 
-  it('goes on to the step after the prove step when a person answers the list it proved', () => {
+  it('goes on to the step after the prove step when a person answers a list of guidance changes the Innkeeper proved', () => {
     const events = proving();
     const first = decided(events, askedBy(1));
     const last = decided([...events, ...first], askedBy(2));
