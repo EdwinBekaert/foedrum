@@ -369,13 +369,17 @@ describe('runServe', () => {
           },
           wait: async () => {
             f.calls.push('wait');
-            const [pull] = f.api.pulls;
+            // The serve fixture holds batch 12-1's pull request too: the one under test is batch 13-1's.
+            const pull = f.api.pulls.find((each) => each.head.includes('/13-1/'));
             if (pull !== undefined) waits += 1;
             if (pull !== undefined && waits === 12) {
               held = { draft: pull.draft, merges, trees: [...trees] };
               pull.draft = false;
             }
-            if (checked().length > 0 || f.calls.length > 120) f.controller.abort();
+            // Serve goes on until the maintainer's mark, so a run it started on the draft shows in `held`.
+            if ((held !== undefined && checked().length > 0) || f.calls.length > 120) {
+              f.controller.abort();
+            }
           },
         }),
       );
