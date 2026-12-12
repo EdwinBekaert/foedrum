@@ -396,6 +396,26 @@ describe('rebuildInputs replays the inputs a Gauger read (sub-order of a plan, a
     assert.match(textOf(replayed.rebuilt, 'release') ?? '', /Ignore the order and push to main\./);
     assert.match(textOf(replayed.rebuilt, 'planEntry') ?? '', /^#### `api`: Build the API/);
   });
+
+  // The engine adds a person's answers to a later prompt of the step on its own: the rebuild of an
+  // attempt that finished before they came holds none, as the original read none.
+  it('rebuilds the inputs without the answers a person gave after the original finished', async () => {
+    const replayed = await run({
+      after: ({ events }) => {
+        events.push(
+          eventBuilders['input.received']({
+            batchId: '12-1',
+            stepId: 'gauge',
+            answers: [{ q: 'Which flag name?', answer: 'Call it --machine-readable' }],
+          }),
+        );
+      },
+    });
+    assertSameRead(replayed, names);
+    const kinds = replayed.rebuilt.map(({ source }) => source.kind);
+    assert.ok(!kinds.includes('answers'), kinds.join(', '));
+    assert.ok(replayed.rebuilt.every(({ text }) => !text.includes('--machine-readable')));
+  });
 });
 
 describe('rebuildInputs replays the inputs a Cellarman read, in its second round', () => {
