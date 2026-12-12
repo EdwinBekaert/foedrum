@@ -14,6 +14,6 @@ The red proof asked such a round for a failing test it cannot write, or ran it a
 - A round that changed nothing and did not start on code is proven red as before. Checks 1, 2, 3 and 5 of the red proof hold for every round: a load error, a skip in an added line, a test file the batch does not hold are refused.
 
 ## Consequences
-- A rewind round with no note that starts on code may remove a line the run before added: it has no first round to compare with, as with a note (ADR 1639).
+- A rewind round with no note that starts on code is compared with the run's first round, as a round a route sent back is: one that removes a line the first round added is proven red. Only a rewind with a note asks for the batch's own tests to be rewritten (ADR 1639).
 - `sentBackRound` names a rewind round with no note only when asked (`withoutNote`), and says `noted: false`; its other callers read it as before.
 - Code: `judgeMapped` in `src/checks/red-proof.ts`, `sentBackOf` in `src/checks/mapped-proof.ts`, `sentBackRound` in `src/checks/step-commits.ts`.

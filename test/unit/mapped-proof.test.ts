@@ -1429,6 +1429,20 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
       assert.deepEqual(end.ending, green);
     });
 
+    it('refuses a round that rewrote a line the first round added, as nothing asked it to', async () => {
+      const weakened = edit(
+        'test/add.test.mjs',
+        '  assert.equal(add(1, 2), 3);',
+        '  assert.ok(true);',
+      );
+      const { end } = await prove({
+        ...around,
+        ...webWrote(passingAt(['test/add.test.mjs', 1])),
+        diffs: { ...around.diffs, [`${codeAt}..${tipOf(2)}`]: weakened },
+      });
+      assert.deepEqual(end.ending, green);
+    });
+
     it('refuses a round whose run places a test in a line the round added: regression test', async () => {
       const { end } = await prove({
         ...around,

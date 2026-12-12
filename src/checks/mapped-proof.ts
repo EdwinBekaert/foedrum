@@ -452,9 +452,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
-    // A round a rewind scheduled has no first round: it is asked to rewrite the batch's own tests.
-    if (round.first !== undefined) {
-      const firstChange = await readDiff(git, clone(repo), round.first, { signal });
+    // A round a rewind with a note scheduled is asked to rewrite the batch's own tests. One with no
+    // note asked for nothing, so it may not rewrite the first round's lines either.
+    const [opening] = rounds;
+    const firstRound =
+      round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
+    if (firstRound !== undefined) {
+      const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
       if ('error' in firstChange) {
         return blocked(
           'environment',
