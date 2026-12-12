@@ -2,6 +2,7 @@
 // runs again, the Brewery batch whose crop proposes the one rule that attempt is the source of, and
 // the recipes of both.
 
+import type { Attempt, State } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { AttemptReads, Event, Receipt } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
@@ -23,6 +24,11 @@ export const READ: AttemptReads = { brewer: 'b'.repeat(64), inputs: [], comments
 /** The attempts of the batch `12-1`, whose recipe `pale` crops, proves each rule once and acts. */
 export const CROP = { batchId: '12-1', stepId: 'crop', attempt: 1 };
 export const PROVE = { ...CROP, stepId: 'prove' };
+
+/** The prove attempts of batch 12-1 in `state`: the round of its list a mark is read from. */
+export const roundProofs = (state: State): Attempt[] => [
+  ...(state.batches.get(PROVE.batchId)?.steps.get(PROVE.stepId)?.attempts.values() ?? []),
+];
 
 /** The recipes of both batches; the prove step has one attempt, so a retryable failure sticks. */
 export const proofRecipes = () =>

@@ -9,7 +9,14 @@ import { learningQuestion, withProofMarks } from '../../src/engine/learning-list
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { cite, proposalOf } from '../helpers/learning-store.ts';
-import { listEvents, proofEvents, RULE, SOURCE, sourceEvents } from '../helpers/proof-store.ts';
+import {
+  listEvents,
+  proofEvents,
+  RULE,
+  roundProofs,
+  SOURCE,
+  sourceEvents,
+} from '../helpers/proof-store.ts';
 
 /** The events of a source and a proof of it, whose attempt ended with `outcome`. */
 const optionEndedWith = (outcome: StepOutcome): string => {
@@ -26,7 +33,7 @@ const optionEndedWith = (outcome: StepOutcome): string => {
     [],
     state,
   );
-  return withProofMarks(question, state, 2).options[0] ?? '';
+  return withProofMarks(question, state, roundProofs(state), 2).options[0] ?? '';
 };
 
 describe('learningQuestion: the mark of a proof that did not end with a result (ADR 1192h)', () => {

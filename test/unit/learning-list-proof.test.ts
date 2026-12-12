@@ -37,6 +37,7 @@ import {
   proofEvents,
   type Ran,
   RULE,
+  roundProofs,
   SAID,
   SOURCE,
   sourceEvents,
@@ -101,7 +102,12 @@ const rule = (sources = [SOURCE]) => proposalOf(RULE, 'A poll needs a deadline',
 /** The question of the list of the one rule, built by the check and marked with `repeats`. */
 const questionOf = (events: Event[], repeats = 2, sources = [SOURCE]): Question => {
   const state = fold(events);
-  return withProofMarks(learningQuestion([rule(sources)], [], state), state, repeats);
+  return withProofMarks(
+    learningQuestion([rule(sources)], [], state),
+    state,
+    roundProofs(state),
+    repeats,
+  );
 };
 
 const optionOf = (events: Event[], repeats = 2, sources = [SOURCE]): string =>
@@ -550,7 +556,7 @@ describe('learningQuestion: the proof marks only what the check and the store gi
   /** The question of one proposal, built from the store of a source and a proof, then marked. */
   const marked = (proposal: Proposed): Question => {
     const state = fold(store());
-    return withProofMarks(learningQuestion([proposal], [], state), state, 2);
+    return withProofMarks(learningQuestion([proposal], [], state), state, roundProofs(state), 2);
   };
 
   it('shows no mark of a rule whose source a proof can run but none has', () => {
@@ -734,7 +740,7 @@ describe('the list a person is asked once its proofs ended carries their marks a
     assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
   });
 
-  it('marks the rule by the proof of the same rule id that ended last, though it ran in another batch than this list', () => {
+  it("marks the rule by this list's own proof, not by a later proof of the same rule id in another batch", () => {
     const other = [
       ...listEvents('13-1', 13),
       ...proof({ handover: [SAID], finishedAt: '2026-10-15T13:00:00.000Z' }, 1, {
@@ -743,8 +749,8 @@ describe('the list a person is asked once its proofs ended carries their marks a
       }),
     ];
     const question = askedAfterProofs(2, PROOF_RAN, other);
-    assert.match(question.options[0] ?? '', /proof: mistake again/);
-    assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
+    assert.match(question.options[0] ?? '', /proof: mistake gone/);
+    assert.doesNotMatch(question.options[0] ?? '', /mistake again/);
   });
 });
 

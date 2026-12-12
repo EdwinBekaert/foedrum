@@ -1385,6 +1385,9 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
     const { lessonRepeats } = draft.context;
+    // This round's proofs only, as inListRound counts them: the list's latest attempt is this round.
+    const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
+    const round = attempts.filter((each) => each.proofAfter !== undefined && each.proofAfter > at);
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
@@ -1392,7 +1395,7 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
         lessonRepeats === undefined
           ? asked.outcome.questions
           : asked.outcome.questions.map((question) =>
-              withProofMarks(question, draft.state, lessonRepeats),
+              withProofMarks(question, draft.state, round, lessonRepeats),
             ),
     });
   } else {

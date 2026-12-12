@@ -226,25 +226,24 @@ const modelOf = (receipt: Receipt | undefined): string | undefined => {
 };
 
 /**
- * The prove attempt of the rule `id` that ended last, in any batch of `state`, among those no stop
- * cancelled: the one a person reads the rule's proof by.
+ * The attempt among `proofs`, this list round's prove attempts, of the rule `id` that ended last and
+ * no stop cancelled: the one a person reads the rule's proof by. Rule ids are the cropper's words,
+ * so another list's proof of the same id tested another text against another source.
  */
-const latestProof = (state: State, id: string): { ended: Finished; proof: Proof } | undefined => {
+const latestProof = (
+  proofs: Iterable<Attempt>,
+  id: string,
+): { ended: Finished; proof: Proof } | undefined => {
   let latest: { ended: Finished; proof: Proof } | undefined;
-  for (const batch of state.batches.values()) {
-    for (const step of batch.steps.values()) {
-      for (const ended of step.attempts.values()) {
-        const { proof } = ended;
-        if (
-          ended.phase === 'finished' &&
-          proof?.proposal === id &&
-          ended.outcome.kind !== 'cancelled' &&
-          (latest === undefined ||
-            Date.parse(ended.finishedAt) >= Date.parse(latest.ended.finishedAt))
-        ) {
-          latest = { ended, proof };
-        }
-      }
+  for (const ended of proofs) {
+    const { proof } = ended;
+    if (
+      ended.phase === 'finished' &&
+      proof?.proposal === id &&
+      ended.outcome.kind !== 'cancelled' &&
+      (latest === undefined || Date.parse(ended.finishedAt) >= Date.parse(latest.ended.finishedAt))
+    ) {
+      latest = { ended, proof };
     }
   }
   return latest;
@@ -257,9 +256,13 @@ const latestProof = (state: State, id: string): { ended: Finished; proof: Proof 
  * what it read that its source did not; or why it ran nothing, cut and quoted like handover evidence.
  * None while no proof of the rule has ended, or its source is not in the store.
  */
-const markOf = (state: State, { id, sources, recipe }: RuleLesson): string | undefined => {
+const markOf = (
+  state: State,
+  proofs: readonly Attempt[],
+  { id, sources, recipe }: RuleLesson,
+): string | undefined => {
   if (!sources.some((source) => provable(state, source, recipe))) return NO_PROVABLE_SOURCE;
-  const latest = latestProof(state, id);
+  const latest = latestProof(proofs, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
   if (ended.outcome.kind === 'failed') {
@@ -296,18 +299,20 @@ const markOf = (state: State, { id, sources, recipe }: RuleLesson): string | und
 };
 
 /**
- * `question` with the mark of each rule's proof after its option, and, with a repeat setting of 1,
- * the line that a proof of a single run may be luck (ADR 1192h).
+ * `question` with the mark of each rule's proof among `proofs`, the prove attempts of this round of
+ * its list, after its option, and, with a repeat setting of 1, the line that a proof of a single run
+ * may be luck (ADR 1192h).
  */
 export const withProofMarks = (
   question: Question,
   state: State,
+  proofs: readonly Attempt[],
   lessonRepeats: number,
 ): Question => ({
   ...question,
   options: question.options.map((option, at) => {
     const lesson = question.lessons?.[at];
-    const mark = lesson?.kind === 'rule' ? markOf(state, lesson) : undefined;
+    const mark = lesson?.kind === 'rule' ? markOf(state, proofs, lesson) : undefined;
     return mark === undefined ? option : `${option} ${mark}`;
   }),
   ...(lessonRepeats === 1

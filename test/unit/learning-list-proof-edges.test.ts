@@ -8,7 +8,14 @@ import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { cite, proposalOf } from '../helpers/learning-store.ts';
-import { listEvents, proofEvents, RULE, SOURCE, sourceEvents } from '../helpers/proof-store.ts';
+import {
+  listEvents,
+  proofEvents,
+  RULE,
+  roundProofs,
+  SOURCE,
+  sourceEvents,
+} from '../helpers/proof-store.ts';
 
 const optionOf = (events: Event[]): string => {
   const state = fold([...sourceEvents(), ...listEvents(), ...events]);
@@ -17,7 +24,7 @@ const optionOf = (events: Event[]): string => {
     [],
     state,
   );
-  return withProofMarks(question, state, 2).options[0] ?? '';
+  return withProofMarks(question, state, roundProofs(state), 2).options[0] ?? '';
 };
 
 describe('learningQuestion: the mark of the proof that ended last (ADR 1192h)', () => {
