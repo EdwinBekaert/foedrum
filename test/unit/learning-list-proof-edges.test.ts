@@ -5,18 +5,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
-import { learningQuestion } from '../../src/engine/learning-list.ts';
+import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { listEvents, proofEvents, RULE, SOURCE, sourceEvents } from '../helpers/proof-store.ts';
 
-const optionOf = (events: Event[]): string =>
-  learningQuestion(
+const optionOf = (events: Event[]): string => {
+  const state = fold([...sourceEvents(), ...listEvents(), ...events]);
+  const question = learningQuestion(
     [proposalOf(RULE, 'A poll needs a deadline', [SOURCE])],
     [],
-    fold([...sourceEvents(), ...listEvents(), ...events]),
-    2,
-  ).options[0] ?? '';
+    state,
+  );
+  return withProofMarks(question, state, 2).options[0] ?? '';
+};
 
 describe('learningQuestion: the mark of the proof that ended last (ADR 1192h)', () => {
   it('shows the proof that ended last, though an earlier one is numbered after it', () => {
