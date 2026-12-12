@@ -79,7 +79,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
-import { provableAttempt, readAccepted } from './learning-list.ts';
+import { provableAttempt, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -1386,10 +1386,16 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
+    const { lessonRepeats } = draft.context;
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
-      questions: asked.outcome.questions,
+      questions:
+        lessonRepeats === undefined
+          ? asked.outcome.questions
+          : asked.outcome.questions.map((question) =>
+              withProofMarks(question, draft.state, lessonRepeats),
+            ),
     });
   } else {
     continueAfter(draft, batchId, proveId);
