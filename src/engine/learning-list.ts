@@ -8,7 +8,7 @@ import type { AttemptReads, Receipt } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
 import type { Question } from '../schemas/step-outcome.ts';
-import type { Attempt, Proof, State } from './fold.ts';
+import type { Attempt, Proof, State, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
@@ -134,36 +134,69 @@ const lessonOf = (proposal: Proposed): Lesson => {
 
 type Finished = Extract<Attempt, { phase: 'finished' }>;
 type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
+type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
 
 /**
  * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
  * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
  * A cropper's model wrote the source: only what the store holds counts.
  */
-export const provable = (
-  state: State,
-  { batch, step, attempt }: LessonSource,
-  recipe: string,
-): boolean => {
+export const provable = (state: State, source: LessonSource, recipe: string): boolean =>
+  runnable(state, source)?.recipe === recipe;
+
+/** The attempt `source` names when a prove attempt can run it again, whatever its recipe. */
+const runnable = (state: State, { batch, step, attempt }: LessonSource): Finished | undefined => {
   const ran = state.batches.get(batch)?.steps.get(step);
   const found = ran?.attempts.get(attempt);
-  return (
-    ran !== undefined &&
+  return ran !== undefined &&
     found?.phase === 'finished' &&
-    found.recipe === recipe &&
     ranIn(ran, found) !== undefined &&
     found.read !== undefined &&
     found.proof === undefined
-  );
+    ? found
+    : undefined;
 };
+
+/**
+ * The Innkeeper's attempt of each batch among `sources` that has one, in the order they are cited
+ * (ADR 1193): the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
+ * runnable one that ended with a question, in a step `chooses` says chooses the recipe.
+ */
+export const innkeeperSources = (
+  state: State,
+  sources: readonly LessonSource[],
+  chooses: (recipe: string, step: string) => boolean,
+): LessonSource[] =>
+  sources.flatMap((cited) => {
+    const steps = state.batches.get(cited.batch)?.steps ?? [];
+    const found = [
+      cited,
+      ...[...steps].flatMap(([step, { attempts }]) =>
+        [...attempts.keys()].map((attempt) => ({ batch: cited.batch, step, attempt })),
+      ),
+    ].find((each) => {
+      const ran = runnable(state, each);
+      return (
+        ran?.outcome.kind === 'needs_input' &&
+        ran.recipe !== undefined &&
+        chooses(ran.recipe, each.step)
+      );
+    });
+    return found === undefined ? [] : [found];
+  });
 
 /** The inputs of one attempt alone: a proof never reads its source's, so they are no change. */
 const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note']);
+
+/** A guidance proof's own change is its `recipes` input. */
+const GUIDANCE_OWN_INPUTS = new Set([...OWN_INPUTS, 'recipes']);
 
 /** The most changed inputs a mark names; the rest are counted. */
 const MOST_CHANGES_SHOWN = 8;
 
 const NO_PROVABLE_SOURCE = 'proof: no provable source';
+
+const NO_INNKEEPER_ATTEMPT = 'proof: no Innkeeper attempt to compare';
 
 /** A proof that stopped to ask a question ran no further: it says neither again nor gone. */
 const NO_RESULT = 'proof: stopped to ask a question';
@@ -189,10 +222,13 @@ const differing = (before: Map<string, string>, after: Map<string, string>): str
   );
 
 /** The digests of the inputs of one attempt by name; those of a repeated name stay in their order. */
-const inputDigests = (inputs: AttemptReads['inputs']): Map<string, string> => {
+const inputDigests = (
+  inputs: AttemptReads['inputs'],
+  own: ReadonlySet<string>,
+): Map<string, string> => {
   const byName = new Map<string, string>();
   for (const { name, digest } of inputs) {
-    if (!OWN_INPUTS.has(name)) byName.set(name, `${byName.get(name) ?? ''},${digest}`);
+    if (!own.has(name)) byName.set(name, `${byName.get(name) ?? ''},${digest}`);
   }
   return byName;
 };
@@ -205,11 +241,19 @@ const commentDigests = (comments: AttemptReads['comments']): Map<string, string>
 const ruleDigests = (rules: AttemptReads['rules']): Map<string, string> =>
   new Map(rules.map(({ id, digest }) => [id, digest]));
 
-/** What `after` read that differs from `before`, as the mark names it; the rule `own` is no change. */
-const changesOf = (before: AttemptReads, after: AttemptReads, own: string): string[] => [
+/**
+ * What `after` read that differs from `before`, as the mark names it; the rule `own` and the inputs
+ * `ownInputs` are no change.
+ */
+const changesOf = (
+  before: AttemptReads,
+  after: AttemptReads,
+  own: string,
+  ownInputs: ReadonlySet<string>,
+): string[] => [
   ...(before.brewer === after.brewer ? [] : ['brewer prompt changed since']),
-  ...differing(inputDigests(before.inputs), inputDigests(after.inputs)).map((name) =>
-    name === 'order' ? 'issue text edited since' : `${name} changed since`,
+  ...differing(inputDigests(before.inputs, ownInputs), inputDigests(after.inputs, ownInputs)).map(
+    (name) => (name === 'order' ? 'issue text edited since' : `${name} changed since`),
   ),
   ...differing(commentDigests(before.comments), commentDigests(after.comments)).map(
     (comment) => `${comment} edited since`,
@@ -249,6 +293,39 @@ const latestProof = (
   return latest;
 };
 
+/** What the proof `ended` read or ran on that its source `ran` did not, as the mark names it. */
+const changesAfter = (
+  ran: Finished,
+  ended: Finished,
+  id: string,
+  ownInputs: ReadonlySet<string>,
+): string[] => {
+  const was = modelOf(ran.receipt);
+  const now = modelOf(ended.receipt);
+  return [
+    ...(ran.read === undefined || ended.read === undefined
+      ? []
+      : changesOf(ran.read, ended.read, id, ownInputs)),
+    ...(was === undefined || now === undefined || was === now
+      ? []
+      : [`model was ${was}, now ${now}`]),
+  ];
+};
+
+/** `head` and the first of `changes`, with how many more there were. */
+const withChanges = (head: string, changes: readonly string[]): string => {
+  const more = changes.length - MOST_CHANGES_SHOWN;
+  return [
+    head,
+    ...changes.slice(0, MOST_CHANGES_SHOWN),
+    ...(more > 0 ? [`and ${more} more changed`] : []),
+  ].join('; ');
+};
+
+/** A proof's failure reason, as its mark says it. */
+const failedMark = (reason: string): string =>
+  `proof: ${quoted(cutLine(withoutSecrets(reason, '', () => false)))}`;
+
 /**
  * What an option says of its rule's latest proof: no provable source when no source the rule cites
  * can be run again; else, after a proof ran, whether the mistake of its source came back (a handover
@@ -265,9 +342,7 @@ const markOf = (
   const latest = latestProof(proofs, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
-  if (ended.outcome.kind === 'failed') {
-    return `proof: ${quoted(cutLine(withoutSecrets(ended.outcome.reason, '', () => false)))}`;
-  }
+  if (ended.outcome.kind === 'failed') return failedMark(ended.outcome.reason);
   if (ended.outcome.kind === 'needs_input') return NO_RESULT;
   const { batch, step, attempt } = proof.source;
   const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
@@ -276,32 +351,65 @@ const markOf = (
   const again =
     (ended.handover ?? []).some((line) => ran.handover?.includes(line)) ||
     [...troubleOf(ended.receipt)].some((key) => before.has(key));
-  const was = modelOf(ran.receipt);
-  const now = modelOf(ended.receipt);
-  const changes = [
-    ...(ran.read === undefined || ended.read === undefined
-      ? []
-      : changesOf(ran.read, ended.read, id)),
-    ...(was === undefined || now === undefined || was === now
-      ? []
-      : [`model was ${was}, now ${now}`]),
-  ];
   const head = [
     again ? 'proof: mistake again' : 'proof: mistake gone',
     ...(ended.receipt === undefined ? [] : [counted(ended.receipt.turns, 'turn')]),
   ].join(', ');
-  const more = changes.length - MOST_CHANGES_SHOWN;
-  return [
-    head,
-    ...changes.slice(0, MOST_CHANGES_SHOWN),
-    ...(more > 0 ? [`and ${more} more changed`] : []),
-  ].join('; ');
+  return withChanges(head, changesAfter(ran, ended, id, OWN_INPUTS));
+};
+
+/** A recipe's name on one line, cut and kept free of secrets: a model's text, or a person's typing. */
+const recipeShown = (recipe: string): string =>
+  cutLine(withoutSecrets(recipe.replace(/\s+/g, ' '), '', () => false));
+
+/** The recipe an Innkeeper's attempt that ended with `outcome` suggests: its question's recommendation. */
+const suggestionOf = (outcome: Finished['outcome']): string | undefined =>
+  outcome.kind === 'needs_input' ? outcome.questions[0]?.recommended : undefined;
+
+/**
+ * What an option says of the latest proof of its guidance change (ADR 1193): no Innkeeper attempt
+ * when none a source cites can be asked again; else, after the proof asked the Innkeeper again, the
+ * recipe it suggests now, against the recipe a person switched the batch to, or against what its
+ * attempt suggested before, then what the proof read that its source did not, but for the `recipes`
+ * input it changed itself; or why it ran nothing, as a rule's does. None while no proof of the change
+ * has ended, or what it needs is not in the store.
+ */
+const guidanceMarkOf = (
+  state: State,
+  proofs: readonly Attempt[],
+  { id, sources }: GuidanceLesson,
+): string | undefined => {
+  // The mark has no recipes to say which step chooses one: the Innkeeper's is one that asked.
+  if (innkeeperSources(state, sources, () => true).length === 0) return NO_INNKEEPER_ATTEMPT;
+  const latest = latestProof(proofs, id);
+  if (latest === undefined) return undefined;
+  const { ended, proof } = latest;
+  if (ended.outcome.kind === 'failed') return failedMark(ended.outcome.reason);
+  const { batch, step, attempt } = proof.source;
+  const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+  if (ran?.phase !== 'finished') return undefined;
+  const now = suggestionOf(ended.outcome);
+  const was = suggestionOf(ran.outcome);
+  if (now === undefined || was === undefined) return undefined;
+  // The latest switch a person made: an answer that chose another recipe, or the recipe command.
+  const switched = state.batches
+    .get(batch)
+    ?.taught?.findLast(
+      (sign): sign is Extract<Taught, { kind: 'not-suggested' | 'recipe-command' }> =>
+        sign.kind === 'not-suggested' || sign.kind === 'recipe-command',
+    );
+  const shown = recipeShown(now);
+  const head =
+    switched === undefined
+      ? `proof: now suggests ${shown}, ${now === was ? 'same as before' : `was ${recipeShown(was)}`}`
+      : `proof: now suggests ${shown}, ${now === switched.recipe ? '' : `not ${recipeShown(switched.recipe)}, `}the recipe the person switched to`;
+  return withChanges(head, changesAfter(ran, ended, id, GUIDANCE_OWN_INPUTS));
 };
 
 /**
- * `question` with the mark of each rule's proof among `proofs`, the prove attempts of this round of
- * its list, after its option, and, with a repeat setting of 1, the line that a proof of a single run
- * may be luck (ADR 1192h).
+ * `question` with the mark of each rule's and each guidance change's proof among `proofs`, the prove
+ * attempts of this round of its list, after its option, and, with a repeat setting of 1, the line
+ * that a proof of a single run may be luck (ADR 1192h, ADR 1193).
  */
 export const withProofMarks = (
   question: Question,
@@ -312,7 +420,12 @@ export const withProofMarks = (
   ...question,
   options: question.options.map((option, at) => {
     const lesson = question.lessons?.[at];
-    const mark = lesson?.kind === 'rule' ? markOf(state, proofs, lesson) : undefined;
+    const mark =
+      lesson?.kind === 'rule'
+        ? markOf(state, proofs, lesson)
+        : lesson?.kind === 'guidance'
+          ? guidanceMarkOf(state, proofs, lesson)
+          : undefined;
     return mark === undefined ? option : `${option} ${mark}`;
   }),
   ...(lessonRepeats === 1

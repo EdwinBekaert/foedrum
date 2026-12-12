@@ -79,7 +79,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
-import { provable, readAccepted, withProofMarks } from './learning-list.ts';
+import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -1130,7 +1130,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       else settle(draft, batchId, group);
       return;
     }
-    case 'needs_input':
+    case 'needs_input': {
+      // The Innkeeper ends every attempt with a question, so the proof of a guidance change that
+      // asked it again is ended, not stopped (ADR 1193).
+      const proved = listProvedBy(recipe, stepId);
+      const proposal = batch.steps.get(stepId)?.attempts.get(attempt)?.proof?.proposal;
+      if (proved !== undefined && provesGuidance(batch, proved, proposal)) {
+        askProved(draft, batchId, proved, stepId);
+        return;
+      }
       if (proveRules(draft, batchId, stepId, ending.questions)) return;
       stick(draft, batchId, {
         kind: 'needs_input',
@@ -1140,6 +1148,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
       return;
+    }
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
       const blocked: StuckReason = {
@@ -1226,9 +1235,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
 }
 
 /**
- * Schedules a prove attempt of the prove step of `stepId` for each rule of its list, `questions`,
- * that cites a source a prove attempt can run again, the first it cites that one can: the list is
- * asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
+ * Schedules a prove attempt of the prove step of `stepId` for each rule or guidance change of its
+ * list, `questions`, that cites a source a prove attempt can run again, the first it cites that one
+ * can: the list is asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
  * recorded as skipped and schedules none.
  */
 function proveRules(
@@ -1248,7 +1257,7 @@ function proveRules(
   }
   const proofs = questions.flatMap((question) =>
     (question.lessons ?? []).flatMap(({ id }) => {
-      const [source] = provableSources(draft.state, question, id);
+      const [source] = provableSources(draft, question, id);
       return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
     }),
   );
@@ -1259,17 +1268,27 @@ function proveRules(
 const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
   a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
 
-/** The sources the rule `id` of `question` cites that a prove attempt can run again, in its order. */
-function provableSources(state: State, question: Question, id: string): ProposalSource[] {
+/**
+ * The sources the rule or guidance change `id` of `question` cites that a prove attempt can run
+ * again, in its order: for a guidance change, the Innkeeper's attempt of each batch it cites.
+ */
+function provableSources(draft: Draft, question: Question, id: string): ProposalSource[] {
   const lesson = question.lessons?.find((each) => each.id === id);
+  if (lesson?.kind === 'guidance') {
+    return innkeeperSources(
+      draft.state,
+      lesson.sources,
+      (recipe, step) => draft.context.recipes.find(recipe)?.choosesRecipe(step) === true,
+    );
+  }
   const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
   const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
-  return recipe === undefined ? [] : sources.filter((each) => provable(state, each, recipe));
+  return recipe === undefined ? [] : sources.filter((each) => provable(draft.state, each, recipe));
 }
 
 /**
- * Schedules the proof of the prove attempt `attempt` of `proveId` again, on the next source its rule
- * cites that a prove attempt can run and none of this round's attempts of that proof ran. Decide
+ * Schedules the proof of the prove attempt `attempt` of `proveId` again, on the next source its
+ * proposal cites that a prove attempt can run and none of this round's attempts of that proof ran. Decide
  * reads no brewer file, so what a prove attempt cannot run again (the inputs of its source's brewer,
  * a commit no clone has) shows only when that attempt ends unrun. Whether it scheduled one.
  */
@@ -1300,11 +1319,24 @@ function proveNext(
       : [],
   );
   const next = asked.outcome.questions
-    .flatMap((question) => provableSources(draft.state, question, proof.proposal))
+    .flatMap((question) => provableSources(draft, question, proof.proposal))
     .find((each) => !tried.some((was) => sameSource(was, each)));
   if (next === undefined) return false;
   schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
   return true;
+}
+
+/** Whether `proposal` is a guidance change of the list the latest attempt of `listed` asked. */
+function provesGuidance(batch: Batch, listed: string, proposal: string | undefined): boolean {
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  return (
+    asked?.phase === 'finished' &&
+    asked.outcome.kind === 'needs_input' &&
+    asked.outcome.questions.some(({ lessons = [] }) =>
+      lessons.some(({ id, kind }) => id === proposal && kind === 'guidance'),
+    )
+  );
 }
 
 /** The step whose list the prove step `proveId` proves, when it is one. */
@@ -1347,8 +1379,18 @@ function resumeProofs(
       latest.set(each.proof.proposal, each);
     }
   }
+  const listed = listProvedBy(recipe, proveId);
   for (const each of latest.values()) {
     if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
+    // A guidance change's proof ends with the Innkeeper's question: that is its result, not a stop.
+    if (
+      each.phase === 'finished' &&
+      each.outcome.kind === 'needs_input' &&
+      listed !== undefined &&
+      provesGuidance(batch, listed, each.proof?.proposal)
+    ) {
+      continue;
+    }
     const approved = approving?.attempt === each.attempt ? approving.approval : undefined;
     // The stop that held it is answered by now, whether the answer was a continue or a skip.
     if (approved === undefined && skipped(batch, proveId, each)) continue;
