@@ -263,22 +263,23 @@ describe('openDriver: the cleanup of an ended batch runs beside the tick (#345)'
     assert.deepStrictEqual(cleanedBatches(), ['b1']);
   });
 
-  it('says a cleanup that throws as the failing cleanup of its batch, and cleans it at a later drive', async () => {
-    const hand = handRunner();
+  it('says a cleanup whose lease read throws as the failing cleanup of its batch, and cleans it at a later drive', async () => {
     const manager = fakeWorktrees();
-    const clean = manager.clean.bind(manager);
-    let thrown = false;
-    manager.clean = async (claims, scope) => {
-      if (scope?.batchId !== undefined && !thrown) {
-        thrown = true;
-        throw new Error('git worktree remove failed: busy');
-      }
-      return clean(claims, scope);
+    // The second read of the leases in a drive is the cleanup's first, of the ended batch. A
+    // manager's own throw never gets here: createWorktreeCleanup turns it into a failed line.
+    let reads = Number.NEGATIVE_INFINITY;
+    let throws = true;
+    const faulty: EventStore = {
+      ...store,
+      currentLeases: (when) => {
+        if (throws && ++reads === 2) throw new Error('lease read failed');
+        return store.currentLeases(when);
+      },
     };
     order('b1');
-    const driver = await open({ runner: hand.runner, ...worktreesOf(manager) });
-    await driver.drive();
+    const driver = await open({ store: faulty, ...worktreesOf(manager) });
     cancel('b1');
+    reads = 0;
     await driver.drive();
     await driver.cleaning();
     assert.deepStrictEqual(
@@ -287,9 +288,11 @@ describe('openDriver: the cleanup of an ended batch runs beside the tick (#345)'
           ? [{ batchId: notice.batchId, pass: notice.pass, said: String(notice.error) }]
           : [],
       ),
-      [{ batchId: 'b1', pass: 'cleanup', said: 'Error: git worktree remove failed: busy' }],
+      [{ batchId: 'b1', pass: 'cleanup', said: 'Error: lease read failed' }],
     );
     assert.deepStrictEqual(cleanedBatches(), []);
+    assert.deepStrictEqual(scopesOf(manager), [{}]);
+    throws = false;
     await driver.drive();
     await driver.cleaning();
     assert.deepStrictEqual(cleanedBatches(), ['b1']);

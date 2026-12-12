@@ -1,6 +1,6 @@
 // The parts of a serve tick that a slow loop names (#1661): the state branch flush, the effects of
 // each batch (both passes added up), the ends of the attempts a drive collects, and the cleanup of
-// each ended batch, each timed as the drive of a batch is. Serve over a fake clock that only the
+// each ended batch, which runs beside the tick and is timed where it ends (#345). Serve over a fake clock that only the
 // waits and the one call a test makes slow move, so each loop takes the time a test gives it and no
 // real time passes (CLAUDE.md: no test holds the wall clock to a limit).
 
@@ -30,7 +30,7 @@ interface Slow {
   openPullRequest?: number;
   /** The first read of the tip of an attempt's branch, when its end is collected. */
   tip?: number;
-  /** The first cleanup of an ended batch. */
+  /** The first cleanup of an ended batch, which runs beside the tick and ends in a later one. */
   clean?: number;
 }
 
@@ -47,6 +47,17 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
       now += slow[call] ?? 0;
     };
     const stamped: string[] = [];
+    // A slow cleanup runs beside the tick (#345): it is held until the flush of a tick, and that
+    // flush waits for it, so the cleanup ends inside the loop whose line names it, not in the pause.
+    // A cleanup the drive itself waits for never sees that flush: it gives up after a few hundred
+    // macrotasks and `heldUntil` says so.
+    let cleanBegun = false;
+    let flushed = false;
+    let heldUntil: 'flush' | 'fallback' | undefined;
+    let cleanSettled: () => void = () => {};
+    const cleanDone = new Promise<void>((resolve) => {
+      cleanSettled = resolve;
+    });
     const base = f.shell();
     const gh = ghOver(f.api.fetch).exec;
     const shell = f.shell({
@@ -68,6 +79,10 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
         start: async () => ({ decision: 'ready' }),
         flush: async () => {
           lag('flush', true);
+          if (cleanBegun) {
+            flushed = true;
+            await cleanDone;
+          }
           return { kind: 'unchanged' };
         },
       }),
@@ -88,14 +103,32 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
           },
           // The cleanup at a driver's start covers every batch: only a batch's own is slow.
           clean: async (claims, scope) => {
-            if (scope?.batchId !== undefined) lag('clean');
-            return inner.clean(claims, scope);
+            if (scope?.batchId === undefined || slow.clean === undefined) {
+              return inner.clean(claims, scope);
+            }
+            cleanBegun = true;
+            for (let polls = 0; !flushed; polls++) {
+              if (polls >= 300) break;
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+            heldUntil = flushed ? 'flush' : 'fallback';
+            lag('clean');
+            try {
+              return await inner.clean(claims, scope);
+            } finally {
+              cleanSettled();
+            }
           },
         };
       },
     });
     const code = await runServe(f.setup, shell);
-    return { code, stamped, slowLines: stamped.filter((line) => SLOW_LINE.test(line)) };
+    return {
+      code,
+      stamped,
+      heldUntil,
+      slowLines: stamped.filter((line) => SLOW_LINE.test(line)),
+    };
   };
 
   /** The stored slowest parts of the last slow loop, as `part ms` or `part batch ms`. */
@@ -158,10 +191,13 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
 
   describe('the cleanup of an ended batch', () => {
     it('is named with its batch when it takes 61 s', async () => {
-      const { stamped, slowLines } = await served({ clean: 61 * SECOND });
+      const { stamped, slowLines, heldUntil } = await served({ clean: 61 * SECOND });
+      assert.equal(heldUntil, 'flush', 'the cleanup ran beside a tick, which went on to a flush');
       assert.equal(slowLines.length, 1, stamped.join('\n'));
-      assert.match(slowLines[0] ?? '', /slowest: .*cleanup 12-1 61 s/);
-      assert.ok(storedParts().includes('cleanup 12-1 61000'), storedParts().join(', '));
+      assert.match(slowLines[0] ?? '', /slowest: .*cleanup 12-1 (?:6[1-9]|[7-9]\d|\d{3,}) s/);
+      const stored = f.store.slowLoop()?.slowest.find(({ part }) => part === 'cleanup');
+      assert.equal(stored?.batchId, '12-1', storedParts().join(', '));
+      assert.ok((stored?.ms ?? 0) >= 61 * SECOND, storedParts().join(', '));
     });
   });
 
