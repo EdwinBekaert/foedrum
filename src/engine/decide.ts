@@ -6,6 +6,7 @@ import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-fold
 import {
   type Answer,
   type AttemptReads,
+  type BaselineRecord,
   type ClaudeReport,
   type CoverageListing,
   type Event,
@@ -267,6 +268,8 @@ export type EngineCommand =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** A Brett attempt's unmutated runs, in the order they ran. */
+      baselines?: readonly BaselineRecord[];
       /** What claude reported in its init event, when it came. */
       claude?: ClaudeReport;
       /** What a brewer's attempt took, once its stream was read. */
@@ -969,6 +972,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     coverage,
     unreported,
     mutants,
+    baselines,
     claude,
     receipt,
     houseYeast,
@@ -1027,6 +1031,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(unreported === undefined ? {} : { unreported }),
     ...(coverage === undefined ? {} : { coverage }),
     ...(mutants === undefined || mutants.length === 0 ? {} : { mutants: [...mutants] }),
+    ...(baselines === undefined ? {} : { baselines: [...baselines] }),
     ...(claude === undefined ? {} : { claude }),
     ...(receipt === undefined ? {} : { receipt }),
     ...(houseYeast === undefined ? {} : { houseYeast }),

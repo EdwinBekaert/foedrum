@@ -74,8 +74,24 @@ export type ReceiptLine = ({ kind: 'session' } & AttemptReceipt) | EngineLine;
 type Finished = Extract<Attempt, { phase: 'finished' }>;
 
 /**
+ * The test runs the engine made in a Brett attempt: each unmutated run, and each mutant's run that
+ * took time. A mutant that never ran, and a verdict a later round kept, took none.
+ */
+export const testRunsOf = ({
+  mutants = [],
+  baselines = [],
+}: Pick<Finished, 'mutants' | 'baselines'>): { durationMs: number }[] => [
+  ...baselines,
+  ...mutants.filter(({ durationMs }) => durationMs > 0),
+];
+
+/** The time the `runs` took together, in milliseconds. */
+export const timeOf = (runs: readonly { durationMs: number }[]): number =>
+  runs.reduce((total, { durationMs }) => total + durationMs, 0);
+
+/**
  * The engine's own work in `ended`: its repository's setup, its other readings (a check step's
- * checks), and Brett's mutant runs; a check that skipped never ran, and takes no time.
+ * checks), and Brett's test runs; a check that skipped never ran, and takes no time.
  */
 const engineLines = (
   stepId: string,
@@ -84,8 +100,6 @@ const engineLines = (
   const ran = (ended.readings ?? []).flatMap((reading) =>
     reading.result === 'skipped' ? [] : [reading],
   );
-  const timeOf = (readings: readonly { durationMs: number }[]) =>
-    readings.reduce((total, { durationMs }) => total + durationMs, 0);
   const setup = ran.filter((reading) => reading.setup === true);
   const checks = ran.filter((reading) => reading.setup !== true);
   const mutants = ended.mutants ?? [];
@@ -99,7 +113,12 @@ const engineLines = (
       ...(mutants.length === 0
         ? []
         : [
-            { kind: 'mutants', ...at, count: mutants.length, durationMs: timeOf(mutants) } as const,
+            {
+              kind: 'mutants',
+              ...at,
+              count: mutants.length,
+              durationMs: timeOf(testRunsOf(ended)),
+            } as const,
           ]),
     ],
   };

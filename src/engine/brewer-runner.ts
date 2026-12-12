@@ -4,6 +4,7 @@
 
 import type {
   AttemptReads,
+  BaselineRecord,
   CoverageListing,
   GravityReading,
   HeardComments,
@@ -113,6 +114,8 @@ export interface AttemptEnd {
   unreported?: UnreportedTests;
   /** A Brett attempt's mutants, with what the engine's runs found. */
   mutants?: readonly MutantRecord[];
+  /** A Brett attempt's unmutated runs, in the order they ran. */
+  baselines?: readonly BaselineRecord[];
   /** The house-yeast rules the attempt's plan gave it. */
   houseYeast?: HouseYeastSelection;
   /** The highest comment id per issue the attempt's plan told it. */
