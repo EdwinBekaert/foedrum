@@ -124,7 +124,7 @@ An input from a step the recipe the attempt was scheduled under does not have is
 So a Brewery's own Nip or Deep-brew without the Maltster's `map` step brews as before, and its Gauger, Cellarman and Finer read no code map ([ADR 0395](../../adr/0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md)).
 An input that names a check, an action or a group of the recipe is a mistake in the brewer's file: its attempt fails, saying the step is no brewer's step and has no out doc (`inputsOf`, `src/brewers/attempt-plan.ts`).
 
-**Test-first in bug-fix recipes.** The Microbiologist's reproducing test is the failing test: its step has `"id": "triage"`, the red proof uses `"of": "triage"`, and no Gauger step is needed.
+**Test-first in bug-fix recipes.** The Microbiologist's reproducing test is the failing test, as in the Infection check: its step has `"id": "triage"`, the red proof uses `"of": "triage"`, the Cellarman reads its out doc as `step:triage`, and no Gauger step is needed ([bug reports](../intake/triage.md)).
 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Nip → Deep-brew).
 

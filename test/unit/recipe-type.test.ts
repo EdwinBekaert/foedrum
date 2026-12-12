@@ -91,6 +91,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'deep-brew brew',
       'deep-mash mash',
       'dry-hop brew',
+      'infection-check brew',
       'mash mash',
       'nip brew',
     ]);
@@ -100,8 +101,13 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     const loaded = valid(loadRecipes({ ...defaults(), recipes: [wort] }));
     const names = (recipe: string, step: string) =>
       loaded.brewers.find(recipe, step)?.choices?.map(({ name }) => name);
-    assert.deepEqual(names('wort', 'plan'), ['deep-brew', 'dry-hop', 'nip']);
-    assert.deepEqual(names('deep-mash', 'recipe-fit'), ['deep-brew', 'dry-hop', 'nip']);
+    assert.deepEqual(names('wort', 'plan'), ['deep-brew', 'dry-hop', 'infection-check', 'nip']);
+    assert.deepEqual(names('deep-mash', 'recipe-fit'), [
+      'deep-brew',
+      'dry-hop',
+      'infection-check',
+      'nip',
+    ]);
   });
 
   it('offers a plan brewer without a recipes input the recipes of type brew, which its sub-orders run with', () => {
@@ -118,7 +124,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     assert.ok(!step?.brewer.inputs.some(({ from }) => from === 'recipes'));
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'nip'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip'],
     );
   });
 });
@@ -163,7 +169,7 @@ describe("a plan's sub-orders run with recipes of type brew (ADR 0365)", () => {
     assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
     assert.match(
       ending.reason,
-      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, nip: not wort[\s\S]*subOrders\[0\]\.recipe/,
+      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, infection-check, nip: not wort[\s\S]*subOrders\[0\]\.recipe/,
     );
   });
 

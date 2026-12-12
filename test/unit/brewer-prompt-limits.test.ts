@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
+import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../../src/schemas/infection-verdict.ts';
 import {
   LEARNING_LIST,
   learningListOutDocOf,
@@ -253,6 +254,26 @@ const brewers: Record<string, Expected> = {
     name: 'map',
     schema: OutDocFrontmatter,
     stated: handover,
+    unstated: noDispositions,
+  },
+  // The Microbiologist's reproduce step writes the Gauger's out doc; its validate step the verdict
+  // of a check of a bug report, whose evidence is the only limit beyond the handover's.
+  'microbiologist-reproduce': {
+    name: GAUGE,
+    schema: GaugeOutDoc,
+    stated: [
+      ...handover,
+      ['tests', MOST_TESTS, 'names'],
+      ['regressionTests', MOST_TESTS, 'names'],
+      ['tests', MAX_TEST_NAME, 'characters'],
+      ['regressionTests', MAX_TEST_NAME, 'characters'],
+    ],
+    unstated: noDispositions,
+  },
+  'microbiologist-validate': {
+    name: INFECTION_VERDICT,
+    schema: infectionVerdictOutDoc(),
+    stated: [...handover, ['evidence', 10, 'lines'], ['evidence', 300, 'characters']],
     unstated: noDispositions,
   },
   taster: {

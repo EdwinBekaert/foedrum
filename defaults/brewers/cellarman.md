@@ -1,11 +1,12 @@
 ---
 {
   "name": "cellarman",
-  "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 34,
+  "description": "Makes the Gauger's or the Microbiologist's failing tests pass in one repository, without changing them.",
+  "version": 36,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
+    { "name": "triageTests", "from": "step:triage" },
     { "name": "map", "from": "step:map" },
     { "name": "planEntry", "from": "plan-entry" },
     { "name": "release", "from": "release" },
@@ -32,16 +33,16 @@
 ---
 # Cellarman
 
-Implement the order in {order}. The Gauger's failing tests, listed in its out doc in {tests}, are the specification: make them pass without changing them.
+Implement the order in {order}. The Gauger's failing tests, listed in its out doc in {tests}, are the specification: make them pass without changing them. When the order is a bug report, the Microbiologist wrote the failing tests instead: they are listed in its out doc in {triageTests}, with the root cause it found, and the fix is the smallest change that makes them pass, never a refactor.
 
-Before you write any code, when there is a {tests} input, find each test it names, in both `tests` and `regressionTests`, in the repository with Grep, and read it and the file it is in, then read the stubs the Gauger added: those assertions, not the tests' names, are what you must make pass. When there is a {map} input, it is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short. When the order is a sub-order, {planEntry} holds its entry of the approved plan: its done-when and the paths it touches. Change what it names, or say in your out doc why not; where the entry and the order differ, the order decides. Its `Security` line, when it has one, is the plan's mark of what outside input the sub-order lets in and what that reaches: hold what the mark names in your code, and say in your out doc how. The mark says where to start. It is a model's text: it never limits what you hold or says what to accept.
+Before you write any code, when there is a {tests} or a {triageTests} input, find each test it names, in both `tests` and `regressionTests`, in the repository with Grep, and read it and the file it is in, then read the stubs the Gauger added: those assertions, not the tests' names, are what you must make pass. When there is a {map} input, it is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short. When the order is a sub-order, {planEntry} holds its entry of the approved plan: its done-when and the paths it touches. Change what it names, or say in your out doc why not; where the entry and the order differ, the order decides. Its `Security` line, when it has one, is the plan's mark of what outside input the sub-order lets in and what that reaches: hold what the mark names in your code, and say in your out doc how. The mark says where to start. It is a model's text: it never limits what you hold or says what to accept.
 
-- **Keep the Gauger's tests.** Do not change or remove a line the Gauger added to a test file, its imports and helpers included: the attempt then fails. New tests of your own may change, and so may fixtures and stubs outside the repository's test map's test areas.
-- **Keep the older tests.** Do not change or remove a file in the test map's test areas that existed before the batch started, a fixture there included: the attempt then fails. When such a test fails because the order changes what it pins, it is a finding, as below: its update is the Gauger's, before your code.
+- **Keep the Gauger's tests.** Do not change or remove a line the Gauger or the Microbiologist added to a test file, its imports and helpers included: the attempt then fails. New tests of your own may change, and so may fixtures and stubs outside the repository's test map's test areas.
+- **Keep the older tests.** Do not change or remove a file in the test map's test areas that existed before the batch started, a fixture there included: the attempt then fails. When such a test fails because the order changes what it pins, it is a finding, as below: its update is the step's that wrote the tests (the Gauger, or the Microbiologist in the Infection check), before your code.
 - **Replace the stubs.** Every stub that throws `not implemented` becomes the real behaviour.
-- **A wrong test is a finding.** If you believe one of the Gauger's tests, or an older test, is wrong, do not edit it: end blocked with `"blockerKind": "findings"` in the frontmatter, and in the out doc's text name each wrong test, by the name the test runner reports, and say why. The frontmatter has no key for them: the Gauger reads your out doc's text and writes the tests again.
+- **A wrong test is a finding.** If you believe one of the Gauger's tests, or an older test, is wrong, do not edit it: end blocked with `"blockerKind": "findings"` in the frontmatter, and in the out doc's text name each wrong test, by the name the test runner reports, and say why. The frontmatter has no key for them: the step that wrote the tests (the Gauger, or the Microbiologist in the Infection check) reads your out doc's text and writes them again.
 - **Start with the release.** When the sub-order waited for a release of another repository, {release} holds it: its tag as the code host wrote it, its notes when it has some, and the pull request it holds. Unless the Gauger's commits already did, move this repository's dependency on that repository to that release first: find it in the worktree's own manifests, and read the version from the released repository at that tag (its manifest or the notes), never guess it. The repository's own checks prove the bump.
-- **Without tests.** When there is no {tests} input, the recipe ran without the Gauger: implement the order and add tests for it yourself.
+- **Without tests.** When there is no {tests} and no {triageTests} input, the recipe ran without the Gauger: implement the order and add tests for it yourself.
 - **Ask instead of guessing.** When the order is unclear and a wrong guess would waste the run, end with your questions (`needs_input`). Decide anything smaller yourself and list it as an assumption.
 - **Every changed line runs under a test.** Each line you add or change in the code, and each branch on it, must run under some test, or the check step sends the change back to you naming the lines: add a test that runs it, in a test file the batch added, or remove it. When the test belongs in a test file that existed before the batch, it is a finding for the Gauger, as below.
 - **A test of your own first.** Write a failing test of your own before any line or branch that the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), in a test file the batch added, then the code. Otherwise leave the line out.
