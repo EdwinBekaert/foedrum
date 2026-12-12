@@ -3,7 +3,6 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { inspect, isDeepStrictEqual } from 'node:util';
 import { readFilesAt, sentBackByCellarman, stepCommits } from '../../src/checks/step-commits.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
@@ -180,12 +179,6 @@ describe('stepCommits (ADR 0478)', () => {
       shas: { 'Acme/API': sha },
     }),
   ];
-  /** That `actual` is one of the lists `allowed`, whole: a rewind may drop a round or cut it to an empty range. */
-  const isOneOf = (actual: unknown, allowed: readonly unknown[]): void =>
-    assert.ok(
-      allowed.some((each) => isDeepStrictEqual(actual, each)),
-      `${inspect(actual)} is none of ${inspect(allowed)}`,
-    );
 
   it('ends at the tip the attempt that succeeded recorded, never at its branch, which the cleanup removes', () => {
     const commits = commitsOf([
@@ -275,14 +268,8 @@ describe('stepCommits (ADR 0478)', () => {
       // The tree of the batch goes back to the first tip.
       ...rewoundToImplement(FIRST_TIP),
     ]);
-    // The first round as it was; the second, which lies past the rewind, is left out or cut to nothing.
-    isOneOf(commits, [
-      [{ from: START, to: FIRST_TIP }],
-      [
-        { from: START, to: FIRST_TIP },
-        { from: FIRST_TIP, to: FIRST_TIP },
-      ],
-    ]);
+    // The first round as it was; the second starts where the rewind put the batch, so it is left out.
+    assert.deepEqual(commits, [{ from: START, to: FIRST_TIP }]);
   });
 
   it('puts no range past where a later rewind put the batch, nor one that runs backwards, when several rounds lie behind it', () => {
@@ -300,18 +287,8 @@ describe('stepCommits (ADR 0478)', () => {
       // A person rewinds to the next step at the commit before the second and third rounds.
       ...rewoundToImplement(FIRST_TIP),
     ]);
-    isOneOf(commits, [
-      [{ from: START, to: FIRST_TIP }],
-      [
-        { from: START, to: FIRST_TIP },
-        { from: FIRST_TIP, to: FIRST_TIP },
-      ],
-      [
-        { from: START, to: FIRST_TIP },
-        { from: FIRST_TIP, to: FIRST_TIP },
-        { from: FIRST_TIP, to: FIRST_TIP },
-      ],
-    ]);
+    // The rounds that start at or after the commit the rewind put are left out, not cut to nothing.
+    assert.deepEqual(commits, [{ from: START, to: FIRST_TIP }]);
   });
 
   it('ends at the tip of a success after the rewind, which ran from where it put the batch', () => {
