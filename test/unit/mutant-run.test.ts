@@ -2237,3 +2237,42 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
     assert.deepStrictEqual(calls, []);
   });
 });
+
+describe('mutated, an attempt that resumes a lost session', () => {
+  it('judges the mutants of a resumed attempt, which records no worktree of its own, in the worktree its session runs in', async () => {
+    const session = 'bcb3158f-d268-4632-986f-9dde740d5261';
+    const brettTree = join(root, 'brett', '1');
+    const events: Event[] = [
+      ...eventsOf().slice(0, -1),
+      eventBuilders['step.started']({
+        ...ref,
+        at: t0.toISOString(),
+        worktree: worktree('brett', head),
+        session: { id: session, agent: 'claude_sub', worktree: brettTree },
+      }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at: t0.toISOString(),
+        outcome: {
+          kind: 'failed',
+          retryable: true,
+          reason: 'the attempt was lost: the lease of cellar expired',
+        },
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
+        ...ref,
+        attempt: 2,
+        at: t0.toISOString(),
+        session: { id: session, agent: 'claude_sub', resumes: session, worktree: brettTree },
+      }),
+    ];
+    const { end } = setup({
+      runner: brett([subtracts]),
+      runs: subtractFails,
+      events,
+      attempt: { ...ref, attempt: 2 },
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'adds two numbers' }]);
+  });
+});

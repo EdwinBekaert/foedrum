@@ -106,6 +106,16 @@ const compileTap = [
   '  ...',
   '1..1',
 ].join('\n');
+/** A load error beside a passing test the report places in an older test file. */
+const loadErrorTap = [
+  'TAP version 13',
+  "# SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+  'ok 1 - adds two numbers',
+  '  ---',
+  "  location: 'test/old.test.mjs:1:1'",
+  '  ...',
+  '1..1',
+].join('\n');
 const passingXml = '<testsuites><testcase name="serves"/></testsuites>';
 
 /** The reports a run wrote, by the pattern the map names them with: where they are, and their text. */
@@ -1143,6 +1153,49 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
+  it("proves a round on the Cellarman's code that changed nothing by passing, naming the first round's red tests", async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': olderTap(1) }),
+      diffs: { ...round.diffs, [`${roundStart}..${tipOf(2)}`]: '' },
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+
+  it('refuses a round on the Cellarman’s code that changed nothing when its run shows a load error: regression test', async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': loadErrorTap }),
+      diffs: { ...round.diffs, [`${roundStart}..${tipOf(2)}`]: '' },
+    });
+    assert.deepEqual(
+      end.ending,
+      loadError(
+        "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      ),
+    );
+  });
+
+  it('refuses a round that changed nothing and started where the round before it ended, with no code between: regression test', async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': olderTap(1) }),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...attemptStartedAt('gauge', 2, tipOf(1), {
+          route: { from: 'implement', why: 'findings' },
+        }),
+        ...redStarted,
+      ],
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${tipOf(1)}..${tipOf(2)}`]: '',
+      },
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
   it('is blocked on the environment when git cannot read the round, the first round or the files at the base', async () => {
     const cases: [Parameters<typeof prove>[0], string][] = [
       [
@@ -1291,5 +1344,163 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
       /^the commits of step gauge cannot be read: .*fatal: Not a valid commit name/,
     );
     assert.deepEqual(ran(order), []);
+  });
+
+  // A rewind with no note scheduled the round: ADR 1639 has none to prove by passing, but the round
+  // started on code, so its tests that only update older tests, or nothing, have none to make fail.
+  describe('with no note, on code', () => {
+    const firstNamed = attemptStartedAt('gauge', 1, start, {
+      output: { tests: ['adds two numbers'], regressionTests: [] },
+    });
+    const rewound = [
+      ...ordered,
+      ...firstNamed,
+      ...implemented(1, tipOf(1), codeAt),
+      rewoundToGauge(codeAt),
+      ...attemptStartedAt('gauge', 2, codeAt),
+      ...redStarted,
+    ];
+    const edit = (file: string, before: string, after: string): string =>
+      [
+        `diff --git a/${file} b/${file}`,
+        `--- a/${file}`,
+        `+++ b/${file}`,
+        '@@ -2 +2 @@',
+        `-${before}`,
+        `+${after}`,
+        '',
+      ].join('\n');
+    const twoOlder =
+      edit(
+        'test/old.test.mjs',
+        '  assert.equal(merge(1), 1);',
+        "  assert.equal(merge(1), 1, 'm');",
+      ) +
+      edit(
+        'test/older.test.mjs',
+        '  assert.equal(sub(2, 1), 1);',
+        "  assert.equal(sub(2, 1), 1, 's');",
+      );
+    /** A passing run that reports a test at `file` line `line`, for each file. */
+    const passingAt = (...places: [file: string, line: number][]): string =>
+      [
+        'TAP version 13',
+        ...places.flatMap(([file, line], index) => [
+          `ok ${index + 1} - ${index === 0 ? 'adds two numbers' : 'subtracts'}`,
+          '  ---',
+          `  location: '${file}:${line}:1'`,
+          '  ...',
+        ]),
+        `1..${places.length}`,
+      ].join('\n');
+    const older = passingAt(['test/old.test.mjs', 1], ['test/older.test.mjs', 1]);
+    const around = {
+      ...webWrote(older),
+      events: rewound,
+      history,
+      cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+      atBase: nul('README.md', 'test/old.test.mjs', 'test/older.test.mjs'),
+      runs: { 'npm test': { exitCode: 0 } },
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${codeAt}..${tipOf(2)}`]: twoOlder,
+      },
+    };
+    const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+    it("proves a round that only updated two older test files by passing, naming the run before's red tests", async () => {
+      const { end } = await prove(around);
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it("proves a round that changed nothing by passing, naming the run before's red tests", async () => {
+      const { end } = await prove({
+        ...around,
+        diffs: { ...around.diffs, [`${codeAt}..${tipOf(2)}`]: '' },
+      });
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('refuses a round that also changed code: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        diffs: { ...around.diffs, [`${codeAt}..${tipOf(2)}`]: twoOlder + changing('src/add.mjs') },
+      });
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round that rewrote a line the first round added, as nothing asked it to', async () => {
+      const weakened = edit(
+        'test/add.test.mjs',
+        '  assert.equal(add(1, 2), 3);',
+        '  assert.ok(true);',
+      );
+      const { end } = await prove({
+        ...around,
+        ...webWrote(passingAt(['test/add.test.mjs', 1])),
+        diffs: { ...around.diffs, [`${codeAt}..${tipOf(2)}`]: weakened },
+      });
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round whose run places a test in a line the round added: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        ...webWrote(passingAt(['test/old.test.mjs', 2], ['test/older.test.mjs', 1])),
+      });
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round that changed nothing when its run shows a load error: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        ...webWrote(loadErrorTap),
+        diffs: { ...around.diffs, [`${codeAt}..${tipOf(2)}`]: '' },
+      });
+      assert.deepEqual(
+        end.ending,
+        loadError(
+          "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+        ),
+      );
+    });
+
+    it('refuses a round that changed nothing when the rewind put the batch where the first round ended, with no code: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        events: [
+          ...ordered,
+          ...firstNamed,
+          rewoundToGauge(tipOf(1)),
+          ...attemptStartedAt('gauge', 2, tipOf(1)),
+          ...redStarted,
+        ],
+        history: lineOf(start, tipOf(1), tipOf(2)),
+        diffs: {
+          [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+          [`${tipOf(1)}..${tipOf(2)}`]: '',
+        },
+      });
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round that only updated two older test files when the rewind put the batch where the first round ended, with no code: regression test', async () => {
+      const { end } = await prove({
+        ...around,
+        events: [
+          ...ordered,
+          ...firstNamed,
+          rewoundToGauge(tipOf(1)),
+          ...attemptStartedAt('gauge', 2, tipOf(1)),
+          ...redStarted,
+        ],
+        history: lineOf(start, tipOf(1), tipOf(2)),
+        diffs: {
+          [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+          [`${tipOf(1)}..${tipOf(2)}`]: twoOlder,
+        },
+      });
+      assert.deepEqual(end.ending, green);
+    });
   });
 });
