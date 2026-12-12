@@ -6,6 +6,7 @@ import type {
   Answer,
   AskedReview,
   AttemptReads,
+  CheckedPart,
   CheckoutRef,
   ClaudeReport,
   CoverageListing,
@@ -714,6 +715,11 @@ export interface Batch {
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
+  /**
+   * The parts of its claimed issue the secret scan passed or a person kept, each as it stood at its
+   * time, in the order they were recorded; absent before one (`checkedParts`, order-secrets.ts).
+   */
+  checkedParts?: readonly CheckedPart[];
   /** The latest refused push a person let go, for its exact commit; absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
   /** How many times a person's retry pushed a push the remote refused once more; absent before one. */
@@ -2045,6 +2051,12 @@ function apply(state: State, event: Event): State {
     }
     case 'order.approved':
       return updateBatch(state, event.batchId, (batch) => ({ ...batch, approvedUpTo: event.upTo }));
+    case 'order.checked':
+    case 'order.kept':
+      return updateBatch(state, event.batchId, (batch) => ({
+        ...batch,
+        checkedParts: [...(batch.checkedParts ?? []), ...event.parts],
+      }));
     case 'push.allowed': {
       const { batchId, stepId, commit, why, by, via } = event;
       return updateBatch(state, batchId, (batch) => ({
@@ -2411,6 +2423,7 @@ function resolving(batch: Batch, resolution: Resolution): Batch {
 const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'stopped',
   'order_changed',
+  'sanitize',
   'proof_changed',
   'waiting_for_session',
 ]);

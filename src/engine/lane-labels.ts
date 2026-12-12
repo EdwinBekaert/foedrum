@@ -53,6 +53,8 @@ export const laneLabel = (
         // skip when a proof runs it again.
         case 'order_changed':
         case 'proof_changed':
+        // An issue that holds what looks like a secret waits for continue, keep or stop.
+        case 'sanitize':
         // A refused push waits for stop.
         case 'push_refused':
           return 'foedrum:awaiting-answer';

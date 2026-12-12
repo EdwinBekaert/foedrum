@@ -49,6 +49,7 @@ import { briefLine } from './merge-brief.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
 import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
+import { SECRET_TO_DO, secretLines } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
@@ -384,6 +385,13 @@ const stuckText = (
       const where = labelled(`${repo ?? ''}#${issue}`, issueUrl(repo ?? '', issue));
       const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
       return `${code(reason.stepId)}: ${where} changed after its approval: ${changesText(reason, plain)}. Run ${answer('continue')} to brew it as it is now, or ${answer('stop')} to end the batch`;
+    }
+    // What the scan found, never the text, and the logins GitHub gave, as plain text.
+    case 'sanitize': {
+      const where = labelled(`${repo ?? ''}#${issue}`, issueUrl(repo ?? '', issue));
+      const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
+      const found = secretLines(reason, plain).join('; ');
+      return `${code(reason.stepId)}: ${where} holds what looks like a secret in the text its brewers read (${found}). ${SECRET_TO_DO} Run ${answer('continue')} once it is edited out, ${answer('keep')} if it is no secret, or ${answer('stop')} to end the batch`;
     }
     case 'proof_changed': {
       const where = labelled(`${reason.repo}#${reason.issue}`, issueUrl(reason.repo, reason.issue));
@@ -942,6 +950,12 @@ const nextLines = (
         const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
         return [
           `Next: answer with ${answer('continue')} to brew the issue as it is now, or ${answer('stop')} to end the batch.`,
+        ];
+      }
+      case 'sanitize': {
+        const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
+        return [
+          `Next: answer with ${answer('continue')} once the secret is edited out of the issue, ${answer('keep')} if what the scan found is no secret, or ${answer('stop')} to end the batch.`,
         ];
       }
       case 'proof_changed': {

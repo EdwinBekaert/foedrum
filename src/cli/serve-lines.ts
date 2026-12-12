@@ -168,7 +168,7 @@ const resumedLine = (
         const answers = `(${count} answer${count === 1 ? '' : 's'})`;
         return `${name} answered ${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
       }
-      const resumes = ['order.approved', 'push.allowed', 'batch.recipe_chosen'];
+      const resumes = ['order.approved', 'order.kept', 'push.allowed', 'batch.recipe_chosen'];
       return lead !== undefined && resumes.includes(lead.type)
         ? undefined
         : `${name} answered ${who(event)}`;
@@ -214,6 +214,8 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
       return `${named(event.batchId)} cancelled ${who(event)}`;
     case 'order.approved':
       return `${named(event.batchId)} changes to its issue approved ${who(event)}`;
+    case 'order.kept':
+      return `${named(event.batchId)} what the scan found in its issue kept as no secret ${who(event)}`;
     case 'proof.approved':
       return `${named(event.batchId)} changes to the source issue of proof ${event.stepId} #${event.attempt} approved ${who(event)}`;
     case 'push.allowed':
@@ -246,6 +248,7 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
     case 'input.received':
     case 'batch.stuck':
     case 'order.decomposed':
+    case 'order.checked':
     case 'batch.waiting':
     case 'batch.on_tap':
     case 'batch.failing':

@@ -284,6 +284,21 @@ describe('foedrum: the command line', () => {
     }
   });
 
+  it('shows in --help the three answers of a stop on a secret, which take no note', async () => {
+    const { stdout } = await run(['--help']);
+    const lines = stdout.split('\n');
+    const at = lines.findIndex((line) =>
+      /^ {2}secret {6}foedrum answer <issue> continue$/.test(line),
+    );
+    assert.ok(at > 0, `no secret row in:\n${stdout}`);
+    assert.deepStrictEqual(lines.slice(at, at + 3), [
+      '  secret      foedrum answer <issue> continue',
+      '              foedrum answer <issue> keep',
+      '              foedrum answer <issue> stop',
+    ]);
+    assert.ok(!lines.slice(at, at + 3).some((line) => line.includes('--note')), stdout);
+  });
+
   it("foedrum --version prints the package's version", async () => {
     const { exitCode, stdout, stderr } = await run(['--version'], { version: () => '1.2.3' });
     assert.deepEqual(

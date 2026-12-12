@@ -47,6 +47,8 @@ export const answerForms = {
   proposals: [ACCEPT_SOME, ACCEPT_NONE],
   // The answer to a recipe choice takes no note: no brewer reads it.
   recipe: '"<recipe>"',
+  // The answers to a stop on a secret take no note: no brewer reads them.
+  sanitize: ['continue', 'keep', 'stop'],
   // A close takes no note: it ends the batch, and no brewer is left to read it.
   verdict: [BREW, 'close'],
 };
@@ -86,6 +88,8 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
       return ['continue', 'skip'];
     case 'push_refused':
       return ['allow "..."', 'stop'];
+    case 'sanitize':
+      return answerForms.sanitize;
     case 'needs_input':
       if (reason.choosesRecipe === true) return [answerForms.recipe];
       if (reason.choosesVerdict === true) return answerForms.verdict;
@@ -186,6 +190,8 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   plan_review: 'whether the batch may go on as it is, or must be corrected or planned again',
   stopped: 'whether the batch goes on from where it stopped, or ends',
   order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
+  sanitize:
+    'whether the secret is edited out of the issue, or what the scan found is no secret, or the batch ends',
   proof_changed:
     'whether the issue as it is now is still the one to prove, or the proof is left out',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
@@ -237,6 +243,18 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
               'answer the questions above, one answer each, in order',
             ),
           ];
+    case 'sanitize':
+      return [
+        answer(
+          'continue',
+          'brew the order once the secret is edited out; the issue is scanned again',
+        ),
+        answer(
+          'keep',
+          'judge that what the scan found is no secret, edit nothing, and brew the order',
+        ),
+        answer('stop', 'end the batch'),
+      ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
     case 'proof_changed':
@@ -393,6 +411,7 @@ export const cannotTellText = (
       case 'plan_review':
         return atGate(batch, reason) ? replay : 'the plan and its assumptions';
       case 'order_changed':
+      case 'sanitize':
         return batch.repo === undefined
           ? "the order's issue"
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;

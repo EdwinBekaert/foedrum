@@ -269,6 +269,7 @@ const usage = (): CliResult => {
     ['questions', [answerForms.questions(2)]],
     ['findings', answerForms.findings],
     ['proposals', answerForms.proposals],
+    ['secret', answerForms.sanitize],
     ['verdict', answerForms.verdict],
   ];
   const answers = stops.flatMap(([stop, forms]) =>
