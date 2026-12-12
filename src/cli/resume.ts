@@ -22,6 +22,7 @@ import type { EventStore, Lease, StoredEvent } from '../engine/event-store.ts';
 import {
   attemptRecipeOf,
   type Batch,
+  brewerRefOf,
   fold,
   foldedBatch,
   latestAttempt,
@@ -408,10 +409,12 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       if (repository === undefined) return failed(`${repo} is no repository of this Brewery`);
       places.push({ repository, commit });
     }
-    // The recipe the attempt ran under, which the batch may have left since.
-    const recipe = attemptRecipeOf(state, ref) ?? '';
-    const found = setup.brewers.find(recipe, ref.stepId);
-    if (found === undefined) return failed(`recipe ${recipe} has no step ${ref.stepId}`);
+    // The recipe the attempt ran under, which the batch may have left since; a prove attempt runs
+    // the brewer of the attempt it proves.
+    const of = brewerRefOf(state, ref);
+    const recipe = attemptRecipeOf(state, of) ?? '';
+    const found = setup.brewers.find(recipe, of.stepId);
+    if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a

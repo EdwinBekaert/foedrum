@@ -1084,6 +1084,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'failed': {
+      // A prove attempt that fails for good ran no proof: its rule goes to its next source, or the
+      // list is asked without it, and the batch never sticks on it (ADR 1192g).
+      const proved = listProvedBy(recipe, stepId);
+      if (proved !== undefined && !ending.retryable) {
+        if (!proveNext(draft, batchId, proved, stepId, attempt)) {
+          askProved(draft, batchId, proved, stepId);
+        }
+        return;
+      }
       // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
       // trying again.
       const handOver = handOverOf(recipe, batch, stepId, ending.reason);
@@ -1249,20 +1258,65 @@ function proveRules(
     draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
     return false;
   }
-  const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
-    lessons.flatMap((lesson) => {
-      const { id } = lesson;
-      const sources = 'sources' in lesson ? lesson.sources : [];
-      const recipe = rules.find((rule) => rule.id === id)?.recipe;
-      const source =
-        recipe === undefined
-          ? undefined
-          : sources.find((each) => provable(draft.state, each, recipe));
+  const proofs = questions.flatMap((question) =>
+    (question.lessons ?? []).flatMap(({ id }) => {
+      const [source] = provableSources(draft.state, question, id);
       return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
     }),
   );
   for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
   return proofs.length > 0;
+}
+
+const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
+  a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
+/** The sources the rule `id` of `question` cites that a prove attempt can run again, in its order. */
+function provableSources(state: State, question: Question, id: string): ProposalSource[] {
+  const lesson = question.lessons?.find((each) => each.id === id);
+  const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
+  const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
+  return recipe === undefined ? [] : sources.filter((each) => provable(state, each, recipe));
+}
+
+/**
+ * Schedules the proof of the prove attempt `attempt` of `proveId` again, on the next source its rule
+ * cites that a prove attempt can run and none of this round's attempts of that proof ran. Decide
+ * reads no brewer file, so what a prove attempt cannot run again (the inputs of its source's brewer,
+ * a commit no clone has) shows only when that attempt ends unrun. Whether it scheduled one.
+ */
+function proveNext(
+  draft: Draft,
+  batchId: string,
+  listed: string,
+  proveId: string,
+  attempt: number,
+): boolean {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const proving = batch.steps.get(proveId);
+  const proof = proving?.attempts.get(attempt)?.proof;
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  if (
+    proving === undefined ||
+    proof === undefined ||
+    asked?.phase !== 'finished' ||
+    asked.outcome.kind !== 'needs_input'
+  ) {
+    return false;
+  }
+  const tried = [...proving.attempts.values()].flatMap((each) =>
+    each.proof?.proposal === proof.proposal && inListRound(batch, recipe, proveId, each)
+      ? [each.proof.source]
+      : [],
+  );
+  const next = asked.outcome.questions
+    .flatMap((question) => provableSources(draft.state, question, proof.proposal))
+    .find((each) => !tried.some((was) => sameSource(was, each)));
+  if (next === undefined) return false;
+  schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
+  return true;
 }
 
 /** The step whose list the prove step `proveId` proves, when it is one. */
@@ -3078,16 +3132,20 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 }
 
 /**
- * `batch` with the attempts of `stepId` that prove another proposal than `attempt`, or the same one
- * for an earlier round of its list, left out: the prove attempts of one step run side by side, and
- * each rule has retries of its own in each round (ADR 1192e).
+ * `batch` with the attempts of `stepId` that prove another proposal or another source than
+ * `attempt`, or the same ones for an earlier round of its list, left out: the prove attempts of
+ * one step run side by side, and each rule on each source has retries of its own in each round
+ * (ADR 1192e).
  */
 function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
   const step = batch.steps.get(stepId);
-  const proposal = step?.attempts.get(attempt)?.proof?.proposal;
-  if (step === undefined || proposal === undefined) return batch;
+  const proof = step?.attempts.get(attempt)?.proof;
+  if (step === undefined || proof === undefined) return batch;
   const own = [...step.attempts].filter(
-    ([, each]) => each.proof?.proposal === proposal && inListRound(batch, recipe, stepId, each),
+    ([, each]) =>
+      each.proof?.proposal === proof.proposal &&
+      sameSource(each.proof.source, proof.source) &&
+      inListRound(batch, recipe, stepId, each),
   );
   return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }

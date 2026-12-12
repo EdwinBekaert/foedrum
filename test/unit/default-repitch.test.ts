@@ -52,9 +52,21 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     assert.equal(repitch.choosesProposals(gate), false);
   });
 
+  it('proves what the cropper proposes in a prove step right after it, which no route and no step reaches', () => {
+    const { repitch, brewers, crop, more } = stepsOf();
+    const [prove] = more;
+    assert.ok(prove !== undefined, repitch.steps.join(', '));
+    assert.equal(repitch.proveStep(crop), prove);
+    assert.equal(
+      brewers.find('repitch', prove),
+      undefined,
+      'a prove step has no brewer of its own',
+    );
+  });
+
   it('runs the write step right after the cropper, and no step after it', () => {
     const { crop, more, repitch } = stepsOf();
-    assert.equal(more.length, 1, `repitch holds ${repitch.steps.join(', ')}`);
+    assert.equal(more.length, 2, `repitch holds ${repitch.steps.join(', ')}`);
     const batch: Batch = {
       id: '1-1',
       issue: 1,
@@ -62,12 +74,13 @@ describe('the default repitch recipe (ADR 0908g)', () => {
       steps: new Map(),
       rewinds: [],
     };
-    assert.deepEqual(repitch.after(batch, crop), { kind: 'step', stepId: more[0] });
+    // The step after the cropper passes over the prove step, which only the end of its list schedules.
+    assert.deepEqual(repitch.after(batch, crop), { kind: 'step', stepId: more[1] });
   });
 
   it('writes what the person accepted in a writeLearnings action step, which runs no brewer', () => {
     const { repitch, brewers, more } = stepsOf();
-    const [write] = more;
+    const write = more.at(-1);
     assert.ok(write !== undefined, repitch.steps.join(', '));
     assert.equal(repitch.action(write), 'writeLearnings');
     assert.equal(brewers.find('repitch', write), undefined, 'an action runs no brewer');
@@ -77,7 +90,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
 
   it('puts the batch on tap after the write step with no pull request to follow', () => {
     const { repitch, more } = stepsOf();
-    const [write] = more;
+    const write = more.at(-1);
     assert.ok(write !== undefined, repitch.steps.join(', '));
     const batch: Batch = {
       id: '1-1',

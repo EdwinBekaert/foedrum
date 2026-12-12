@@ -500,6 +500,21 @@ export const attemptRecipeOf = (state: State, ref: AttemptRef): string | undefin
   return batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;
 };
 
+/** What the attempt `ref` proves; undefined for an attempt that proves nothing. */
+export const proofOf = (state: State, ref: AttemptRef): Proof | undefined =>
+  state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.proof;
+
+/**
+ * The attempt whose brewer `ref` runs: the attempt a prove attempt proves, which runs its own
+ * step's none (ADR 1192g), else `ref` itself.
+ */
+export const brewerRefOf = (state: State, ref: AttemptRef): AttemptRef => {
+  const proof = proofOf(state, ref);
+  return proof === undefined
+    ? ref
+    : { batchId: proof.source.batch, stepId: proof.source.step, attempt: proof.source.attempt };
+};
+
 /**
  * The type of the recipe `attemptRecipeOf` names, as its choice recorded it; undefined when that
  * choice recorded no type.
@@ -1432,9 +1447,11 @@ function apply(state: State, event: Event): State {
         };
       });
       const { worktree, stepId, attempt } = event;
+      // A prove attempt starts where its source did, which is no start of this batch (ADR 1192g).
+      const proves = proofOf(next, event) !== undefined;
       const started = updateBatch(next, event.batchId, (batch) => {
         const onPath = { ...batch, path: [...(batch.path ?? []), { stepId, attempt }] };
-        return worktree === undefined ? onPath : startAt(onPath, worktree, false);
+        return worktree === undefined || proves ? onPath : startAt(onPath, worktree, false);
       });
       // An attempt that starts ends its order's wait for a slot: the order holds one.
       return unwaiting(
@@ -1473,7 +1490,9 @@ function apply(state: State, event: Event): State {
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
         if (current.phase === 'finished') throw attemptError(event, 'was already finished');
-        ran = ranIn(step, current);
+        // A prove attempt's worktree is its source's tree, removed with the batch: no later attempt
+        // continues from it (ADR 1192g).
+        ran = current.proof === undefined ? ranIn(step, current) : undefined;
         // The end of an attempt a stop abandoned finishes it.
         const { abandoned: _, ...unfinished } = current;
         return {
