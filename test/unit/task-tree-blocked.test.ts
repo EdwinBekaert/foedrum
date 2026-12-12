@@ -65,6 +65,25 @@ describe('attemptStart after a round blocked on findings that left no worktree (
     );
   });
 
+  it('does not search the task tree own attempt for a blocked end, even one that resumed an earlier session', () => {
+    // Attempt 2 is the task tree and carries a blocked end with a tip; it ran in attempt 1's
+    // worktree. Searching it would start at attempt 1's branch instead of the task tree's.
+    const first = finished(1, {
+      session: { id: 's1', agent: 'claude', worktree: 'work/implement/1' },
+    });
+    const tree = blocked(2, {
+      worktree: undefined,
+      session: { id: 's1', agent: 'claude', resumes: 's1', worktree: 'work/implement/1' },
+    } as unknown as Partial<Attempt>);
+    const batch = batchOf([first, tree], {
+      taskTree: { kind: 'attempt', stepId: 'implement', attempt: 2, repo: 'acme/app' },
+    });
+    assert.equal(
+      attemptStart(batch, 'gauge', repository, true),
+      'refs/heads/foedrum/b1/implement/2',
+    );
+  });
+
   it('skips a later path entry that names no step and starts at the blocked round', () => {
     const batch = batchOf([finished(1), blocked(2)], {
       path: [
