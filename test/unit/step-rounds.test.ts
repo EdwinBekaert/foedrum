@@ -105,6 +105,15 @@ describe('stepCommits: which rounds of the Gauger it gives (ADR 1798a)', () => {
     assert.equal(commitsOf(attemptOf('gauge', 1, undefined, { tip: T1 })), undefined);
   });
 
+  it('gives every round of a batch that holds no path', () => {
+    const batch = batchOf(twoRounds);
+    delete batch.path;
+    assert.deepEqual(stepCommits(batch, 'gauge'), [
+      { from: START, to: T1 },
+      { from: CODE, to: T2 },
+    ]);
+  });
+
   it('keeps a round whole when the rewind names another repository than the Gauger worked in', () => {
     const events = [...twoRounds, rewoundTo('implement', T1, 'other/repo')];
     assert.deepEqual(commitsOf(events), [
