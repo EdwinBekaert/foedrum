@@ -6,6 +6,7 @@ import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
+import { counted, testRunsOf } from '../engine/receipt.ts';
 import { messageOf } from '../platform/errors.ts';
 import { type Event, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -42,8 +43,17 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
       if (attempt.phase !== 'finished') return [];
       if (before?.steps.get(id)?.attempts.get(attempt.attempt)?.phase === 'finished') return [];
       const { usage, receipt } = attempt;
+      // The engine's test runs are named beside the brewer's time, which they would hide.
+      const runs = testRunsOf(attempt);
+      const engineMs = runs.reduce((total, { durationMs }) => total + durationMs, 0);
+      const brewerMs = receipt?.durationMs;
       const took = [
-        ...(receipt?.durationMs === undefined ? [] : [elapsed(receipt.durationMs)]),
+        ...(brewerMs === undefined
+          ? []
+          : [elapsed(brewerMs) + (runs.length === 0 ? '' : ' brewer')]),
+        ...(runs.length === 0
+          ? []
+          : [`${elapsed(engineMs)} in ${counted(runs.length, 'test run')}`]),
         ...(usage === undefined
           ? []
           : [`${number(usage.inputTokens)} input, ${number(usage.outputTokens)} output tokens`]),
