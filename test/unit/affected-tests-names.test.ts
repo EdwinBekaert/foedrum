@@ -95,6 +95,24 @@ describe('affectedTests, a changed file that tests read by path (#1819)', () => 
     });
   }
 
+  it('reaches the importers of a module that reads the folder through readFolder, as brewery-files.ts does', () => {
+    const affected = affectedTests(
+      ['defaults/brewers/gauger.md', 'defaults/recipes/default.jsonc'],
+      texts({
+        'src/engine/loader.ts': "const brewers = readFolder(root, 'brewers', '.md', prefix);\n",
+        'src/engine/recipes-loader.ts': "const kinds = readFolder(root, 'recipes', '.jsonc');\n",
+        'src/engine/other.ts': "const names = readFolder(root, 'house-yeast', '.md');\n",
+        'test/unit/loading.test.ts': "import { read } from '../../src/engine/loader.ts';\n",
+        'test/unit/recipes.test.ts': "import { read } from '../../src/engine/recipes-loader.ts';\n",
+        'test/unit/unrelated.test.ts': "import { read } from '../../src/engine/other.ts';\n",
+      }),
+    );
+    assert.deepEqual(affected, {
+      kind: 'some',
+      files: ['test/unit/loading.test.ts', 'test/unit/recipes.test.ts'],
+    });
+  });
+
   it('reaches no test whose path call ends before a block that holds the name of the folder', () => {
     const affected = affectedTests(
       ['defaults/brewers/gauger.md'],

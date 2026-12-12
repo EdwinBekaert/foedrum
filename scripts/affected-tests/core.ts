@@ -55,7 +55,8 @@ const pathTails = (parts: string[]): string[] =>
 
 // The start of a call that takes a path: a quoted name or a template literal in its arguments is a
 // path part, while the same text elsewhere (a command name, a string of data) is not one.
-const PATH_FN = '\\b(?:URL|join|resolve|\\w+Sync|readFile|readdir)\\(';
+// `readFolder` is src/engine/brewery-files.ts's reader of the defaults' folders.
+const PATH_FN = '\\b(?:URL|join|resolve|\\w+Sync|readFile|readdir|readFolder)\\(';
 
 // What names a file in a text: a path that ends its path or its folder's, or the name of the file
 // as one quoted part, or of its folder as one quoted part of a path call, as join() takes it (a
