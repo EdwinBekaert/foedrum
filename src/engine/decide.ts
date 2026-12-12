@@ -6,6 +6,7 @@ import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-fold
 import {
   type Answer,
   type AttemptReads,
+  type BaselineRecord,
   type ClaudeReport,
   type CoverageListing,
   type Event,
@@ -80,7 +81,8 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
-import { readAccepted } from './learning-list.ts';
+import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
+import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
   ORDER_CHANGED_QUESTION,
@@ -96,6 +98,7 @@ import {
   fixRoundEnded,
   judgedNotOurs,
   judgedRerunOf,
+  mergedWhileStuck,
   neverRanAgain,
   neverRanDue,
   noRerunWhy,
@@ -205,7 +208,7 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
-      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again. */
+      /** The push the remote refused or another pull request's branch held, on an openPullRequest action's end: a retry pushes it again. */
       rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause. */
       conflict?: { tip: string };
@@ -268,6 +271,8 @@ export type EngineCommand =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** A Brett attempt's unmutated runs, in the order they ran. */
+      baselines?: readonly BaselineRecord[];
       /** What claude reported in its init event, when it came. */
       claude?: ClaudeReport;
       /** What a brewer's attempt took, once its stream was read. */
@@ -368,7 +373,9 @@ export type EngineCommand =
    * The supervisor found the failed checks on `head` of the batch's open pull request judged not
    * this change's by the round that went back for them: they run again, once.
    */
-  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string };
+  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string }
+  /** Every pull request a Stuck batch was sent back from merged: it is done, as one on tap is. */
+  | { kind: 'end_merged'; batchId: string };
 
 /**
  * What is wrong with an open pull request that sends its batch back
@@ -461,6 +468,11 @@ export interface Context {
   reminderMs: number;
   /** How long an Ordered batch may wait to be routed, in milliseconds. */
   routingMs: number;
+  /**
+   * The Brewery's `lessonRepeats`, which a learning list is marked by its proofs with (ADR 1192h);
+   * without it the list is asked as its crop made it.
+   */
+  lessonRepeats?: number | undefined;
 }
 
 /** The options a Stuck batch offers for `reason`. */
@@ -720,6 +732,17 @@ function run(draft: Draft, command: Command): Event[] {
     case 'rerun_checks':
       rerunChecks(draft, command);
       break;
+    case 'end_merged': {
+      const { batchId } = command;
+      const pullRequests = mergedWhileStuck(draft.batch(batchId));
+      if (pullRequests.length === 0) {
+        throw new Refusal(
+          `batch ${batchId} is not Stuck with every pull request it was sent back from merged`,
+        );
+      }
+      draft.push({ type: 'batch.on_tap', batchId, pullRequests });
+      break;
+    }
     case 'retry': {
       const { batchId, by, via } = command;
       const { reason } = stuckLane(draft.batch(batchId), 'retry');
@@ -969,6 +992,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     coverage,
     unreported,
     mutants,
+    baselines,
     claude,
     receipt,
     houseYeast,
@@ -1027,6 +1051,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(unreported === undefined ? {} : { unreported }),
     ...(coverage === undefined ? {} : { coverage }),
     ...(mutants === undefined || mutants.length === 0 ? {} : { mutants: [...mutants] }),
+    ...(baselines === undefined ? {} : { baselines: [...baselines] }),
     ...(claude === undefined ? {} : { claude }),
     ...(receipt === undefined ? {} : { receipt }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
@@ -1090,6 +1115,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'failed': {
+      // A prove attempt that fails for good ran no proof: its rule goes to its next source, or the
+      // list is asked without it, and the batch never sticks on it (ADR 1192g).
+      const proved = listProvedBy(recipe, stepId);
+      if (proved !== undefined && !ending.retryable) {
+        if (!proveNext(draft, batchId, proved, stepId, attempt)) {
+          askProved(draft, batchId, proved, stepId);
+        }
+        return;
+      }
       // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
       // trying again.
       const handOver = handOverOf(recipe, batch, stepId, ending.reason);
@@ -1121,7 +1155,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       else settle(draft, batchId, group);
       return;
     }
-    case 'needs_input':
+    case 'needs_input': {
+      // The Innkeeper ends every attempt with a question, so the proof of a guidance change that
+      // asked it again is ended, not stopped (ADR 1193).
+      const proved = listProvedBy(recipe, stepId);
+      const proposal = batch.steps.get(stepId)?.attempts.get(attempt)?.proof?.proposal;
+      if (proved !== undefined && provesGuidance(batch, proved, proposal)) {
+        askProved(draft, batchId, proved, stepId);
+        return;
+      }
       if (proveRules(draft, batchId, stepId, ending.questions)) return;
       stick(draft, batchId, {
         kind: 'needs_input',
@@ -1131,6 +1173,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
       return;
+    }
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
       const blocked: StuckReason = {
@@ -1217,27 +1260,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
 }
 
 /**
- * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
- * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
- * A cropper's model wrote the source: only what the store holds counts.
- */
-function provable(state: State, { batch, step, attempt }: ProposalSource, recipe: string): boolean {
-  const ran = state.batches.get(batch)?.steps.get(step);
-  const found = ran?.attempts.get(attempt);
-  return (
-    ran !== undefined &&
-    found?.phase === 'finished' &&
-    found.recipe === recipe &&
-    ranIn(ran, found) !== undefined &&
-    found.read !== undefined &&
-    found.proof === undefined
-  );
-}
-
-/**
- * Schedules a prove attempt of the prove step of `stepId` for each rule of its list, `questions`,
- * that cites a source a prove attempt can run again, the first it cites that one can: the list is
- * asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
+ * Schedules a prove attempt of the prove step of `stepId` for each rule or guidance change of its
+ * list, `questions`, that cites a source a prove attempt can run again, the first it cites that one
+ * can: the list is asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
  * recorded as skipped and schedules none.
  */
 function proveRules(
@@ -1255,20 +1280,88 @@ function proveRules(
     draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
     return false;
   }
-  const proofs = questions.flatMap(({ lessons = [], rules = [] }) =>
-    lessons.flatMap((lesson) => {
-      const { id } = lesson;
-      const sources = 'sources' in lesson ? lesson.sources : [];
-      const recipe = rules.find((rule) => rule.id === id)?.recipe;
-      const source =
-        recipe === undefined
-          ? undefined
-          : sources.find((each) => provable(draft.state, each, recipe));
+  const proofs = questions.flatMap((question) =>
+    (question.lessons ?? []).flatMap(({ id }) => {
+      const [source] = provableSources(draft, question, id);
       return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
     }),
   );
   for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
   return proofs.length > 0;
+}
+
+const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
+  a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
+/**
+ * The sources the rule or guidance change `id` of `question` cites that a prove attempt can run
+ * again, in its order: for a guidance change, the Innkeeper's attempt of each batch it cites.
+ */
+function provableSources(draft: Draft, question: Question, id: string): ProposalSource[] {
+  const lesson = question.lessons?.find((each) => each.id === id);
+  if (lesson?.kind === 'guidance') {
+    return innkeeperSources(
+      draft.state,
+      lesson.sources,
+      (recipe, step) => draft.context.recipes.find(recipe)?.choosesRecipe(step) === true,
+    );
+  }
+  const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
+  const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
+  return recipe === undefined ? [] : sources.filter((each) => provable(draft.state, each, recipe));
+}
+
+/**
+ * Schedules the proof of the prove attempt `attempt` of `proveId` again, on the next source its
+ * proposal cites that a prove attempt can run and none of this round's attempts of that proof ran. Decide
+ * reads no brewer file, so what a prove attempt cannot run again (the inputs of its source's brewer,
+ * a commit no clone has) shows only when that attempt ends unrun. Whether it scheduled one.
+ */
+function proveNext(
+  draft: Draft,
+  batchId: string,
+  listed: string,
+  proveId: string,
+  attempt: number,
+): boolean {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const proving = batch.steps.get(proveId);
+  const proof = proving?.attempts.get(attempt)?.proof;
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  if (
+    proving === undefined ||
+    proof === undefined ||
+    asked?.phase !== 'finished' ||
+    asked.outcome.kind !== 'needs_input'
+  ) {
+    return false;
+  }
+  const tried = [...proving.attempts.values()].flatMap((each) =>
+    each.proof?.proposal === proof.proposal && inListRound(batch, recipe, proveId, each)
+      ? [each.proof.source]
+      : [],
+  );
+  const next = asked.outcome.questions
+    .flatMap((question) => provableSources(draft, question, proof.proposal))
+    .find((each) => !tried.some((was) => sameSource(was, each)));
+  if (next === undefined) return false;
+  schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
+  return true;
+}
+
+/** Whether `proposal` is a guidance change of the list the latest attempt of `listed` asked. */
+function provesGuidance(batch: Batch, listed: string, proposal: string | undefined): boolean {
+  const step = batch.steps.get(listed);
+  const asked = step && latestAttempt(step);
+  return (
+    asked?.phase === 'finished' &&
+    asked.outcome.kind === 'needs_input' &&
+    asked.outcome.questions.some(({ lessons = [] }) =>
+      lessons.some(({ id, kind }) => id === proposal && kind === 'guidance'),
+    )
+  );
 }
 
 /** The step whose list the prove step `proveId` proves, when it is one. */
@@ -1311,8 +1404,18 @@ function resumeProofs(
       latest.set(each.proof.proposal, each);
     }
   }
+  const listed = listProvedBy(recipe, proveId);
   for (const each of latest.values()) {
     if (each.phase === 'finished' && each.outcome.kind === 'succeeded') continue;
+    // A guidance change's proof ends with the Innkeeper's question: that is its result, not a stop.
+    if (
+      each.phase === 'finished' &&
+      each.outcome.kind === 'needs_input' &&
+      listed !== undefined &&
+      provesGuidance(batch, listed, each.proof?.proposal)
+    ) {
+      continue;
+    }
     const approved = approving?.attempt === each.attempt ? approving.approval : undefined;
     // The stop that held it is answered by now, whether the answer was a continue or a skip.
     if (approved === undefined && skipped(batch, proveId, each)) continue;
@@ -1348,10 +1451,19 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
+    const { lessonRepeats } = draft.context;
+    // This round's proofs only, as inListRound counts them: the list's latest attempt is this round.
+    const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
+    const round = attempts.filter((each) => each.proofAfter !== undefined && each.proofAfter > at);
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
-      questions: asked.outcome.questions,
+      questions:
+        lessonRepeats === undefined
+          ? asked.outcome.questions
+          : asked.outcome.questions.map((question) =>
+              withProofMarks(question, draft.state, round, lessonRepeats),
+            ),
     });
   } else {
     continueAfter(draft, batchId, proveId);
@@ -2432,6 +2544,17 @@ function chooseRecipe(
     );
   }
   const { type: recipeType, firstStep } = find(draft, recipe);
+  // As the router holds a route at the recipe's limit: an answer is no way past it (ADR 1758).
+  const held = routeHold(
+    draft.state,
+    recipe,
+    limitsOf(Number.POSITIVE_INFINITY, draft.context.recipes),
+  );
+  if (held !== undefined) {
+    throw new Refusal(
+      `step ${stepId} cannot start the recipe ${recipe} yet: ${holdText(held)}; answer again once one ends`,
+    );
+  }
   const taken = recipe === recommended ? 'as suggested' : `not the suggested ${recommended}`;
   draft.push({ type: 'input.received', batchId, stepId, by, via, answers: [...answers] });
   draft.push({
@@ -3150,16 +3273,20 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 }
 
 /**
- * `batch` with the attempts of `stepId` that prove another proposal than `attempt`, or the same one
- * for an earlier round of its list, left out: the prove attempts of one step run side by side, and
- * each rule has retries of its own in each round (ADR 1192e).
+ * `batch` with the attempts of `stepId` that prove another proposal or another source than
+ * `attempt`, or the same ones for an earlier round of its list, left out: the prove attempts of
+ * one step run side by side, and each rule on each source has retries of its own in each round
+ * (ADR 1192e).
  */
 function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
   const step = batch.steps.get(stepId);
-  const proposal = step?.attempts.get(attempt)?.proof?.proposal;
-  if (step === undefined || proposal === undefined) return batch;
+  const proof = step?.attempts.get(attempt)?.proof;
+  if (step === undefined || proof === undefined) return batch;
   const own = [...step.attempts].filter(
-    ([, each]) => each.proof?.proposal === proposal && inListRound(batch, recipe, stepId, each),
+    ([, each]) =>
+      each.proof?.proposal === proof.proposal &&
+      sameSource(each.proof.source, proof.source) &&
+      inListRound(batch, recipe, stepId, each),
   );
   return { ...batch, steps: new Map(batch.steps).set(stepId, { ...step, attempts: new Map(own) }) };
 }

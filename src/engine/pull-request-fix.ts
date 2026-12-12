@@ -266,6 +266,18 @@ export const fixRoundEnded = (batch: Batch): boolean => {
 };
 
 /**
+ * The pull requests of a Stuck `batch` once every one it was sent back from merged, which a person
+ * merging by hand does while it waits: it is done as an on-tap batch is. None otherwise.
+ */
+export const mergedWhileStuck = (batch: Batch): string[] => {
+  const sentBack = [...sentBackFrom(batch)];
+  const merged =
+    batch.lane.kind === 'stuck' &&
+    sentBack.every((pullRequest) => batch.pullRequestEnds?.[pullRequest] === 'merged');
+  return merged ? sentBack : [];
+};
+
+/**
  * Whether a person's pause holds the order of `batch` or the whole Brewery. `pauseOf` passes over a
  * batch on tap, which runs nothing; this is the pause of the fix it would start. A wind-down holds
  * it too: the fix round waits for the next serve.

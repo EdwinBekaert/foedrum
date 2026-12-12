@@ -25,6 +25,7 @@ import {
   type PullRequestState,
   type TargetIssue,
 } from '../../src/engine/issue-claims.ts';
+import type { PullRequestCheckReader } from '../../src/engine/pr-checks.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
@@ -916,6 +917,50 @@ describe('createIntake', () => {
       pullRequests[pullRequest] = 'merged';
       await polling.poll();
       assert.deepStrictEqual(calls, ['head', 'checks', 'head', 'checks']);
+    });
+
+    it('records a failed job that failed before the test step its repository names as such (#1758, amends ADR 0530)', async () => {
+      onTap();
+      for (const [key, result] of [
+        [pushKey('web-7'), { branch: 'foedrum/x/acme.web', commit: 'a'.repeat(40), from: 'start' }],
+        [pullRequestKey('web-7'), pullRequest],
+      ] as const) {
+        accept({
+          kind: 'record',
+          event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
+        });
+      }
+      const reader: PullRequestCheckReader = {
+        head: async () => 'a'.repeat(40),
+        checks: async () => [
+          {
+            name: 'ci / test',
+            kind: 'check_run',
+            conclusion: 'failure',
+            url: 'https://github.com/acme/web/actions/runs/1/job/9',
+            job: 9,
+          },
+        ],
+        log: async () => ({ excerpt: '##[error]Process completed with exit code 1.' }),
+        steps: async () => [
+          { name: 'Set up job', conclusion: 'success' },
+          { name: 'Disable 8dot3 names', conclusion: 'failure' },
+          { name: 'Test', conclusion: 'skipped' },
+        ],
+      };
+      const { tracker } = fakeTracker({ [web]: [], [api]: [] }, { [pullRequest]: 'open' });
+      const named: string[] = [];
+      await intake(tracker, {
+        checks: reader,
+        checkTestStep: (repo) => {
+          named.push(repo);
+          return repo === web ? 'Test' : undefined;
+        },
+      }).poll();
+      const record = log.state().batches.get('web-7')?.pullRequestChecks?.[pullRequest];
+      assert.equal(record?.kind, 'finished');
+      assert.equal(record.checks[0]?.beforeTests, true);
+      assert.deepStrictEqual([...new Set(named)], [web]);
     });
   });
 

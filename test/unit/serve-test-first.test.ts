@@ -97,6 +97,10 @@ describe('runServe', () => {
     const gaugeDiff =
       "diff --git a/add.test.mjs b/add.test.mjs\n--- /dev/null\n+++ b/add.test.mjs\n@@ -0,0 +1 @@\n+test('adds two numbers', () => assert.equal(add(1, 2), 3));\n";
 
+    /** The Gauger's second round: a line under the test its first round added. */
+    const secondRoundDiff =
+      "diff --git a/add.test.mjs b/add.test.mjs\n--- a/add.test.mjs\n+++ b/add.test.mjs\n@@ -1,0 +2 @@\n+test('adds zero', () => assert.equal(add(0, 0), 0));\n";
+
     // The commit each of the Gauger's attempt branches is at once it ran, none of them the commit
     // it started at, so a range that ends at a branch's tip says which tip it took.
     const gaugeTips = {
@@ -353,7 +357,7 @@ describe('runServe', () => {
           return ok(
             path === mapBlob
               ? webMap
-              : "test('adds two numbers', () => assert.equal(add(1, 2), 3));\n",
+              : "test('adds two numbers', () => assert.equal(add(1, 2), 3));\ntest('adds zero', () => assert.equal(add(0, 0), 0));\n",
           );
         }
         if (args[0] === 'ls-files') return ok('package.json\0');
@@ -362,7 +366,11 @@ describe('runServe', () => {
         if (args.includes('--diff-filter=D') || args.includes('--name-only')) return ok('');
         const end = args.indexOf('--');
         read.push({ cwd, range: args.slice(end - 2, end).join(' ') });
-        return ok(gaugeDiff);
+        // Each round of the Gauger answers its own lines: the first from where the batch started, the
+        // second from the first one's tip. The cellarman changes no test file.
+        const from = args[end - 2];
+        if (from === FAKE_COMMIT) return ok(gaugeDiff);
+        return ok(from === gaugeTips['foedrum/14-1/gauge/1'] ? secondRoundDiff : '');
       };
 
     it('a test-first batch whose Brewery keeps a map for the repository brews: regression test', async () => {
@@ -530,6 +538,11 @@ describe('runServe', () => {
       // The cellarman edits only the import line, which the guard lets change.
       const edited = importLine.replace('./add.mjs', './sum.mjs');
       const own = `diff --git a/add.test.mjs b/add.test.mjs\n--- a/add.test.mjs\n+++ b/add.test.mjs\n@@ -1 +1 @@\n-${importLine}\n+${edited}\n`;
+      // The Gauger's second round, sent back by the guard's refusal, starts where the first one
+      // ended and adds a line of its own: each round is read from its own start, not twice.
+      const comment = '// a fixture the second round needs';
+      const second = `diff --git a/add.test.mjs b/add.test.mjs\n--- a/add.test.mjs\n+++ b/add.test.mjs\n@@ -2,0 +3 @@\n+${comment}\n`;
+      const firstTip = gaugeTips['foedrum/14-1/gauge/1'];
       const [mapBlob, testBlob] = ['a'.repeat(40), 'b'.repeat(40)];
       const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
       const git: Git = async (_cwd, args) => {
@@ -541,12 +554,15 @@ describe('runServe', () => {
           const blob = path === '.foedrum/test-map.jsonc' ? mapBlob : testBlob;
           return ok(`100644 blob ${blob}\t${path}\0`);
         }
-        if (args[0] === 'cat-file') return ok(path === mapBlob ? map : `${edited}\n${test}\n`);
+        if (args[0] === 'cat-file') {
+          return ok(path === mapBlob ? map : `${edited}\n${test}\n${comment}\n`);
+        }
         // The worktree's manifests, as the map records them: the map is fresh.
         if (args[0] === 'ls-files') return ok('package.json\0');
         const end = args.indexOf('--');
         // Every attempt of the cellarman makes the same edit: the second one is refused too.
-        return ok(/\/implement\/\d+$/.test(args[end - 1] ?? '') ? own : gauged);
+        if (/\/implement\/\d+$/.test(args[end - 1] ?? '')) return ok(own);
+        return ok(args[end - 2] === firstTip ? second : gauged);
       };
       // The run writes the report the map names, so the red proof proves the Gauger's test red.
       const { brewed, batch } = await brewTestFirst(
@@ -609,7 +625,10 @@ describe('runServe', () => {
       });
       const passing = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
       const read: { cwd: string; range: string }[] = [];
-      const secondTip = gaugeTips['foedrum/14-1/gauge/2'];
+      const [firstTip, secondTip] = [
+        gaugeTips['foedrum/14-1/gauge/1'],
+        gaugeTips['foedrum/14-1/gauge/2'],
+      ];
       const { brewed, batch } = await brewTestFirst(
         testFirstSetup({}, routed),
         [passing],
@@ -619,12 +638,21 @@ describe('runServe', () => {
       );
       assert.equal(batch?.lane.kind, 'on_tap');
       assert.deepStrictEqual(brewed, ['gauge', 'gauge', 'implement']);
-      // Two red proofs, then the guard of the cellarman, which reads the Gauger's commits and its
-      // own change: nothing for the Gauger's second attempt. The guard's range ends at the tip of
-      // the latest success, not of the first attempt.
+      // The first red proof reads the first round; the second one and the guard of the cellarman
+      // read each of the two rounds from its own start to its own tip, never one range from the
+      // first start to the second tip; then the cellarman's own change. Nothing for the Gauger's
+      // second attempt as a guarded change.
       const ranges = read.map(({ range }) => range);
-      assert.equal(ranges.length, 4, ranges.join('\n'));
-      assert.match(ranges[1] ?? '', new RegExp(` ${secondTip}$`));
+      const [firstRound, secondRound] = [`${FAKE_COMMIT} ${firstTip}`, `${firstTip} ${secondTip}`];
+      assert.equal(ranges.length, 6, ranges.join('\n'));
+      assert.deepStrictEqual(ranges.slice(0, 5), [
+        firstRound,
+        firstRound,
+        secondRound,
+        firstRound,
+        secondRound,
+      ]);
+      assert.match(ranges[5] ?? '', /^[0-9a-f]{40} refs\/heads\/foedrum\/14-1\/implement\/1$/);
     });
 
     it('a failed red proof still takes its onFail route', async () => {

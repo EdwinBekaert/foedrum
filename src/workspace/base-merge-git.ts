@@ -6,6 +6,7 @@
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import { samePath } from '../platform/paths.ts';
 import { isCommitSha, type KeptFile, MAX_CONFLICTS, noCommitSha } from '../schemas/store.ts';
+import { worktreeStatus } from './attempt-worktrees.ts';
 import { aborts, commonDirOf, fullSha, gitOutput, inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 import { readRecords } from './worktree-records.ts';
@@ -106,6 +107,11 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
     pending: async (path, signal) => {
       const tip = await mergeHead(path, signal);
       return tip === undefined ? undefined : { tip, files: await unmergedFiles(path, signal) };
+    },
+    dirty: async (path, outDoc, signal) => {
+      const args = ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules'];
+      const status = await gitOutput(local, path, args, aborts(signal));
+      return worktreeStatus(status, outDoc).state === 'dirty';
     },
     merge: async (path, commit, message, signal, keep = false) => {
       // A commit of its own, also when the start is behind the base, and no editor.

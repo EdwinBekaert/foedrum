@@ -18,6 +18,7 @@ import { parseDiff } from '../../src/formats/unified-diff.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
@@ -82,11 +83,14 @@ const batchOf = ({
   tip = gaugeTip as string | null,
   earlier,
   recipe = true,
+  more = [],
 }: {
   tests?: string[];
   tip?: string | null;
   earlier?: string[];
   recipe?: boolean;
+  /** The events after the green step's attempt. */
+  more?: Event[];
 } = {}) =>
   foldedBatch(
     fold([
@@ -108,6 +112,7 @@ const batchOf = ({
             ? { ...event, unreported: { tests: earlier, more: 0 } }
             : event,
       ),
+      ...more,
     ]),
     '12-1',
   );
@@ -126,12 +131,22 @@ const ran = (...points: [name: string, file: string][]) => ({
 
 const setup = (
   answer: ReturnType<ModuleReports>,
-  { diff = gauged, platform = 'linux' }: { diff?: string | null; platform?: NodeJS.Platform } = {},
+  {
+    diff = gauged,
+    platform = 'linux',
+    history,
+  }: {
+    diff?: string | null;
+    platform?: NodeJS.Platform;
+    /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
+    history?: Parents;
+  } = {},
 ) => {
-  const git: Git = async () =>
+  const reading: Git = async () =>
     diff === null
       ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
       : { code: 0, stdout: diff, stderr: '' };
+  const git = history === undefined ? reading : gitOnHistory(history, reading).git;
   return createNamesSince({
     checks,
     git,
@@ -199,6 +214,35 @@ describe('createNamesSince: the names of the files a narrowed run ran (ADR 1506)
     );
   });
 
+  describe('after a rewind of the batch to the green step', () => {
+    const rewound = (): Event[] => [
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'green',
+        by: 'maintainer',
+        via: 'terminal',
+        shas: { 'acme/api': gaugeTip },
+      }),
+    ];
+    const answer = { reports: [ran(['adds numbers', 'test/calc.test.ts'])] };
+
+    it('records the name of a ran file once git places the Gauger’s round before the rewind: regression test', async () => {
+      const since = setup(answer, { history: lineOf(start, gaugeTip) });
+      const end = await since(batchOf({ more: rewound() }), passing(), tree, maps(web), signal);
+      assert.deepEqual(end.unreported, { tests: [ADDS], more: 0 });
+    });
+
+    it('keeps the earlier record when git cannot place the Gauger’s round before the rewind', async () => {
+      // The history lacks the start of the round, so `merge-base` fails for it.
+      const since = setup(answer, { history: lineOf(gaugeTip) });
+      const unplaced = passing();
+      assert.equal(
+        await since(batchOf({ more: rewound() }), unplaced, tree, maps(web), signal),
+        unplaced,
+      );
+    });
+  });
+
   it('keeps the earlier record when no added line of a ran file holds a name', async () => {
     const answer = { reports: [ran(['adds numbers', 'test/calc.test.ts'])] };
     const since = setup(answer, { diff: addedIn('test/calc.test.ts', 'something else') });
@@ -221,6 +265,109 @@ describe('createNamesSince: the names of the files a narrowed run ran (ADR 1506)
     );
     const end = passing();
     assert.equal(await since(batchOf({ tests: names }), end, tree, maps(web), signal), end);
+  });
+});
+
+describe('createNamesSince: a Gauger of several rounds with the Cellarman between them', () => {
+  const codeAt = 'd'.repeat(40);
+  const secondTip = 'f'.repeat(40);
+  /** Round 2, which the Cellarman's findings route sent back, started where the Cellarman's code ended. */
+  const secondRound = (): Event[] => {
+    const ref = { batchId: '12-1', stepId: 'gauge', attempt: 2 };
+    return [
+      eventBuilders['step.scheduled']({
+        ...ref,
+        deadlineAt: '2026-10-17T12:30:00.000Z',
+        route: { from: 'implement', why: 'findings' },
+      }),
+      eventBuilders['step.started']({
+        ...ref,
+        at: '2026-10-17T12:00:00.000Z',
+        worktree: {
+          repo: 'acme/api',
+          path: join('/work', 'acme.api', 'attempts', '12-1', 'gauge', '2'),
+          branch: 'foedrum/12-1/gauge/2',
+          commit: codeAt,
+        },
+      }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at: '2026-10-17T12:00:00.000Z',
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Gauged', tests: [ADDS, SUBTRACTS] },
+        },
+        tip: secondTip,
+      }),
+    ];
+  };
+  /** The batch: the first round, the second round and the green's own attempt after both. */
+  const twoRounds = () =>
+    foldedBatch(
+      fold([
+        eventBuilders['batch.ordered']({
+          batchId: '12-1',
+          order: { issue: 12 },
+          routeBy: '2026-12-06T12:30:00.000Z',
+        }),
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
+        ...worktreeAttempt('gauge', 1, start, {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Gauged', tests: [ADDS] },
+        }).map((event) => (event.type === 'step.finished' ? { ...event, tip: gaugeTip } : event)),
+        ...secondRound(),
+        ...worktreeAttempt('green', 1, 'c'.repeat(40), { kind: 'succeeded', output: null }),
+      ]),
+      '12-1',
+    );
+  const rangeDiffs: Record<string, string> = {
+    [`${start}..${gaugeTip}`]: addedIn('test/calc.test.ts', ADDS),
+    [`${codeAt}..${secondTip}`]: addedIn('test/other.test.ts', SUBTRACTS),
+    // Both rounds and the Cellarman's code between them: a test file of its own.
+    [`${start}..${secondTip}`]:
+      addedIn('test/calc.test.ts', ADDS) +
+      addedIn('test/cellarman.test.ts', SUBTRACTS) +
+      addedIn('test/other.test.ts', SUBTRACTS),
+  };
+  const sinceOn = (answers: Record<string, string>) => {
+    const asked: string[] = [];
+    const git: Git = async (_cwd, args) => {
+      const range = `${args.at(-3)}..${args.at(-2)}`;
+      asked.push(range);
+      const answer = answers[range];
+      return answer === undefined
+        ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
+        : { code: 0, stdout: answer, stderr: '' };
+    };
+    const reports = {
+      reports: [
+        ran(['adds numbers', 'test/calc.test.ts'], ['subtracts numbers', 'test/other.test.ts']),
+      ],
+    };
+    const since = createNamesSince({
+      checks,
+      git,
+      clone: () => '/clones/acme.api',
+      platform: 'linux',
+      testReportsOf: () => reports,
+    });
+    return { since, asked };
+  };
+
+  it('records the names of the files of every round, reading each round from where it started to its tip', async () => {
+    const { since, asked } = sinceOn(rangeDiffs);
+    const end = await since(twoRounds(), passing(), tree, maps(web), signal);
+    assert.deepEqual([...(end.unreported?.tests ?? [])].sort(), [ADDS, SUBTRACTS].sort());
+    assert.deepEqual(asked, [`${start}..${gaugeTip}`, `${codeAt}..${secondTip}`]);
+  });
+
+  it('keeps the earlier record when one round cannot be read', async () => {
+    const { since } = sinceOn({
+      [`${start}..${gaugeTip}`]: rangeDiffs[`${start}..${gaugeTip}`] ?? '',
+      [`${start}..${secondTip}`]: rangeDiffs[`${start}..${secondTip}`] ?? '',
+    });
+    const end = passing();
+    assert.equal(await since(twoRounds(), end, tree, maps(web), signal), end);
   });
 });
 

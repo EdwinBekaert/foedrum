@@ -67,6 +67,38 @@ describe('a check that waits for a slot (ADR 0526)', () => {
   });
 });
 
+describe("a brewer's test run counts beside the check steps (ADR 1788)", () => {
+  // b2's check waits; no check step runs, but a brewer's test run holds the one slot.
+  const scheduled = fold(stepBatch('b2', { deadlineAt: later }));
+  const batch = scheduled.batches.get('b2') ?? assert.fail('b2 is ordered');
+  const withRun = (cap: number, testRuns: number) => ({
+    ...(checkSlots(checkRecipes, cap) ?? assert.fail(`a cap of ${cap}`)),
+    testRuns,
+  });
+
+  it('holds a check on its row of foedrum status, with the run among those that run', () => {
+    const row = statusRow(scheduled, batch, new Map(), now, withRun(1, 1));
+    assert.ok((row[3] ?? '').includes(waits), row[3]);
+  });
+
+  it('holds a check on its row of the watch board, with the run among those that run', () => {
+    const { cells } = boardRow(scheduled, batch, now, withRun(1, 1));
+    assert.equal(cells[1], waits);
+  });
+
+  it('counts the run and a running check step together', () => {
+    // b1's check and one test run take the two slots of two.
+    const { cells } = boardRow(state, b2, now, withRun(2, 1));
+    assert.equal(cells[1], 'green #1 waits for a check slot (2 of 2 running)');
+  });
+
+  it('says nothing of a slot when a slot is free beside the run', () => {
+    const row = statusRow(scheduled, batch, new Map(), now, withRun(2, 1));
+    assert.match(row[3] ?? '', /green #1 is scheduled, not started yet/);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+});
+
 describe('the check of a merged tree that waits for a slot (ADR 0539)', () => {
   const second = 'https://github.com/acme/api/pull/13';
   const mergedWaits = (running: number, cap: number) =>

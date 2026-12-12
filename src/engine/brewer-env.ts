@@ -2,6 +2,7 @@
 // brewer's own `env` on top, and the runner's forced variables last, so a brewer cannot undo them.
 
 import { envNameKey } from '../platform/env.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from './test-run-slots.ts';
 
 export type Env = Readonly<Record<string, string>>;
 
@@ -106,14 +107,15 @@ export function brewerForcedEnv(): Record<string, string> {
 }
 
 /**
- * Whether the runner sets `name` on a brewer, its base or its forced layer, in any case: claude
- * applies a settings file's `env` over both, so an agent may not set it. Derived from the layers,
- * so a variable added to one cannot pass.
+ * Whether the runner sets `name` on a brewer, its base or its forced layer or the two variables of
+ * its test runs' slot (ADR 1788), in any case: claude applies a settings file's `env` over them, so
+ * an agent may not set it. Derived from the layers, so a variable added to one cannot pass.
  */
 export function isRunnerSetName(name: string): boolean {
   const upper = name.toUpperCase();
   return (
     BASE_NAMES.includes(upper) ||
+    [BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR].includes(upper) ||
     Object.keys(brewerForcedEnv()).some((forced) => forced.toUpperCase() === upper)
   );
 }

@@ -2,7 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkSlots, runningChecks, waitsForSlot } from '../../src/engine/check-slots.ts';
+import {
+  type CheckSlots,
+  checkSlots,
+  mayStartTestRun,
+  runningChecks,
+  waitsForSlot,
+} from '../../src/engine/check-slots.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -74,5 +80,69 @@ describe('check slots', () => {
     ]);
     assert.equal(waitsForSlot(state, slots, green('b2')), false);
     assert.equal(waitsForSlot(state, slots, green('b3')), false);
+  });
+});
+
+describe("a brewer's own test run takes a check slot (ADR 1788)", () => {
+  const running = fold(stepBatch('b1', { deadlineAt: at(30), startedAt: at(0) }));
+  const idle = fold(stepBatch('b1', { deadlineAt: at(30) }));
+  /** The slots of a cap of `cap`, with `testRuns` brewer test runs holding one. */
+  const slotsOf = (cap: number, testRuns?: number): CheckSlots => {
+    const slots = checkSlots(checkRecipes, cap) ?? assert.fail(`a cap of ${cap}`);
+    return testRuns === undefined ? slots : { ...slots, testRuns };
+  };
+
+  it('waits while a check step holds the one slot of a cap of one', () => {
+    assert.equal(mayStartTestRun(running, slotsOf(1)), false);
+  });
+
+  it('starts when no check step holds the one slot of a cap of one', () => {
+    assert.equal(mayStartTestRun(idle, slotsOf(1)), true);
+  });
+
+  it('starts while a slot of a larger cap is free beside a running check step', () => {
+    assert.equal(mayStartTestRun(running, slotsOf(2)), true);
+  });
+
+  it('waits while the check steps take every slot of a larger cap', () => {
+    const state = fold([
+      ...stepBatch('b1', { deadlineAt: at(30), startedAt: at(0) }),
+      ...stepBatch('b2', { deadlineAt: at(30), startedAt: at(1) }),
+    ]);
+    assert.equal(mayStartTestRun(state, slotsOf(2)), false);
+  });
+
+  it("waits while another brewer's test run holds the one slot", () => {
+    assert.equal(mayStartTestRun(idle, slotsOf(1, 1)), false);
+  });
+
+  it("starts beside another brewer's test run while a slot is free", () => {
+    assert.equal(mayStartTestRun(idle, slotsOf(2, 1)), true);
+  });
+
+  it('waits when a check step and a test run together take the slots', () => {
+    assert.equal(mayStartTestRun(running, slotsOf(2, 1)), false);
+  });
+
+  it('starts without a cap, whatever runs', () => {
+    assert.equal(mayStartTestRun(running, undefined), true);
+  });
+
+  it('counts a test run among the running checks', () => {
+    assert.equal(runningChecks(running, slotsOf(3, 2)), 3);
+  });
+
+  it('holds a scheduled check while a test run takes the one slot', () => {
+    const state = fold(stepBatch('b2', { deadlineAt: at(31) }));
+    assert.equal(waitsForSlot(state, slotsOf(1, 1), green('b2')), true);
+  });
+
+  it('lets a scheduled check start while a test run leaves a slot free', () => {
+    const state = fold(stepBatch('b2', { deadlineAt: at(31) }));
+    assert.equal(waitsForSlot(state, slotsOf(2, 1), green('b2')), false);
+  });
+
+  it('counts no test run when none holds a slot', () => {
+    assert.equal(runningChecks(running, slotsOf(3, 0)), 1);
   });
 });

@@ -46,6 +46,11 @@ export interface WorktreeMerge {
   /** The merge in progress in the worktree, with the files still unmerged; none when none is. */
   pending(path: string, signal?: AbortSignal): Promise<PendingMerge | undefined>;
   /**
+   * Whether the worktree holds a change: a file modified, staged or untracked, but for the
+   * untracked out doc `outDoc` of the step that ran in it, which is no change.
+   */
+  dirty(path: string, outDoc: string | undefined, signal?: AbortSignal): Promise<boolean>;
+  /**
    * Merges `commit` into HEAD as a commit of its own with `message`; on a conflict, the files it
    * conflicts in, with the merge aborted, or with `keep` the merge left in progress with the
    * files it left unmerged.
@@ -94,10 +99,23 @@ export const baseMergeTarget = (
   keep = false,
 ): EffectTarget => ({
   find: async (_key, signal) => {
+    // A merge found in the worktree is the base's only when the base's tip, fetched by the engine,
+    // holds what it merged: a resumed session's worktree may hold a merge the brewer made itself,
+    // which the tests guard must never take for the base's (ADR 1798c).
+    const ofBase = async (commit: string): Promise<boolean> => {
+      const tip = await push.baseTip(base, signal);
+      return commit === tip || (await push.isAncestor(commit, tip, signal));
+    };
     if (keep) {
       const pending = await worktree.pending(path, signal);
       if (pending !== undefined) {
-        return { result: { base: pending.tip, kept: keptOf(pending.files) } satisfies MergeResult };
+        if (await ofBase(pending.tip)) {
+          return {
+            result: { base: pending.tip, kept: keptOf(pending.files) } satisfies MergeResult,
+          };
+        }
+        // The brewer's own merge in progress: aborted, so the engine merges the base itself.
+        await worktree.abort(path, signal);
       }
     }
     const head = await worktree.head(path, signal);
@@ -107,7 +125,7 @@ export const baseMergeTarget = (
       return undefined;
     }
     const [first, second, ...more] = await worktree.parents(path, head, signal);
-    if (first !== start || second === undefined || more.length > 0) {
+    if (first !== start || second === undefined || more.length > 0 || !(await ofBase(second))) {
       if (keep) return undefined;
       throw new Error(
         `The worktree ${path} moved from ${start} to ${head}, which is no merge of it`,
@@ -213,6 +231,41 @@ export const unconcludedMerge = async (
   if (await push.isAncestor(result.base, head, signal)) return undefined;
   return `${merging} is not in the worktree's HEAD: conclude it with git commit, never abort it`;
 };
+
+/** The folder a started attempt runs in: its own worktree, a resumed one's its session's. */
+export const startedWorktreePath = (attempt: Attempt | undefined): string | undefined =>
+  attempt?.phase === 'started' ? (attempt.worktree?.path ?? attempt.session?.worktree) : undefined;
+
+/**
+ * Whether the worktree at `path` holds no merge in progress and no change but the step's own out
+ * doc `outDoc`; false when there is no worktree to read.
+ */
+export const cleanWorktree = async (
+  merge: Pick<BaseMerge, 'worktree'> | undefined,
+  path: string | undefined,
+  outDoc: string,
+): Promise<boolean> => {
+  if (merge === undefined || path === undefined) return false;
+  if ((await merge.worktree.pending(path)) !== undefined) return false;
+  return !(await merge.worktree.dirty(path, outDoc));
+};
+
+/**
+ * Whether a blend that found nothing to change has nothing wrong: it runs only when sent, its
+ * start merge kept no conflict (the base was in HEAD already, as when a findings round's Gauger
+ * concluded it, or a clean merge commit made it so), and its worktree holds nothing in progress and
+ * no change.
+ */
+export const nothingToBlend = async ({
+  sentOnly,
+  start,
+  clean,
+}: {
+  sentOnly: boolean;
+  start: MergeResult | undefined;
+  clean: () => Promise<boolean>;
+}): Promise<boolean> =>
+  sentOnly && start !== undefined && start.kept === undefined && (await clean());
 
 /**
  * How the attempt ends when its merge's `result` stops it: blocked on a divergence when it

@@ -38,6 +38,7 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
+import { type Counts, liveCounts } from './concurrency-config.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import {
   createLiveLines,
@@ -100,6 +101,11 @@ export interface ServeShell {
   /** Waits `ms`, or less once `signal` aborts, for the timers that run beside a tick; absent, none runs. */
   timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
+  /**
+   * The text of the Brewery's foedrum.jsonc as it is now, read again at every tick for the counts
+   * `concurrency` and `checkConcurrency`; absent, serve keeps the counts it started with.
+   */
+  configText?: () => string;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /** The state branch; one without the archive's moves runs no rack action. */
@@ -115,7 +121,10 @@ export interface ServeShell {
   worktrees: (
     repository: ServeRepository,
   ) => Promise<
-    Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'tip' | 'checkout' | 'clean' | 'fetch'>
+    Pick<
+      AttemptWorktrees,
+      'root' | 'create' | 'recreate' | 'fromCommit' | 'tip' | 'checkout' | 'clean' | 'fetch'
+    >
   >;
   /**
    * The pushes of the openPullRequest action, from the clone the repository's
@@ -411,13 +420,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
+  // The counts it starts with, which foedrum.jsonc may change at any tick.
+  const started: Counts = {
+    concurrency: setup.intake.capacity,
+    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+  };
   try {
-    // The cap it runs with goes in the holder file, for `foedrum status`.
-    lock = shell.lock(setup.workRoot, {
-      brewery: setup.brewery,
-      owner: CELLAR_OWNER,
-      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
-    });
+    // The counts it runs with go in the holder file, for `foedrum status`.
+    lock = shell.lock(setup.workRoot, { brewery: setup.brewery, owner: CELLAR_OWNER, ...started });
   } catch (error) {
     say(messageOf(error));
     return 1;
@@ -540,9 +550,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
             // Under the Brewery's cap on check steps, a run waits for a check slot.
-            ...(driver.checkSlots === undefined
-              ? {}
-              : { slots: driver.checkSlots, starts: driver.starts }),
+            get slots() {
+              return driver.checkSlots;
+            },
+            starts: driver.starts,
           });
     const bases = baseChecks(setup, shell, pushes, merged);
     // GitHub's rate limit holds requests until then: no pass starts before it.
@@ -583,6 +594,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),
+      checkTestStep: (repo) => setup.repositories.find((each) => each.repo === repo)?.ciTestStep,
       reviews: githubReviewReader(reads),
       releases: githubReleaseReader(reads, client),
       // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
@@ -671,10 +683,38 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       run();
       parts.push({ part, ms: clock().getTime() - from });
     };
+    // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
+    // driver and the holder file at once.
+    let applied = started;
+    // What the holder file records, apart from `applied`: a write that failed is made again.
+    let recorded = started;
+    let failure: string | undefined;
+    const counts =
+      shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {
       const loopFrom = clock().getTime();
       const parts: LoopPart[] = [];
       spent.clear();
+      for (const line of counts?.refresh() ?? []) say(line);
+      const wanted = counts?.counts() ?? applied;
+      if (wanted.concurrency !== applied.concurrency) intake.setCapacity(wanted.concurrency);
+      if (wanted.checkConcurrency !== applied.checkConcurrency) {
+        driver.setCheckConcurrency(wanted.checkConcurrency);
+      }
+      applied = wanted;
+      if (wanted !== recorded) {
+        // The holder file only tells `foedrum status`: a write that fails stops no run, and is
+        // tried again at the next tick, saying nothing more while it fails the same way.
+        try {
+          lock.record(wanted);
+          recorded = wanted;
+          failure = undefined;
+        } catch (error) {
+          const line = `the holder file could not record the counts: ${messageOf(error)}`;
+          if (line !== failure) say(line);
+          failure = line;
+        }
+      }
       polled('intake poll', parts, poll);
       polled('rack poll', parts, () => {
         if (clock().getTime() >= pausedUntil) racking?.poll();

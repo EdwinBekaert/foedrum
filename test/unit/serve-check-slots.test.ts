@@ -10,6 +10,7 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { lockTestRun } from '../../src/engine/test-run-slots.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -193,6 +194,58 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     assert.equal(checked[0]?.tip, 'e'.repeat(40));
   });
 
+  /**
+   * Batch 13-1 brews and its green is due, under a cap of one, while a brewer's test run holds a
+   * lock in the work root when `testRun`. Serve stops once the green ran, or after `SETTLED` waits.
+   */
+  const greenBesideTestRun = async (testRun: boolean) => {
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    order(log, 13, 'porter');
+    const greenWorktree = join(f.dir.path, 'acme.web', 'attempts', '13-1', 'green', '1');
+    let greenRan = false;
+    let waits = 0;
+    const exec: ExecProcess = async (_file, _args, options) => {
+      if (options.cwd === greenWorktree) greenRan = true;
+      return passing;
+    };
+    const lock = testRun ? lockTestRun(f.dir.path, { owner: 'cellarman-12-1-1' }) : undefined;
+    try {
+      const code = await runServe(
+        {
+          ...f.setup,
+          checkConcurrency: 1,
+          intake: { ...f.setup.intake, pollEveryMs: 0 },
+        },
+        shell({
+          runner: () => succeeding,
+          exec,
+          wait: async () => {
+            f.calls.push('wait');
+            waits += 1;
+            if (greenRan || waits >= SETTLED) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+    } finally {
+      lock?.release();
+    }
+    const green = log.state().batches.get('13-1')?.steps.get('green')?.attempts.get(1);
+    return { greenRan, phase: green?.phase };
+  };
+
+  it("holds a check step while a brewer's test run holds the only slot, through serve's own wiring (ADR 1788)", async () => {
+    const { greenRan, phase } = await greenBesideTestRun(true);
+    // The brew ended and the green is due: it waits, and no run took the slot.
+    assert.equal(phase, 'scheduled');
+    assert.equal(greenRan, false);
+  });
+
+  it('runs the check step under a cap of one when no brewer test run holds a slot: regression test', async () => {
+    const { greenRan } = await greenBesideTestRun(false);
+    assert.equal(greenRan, true);
+  });
+
   describe('with a Brett step', () => {
     /** Batches 13-1 and 14-1 of the `porter` and `tasting` recipes, a Brett step that runs until serve stops. */
     const withBrett = (issues: Record<number, string>, cap: number | undefined) => {
@@ -267,6 +320,68 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       );
       assert.equal(code, 0);
       assert.equal(brettStarts.length, 1, brettStarts.join(', '));
+    });
+
+    it('follows the cap foedrum.jsonc names at every tick: a raised cap starts the next Brett step, a lowered one stops none and holds the next (#1758)', async () => {
+      const {
+        setup,
+        runner: brett,
+        brettStarts,
+      } = withBrett({ 13: 'tasting', 14: 'tasting', 15: 'tasting' }, 1);
+      const stopped: string[] = [];
+      const runner: BrewerRunner = {
+        start: (start) => {
+          const run = brett.start(start);
+          return {
+            ended: run.ended,
+            stop: () => {
+              stopped.push(start.ref.batchId);
+              run.stop();
+            },
+          };
+        },
+        progress: () => undefined,
+      };
+      const file = (cap: number) => config({ checkConcurrency: cap }, { testMap: 'brewery' });
+      let text = file(1);
+      const seen: string[] = [];
+      let step = 0;
+      let at = 0;
+      let ticks = 0;
+      const code = await runServe(
+        setup,
+        shell({
+          runner: () => runner,
+          exec: async () => passing,
+          configText: () => text,
+          wait: async () => {
+            f.calls.push('wait');
+            ticks += 1;
+            // Under a cap of one, the first Brett step runs and no other starts.
+            if (step === 0 && brettStarts.length === 1) {
+              step = 1;
+              at = ticks;
+            }
+            if (step === 1 && ticks === at + 6) {
+              seen.push(`cap 1: ${brettStarts.join(' ')}`);
+              step = 2;
+              text = file(2);
+            }
+            if (step === 2 && brettStarts.length === 2) {
+              step = 3;
+              at = ticks;
+              text = file(1);
+            }
+            if (step === 3 && ticks === at + 6) {
+              seen.push(`cap lowered to 1: ${brettStarts.join(' ')}; stopped ${stopped.length}`);
+              step = 4;
+            }
+            if (step === 4 || ticks > 120) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+      assert.deepStrictEqual(seen, ['cap 1: 13-1', 'cap lowered to 1: 13-1 14-1; stopped 0']);
     });
 
     /**

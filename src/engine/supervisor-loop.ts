@@ -61,8 +61,11 @@ export interface SupervisorOptions {
   acts?: (batchId: string) => boolean;
   /** The open-order limit a continued order waits for a slot under. Default none. */
   openOrders?: number;
-  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire. */
-  checkSlots?: CheckSlots;
+  /**
+   * The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire. Read
+   * at every tick, so a getter follows a cap that changes.
+   */
+  checkSlots?: CheckSlots | undefined;
   /** Whether the driver gave a check its slot already. */
   slotGiven?: (ref: AttemptRef) => boolean;
   /** Whether a driver would start a scheduled attempt. */

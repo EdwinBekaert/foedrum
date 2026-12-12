@@ -22,6 +22,9 @@ import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   attemptRecipeOf,
   type Batch,
+  brewerRefOf,
+  type Proof,
+  proofOf,
   roundRouteOf,
   type State,
   type Step,
@@ -33,7 +36,12 @@ import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-round
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
-import { MAX_INPUT_BYTES, type StepBrewer, type StepBrewers } from '../engine/recipe-files.ts';
+import {
+  MAX_INPUT_BYTES,
+  type RecipeChoice,
+  type StepBrewer,
+  type StepBrewers,
+} from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import {
   afterDriverStop,
@@ -54,7 +62,9 @@ import { messageOf } from '../platform/errors.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { AttemptReads, Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import { PathSafeId } from '../schemas/ids.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import type { Lesson } from '../schemas/lesson.ts';
 import type { Agent } from '../schemas/models.ts';
 import {
   FINING,
@@ -67,6 +77,7 @@ import {
 } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { type Command, parseRule } from '../schemas/primitives.ts';
+import { RecipeGuidance } from '../schemas/recipe.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
@@ -123,6 +134,7 @@ import {
   changedFilesZ,
   type PickedRules,
   pickRules,
+  proposalInput,
   type RuleSource,
   ruleBlobs,
 } from './house-yeast.ts';
@@ -187,6 +199,11 @@ export interface AttemptPlansOptions {
    * (`foedrum.jsonc`); without it, the list offers every proposal.
    */
   lessonRepeats?: number;
+  /**
+   * The most changed lines a sub-order holds (`planning.subOrderLines`), for a brewer that asks for
+   * it (`from: "sub-order-lines"`) and for the lenses that review a plan.
+   */
+  subOrderLines?: number;
   /** The Brewery's work root. */
   workRoot: string;
   /** The brewer's minimal base environment and the runner's forced variables. */
@@ -251,7 +268,8 @@ const shellTools = new Set(['Bash', 'PowerShell']);
 
 /**
  * The inputs a rebuild has no state of the original's for: each is read from the batch as it is
- * now, or is the caller's, so a rebuilt list would lack it or hold another text without a sign.
+ * now, or is the caller's, so a rebuilt list would lack it or hold another text without a sign. A
+ * rebuild is refused one only when the original read it.
  */
 const unrebuilt = new Set([
   'plan',
@@ -340,6 +358,36 @@ const readsOf = (
   ),
 });
 
+type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
+type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
+
+/**
+ * `choices` with the line `field` of the recipe `recipe` the guidance change `change` is to said as
+ * its text, as the Innkeeper's proof reads it. A recipe the Innkeeper is not offered, or a text no
+ * line of a recipe's guidance may hold, fails the plan: the proof would else run the live guidance.
+ */
+const withGuidance = (
+  choices: readonly RecipeChoice[] = [],
+  { id, recipe, field, text }: GuidanceLesson,
+): RecipeChoice[] => {
+  if (!choices.some(({ name }) => name === recipe)) {
+    throw new Error(
+      `the guidance change "${id}" is for the recipe "${recipe}", which the Innkeeper is not offered`,
+    );
+  }
+  const line = RecipeGuidance.shape[field].safeParse(text);
+  if (!line.success) {
+    throw new Error(
+      `the guidance change "${id}" is no line of a recipe's guidance: ${line.error.issues.map(({ message }) => message).join('; ')}`,
+    );
+  }
+  return choices.map((choice) =>
+    choice.name === recipe
+      ? { ...choice, guidance: { ...choice.guidance, [field]: text } }
+      : choice,
+  );
+};
+
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
@@ -357,10 +405,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const { state, brewers, workRoot, platform = process.platform, files = realFiles } = options;
 
   // The brewer of an attempt's step in the recipe it was scheduled under, which the batch may have
-  // left since; in its batch's recipe for an attempt that recorded none, undefined without one.
+  // left since; in its batch's recipe for an attempt that recorded none, undefined without one. A
+  // prove attempt (ADR 1192g) has the brewer of the attempt it proves, not of its own step.
   const brewerOf = (ref: AttemptRef) => {
-    const recipe = attemptRecipeOf(state(), ref);
-    return recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
+    const of = brewerRefOf(state(), ref);
+    const recipe = attemptRecipeOf(state(), of);
+    return recipe === undefined ? undefined : brewers.find(recipe, of.stepId);
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
@@ -1027,6 +1077,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       found.brewer.inputs.some(({ from }) => from === 'learnings')
         ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []))
         : undefined,
+      options.subOrderLines,
     );
     // A step's lenses together share one folder.
     const diffLens = stepLenses[0]?.startsWith('diff/') === true;
@@ -1034,7 +1085,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     let mapDoc: string | undefined;
     for (const input of [
       ...planned,
-      ...(planLens ? planLensInputs(batch, stepBrewer, repositories, found.choices) : []),
+      ...(planLens
+        ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
+        : []),
     ]) {
       const text = await textOf(batch, input);
       inputs.push({ name: input.name, source: input.source, text });
@@ -1182,6 +1235,182 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     };
   };
 
+  /**
+   * The inputs a finished attempt read, made again, with the batch, the brewer and the worktree they
+   * were made for. `proofTree` is the worktree of a prove attempt, which reads the files the
+   * original read at its commit and makes the house-yeast rules a brewer reads; with none, a brewer
+   * that reads rules is refused.
+   */
+  const rebuilt = async (ref: AttemptRef, proofTree?: string, change?: GuidanceLesson) => {
+    const batch = state().batches.get(ref.batchId);
+    const original = batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    const found = brewerOf(ref);
+    const recipe = attemptRecipeOf(state(), ref);
+    // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
+    const own = original?.phase === 'finished' ? original.worktree : undefined;
+    if (
+      batch === undefined ||
+      original?.phase !== 'finished' ||
+      original.session?.resumes !== undefined ||
+      found === undefined ||
+      recipe === undefined ||
+      own === undefined
+    ) {
+      throw new Error(
+        `attempt ${ref.stepId}#${ref.attempt} of batch ${ref.batchId} is no finished attempt of a brewer's step that made its own worktree`,
+      );
+    }
+    // Only an input the original recorded reading: one it was never given (no release in its batch)
+    // leaves nothing to rebuild. An original with no record of its reads is refused for each.
+    const unfilled = found.brewer.inputs.find(
+      ({ from, name }) =>
+        unrebuilt.has(from) && (original.read?.inputs.some((read) => read.name === name) ?? true),
+    );
+    if (unfilled !== undefined) {
+      throw new Error(
+        `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,
+      );
+    }
+    if (
+      addsInputs.has(found.brewer.output.schema) ||
+      (found.brewer.houseYeast && proofTree === undefined)
+    ) {
+      throw new Error(
+        `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the change, earlier findings, the Brewery's rules), which a rebuild cannot make as they were`,
+      );
+    }
+    // The batch as it stood when the original started: a step input reads the latest attempt that
+    // had succeeded by then, never one a rewind or a retry added since.
+    const startedAt = Date.parse(original.startedAt);
+    const then: Batch = {
+      ...batch,
+      steps: new Map(
+        [...batch.steps].map(([id, step]) => [
+          id,
+          {
+            ...step,
+            attempts: new Map(
+              [...step.attempts].filter(
+                ([, attempt]) =>
+                  attempt.phase === 'finished' && Date.parse(attempt.finishedAt) <= startedAt,
+              ),
+            ),
+          },
+        ]),
+      ),
+    };
+    const stateRoot = stateWorktreePath(workRoot);
+    const until = new Map((original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id]));
+    const planned = inputsOf(
+      found.brewer.inputs,
+      then,
+      (id, attempt) =>
+        attempt === undefined
+          ? brewers.find(recipe, id)
+          : brewerOf({ batchId: ref.batchId, stepId: id, attempt }),
+      proofTree ?? own.path,
+      found.lenses,
+      { repositories: options.repositories ?? [], map: state().systemMap, own: own.repo },
+      change === undefined ? found.choices : withGuidance(found.choices, change),
+      false,
+      undefined,
+      undefined,
+      (id) => brewers.has(recipe, id),
+      undefined,
+      claimOrderOf(state(), batch.id).issue,
+    );
+    const inputs: PromptInput[] = [];
+    for (const input of planned) {
+      // The copy on the state branch of the attempt the original read: its worktree may be gone.
+      const read: PlannedInput =
+        input.source.kind === 'out-doc'
+          ? {
+              ...input,
+              read: {
+                kind: 'file',
+                path: join(stateRoot, keptOutDocOf(then, input.source.step)),
+                root: stateRoot,
+              },
+            }
+          : input;
+      const text = await textOf(then, read);
+      inputs.push({ name: input.name, source: input.source, text });
+      if (input.read.kind === 'order') {
+        inputs.push(...(await orderCommentsFor(input.name, batch, { body: text, until })));
+      }
+    }
+    // An input the engine added on its own (`retry`, `route`) is in the original's record only: a
+    // prompt without it is not the one the original got.
+    const made = new Set(inputs.map(({ name }) => name));
+    const missing = original.read?.inputs.find(({ name }) => !made.has(name));
+    if (missing !== undefined) {
+      throw new Error(
+        `the original read the input "${missing.name}", which a rebuild cannot make as it was`,
+      );
+    }
+    return { inputs, batch, found, own };
+  };
+
+  /**
+   * The inputs of a prove attempt (ADR 1192g): those the attempt it proves read, made again; the
+   * rules that attempt was given, read at the start of its batch's change; and the proposal, as its
+   * list's lesson says it, which no person accepted yet and no file holds: a rule as an input of its
+   * own, a guidance change as the one line it changes in the recipes input (ADR 1193).
+   */
+  const proofInputs = async (
+    batch: Batch,
+    { proposal, source }: Proof,
+    worktree: string,
+  ): Promise<Awaited<ReturnType<typeof inputsFor>>> => {
+    // The id names the rule's file in the prompt: it must be a path segment.
+    const lesson = [...batch.steps.values()]
+      .flatMap(({ attempts }) => [...attempts.values()])
+      .flatMap((each) =>
+        each.phase === 'finished' && each.outcome.kind === 'needs_input'
+          ? each.outcome.questions.flatMap(({ lessons = [] }) => lessons)
+          : [],
+      )
+      .findLast(
+        (each): each is RuleLesson | GuidanceLesson =>
+          (each.kind === 'rule' || each.kind === 'guidance') &&
+          each.id === proposal &&
+          PathSafeId.safeParse(each.id).success,
+      );
+    if (lesson === undefined) {
+      throw new Error(
+        `the proposal "${proposal}" is no rule or guidance change among the lessons of its list, or its id is no path segment`,
+      );
+    }
+    const ran = await rebuilt(
+      { batchId: source.batch, stepId: source.step, attempt: source.attempt },
+      worktree,
+      lesson.kind === 'guidance' ? lesson : undefined,
+    );
+    const { houseYeast } = options;
+    // A brewer with no lens writes the change: it follows every lens's rules.
+    const rules =
+      ran.found.brewer.houseYeast && houseYeast !== undefined
+        ? await houseYeastFor(
+            ran.own.repo,
+            changeStart(ran.batch, ran.own.repo),
+            ran.own.commit,
+            [],
+            houseYeast,
+          )
+        : { inputs: [], record: { selected: [], cut: [] } };
+    const rule =
+      lesson.kind === 'rule'
+        ? {
+            inputs: [proposalInput(lesson.id, lesson.ruleKind, lesson.text)],
+            selected: [lesson.id],
+          }
+        : { inputs: [], selected: [] };
+    return {
+      inputs: [...ran.inputs, ...rules.inputs, ...rule.inputs],
+      houseYeast: { ...rules.record, selected: [...rules.record.selected, ...rule.selected] },
+    };
+  };
+
   return {
     plan: async ({ ref }) => {
       const { batchId, stepId, attempt } = ref;
@@ -1206,8 +1435,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const own = ranIn?.worktree;
       const worktree = own ?? { path: session.worktree };
       const recipe = attemptRecipeOf(state(), ref) ?? '';
-      const found = brewers.find(recipe, stepId);
-      if (found === undefined) throw new Error(`recipe ${recipe} has no step ${stepId}`);
+      const found = brewerOf(ref);
+      if (found === undefined) {
+        // A prove attempt's brewer is its source's, in the source's recipe.
+        const of = brewerRefOf(state(), ref);
+        throw new Error(`recipe ${attemptRecipeOf(state(), of) ?? ''} has no step ${of.stepId}`);
+      }
+      const proof = proofOf(state(), ref);
       // A resumed session holds the inputs its first attempt read and the answers of the rounds
       // before, so an answered attempt gets this round's alone. Only a retry or an answered attempt
       // resumes one, which no route scheduled.
@@ -1244,10 +1478,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               metByRoute(batch, stepId),
             );
       // A resumed session reads no inputs again, but hears the comments made since it last read
-      // them, when any prompt reaches it and it reads the order at all.
+      // them, when any prompt reaches it and it reads the order at all. A prove attempt hears none:
+      // its batch's issue is not the order its brewer reads.
       const orderInput = found.brewer.inputs.find(({ from }) => from === 'order');
       const hears =
         resumes !== undefined &&
+        proof === undefined &&
         step !== undefined &&
         orderInput !== undefined &&
         options.opensResumed !== true;
@@ -1260,7 +1496,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const joined = joinedRouteOf(batch, ref);
       const { inputs, houseYeast, laterRound, earlierFindings, writesAgain } =
         resumes === undefined
-          ? await inputsFor(batch, ref, found, worktree, checkouts)
+          ? proof === undefined
+            ? await inputsFor(batch, ref, found, worktree, checkouts)
+            : await proofInputs(batch, proof, worktree.path)
           : {
               inputs: [
                 latest,
@@ -1431,99 +1669,6 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
-    rebuildInputs: async (ref) => {
-      const batch = state().batches.get(ref.batchId);
-      const original = batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
-      const found = brewerOf(ref);
-      const recipe = attemptRecipeOf(state(), ref);
-      // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
-      const worktree = original?.phase === 'finished' ? original.worktree?.path : undefined;
-      if (
-        batch === undefined ||
-        original?.phase !== 'finished' ||
-        original.session?.resumes !== undefined ||
-        found === undefined ||
-        recipe === undefined ||
-        worktree === undefined
-      ) {
-        throw new Error(
-          `attempt ${ref.stepId}#${ref.attempt} of batch ${ref.batchId} is no finished attempt of a brewer's step that made its own worktree`,
-        );
-      }
-      const unfilled = found.brewer.inputs.find(({ from }) => unrebuilt.has(from));
-      if (unfilled !== undefined) {
-        throw new Error(
-          `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,
-        );
-      }
-      if (addsInputs.has(found.brewer.output.schema) || found.brewer.houseYeast) {
-        throw new Error(
-          `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the change, earlier findings, the Brewery's rules), which a rebuild cannot make as they were`,
-        );
-      }
-      // The batch as it stood when the original started: a step input reads the latest attempt that
-      // had succeeded by then, never one a rewind or a retry added since.
-      const startedAt = Date.parse(original.startedAt);
-      const then: Batch = {
-        ...batch,
-        steps: new Map(
-          [...batch.steps].map(([id, step]) => [
-            id,
-            {
-              ...step,
-              attempts: new Map(
-                [...step.attempts].filter(
-                  ([, attempt]) =>
-                    attempt.phase === 'finished' && Date.parse(attempt.finishedAt) <= startedAt,
-                ),
-              ),
-            },
-          ]),
-        ),
-      };
-      const stateRoot = stateWorktreePath(workRoot);
-      const until = new Map(
-        (original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id]),
-      );
-      const planned = inputsOf(
-        found.brewer.inputs,
-        then,
-        (id, attempt) =>
-          attempt === undefined
-            ? brewers.find(recipe, id)
-            : brewerOf({ batchId: ref.batchId, stepId: id, attempt }),
-        worktree,
-        found.lenses,
-        undefined,
-        found.choices,
-        false,
-        undefined,
-        undefined,
-        (id) => brewers.has(recipe, id),
-        undefined,
-        claimOrderOf(state(), batch.id).issue,
-      );
-      const inputs: PromptInput[] = [];
-      for (const input of planned) {
-        // The copy on the state branch of the attempt the original read: its worktree may be gone.
-        const read: PlannedInput =
-          input.source.kind === 'out-doc'
-            ? {
-                ...input,
-                read: {
-                  kind: 'file',
-                  path: join(stateRoot, keptOutDocOf(then, input.source.step)),
-                  root: stateRoot,
-                },
-              }
-            : input;
-        const text = await textOf(then, read);
-        inputs.push({ name: input.name, source: input.source, text });
-        if (input.read.kind === 'order') {
-          inputs.push(...(await orderCommentsFor(input.name, batch, { body: text, until })));
-        }
-      }
-      return inputs;
-    },
+    rebuildInputs: async (ref) => (await rebuilt(ref)).inputs,
   };
 }

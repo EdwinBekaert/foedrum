@@ -75,7 +75,7 @@ const BrewerStep = z
       .describe(
         'Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict',
       ),
-    // Only findings are routed: an environment, divergence or unchanged blocker always makes the batch Stuck.
+    // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds (ADR 1785).
     onBlocked: z.strictObject({ findings: Route }).optional(),
     onlyWhenSent: z
       .literal(true)

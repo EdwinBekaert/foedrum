@@ -27,8 +27,11 @@ import {
   type BaseMerge,
   baseMergeKey,
   baseMergeTarget,
+  cleanWorktree,
   mergeEnding,
   mergeRouteOf,
+  nothingToBlend,
+  startedWorktreePath,
   startMergeOf,
   startsWithMerge,
   unconcludedMerge,
@@ -55,7 +58,9 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  type Proof,
   pauseOf,
+  proofOf,
   runningAttempt,
   type State,
   stuckOnFailing,
@@ -67,7 +72,7 @@ import { checkedPartsOf, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
-import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
+import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
   afterDriverStop,
@@ -75,6 +80,7 @@ import {
   afterOverrun,
   madeBy,
   type Resumption,
+  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -125,7 +131,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -240,6 +246,11 @@ export interface DriverOptions {
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
   /**
+   * How many brewer test runs hold a check slot now (ADR 1788), read anew at every pass; none by
+   * default.
+   */
+  testRuns?: () => number;
+  /**
    * Whether serve holds the Brewery now: a brew's check then queues behind the checks of merged
    * trees serve runs. Not asked of serve itself. Never by default.
    */
@@ -277,6 +288,8 @@ export interface DriverOptions {
   reminderMs?: number;
   /** Default 1 hour. */
   routingMs?: number;
+  /** The Brewery's `lessonRepeats`, which marks a learning list by its proofs when it is asked. */
+  lessonRepeats?: number;
   report?: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, before it starts, for a live line to name. */
   doing?: (what: Doing) => void;
@@ -312,6 +325,11 @@ export interface Driver {
    * the scheduled attempt `ref`: what the check of a merged tree queues by.
    */
   readonly checkSlots: CheckSlots | undefined;
+  /**
+   * Gives the checks the cap `cap` from the next drive, none when undefined: a check that runs is
+   * never stopped for it, and no due check starts while that many or more run.
+   */
+  setCheckConcurrency(cap: number | undefined): void;
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
@@ -341,6 +359,17 @@ export const repositoryOf = <R extends { readonly repo: string }>(
     throw new Error(`batch ${batchId} writes in ${repo}, which the Brewery does not list`);
   }
   return found;
+};
+
+/** The commit the source of `proof` started in its worktree at; throws when it ran in none. */
+const sourceStart = (state: State, { source }: Proof): string => {
+  const step = state.batches.get(source.batch)?.steps.get(source.step);
+  const attempt = step?.attempts.get(source.attempt);
+  const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
+  if (ran === undefined) {
+    throw new Error(`${source.step}#${source.attempt} of batch ${source.batch} ran in no worktree`);
+  }
+  return ran.worktree.commit;
 };
 
 /**
@@ -493,6 +522,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     holds = () => true,
     checkConcurrency,
     takesCheckSlot = () => false,
+    testRuns = () => 0,
     serveRuns = () => false,
     sessions = false,
     alsoCleans = [],
@@ -504,6 +534,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
+    lessonRepeats,
     report: reportTo = () => {},
     doing: doingTo = () => {},
     drove = () => {},
@@ -534,7 +565,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const deadlineMs = effects?.deadlineMs ?? Math.floor(leaseMs / 2);
   const lock = options.lock();
   const { owner } = lock;
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs });
+  const log = createCommandLog({ store, recipes, reminderMs, routingMs, lessonRepeats });
   // What the worktree cleanup goes over: each repository's worktrees, and what goes with them.
   const cleaners = [...worktrees.map(({ manager }) => manager), ...alsoCleans];
   const cleanup = createWorktreeCleanup({
@@ -601,21 +632,39 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
-  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
-  // mutant runs under it; the record of a merged tree's check lapses at its deadline (ADR 0539).
-  const slots = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
-  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
-  // start that keeps failing still runs out the deadline it got.
-  const slotted = new Set<string>();
-  // Serve's lock is looked at once for a tick, by the first check that asks, since the look touches
-  // the file system; outside a tick, each ask looks.
+  // Serve's lock and the brewers' test runs are looked at once for a tick, by the first check that
+  // asks, since the looks touch the file system; outside a tick, each ask looks.
   let ticking = false;
   let serveHeld: boolean | undefined;
+  let testRunsHeld: number | undefined;
   const serveHolds = (): boolean => {
     if (!ticking) return serveRuns();
     serveHeld ??= serveRuns();
     return serveHeld;
   };
+  const testRunsNow = (): number => {
+    if (!ticking) return testRuns();
+    testRunsHeld ??= testRuns();
+    return testRunsHeld;
+  };
+  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
+  // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
+  // its deadline (ADR 0539, ADR 1788).
+  const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
+    const made = checkSlots(recipes, cap, openOrders, takesCheckSlot, clock);
+    return made === undefined
+      ? undefined
+      : {
+          ...made,
+          get testRuns() {
+            return testRunsNow();
+          },
+        };
+  };
+  let slots = slotsOf(checkConcurrency);
+  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
+  // start that keeps failing still runs out the deadline it got.
+  const slotted = new Set<string>();
   // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
   // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
   const starts = (ref: AttemptRef): boolean =>
@@ -638,13 +687,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       },
     },
     recipes,
-    ...(slots === undefined
-      ? {}
-      : {
-          checkSlots: slots,
-          slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
-          starts,
-        }),
+    // Read at every tick: the cap follows foedrum.jsonc (`setCheckConcurrency`).
+    get checkSlots() {
+      return slots;
+    },
+    slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
+    starts,
     progress: runner,
     clock,
     reminderMs,
@@ -810,6 +858,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const holder = leaseOwner(key);
       if (holder === undefined || holder === owner) tx.releaseLease(key);
     });
+  /** Records the bare start `started` of attempt `ref`, then its `ending`, and lets its lease go. */
+  const endUnrun = (
+    ref: AttemptRef,
+    key: string,
+    started: Extract<RecordedEvent, { type: 'step.started' }>,
+    ending: Ending,
+  ): false => {
+    if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
+    releaseAttempt(key);
+    return false;
+  };
 
   /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
@@ -848,13 +907,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       return true;
     });
     if (!leased) return false;
-    if (inCheckouts(log.state(), ref.batchId)) return startInCheckouts(ref, key, started);
+    // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
+    const proof = proofOf(log.state(), ref);
+    if (proof === undefined && inCheckouts(log.state(), ref.batchId)) {
+      return startInCheckouts(ref, key, started);
+    }
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
     let fallback: string | undefined;
     try {
       const state = log.state();
-      repository = repositoryOf(state, ref.batchId, worktrees);
+      repository = repositoryOf(
+        state,
+        proof === undefined ? ref.batchId : proof.source.batch,
+        worktrees,
+      );
       const batch = state.batches.get(ref.batchId);
       if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
       const { recreate } = repository.manager;
@@ -883,26 +950,32 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (afterOverrun(batch, ref)) {
         const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
         const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        const ending = { kind: 'failed', retryable: false, reason } as const;
-        if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-        releaseAttempt(key);
-        return false;
+        return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
       }
       // At the commits of the steps before it, or for the step a red proof proves, at its own
       // latest success, so its new tests come before the code (ADR 0358). The recipe the attempt
       // was scheduled under decides.
-      const name = attemptRecipeOf(state, ref);
-      const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
-      made = await repository.manager.create(
-        ref,
-        attemptStart(batch, ref.stepId, repository, proven),
-      );
+      if (proof === undefined) {
+        const name = attemptRecipeOf(state, ref);
+        const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
+        made = await repository.manager.create(
+          ref,
+          attemptStart(batch, ref.stepId, repository, proven),
+        );
+      } else {
+        // A prove attempt starts where its source did (ADR 1192g), and ends unrun when no clone or
+        // remote has that commit: the base is no stand-in, since the rules are tried against it.
+        const sha = sourceStart(state, proof);
+        const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
+        if (at.kind === 'gone') {
+          const reason = `the commit its source started at, ${sha}, is in no clone and not on the remote`;
+          return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
+        }
+        made = at.worktree;
+      }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
-      const ending = { kind: 'failed', retryable: true, reason } as const;
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
+      return endUnrun(ref, key, started, { kind: 'failed', retryable: true, reason });
     }
     const worktree = { repo: repository.repo, ...made };
     const session = brews(ref)
@@ -960,11 +1033,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     key: string,
     started: Extract<RecordedEvent, { type: 'step.started' }>,
   ): Promise<boolean> => {
-    const fail = (ending: Ending): false => {
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
-    };
+    const fail = (ending: Ending): false => endUnrun(ref, key, started, ending);
     if (!reads(ref)) {
       const reason = `step ${ref.stepId} writes, and a Brewery order in a Brewery of ${worktrees.length} repositories only plans: label it recipe:mash, or file it in its repository with the intake label`;
       return fail({ kind: 'failed', retryable: false, reason });
@@ -1061,25 +1130,43 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return false;
   };
 
+  /** The folder the started attempt `ref` runs in. */
+  const worktreeOf = (state: State, ref: AttemptRef): string | undefined =>
+    startedWorktreePath(attemptOf(state, ref));
+
   /**
    * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
-   * unconcluded in its worktree. Never throws: git that cannot answer fails it the same.
+   * unconcluded in its worktree, and a blend's `unchanged` made a success when its merge was
+   * concluded before it ran. Never throws: git that cannot answer fails it the same.
    */
   const concluded = async (ref: AttemptRef, end: AttemptEnd): Promise<AttemptEnd> => {
-    if (end.ending.kind !== 'succeeded' || worktrees.length === 0) return end;
+    const { ending } = end;
+    const unchanged = ending.kind === 'blocked' && ending.blockerKind === 'unchanged';
+    if ((ending.kind !== 'succeeded' && !unchanged) || worktrees.length === 0) return end;
     try {
       const state = log.state();
       const result = startMergeOf(state, ref);
+      if (ending.kind === 'blocked') {
+        const batch = state.batches.get(ref.batchId);
+        const name = attemptRecipeOf(state, ref);
+        const sentOnly =
+          batch !== undefined &&
+          name !== undefined &&
+          recipes.find(name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
+        // Nothing in progress and no change but the step's own out doc, which its brewer wrote there.
+        const clean = async (): Promise<boolean> => {
+          const { merge } = repositoryOf(state, ref.batchId, worktrees);
+          return cleanWorktree(merge, worktreeOf(state, ref), limits(ref).outDoc.file);
+        };
+        // Git that cannot answer leaves the end as the brewer gave it, never a retry of the blend.
+        const nothing = await nothingToBlend({ sentOnly, start: result, clean }).catch(() => false);
+        if (!nothing) return end;
+        const output = { status: 'done', summary: ending.summary, assumptions: [] };
+        return { ...end, ending: { kind: 'succeeded', output } };
+      }
       if (result?.kept === undefined) return end;
       const { merge } = repositoryOf(state, ref.batchId, worktrees);
-      const attempt = state.batches
-        .get(ref.batchId)
-        ?.steps.get(ref.stepId)
-        ?.attempts.get(ref.attempt);
-      const path =
-        attempt?.phase === 'started'
-          ? (attempt.worktree?.path ?? attempt.session?.worktree)
-          : undefined;
+      const path = worktreeOf(state, ref);
       if (merge === undefined || path === undefined) return end;
       const reason = await unconcludedMerge(merge, path, result);
       return reason === undefined
@@ -1900,6 +1987,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const tick = async (): Promise<void> => {
     ticking = true;
     serveHeld = undefined;
+    testRunsHeld = undefined;
     try {
       await tickOnce();
     } finally {
@@ -1983,7 +2071,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     tick,
     applyEffects: () => applyEffects(),
     state: log.state,
-    checkSlots: slots,
+    get checkSlots() {
+      return slots;
+    },
+    setCheckConcurrency: (cap) => {
+      slots = slotsOf(cap);
+    },
     starts,
     progress: (ref) => runner.progress(ref),
     close: () => {

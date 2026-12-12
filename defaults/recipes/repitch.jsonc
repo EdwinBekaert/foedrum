@@ -17,6 +17,8 @@
       "effort": "moderate",
       "chooses": "proposals"
     },
+    // Each proposed rule runs again in an attempt that happened, before the list is asked.
+    { "id": "prove", "prove": "crop" },
     // The engine writes what the person accepted and opens one pull request for each repository
     // and the Brewery that took a change; no brewer, no model.
     { "action": "writeLearnings" }

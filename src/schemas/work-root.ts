@@ -10,12 +10,13 @@ export type BreweryMarker = z.infer<typeof BreweryMarker>;
 
 /**
  * `<workRoot>/drivers/<owner>.holder.json`: who took a driver's lock, for a refusal's message, and
- * the `checkConcurrency` the driver read when it started, none when it set none, which
- * `foedrum status` names when foedrum.jsonc has changed since (ADR 1399).
+ * the counts the driver runs with now, which `foedrum status` names: `concurrency` only for serve,
+ * `checkConcurrency` none when it has no cap (ADR 1399, ADR 1758).
  */
 export const DriverHolder = z.strictObject({
   pid: z.int().positive(),
   startedAt: z.iso.datetime(),
+  concurrency: z.int().min(1).max(20).optional(),
   checkConcurrency: z.int().min(1).max(20).optional(),
 });
 export type DriverHolder = z.infer<typeof DriverHolder>;

@@ -64,6 +64,12 @@ import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import {
+  BREWERY_DIR_VAR,
+  TEST_RUN_OWNER_VAR,
+  testRunOwner,
+  testRunsHeld,
+} from '../engine/test-run-slots.ts';
 import { githubChecksRerun } from '../github/checks.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
@@ -75,6 +81,7 @@ import { githubOrderComments, githubOrderText, githubOrderTitle } from '../githu
 import { githubPullRequestDrafts, githubPullRequests } from '../github/pull-requests.ts';
 import { createGitHubReads, type GitHubReads } from '../github/reads.ts';
 import { repositoryVisibilities } from '../github/repository-visibility.ts';
+import { githubReviewThreads } from '../github/review-threads.ts';
 import { githubStatusComments } from '../github/status-comments.ts';
 import { githubSubIssues } from '../github/sub-issues.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -393,7 +400,10 @@ export const wireDriver = async (
     login,
   });
   // What a review round did with each remark, replied on the pull request.
-  const replies = reviewReplyEffects({ host: { find: comments.find, create: comments.create } });
+  const replies = reviewReplyEffects({
+    host: { find: comments.find, create: comments.create },
+    threads: githubReviewThreads({ client, login }),
+  });
   // The failed checks a round's brewer judged not this change's, run again once.
   const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
   // An approved plan's sub-orders, as Brewery sub-issues through the ledger, first, so
@@ -417,7 +427,11 @@ export const wireDriver = async (
   );
   await visibilities.read(signal);
   // Each sub-order pull request's section naming its order's others, as they open and end.
-  const siblings = siblingEffects({ host: pullRequests, visibility: visibilities.of });
+  const siblings = siblingEffects({
+    host: pullRequests,
+    visibility: visibilities.of,
+    brewery: setup.brewery,
+  });
   // A Brewery issue whose batch's pull requests merged, closed with a comment.
   const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
   // Who approves a claimed order's issue, and by which labels.
@@ -552,6 +566,7 @@ export const wireDriver = async (
     sandbox: setup.sandbox,
     // A learning list offers the proposals this many batches cite.
     lessonRepeats: setup.lessonRepeats,
+    subOrderLines: setup.subOrderLines,
     workRoot: setup.workRoot,
     env: setup.brewerEnv,
     orderText: githubOrderText(reads, setup.brewery),
@@ -597,6 +612,17 @@ export const wireDriver = async (
     env: setup.brewerEnv,
     clock,
   });
+  // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
+  // under its attempt's owner (ADR 1788).
+  const planWithSlots = async (start: Parameters<typeof plans.plan>[0]) => {
+    const plan = await plans.plan(start);
+    const env = {
+      ...plan.env,
+      [BREWERY_DIR_VAR]: dirname(dirname(setup.store)),
+      [TEST_RUN_OWNER_VAR]: testRunOwner(start.ref),
+    };
+    return { ...plan, env };
+  };
   // What the batch's recipe schedules next, a check or a red proof, is the batch's.
   const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
@@ -604,7 +630,7 @@ export const wireDriver = async (
   // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
   // change the test map only.
   const surveying = surveyed({
-    runner: shell.runner(setup.claude, plans.plan),
+    runner: shell.runner(setup.claude, planWithSlots),
     state,
     surveys: attempts.surveys,
     mapOnly: (ref) => attempts.guarded(ref, 'testMapOnly'),
@@ -724,6 +750,8 @@ export const wireDriver = async (
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: attempts.mutates,
+    // So does a brewer's own test run, which holds a lock in the work root (ADR 1788).
+    testRuns: () => testRunsHeld(setup.workRoot),
     serveRuns: () => {
       try {
         const runs = driverRuns(setup.workRoot, CELLAR_OWNER);
@@ -745,6 +773,7 @@ export const wireDriver = async (
     free,
     limits: plans.limits,
     openOrders: setup.intake.openOrders,
+    lessonRepeats: setup.lessonRepeats,
     outDoc: plans.outDoc,
     worktrees,
     // A check step runs no claude, so it has no session.

@@ -66,6 +66,13 @@ const Checks = z
       .describe(
         "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
       ),
+    ciTestStep: z
+      .string()
+      .refine((name) => name.trim() !== '', 'Must not be empty')
+      .optional()
+      .describe(
+        "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
+      ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {
     message: 'A testChanged needs a test check, which the pull request runs in full',
@@ -177,6 +184,9 @@ const RepositoryAfterRules = RepositorySetup.extend({
   ),
 });
 
+/** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
+export const DEFAULT_SUB_ORDER_LINES = 1500;
+
 /** The longest description of a repository. */
 export const MAX_DESCRIPTION_LENGTH = 200;
 const RepositoryDescription = z
@@ -274,6 +284,18 @@ export const BreweryConfig = z
       .describe(
         'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)',
       ),
+    planning: z
+      .strictObject({
+        subOrderLines: z
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES} (ADR 1802)`,
+          ),
+      })
+      .optional()
+      .describe('How plans are cut into sub-orders'),
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)',
     ),

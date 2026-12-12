@@ -201,6 +201,7 @@ const brewNip = async (workRoot: string): Promise<Run> => {
       parents: async (_path, commit) => [...(repo.get(commit)?.parents ?? [])],
       abort: async () => {},
       pending: async () => undefined,
+      dirty: async () => false,
       merge: () => Promise.reject(new Error('main never moves, so nothing is merged')),
     }),
     push: () =>

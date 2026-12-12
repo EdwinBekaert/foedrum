@@ -61,7 +61,9 @@ const asked = (number: number, body: string, comments: AskedReview['comments'] =
   comments,
 });
 /** Review 95, which arrives while the round brews: a body and one line comment. */
-const late = asked(95, 'Rename it.', [{ path: 'src/new.ts', line: 5, body: 'Drop this.' }]);
+const late = asked(95, 'Rename it.', [
+  { id: 503, path: 'src/new.ts', line: 5, body: 'Drop this.' },
+]);
 
 const asking: StepOutcome = {
   kind: 'needs_input',

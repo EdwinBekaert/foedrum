@@ -274,6 +274,86 @@ describe('openDriver', () => {
       assert.deepStrictEqual(brewer.started, [green('b1'), plan('b3')]);
     });
 
+    describe("a brewer's own test run takes a slot (ADR 1788)", () => {
+      it('starts no check while a test run holds the one slot of a cap of one, over several passes', async () => {
+        const brewer = handRunner();
+        checks('b1');
+        const driver = await open({
+          runner: brewer.runner,
+          checkConcurrency: 1,
+          testRuns: () => 1,
+        });
+        await driver.drive();
+        await driver.tick();
+        assert.deepStrictEqual(brewer.started, []);
+        assert.equal(
+          driver.state().batches.get('b1')?.steps.get('green')?.attempts.get(1)?.phase,
+          'scheduled',
+        );
+      });
+
+      it('starts the check once the test run released its slot, reading the count anew at each pass', async () => {
+        const brewer = handRunner();
+        checks('b1');
+        let runs = 1;
+        const driver = await open({
+          runner: brewer.runner,
+          checkConcurrency: 1,
+          testRuns: () => runs,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, []);
+        runs = 0;
+        await driver.tick();
+        assert.deepStrictEqual(brewer.started, [green('b1')]);
+      });
+
+      it('starts only as many checks as the slots a test run leaves free in a larger cap', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2');
+        const driver = await open({
+          runner: brewer.runner,
+          checkConcurrency: 2,
+          testRuns: () => 1,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1')]);
+      });
+
+      it('starts a brewer step while a test run holds the only slot, and holds the check', async () => {
+        const brewer = handRunner();
+        checks('b1');
+        order('b3', 'half');
+        const driver = await open({
+          runner: brewer.runner,
+          checkConcurrency: 1,
+          testRuns: () => 1,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [plan('b3')]);
+      });
+
+      it('starts a check at once under a cap of one when no test run holds a slot: regression test', async () => {
+        const brewer = handRunner();
+        checks('b1');
+        const driver = await open({
+          runner: brewer.runner,
+          checkConcurrency: 1,
+          testRuns: () => 0,
+        });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1')]);
+      });
+
+      it('starts every check when the Brewery sets no cap, whatever test runs hold: regression test', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2');
+        const driver = await open({ runner: brewer.runner, testRuns: () => 3 });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+      });
+    });
+
     it('expires no check while it waits, and counts its deadline from its start', async () => {
       const brewer = handRunner();
       checks('b1', 'b2');
@@ -361,6 +441,89 @@ describe('openDriver', () => {
       const driver = await open({ runner: brewer.runner });
       await driver.drive();
       assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+    });
+
+    describe('a cap changed while the driver runs (#1758)', () => {
+      it('starts a check that waited once the cap is raised, at the next drive', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2');
+        const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1')]);
+        driver.setCheckConcurrency(2);
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+      });
+
+      it('stops no check that runs when the cap is lowered, and starts none until fewer run than the new cap', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2', 'b3');
+        const driver = await open({ runner: brewer.runner, checkConcurrency: 2 });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+        driver.setCheckConcurrency(1);
+        brewer.end(green('b1'));
+        await driver.tick();
+        // b2 still runs, and the cap is 1: b3 waits.
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+        assert.deepStrictEqual(brewer.stopped, []);
+        brewer.end(green('b2'));
+        await driver.tick();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+        assert.deepStrictEqual(brewer.stopped, []);
+      });
+
+      it('stops no check that runs when the cap is lowered below the number that run', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2');
+        const driver = await open({ runner: brewer.runner, checkConcurrency: 2 });
+        await driver.drive();
+        driver.setCheckConcurrency(1);
+        await driver.drive();
+        await driver.tick();
+        assert.deepStrictEqual(brewer.stopped, []);
+        assert.equal(driver.state().batches.get('b1')?.lane.kind, 'brewing');
+        assert.equal(driver.state().batches.get('b2')?.lane.kind, 'brewing');
+      });
+
+      it('caps a driver that had none: checks that run go on, and a check ordered later waits for a place', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2');
+        const driver = await open({ runner: brewer.runner });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+        driver.setCheckConcurrency(1);
+        checks('b3');
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+        brewer.end(green('b1'));
+        brewer.end(green('b2'));
+        await driver.tick();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+      });
+
+      it('lifts the cap of a driver that had one: every due check starts at the next drive', async () => {
+        const brewer = handRunner();
+        checks('b1', 'b2', 'b3');
+        const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1')]);
+        driver.setCheckConcurrency(undefined);
+        await driver.drive();
+        assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+      });
+
+      it('names the cap it counts under in the slots it gives the check of a merged tree and the status board', async () => {
+        const driver = await open({ checkConcurrency: 1 });
+        const slots = () => driver.checkSlots;
+        assert.equal(slots()?.cap, 1);
+        driver.setCheckConcurrency(3);
+        assert.equal(slots()?.cap, 3);
+        driver.setCheckConcurrency(undefined);
+        assert.equal(slots(), undefined);
+        driver.setCheckConcurrency(2);
+        assert.equal(slots()?.cap, 2);
+      });
     });
   });
 
@@ -1593,6 +1756,7 @@ describe('openDriver', () => {
             pending = undefined;
           },
           pending: async () => pending,
+          dirty: async () => false,
           merge: async (path, commit, message, _signal, keep) => {
             calls.push(`merge ${commit} into ${path}: ${message}${keep === true ? ', kept' : ''}`);
             const merged = merges();
@@ -1708,7 +1872,8 @@ describe('openDriver', () => {
       merge.worktree.head = async () => MERGED;
       const { driver, hand } = await brewToGreen(merge);
       assert.deepStrictEqual(hand.started, [implement, green]);
-      assert.deepStrictEqual(calls, []);
+      // The found merge is checked against the base tip the engine fetches.
+      assert.deepStrictEqual(calls, ['fetch main']);
       assert.deepStrictEqual(ledgerOf(driver), { base: BASE, merged: MERGED });
     });
 
@@ -2345,7 +2510,8 @@ describe('openDriver', () => {
         merge.worktree.head = async () => MERGED;
         const { driver, hand } = await drive(merge);
         assert.deepStrictEqual(hand.started, [fix]);
-        assert.deepStrictEqual(calls, []);
+        // The found merge is checked against the base tip the engine fetches.
+        assert.deepStrictEqual(calls, ['fetch main']);
         assert.deepStrictEqual(fixLedger(driver), { base: BASE, merged: MERGED });
       });
 
@@ -2431,7 +2597,8 @@ describe('openDriver', () => {
           leave({ tip: BASE, files: files.slice(0, 1) });
           const { driver, hand } = await drive(merge);
           assert.deepStrictEqual(hand.started, [fix]);
-          assert.deepStrictEqual(calls, []);
+          // The found merge is checked against the base tip the engine fetches.
+          assert.deepStrictEqual(calls, ['fetch main']);
           assert.deepStrictEqual(fixLedger(driver), {
             base: BASE,
             kept: { files: files.slice(0, 1), more: 0 },

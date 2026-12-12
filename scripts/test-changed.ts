@@ -3,7 +3,8 @@
 // .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
 // line (docs/design/checks/check-steps.md).
 // The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run
-// it prints the changed lines no test ran (untestedReport); the exit code is the run's.
+// it prints the changed lines no test ran (untestedReport); the exit code is the run's. In a brewer's
+// session the run waits for a check slot first (src/cli/test-run-gate.ts).
 
 import type { Affected, Reach } from './affected-tests/core.ts';
 import type { ChangeOptions } from './affected-tests.ts';
@@ -38,6 +39,7 @@ if (import.meta.main) {
     './test-changed/core.ts'
   );
   const { runGit } = await import('../src/workspace/git.ts');
+  const { gateTestRun, realTestRunGate } = await import('../src/cli/test-run-gate.ts');
   const argv = process.argv.slice(2);
   const plan = await planTestChanged(argv, changedTestsIn(process.cwd()));
   if (plan.kind === 'empty') {
@@ -46,11 +48,17 @@ if (import.meta.main) {
     await writeFile(LCOV_REPORT, plan.lcov);
     process.stdout.write(plan.says);
   } else {
-    process.exitCode = await new Promise<number>((resolve, reject) => {
-      const child = spawn(process.execPath, plan.args, { stdio: 'inherit' });
-      child.on('error', reject);
-      child.on('close', (code) => resolve(code ?? 1));
-    });
+    // A brewer's session holds a check slot while it runs the tests (ADR 1788).
+    const release = await gateTestRun(process.env, realTestRunGate);
+    try {
+      process.exitCode = await new Promise<number>((resolve, reject) => {
+        const child = spawn(process.execPath, plan.args, { stdio: 'inherit' });
+        child.on('error', reject);
+        child.on('close', (code) => resolve(code ?? 1));
+      });
+    } finally {
+      release();
+    }
   }
   // The lines the change added that the run's LCOV shows no test ran; the exit code stays
   // the run's, and green is the gate.

@@ -128,7 +128,8 @@ export type CheckLog = z.infer<typeof CheckLog>;
 
 /**
  * A finished check on a pull request's head; its link only when it is https; `log` only on one of
- * the first failed checks that is an Actions job.
+ * the first failed checks that is an Actions job; `beforeTests` only on a failed job whose first
+ * failed step comes before the repository's named test step.
  */
 export const HeadCheck = z.strictObject({
   name: z.string().min(1).max(MAX_HEAD_CHECK_NAME_LENGTH),
@@ -136,6 +137,7 @@ export const HeadCheck = z.strictObject({
   conclusion: CheckConclusion,
   url: HttpsUrl.max(MAX_HEAD_CHECK_URL_LENGTH).optional(),
   log: CheckLog.optional(),
+  beforeTests: z.literal(true).optional(),
 });
 export type HeadCheck = z.infer<typeof HeadCheck>;
 
@@ -162,9 +164,11 @@ export const ReviewId = z.int().positive();
 
 /**
  * A comment of a review at its file and, unless outdated or on the whole file, its line: a
- * person's words, untrusted, read for secrets when recorded.
+ * person's words, untrusted, read for secrets when recorded. Its `id` is the GitHub review comment
+ * id, which finds the thread the comment starts.
  */
 export const ReviewComment = z.strictObject({
+  id: z.int().positive(),
   path: z.string().min(1).max(MAX_REVIEW_PATH_LENGTH),
   line: z.int().positive().optional(),
   body: z.string().min(1).max(MAX_REVIEW_TEXT_LENGTH),
@@ -590,6 +594,10 @@ export const MutantRecord = z.strictObject({
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
+/** One unmutated run of a Brett attempt: how long it took, setup included, for the engine's time. */
+export const BaselineRecord = z.strictObject({ durationMs: Count });
+export type BaselineRecord = z.infer<typeof BaselineRecord>;
+
 /**
  * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
  * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
@@ -674,7 +682,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: NonEmpty,
     // Only when a findings route ran out of rounds.
     roundsOut: RoundsOut.optional(),
-    // Only when the remote refused the push: a retry pushes it once more.
+    // Only when the remote refused the push or another pull request holds the branch: a retry pushes it once more.
     pushRejected: z.literal(true).optional(),
     // Only when a findings route sent a round and no attempt committed since: the step a skip goes on to.
     skipsTo: StepId.optional(),
@@ -1043,6 +1051,8 @@ export const Event = z.discriminatedUnion('type', [
     // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
     // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // Its unmutated runs, one per set of test files a round ran, in the order they ran.
+    baselines: z.array(BaselineRecord).min(1).max(MOST_MUTANTS).optional(),
   }),
   z.strictObject({
     type: z.literal('input.received'),

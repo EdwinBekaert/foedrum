@@ -69,6 +69,7 @@ export const fakeWorktreeMerge = (merged = 'c'.repeat(40)): WorktreeMerge => {
       commit === heads.get(path) ? [FAKE_COMMIT, 'b'.repeat(40)] : [],
     abort: async () => {},
     pending: async () => undefined,
+    dirty: async () => false,
     merge: async (path) => {
       heads.set(path, merged);
       return { kind: 'merged', commit: merged };

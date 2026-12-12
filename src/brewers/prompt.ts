@@ -44,6 +44,8 @@ export type InputSource =
   | { kind: 'earlier-sections'; attempt: number }
   /** The Brewery's recipes a step that chooses the recipe may offer. */
   | { kind: 'recipes' }
+  /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderLines`. */
+  | { kind: 'sub-order-lines' }
   /** The test line `foedrum.jsonc` gives the attempt's repository. */
   | { kind: 'test-line'; repo: string }
   /** The repository's testChanged line on this platform, from the commit `base`. */
@@ -158,6 +160,8 @@ function describeSource(source: InputSource): string {
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
     case 'recipes':
       return "the Brewery's recipes to offer";
+    case 'sub-order-lines':
+      return "the Brewery's most changed lines for a sub-order";
     case 'change':
       return `the change since commit ${source.since}`;
     case 'answers':

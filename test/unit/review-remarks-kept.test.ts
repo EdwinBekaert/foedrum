@@ -18,6 +18,7 @@ import {
   reviewsRead,
 } from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeReviewThreads } from '../helpers/fake-review-threads.ts';
 import { openedOnTap } from '../helpers/open-pull-request.ts';
 
 const batchOf = (events: readonly Event[]): Batch => {
@@ -75,8 +76,12 @@ describe('the reviews a round keeps (#1177, ADR 0432)', () => {
         find: async () => undefined,
         create: async (_repo, _number, body) => posted.push(body),
       },
+      threads: fakeReviewThreads().host,
     });
-    const keys = effects.due(fold(afterwards([])), 'b1').map((key) => effectKey.encode(key));
+    const keys = effects
+      .due(fold(afterwards([])), 'b1')
+      .filter(({ effect }) => effect === 'reply')
+      .map((key) => effectKey.encode(key));
     assert.equal(keys.length, 1);
     for (const key of keys) await effects.target.apply(key);
     assert.match(posted[0] ?? '', /review 81 by ada/);

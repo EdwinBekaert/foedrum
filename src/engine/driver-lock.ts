@@ -14,6 +14,7 @@ import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
+import { replaceFileSync } from '../platform/replace-file.ts';
 import { Repo } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -30,8 +31,20 @@ export interface DriverLock {
   /** The lock file. */
   readonly path: string;
   readonly held: boolean;
+  /**
+   * Writes the counts the driver runs with into its holder file, for `foedrum status`, in place of
+   * those it recorded before; does nothing once released, or once another process's holder file
+   * stands in its place.
+   */
+  record(counts: HolderCounts): void;
   /** Releases the lock; does nothing once released. */
   release(): void;
+}
+
+/** The counts a driver records in its holder file: `checkConcurrency` is absent for no cap. */
+export interface HolderCounts {
+  concurrency: number;
+  checkConcurrency?: number;
 }
 
 export interface DriverLockOptions {
@@ -50,8 +63,12 @@ export interface DriverLockOptions {
   waitMs?: number;
   /** The cap on check steps the driver runs with, recorded for `foedrum status`; none when it has none. */
   checkConcurrency?: number;
+  /** How many batches the driver lets be Ordered or Brewing at once, recorded for `foedrum status`; serve's only. */
+  concurrency?: number;
   /** Takes the lock file's lock; default `takeFileLock`. A test's fake sees the order of the release. */
   takeLock?: (path: string, waitMs: number) => FileLock | undefined;
+  /** Renames the holder file's partial copy over it; default `renameSync`. A test's fake fails it. */
+  rename?: (from: string, to: string) => void;
 }
 
 /** The work root belongs to another Brewery. */
@@ -151,11 +168,11 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
 };
 
 /**
- * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock;
- * none when it does not run, set none, or its holder file is missing or broken. A file that cannot
- * be read for another reason throws: it is no file of no cap.
+ * What the holder file of driver `owner` records, when the driver runs; none when it does not run, or
+ * its holder file is missing or broken. A file that cannot be read for another reason throws: it is
+ * no file of no cap.
  */
-export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined => {
+const holderOfRunning = (workRoot: string, owner: string): DriverHolder | undefined => {
   if (!driverRuns(workRoot, owner)) return undefined;
   let text: string;
   try {
@@ -165,8 +182,16 @@ export const driverCheckConcurrency = (workRoot: string, owner: string): number 
     throw error;
   }
   const read = readJsonc(text, DriverHolder);
-  return read.valid ? read.value.checkConcurrency : undefined;
+  return read.valid ? read.value : undefined;
 };
+
+/** The `checkConcurrency` that driver `owner` records in its holder file; none when it records none. */
+export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined =>
+  holderOfRunning(workRoot, owner)?.checkConcurrency;
+
+/** The `concurrency` that driver `owner` records in its holder file; none when it records none. */
+export const driverConcurrency = (workRoot: string, owner: string): number | undefined =>
+  holderOfRunning(workRoot, owner)?.concurrency;
 
 /**
  * What the holder file of driver `owner` records of its cap: the cap, or `none` for a driver that
@@ -202,8 +227,10 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     pid = process.pid,
     now = () => new Date(),
     waitMs = WAIT_MS,
+    concurrency,
     checkConcurrency,
     takeLock = takeFileLock,
+    rename,
   } = options;
   if (!Repo.safeParse(brewery).success) {
     throw new Error(`The Brewery ${JSON.stringify(brewery)} is no owner/name`);
@@ -226,6 +253,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const holder: DriverHolder = {
     pid,
     startedAt: now().toISOString(),
+    ...(concurrency === undefined ? {} : { concurrency }),
     ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
   };
   try {
@@ -235,11 +263,33 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
     throw error;
   }
   let held = true;
+  // Whether the holder file is this process's: one that is missing, broken or another process's
+  // (a restarted serve's) is never written or removed.
+  const holderIsOurs = (): boolean => {
+    try {
+      const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
+      return (
+        current.valid &&
+        current.value.pid === holder.pid &&
+        current.value.startedAt === holder.startedAt
+      );
+    } catch {
+      return false;
+    }
+  };
   return {
     owner,
     path,
     get held() {
       return held;
+    },
+    record(counts) {
+      if (!held || !holderIsOurs()) return;
+      const { startedAt } = holder;
+      // Renamed over the file: `foedrum status` reads it while serve runs, never half written.
+      const partial = `${holderPath}.tmp`;
+      writeFileSync(partial, `${JSON.stringify({ pid, startedAt, ...counts })}\n`);
+      replaceFileSync(partial, holderPath, rename === undefined ? {} : { rename });
     },
     release() {
       if (!held) return;
@@ -248,14 +298,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       // after the lock went could be a restarted serve's. A file a scanner keeps busy must not keep
       // the lock taken, so the lock goes however the removal ends.
       try {
-        const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
-        if (
-          current.valid &&
-          current.value.pid === holder.pid &&
-          current.value.startedAt === holder.startedAt
-        ) {
-          rmSync(holderPath, { force: true });
-        }
+        if (holderIsOurs()) rmSync(holderPath, { force: true });
       } catch {
         // Missing or unreadable: the next holder overwrites it.
       } finally {

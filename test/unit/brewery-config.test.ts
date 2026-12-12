@@ -726,6 +726,35 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal((parsed.data as { lessonRepeats?: number }).lessonRepeats, undefined);
   });
 
+  it('takes planning.subOrderLines, the most changed lines a sub-order holds, as a whole number of 1 or more (#1802)', () => {
+    for (const subOrderLines of [1, 800, 1500, 4000]) {
+      const parsed = BreweryConfig.safeParse(config({}, { planning: { subOrderLines } }));
+      assert.equal(parsed.success, true, String(subOrderLines));
+      assert.deepEqual(
+        (parsed.data as { planning?: { subOrderLines?: number } }).planning,
+        { subOrderLines },
+        String(subOrderLines),
+      );
+    }
+  });
+
+  it('refuses a planning.subOrderLines that is no whole number of 1 or more, pointing at it (#1802)', () => {
+    for (const subOrderLines of [0, -1, 1.5, '1500', null]) {
+      const parsed = BreweryConfig.safeParse(config({}, { planning: { subOrderLines } }));
+      assert.deepEqual(
+        parsed.error?.issues.map(({ path }) => path),
+        [['planning', 'subOrderLines']],
+        String(subOrderLines),
+      );
+    }
+  });
+
+  it("leaves planning out when the file does, so the default is the reader's: regression test", () => {
+    const parsed = BreweryConfig.safeParse(config({}));
+    assert.equal(parsed.success, true);
+    assert.equal((parsed.data as { planning?: unknown }).planning, undefined);
+  });
+
   it('takes the name of the agent every brewer step runs on, and leaves it out when the file does (ADR 1597)', () => {
     for (const agent of ['claude_sub', 'claude_api', 'a']) {
       const parsed = BreweryConfig.safeParse(config({}, { agent }));

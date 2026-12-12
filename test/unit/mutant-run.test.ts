@@ -22,6 +22,7 @@ import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/eve
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { baselineRecord, baselinesOf } from '../helpers/baselines.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
@@ -518,25 +519,17 @@ describe('mutated, judging mutants', () => {
       [{ kind: 'survived' }, { kind: 'survived' }],
     );
     // The unmutated run of the files in a tree of its own at the attempt's commit, then a fresh tree
-    // per mutant and per confirming run of a survivor, and the one unmutated run of the whole check
-    // that judges the confirming runs, each gone before the next opens.
+    // per mutant, each gone before the next opens.
     const kinds = opened.map(({ commit, edit }) => [
       commit,
       edit?.content.includes('>=') ?? 'none',
     ]);
-    assert.equal(kinds.length, 6);
-    assert.deepStrictEqual(kinds[0], [head, 'none']);
-    for (const kind of ['none', true, false]) {
-      assert.deepStrictEqual(
-        kinds.filter(([, each]) => each === kind),
-        [
-          [head, kind],
-          [head, kind],
-        ],
-        String(kind),
-      );
-    }
-    assert.equal(new Set(opened.map(({ path }) => path)).size, 6);
+    assert.deepStrictEqual(kinds, [
+      [head, 'none'],
+      [head, true],
+      [head, false],
+    ]);
+    assert.equal(new Set(opened.map(({ path }) => path)).size, 3);
     assert.deepStrictEqual(
       removed,
       opened.map(({ path }) => path),
@@ -555,9 +548,8 @@ describe('mutated, judging mutants', () => {
       ended.mutants?.map(({ verdict }) => verdict),
       [{ kind: 'notJudged', why: 'its test run failed: the tree is gone' }, { kind: 'survived' }],
     );
-    // The unmutated run, the two mutants, the survivor's confirming run, and the unmutated run of
-    // the whole check that judges it.
-    assert.equal(opened.length, 5);
+    // The unmutated run and the two mutants.
+    assert.equal(opened.length, 3);
     assert.deepStrictEqual(
       removed,
       opened.map(({ path }) => path),
@@ -1070,194 +1062,26 @@ describe("mutated, a mutant runs the test files Brett names and the batch's (ADR
   });
 });
 
-describe("mutated, a survivor's confirming run (ADR 0489)", () => {
-  it('a mutant that survives its files gets one run of the whole test check, with its edit, to confirm it', async () => {
+describe('mutated, a survivor of its own test files (ADR 1808)', () => {
+  it('a mutant that survives its files is survived, with no run of the whole test check', async () => {
     const { end, calls } = setup({ runner: brett([boundary]), runs: subtractFails });
     const ended = await end();
     assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
     const shape = calls.map((call) => [call.edit?.content.includes('>=') ?? 'none', filesOf(call)]);
-    assert.deepStrictEqual(shape.slice(0, 2), [
+    assert.deepStrictEqual(shape, [
       ['none', ['test/unit/add.test.ts']],
       [true, ['test/unit/add.test.ts']],
     ]);
-    // Then the confirming run, and the unmutated run of the whole check it is judged against, which
-    // the survivor called for: in either order.
-    const later = shape.slice(2);
-    assert.equal(later.length, 2);
-    assert.deepStrictEqual(
-      later.filter(([kind]) => kind === true),
-      [[true, undefined]],
-    );
-    assert.deepStrictEqual(
-      later.filter(([kind]) => kind === 'none'),
-      [['none', undefined]],
-    );
   });
 
-  it('a mutant its files kill gets no confirming run', async () => {
+  it('a mutant its files kill is killed by them, with no run of the whole test check', async () => {
     const { end, calls } = setup({ runner: brett([subtracts]), runs: subtractFails });
     const ended = await end();
     assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
-    assert.equal(calls.length, 2);
-  });
-
-  it('a mutant a test outside its files kills in the confirming run is killed, by that test', async () => {
-    // The mutant passes the add tests; the whole check has a clamp test that fails against it.
-    const runs = tapRuns((edit, scope) =>
-      edit !== undefined && scope?.files === undefined ? ['clamps big numbers'] : [],
+    assert.ok(
+      calls.every((call) => filesOf(call) !== undefined),
+      JSON.stringify(calls.map(filesOf)),
     );
-    const { end } = setup({ runner: brett([boundary]), runs });
-    const ended = await end();
-    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'clamps big numbers' }]);
-  });
-
-  it('a test of a file the mutant does not name that fails in both whole runs does not kill it', async () => {
-    // The clamp test fails in every run of the whole check, mutant or not, as a flaky or an already
-    // broken test does; the mutant's files, which leave it out, pass.
-    const runs = tapRuns((_edit, scope) =>
-      scope?.files === undefined ? ['clamps big numbers'] : [],
-    );
-    const { end } = setup({ runner: brett([boundary]), runs });
-    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'survived' }]);
-  });
-
-  it('a test that fails in the confirming run beside one that already failed in the whole baseline kills, by the new failure', async () => {
-    const runs = tapRuns((edit, scope) =>
-      scope?.files === undefined
-        ? ['clamps big numbers', ...(edit === undefined ? [] : ['shared case'])]
-        : [],
-    );
-    const { end } = setup({ runner: brett([boundary]), runs });
-    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'shared case' }]);
-  });
-
-  it('the unmutated run of the whole check is made once for the step, however many mutants survive', async () => {
-    const onClamp = mutant(loops.original, loops.replacement, 2, 'clamp loops', [
-      'test/unit/clamp.test.ts',
-    ]);
-    const { end, calls } = setup({
-      runner: brett([boundary, onClamp]),
-      runs: tapRuns(() => []),
-    });
-    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'survived' }, { kind: 'survived' }]);
-    const whole = calls.filter((call) => filesOf(call) === undefined);
-    // One unmutated run, and a confirming run for each survivor.
-    assert.equal(whole.filter(({ edit }) => edit === undefined).length, 1);
-    assert.equal(whole.filter(({ edit }) => edit !== undefined).length, 2);
-    // The two sets of files each ran unmutated, and each mutant ran on its own.
-    assert.deepStrictEqual(
-      calls.filter((call) => filesOf(call) !== undefined).map((call) => [call.edit === undefined]),
-      [[true], [false], [true], [false]],
-    );
-  });
-
-  it('a survivor whose files the whole check does not run still survives its confirming run', async () => {
-    // The add tests run when named, but lie outside the folders of the whole check: missing
-    // from the confirming run, they say nothing of the mutant.
-    const named = tapRuns(() => []);
-    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) => {
-      const end = named(edit, until, scope);
-      if (scope?.files !== undefined || end.kind !== 'ran') return end;
-      const outside = testsOf['test/unit/add.test.ts'] ?? [];
-      const reports = end.reports.map((report) => ({
-        ...report,
-        tests: report.tests.filter(({ name }) => !outside.includes(name)),
-      }));
-      return { ...end, reports };
-    };
-    const { end, calls } = setup({ runner: brett([boundary]), runs });
-    const ended = await end();
-    // The unmutated run of the files, the mutant's, the whole check's unmutated run and its confirming run.
-    assert.equal(calls.length, 4);
-    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
-  });
-
-  it("a confirming run that hits its deadline leaves the mutant not judged, never survived, and ends by the step's", async () => {
-    const timedOut: TestRunEnd = {
-      kind: 'ran',
-      reading: {
-        result: 'killed',
-        durationMs: 0,
-        check: 'test',
-        command: 'npm test',
-        killed: 'timed-out',
-        tail: '',
-      },
-      reports: [],
-    };
-    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) =>
-      edit !== undefined && scope?.files === undefined
-        ? timedOut
-        : subtractFails(edit, until, scope);
-    const { end, calls } = setup({ runner: brett([boundary]), runs });
-    const ended = await end();
-    assert.equal(ended.ending.kind, 'succeeded');
-    assert.equal(ended.mutants?.length, 1);
-    assert.equal(ended.mutants?.[0]?.verdict.kind, 'notJudged');
-    const confirm = calls.find(
-      ({ edit, scope }) => edit !== undefined && scope?.files === undefined,
-    );
-    assert.ok(confirm !== undefined);
-    // It has time to run, and ends a minute before the step's deadline at the latest.
-    assert.ok(Date.parse(confirm.deadline) > t0.getTime(), confirm.deadline);
-    assert.ok(Date.parse(confirm.deadline) <= Date.parse(deadlineAt) - 60_000, confirm.deadline);
-  });
-
-  it("a survivor with no time left before the step's deadline gets no confirming run and is not judged", async () => {
-    // The mutant's run on its files ends half a minute before the step's deadline, inside the margin.
-    let now = t0.getTime();
-    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) => {
-      if (edit !== undefined) now = Date.parse(deadlineAt) - 30_000;
-      return subtractFails(edit, until, scope);
-    };
-    const { end, calls } = setup({
-      runner: brett([boundary]),
-      runs,
-      clock: () => new Date(now),
-    });
-    const ended = await end();
-    assert.equal(ended.ending.kind, 'succeeded');
-    assert.deepStrictEqual(
-      ended.mutants?.map(({ verdict }) => verdict.kind),
-      ['notJudged'],
-    );
-    assert.deepStrictEqual(calls.map(filesOf), [
-      ['test/unit/add.test.ts'],
-      ['test/unit/add.test.ts'],
-    ]);
-  });
-
-  it('a mutant whose confirming run did not run, or was ended by a signal, is not judged', async () => {
-    const signaled: TestRunEnd = {
-      kind: 'ran',
-      reading: {
-        result: 'signaled',
-        durationMs: 0,
-        check: 'test',
-        command: 'npm test',
-        signal: 'SIGSEGV',
-        tail: '',
-      },
-      reports: [],
-    };
-    for (const confirm of [{ kind: 'unrun', why: 'npm ci failed' } as const, signaled]) {
-      const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) =>
-        edit !== undefined && scope?.files === undefined
-          ? confirm
-          : subtractFails(edit, until, scope);
-      const { end } = setup({ runner: brett([boundary]), runs });
-      assert.deepStrictEqual(
-        (await end()).mutants?.map(({ verdict }) => verdict.kind),
-        ['notJudged'],
-      );
-    }
-  });
-
-  it('a survivor confirmed by the whole check still blocks a blocking step', async () => {
-    const { end } = setup({ runner: brett([boundary]), runs: subtractFails, blocking: true });
-    const ended = await end();
-    assert.equal(ended.ending.kind, 'blocked');
-    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
   });
 });
 
@@ -1506,17 +1330,11 @@ describe('mutated, no baseline run of the whole test check or of its coverage (A
     assert.deepStrictEqual(first === undefined ? undefined : filesOf(first), [
       'test/unit/add.test.ts',
     ]);
-    // The whole check runs only for a survivor: its confirming run, with the mutant's edit, and the
-    // one unmutated run it is judged against, made once the survivor has survived its files.
-    const whole = calls.filter((call) => filesOf(call) === undefined);
-    assert.deepStrictEqual(whole.map(({ edit }) => edit !== undefined).sort(), [false, true]);
-    const survived = calls.findIndex(
-      ({ edit, scope }) => edit?.content.includes('>=') === true && scope?.files !== undefined,
+    // No run of the whole check at all: a survivor stands on its own files (ADR 1808).
+    assert.deepStrictEqual(
+      calls.filter((call) => filesOf(call) === undefined),
+      [],
     );
-    assert.ok(survived > 0);
-    for (const [index, call] of calls.entries()) {
-      if (filesOf(call) === undefined) assert.ok(index > survived, `run ${index} came too early`);
-    }
   });
 
   it('no run asks for coverage, which would set NODE_V8_COVERAGE in its environment', async () => {
@@ -1780,6 +1598,151 @@ describe('mutated, its edges', () => {
     assert.deepStrictEqual(wrapped.progress(ref)?.lastProgressAt, new Date(now));
     release();
     await attempt.ended;
+  });
+});
+
+// The unmutated run of each set of test files is the engine's work in Brett's step too, and a
+// tree's setup can be most of it (#1816): the end records how long each baseline run took, as each
+// mutant's record says how long its run did.
+describe('mutated, the baseline runs (#1816)', () => {
+  const clamps = mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', [
+    'test/unit/clamp.test.ts',
+  ]);
+  const clampTests = 'test/unit/clamp.test.ts';
+
+  /** Runs that take what `took` says of each, with the clock moving on as each one ends. */
+  const timed = (
+    took: (edit: Edited | undefined, files: readonly string[] | undefined) => number,
+  ) => {
+    let now = t0.getTime();
+    return {
+      clock: () => new Date(now),
+      runs: (edit: Edited | undefined, _deadline: string, scope: TestScope | undefined) => {
+        now += took(edit, scope?.files);
+        return killing(edit);
+      },
+    };
+  };
+
+  it("records how long the unmutated run took on the attempt's end, beside the mutants' times", async () => {
+    const { clock, runs } = timed((edit) => (edit === undefined ? 60_000 : 20_000));
+    const { end } = setup({ runner: brett([subtracts]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(baselinesOf(ended), [baselineRecord(60_000)]);
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ durationMs }) => durationMs),
+      [20_000],
+    );
+  });
+
+  it('records the unmutated run of each set of test files, in the order they ran', async () => {
+    const { clock, runs } = timed((edit, files) => {
+      if (edit !== undefined) return 20_000;
+      return files?.includes(clampTests) ? 30_000 : 60_000;
+    });
+    const { end } = setup({ runner: brett([subtracts, clamps]), runs, clock });
+    assert.deepStrictEqual(baselinesOf(await end()), [
+      baselineRecord(60_000),
+      baselineRecord(30_000),
+    ]);
+  });
+
+  it('records the unmutated run of a set of test files once, though two mutants run it', async () => {
+    const { clock, runs } = timed((edit) => (edit === undefined ? 60_000 : 20_000));
+    const { end, calls } = setup({ runner: brett([subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.equal(calls.filter(({ edit }) => edit === undefined).length, 1);
+    assert.deepStrictEqual(baselinesOf(ended), [baselineRecord(60_000)]);
+  });
+
+  // Without `testFiles` the whole check runs for any set of files: its one run is every set's.
+  it("records the one whole-check run of a repository without testFiles, whatever the mutants' files", async () => {
+    const { clock, runs } = timed((edit) => (edit === undefined ? 60_000 : 20_000));
+    const { end, calls } = setup({
+      runner: brett([subtracts, clamps]),
+      runs,
+      clock,
+      testFiles: false,
+    });
+    const ended = await end();
+    assert.equal(calls.filter(({ edit }) => edit === undefined).length, 1);
+    assert.deepStrictEqual(baselinesOf(ended), [baselineRecord(60_000)]);
+  });
+
+  // The tree's setup is part of the run: one that ends in failure still took the engine its time.
+  it('records the time of an unmutated run that did not run, with the reason it is not judged', async () => {
+    const { clock, runs } = timed(() => 40_000);
+    const unrun = (edit: Edited | undefined, deadline: string, scope: TestScope | undefined) => {
+      runs(edit, deadline, scope);
+      return { kind: 'unrun', why: 'npm ci failed' } as const;
+    };
+    const { end } = setup({ runner: brett([subtracts]), runs: unrun, clock });
+    const ended = await end();
+    assert.deepStrictEqual(baselinesOf(ended), [baselineRecord(40_000)]);
+    assert.deepStrictEqual(verdictsOf(ended), [
+      { kind: 'notJudged', why: 'the baseline did not run: npm ci failed' },
+    ]);
+  });
+
+  // A throw keeps what ran, as each mutant's time is kept.
+  it('keeps the time of the unmutated run when judging throws', async () => {
+    let now = t0.getTime();
+    let runsSeen = 0;
+    let readsAfter = 0;
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      runsSeen += 1;
+      now += edit === undefined ? 60_000 : 20_000;
+      return killing(edit);
+    };
+    // The clock fails as the second mutant is about to run, after the first one's time is read.
+    const clock = (): Date => {
+      if (runsSeen >= 2) readsAfter += 1;
+      if (readsAfter > 1) throw new Error('the clock stopped');
+      return new Date(now);
+    };
+    const { end } = setup({ runner: brett([subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict, durationMs }) => [verdict.kind, durationMs]),
+      [
+        ['notJudged', 20_000],
+        ['notJudged', 0],
+      ],
+    );
+    assert.deepStrictEqual(baselinesOf(ended), [baselineRecord(60_000)]);
+  });
+
+  it('records no baseline for a mutant that no test file can catch, which never ran (regression test)', async () => {
+    const lost = mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', [
+      'docs/readme.md',
+    ]);
+    const { end, calls } = setup({ runner: brett([lost]), runs: killing });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'notCovered' }]);
+    assert.deepStrictEqual(calls, []);
+    assert.equal(baselinesOf(ended), undefined);
+  });
+
+  it('records no baseline for a mutant the check refused, which never ran (regression test)', async () => {
+    const { end, calls } = setup({ runner: brett([adds]), runs: killing });
+    const ended = await end();
+    assert.equal(ended.mutants?.[0]?.verdict.kind, 'invalid');
+    assert.deepStrictEqual(calls, []);
+    assert.equal(baselinesOf(ended), undefined);
+  });
+
+  it('records no baseline when the original run could not start before the step ends (regression test)', async () => {
+    const runs = (): TestRunEnd => {
+      throw new Error('no run may start');
+    };
+    // Half a minute before the step's deadline, inside the minute every run must end before it.
+    const clock = () => new Date(Date.parse(deadlineAt) - 30_000);
+    const { end } = setup({ runner: brett([subtracts]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [
+      { kind: 'notJudged', why: "the step's deadline came before the baseline could run" },
+    ]);
+    assert.equal(baselinesOf(ended), undefined);
   });
 });
 
@@ -2218,9 +2181,8 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
         durationMs: 0,
       },
     ]);
-    // The unmutated run, the new mutant, its confirming run, and the unmutated run of the whole
-    // check that judges it.
-    assert.equal(opened.length, 4);
+    // The unmutated run and the new mutant.
+    assert.equal(opened.length, 2);
   });
 
   it('does not block a blocking step for a survivor of a line the round changed, when no mutant of the new line is proposed', async () => {
@@ -2347,9 +2309,8 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
       ended.mutants?.some((record) => 'keptFrom' in record),
       false,
     );
-    // The unmutated run, the two mutants, the survivor's confirming run, and the unmutated run of
-    // the whole check that judges it.
-    assert.equal(opened.length, 5);
+    // The unmutated run and the two mutants.
+    assert.equal(opened.length, 3);
   });
 
   it("the whole batch's test files run with a mutant of a round, not only the round's", async () => {
@@ -2420,5 +2381,44 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
       [{ kind: 'notCovered' }],
     );
     assert.deepStrictEqual(calls, []);
+  });
+});
+
+describe('mutated, an attempt that resumes a lost session', () => {
+  it('judges the mutants of a resumed attempt, which records no worktree of its own, in the worktree its session runs in', async () => {
+    const session = 'bcb3158f-d268-4632-986f-9dde740d5261';
+    const brettTree = join(root, 'brett', '1');
+    const events: Event[] = [
+      ...eventsOf().slice(0, -1),
+      eventBuilders['step.started']({
+        ...ref,
+        at: t0.toISOString(),
+        worktree: worktree('brett', head),
+        session: { id: session, agent: 'claude_sub', worktree: brettTree },
+      }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at: t0.toISOString(),
+        outcome: {
+          kind: 'failed',
+          retryable: true,
+          reason: 'the attempt was lost: the lease of cellar expired',
+        },
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
+        ...ref,
+        attempt: 2,
+        at: t0.toISOString(),
+        session: { id: session, agent: 'claude_sub', resumes: session, worktree: brettTree },
+      }),
+    ];
+    const { end } = setup({
+      runner: brett([subtracts]),
+      runs: subtractFails,
+      events,
+      attempt: { ...ref, attempt: 2 },
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'adds two numbers' }]);
   });
 });

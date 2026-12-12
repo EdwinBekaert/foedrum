@@ -25,6 +25,7 @@ import {
 } from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { fakeReviewThreads } from '../helpers/fake-review-threads.ts';
 import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 import {
   checksFinished,
@@ -259,9 +260,12 @@ describe('the reply on the pull request, at the edges (#1177, ADR 0432)', () => 
 
   it('says what a brewer decided with no why, and nothing after it', async () => {
     const posted: string[] = [];
-    const effects = reviewReplyEffects({ host: host(posted) });
+    const effects = reviewReplyEffects({ host: host(posted), threads: fakeReviewThreads().host });
     const events = reviewRoundEvents([{ file: 'src/cli.ts', line: 12, disposition: 'fixed' }]);
-    const keys = effects.due(fold(events), 'b1').map((key) => effectKey.encode(key));
+    const keys = effects
+      .due(fold(events), 'b1')
+      .filter(({ effect }) => effect === 'reply')
+      .map((key) => effectKey.encode(key));
     assert.equal(keys.length, 1);
     for (const key of keys) await effects.target.apply(key);
     const lines = (posted[0] ?? '').split('\n');
@@ -269,12 +273,12 @@ describe('the reply on the pull request, at the edges (#1177, ADR 0432)', () => 
   });
 
   it('is due for nothing for a batch the state does not hold', () => {
-    const effects = reviewReplyEffects({ host: host() });
+    const effects = reviewReplyEffects({ host: host(), threads: fakeReviewThreads().host });
     assert.deepStrictEqual(effects.due(fold(reviewRoundEvents([])), 'b9'), []);
   });
 
   it('refuses to find or post a reply that was never due', async () => {
-    const effects = reviewReplyEffects({ host: host() });
+    const effects = reviewReplyEffects({ host: host(), threads: fakeReviewThreads().host });
     const key = effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 2, effect: 'reply' });
     await assert.rejects(effects.target.find(key), /No review reply/);
     await assert.rejects(effects.target.apply(key), /No review reply/);

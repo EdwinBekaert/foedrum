@@ -163,6 +163,11 @@ export interface IntakeOptions {
    */
   checks?: PullRequestCheckReader;
   /**
+   * The name of the CI step of `repo` that runs its tests, when the repository names one, which the
+   * checks it records read as `testStep` of `recordChecks`; none by default.
+   */
+  checkTestStep?: (repo: string) => string | undefined;
+  /**
    * What reads the reviews of each open pull request, which each pass records when those of
    * someone in `authors` that ask for changes change; none by default.
    */
@@ -194,6 +199,11 @@ const NO_LIMITS: Limits = { openOrders: Number.POSITIVE_INFINITY, recipe: () => 
 export interface Intake {
   /** One pass; it reports what it could not do and never rejects for it. */
   poll(): Promise<void>;
+  /**
+   * Gives the next pass `capacity` as the number of batches that may be Ordered or Brewing at once:
+   * a batch that brews is never stopped for it, and nothing new starts while that many or more do.
+   */
+  setCapacity(capacity: number): void;
 }
 
 /** How many batches the Brewery can start now: `capacity` less its Ordered and Brewing batches. */
@@ -484,10 +494,18 @@ export const recordEndsOf = async (
 };
 
 export const createIntake = (options: IntakeOptions): Intake => {
-  const { log, brewery, tracker, claims, claimant, authors, repositories, capacity, clock } =
-    options;
+  const { log, brewery, tracker, claims, claimant, authors, repositories, clock } = options;
+  let capacity = options.capacity;
   const most = defaultLeaseMs / 2;
-  const { deadlineMs = most, bases = [], checks, reviews, releases, limits = NO_LIMITS } = options;
+  const {
+    deadlineMs = most,
+    bases = [],
+    checks,
+    checkTestStep,
+    reviews,
+    releases,
+    limits = NO_LIMITS,
+  } = options;
   const { defaultRecipe } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
@@ -791,7 +809,16 @@ export const createIntake = (options: IntakeOptions): Intake => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
     if (checks !== undefined && !signal.aborted) {
-      await recordChecks({ log, reader: checks, clock, failed }, signal);
+      await recordChecks(
+        {
+          log,
+          reader: checks,
+          clock,
+          failed,
+          ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
+        },
+        signal,
+      );
     }
     if (reviews !== undefined && !signal.aborted) {
       const who = { users: authors, self: claimant.login };
@@ -867,6 +894,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const next = passing.then(pass);
       passing = next.catch(() => {});
       return next;
+    },
+    setCapacity: (next) => {
+      // Checked here, so that no poll rejects for it.
+      freeCapacity(emptyState, next);
+      capacity = next;
     },
   };
 };
