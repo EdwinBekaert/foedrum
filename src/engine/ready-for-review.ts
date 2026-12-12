@@ -54,6 +54,15 @@ const heldByPerson = (state: State, batchId: string, n: number): boolean => {
   return false;
 };
 
+/**
+ * Whether a draft on the code host is a person's, by the marks of `batchId`: a draft mark that found
+ * the pull request a draft already (`held`) of any brief, or more marks to ready than to a draft of
+ * its latest brief, so Foedrum made it ready and did not turn it back.
+ */
+export const personsDraft = (_state: State, _batchId: string): boolean => {
+  throw new Error('not implemented');
+};
+
 /** What a due key does to which pull request. */
 interface DueDraftState {
   pullRequest: string;

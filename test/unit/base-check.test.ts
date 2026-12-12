@@ -577,36 +577,101 @@ describe('checkBases', () => {
         return { handed, asked, checks };
       };
 
-      it('gets the merge-tree of a moved tip and no whole-suite run', async () => {
-        onTap();
-        const { repository, calls } = fakeRepository({ [tip1]: clean });
-        const { handed, asked, checks } = hosting({ draft: true });
+      /** A reading of a check that failed on the merged tree. */
+      const failedReading: GravityReading = {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'not ok 1 - adds',
+      };
+      /** A check of the pull request's head, recorded as the pass or the merged-check run records it. */
+      const checked = (found: BaseChecked): void =>
+        accept({
+          kind: 'record',
+          event: eventBuilders['pull_request.base_checked']({
+            batchId: 'web-7',
+            pullRequest,
+            branch: 'main',
+            head,
+            ...found,
+          }),
+        });
+      /**
+       * The pull request's first merge brief, then the marks of it in the order given: `ready` marked
+       * it ready, `draft` turned it back, `held` found it a draft already (ADR 0350).
+       */
+      const briefed = (...marks: ('ready' | 'draft' | 'held')[]): void => {
+        ledger(
+          { batchId: 'web-7', effect: 'brief.1' },
+          { comment: 1, pullRequest, head, digest: '1'.repeat(16) },
+        );
+        const counts = { ready: 0, draft: 0 };
+        for (const mark of marks) {
+          const to = mark === 'ready' ? 'ready' : 'draft';
+          counts[to]++;
+          ledger(
+            { batchId: 'web-7', effect: `brief.1.${to}.${counts[to]}` },
+            { ready: { ready: true }, draft: { draft: true }, held: { held: true } }[mark],
+          );
+        }
+      };
+      /** One pass against a base that moved to `at`, whose merge is clean, on a draft or not. */
+      const passAt = async (at: string, host: { draft: boolean | Error } = { draft: true }) => {
+        const { repository, state, calls } = fakeRepository({ [at]: clean });
+        state.at = at;
+        const { handed, checks } = hosting(host);
         await pass({ ...repository, checks });
+        return { handed, calls };
+      };
+
+      it('gets the merge-tree and the whole-suite run of a moved tip while no merge brief marked it ready', async () => {
+        onTap();
+        const { handed, calls } = await passAt(tip1);
         assert.deepStrictEqual(
           calls.filter((call) => call.startsWith('merge-tree')),
           ['merge-tree a c'],
         );
-        assert.deepStrictEqual(asked, [pullRequest]);
-        assert.deepStrictEqual(handed, []);
+        assert.deepStrictEqual(handed, [
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+        ]);
       });
 
-      it('is held through each move of main: its merge-tree runs for every tip, none of them hands a run on', async () => {
+      it('gets the whole-suite run of a draft Foedrum turned back after it made it ready', async () => {
         onTap();
-        const { repository, calls, state } = fakeRepository({ [tip1]: clean, [tip2]: clean });
+        briefed('ready', 'draft');
+        const { handed } = await passAt(tip1);
+        assert.deepStrictEqual(handed, [
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+        ]);
+      });
+
+      it("is held through each move of main when a person's draft: its merge-tree runs for every tip, none of them hands a run on", async () => {
+        onTap();
+        briefed('ready');
+        // A conflict is the latest check: only the marks decide who holds the draft.
+        checked({ tip: tip1, conflicts: ['src/a.ts'] });
+        const { repository, calls, state } = fakeRepository({ [tip2]: clean, [tip3]: clean });
         const { handed, checks } = hosting({ draft: true });
-        await pass({ ...repository, checks });
         state.at = tip2;
+        await pass({ ...repository, checks });
+        state.at = tip3;
         await pass({ ...repository, checks });
         assert.deepStrictEqual(
           calls.filter((call) => call.startsWith('merge-tree')),
-          ['merge-tree a c', 'merge-tree a d'],
+          ['merge-tree a d', 'merge-tree a e'],
         );
         assert.deepStrictEqual(handed, []);
+        assert.equal(batch().baseChecks?.length, 1);
       });
 
-      it('gets one whole-suite run, for the tip it held, once it is marked ready', async () => {
+      it("gets one whole-suite run, for the tip it held, once a person's draft is marked ready", async () => {
         onTap();
-        const { repository } = fakeRepository({ [tip1]: clean });
+        briefed('ready');
+        checked({ tip: tip1, conflicts: ['src/a.ts'] });
+        const { repository, state } = fakeRepository({ [tip2]: clean });
+        state.at = tip2;
         const host = { draft: true as boolean | Error };
         const { handed, checks } = hosting(host);
         await pass({ ...repository, checks });
@@ -614,7 +679,7 @@ describe('checkBases', () => {
         host.draft = false;
         await pass({ ...repository, checks });
         assert.deepStrictEqual(handed, [
-          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip2, head, checked: 1 },
         ]);
       });
 
@@ -640,15 +705,18 @@ describe('checkBases', () => {
         assert.equal(batch().baseChecks, undefined);
       });
 
-      it('hands nothing on and records nothing when the draft state cannot be read, and says so', async () => {
+      it('hands nothing on and records nothing when the draft state of a pull request Foedrum marked ready cannot be read, and says so', async () => {
         onTap();
-        const { repository } = fakeRepository({ [tip1]: clean });
+        briefed('ready');
+        checked({ tip: tip1, conflicts: ['src/a.ts'] });
+        const { repository, state } = fakeRepository({ [tip2]: clean });
+        state.at = tip2;
         const refused = new Error('GitHub answered 502');
         const host = { draft: refused as boolean | Error };
         const { handed, checks } = hosting(host);
         await pass({ ...repository, checks });
         assert.deepStrictEqual(handed, []);
-        assert.equal(batch().baseChecks, undefined);
+        assert.equal(batch().baseChecks?.length, 1);
         assert.deepStrictEqual(
           failures.map(({ error }) => error),
           [refused],
@@ -659,76 +727,39 @@ describe('checkBases', () => {
         assert.equal(handed.length, 1);
       });
 
-      // `readyOf` turns a pull request into a draft while its latest check of the head conflicts or
-      // failed, so only that check releases a draft whose merge is clean again.
-      describe('and the latest check of its own head', () => {
-        /** A reading of a check that failed on the merged tree. */
-        const failedReading: GravityReading = {
-          result: 'exited',
-          durationMs: 0,
-          check: 'test',
-          command: 'npm test',
-          exitCode: 1,
-          tail: 'not ok 1 - adds',
-        };
-        /** A check of the pull request's head, recorded as the pass or the merged-check run records it. */
-        const checked = (found: BaseChecked): void =>
-          accept({
-            kind: 'record',
-            event: eventBuilders['pull_request.base_checked']({
-              batchId: 'web-7',
-              pullRequest,
-              branch: 'main',
-              head,
-              ...found,
-            }),
-          });
-        /** One pass on a draft against a base that moved to `at`, whose merge is clean. */
-        const draftPass = async (at: string) => {
-          const { repository, state } = fakeRepository({ [at]: clean });
-          state.at = at;
-          const { handed, checks } = hosting({ draft: true });
-          await pass({ ...repository, checks });
-          return handed;
-        };
+      it('hands the clean merge of a pull request a person held and then marked ready on: regression test', async () => {
+        onTap();
+        briefed('ready', 'held');
+        const { handed } = await passAt(tip1, { draft: false });
+        assert.deepStrictEqual(handed, [
+          { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
+        ]);
+      });
 
-        it('is handed on once its merge is clean again after a conflict of its latest check: regression test', async () => {
+      // A conflict or a failed run of the head turns a pull request Foedrum marked ready back into a
+      // draft (`readyOf`), but that draft is Foedrum's own: only the marks say whose a draft is.
+      describe("a person's draft, whatever its latest check of its own head says", () => {
+        it('is held after a failed run on the merged tree when Foedrum marked it ready', async () => {
           onTap();
-          // A clean check first and the conflict after it: only the latest decides.
-          checked({ tip: tip1 });
-          checked({ tip: tip2, conflicts: ['src/a.ts'] });
-          assert.deepStrictEqual(await draftPass(tip3), [
-            { batchId: 'web-7', pullRequest, branch: 'main', tip: tip3, head, checked: 2 },
-          ]);
-        });
-
-        it('is handed on once its merge is clean again after a failed run on the merged tree: regression test', async () => {
-          onTap();
+          briefed('ready');
           checked({ tip: tip1, failed: failedReading });
-          assert.deepStrictEqual(await draftPass(tip2), [
-            { batchId: 'web-7', pullRequest, branch: 'main', tip: tip2, head, checked: 1 },
-          ]);
-        });
-
-        it('is held again when its latest check is clean, though a conflict came before it', async () => {
-          onTap();
-          checked({ tip: tip1, conflicts: ['src/a.ts'] });
-          checked({ tip: tip2 });
-          assert.deepStrictEqual(await draftPass(tip3), []);
-          assert.equal(batch().baseChecks?.length, 2);
-        });
-
-        it('is held when its latest check could not run on the merged tree', async () => {
-          onTap();
-          checked({ tip: tip1, unchecked: 'the worktree could not be made' });
-          assert.deepStrictEqual(await draftPass(tip2), []);
+          assert.deepStrictEqual((await passAt(tip2)).handed, []);
           assert.equal(batch().baseChecks?.length, 1);
         });
 
-        it('is held when the conflict is the check of an older head, not of its own', async () => {
+        it('is held when a draft mark found it a draft already, though Foedrum turned it back too', async () => {
           onTap();
-          checked({ tip: tip1, head: 'f'.repeat(40), conflicts: ['src/a.ts'] });
-          assert.deepStrictEqual(await draftPass(tip1), []);
+          briefed('ready', 'held');
+          checked({ tip: tip1, conflicts: ['src/a.ts'] });
+          assert.deepStrictEqual((await passAt(tip2)).handed, []);
+          assert.equal(batch().baseChecks?.length, 1);
+        });
+
+        it('is held when it was marked ready again after Foedrum turned it back', async () => {
+          onTap();
+          briefed('ready', 'draft', 'ready');
+          checked({ tip: tip1, conflicts: ['src/a.ts'] });
+          assert.deepStrictEqual((await passAt(tip2)).handed, []);
           assert.equal(batch().baseChecks?.length, 1);
         });
       });
