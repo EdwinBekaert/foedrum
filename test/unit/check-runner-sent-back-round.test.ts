@@ -382,8 +382,10 @@ describe('the red proof of the round a rewind with a note scheduled (ADR 1639)',
   });
 
   it("proves a round that rewrote a line the first round added to the batch's own test file, as a rewrite must", async () => {
+    // The rewind puts the batch at a commit that holds the first round's file, where the round starts:
+    // a rewind to the commit the first round started at would leave that round out.
     const end = await setup({
-      events: afterRewind(),
+      events: afterRewind(rewoundTo('gauge', note, roundStart)),
       roundAnswer: answer(ownEditDiff),
       tap: tapAt(1, 'adds two numbers', 'test/add.test.mjs'),
     });
