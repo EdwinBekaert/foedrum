@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -29,6 +30,7 @@ import {
   proofChosenEvent,
   recipeChosenBy,
 } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { cite, proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -70,6 +72,8 @@ interface Ran {
   read?: AttemptReads | false;
   /** It ended without a result, for this reason. */
   failed?: string;
+  /** A stop ended it, with no result and no reason. */
+  cancelled?: true;
   finishedAt?: string;
 }
 
@@ -88,7 +92,7 @@ interface Ref {
 /** One attempt's events: scheduled, started, what it read, and its end unless `unfinished`. */
 const attemptOf = (
   ref: Ref,
-  { handover, receipt, read = READ, failed, finishedAt = at }: Ran,
+  { handover, receipt, read = READ, failed, cancelled, finishedAt = at }: Ran,
   more: {
     worktree?: boolean;
     chosen?: { proposal: string; source: { batch: string; step: string; attempt: number } };
@@ -126,6 +130,7 @@ const attemptOf = (
             ...(failed === undefined
               ? {}
               : { outcome: { kind: 'failed' as const, retryable: false, reason: failed } }),
+            ...(cancelled === true ? { outcome: { kind: 'cancelled' as const } } : {}),
           }),
         ]),
   ];
@@ -286,6 +291,17 @@ describe('learningQuestion: a rule is marked mistake again or gone by its proof 
     ]);
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, /commit it started at is gone/);
+  });
+
+  it('shows the result of the proof that ran, not a later one a stop cancelled', () => {
+    const option = optionOf([
+      ...sourceEvents('1-1', 1, SOURCE),
+      ...listEvents,
+      ...proofEvents({ ...PROOF, handover: [SAID] }),
+      ...proofEvents({ cancelled: true, read: false, finishedAt: '2026-10-15T13:00:00.000Z' }, 2),
+    ]);
+    assert.match(option, /proof: mistake again/);
+    assert.doesNotMatch(option, /mistake gone/);
   });
 
   it('shows the turns of the proof beside the mark', () => {
@@ -631,23 +647,32 @@ const croppingBrewery = () => {
   return loaded;
 };
 
-describe('createAttemptPlans: the list a crop attempt wrote carries the proof marks and the repeat setting (ADR 1192h)', () => {
+// The engine reads the crop's out doc when the crop ends, schedules the proofs of its rules from the
+// question that doc gave, and asks that list when they all ended: the question a person is asked
+// carries what the proofs of this very list found, which no proof had yet when the doc was read.
+describe('the list a person is asked once its proofs ended carries their marks and the repeat setting (ADR 1192h)', () => {
   const loaded = croppingBrewery();
   const ref = { batchId: '12-1', stepId: 'crop', attempt: 1 };
-  const events: Event[] = [
+  const prove = { batchId: '12-1', stepId: 'prove', attempt: 1 };
+  const cropping: Event[] = [
     ...sourceEvents('e1', 1, SOURCE),
     ...sourceEvents('e2', 2, SOURCE),
     eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
     recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    ...attemptOf({ batchId: '12-1', stepId: 'prove', attempt: 1 }, PROOF, {
-      chosen: { proposal: ID, source: cite('e1', 'taste') },
-    }),
+    eventBuilders['step.started']({ ...ref, at }),
   ];
 
-  const questionWith = (lessonRepeats: number): Question => {
+  const decided = (events: readonly Event[], command: Command, context: Context): Event[] => {
+    const decision = decide(fold([...events]), command, context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    return decision.kind === 'accepted' ? [...decision.events] : [];
+  };
+
+  /** The question the crop's out doc gives at the end of the crop, then the one the batch sticks on. */
+  const askedAfterProofs = (lessonRepeats: number, proof: Ran): Question => {
     const plans = createAttemptPlans({
-      state: () => fold(events),
+      state: () => fold(cropping),
       brewers: loaded.brewers,
       models: claudeModels({ standard: 'claude-sonnet-5-5' }),
       repoTools: () => [],
@@ -669,18 +694,68 @@ describe('createAttemptPlans: the list a crop attempt wrote carries the proof ma
     assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
     const [question] = read.data.questions;
     assert.ok(question !== undefined, JSON.stringify(read.data));
-    return question;
+
+    // Each of the engine's own events, in its order: the crop ends with that question, which
+    // schedules the one proof of the rule (its first provable source), and the proof ends.
+    const context: Context = Object.assign(
+      {
+        now: new Date(at),
+        reminderMs: 48 * hour,
+        routingMs: hour,
+        recipes: fakeRecipes({
+          pale: fakeRecipe({
+            steps: ['crop', 'prove', 'act'],
+            proposes: ['crop'],
+            proves: { prove: 'crop' },
+            pullRequests: [],
+          }),
+        }),
+      },
+      // The setting the check reads, for a decide that asks the list again once its proofs ended.
+      { lessonRepeats },
+    );
+    const ended = decided(
+      cropping,
+      { kind: 'finish', ...ref, ending: { kind: 'needs_input', questions: [question] } },
+      context,
+    );
+    assert.equal(ended.filter((event) => String(event.type) === 'proof.chosen').length, 1);
+    const proving = [...cropping, ...ended, eventBuilders['step.started']({ ...prove, at })];
+    const last = decided(
+      proving,
+      {
+        kind: 'finish',
+        ...prove,
+        ending: { kind: 'succeeded', output: null },
+        read: READ,
+        ...(proof.handover === undefined ? {} : { handover: proof.handover }),
+        ...(proof.receipt === undefined ? {} : { receipt: proof.receipt }),
+      },
+      context,
+    );
+    const [stuck] = last.filter((event) => event.type === 'batch.stuck');
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(last));
+    assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
+    const [asked] = stuck.reason.questions;
+    assert.ok(asked !== undefined, JSON.stringify(stuck.reason));
+    return asked;
   };
 
-  it('marks the rule by its proof and says a single run may be luck at a lessonRepeats of 1', () => {
-    const question = questionWith(1);
+  it('marks the rule mistake gone by the proof that just ran, and says a single run may be luck at a lessonRepeats of 1', () => {
+    const question = askedAfterProofs(1, PROOF);
     assert.match(question.options[0] ?? '', /proof: mistake gone/);
     assert.match(textOf(question), /luck/);
   });
 
-  it('marks the rule by its proof and says nothing of luck at a lessonRepeats of 2', () => {
-    const question = questionWith(2);
+  it('marks the rule mistake gone by the proof that just ran, and says nothing of luck at a lessonRepeats of 2', () => {
+    const question = askedAfterProofs(2, PROOF);
     assert.match(question.options[0] ?? '', /proof: mistake gone/);
     assert.doesNotMatch(textOf(question), /luck/);
+  });
+
+  it('marks the rule mistake again when the proof that just ran handed over its source line again', () => {
+    const question = askedAfterProofs(2, { ...PROOF, handover: [SAID] });
+    assert.match(question.options[0] ?? '', /proof: mistake again/);
+    assert.doesNotMatch(question.options[0] ?? '', /mistake gone/);
   });
 });
