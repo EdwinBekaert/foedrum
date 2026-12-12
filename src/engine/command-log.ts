@@ -21,7 +21,10 @@ export interface CommandLogOptions {
   reminderMs?: number;
   /** Default `defaultRoutingMs`. */
   routingMs?: number;
-  /** The Brewery's `lessonRepeats`: every writer of a store gives it, or a list is asked unmarked. */
+  /**
+   * The Brewery's `lessonRepeats`: a writer whose commands end or skip a proof gives it, or the list
+   * those commands ask is unmarked.
+   */
   lessonRepeats?: number | undefined;
 }
 

@@ -122,11 +122,7 @@ export const runResumeRunning = async (
       say,
       report,
     });
-    const log = createCommandLog({
-      store,
-      recipes: setup.recipes,
-      lessonRepeats: setup.lessonRepeats,
-    });
+    const log = createCommandLog({ store, recipes: setup.recipes });
     const heldElsewhere = () =>
       store
         .batchLeases(clock())

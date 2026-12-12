@@ -476,11 +476,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         // lock by then: its event is after the store's last at open and, after a restore, after the
         // events the restore brought in.
         starting: (store) => {
-          const first = createCommandLog({
-            store,
-            recipes: setup.recipes,
-            lessonRepeats: setup.lessonRepeats,
-          });
+          const first = createCommandLog({ store, recipes: setup.recipes });
           const opened = store.lastEventId();
           return async ({ decision }) => {
             const from =
@@ -521,11 +517,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ];
       });
     // A second writer on the store, as a terminal command is.
-    const log = createCommandLog({
-      store,
-      recipes: setup.recipes,
-      lessonRepeats: setup.lessonRepeats,
-    });
+    const log = createCommandLog({ store, recipes: setup.recipes });
     leading = () => windDownLine(driver.state(), setup.intake.openOrders);
     // One run at a time in the Cellar, beside the ticks and the pass, stopped on every
     // way out of serve.

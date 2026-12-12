@@ -51,8 +51,6 @@ export interface SupervisorOptions {
   reminderMs?: number;
   /** How long an Ordered batch may wait to be routed; default 1 hour. */
   routingMs?: number;
-  /** The Brewery's `lessonRepeats`, which marks a learning list by its proofs when it is asked. */
-  lessonRepeats?: number | undefined;
   /** How long flushes may fail before the supervisor reports it; default 10 minutes. */
   flushDeadlineMs?: number;
   report?: (notice: Notice) => void;
@@ -96,7 +94,6 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
     clock,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
-    lessonRepeats,
     flushDeadlineMs = 10 * 60_000,
     report: reportTo = () => {},
     acts = () => true,
@@ -110,7 +107,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
   };
   // Every command is decided against the events committed when it is appended, also those another
   // writer appended after the tick read the store.
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs, lessonRepeats });
+  const log = createCommandLog({ store, recipes, reminderMs, routingMs });
   let watch: FlushWatch;
 
   const flush = async (now: Date): Promise<FlushResult> => {

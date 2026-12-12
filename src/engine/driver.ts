@@ -689,7 +689,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     clock,
     reminderMs,
     routingMs,
-    lessonRepeats,
     report: (notice) => {
       if (notice.kind === 'batch_failed') sayFailure(notice);
       else if (notice.kind === 'command_failed') sayCommandFailure(notice);

@@ -165,6 +165,9 @@ const MOST_CHANGES_SHOWN = 8;
 
 const NO_PROVABLE_SOURCE = 'proof: no provable source';
 
+/** A proof that stopped to ask a question ran no further: it says neither again nor gone. */
+const NO_RESULT = 'proof: stopped to ask a question';
+
 const troubleKeys = (kind: string, tool: string, prefixes: readonly string[]): string[] =>
   (prefixes.length === 0 ? [[kind, tool]] : prefixes.map((prefix) => [kind, tool, prefix])).map(
     (key) => JSON.stringify(key),
@@ -264,6 +267,7 @@ const markOf = (state: State, { id, sources, recipe }: RuleLesson): string | und
   if (ended.outcome.kind === 'failed') {
     return `proof: ${quoted(cutLine(withoutSecrets(ended.outcome.reason, '', () => false)))}`;
   }
+  if (ended.outcome.kind === 'needs_input') return NO_RESULT;
   const { batch, step, attempt } = proof.source;
   const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (ran?.phase !== 'finished') return undefined;
