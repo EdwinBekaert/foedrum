@@ -1,5 +1,6 @@
-// `node scripts/test-changed.ts --base <commit>`: runs the test files closest to the change since
-// the commit, not the whole chain npm run check -- --base follows, with a TAP report in
+// `node scripts/test-changed.ts --base <commit> [--merged <commit>]`: runs the test files closest
+// to the change since the commit, the files only main changed since then left out when --merged
+// names the base the tip holds, not the whole chain npm run check -- --base follows, with a TAP report in
 // .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
 // line (docs/design/checks/check-steps.md).
 // The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run
@@ -20,16 +21,19 @@ export const changedTestsFrom = async (
   cwd: string,
   base: string,
   reach: Reach,
+  merged?: string,
 ): Promise<Affected> => {
   const { affectedByChange } = await import('./affected-tests.ts');
-  return affectedOrAll(async () => affectedByChange({ ...(await checkout(cwd)), base }, reach));
+  return affectedOrAll(async () =>
+    affectedByChange({ ...(await checkout(cwd)), base, ...(merged && { merged }) }, reach),
+  );
 };
 
 /** `changedTestsFrom` for the checkout at `cwd`, in the shape planTestChanged takes. */
 export const changedTestsIn =
   (cwd: string, checkout = realCheckout) =>
-  (base: string, reach: Reach): Promise<Affected> =>
-    changedTestsFrom(checkout, cwd, base, reach);
+  (base: string, reach: Reach, merged?: string): Promise<Affected> =>
+    changedTestsFrom(checkout, cwd, base, reach, merged);
 
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');

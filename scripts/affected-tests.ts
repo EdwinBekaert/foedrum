@@ -23,6 +23,9 @@ export interface ChangeOptions {
   read: (path: string) => Promise<string | undefined>;
   // The commit the change starts from, in place of the merge base with origin/main.
   base?: string;
+  // The base of main the tip holds: a file main changed between the base it held at `base` and this
+  // one is left out when the tip holds it as main has it (ADR 1834).
+  merged?: string;
 }
 
 const paths = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
@@ -72,9 +75,30 @@ const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<s
   return texts;
 };
 
-/** The test files the change in the checkout at cwd reaches. */
+/**
+ * The files main changed between the base `base` holds and `merged` that the working tree holds as
+ * `merged` has them: main's change alone, which no commit of the batch's touched since `base`.
+ */
+const onlyMainChanged = async (
+  git: OkGit,
+  cwd: string,
+  base: string,
+  merged: string,
+): Promise<Set<string>> => {
+  const [main, apart] = await Promise.all([
+    output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', `${base}...${merged}`]),
+    output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', merged]),
+  ]);
+  const ours = new Set(paths(apart));
+  return new Set(paths(main).filter((path) => !ours.has(path)));
+};
+
+/**
+ * The test files the change in the checkout at cwd reaches; with `merged`, the files only main
+ * changed since `base` left out.
+ */
 export const affectedByChange = async (
-  { cwd, git, read, base: given }: ChangeOptions,
+  { cwd, git, read, base: given, merged }: ChangeOptions,
   reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
@@ -86,12 +110,14 @@ export const affectedByChange = async (
     base = merged.stdout.trim();
   }
   try {
-    const [changed, untracked, texts] = await Promise.all([
+    const [changed, mainOnly, untracked, texts] = await Promise.all([
       output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', base]),
+      merged === undefined ? new Set<string>() : onlyMainChanged(git, cwd, base, merged),
       output(git, cwd, ['ls-files', '-z', '--others', '--exclude-standard']),
       typescriptTexts({ cwd, git, read }),
     ]);
-    return affectedTests([...paths(changed), ...paths(untracked)], texts, reach);
+    const own = paths(changed).filter((path) => !mainOnly.has(path));
+    return affectedTests([...own, ...paths(untracked)], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
