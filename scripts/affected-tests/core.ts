@@ -46,7 +46,7 @@ const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/')
 const READS_SCHEMAS = /(['"])schemas\1|(?<!src\/)\bschemas\/[\w.-]+\.json/;
 
 // A fixture, or a file that is not TypeScript outside the generated schemas, docs included: tests
-// read such a file by its path, so only a text that names it reaches them (ADR 1819, ADR 1830).
+// read such a file by its path, so only a text that names it reaches them (ADR 1819, ADR 1828).
 const isReadByName = (path: string): boolean =>
   path.startsWith('test/fixtures/') || (!path.endsWith('.ts') && !isGeneratedSchema(path));
 
