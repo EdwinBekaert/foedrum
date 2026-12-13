@@ -31,12 +31,14 @@ import type { StreamOptions, StreamResult } from '../../src/platform/processes.t
 import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { FiningOutDoc, OutDocFrontmatter, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
+import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import {
   documentedUsageLimits,
   limitResults,
   rejectedRateLimit,
 } from '../fixtures/claude-usage-limits.ts';
+import { baseMerge } from '../helpers/base-merge.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { descheduled } from '../helpers/load.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -147,7 +149,7 @@ const setup = (
     clone: string;
     branch: string;
     since: string;
-    tips: readonly string[];
+    merges: readonly BaseMerge[];
     signal: AbortSignal | undefined;
   }[] = [];
   // One play per start of claude, the last one again for every start after it.
@@ -221,8 +223,8 @@ const setup = (
       if (more.waitForever !== true) return Promise.resolve();
       return new Promise<void>((done) => signal.addEventListener('abort', () => done()));
     },
-    commits: async (clone, branch, since, tips, signal) => {
-      counts.push({ clone, branch, since, tips, signal });
+    commits: async (clone, branch, since, merges, signal) => {
+      counts.push({ clone, branch, since, merges, signal });
       more.whileCounting?.();
       return more.commits ?? { kind: 'counted', count: 1 };
     },
@@ -566,7 +568,7 @@ describe('claudeBrewerRunner', () => {
     const start = 'c'.repeat(40);
     const committing: AttemptStart = { ...attempt, limits: { ...limits, commitsSince: start } };
     // Where the attempt's commits are: its branch in the clone, never what its worktree says.
-    const inClone = { clone: '/work/clone.git', branch: 'foedrum/21-1/plan/1', baseTips: [] };
+    const inClone = { clone: '/work/clone.git', branch: 'foedrum/21-1/plan/1', baseMerges: [] };
     const counting = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), commits: inClone });
     const clean = { lines: fixture('success.jsonl'), result: exited(0) };
 
@@ -582,14 +584,17 @@ describe('claudeBrewerRunner', () => {
     });
 
     it("counts with the base tips the plan names, so a merge of the batch's base stays out of the count", async () => {
-      const baseTips = ['e'.repeat(40), 'f'.repeat(40)];
+      const baseMerges = [
+        baseMerge('e'.repeat(40), '1'.repeat(40)),
+        baseMerge('f'.repeat(40), '2'.repeat(40)),
+      ];
       const { counts, runner } = setup(clean, {
-        plan: async () => ({ ...plan(), commits: { ...inClone, baseTips } }),
+        plan: async () => ({ ...plan(), commits: { ...inClone, baseMerges } }),
       });
       await runner.start(committing).ended;
       assert.deepEqual(
-        counts.map(({ tips }) => tips),
-        [baseTips],
+        counts.map(({ merges }) => merges),
+        [baseMerges],
       );
     });
 
@@ -597,7 +602,7 @@ describe('claudeBrewerRunner', () => {
       const { counts, runner } = setup(clean, { plan: counting });
       await runner.start(committing).ended;
       assert.deepEqual(
-        counts.map(({ tips }) => tips),
+        counts.map(({ merges }) => merges),
         [[]],
       );
     });

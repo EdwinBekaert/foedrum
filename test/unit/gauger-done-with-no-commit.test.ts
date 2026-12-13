@@ -14,6 +14,7 @@ import {
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import { countCommits } from '../../src/workspace/attempt-commits-git.ts';
 import { graphGit } from '../helpers/attempt-graph-git.ts';
+import { baseMerge } from '../helpers/base-merge.ts';
 import {
   foundFindingsAttempt,
   roundRef,
@@ -324,7 +325,24 @@ describe('a round that starts with the merge of a recorded base tip, and commits
       [OWN]: { parents: [MERGED] },
     };
     const { git } = graphGit(graph, { [`refs/heads/${branch}`]: own ? OWN : MERGED });
-    return countCommits(git)(clone, branch, since, [BASE_TIP]);
+    return countCommits(git)(clone, branch, since, [baseMerge(BASE_TIP, MERGED)]);
+  };
+
+  /**
+   * What the count says of a round that started at `since` and committed, as his only commit, a merge
+   * of the recorded base tip of his own, which resolved nothing (`git merge -s ours`): the engine's
+   * merge of that tip, recorded, is on another attempt's branch.
+   */
+  const countedOnBrewersMerge = (since: string) => {
+    const brewers = '9'.repeat(40);
+    const graph = {
+      [since]: { parents: [] },
+      [BASE_TIP]: { parents: [since] },
+      [MERGED]: { parents: [since, BASE_TIP] },
+      [brewers]: { parents: [since, BASE_TIP] },
+    };
+    const { git } = graphGit(graph, { [`refs/heads/${branch}`]: brewers });
+    return countCommits(git)(clone, branch, since, [baseMerge(BASE_TIP, MERGED)]);
   };
 
   /** As `counted`, on a base whose recorded tip is a pull-request merge of its own. */
@@ -338,7 +356,7 @@ describe('a round that starts with the merge of a recorded base tip, and commits
       [OWN]: { parents: [MERGED] },
     };
     const { git } = graphGit(graph, { [`refs/heads/${branch}`]: own ? OWN : MERGED });
-    return countCommits(git)(clone, branch, since, [BASE_TIP]);
+    return countCommits(git)(clone, branch, since, [baseMerge(BASE_TIP, MERGED)]);
   };
 
   const fining: Event[] = [
@@ -423,6 +441,17 @@ describe('a round that starts with the merge of a recorded base tip, and commits
   it('succeeds a Finer who says there was nothing to simplify, the merge of a base tip that is a pull-request merge being no change of his', async () => {
     const ending = settle(fining, 'fine', 1, await countedOnPullRequestBase(FIRST), nothing);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('succeeds a Finer whose own merge of a recorded base tip, which the engine did not make and which resolved nothing, is his only commit: it is his, whatever its combined diff', async () => {
+    const ending = settle(fining, 'fine', 1, await countedOnBrewersMerge(FIRST), listed);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('fails a Finer, retryably, who says there was nothing to simplify and committed his own merge of a recorded base tip', async () => {
+    const ending = settle(fining, 'fine', 1, await countedOnBrewersMerge(FIRST), nothing);
+    assert.equal(ending.kind, 'failed', JSON.stringify(ending));
+    assert.equal(ending.kind === 'failed' && ending.retryable, true);
   });
 });
 

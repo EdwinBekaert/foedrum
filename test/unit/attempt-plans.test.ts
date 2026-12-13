@@ -24,6 +24,7 @@ import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { baseMerge } from '../helpers/base-merge.ts';
 import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
@@ -2466,7 +2467,7 @@ describe('createAttemptPlans: plan', () => {
       assert.deepEqual(planned.commits, {
         clone: join('/clones', 'acme/api'),
         branch: 'foedrum/12-1/brew/1',
-        baseTips: [],
+        baseMerges: [],
       });
       assert.equal(planned.touches?.length, 2);
     });
@@ -2569,7 +2570,7 @@ describe('createAttemptPlans: limits', () => {
     assert.deepEqual((await plans([...ordered, started]).plan(start)).commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
-      baseTips: [],
+      baseMerges: [],
     });
     assert.deepEqual(plans([...ordered, started]).limits(ref), {
       outDoc: { file: 'out.md', schema: OutDocFrontmatter },
@@ -2603,7 +2604,7 @@ describe('createAttemptPlans: limits', () => {
     assert.deepEqual((await plans(resumed).plan({ ...start, ref: second })).commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
-      baseTips: [],
+      baseMerges: [],
     });
     assert.deepEqual(plans(resumed).limits(second), {
       outDoc: { file: 'out.md', schema: OutDocFrontmatter },
@@ -2611,7 +2612,7 @@ describe('createAttemptPlans: limits', () => {
     });
   });
 
-  describe('the base tips a plan names for the count of commits', () => {
+  describe('the merges of the base a plan names for the count of commits', () => {
     const committing = loadRecipes({
       recipes: [
         {
@@ -2641,6 +2642,12 @@ describe('createAttemptPlans: limits', () => {
     const TIP_TWO = '2'.repeat(40);
     const TIP_KEPT = '3'.repeat(40);
     const TIP_OTHER = '4'.repeat(40);
+    const TIP_CONFLICTED = '5'.repeat(40);
+    /** The commits those merges made. */
+    const MERGED_ONE = 'a'.repeat(40);
+    const MERGED_TWO = 'b'.repeat(40);
+    const MERGED_OTHER = 'c'.repeat(40);
+    const MERGED_AGAIN = 'd'.repeat(40);
     const deadlineAt = '2026-10-17T13:00:00.000Z';
     /** A merge of the base recorded for the attempt `stepId`#`attempt`, as the driver does. */
     const mergedFor = (
@@ -2681,32 +2688,38 @@ describe('createAttemptPlans: limits', () => {
       return plans.plan(start);
     };
 
-    it("names each base tip the ledger recorded for the batch, once and in the order recorded, and no other batch's", async () => {
+    it("names each merge of the base the ledger recorded for the batch that made a commit, in the order recorded, and no other batch's", async () => {
       const planned = await planOf([
         ...ordered,
         started,
-        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: 'a'.repeat(40) }),
-        ...mergedFor('12-1', 'gauge', 2, { base: TIP_TWO, merged: 'b'.repeat(40) }),
-        ...mergedFor('13-1', 'map', 1, { base: TIP_OTHER, merged: 'c'.repeat(40) }),
-        ...mergedFor('12-1', 'implement', 1, { base: TIP_ONE, merged: 'd'.repeat(40) }),
+        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: MERGED_ONE }),
+        ...mergedFor('12-1', 'gauge', 2, { base: TIP_TWO, merged: MERGED_TWO }),
+        ...mergedFor('13-1', 'map', 1, { base: TIP_OTHER, merged: MERGED_OTHER }),
+        ...mergedFor('12-1', 'implement', 1, { base: TIP_ONE, merged: MERGED_AGAIN }),
         ...mergedFor('12-1', 'fix', 1, {
           base: TIP_KEPT,
           kept: { files: [{ path: 'src/a.ts', status: 'both modified' }], more: 0 },
         }),
+        ...mergedFor('12-1', 'blend', 1, { base: TIP_CONFLICTED, conflicts: ['src/b.ts'] }),
       ]);
-      assert.deepEqual(planned.commits?.baseTips, [TIP_ONE, TIP_TWO, TIP_KEPT]);
+      // The same tip twice, each with the commit it made; a kept merge and one with conflicts made none.
+      assert.deepEqual(planned.commits?.baseMerges, [
+        baseMerge(TIP_ONE, MERGED_ONE),
+        baseMerge(TIP_TWO, MERGED_TWO),
+        baseMerge(TIP_ONE, MERGED_AGAIN),
+      ]);
     });
 
-    it("keeps the clone and branch of the plan's commits beside the tips", async () => {
+    it("keeps the clone and branch of the plan's commits beside the merges", async () => {
       const planned = await planOf([
         ...ordered,
         started,
-        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: 'a'.repeat(40) }),
+        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: MERGED_ONE }),
       ]);
       assert.deepEqual(planned.commits, {
         clone: join('/clones', 'acme/api'),
         branch: 'foedrum/12-1/brew/1',
-        baseTips: [TIP_ONE],
+        baseMerges: [baseMerge(TIP_ONE, MERGED_ONE)],
       });
     });
   });
@@ -4626,7 +4639,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.deepEqual(plan?.commits, {
       clone,
       branch: `foedrum/${batchId}/brew/1`,
-      baseTips: [],
+      baseMerges: [],
     });
     // The order's text in nonce tags, with the out doc contract that tells it to commit.
     assert.match(
@@ -4677,7 +4690,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.deepEqual(resumed?.commits, {
       clone,
       branch: `foedrum/${batchId}/brew/1`,
-      baseTips: [],
+      baseMerges: [],
     });
     const answered = /^A human answered the questions the run before this one asked\./;
     assert.match(resumed?.prompt ?? '', answered);

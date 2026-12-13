@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { countCommits } from '../../src/workspace/attempt-commits-git.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { type Graph, graphGit } from '../helpers/attempt-graph-git.ts';
+import { baseMerge } from '../helpers/base-merge.ts';
 
 const clone = '/work/acme.api/clone.git';
 const branch = 'foedrum/12-1/brew/1';
@@ -26,20 +27,26 @@ const failing = (fails: (args: readonly string[]) => GitResult | undefined): Git
 const died: GitResult = { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
 
 describe('countCommits when git fails on the merges of the base', () => {
+  const recorded = [baseMerge(BASE, MERGE)];
+
   it('says why when git cannot list the merges after the start', async () => {
-    const git = failing((args) => (args.includes('--merges') ? died : undefined));
-    assert.deepEqual(await countCommits(git)(clone, branch, START, [BASE]), {
+    const git = failing((args) => (args[0] === 'rev-list' ? died : undefined));
+    assert.deepEqual(await countCommits(git)(clone, branch, START, recorded), {
       kind: 'uncounted',
       reason: 'git rev-list failed: fatal: bad object',
     });
   });
 
-  it("says why when git cannot tell whether a merge's second parent is in the base", async () => {
-    // Only the call that names the second parent itself, never the range or a hidden tip.
-    const git = failing((args) => (args.includes(BASE) ? died : undefined));
-    assert.deepEqual(await countCommits(git)(clone, branch, START, [BASE]), {
-      kind: 'uncounted',
-      reason: 'git rev-list failed: fatal: bad object',
+  it('regression test: says why when git fails on any read after the start was found on the branch, never counting what it could not read', async () => {
+    // The first call, the start's ancestry, answers; every call after it dies.
+    const answered: string[] = [];
+    const git = failing((args) => {
+      answered.push(args[0] ?? '');
+      return answered.length > 1 ? died : undefined;
     });
+    const seen = await countCommits(git)(clone, branch, START, recorded);
+    assert.equal(seen.kind, 'uncounted');
+    assert.match(seen.kind === 'uncounted' ? seen.reason : '', /fatal: bad object/);
+    assert.equal(answered[0], 'merge-base');
   });
 });

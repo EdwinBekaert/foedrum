@@ -10,15 +10,21 @@ import { openBranchPush } from './branch-push-git.ts';
 import { inClone, isAncestorIn } from './clone-git.ts';
 import { type Git, type GitResult, gitFailure } from './git.ts';
 
+/** A merge of the batch's base the engine made, as the ledger recorded it: the base tip and the commit. */
+export interface BaseMerge {
+  base: string;
+  merged: string;
+}
+
 /**
- * Counts the commits on `branch` in `clone` after `since`, leaving out the merges of the batch's
- * recorded base `tips` and what they brought; never throws, git's failure is `uncounted`.
+ * Counts the commits on `branch` in `clone` after `since`, leaving out the engine's `merges` of the
+ * batch's base that lie on it and what they brought; never throws, git's failure is `uncounted`.
  */
 export type CountCommits = (
   clone: string,
   branch: string,
   since: string,
-  tips: readonly string[],
+  merges: readonly BaseMerge[],
   signal?: AbortSignal,
 ) => Promise<CommitsSeen>;
 
@@ -43,7 +49,8 @@ const unsafe = (since: string, branch: string): string | undefined => {
  */
 export const countCommits =
   (shared: Git): CountCommits =>
-  async (clone, branch, since, tips, signal) => {
+  async (clone, branch, since, recorded, signal) => {
+    const tips = recorded.map(({ base }) => base);
     const git = inClone(shared);
     const unfit = tips.find((each) => !isCommitSha(each));
     const refused = unsafe(since, branch) ?? (unfit === undefined ? undefined : noCommitSha(unfit));

@@ -21,6 +21,8 @@ import type { AttemptLimits, AttemptStart, BrewerRunner } from '../../src/engine
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
+import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
+import { baseMerge } from '../helpers/base-merge.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -46,7 +48,7 @@ const plan = (kind: 'new' | 'resume'): ClaudeAttemptPlan => ({
   },
   permissions: { allow: ['Read', 'Write'], deny: [], sandbox: false },
   settingsFile: resolve('work', 'settings.json'),
-  commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseTips: [] },
+  commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseMerges: [] },
 });
 
 describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
@@ -201,27 +203,30 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   });
 
   it("counts a resumed session's commits with the base tips the plan names, as any run", async () => {
-    const baseTips = ['e'.repeat(40), 'f'.repeat(40)];
-    const seen: (readonly string[])[] = [];
+    const baseMerges = [
+      baseMerge('e'.repeat(40), '1'.repeat(40)),
+      baseMerge('f'.repeat(40), '2'.repeat(40)),
+    ];
+    const seen: (readonly BaseMerge[])[] = [];
     const resumed = runner('resume', {
       plan: async () => ({
         ...plan('resume'),
-        commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseTips },
+        commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseMerges },
       }),
-      commits: async (_clone, _branch, _since, tips) => {
-        seen.push(tips);
+      commits: async (_clone, _branch, _since, merges) => {
+        seen.push(merges);
         return { kind: 'counted', count: 1 };
       },
     });
     await resumed.start(attempt).ended;
-    assert.deepEqual(seen, [baseTips]);
+    assert.deepEqual(seen, [baseMerges]);
   });
 
   it('regression test: counts a resumed session with no base tips when the plan names none', async () => {
-    const seen: (readonly string[])[] = [];
+    const seen: (readonly BaseMerge[])[] = [];
     const resumed = runner('resume', {
-      commits: async (_clone, _branch, _since, tips) => {
-        seen.push(tips);
+      commits: async (_clone, _branch, _since, merges) => {
+        seen.push(merges);
         return { kind: 'counted', count: 1 };
       },
     });

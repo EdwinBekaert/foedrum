@@ -1,6 +1,6 @@
 // A fake clone that holds a small commit graph and answers the commands a count of an attempt's
 // commits may ask of it, as git does: `rev-list` (ranges, `^exclusions`, `--count`, `--parents`,
-// `--first-parent`, `--merges`, `--no-merges`, `--reverse`, `-n`), `merge-base` (also
+// `--first-parent`, `--merges`, `--no-merges`, `--reverse`, `-n`, `--stdin`), `merge-base` (also
 // `--is-ancestor`), `rev-parse`, `diff-tree` (a merge's combined diff shows only a resolution of
 // its own: nothing for a merge that took each side as it was) and `cat-file -p`. A commit it does
 // not hold is a bad revision; any other command is an error, so code that asks something else
@@ -62,11 +62,15 @@ export const graphGit = (
     return found;
   };
 
-  const revList = (args: readonly string[]): GitResult => {
+  const revList = (args: readonly string[], stdin: string | undefined): GitResult => {
     const heads: string[] = [];
     const hidden: string[] = [];
     let limit: number | undefined;
-    const rest = args.slice(1);
+    // `--stdin` reads the revisions after the arguments', one per line.
+    const piped = args.includes('--stdin')
+      ? (stdin ?? '').split('\n').filter((rev) => rev !== '')
+      : [];
+    const rest = [...args.slice(1), ...piped];
     for (let at = 0; at < rest.length; at++) {
       const arg = rest[at] ?? '';
       if (arg === '--') break;
@@ -100,9 +104,13 @@ export const graphGit = (
     // Newest first: a commit comes before its parents.
     const inRange = new Set(wanted);
     const listed: string[] = [];
-    const pending = new Map(
-      wanted.map((id) => [id, wanted.filter((child) => parentsOf(child).includes(id)).length]),
-    );
+    // How many listed commits have each as a parent, counted once for each commit that has it.
+    const pending = new Map(wanted.map((id) => [id, 0]));
+    for (const id of wanted) {
+      for (const parent of new Set(parentsOf(id))) {
+        if (pending.has(parent)) pending.set(parent, (pending.get(parent) ?? 0) + 1);
+      }
+    }
     const ready = wanted.filter((id) => pending.get(id) === 0);
     for (let next = ready.shift(); next !== undefined; next = ready.shift()) {
       listed.push(next);
@@ -173,7 +181,7 @@ export const graphGit = (
     }
     switch (command) {
       case 'rev-list':
-        return Promise.resolve(revList(args));
+        return Promise.resolve(revList(args, options?.stdin));
       case 'merge-base':
         return Promise.resolve(mergeBase(args));
       case 'diff-tree':

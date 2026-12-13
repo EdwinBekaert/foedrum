@@ -43,6 +43,7 @@ import type { AttemptReads, GravityReading, HeardComments, Receipt } from '../sc
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import { z } from '../schemas/zod.ts';
 import {
+  type BaseMerge,
   type ChangedPaths,
   type CountCommits,
   changedPaths,
@@ -91,10 +92,10 @@ export interface ClaudeAttemptPlan {
   systemPrompt?: AttemptSystemPrompt;
   /**
    * For a brewer that produces commits: the clone its worktree was added to and the attempt's
-   * branch, where its commits are counted, never what its worktree says; and the base tips the
-   * ledger recorded for the batch, whose merges the count leaves out.
+   * branch, where its commits are counted, never what its worktree says; and the merges of the
+   * base the ledger recorded for the batch, which the count leaves out.
    */
-  commits?: { clone: string; branch: string; baseTips: readonly string[] };
+  commits?: { clone: string; branch: string; baseMerges: readonly BaseMerge[] };
   /**
    * The repository's setup: the runner runs it in the worktree before claude starts, in the checks'
    * environment, killed before the attempt's deadline.
@@ -426,8 +427,8 @@ export async function commitsOf(
   if (plan.commits === undefined) {
     return { kind: 'uncounted', reason: 'the plan names no clone to count them in' };
   }
-  const { clone, branch, baseTips } = plan.commits;
-  return count(clone, branch, since, baseTips, signal).catch(
+  const { clone, branch, baseMerges } = plan.commits;
+  return count(clone, branch, since, baseMerges, signal).catch(
     (error: unknown): CommitsSeen => ({ kind: 'uncounted', reason: messageOf(error) }),
   );
 }

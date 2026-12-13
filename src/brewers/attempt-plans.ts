@@ -13,12 +13,7 @@ import { checksEnv, setupRunOf } from '../checks/setup.ts';
 import { stepTests } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import {
-  mergedBaseOnLine,
-  mergeResults,
-  mergeRouteOf,
-  startMergeOf,
-} from '../engine/base-merge.ts';
+import { mergedBaseOnLine, mergeRouteOf, startMergeOf } from '../engine/base-merge.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { checksInput } from '../engine/check-readings.ts';
@@ -1684,7 +1679,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const commits = {
         clone: options.clone(own.repo),
         branch: attemptBranch(ranIn.madeBy),
-        baseTips: [...new Set(mergeResults(state(), batchId).map(({ merge }) => merge.base))],
+        baseMerges: [],
       };
       // In a batch that waited for a release, the lockfiles its commits leave behind are refreshed
       // in the setup's sandbox and environment once it succeeds.

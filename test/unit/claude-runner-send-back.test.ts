@@ -82,7 +82,7 @@ const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
   },
   permissions: { allow: ['Read'], deny: [], sandbox: false },
   settingsFile: '/work/attempt/settings.json',
-  commits: { clone: '/work/clone.git', branch: 'foedrum/21-1/implement/1', baseTips: [] },
+  commits: { clone: '/work/clone.git', branch: 'foedrum/21-1/implement/1', baseMerges: [] },
   sendBack,
   ...more,
 });
