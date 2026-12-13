@@ -1151,7 +1151,7 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
-  it('refuses a round that removed a line the first round added, which may weaken its red tests', async () => {
+  it("proves a findings-routed round on the Cellarman's code that corrected a line the first round added by passing, naming the first round's red tests", async () => {
     const added = '  assert.equal(add(1, 2), 3);';
     const first = [
       'diff --git a/test/old.test.mjs b/test/old.test.mjs',
@@ -1167,10 +1167,10 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
       diffs: {
         ...round.diffs,
         [`${start}..${tipOf(1)}`]: first,
-        [`${roundStart}..${tipOf(2)}`]: edit(added, '  assert.ok(true);', 5),
+        [`${roundStart}..${tipOf(2)}`]: edit(added, '  assert.equal(add(1, 2), 4);', 5),
       },
     });
-    assert.deepEqual(end.ending, green);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
   });
 
   it("proves a round on the Cellarman's code that changed nothing by passing, naming the first round's red tests", async () => {
