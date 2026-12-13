@@ -1082,6 +1082,11 @@ export interface State {
   ranks: ReadonlyMap<string, Rank>;
   /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
+  /**
+   * Every system map entry recorded, by `mapEntryKey`: the entry an attempt's `read.maps` names,
+   * which `systemMap` no longer holds once the base moved (ADR 1797a). Absent before the first.
+   */
+  mapHistory?: ReadonlyMap<string, SystemMapEntry>;
   /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
 }
@@ -1098,6 +1103,10 @@ export const emptyState: State = {
   ranks: new Map(),
   systemMap: new Map(),
 };
+
+/** The key of the system map entry of `repo` at its base commit `commit`: a sha holds no `@`. */
+export const mapEntryKey = (repo: string, commit: string): string =>
+  `${repo.toLowerCase()}@${commit}`;
 
 /** The key of an order's pause: its repository in lower case (GitHub's are case-insensitive), and its issue. */
 export const orderKey = ({ issue, repo }: OrderRef): string =>
@@ -1466,10 +1475,11 @@ function apply(state: State, event: Event): State {
       );
     }
     case 'attempt.read': {
-      const { brewer, inputs, comments, rules } = event;
+      const { brewer, inputs, comments, rules, maps } = event;
       return updateAttempt(state, event, (current) => {
         if (current.phase !== 'started') throw attemptError(event, 'is not started');
-        return { ...current, read: { brewer, inputs, comments, rules } };
+        const read = { brewer, inputs, comments, rules, ...(maps === undefined ? {} : { maps }) };
+        return { ...current, read };
       });
     }
     case 'proof.chosen': {
@@ -1781,7 +1791,11 @@ function apply(state: State, event: Event): State {
     }
     case 'system.mapped': {
       const { repo, commit, entry } = event;
-      return { ...state, systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }) };
+      return {
+        ...state,
+        systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }),
+        mapHistory: put(state.mapHistory ?? new Map(), mapEntryKey(repo, commit), entry),
+      };
     }
     case 'batch.rewound': {
       const { batchId, toStepId, by, via, shas, note } = event;
