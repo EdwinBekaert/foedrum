@@ -78,11 +78,12 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
     const cleanDone = new Promise<void>((resolve) => {
       cleanSettled = resolve;
     });
-    // The batch's cleanup goes on to the settings cleaner after the manager's clean: its files
-    // going is the end of the pass.
+    // The batch's cleanup goes on to the settings cleaner after the manager's clean, which removes
+    // its folder on the thread pool: the folder going is the end of the pass, and the turns given to
+    // it only guard against a hang.
     const cleanEnded = async (): Promise<void> => {
       await cleanDone;
-      for (let polls = 0; polls < 300; polls++) {
+      for (let polls = 0; polls < 100_000; polls++) {
         if (!existsSync(settingsFolder)) break;
         await new Promise((resolve) => setImmediate(resolve));
       }
@@ -101,7 +102,9 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
           }
           return;
         }
-        now += 5 * SECOND;
+        // Once the cleanup's time is on the clock, no wait adds to it: the cleanup's end reaches the
+        // driver a few turns after its folder goes, and a pause in between is not its time.
+        if (!carried) now += 5 * SECOND;
         await base.wait(ms, signal);
       },
       out: (line) => {
