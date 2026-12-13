@@ -1,6 +1,7 @@
 // A Cellarman's `done` with no commit, settled with the limits the plan gives his round: it goes on
-// in every round of his, after a Gauger round that committed or not, in his first round, and after a
-// failing check, the Cellarman's quick checks on his tip holding what the commit would have shown.
+// in a round nothing sent back, after a Gauger round that committed or not, and in his first round.
+// A round a failed check or findings sent back goes on only when he answers every finding or the
+// failed check passes on his tip (quick checks), and stops as a divergence otherwise.
 // The limits are the real ones of `createAttemptPlans` on the default deep-brew recipe,
 // the end the runner's `settleAttempt`.
 
@@ -134,6 +135,13 @@ const afterGauger = (source: Source, tip: string, route?: ScheduleRoute): Event[
 
 const SUMMARY = 'Nothing to change';
 
+/** The stop of a `done` with no commit since `since`: a divergence a human sees. */
+const stoppedSince = (since: string) => ({
+  kind: 'blocked',
+  blockerKind: 'divergence',
+  summary: `the out doc says done, but the brewer made no commit since ${since.slice(0, 7)}: ${SUMMARY}`,
+});
+
 /** The Cellarman's `done` of attempt `attempt`, with `dispositions` when given and `commits` made. */
 const settle = (
   events: readonly Event[],
@@ -239,8 +247,36 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
     startedAttempt('implement', 2, GAUGER),
   ];
 
-  it('goes on in a code round handed on from the Gauger, though he answers none of the code findings it carries', () => {
+  it('stops in a code round handed on from the Gauger when he answers none of the code findings it carries', () => {
     const ending = settle(handedOn, 2);
+    assert.deepEqual(ending, stoppedSince(GAUGER));
+  });
+
+  it('regression test: goes on in a code round handed on from the Gauger, when he dismisses each of the two code findings it carries', () => {
+    const second = { ...codeFinding, file: 'src/sub.ts', line: 3, why: 'sub ignores a zero' };
+    const events: Event[] = [
+      ...head,
+      ...tested,
+      ...implemented,
+      scheduledAttempt('mutants', 1),
+      startedAttempt('mutants', 1, FIRST),
+      succeededAttempt('mutants', 1),
+      scheduledAttempt('taste', 1),
+      startedAttempt('taste', 1, FIRST),
+      foundFindingsAttempt('taste', 1, [testFinding, codeFinding, second]),
+      stuckOnFindings('taste', [testFinding, codeFinding, second]),
+      answeredFindings([1, 2, 3], [], [1]),
+      scheduledAttempt('gauge', 2, { from: 'taste', why: 'findings' }),
+      startedAttempt('gauge', 2, FIRST),
+      succeededAttempt('gauge', 2, GAUGER),
+      scheduledAttempt('implement', 2, { from: 'taste', why: 'findings' }),
+      startedAttempt('implement', 2, GAUGER),
+    ];
+    const dismissed = [
+      { disposition: 'dismissed', file: 'src/add.ts', line: 7, why: 'refused earlier' },
+      { disposition: 'dismissed', file: 'src/sub.ts', line: 3, why: 'a zero is refused earlier' },
+    ];
+    const ending = settle(events, 2, dismissed);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
@@ -376,14 +412,14 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
-  it('goes on when he marks the failure fixed and committed nothing', () => {
+  it('stops when he marks the failure fixed and committed nothing', () => {
     const ending = settle(failedOnce(), 2, [{ disposition: 'fixed' }]);
-    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.deepEqual(ending, stoppedSince(FIRST));
   });
 
-  it('goes on when the same check failed again after the one it was judged for', () => {
+  it('stops when the same check failed again after the one it was judged for', () => {
     const ending = settle(failedTwice(), 3, [slow]);
-    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.deepEqual(ending, stoppedSince(FIRST));
   });
 
   it('regression test: succeeds with a commit in the round after the second failure', () => {
