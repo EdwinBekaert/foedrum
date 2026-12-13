@@ -23,10 +23,12 @@ import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
+import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
+import { githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
@@ -319,6 +321,7 @@ const baseChecks = (
   shell: ServeShell,
   pushes: readonly PullRequestRepository[],
   merged: MergedChecks | undefined,
+  isDraft: PullRequestDrafts['isDraft'],
 ): BaseCheckRepository[] => {
   const { mergeTree } = shell;
   if (mergeTree === undefined) return [];
@@ -341,6 +344,7 @@ const baseChecks = (
                     wants: (batch: Batch) =>
                       mergedCheckStep(setup.recipes, setup.checks, batch) !== undefined,
                     due: merged.due,
+                    isDraft,
                   },
                 }),
           },
@@ -563,7 +567,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             },
             starts: driver.starts,
           });
-    const bases = baseChecks(setup, shell, pushes, merged);
+    const bases = baseChecks(
+      setup,
+      shell,
+      pushes,
+      merged,
+      githubPullRequestDrafts({ client, reads }).isDraft,
+    );
     // GitHub's rate limit holds requests until then: no pass starts before it.
     let pausedUntil = 0;
     const pausedBy = (error: unknown): void => {

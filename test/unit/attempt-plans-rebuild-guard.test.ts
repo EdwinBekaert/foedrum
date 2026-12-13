@@ -127,7 +127,7 @@ describe('createAttemptPlans: rebuildInputs refuses an attempt it cannot rebuild
   });
 });
 
-describe('createAttemptPlans: rebuildInputs refuses an input it cannot make as it was', () => {
+describe('createAttemptPlans: rebuildInputs makes the inputs a fresh attempt reads from the state', () => {
   for (const from of [
     'plan',
     'release',
@@ -135,21 +135,38 @@ describe('createAttemptPlans: rebuildInputs refuses an input it cannot make as i
     'earlier-sections',
     'test-line',
     'test-changed',
-    'learnings',
     'older-tests',
   ]) {
-    it(`refuses a brewer that asks for an input from ${from}, naming it`, async () => {
+    it(`does not refuse a brewer that asks for an input from ${from}, and leaves it out where the batch has none`, async () => {
       const loaded = loadedWith([
         { name: 'order', from: 'order' },
         { name: 'asked', from },
       ]);
       const { plans } = plansOf(events('pale', true, { session, worktree }), loaded);
-      await assert.rejects(
-        plans.rebuildInputs(ref),
-        new RegExp(`^Error: the input "asked" is from ${from}, which a rebuild cannot make`),
+      const rebuilt = await plans.rebuildInputs(ref);
+      assert.deepEqual(
+        rebuilt.map(({ name }) => name),
+        ['order'],
       );
     });
   }
+
+  it('makes the learnings input of a brewer that asks for it, whatever the original recorded', async () => {
+    const loaded = loadedWith([
+      { name: 'order', from: 'order' },
+      { name: 'asked', from: 'learnings' },
+    ]);
+    const { plans } = plansOf(events('pale', true, { session, worktree }), loaded);
+    const rebuilt = await plans.rebuildInputs(ref);
+    assert.deepEqual(
+      rebuilt.map(({ name, source }) => [name, source.kind]),
+      [
+        ['order', 'issue-body'],
+        ['asked', 'learnings'],
+      ],
+    );
+    assert.match(rebuilt[1]?.text ?? '', /^What the batches of the store handed over/);
+  });
 });
 
 describe('createAttemptPlans: rebuildInputs refuses a brewer whose fresh attempt gets inputs the engine adds', () => {

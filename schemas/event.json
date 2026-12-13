@@ -5649,6 +5649,27 @@
             ],
             "additionalProperties": false
           }
+        },
+        "maps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              }
+            },
+            "required": [
+              "repo",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

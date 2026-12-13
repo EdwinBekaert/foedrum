@@ -21,6 +21,7 @@ import type { Git } from '../workspace/git.ts';
 import { createFailingNames } from './failing-names.ts';
 import {
   blocked,
+  commandLine,
   NO_CHECKS,
   type PlannedCheck,
   passed,
@@ -135,7 +136,7 @@ export type CheckTree = (
   deadlineAt: string,
   signal: AbortSignal,
   /** For a merged tree, the commits it merges: where its test maps are read. */
-  merged?: MergedCommits,
+  merged: MergedCommits,
 ) => Promise<AttemptEnd>;
 
 /** The commits of an open pull request's merged tree: its head and the base's tip. */
@@ -282,18 +283,19 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   });
 
   /**
-   * The checks `refs` of the tree in `worktree`, the repository's setup first: a check step's
-   * attempt's, and the merged tree of an open pull request.
+   * The checks `refs` of the merged tree of an open pull request in `worktree`, the repository's
+   * setup first.
    */
   const checkTree: CheckTree = async (refs, worktree, deadlineAt, signal, merged) => {
-    const end = await checksOf(refs, worktree, deadlineAt, signal);
-    return merged === undefined ? end : mergedNaming(end, worktree, merged, signal);
+    const end = await checksOf(refs, worktree, deadlineAt, signal, { mergedTree: true });
+    return mergedNaming(end, worktree, merged, signal);
   };
 
   /**
    * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
    * place of the test, and its `kinds` right after it; a scratch tree's run is `belowNormal` and may
-   * run its own `testLine`.
+   * run its own `testLine`; a `mergedTree` run takes the repository's `testMerged` when it has one,
+   * since nothing reads the coverage of that run (ADR 1818).
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -303,11 +305,13 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     {
       base,
       belowNormal = false,
-      testLine,
+      mergedTree = false,
+      testLine: ownLine,
       kinds = [],
     }: {
       readonly base?: string | undefined;
       readonly belowNormal?: boolean;
+      readonly mergedTree?: boolean;
       readonly testLine?: string | undefined;
       readonly kinds?: readonly KindRun[];
     } = {},
@@ -324,6 +328,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       }
       repository = found;
     }
+    const testLine =
+      mergedTree && repository.testMerged !== undefined
+        ? commandLine(repository.testMerged, platform)
+        : ownLine;
     const planned = planChecks(refs, repository, platform, base).flatMap((check) => {
       if (check.kind !== 'run' || check.check !== 'test') return [check];
       return [
