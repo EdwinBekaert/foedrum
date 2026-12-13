@@ -1305,14 +1305,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const found = brewerOf(ref);
     const session = original?.phase === 'finished' ? original.session : undefined;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
-    const ranWith =
-      step === undefined || session === undefined ? undefined : checkoutsOf(step, session.id);
-    const folder =
-      ranWith === undefined || session === undefined
+    const checkouts =
+      step === undefined || session === undefined
         ? undefined
-        : { path: session.worktree, checkouts: ranWith.checkouts };
+        : checkoutsOf(step, session.id)?.checkouts;
     const own = original?.phase === 'finished' ? original.worktree : undefined;
-    const worktree = own ?? folder;
+    const worktree =
+      own ??
+      (checkouts === undefined || session === undefined ? undefined : { path: session.worktree });
     // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
     if (
       batch === undefined ||
@@ -1339,7 +1339,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       ref,
       found,
       proofTree === undefined ? worktree : { ...worktree, path: proofTree },
-      folder?.checkouts,
+      checkouts,
       {
         startedAt: Date.parse(original.startedAt),
         until: new Map((original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id])),
