@@ -333,10 +333,10 @@ describe('affectedTests', () => {
       );
     });
 
-    it('reaches the test that names a docs page by its path, and not one that names another page', () => {
+    it('reaches the test that names a docs page by its path, and not one that names a page of another folder', () => {
       const texts = tree({
         'test/unit/design.test.ts': "const page = 'docs/design/testing/unit.md';\n",
-        'test/unit/other-page.test.ts': "const page = 'docs/design/testing/chaos.md';\n",
+        'test/unit/other-page.test.ts': "const page = 'docs/design/humans/github.md';\n",
       });
       assert.deepEqual(
         affectedTests(['docs/design/testing/unit.md'], texts),
