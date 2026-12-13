@@ -215,8 +215,12 @@ describe('countCommits and the merges of the base tips the batch recorded', () =
 
   it('leaves out a long run of merges of the base: one per commit of a base that grew by sixty', async () => {
     const graph: Record<string, GraphCommit> = { [START]: { parents: [] } };
-    const base = Array.from({ length: 60 }, (_, at) => `b${at}`.padEnd(40, '0'));
-    const merges = Array.from({ length: 60 }, (_, at) => `c${at}`.padEnd(40, '0'));
+    const base = Array.from({ length: 60 }, (_, at) =>
+      `b${String(at).padStart(2, '0')}`.padEnd(40, '0'),
+    );
+    const merges = Array.from({ length: 60 }, (_, at) =>
+      `d${String(at).padStart(2, '0')}`.padEnd(40, '0'),
+    );
     for (const [at, id] of base.entries()) graph[id] = { parents: [base[at - 1] ?? START] };
     for (const [at, id] of merges.entries()) {
       graph[id] = { parents: [merges[at - 1] ?? START, base[at] ?? START] };
@@ -228,8 +232,12 @@ describe('countCommits and the merges of the base tips the batch recorded', () =
 
   it('leaves out a long run of merges of the base when every commit of it is a recorded tip', async () => {
     const graph: Record<string, GraphCommit> = { [START]: { parents: [] } };
-    const base = Array.from({ length: 60 }, (_, at) => `b${at}`.padEnd(40, '0'));
-    const merges = Array.from({ length: 60 }, (_, at) => `c${at}`.padEnd(40, '0'));
+    const base = Array.from({ length: 60 }, (_, at) =>
+      `b${String(at).padStart(2, '0')}`.padEnd(40, '0'),
+    );
+    const merges = Array.from({ length: 60 }, (_, at) =>
+      `d${String(at).padStart(2, '0')}`.padEnd(40, '0'),
+    );
     for (const [at, id] of base.entries()) graph[id] = { parents: [base[at - 1] ?? START] };
     for (const [at, id] of merges.entries()) {
       graph[id] = { parents: [merges[at - 1] ?? START, base[at] ?? START] };
