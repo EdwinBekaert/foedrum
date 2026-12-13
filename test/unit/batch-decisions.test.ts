@@ -222,6 +222,41 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
     assert.ok(decisions.indexOf(fixNote) > decisions.indexOf(rewindNote), decisions);
   });
 
+  it("gives a fix round after a rewind the rewind's note as a decision, as the answer's note takes its place", async () => {
+    const events = [
+      ...findingsStopEvents({ batchId: '12-1', recipe: 'stout', at }),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'implement',
+        by: 'octocat',
+        via: 'terminal',
+        shas: { 'acme/api': 'a'.repeat(40) },
+        note: rewindNote,
+      }),
+      ...runs('implement', 3),
+      implemented(3),
+      ...runs('taste', 3),
+      tastedBlocked(3),
+      eventBuilders['batch.stuck']({
+        at,
+        batchId: '12-1',
+        reason: findingsStopReason(),
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+      }),
+      eventBuilders['batch.resumed']({
+        batchId: '12-1',
+        action: 'answer',
+        findings: { fix: [1], ignore: [2] },
+        note: fixNote,
+      }),
+      ...runs('implement', 4, viaFindings),
+    ];
+    const prompt = await promptOf(events, 'implement', 4);
+    assert.ok(decisionsIn(prompt)?.includes(rewindNote), prompt);
+    assert.equal(prompt.split(fixNote).length - 1, 1, prompt);
+  });
+
   it('gives a batch with no note no decisions input: regression test', async () => {
     const prompt = await promptOf(implementAgain(), 'implement', 4);
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
