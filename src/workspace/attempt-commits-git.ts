@@ -8,7 +8,7 @@ import { messageOf } from '../platform/errors.ts';
 import { isCommitSha, noCommitSha } from '../schemas/store.ts';
 import { openBranchPush } from './branch-push-git.ts';
 import { inClone, isAncestorIn } from './clone-git.ts';
-import { type Git, gitFailure } from './git.ts';
+import { type Git, type GitResult, gitFailure } from './git.ts';
 
 /**
  * Counts the commits on `branch` in `clone` after `since`, leaving out the merges of the batch's
@@ -36,11 +36,17 @@ const unsafe = (since: string, branch: string): string | undefined => {
   return undefined;
 };
 
+/**
+ * A merge is the base's when each parent after the first is, or is in, a recorded base tip, which
+ * a brewer's own branch never is (docs/design/checks/red-proof.md), and its combined diff is
+ * empty: a resolution of its own is the brewer's work, and counts.
+ */
 export const countCommits =
   (shared: Git): CountCommits =>
-  async (clone, branch, since, _tips, signal) => {
+  async (clone, branch, since, tips, signal) => {
     const git = inClone(shared);
-    const refused = unsafe(since, branch);
+    const unfit = tips.find((each) => !isCommitSha(each));
+    const refused = unsafe(since, branch) ?? (unfit === undefined ? undefined : noCommitSha(unfit));
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };
     const tip = `refs/heads/${branch}`;
     const options = signal === undefined ? {} : { signal };
@@ -49,15 +55,45 @@ export const countCommits =
     } catch (error) {
       return { kind: 'uncounted', reason: messageOf(error) };
     }
-    const listed = await git(clone, ['rev-list', '--count', `${since}..${tip}`], options);
-    if (listed.code !== 0) {
-      return { kind: 'uncounted', reason: `git rev-list failed: ${gitFailure(listed)}` };
+    const uncounted = (command: string, result: GitResult): CommitsSeen => ({
+      kind: 'uncounted',
+      reason: `git ${command} failed: ${gitFailure(result)}`,
+    });
+    const countOf = async (revisions: readonly string[]): Promise<number | CommitsSeen> => {
+      const listed = await git(clone, ['rev-list', '--count', ...revisions], options);
+      if (listed.code !== 0) return uncounted('rev-list', listed);
+      const count = listed.stdout.trim();
+      if (!/^\d+$/.test(count)) {
+        return {
+          kind: 'uncounted',
+          reason: `git rev-list gave no count: ${JSON.stringify(count)}`,
+        };
+      }
+      return Number(count);
+    };
+    const range = `${since}..${tip}`;
+    // Hidden from a count, the tips' history is every commit a merge of the base brought.
+    const hidden = tips.map((each) => `^${each}`);
+    let merges = 0;
+    if (tips.length > 0) {
+      const listed = await git(clone, ['rev-list', '--merges', '--parents', range], options);
+      if (listed.code !== 0) return uncounted('rev-list', listed);
+      for (const line of listed.stdout.split('\n').filter((each) => each !== '')) {
+        const [merge = '', , ...others] = line.split(' ');
+        const outside = await countOf([...others, ...hidden]);
+        if (typeof outside !== 'number') return outside;
+        if (outside > 0) continue;
+        const combined = await git(
+          clone,
+          ['diff-tree', '--cc', '--no-commit-id', '--no-ext-diff', merge],
+          options,
+        );
+        if (combined.code !== 0) return uncounted('diff-tree', combined);
+        if (combined.stdout.trim() === '') merges++;
+      }
     }
-    const count = listed.stdout.trim();
-    if (!/^\d+$/.test(count)) {
-      return { kind: 'uncounted', reason: `git rev-list gave no count: ${JSON.stringify(count)}` };
-    }
-    return { kind: 'counted', count: Number(count) };
+    const count = await countOf(merges > 0 ? [range, ...hidden] : [range]);
+    return typeof count === 'number' ? { kind: 'counted', count: count - merges } : count;
   };
 
 /** The paths an attempt's commits changed and left, or why git could not list them. */

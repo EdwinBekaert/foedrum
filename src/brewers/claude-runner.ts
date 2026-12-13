@@ -426,8 +426,8 @@ export async function commitsOf(
   if (plan.commits === undefined) {
     return { kind: 'uncounted', reason: 'the plan names no clone to count them in' };
   }
-  const { clone, branch } = plan.commits;
-  return count(clone, branch, since, [], signal).catch(
+  const { clone, branch, baseTips } = plan.commits;
+  return count(clone, branch, since, baseTips, signal).catch(
     (error: unknown): CommitsSeen => ({ kind: 'uncounted', reason: messageOf(error) }),
   );
 }
