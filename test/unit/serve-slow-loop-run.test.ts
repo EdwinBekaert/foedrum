@@ -20,8 +20,8 @@ describe('runServe: a loop that takes long (#1566)', () => {
   /**
    * Serves until the batch is cleaned. The first brewer attempt takes `startMs` to start, on the
    * clock, and each wait between two ticks takes `pauseMs`, which is no part of a loop. The cleanup
-   * of the ended batch runs beside the tick (#345): a wait lets it end before it moves the clock, so
-   * the pause's time is not the cleanup's.
+   * of the ended batch runs beside the tick (#345): the pause that follows its start leaves the clock
+   * alone and the later ones wait for its end, so the pause's time is not the cleanup's.
    */
   const served = async (startMs: number, pauseMs = 5 * SECOND) => {
     let now = t0.getTime();
@@ -42,10 +42,19 @@ describe('runServe: a loop that takes long (#1566)', () => {
         await new Promise((resolve) => setImmediate(resolve));
       }
     };
+    // The settings folder going is seen one turn before the cleanup's end reaches the driver, so the
+    // first pause after the cleanup began leaves the clock alone: a pause that overlaps a running
+    // cleanup is time the cleanup took, which serve says.
+    let overlapped = false;
     const base = f.shell();
     const shell = f.shell({
       clock: () => new Date(now),
       wait: async (ms, signal) => {
+        if (cleanBegun && !overlapped) {
+          overlapped = true;
+          await base.wait(ms, signal);
+          return;
+        }
         if (cleanBegun) await cleanEnded();
         now += pauseMs;
         await base.wait(ms, signal);
