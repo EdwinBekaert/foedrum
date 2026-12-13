@@ -178,8 +178,15 @@ describe('affectedByChange from a passing green with a merge of main after it', 
   const since = `diff --name-only --no-renames -z ${passed}`;
   const mainSince = `diff --name-only --no-renames -z ${passed}...${merged}`;
   const notMain = `diff --name-only --no-renames -z ${merged}`;
+  // The batch's own change by the passing green, from the base of main that tree holds.
+  const batchByPassed = `diff --name-only --no-renames -z ${merged}...${passed}`;
   const checkout = (answers: Record<string, OkGitResult>) =>
-    fakeGit({ [UNTRACKED]: ok(''), [TYPESCRIPT]: ok(z(...Object.keys(files))), ...answers }).git;
+    fakeGit({
+      [UNTRACKED]: ok(''),
+      [TYPESCRIPT]: ok(z(...Object.keys(files))),
+      [batchByPassed]: ok(''),
+      ...answers,
+    }).git;
 
   it('leaves out a file only main changed, so a reach-everything file of main runs no extra test', async () => {
     const git = checkout({
@@ -216,6 +223,34 @@ describe('affectedByChange from a passing green with a merge of main after it', 
     assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
       kind: 'some',
       files: ['test/unit/status.test.ts'],
+    });
+  });
+
+  it("keeps a file the batch changed before the passing green when the merge took main's text", async () => {
+    // format.ts: the batch changed it before the passing green, main changed it too, and the merge
+    // resolved it as main's, so the batch's change is gone and status.test.ts may fail now.
+    const git = checkout({
+      [since]: ok(z('src/cli/format.ts', 'src/cli/new.ts')),
+      [mainSince]: ok(z('src/cli/format.ts')),
+      [batchByPassed]: ok(z('src/cli/format.ts')),
+      [notMain]: ok(z('src/cli/new.ts')),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
+      kind: 'some',
+      files: ['test/unit/new.test.ts', 'test/unit/status.test.ts'],
+    });
+  });
+
+  it('keeps a file the batch deleted before the passing green that the merge brought back as main has it', async () => {
+    const git = checkout({
+      [since]: ok(z('src/cli/status.ts', 'src/cli/new.ts')),
+      [mainSince]: ok(z('src/cli/status.ts')),
+      [batchByPassed]: ok(z('src/cli/status.ts')),
+      [notMain]: ok(z('src/cli/new.ts')),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
+      kind: 'some',
+      files: ['test/unit/new.test.ts', 'test/unit/status.test.ts'],
     });
   });
 
