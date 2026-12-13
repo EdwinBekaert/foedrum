@@ -5,6 +5,8 @@
 // the wall clock to a limit).
 
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -17,18 +19,51 @@ describe('runServe: a loop that takes long (#1566)', () => {
 
   /**
    * Serves until the batch is cleaned. The first brewer attempt takes `startMs` to start, on the
-   * clock, and each wait between two ticks takes `pauseMs`, which is no part of a loop.
+   * clock, and each wait between two ticks takes `pauseMs`, which is no part of a loop. The cleanup
+   * of the ended batch runs beside the tick (#345): a wait lets it end before it moves the clock, so
+   * the pause's time is not the cleanup's.
    */
   const served = async (startMs: number, pauseMs = 5 * SECOND) => {
     let now = t0.getTime();
     let started = 0;
     const stamped: { at: number; line: string }[] = [];
+    const settingsFolder = join(f.dir.path, 'attempt-settings', '12-1');
+    let cleanBegun = false;
+    let cleanSettled: () => void = () => {};
+    const cleanDone = new Promise<void>((resolve) => {
+      cleanSettled = resolve;
+    });
+    // The cleanup goes on to the settings cleaner after the manager's clean: its folder going is the end.
+    const cleanEnded = async (): Promise<void> => {
+      await cleanDone;
+      for (let polls = 0; polls < 300; polls++) {
+        if (!existsSync(settingsFolder)) break;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
     const base = f.shell();
     const shell = f.shell({
       clock: () => new Date(now),
       wait: async (ms, signal) => {
+        if (cleanBegun) await cleanEnded();
         now += pauseMs;
         await base.wait(ms, signal);
+      },
+      worktrees: async (repository) => {
+        const inner = await base.worktrees(repository);
+        return {
+          ...inner,
+          // The cleanup at a driver's start covers every batch: only a batch's own is the one to end.
+          clean: async (claims, scope) => {
+            if (scope?.batchId === undefined) return inner.clean(claims, scope);
+            cleanBegun = true;
+            try {
+              return await inner.clean(claims, scope);
+            } finally {
+              cleanSettled();
+            }
+          },
+        };
       },
       out: (line) => {
         stamped.push({ at: now, line });
