@@ -944,3 +944,42 @@ describe('a proof of a resumed source whose session began with a limit stop read
     }
   });
 });
+
+describe('the order check of a proof whose source session began with a limit stop, at the stopped start (ADR 1797c)', () => {
+  it('holds the proof for a comment made at the very second the stopped attempt started and edited since', async () => {
+    const approved = '2026-11-10T10:00:00Z';
+    const stopped = '2026-11-10T11:00:00Z';
+    const edited = '2026-11-10T12:00:00Z';
+    const check = createOrderCheck({
+      activity: async () => ({
+        labelled: [{ label: 'foedrum:brew', by: 'maintainer', at: approved }],
+        renamed: [],
+        edited: [],
+        comments: [
+          {
+            id: 7,
+            by: 'stranger',
+            association: 'NONE',
+            created: stopped,
+            updated: edited,
+            body: 'Comment 7.',
+          },
+        ],
+      }),
+      users: ['maintainer'],
+      login: 'brewery-bot',
+      filterOf: () => ({ labels: ['foedrum:brew'] }),
+    });
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: '908-1', order: { issue: 908, repo: 'acme/web' } }),
+    ]).batches.get('908-1');
+    assert.ok(batch !== undefined);
+    const reads = { heardUpTo: 0, approvedUpTo: undefined };
+    const held = await check(batch, undefined, { ...reads, heardBefore: Date.parse(stopped) });
+    assert.deepEqual(held?.changes, [{ what: 'comment', comment: 7, by: 'stranger', at: edited }]);
+    assert.equal(
+      await check(batch, undefined, { ...reads, heardBefore: Date.parse(stopped) - 1 }),
+      undefined,
+    );
+  });
+});
