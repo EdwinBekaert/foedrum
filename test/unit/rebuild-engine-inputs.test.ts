@@ -1041,3 +1041,63 @@ describe('rebuildInputs replays the inputs the Finer of a polish read, in its se
     assert.doesNotMatch(textOf(replayed.rebuilt, 'earlierSections') ?? '', /third round/);
   });
 });
+
+describe('rebuildInputs starts the change at the commit the batch started at when the original did', () => {
+  const finer = writerFile('finer-fine', {
+    inputs: [asked.order],
+    output: { doc: 'fine.md', schema: 'fining' },
+  });
+  const loaded = loadedOf([brewerStep('fine', 'finer-fine')], [finer]);
+  const firstTree = 'f'.repeat(40);
+  const secondTree = '9'.repeat(40);
+  const finish = (at: Ref, hourOf: number) =>
+    eventBuilders['step.finished']({
+      ...at,
+      at: hour(hourOf),
+      outcome: succeeded(),
+    } as never);
+  const sinceOf = async (before: Event[]) => {
+    const replayed = await replay({
+      loaded,
+      before: [...ordered(), ...before],
+      original: brewed(ref('fine'), 10, undefined, { commit: head }),
+      ref: ref('fine'),
+      finishedAt: 11,
+      git: cloneAnswers(),
+    });
+    assertSameRead(replayed, ['order', 'change']);
+    return sourceOf(replayed.rebuilt, 'change');
+  };
+
+  it('takes the first attempt that finished, not the first that started', async () => {
+    const [mapScheduled, mapStarted] = brewed(ref('map'), 5, undefined, { commit: firstTree });
+    const since = await sinceOf([
+      mapScheduled as Event,
+      mapStarted as Event,
+      ...brewed(ref('green'), 6, 7, { commit: secondTree }),
+      finish(ref('map'), 9),
+    ]);
+    assert.deepEqual(since, { kind: 'change', since: secondTree });
+  });
+
+  it('passes over an attempt that made no worktree', async () => {
+    const since = await sinceOf([
+      eventBuilders['step.scheduled']({ ...ref('green'), deadlineAt }),
+      eventBuilders['step.started']({ ...ref('green'), at: hour(3) }),
+      finish(ref('green'), 4),
+      ...brewed(ref('map'), 5, undefined, { commit: firstTree }),
+    ]);
+    assert.deepEqual(since, { kind: 'change', since: firstTree });
+  });
+
+  it("passes over a prove attempt, which starts where its source did and is no start of the batch's", async () => {
+    const [scheduled, started] = brewed(ref('prove'), 4, undefined, { commit: secondTree });
+    const since = await sinceOf([
+      scheduled as Event,
+      eventBuilders['proof.chosen']({ ...ref('prove') }) as Event,
+      started as Event,
+      ...brewed(ref('map'), 5, undefined, { commit: firstTree }),
+    ]);
+    assert.deepEqual(since, { kind: 'change', since: firstTree });
+  });
+});

@@ -2462,7 +2462,7 @@ function setLane(state: State, batchId: string, lane: Lane): State {
  * `batch` started at `commit` in `repo` unless it has a start there already: its first attempt
  * there, until the first that succeeded replaces it.
  */
-const startAt = (
+export const startAt = (
   batch: Batch,
   { repo, commit }: { repo: string; commit: string },
   succeeded: boolean,
