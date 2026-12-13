@@ -10,7 +10,7 @@ import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { SurvivorAnswer } from '../engine/survivors.ts';
 import { messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
-import { MAX_MUTANT_TEXT } from '../schemas/events.ts';
+import { MAX_MUTANT_TEXT, type MutantRecord } from '../schemas/events.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import { keptName } from './gravity.ts';
 import {
@@ -95,10 +95,10 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       lastEnd,
     );
 
-    const verdictOf = async ({ file, line, test }: Claim): Promise<Verdict> => {
-      const survivor = round.survivors.find((each) => each.file === file && each.line === line);
-      if (survivor === undefined)
-        return open(`no survivor of ${round.from} is at ${nameOf(file)}:${line}`);
+    const verdictOfSurvivor = async (
+      { file, line, test }: Claim,
+      survivor: MutantRecord,
+    ): Promise<Verdict> => {
       const { original, replacement } = survivor;
       if (original === undefined || replacement === undefined) {
         return open("the survivor's edit was not recorded, so it cannot run again");
@@ -140,6 +140,20 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
             ? 'its run timed out'
             : 'it survived';
       return open(`${nameOf(test)} did not kill the mutant: ${said}`);
+    };
+
+    // A finding names a place, not a mutant, so a file answers it only when it kills every
+    // survivor there.
+    const verdictOf = async (claim: Claim): Promise<Verdict> => {
+      const { file, line } = claim;
+      const here = round.survivors.filter((each) => each.file === file && each.line === line);
+      let killed: Verdict = open(`no survivor of ${round.from} is at ${nameOf(file)}:${line}`);
+      for (const [index, survivor] of here.entries()) {
+        const verdict = await verdictOfSurvivor(claim, survivor);
+        if (verdict.kind !== 'killed') return verdict;
+        if (index === 0) killed = verdict;
+      }
+      return killed;
     };
 
     const answers: SurvivorAnswer[] = [];

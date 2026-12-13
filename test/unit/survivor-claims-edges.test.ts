@@ -15,6 +15,7 @@ import {
   claim,
   claimEvents,
   claimsOver,
+  type Edited,
   GAUGE,
   gaugerAnswering,
   killsSubtraction,
@@ -116,6 +117,40 @@ describe('claimed, a claim the engine finds false keeps the finding open', () =>
     });
     assert.equal(only(await end()).verdict.kind, 'open');
     assert.equal(calls.length, 2);
+  });
+});
+
+describe('claimed, two survivors on one line', () => {
+  const times: typeof survivedAdd = {
+    ...survivedAdd,
+    description: 'add multiplies',
+    replacement: 'export const add = (a, b) => a * b;',
+  };
+  const killsBoth = (edit: Edited | undefined): TestRunEnd =>
+    edit?.content.includes('a - b') === true || edit?.content.includes('a * b') === true
+      ? ran({ ...baseline, 'adds two numbers': 'failed' })
+      : ran(baseline);
+
+  it('leaves the claim open when the file kills the first survivor and not the second', async () => {
+    const { end, opened } = claimsOver({
+      runner: gaugerAnswering([claim(TEST)]),
+      events: claimEvents([survivedAdd, times]),
+      runs: killsSubtraction,
+    });
+    assert.match(whyOf(await end()), /did not kill the mutant: it survived/);
+    assert.deepStrictEqual(
+      opened.map(({ edit }) => edit?.content.includes('a * b')),
+      [undefined, false, true],
+    );
+  });
+
+  it('answers the claim killed when the file kills both survivors', async () => {
+    const { end } = claimsOver({
+      runner: gaugerAnswering([claim(TEST)]),
+      events: claimEvents([survivedAdd, times]),
+      runs: killsBoth,
+    });
+    assert.equal(only(await end()).verdict.kind, 'killed');
   });
 });
 
