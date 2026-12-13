@@ -245,6 +245,73 @@ describe('countCommits and the merges of the base tips the batch recorded', () =
     assert.deepEqual((await countAt(graph, merges.at(-1) ?? START, base)).seen, counted(0));
   });
 
+  describe('on a base that holds a pull-request merge of its own', () => {
+    /** A pull request's last commit, and the merge that brought it into the base after the start. */
+    const PR = sha('8');
+    const PR_MERGE = sha('9');
+    const prBase: Graph = {
+      [START]: { parents: [] },
+      [PR]: { parents: [START] },
+      [PR_MERGE]: { parents: [START, PR] },
+    };
+
+    it("counts none for the merge of a recorded base tip that is a pull-request merge: the base's own merge is not taken off twice", async () => {
+      const graph = { ...prBase, [MERGE]: { parents: [START, PR_MERGE] } };
+      assert.deepEqual((await countAt(graph, MERGE, [PR_MERGE])).seen, counted(0));
+    });
+
+    it("counts the brewer's commit after the merge of a recorded base tip that is a pull-request merge as one", async () => {
+      const graph = {
+        ...prBase,
+        [MERGE]: { parents: [START, PR_MERGE] },
+        [OWN]: { parents: [MERGE] },
+      };
+      assert.deepEqual((await countAt(graph, OWN, [PR_MERGE])).seen, counted(1));
+    });
+
+    it("counts the brewer's commit before the merge of a recorded base tip that is a pull-request merge as one", async () => {
+      const graph = {
+        ...prBase,
+        [OWN]: { parents: [START] },
+        [MERGE]: { parents: [OWN, PR_MERGE] },
+      };
+      assert.deepEqual((await countAt(graph, MERGE, [PR_MERGE])).seen, counted(1));
+    });
+
+    it('counts none for the merge of a recorded base tip that holds a pull-request merge in its history', async () => {
+      const graph = {
+        ...prBase,
+        [B2]: { parents: [PR_MERGE] },
+        [MERGE]: { parents: [START, B2] },
+        [OWN]: { parents: [MERGE] },
+      };
+      assert.deepEqual((await countAt(graph, MERGE, [B2])).seen, counted(0));
+      assert.deepEqual((await countAt(graph, OWN, [B2])).seen, counted(1));
+    });
+
+    it('counts none for the merges of two recorded base tips that are each a pull-request merge', async () => {
+      const PR_2 = sha('a');
+      const PR_MERGE_2 = sha('b');
+      const graph = {
+        ...prBase,
+        [PR_2]: { parents: [PR_MERGE] },
+        [PR_MERGE_2]: { parents: [PR_MERGE, PR_2] },
+        [MERGE]: { parents: [START, PR_MERGE] },
+        [MERGE_2]: { parents: [MERGE, PR_MERGE_2] },
+      };
+      assert.deepEqual((await countAt(graph, MERGE_2, [PR_MERGE, PR_MERGE_2])).seen, counted(0));
+    });
+
+    it('regression test: counts none when the base merge of the pull request resolved something of its own: it is the base, not the brewer', async () => {
+      const graph = {
+        ...prBase,
+        [PR_MERGE]: { parents: [START, PR], resolved: true },
+        [MERGE]: { parents: [START, PR_MERGE] },
+      };
+      assert.deepEqual((await countAt(graph, MERGE, [PR_MERGE])).seen, counted(0));
+    });
+  });
+
   it('reads the merges in the clone, in the git environment of the count and with its signal', async () => {
     const graph = { ...trunk, [MERGE]: { parents: [START, B1] } };
     const { git, calls } = graphGit(graph, { [tipRef]: MERGE });

@@ -327,6 +327,20 @@ describe('a round that starts with the merge of a recorded base tip, and commits
     return countCommits(git)(clone, branch, since, [BASE_TIP]);
   };
 
+  /** As `counted`, on a base whose recorded tip is a pull-request merge of its own. */
+  const countedOnPullRequestBase = (since: string, own = false) => {
+    const pullRequest = '8'.repeat(40);
+    const graph = {
+      [since]: { parents: [] },
+      [pullRequest]: { parents: [since] },
+      [BASE_TIP]: { parents: [since, pullRequest] },
+      [MERGED]: { parents: [since, BASE_TIP] },
+      [OWN]: { parents: [MERGED] },
+    };
+    const { git } = graphGit(graph, { [`refs/heads/${branch}`]: own ? OWN : MERGED });
+    return countCommits(git)(clone, branch, since, [BASE_TIP]);
+  };
+
   const fining: Event[] = [
     ...head,
     ...tested,
@@ -393,6 +407,22 @@ describe('a round that starts with the merge of a recorded base tip, and commits
     const ending = settle(fining, 'fine', 1, await counted(FIRST, true), nothing);
     assert.equal(ending.kind, 'failed', JSON.stringify(ending));
     assert.equal(ending.kind === 'failed' && ending.retryable, true);
+  });
+
+  it('succeeds a Finer whose own commit follows the merge of a base tip that is a pull-request merge', async () => {
+    const ending = settle(fining, 'fine', 1, await countedOnPullRequestBase(FIRST, true), listed);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('fails a Finer, retryably, who says there was nothing to simplify and committed after the merge of a base tip that is a pull-request merge', async () => {
+    const ending = settle(fining, 'fine', 1, await countedOnPullRequestBase(FIRST, true), nothing);
+    assert.equal(ending.kind, 'failed', JSON.stringify(ending));
+    assert.equal(ending.kind === 'failed' && ending.retryable, true);
+  });
+
+  it('succeeds a Finer who says there was nothing to simplify, the merge of a base tip that is a pull-request merge being no change of his', async () => {
+    const ending = settle(fining, 'fine', 1, await countedOnPullRequestBase(FIRST), nothing);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 });
 
