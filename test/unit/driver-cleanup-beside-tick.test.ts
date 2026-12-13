@@ -16,13 +16,32 @@ import {
 } from '../../src/engine/driver.ts';
 import type { EventStore, LoopPart } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import {
+  failedCheck,
+  firstHead,
+  fixPullRequest,
+  orderedWith,
+  pushed,
+  scheduled,
+  step,
+} from '../helpers/open-pull-request.ts';
 
 const t0 = new Date('2026-12-12T12:00:00.000Z');
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan', 'implement'] }),
+  ale: fakeRecipe({
+    steps: ['plan', 'open'],
+    actions: { open: 'openPullRequest' },
+    routes: { open: { pull_request: 'plan' } },
+    pullRequests: [],
+  }),
+});
 const plan = (batchId: string): AttemptRef => ({ batchId, stepId: 'plan', attempt: 1 });
 const implement = (batchId: string): AttemptRef => ({ batchId, stepId: 'implement', attempt: 1 });
 
@@ -258,9 +277,88 @@ describe('openDriver: the cleanup of an ended batch runs beside the tick (#345)'
       held.release();
     }
     await driver.cleaning();
-    // Its attempt's lease is alive: the cleanup kept that worktree, and the next one is for later.
-    assert.deepStrictEqual(held.begun, ['b1']);
-    assert.deepStrictEqual(cleanedBatches(), ['b1']);
+  });
+
+  it('cleans a batch again that ended again while its cleanup ran: its attempt ended during the first one', async () => {
+    const hand = handRunner();
+    const manager = fakeWorktrees();
+    const held = heldCleanups(manager);
+    order('b1');
+    const driver = await open({ runner: hand.runner, ...worktreesOf(manager) });
+    await driver.drive();
+    cancel('b1');
+    try {
+      assert.ok(await settles(driver.drive()));
+      assert.ok(await settles(driver.tick()), 'the tick waited for the cleanup');
+      assert.deepStrictEqual(held.begun, ['b1']);
+    } finally {
+      held.release();
+    }
+    await driver.cleaning();
+    assert.deepStrictEqual(held.begun, ['b1', 'b1']);
+    assert.deepStrictEqual(cleanedBatches(), ['b1', 'b1']);
+  });
+
+  it('starts no attempt of a batch sent back from tap while its cleanup runs, until the cleanup ended', async () => {
+    const hand = handRunner();
+    const manager = fakeWorktrees();
+    const held = heldCleanups(manager);
+    // The clock of the events below, whose attempts' deadlines lie in October.
+    now = new Date('2026-10-15T12:00:00.000Z');
+    const seed = (events: Event[]): void => {
+      for (const event of events) store.withTransaction((tx) => tx.append(event));
+    };
+    seed([
+      ...orderedWith('b1', 'ale'),
+      scheduled('b1', 'plan', 1),
+      ...step('b1', 'plan', 1),
+      scheduled('b1', 'open', 1),
+      pushed('b1', firstHead),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['b1', 'pull_request']),
+        result: fixPullRequest,
+      }),
+    ]);
+    const driver = await open({
+      runner: hand.runner,
+      ...worktreesOf(manager),
+      actions: {
+        due: () => [],
+        target: { find: async () => undefined, apply: async () => null },
+        ending: () => ({ kind: 'succeeded', output: { pullRequest: fixPullRequest } }),
+      },
+    });
+    // The pull request opened and the batch is on tap after the driver started: its end is new.
+    seed([
+      ...step('b1', 'open', 1, { pullRequest: fixPullRequest }),
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
+    ]);
+    try {
+      assert.ok(await settles(driver.drive()), 'the drive waited for the cleanup');
+      assert.deepStrictEqual(held.begun, ['b1'], 'the cleanup of the batch on tap began');
+      // A failed check sends the batch back: plan again, while its cleanup is held.
+      seed([
+        eventBuilders['pull_request.checks_finished']({
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          head: firstHead,
+          checks: [failedCheck],
+        }),
+        scheduled('b1', 'plan', 2, {
+          from: 'open',
+          why: 'pull_request',
+          pullRequest: fixPullRequest,
+          head: firstHead,
+        }),
+      ]);
+      assert.ok(await settles(driver.drive()), 'the drive waited for the cleanup');
+      assert.deepStrictEqual(hand.started, [], 'its new attempt would be in the cleanup’s scope');
+    } finally {
+      held.release();
+    }
+    await driver.cleaning();
+    await driver.drive();
+    assert.deepStrictEqual(hand.started, [{ batchId: 'b1', stepId: 'plan', attempt: 2 }]);
   });
 
   it('says a cleanup whose lease read throws as the failing cleanup of its batch, and cleans it at a later drive', async () => {
