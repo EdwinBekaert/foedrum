@@ -7,6 +7,7 @@ import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import {
+  answeredSurvivorsBefore,
   judgedMutant,
   type MutantRound,
   mutantRoundBefore,
@@ -141,6 +142,19 @@ const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
 /** Why git failed: its last line on stderr, or how it ended. */
 const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
+
+/** `file` at `commit` in the clone at `cwd`, or why git could not read it. */
+export async function readBlob(
+  git: Git,
+  cwd: string,
+  commit: string,
+  file: string,
+  signal: AbortSignal,
+): Promise<{ content: string } | { error: string }> {
+  const options = { maxOutputBytes: MAX_FILE_BYTES, timeoutMs: READ_MS, signal };
+  const read = await git(cwd, ['cat-file', 'blob', `${commit}:${file}`], options);
+  return read.code === 0 ? { content: read.stdout } : { error: gitFailed(read.stderr, read.code) };
+}
 
 /** Where a test file is checked before a run is given it: the commit's tree, as the map reads it. */
 interface TestFileWhere {
@@ -336,19 +350,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   // leases hold and no test run reads as a stalled brewer.
   const judging = new Set<string>();
 
-  /** `file` at `commit` in the clone of `repo`, or why git could not read it. */
-  const blobAt = async (
-    repo: string,
-    commit: string,
-    file: string,
-    signal: AbortSignal,
-  ): Promise<{ content: string } | { error: string }> => {
-    const options = { maxOutputBytes: MAX_FILE_BYTES, timeoutMs: READ_MS, signal };
-    const read = await git(clone(repo), ['cat-file', 'blob', `${commit}:${file}`], options);
-    return read.code === 0
-      ? { content: read.stdout }
-      : { error: gitFailed(read.stderr, read.code) };
-  };
+  const blobAt = (repo: string, commit: string, file: string, signal: AbortSignal) =>
+    readBlob(git, clone(repo), commit, file, signal);
 
   /**
    * The change to `commit`, or why it cannot be read: a later round's from `since`, else the
@@ -536,6 +539,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         return { content: read.content, added: new Set(file.addedAt ?? []) };
       },
     };
+    const answered = answeredSurvivorsBefore(state(), ref);
     const checked = proposed.map((mutant) => {
       const read = change.contents.get(mutant.file);
       // A file git could not read is neither changed nor unchanged: its mutant is not judged.
@@ -604,10 +608,19 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const place = records.length;
       const record = (judged: MutantVerdict) =>
         records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));
-      // The test files Brett names, sorted and without repeats, with the batch's. A mutant with none
-      // is not covered: no run is spent on it, and it never blocks.
+      // The test files Brett names, and those a round was found to kill this survivor with (ADR 1810),
+      // sorted and without repeats, with the batch's. A mutant with none is not covered: no run is
+      // spent on it, and it never blocks.
+      const claimedTests = answered.flatMap((each) =>
+        each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
+        each.line === verdict.line &&
+        each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
+        each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT)
+          ? [each.test]
+          : [],
+      );
       const named: string[] = [];
-      for (const file of mutant.tests) {
+      for (const file of [...mutant.tests, ...claimedTests]) {
         if (await usableTest(file)) named.push(file);
       }
       const files = [...new Set([...named, ...batchTests])].sort();

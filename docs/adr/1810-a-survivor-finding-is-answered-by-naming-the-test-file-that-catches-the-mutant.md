@@ -16,7 +16,8 @@ Since #1808 a mutant that its own test files do not catch is `survived`, with no
 ## Consequences
 - A survivor a test already catches is answered without a commit, and the engine, not the brewer's word, says it is caught.
 - A claim costs one unmutated run of its file, shared by the round's claims on that file, and one run per claim.
-- A later Brett attempt proposes its mutants afresh: a killed answer closes the finding of its round and does not make Brett keep a verdict.
+- A later Brett attempt proposes its mutants afresh and keeps no verdict of the attempt before, but runs each mutant it proposes at the place of a survivor a round was found to kill (the same file, line, original and replacement) with the test file that round named, beside its own files (`answeredSurvivorsBefore`). The engine's finding that the file catches it holds for the next attempt, so the survivor does not come back and use up the route's rounds; a file that no longer exists or no longer kills it leaves the mutant surviving, as for any other.
+- A survivor's edit is kept squeezed to one line and cut, so a line with runs of spaces or past the cut no longer matches the file: the engine reads the file at Brett's commit and checks that the edit applies before it runs the named file, and leaves the finding open saying the edit cannot be applied again, never that the test did not kill it. A refused file says that its commit is the one Brett tested, not the round's.
 - **Brewery migration:** none: the engine restarted with a pull reads the new rules; the Gauger's prompt is version 27.
 
 ## Alternatives considered

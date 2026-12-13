@@ -19,6 +19,7 @@ import {
   lineEdit,
   type MutantRunOptions,
   nameOf,
+  readBlob,
   runInTree,
   unmutatedRuns,
   unusableTest,
@@ -105,7 +106,20 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       if (mapped.kind !== 'map') return open(noMap);
       const cannot = (why: string) => open(`${nameOf(test)} cannot be run: ${why}`);
       const unusable = await unusableTest(test, where);
-      if (unusable !== undefined) return cannot(unusable.why);
+      if (unusable !== undefined) {
+        return cannot(`${unusable.why} (the commit is the one Brett tested, not this round's)`);
+      }
+      // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past
+      // the cut no longer matches: that is no verdict of the test, and no run is spent on it.
+      const edit = lineEdit({ file, line, original, replacement });
+      const text = await readBlob(git, where.cwd, commit, file, signal);
+      if ('content' in text) {
+        try {
+          edit.rewrite(text.content);
+        } catch (error) {
+          return open(`the survivor's edit cannot be applied again: ${messageOf(error)}`);
+        }
+      }
       const before = await unmutatedOf([test]);
       if (before.run === undefined) {
         return cannot("the step's deadline came before the baseline could run");
@@ -115,7 +129,6 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       const now = clock().getTime();
       if (now >= lastEnd) return cannot("the step's deadline came before it could run");
       const until = Math.min(lastEnd, now + before.budget);
-      const edit = lineEdit({ file, line, original, replacement });
       const run = await runInTree(treeRun, until, edit, [test]);
       const module = areaOf(modules, file, foldCase)?.module ?? '';
       const verdict = verdictOfRun(run, { until, lastEnd }, baseline.run.reports, module);

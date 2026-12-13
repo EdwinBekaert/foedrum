@@ -110,6 +110,51 @@ export function survivorRoundOf(
   return { from: found.id, repo, commit, survivors, deadlineAt: attempt.deadlineAt };
 }
 
+/** A survivor of an earlier Brett attempt, with the test file a round answered it with (ADR 1810). */
+export interface AnsweredSurvivor {
+  file: string;
+  line: number;
+  original: string;
+  replacement: string;
+  test: string;
+}
+
+/**
+ * The survivors of the attempts of `ref`'s step before it that a round after each was found to kill
+ * with a named test file. An attempt proposes its mutants afresh and knows nothing of that round,
+ * so it runs the same mutant with the file again.
+ */
+export function answeredSurvivorsBefore(state: State, ref: AttemptRef): AnsweredSurvivor[] {
+  const batch = state.batches.get(ref.batchId);
+  const path = batch?.path ?? [];
+  const here = path.findIndex(
+    ({ stepId, attempt }) => stepId === ref.stepId && attempt === ref.attempt,
+  );
+  const attemptOf = ({ stepId, attempt }: { stepId: string; attempt: number }) =>
+    batch?.steps.get(stepId)?.attempts.get(attempt);
+  const brett = [...path.entries()].filter(
+    ([index, { stepId }]) => index < here && stepId === ref.stepId,
+  );
+  return brett.flatMap(([at, entry], position) => {
+    const found = attemptOf(entry);
+    if (found?.phase !== 'finished') return [];
+    // The answers of the rounds between this attempt and the next Brett attempt, or this one.
+    const answers = path.slice(at + 1, brett[position + 1]?.[0] ?? here).flatMap((each) => {
+      const round = attemptOf(each);
+      return round?.phase === 'finished' ? (round.survivorAnswers ?? []) : [];
+    });
+    return survivorsOf(found.mutants).flatMap(({ file, line, original, replacement }) => {
+      const killed = answers.find(
+        (answer) =>
+          answer.verdict.kind === 'killed' && answer.file === file && answer.line === line,
+      );
+      return killed === undefined || original === undefined || replacement === undefined
+        ? []
+        : [{ file, line, original, replacement, test: killed.test }];
+    });
+  });
+}
+
 /**
  * `round`, unless the base `merged` was merged in since it: the range from the commit it tested
  * then holds the lines the base brought in, which are not the batch's, so the attempt tests the
