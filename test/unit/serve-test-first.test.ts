@@ -10,6 +10,7 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type BrewerRunner, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { Ending } from '../../src/engine/decide.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
@@ -427,7 +428,7 @@ describe('runServe', () => {
       assert.equal(asked[0], FAKE_COMMIT);
     });
 
-    it("a sent-back Gauger's done without a commit is a divergence again", async () => {
+    it("a sent-back Gauger's done without a commit succeeds, no divergence", async () => {
       const routed = JSON.stringify({
         name: 'nip',
         type: 'brew',
@@ -456,8 +457,11 @@ describe('runServe', () => {
         assumptions: [],
       };
       // The second Gauger only names its tests: settled by the limits the Cellar gives it.
+      const settled: Ending[] = [];
+      const started: string[] = [];
       const naming: BrewerRunner = {
         start: ({ ref, limits }) => {
+          if (ref.batchId === '14-1') started.push(`${ref.stepId}/${ref.attempt}`);
           const ending =
             ref.stepId === 'gauge' && ref.attempt === 2
               ? settleAttempt(
@@ -472,6 +476,7 @@ describe('runServe', () => {
                   limits,
                 )
               : ({ kind: 'succeeded', output } as const);
+          if (ref.stepId === 'gauge' && ref.attempt === 2) settled.push(ending);
           return { ended: Promise.resolve({ ending }), stop: () => {} };
         },
         progress: () => undefined,
@@ -485,12 +490,14 @@ describe('runServe', () => {
         'report.tap',
         naming,
       );
-      const reason = batch?.lane.kind === 'stuck' ? batch.lane.reason : undefined;
-      assert.equal(reason?.kind === 'blocked' && reason.stepId, 'gauge');
-      assert.equal(reason?.kind === 'blocked' && reason.blockerKind, 'divergence');
-      assert.match(
-        reason?.kind === 'blocked' ? reason.summary : '',
-        /^the out doc says done, but the brewer made no commit since [0-9a-f]{7}: Named the tests$/,
+      assert.deepStrictEqual(
+        settled.map(({ kind }) => kind),
+        ['succeeded'],
+      );
+      // The round's end goes on to the red proof and the batch is not Stuck.
+      assert.deepStrictEqual(
+        [started, batch?.lane.kind],
+        [['gauge/1', 'gauge/2', 'implement/1'], 'on_tap'],
       );
     });
 

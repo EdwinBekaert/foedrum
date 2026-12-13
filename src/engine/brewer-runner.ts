@@ -76,6 +76,14 @@ export interface AttemptLimits {
    */
   afterCommittedRound?: true;
   /**
+   * For the Gauger and the Cellarman in a round no route brought back: a `done` with no commit
+   * succeeds, since the red proof, the Taster of the tests and his quick checks on his tip judge
+   * what the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
+   * a route brought back answers each finding or commits, except a Gauger's a failed check brought
+   * back.
+   */
+  mayCommitNothing?: true;
+  /**
    * For a plan: a `done` out doc's body must hold its summary and assumptions, so the out doc the
    * comments link reads on GitHub.
    */
@@ -312,11 +320,21 @@ function madeCommits(said: string, count: number, since: string): string {
   return `the out doc says ${said}, but the brewer made ${count} commit${count === 1 ? '' : 's'} since ${since.slice(0, 7)}`;
 }
 
+/** The stop of a `done` that made no commit since `since`: not retried, a human sees why. */
+export function noCommitStop(since: string, summary: string): Ending {
+  return {
+    kind: 'blocked',
+    blockerKind: 'divergence',
+    summary: `the out doc says done, but the brewer made no commit since ${since.slice(0, 7)}: ${summary}`,
+  };
+}
+
 /**
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`:
  * without one its work never reached the task tree, so a human sees why. No commit is due when a
  * Finer says there was nothing to simplify, when a findings route brought it back and it dismissed
- * every finding, or right after a Gauger round that committed, a guard hand-over's retry included.
+ * every finding, or when it may commit nothing: a round of the Gauger's or the Cellarman's that no
+ * route brought back, a guard hand-over's retry too.
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },
@@ -324,7 +342,7 @@ function doneWithCommits(
   output: OutDocFrontmatter,
   route: AttemptLimits['findingsRoute'],
   answers: AttemptLimits['answers'],
-  afterCommittedRound: boolean,
+  mayCommitNothing: boolean,
 ): Ending {
   const start = since.slice(0, 7);
   const unchanged = 'unchanged' in output && output.unchanged !== undefined;
@@ -336,17 +354,13 @@ function doneWithCommits(
       if (
         unchanged ||
         seen.count > 0 ||
-        afterCommittedRound ||
+        mayCommitNothing ||
         dismissesEvery(output, route, answers)
       ) {
         return { kind: 'succeeded', output };
       }
       // Not retried: a brewer that found nothing to change would find it again.
-      return {
-        kind: 'blocked',
-        blockerKind: 'divergence',
-        summary: `the out doc says done, but the brewer made no commit since ${start}: ${output.summary}`,
-      };
+      return noCommitStop(since, output.summary);
     case 'rewritten':
       return failed(true, `the brewer rewrote ${start}, the commit its worktree started at`);
     case 'uncounted': {
@@ -479,7 +493,9 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
         frontmatter,
         limits.findingsRoute,
         limits.answers,
-        limits.afterCommittedRound === true,
+        limits.afterCommittedRound === true ||
+          (limits.mayCommitNothing === true &&
+            !dispositionsOf(frontmatter).some(({ disposition }) => disposition === 'fixed')),
       );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };

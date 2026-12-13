@@ -2,7 +2,7 @@
 {
   "name": "gauger",
   "description": "Writes failing tests, and stubs that throw, from the order; no implementation.",
-  "version": 28,
+  "version": 29,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -57,7 +57,7 @@ Write the failing tests for the order in {order}. Your tests come first: another
 5. The repository's setup, when it has one, has installed its dependencies in your worktree. Run the repository's formatter on the files you wrote, then its lint and typecheck, and fix what they find in those files; then run the new tests and check that each one fails for the reason above. Run only the test files you wrote or changed, and never run the whole test suite: a whole-suite run starts a worker process per test file and slows every other batch on the machine. When there is a {testChanged} input, it is the repository's test of the changed code: run it to check your tests while you work; the check step and the pull request's checks run the rest. Use the commands the repository uses (its scripts, its README, its CI), each that the repository's tools let you: a command they do not allow is denied, so do not try it again or another way. The red proof after you is the gate.
 6. Commit the tests and the stubs, with a message that says what the tests specify.
 
-When there is nothing to change, because the tests the order asks for are already in place, or the input does not say what to do, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. A done without a commit is a divergence, not this.
+When the input does not say what to do, or the order needs a person to look at it again, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. When the order is clear and the tests it asks for are already in place, so you have nothing to commit, end done with no commit: the red proof after you judges the tests as they stand. A round {route} brought back is no such round: answer each finding in `dispositions` (a dismissal with its `why`, or for a surviving mutant a `fixed` that names the test file that catches it), or commit, since a done with no commit that leaves a finding unanswered is refused.
 
 ## Done when
 

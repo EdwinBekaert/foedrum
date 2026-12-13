@@ -18,6 +18,7 @@ import {
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
+  noCommitStop,
   type ProcessExit,
   scannedEnding,
   settleAttempt,
@@ -40,6 +41,7 @@ import {
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { AttemptReads, GravityReading, HeardComments, Receipt } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import { z } from '../schemas/zod.ts';
 import {
   type ChangedPaths,
   type CountCommits,
@@ -344,6 +346,9 @@ export function waitFor(
   });
 }
 
+/** The summary of a `done` out doc, read from the succeeded ending's JSON output. */
+const DoneSummary = z.object({ summary: z.string() });
+
 /** How long the runner waits before it starts claude once more after a passing failure. */
 const RETRY_MS = 5000;
 
@@ -639,17 +644,24 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       };
       /**
        * The first check before the end that fails, when the brewer has them and its session ended
-       * done with commits; none when all pass or none run, `stopped` at a stop.
+       * done with commits, or with none when it may commit nothing: the check to send it back
+       * with, or for a round with no commit the stop it ends with, since it has no commit to fix;
+       * none when all pass or none run, `stopped` at a stop.
        */
       const checkedBeforeEnd = async ({
         end,
         facts,
-      }: Awaited<ReturnType<typeof settle>>): Promise<Ran | 'stopped' | undefined> => {
+      }: Awaited<ReturnType<typeof settle>>): Promise<
+        Ran | { reading: Ran; stop: Ending } | 'stopped' | undefined
+      > => {
         const { sendBack, commits } = plan;
         const since = limits.commitsSince;
-        const made = facts?.commits?.kind === 'counted' && facts.commits.count > 0;
+        const counted = facts?.commits?.kind === 'counted' ? facts.commits.count : undefined;
+        const made = counted !== undefined && counted > 0;
+        const nothing = counted === 0 && limits.mayCommitNothing === true;
         if (sendBack === undefined || deps.checks === undefined || commits === undefined) return;
-        if (end.ending.kind !== 'succeeded' || since === undefined || !made) return;
+        const { ending } = end;
+        if (ending.kind !== 'succeeded' || since === undefined || !(made || nothing)) return;
         checking = true;
         try {
           const changed = await deps.changed?.(
@@ -673,7 +685,11 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
             });
             if (stopping.signal.aborted) return 'stopped';
             const reading = readingOn({ kind: 'run', check, command }, ran, sendBack.unsandboxed);
-            if (reading.result !== 'skipped' && !passed(reading)) return reading;
+            if (reading.result !== 'skipped' && !passed(reading)) {
+              if (made) return reading;
+              const { summary } = DoneSummary.parse(ending.output);
+              return { reading, stop: noCommitStop(since, summary) };
+            }
           }
           return stopping.signal.aborted ? 'stopped' : undefined;
         } finally {
@@ -753,7 +769,11 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       const failure = await checkedBeforeEnd(settled);
       const stoppedNow = () => ({ end: { ...settled.end, ending: cancelled().ending } });
       if (failure === 'stopped') settled = stoppedNow();
-      else if (failure !== undefined) {
+      else if (failure !== undefined && 'stop' in failure) {
+        // The failed check is the receipt's reading: no commit of his own to send him back to.
+        after.push(failure.reading);
+        settled = { ...settled, end: { ...settled.end, ending: failure.stop } };
+      } else if (failure !== undefined) {
         const resume = claudeArgs({
           ...plan.call,
           session: { kind: 'resume', id: first.facts.session?.sessionId ?? session.id },
