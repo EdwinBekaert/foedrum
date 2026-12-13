@@ -28,8 +28,13 @@ const reachesEverything = (path: string): boolean =>
 // A shared test helper, which a changed helper reaches the tests through.
 const isHelper = (path: string): boolean => path.startsWith('test/helpers/');
 
+// The docs: the pages under docs/ and the top-level *.md files.
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
+
+// Whether the file at `at` may read the file at `path`: the package ships no docs, so a src/ file
+// never reads one, and one that names a page cites it in a comment.
+const mayRead = (at: string, path: string): boolean => !(isDocs(path) && at.startsWith('src/'));
 
 // The JSON schemas scripts/generate-schemas.ts writes from src/schemas/, whose test files import the
 // source; only a file that reads the generated ones by path is reached by them.
@@ -40,11 +45,10 @@ const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/')
 // adds a test file, never leaves one out.
 const READS_SCHEMAS = /(['"])schemas\1|(?<!src\/)\bschemas\/[\w.-]+\.json/;
 
-// A fixture, or a file that is not TypeScript outside docs and the generated schemas: tests read
-// such a file by its path, so only a text that names it reaches them (ADR 1819).
+// A fixture, or a file that is not TypeScript outside the generated schemas, docs included: tests
+// read such a file by its path, so only a text that names it reaches them (ADR 1819, ADR 1830).
 const isReadByName = (path: string): boolean =>
-  path.startsWith('test/fixtures/') ||
-  (!path.endsWith('.ts') && !isDocs(path) && !isGeneratedSchema(path));
+  path.startsWith('test/fixtures/') || (!path.endsWith('.ts') && !isGeneratedSchema(path));
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -58,24 +62,35 @@ const pathTails = (parts: string[]): string[] =>
 // `readFolder` is src/engine/brewery-files.ts's reader of the defaults' folders.
 const PATH_FN = '\\b(?:URL|join|resolve|\\w+Sync|readFile|readdir|readFolder)\\(';
 
-// What names a file in a text: a path that ends its path or its folder's, or the name of the file
-// as one quoted part, or of its folder as one quoted part of a path call, as join() takes it (a
-// folder's name alone is too common to count anywhere else). A name that only holds the folder's
-// name is none, and a quoted part may find an unrelated one of that name, which only adds a test
-// file, never leaves one out.
+// What names a file in a text: a path that ends its path, or its folder's where no name follows
+// (`docs/design/engine/git.md` in a comment names another file, not docs/design), or the name of
+// the file as one quoted part, or of its folder as one quoted part of a path call, as join() takes
+// it (a folder's name alone is too common to count anywhere else), or a folder above it of two
+// parts or more as the last quoted parts of a path call (`join(root, 'docs', 'design')`), which
+// reads that folder whole. A name that only holds the folder's name is none, and a quoted part may
+// find an unrelated one of that name, which only adds a test file, never leaves one out.
 const namesOf = (path: string): RegExp => {
   const parts = path.split('/');
   const folder = parts.slice(0, -1);
-  const paths = [...pathTails(parts), ...pathTails(folder)].map(
-    (tail) => `(?<![\\w.-])${escapeRegExp(tail)}(?![\\w.-])`,
-  );
+  const tailOf = (tail: string, after = ''): string =>
+    `(?<![\\w.-])${escapeRegExp(tail)}(?![\\w.-]${after})`;
+  const paths = [
+    ...pathTails(parts).map((tail) => tailOf(tail)),
+    ...pathTails(folder).map((tail) => tailOf(tail, '|/[\\w.-]')),
+  ];
   const quoted = (name: string, before = ''): string =>
     `${before}(?<=['"])${escapeRegExp(name)}(?=['"])`;
   const names = [
     ...parts.slice(-1).map((name) => quoted(name)),
     ...folder.slice(-1).map((name) => quoted(name, `${PATH_FN}[^;{}]*`)),
   ];
-  return new RegExp([...paths, ...names].join('|'));
+  const joined = folder
+    .flatMap((_, i) => pathTails(folder.slice(0, i + 1)))
+    .map(
+      (tail) =>
+        `${PATH_FN}[^;{}]*['"]${tail.split('/').map(escapeRegExp).join(`['"]\\s*,\\s*['"]`)}['"]\\s*,?\\s*\\)`,
+    );
+  return new RegExp([...paths, ...names, ...joined].join('|'));
 };
 
 // What builds the path to a file at run time under a folder above its own, in a path call: a folder
@@ -166,9 +181,14 @@ export const affectedTests = (
   const everything = changed.find(reachesEverything);
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };
   const byName = changed.filter(isReadByName);
+  // A builder that names the file too is reached by that name, so only another one leaves its reach
+  // unread.
   for (const path of byName) {
     const computed = computedUnder(path);
-    const builder = computed && [...texts].find(([, text]) => computed.test(text));
+    const name = namesOf(path);
+    const builder =
+      computed &&
+      [...texts].find(([at, text]) => mayRead(at, path) && computed.test(text) && !name.test(text));
     if (builder !== undefined) {
       return {
         kind: 'all',
@@ -195,12 +215,13 @@ export const affectedTests = (
   const code = changed.filter((path) => path.endsWith('.ts'));
   // The files that name a changed file, or read the generated schemas, reach their importers
   // through the chain.
-  const names = byName.map(namesOf);
+  const names = byName.map((path) => ({ path, name: namesOf(path) }));
   const readsSchemas = changed.some(isGeneratedSchema);
   const readers = [...texts]
     .filter(
-      ([, text]) =>
-        (readsSchemas && READS_SCHEMAS.test(text)) || names.some((name) => name.test(text)),
+      ([path, text]) =>
+        (readsSchemas && READS_SCHEMAS.test(text)) ||
+        names.some((changed) => mayRead(path, changed.path) && changed.name.test(text)),
     )
     .map(([path]) => path);
   const files = new Set(testsIn(chainFrom(readers)));
