@@ -1,5 +1,6 @@
 // The testsUnchanged guard's shell: once a guarded attempt succeeded or ended blocked on
-// findings, it reads from git what tests-unchanged.ts decides on. The rules are docs/design/checks/red-proof.md's.
+// findings, it reads from git what tests-unchanged.ts decides on. The rules are
+// docs/design/checks/red-proof.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine, mergeResults } from '../engine/base-merge.ts';
