@@ -263,13 +263,12 @@ describe('createAttemptPlans: rebuildInputs, a step input', () => {
     assert.deepEqual(textsOf(inputs, 'tests'), ['# Tests of the first round']);
   });
 
-  it('fails, naming the input, when the branch has no copy of that attempt, and reads no later copy', async () => {
+  it('leaves the input out, as nothing holds it, when the branch has no copy of that attempt, and reads no later copy (ADR 1797c)', async () => {
     const files = { [keptAs('gauge', 2)]: copy('# Tests of the second round') };
     const { plans, reads } = setup(rewound(), files);
-    await assert.rejects(
-      plans.rebuildInputs(implement1),
-      /^Error: the input "tests" was not read: it is missing$/,
-    );
+    const inputs = await plans.rebuildInputs(implement1);
+    assert.deepEqual(textsOf(inputs, 'tests'), []);
+    assert.deepEqual(textsOf(inputs, 'order'), [body]);
     assert.deepEqual(
       reads.map(({ file }) => file),
       [keptAs('gauge', 1)],
@@ -285,26 +284,25 @@ describe('createAttemptPlans: rebuildInputs, a copy the state branch left out', 
     [keptAs('gauge', 1)]: copy(leftOut('gauge', 1)),
   };
 
-  it('fails, naming the input and the placeholder, when the copy of that attempt is the left-out line', async () => {
+  it('leaves the input out, and not the left-out line in its place, when the copy of that attempt is the left-out line (ADR 1797c)', async () => {
     const { plans } = setup(rewound(), placeholderKept);
-    await assert.rejects(
-      plans.rebuildInputs(implement1),
-      /^Error: the input "tests" was not read: .*placeholder/,
-    );
+    const inputs = await plans.rebuildInputs(implement1);
+    assert.deepEqual(textsOf(inputs, 'tests'), []);
+    assert.deepEqual(textsOf(inputs, 'order'), [body]);
   });
 
-  it('fails the same way when the copy is the left-out line of a larger out doc', async () => {
+  it('leaves it out the same way when the copy is the left-out line of a larger out doc', async () => {
     const files = { ...kept, [keptAs('gauge', 1)]: copy(leftOut('gauge', 1, 5000000)) };
     const { plans } = setup(rewound(), files);
-    await assert.rejects(
-      plans.rebuildInputs(implement1),
-      /^Error: the input "tests" was not read: .*placeholder/,
-    );
+    const inputs = await plans.rebuildInputs(implement1);
+    assert.deepEqual(textsOf(inputs, 'tests'), []);
+    assert.deepEqual(textsOf(inputs, 'order'), [body]);
   });
 
   it('reads no later copy in its place, though a later attempt of the step has a whole one', async () => {
     const { plans, reads } = setup(rewound(), placeholderKept);
-    await assert.rejects(plans.rebuildInputs(implement1), /was not read/);
+    const inputs = await plans.rebuildInputs(implement1);
+    assert.deepEqual(textsOf(inputs, 'tests'), []);
     assert.deepEqual(
       reads.map(({ file }) => file),
       [keptAs('gauge', 1)],

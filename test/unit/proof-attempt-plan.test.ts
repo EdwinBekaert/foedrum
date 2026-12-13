@@ -371,14 +371,24 @@ describe('createAttemptPlans: a prove attempt refuses a source whose reads the r
     );
   });
 
-  it('fails for a source that was given the reason of a retry, which a rebuild does not make again', async () => {
+  it('plans a source that was given the reason of a retry, leaving that input out (ADR 1797c)', async () => {
     const { plan } = planOf([...sourceThatRead(['order', 'draft', 'retry']), ...proving([wanted])]);
-    await assert.rejects(plan, /retry/);
+    const { prompt } = await plan;
+    assert.deepEqual(blocksOf(prompt, 'retry'), []);
+    assert.deepEqual(
+      blocksOf(prompt, 'draft').map(({ text }) => text),
+      ['# Draft of the first round'],
+    );
   });
 
-  it('fails for a source that was given the findings of a routed round, which a rebuild does not make again', async () => {
+  it('plans a source that was given the findings of a routed round, leaving that input out (ADR 1797c)', async () => {
     const { plan } = planOf([...sourceThatRead(['order', 'route', 'draft']), ...proving([wanted])]);
-    await assert.rejects(plan, /route/);
+    const { prompt } = await plan;
+    assert.deepEqual(blocksOf(prompt, 'route'), []);
+    assert.deepEqual(
+      blocksOf(prompt, 'draft').map(({ text }) => text),
+      ['# Draft of the first round'],
+    );
   });
 });
 

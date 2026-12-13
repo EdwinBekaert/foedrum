@@ -1,0 +1,580 @@
+// A proof runs with the inputs it can make, and its rule's option names each input whose digest
+// differs from its source's (ADR 1797c, which amends ADR 1192c and ADR 1784): an input no state holds
+// any more (a state copy that is gone, the placeholder of ADR 1784, one the engine added to the
+// source's list) is left out, not a throw; a resumed source is rebuilt from the first attempt of its
+// session, with the answers its session was given and the comments its attempts heard. Only a source
+// the store does not hold fails the plan. The files, the order's text and its comments are fakes;
+// folded events, createAttemptPlans and the learning list's marks; no process starts.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { LEFT_OUT } from '../../src/engine/state-branch.ts';
+import type { OrderComment } from '../../src/github/order-text.ts';
+import type { Event, HeardComments } from '../../src/schemas/events.ts';
+import type { Lesson } from '../../src/schemas/lesson.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  proofChosenEvent,
+  recipeChosenBy,
+} from '../helpers/events.ts';
+import { proposalOf } from '../helpers/learning-store.ts';
+import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+
+const workRoot = join('/root');
+const stateRoot = join(workRoot, 'state');
+const deadlineAt = '2026-10-17T13:00:00.000Z';
+const draftSession = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
+const noteSession = ['1a2b3c4d', 'd9cb', '469f', 'a165', '70867728951f'].join('-');
+const proveSession = ['2b3c4d5e', 'd9cb', '469f', 'a165', '70867728952a'].join('-');
+const body = 'Add a --json flag.';
+// A prompt's nonce, built at run time: a literal of that length reads as a key.
+const nonce = 'ab'.repeat(16);
+const base = 'a'.repeat(40);
+const head = 'b'.repeat(40);
+const proposal = 'poll-needs-a-deadline';
+const FIRST_DRAFT = '# Draft of the first round';
+const SECOND_DRAFT = '# Draft of the second round';
+
+const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+const hour = (h: number) => `2026-10-15T${String(h).padStart(2, '0')}:00:00.000Z`;
+const treeOf = (batchId: string, stepId: string) => join('/work', `${batchId}-${stepId}-1`);
+const heard = (id: number): HeardComments => ({ repo: 'acme/brewery', issue: 12, id });
+const comment = (id: number, text = `Comment ${id}.`): OrderComment => ({
+  repo: 'acme/brewery',
+  issue: 12,
+  id,
+  by: 'ada',
+  association: 'OWNER',
+  at: '2026-11-05T19:44:00Z',
+  text,
+});
+
+const copy = (text: string): OutDocRead => ({ kind: 'text', text });
+const keptAs = (stepId: string, attempt: number) =>
+  join(stateRoot, 'batches', '12-1', `${stepId}-${attempt}.md`);
+const bothDrafts: Record<string, OutDocRead> = {
+  [keptAs('draft', 1)]: copy(FIRST_DRAFT),
+  [keptAs('draft', 2)]: copy(SECOND_DRAFT),
+};
+
+const asks = [
+  { name: 'order', from: 'order' },
+  { name: 'draft', from: 'step:draft' },
+];
+
+/** Recipe `amber` (draft, then note, whose brewer asks for `inputs`) and recipe `learn`, which proves. */
+const loadedWith = (inputs: readonly { name: string; from: string }[] = asks) => {
+  const loaded = loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/amber.jsonc',
+        text: recipeText('amber', [brewerStep('draft', 'drafter'), brewerStep('note', 'scribe')], {
+          testFirst: false,
+        }),
+      },
+      {
+        path: 'recipes/learn.jsonc',
+        text: recipeText('learn', [
+          brewerStep('crop', 'cropper', { chooses: 'proposals' }),
+          { id: 'prove', prove: 'crop' },
+        ]),
+      },
+    ],
+    brewers: [
+      {
+        path: 'brewers/drafter.md',
+        text: brewerText('drafter', { output: { doc: 'draft.md', schema: 'outDoc' } }),
+      },
+      {
+        path: 'brewers/scribe.md',
+        text: brewerText('scribe', {
+          houseYeast: false,
+          output: { doc: 'note.md', schema: 'outDoc' },
+          inputs: [...inputs],
+        }),
+      },
+      {
+        path: 'brewers/cropper.md',
+        text: brewerText('cropper', { output: { doc: 'crop.md', schema: 'learningList' } }),
+      },
+    ],
+  });
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  return loaded;
+};
+
+interface Run {
+  from: number;
+  to?: number;
+  commit: string;
+  session: string;
+  heard?: HeardComments[];
+  /** It resumes its session: no worktree of its own, as the one it continues made it. */
+  resumes?: boolean;
+  answered?: boolean;
+  failed?: boolean;
+}
+
+/** What an attempt recorded reading: inputs by name and comments by id, digests of their text. */
+interface Recorded {
+  inputs: { name: string; digest: string }[];
+  comments?: { id: number; digest: string }[];
+}
+
+/** Attempt `attempt` of `stepId` of batch 12-1 as `run` says, with the digests it `recorded`. */
+const ran = (
+  stepId: string,
+  attempt: number,
+  run: Run,
+  recorded?: Recorded,
+  brewer = 'b'.repeat(64),
+): Event[] => {
+  const ref = { batchId: '12-1', stepId, attempt };
+  const path = treeOf('12-1', stepId);
+  return [
+    eventBuilders['step.scheduled']({
+      ...ref,
+      deadlineAt,
+      ...(run.resumes === true && run.answered !== true ? { retry: true } : {}),
+      ...(run.answered === true ? { answered: true } : {}),
+    }),
+    eventBuilders['step.started']({
+      ...ref,
+      at: hour(run.from),
+      session: {
+        id: run.session,
+        agent: 'claude_sub',
+        worktree: path,
+        ...(run.resumes === true ? { resumes: run.session } : {}),
+      },
+      ...(run.resumes === true
+        ? {}
+        : {
+            worktree: {
+              repo: 'acme/api',
+              path,
+              branch: `foedrum/12-1/${stepId}/${attempt}`,
+              commit: run.commit,
+            },
+          }),
+    }),
+    ...(recorded === undefined
+      ? []
+      : [
+          attemptReadEvent({
+            ...ref,
+            brewer,
+            inputs: recorded.inputs,
+            comments: (recorded.comments ?? []).map((each) => ({
+              repo: 'acme/brewery',
+              issue: 12,
+              ...each,
+            })),
+            rules: [],
+          }),
+        ]),
+    ...(run.to === undefined
+      ? []
+      : [
+          eventBuilders['step.finished']({
+            ...ref,
+            at: hour(run.to),
+            outcome:
+              run.failed === true
+                ? { kind: 'failed', retryable: true, reason: 'it stopped' }
+                : { kind: 'succeeded', output: null },
+            ...(run.heard === undefined ? {} : { commentsHeard: run.heard }),
+          }),
+        ]),
+  ];
+};
+
+interface World {
+  /** The note attempt that the proof runs again resumes the session of one that failed. */
+  resumed?: { heard?: HeardComments[]; answered?: boolean; recorded?: Recorded };
+  /** What the note attempt that started its session recorded reading, or the only one. */
+  recorded?: Recorded;
+  /** The comments the first attempt of the session heard. */
+  heard?: HeardComments[];
+  /** The proof is of attempt `source` of the step note. */
+  source?: number;
+  brewer?: string;
+}
+
+const ordered = (): Event[] => [
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'label' }),
+];
+
+/**
+ * Batch 12-1 of recipe amber, whose change started at `base`: draft#1, then note#1 at `head`, which
+ * heard the comments up to #5, then a second round of the draft. With `resumed`, note#1 failed, and
+ * note#2 continues its session after the second draft and a person's answers.
+ */
+const sourceOf = ({
+  resumed,
+  recorded,
+  heard: first = [heard(5)],
+  brewer,
+}: World = {}): Event[] => [
+  ...ordered(),
+  ...ran('draft', 1, { from: 9, to: 10, commit: base, session: draftSession }),
+  ...ran(
+    'note',
+    1,
+    {
+      from: 11,
+      to: 12,
+      commit: head,
+      session: noteSession,
+      heard: first,
+      failed: resumed !== undefined,
+    },
+    recorded,
+    brewer,
+  ),
+  ...ran('draft', 2, { from: 12, to: 13, commit: head, session: draftSession }),
+  ...(resumed === undefined
+    ? []
+    : [
+        ...(resumed.answered === true
+          ? [eventBuilders['input.received']({ batchId: '12-1', stepId: 'note' })]
+          : []),
+        ...ran(
+          'note',
+          2,
+          {
+            from: 14,
+            to: 15,
+            commit: head,
+            session: noteSession,
+            resumes: true,
+            ...(resumed.answered === true ? { answered: true } : {}),
+            ...(resumed.heard === undefined ? {} : { heard: resumed.heard }),
+          },
+          resumed.recorded,
+          brewer,
+        ),
+      ]),
+];
+
+const lesson = (attempt: number): Lesson => ({
+  id: proposal,
+  text: 'A poll needs a deadline',
+  kind: 'rule',
+  sources: [{ batch: '12-1', step: 'note', attempt }],
+  repo: 'acme/api',
+  scope: { globs: ['src/**'] },
+  ruleKind: 'semantic',
+  recipe: 'amber',
+});
+
+const proveRef = { batchId: 'b1', stepId: 'prove', attempt: 1 };
+
+/** Brewery batch b1, whose prove#1 runs note#`attempt` of 12-1 again, started at `head`. */
+const proving = (attempt = 1): Event[] => {
+  const path = treeOf('b1', 'prove');
+  const question = {
+    q: 'Which of these should become rules?',
+    options: [proposal, 'none'],
+    recommended: 'none',
+    whyBlocking: 'A person accepts a rule',
+    lessons: [lesson(attempt)],
+    rules: [{ id: proposal, recipe: 'amber' }],
+  };
+  return [
+    eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: 'b1', recipe: 'learn', reason: 'label' }),
+    eventBuilders['step.scheduled']({ batchId: 'b1', stepId: 'crop', attempt: 1, deadlineAt }),
+    eventBuilders['step.started']({ batchId: 'b1', stepId: 'crop', attempt: 1, at: hour(16) }),
+    eventBuilders['step.finished']({
+      batchId: 'b1',
+      stepId: 'crop',
+      attempt: 1,
+      at: hour(16),
+      outcome: { kind: 'needs_input', questions: [question] },
+    }),
+    eventBuilders['step.scheduled']({ ...proveRef, deadlineAt }),
+    proofChosenEvent({
+      ...proveRef,
+      proposal,
+      source: { batch: '12-1', step: 'note', attempt },
+    }),
+    eventBuilders['step.started']({
+      ...proveRef,
+      at: hour(17),
+      session: { id: proveSession, agent: 'claude_sub', worktree: path },
+      worktree: { repo: 'acme/api', path, branch: 'foedrum/b1/prove/1', commit: head },
+    }),
+  ];
+};
+
+interface Wiring {
+  kept?: Record<string, OutDocRead>;
+  comments?: OrderComment[];
+  testLine?: string;
+}
+
+const plansFor = (events: Event[], loaded = loadedWith(), wiring: Wiring = {}) =>
+  createAttemptPlans({
+    state: () => fold(events),
+    brewers: loaded.brewers,
+    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+    repoTools: () => [],
+    clone: (repo) => join('/clones', repo),
+    sandbox: false,
+    workRoot,
+    env: { base: {}, forced: {} },
+    platform: 'linux',
+    orderText: async () => body,
+    orderComments: async () => wiring.comments ?? [comment(4), comment(5), comment(6)],
+    ...(wiring.testLine === undefined ? {} : { repoTestLine: () => wiring.testLine }),
+    files: {
+      read: (file) => (wiring.kept ?? bothDrafts)[file] ?? { kind: 'missing' },
+      makeFolder: () => {},
+    },
+    random: () => Buffer.from(nonce, 'hex'),
+  });
+
+const planOf = (events: Event[], loaded = loadedWith(), wiring: Wiring = {}) => {
+  const plans = plansFor(events, loaded, wiring);
+  return plans.plan({ ref: proveRef, limits: plans.limits(proveRef) });
+};
+
+/** The input blocks of a prompt named `name`: each one's text. */
+const textsOf = (prompt: string, name: string): string[] =>
+  [
+    ...prompt.matchAll(
+      new RegExp(
+        `<untrusted-input-${nonce} source="[^"]*" name="${name}">\\n([\\s\\S]*?)\\n</untrusted-input-${nonce}>`,
+        'g',
+      ),
+    ),
+  ].map(([, text = '']) => text);
+
+/** The brewer file's digest as a plan records it: the same for every world of one brewer. */
+const brewerDigestOf = async (loaded = loadedWith(), wiring: Wiring = {}): Promise<string> => {
+  const { read } = await planOf([...sourceOf(), ...proving()], loaded, wiring);
+  assert.ok(read, 'the plan recorded no digests');
+  return read.brewer;
+};
+
+/** What the note attempt read of a plain world: the order and the first draft, comments up to #5. */
+const plainRead = (): Recorded => ({
+  inputs: [
+    { name: 'order', digest: digestOf(body) },
+    { name: 'draft', digest: digestOf(FIRST_DRAFT) },
+  ],
+  comments: [4, 5].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+});
+
+/**
+ * The option of the rule once the proof ended with the inputs `planned.read` says it read, beside its
+ * source note#`attempt`, which recorded what its events say.
+ */
+const optionAfter = (
+  events: Event[],
+  planned: Awaited<ReturnType<typeof planOf>>,
+  attempt = 1,
+): string => {
+  const all = [
+    ...events,
+    attemptReadEvent({ ...proveRef, ...planned.read }),
+    eventBuilders['step.finished']({ ...proveRef, at: hour(18) }),
+  ];
+  const state = fold(all);
+  const proposed = proposalOf(
+    proposal,
+    'A poll needs a deadline',
+    [{ batch: '12-1', step: 'note', attempt }],
+    { recipe: 'amber' },
+  );
+  const proofs = [...(state.batches.get('b1')?.steps.get('prove')?.attempts.values() ?? [])];
+  const question = withProofMarks(learningQuestion([proposed], [], state), state, proofs, 2);
+  return question.options[0] ?? '';
+};
+
+const CHANGED = /\b(?:changed|edited) since/;
+
+describe('a proof runs with the inputs it can make, and its rule names each input that changed (ADR 1797c)', () => {
+  it('leaves out a step input whose state copy is gone, and names it changed', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [...sourceOf({ recorded: plainRead(), brewer }), ...proving()];
+    const planned = await planOf(events, loadedWith(), { kept: {} });
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), []);
+    assert.ok(textsOf(planned.prompt, 'order').includes(body), planned.prompt);
+    assert.deepEqual(
+      planned.read?.inputs.map(({ name }) => name),
+      ['order'],
+    );
+    const option = optionAfter(events, planned);
+    assert.match(option, /proof: mistake gone/);
+    assert.match(option, /draft changed since/);
+    assert.doesNotMatch(option, /issue text edited since|comment .* edited since/);
+  });
+
+  it('leaves out a step input whose state copy is the left-out line of ADR 1784, and names it changed', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [...sourceOf({ recorded: plainRead(), brewer }), ...proving()];
+    const placeholder = `${LEFT_OUT}the out doc of draft#1 is 300000 bytes, more than the 262144 the state branch keeps]\n`;
+    const planned = await planOf(events, loadedWith(), {
+      kept: { ...bothDrafts, [keptAs('draft', 1)]: copy(placeholder) },
+    });
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), []);
+    assert.ok(
+      !planned.prompt.includes('left out: the out doc'),
+      'the placeholder reached the prompt',
+    );
+    const option = optionAfter(events, planned);
+    assert.match(option, /draft changed since/);
+    assert.doesNotMatch(option, /issue text edited since/);
+  });
+
+  it('runs a source that was given the notes of a retry and a route, and names neither as changed', async () => {
+    const brewer = await brewerDigestOf();
+    const recorded = {
+      ...plainRead(),
+      inputs: [
+        ...plainRead().inputs,
+        { name: 'retry', digest: digestOf('it stopped') },
+        { name: 'route', digest: digestOf('findings of the round') },
+        { name: 'answers', digest: digestOf('Q: Ship it?\nA: yes') },
+      ],
+    };
+    const events = [...sourceOf({ recorded, brewer }), ...proving()];
+    const planned = await planOf(events);
+    for (const own of ['retry', 'route', 'answers']) {
+      assert.deepEqual(textsOf(planned.prompt, own), [], own);
+    }
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    const option = optionAfter(events, planned);
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, CHANGED);
+  });
+
+  it('runs a source that was given an input only the engine adds, which no state holds, and names it changed', async () => {
+    const brewer = await brewerDigestOf();
+    const recorded = {
+      ...plainRead(),
+      inputs: [...plainRead().inputs, { name: 'leftOut', digest: digestOf('abc123 Add the flag') }],
+    };
+    const events = [...sourceOf({ recorded, brewer }), ...proving()];
+    const planned = await planOf(events);
+    assert.deepEqual(textsOf(planned.prompt, 'leftOut'), []);
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    const option = optionAfter(events, planned);
+    assert.match(option, /leftOut changed since/);
+    assert.doesNotMatch(option, /draft changed since|issue text edited since/);
+  });
+
+  it('names the test line when the check config changed since its source, and nothing else: regression test', async () => {
+    const loaded = loadedWith([...asks, { name: 'testLine', from: 'test-line' }]);
+    const wiring = { testLine: 'npm run check' };
+    const brewer = await brewerDigestOf(loaded, wiring);
+    const recorded = {
+      ...plainRead(),
+      inputs: [...plainRead().inputs, { name: 'testLine', digest: digestOf('npm test') }],
+    };
+    const events = [...sourceOf({ recorded, brewer }), ...proving()];
+    const planned = await planOf(events, loaded, wiring);
+    assert.ok(
+      textsOf(planned.prompt, 'testLine').some((text) => text.includes('npm run check')),
+      planned.prompt,
+    );
+    const option = optionAfter(events, planned);
+    assert.match(option, /testLine changed since/);
+    assert.doesNotMatch(option, /draft changed since|issue text edited since/);
+  });
+
+  it('fails the plan only for a source the store does not hold: regression test', async () => {
+    await assert.rejects(planOf([...sourceOf(), ...proving(9)]), /note#9/);
+  });
+});
+
+describe('a proof of a source that resumed a session runs with its first inputs, its answers and the comments it heard (ADR 1797c)', () => {
+  it('reads the inputs as the first attempt of the session read them, not as the resumed one started', async () => {
+    const events = [...sourceOf({ resumed: {} }), ...proving(2)];
+    const planned = await planOf(events);
+    // draft#2 had succeeded by the time note#2 started, but not by the time note#1 did.
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    assert.ok(textsOf(planned.prompt, 'order').includes(body), planned.prompt);
+  });
+
+  it('reads the comments up to the highest id any attempt of the session heard', async () => {
+    const events = [...sourceOf({ resumed: { heard: [heard(7)] } }), ...proving(2)];
+    const comments = [4, 5, 6, 7, 8].map((id) => comment(id));
+    const planned = await planOf(events, loadedWith(), { comments });
+    const orders = textsOf(planned.prompt, 'order');
+    for (const id of [4, 5, 6, 7]) {
+      assert.ok(orders.includes(`Comment ${id}.`), `comment ${id} is missing`);
+    }
+    assert.ok(!planned.prompt.includes('Comment 8.'), 'a comment the session never heard');
+    assert.deepEqual(planned.commentsHeard, [heard(7)]);
+  });
+
+  it('hands over the answers the session was given', async () => {
+    const events = [...sourceOf({ resumed: { answered: true } }), ...proving(2)];
+    const planned = await planOf(events);
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    assert.ok(
+      textsOf(planned.prompt, 'answers').some((text) => text.includes('A: yes')),
+      planned.prompt,
+    );
+  });
+
+  it('names nothing the first attempt read and the proof read again, nor a comment a later attempt heard', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [
+      ...sourceOf({
+        recorded: plainRead(),
+        brewer,
+        resumed: {
+          heard: [heard(7)],
+          recorded: {
+            inputs: [{ name: 'retry', digest: digestOf('it stopped') }],
+            comments: [6, 7].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+          },
+        },
+      }),
+      ...proving(2),
+    ];
+    const comments = [4, 5, 6, 7, 8].map((id) => comment(id));
+    const planned = await planOf(events, loadedWith(), { comments });
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, CHANGED);
+  });
+
+  it('names a comment a later attempt of the session heard when it was edited since', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [
+      ...sourceOf({
+        recorded: plainRead(),
+        brewer,
+        resumed: {
+          heard: [heard(7)],
+          recorded: {
+            inputs: [{ name: 'retry', digest: digestOf('it stopped') }],
+            comments: [6, 7].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+          },
+        },
+      }),
+      ...proving(2),
+    ];
+    const comments = [4, 5, 6].map((id) => comment(id)).concat(comment(7, 'Comment 7, edited.'));
+    const planned = await planOf(events, loadedWith(), { comments });
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /comment 7 of acme\/brewery#12 edited since/);
+    assert.doesNotMatch(option, /draft changed since|issue text edited since|comment [456] of/);
+  });
+});
