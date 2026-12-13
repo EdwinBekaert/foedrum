@@ -458,8 +458,10 @@ describe('runServe', () => {
       };
       // The second Gauger only names its tests: settled by the limits the Cellar gives it.
       const settled: Ending[] = [];
+      const started: string[] = [];
       const naming: BrewerRunner = {
         start: ({ ref, limits }) => {
+          if (ref.batchId === '14-1') started.push(`${ref.stepId}/${ref.attempt}`);
           const ending =
             ref.stepId === 'gauge' && ref.attempt === 2
               ? settleAttempt(
@@ -480,7 +482,7 @@ describe('runServe', () => {
         progress: () => undefined,
       };
       const passing = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
-      await brewTestFirst(
+      const { batch } = await brewTestFirst(
         testFirstSetup({}, routed, gauging),
         [passing],
         mappedGit([]),
@@ -488,10 +490,14 @@ describe('runServe', () => {
         'report.tap',
         naming,
       );
-      // The Gauger's end is what its limits settle; where the batch goes next is the red proof's.
       assert.deepStrictEqual(
         settled.map(({ kind }) => kind),
         ['succeeded'],
+      );
+      // The round's end goes on to the red proof and the batch is not Stuck.
+      assert.deepStrictEqual(
+        [started, batch?.lane.kind],
+        [['gauge/1', 'gauge/2', 'implement/1'], 'on_tap'],
       );
     });
 
