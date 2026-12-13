@@ -222,7 +222,7 @@ export type Attempt =
       outcome: StepOutcome;
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       outDoc?: true;
-      /** The tip of the branch it succeeded on, where its step's commits end. */
+      /** The tip of the branch it succeeded or ended blocked on findings on, where its step's commits end. */
       tip?: string;
       usage?: Usage;
       /** A check step's gravity readings, or a brewer's setup's. */
@@ -2462,7 +2462,7 @@ function setLane(state: State, batchId: string, lane: Lane): State {
  * `batch` started at `commit` in `repo` unless it has a start there already: its first attempt
  * there, until the first that succeeded replaces it.
  */
-const startAt = (
+export const startAt = (
   batch: Batch,
   { repo, commit }: { repo: string; commit: string },
   succeeded: boolean,

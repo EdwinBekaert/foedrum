@@ -87,12 +87,9 @@ describe('attemptStart (ADR 0358)', () => {
   });
   const atImplement = 'refs/heads/foedrum/b1/implement/1';
 
-  it("starts the step a red proof proves at its own latest success, before the later steps' commits", () => {
+  it('starts the step a red proof proves at the task tree, the latest code, not at its own latest success (ADR 1798d)', () => {
     const gauge = [done('gauge', 1), failed('gauge', 2), done('gauge', 3)];
-    assert.equal(
-      attemptStart(brewed({}, gauge), 'gauge', repository, true),
-      'refs/heads/foedrum/b1/gauge/3',
-    );
+    assert.equal(attemptStart(brewed({}, gauge), 'gauge', repository, true), atImplement);
   });
 
   it('starts any other step at the task tree', () => {
@@ -110,12 +107,12 @@ describe('attemptStart (ADR 0358)', () => {
     assert.equal(attemptStart(brewed({ runFrom: 1 }), 'gauge', repository, true), atImplement);
   });
 
-  it('starts the proven step at a success that is the first attempt of the current run', () => {
+  it('starts the proven step at the task tree when its success is the first attempt of the current run (ADR 1798d)', () => {
     const batch = brewed();
     const path = [{ stepId: 'implement', attempt: 1 }, ...(batch.path ?? [])];
     assert.equal(
       attemptStart({ ...batch, path, runFrom: 1 }, 'gauge', repository, true),
-      'refs/heads/foedrum/b1/gauge/1',
+      atImplement,
     );
   });
 
@@ -140,6 +137,123 @@ describe('attemptStart (ADR 0358)', () => {
   it('starts the proven step at the task tree when its success wrote in another repository', () => {
     const elsewhere = done('gauge', 1, { worktree: worktree('gauge', 1, 'acme/lib') });
     assert.equal(attemptStart(brewed({}, [elsewhere]), 'gauge', repository, true), atImplement);
+  });
+
+  describe('after a Cellarman round that ended blocked on findings (ADR 1798d)', () => {
+    const blockedTip = 'e'.repeat(40);
+    const reason = 'blocked (findings): the older test is wrong';
+    /** An attempt a brewer ended blocked on its findings, on a tip when its end recorded one. */
+    const blocked = (stepId: string, attempt: number, recorded = true) =>
+      done(stepId, attempt, {
+        outcome: { kind: 'failed', retryable: false, reason },
+        ...(recorded ? { tip: blockedTip } : {}),
+      });
+    const atBlocked = 'refs/heads/foedrum/b1/implement/2';
+    /**
+     * gauge#1 and implement#1 succeeded, green#1 failed, and implement#2 ended blocked: the task
+     * tree is still implement#1, whose branch the blocked round did not move.
+     */
+    const stopped = (implement: readonly Attempt[], more: Partial<Batch> = {}): Batch => ({
+      ...batchWith({ kind: 'attempt', stepId: 'implement', attempt: 1, repo: 'acme/app' }),
+      steps: new Map([
+        stepOf('gauge', [done('gauge', 1)]),
+        stepOf('implement', implement),
+        stepOf('green', [failed('green', 1)]),
+      ]),
+      path: [
+        { stepId: 'gauge', attempt: 1 },
+        { stepId: 'implement', attempt: 1 },
+        { stepId: 'green', attempt: 1 },
+        ...implement.slice(1).map(({ attempt }) => ({ stepId: 'implement', attempt })),
+      ],
+      ...more,
+    });
+    const sent = [done('implement', 1), blocked('implement', 2)];
+
+    it("starts the step a red proof proves at the branch of the blocked round's attempt, built from the attempt", () => {
+      assert.equal(attemptStart(stopped(sent), 'gauge', repository, true), atBlocked);
+    });
+
+    it('starts the proven step at the task tree once a step succeeded after the blocked round', () => {
+      const batch = stopped(sent, {
+        taskTree: { kind: 'attempt', stepId: 'red', attempt: 2, repo: 'acme/app' },
+      });
+      const path = [
+        ...(batch.path ?? []),
+        { stepId: 'gauge', attempt: 2 },
+        { stepId: 'red', attempt: 2 },
+      ];
+      const steps = new Map([
+        ...batch.steps,
+        stepOf('gauge', [done('gauge', 1), done('gauge', 2)]),
+        stepOf('red', [done('red', 2)]),
+      ]);
+      assert.equal(
+        attemptStart({ ...batch, steps, path }, 'gauge', repository, true),
+        'refs/heads/foedrum/b1/red/2',
+      );
+    });
+
+    it('starts the proven step at the latest blocked round when two ended blocked', () => {
+      const twice = [done('implement', 1), blocked('implement', 2), blocked('implement', 3)];
+      assert.equal(
+        attemptStart(stopped(twice), 'gauge', repository, true),
+        'refs/heads/foedrum/b1/implement/3',
+      );
+    });
+
+    it('starts any other step at the task tree: regression test', () => {
+      assert.equal(attemptStart(stopped(sent), 'implement', repository, false), atImplement);
+    });
+
+    it('starts the proven step at the task tree when the blocked round recorded no tip', () => {
+      const none = [done('implement', 1), blocked('implement', 2, false)];
+      assert.equal(attemptStart(stopped(none), 'gauge', repository, true), atImplement);
+    });
+
+    it('starts the proven step at the task tree after a round the tests guard refused, which records a tip of its own', () => {
+      const refused = done('implement', 2, {
+        outcome: {
+          kind: 'failed',
+          retryable: true,
+          reason: 'the guard testsUnchanged: the attempt changed or removed a line of the tests',
+        },
+        tip: blockedTip,
+      });
+      const batch = stopped([done('implement', 1), refused]);
+      assert.equal(attemptStart(batch, 'gauge', repository, true), atImplement);
+    });
+
+    it('starts the proven step at the rewind commit when the rewind came after the blocked round: regression test', () => {
+      const batch = stopped(sent, { taskTree: { kind: 'rewound', shas: { 'acme/app': sha } } });
+      const rewound = { ...batch, runFrom: batch.path?.length ?? 0 };
+      assert.equal(attemptStart(rewound, 'gauge', repository, true), sha);
+    });
+
+    it('starts the proven step at the task tree when the blocked round ran in another repository', () => {
+      const elsewhere = done('implement', 2, {
+        outcome: { kind: 'failed', retryable: false, reason },
+        tip: blockedTip,
+        worktree: worktree('implement', 2, 'acme/lib'),
+      });
+      const batch = stopped([done('implement', 1), elsewhere]);
+      assert.equal(attemptStart(batch, 'gauge', repository, true), atImplement);
+    });
+
+    it('starts the proven step at the task tree once an open pull request sent the batch back: regression test', () => {
+      const route = {
+        from: 'open',
+        why: 'pull_request',
+        pullRequest: 'https://github.com/acme/app/pull/7',
+        head: sha,
+      } as const;
+      const batch = stopped([
+        done('implement', 1),
+        done('implement', 2, { route }),
+        blocked('implement', 3),
+      ]);
+      assert.equal(attemptStart(batch, 'gauge', repository, true), atImplement);
+    });
   });
 });
 
@@ -171,8 +285,9 @@ describe('attemptStart of a resumed success (ADR 0358, ADR 0117)', () => {
       session: { id: 's1', agent: 'claude_sub', resumes: 's1', worktree: 'work/gauge/1' },
       outcome: { kind: 'succeeded', output: null },
     } as const;
+    // The task tree the fold gives a resumed success: the attempt whose worktree its session ran in.
     const batch: Batch = {
-      ...batchWith({ kind: 'attempt', stepId: 'implement', attempt: 1, repo: 'acme/app' }),
+      ...batchWith({ kind: 'attempt', stepId: 'gauge', attempt: 1, repo: 'acme/app' }),
       steps: new Map([
         [
           'gauge',

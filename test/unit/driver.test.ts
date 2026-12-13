@@ -1521,7 +1521,7 @@ describe('openDriver', () => {
       );
     });
 
-    it('starts a Gauger sent back after the code at its own success, and the code again after the red proof (ADR 0358)', async () => {
+    it("starts a Gauger sent back after the code at the blocked round's tip, and the code again after the red proof (ADR 0358, ADR 1798d)", async () => {
       const { runner, end } = handRunner();
       // The Gauger's second round commits the older test's update, as a real one does; its red
       // proof runs after it whatever its tip.
@@ -1561,14 +1561,92 @@ describe('openDriver', () => {
           'implement#1 refs/heads/foedrum/b1/red/1',
           'green#1 refs/heads/foedrum/b1/implement/1',
           'implement#2 refs/heads/foedrum/b1/implement/1',
-          // Not at implement#1's code: the older test's update comes before it.
-          'gauge#2 refs/heads/foedrum/b1/gauge/1',
+          // On the code the blocked round committed, not before it: the Gauger updates the older
+          // test where the Cellarman found it wrong.
+          'gauge#2 refs/heads/foedrum/b1/implement/2',
           'red#2 refs/heads/foedrum/b1/gauge/2',
-          // The cost: the code is written again, by a third Cellarman attempt.
+          // The Cellarman after the Gauger starts at its tip, which holds that code.
           'implement#3 refs/heads/foedrum/b1/red/2',
           'green#2 refs/heads/foedrum/b1/implement/3',
         ],
       );
+    });
+
+    describe('a Cellarman round that commits a fix and ends blocked on findings (ADR 1798d)', () => {
+      const ref = (stepId: string, attempt = 1) => ({ batchId: 'b1', stepId, attempt });
+      const blockedTip = 'e'.repeat(40);
+      const gaugeTip = 'f'.repeat(40);
+      const blockedEnd = {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'older is wrong',
+      } as const;
+      /** The batch up to its Gauger's second round, started: code, a fix that ends blocked, the Gauger. */
+      const toSecondRound = async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees({
+          tips: { 'foedrum/b1/implement/2': blockedTip, 'foedrum/b1/gauge/2': gaugeTip },
+        });
+        intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
+        const route = { kind: 'route', batchId: 'b1', recipe: 'brut', reason: 'label' } as const;
+        intake.issue({ ...route, source: 'label' }, now);
+        const driver = await open({ runner, ...worktreesOf(manager) });
+        await driver.drive();
+        const walk: [AttemptRef, Ending?][] = [
+          [ref('gauge')],
+          [ref('red')],
+          [ref('implement')],
+          [ref('green'), { kind: 'failed', retryable: false, reason: '1 test failing: older' }],
+          [ref('implement', 2), blockedEnd],
+        ];
+        for (const [attempt, ending] of walk) {
+          end(attempt, ending);
+          await driver.drive();
+        }
+        return { driver, manager, end };
+      };
+      const started = () =>
+        store.eventsAfter(0).flatMap(({ event }) => (event.type === 'step.started' ? [event] : []));
+
+      it("records the tip of the blocked round's branch, as the end of a succeeded round does", async () => {
+        await toSecondRound();
+        const finished = store
+          .eventsAfter(0)
+          .flatMap(({ event }) =>
+            event.type === 'step.finished' && event.stepId === 'implement' && event.attempt === 2
+              ? [event]
+              : [],
+          );
+        assert.equal(finished.length, 1);
+        assert.equal(finished[0]?.tip, blockedTip);
+      });
+
+      it("starts the Gauger's round at the blocked tip, holding the fix", async () => {
+        await toSecondRound();
+        const round = started().find((event) => event.stepId === 'gauge' && event.attempt === 2);
+        assert.equal(round?.worktree?.commit, blockedTip);
+      });
+
+      it("starts the last code round at the Gauger's tip, through the red proof that follows the Gauger: regression test", async () => {
+        const { driver, manager, end } = await toSecondRound();
+        for (const attempt of [ref('gauge', 2), ref('red', 2)]) {
+          end(attempt);
+          await driver.drive();
+        }
+        const last = manager.calls.flatMap((call) =>
+          call.kind === 'create' && call.ref.stepId === 'implement' && call.ref.attempt === 3
+            ? [call.base]
+            : [],
+        );
+        assert.deepStrictEqual(last, ['refs/heads/foedrum/b1/red/2']);
+        const round = started().find(
+          (event) => event.stepId === 'implement' && event.attempt === 3,
+        );
+        assert.ok(round !== undefined);
+        // The red proof's worktree started at the Gauger's tip and holds what the Gauger wrote.
+        const red = started().find((event) => event.stepId === 'red' && event.attempt === 2);
+        assert.equal(red?.worktree?.commit, gaugeTip);
+      });
     });
 
     describe('after a rewind (ADR 0066)', () => {

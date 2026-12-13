@@ -40,11 +40,12 @@ A process started through an imported module fails the test instead ([ADR 0038](
 `npm run check` runs only the test files the change reaches, without coverage ([ADR 0241](../../adr/0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md)).
 Those are the files whose relative imports lead to a file changed since the merge base with `origin/main`, untracked files included.
 - A change to the package files, `tsconfig.json` or `scripts/` runs every test file.
-- A change to a file under `test/fixtures/` or to any other file that is not TypeScript outside the docs and `schemas/` runs the test files whose text names its path or its folder, and those that import such a file ([ADR 1819](../../adr/1819-a-changed-file-that-tests-read-by-path-reaches-only-the-test-files-that-name-it.md)).
+- A change to a file under `test/fixtures/` or to any other file that is not TypeScript outside `schemas/` runs the test files whose text names its path or its folder, and those that import such a file ([ADR 1819](../../adr/1819-a-changed-file-that-tests-read-by-path-reaches-only-the-test-files-that-name-it.md)).
 - A file that no test names runs none, and a path call that builds the path under a folder above the changed file at run time makes the change run every test file, saying why.
 - A change to a generated JSON schema under `schemas/` runs the test files whose text names that folder, and those that import such a file ([ADR 0525](../../adr/0525-a-changed-generated-schema-reaches-only-the-test-files-that-read-the-schemas.md)).
 - A change to a file under `test/helpers/` runs the test files that import it, directly or through other files ([ADR 0515](../../adr/0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md)).
-- A change only to the docs runs none.
+- A change to the docs (`docs/`, a top-level `*.md`) is such a file, and a `src/` file that names a page is no reader of it, since the package ships no docs ([ADR 1828](../../adr/1828-a-change-to-docs-reaches-the-tests-that-read-it-a-folder-named-by-join-parts-included.md)).
+- A path call whose last quoted parts spell a folder above the changed file (`join(root, 'docs', 'design')`) names that folder whole, and a path that goes on from the file's folder into another file (`docs/design/engine/git.md`) names none.
 
 The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards (the dependency guard, the test layers, the ADR numbers, the session rule files and the sentence lines of `docs/design/`, [ADR 1403](../../adr/1403-npm-run-check-refuses-a-line-in-docs-design-with-more-than-one-sentence.md)), no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 CI runs `npm run check -- --all` on every leg: every test file with coverage and its thresholds, the full gate a merge waits for.
