@@ -84,7 +84,7 @@ export const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_O
 const nameable = (file: string): boolean => isPlainPath(file) && listable(file);
 
 /** What a run of a mutant says: a verdict of a run, not of the mutant check or of a missing test. */
-export type RunMutantVerdict = Extract<
+type RunMutantVerdict = Extract<
   MutantVerdict,
   { kind: 'killed' | 'survived' | 'timedOut' | 'notJudged' }
 >;
@@ -143,7 +143,7 @@ const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
 
 /** Where a test file is checked before a run is given it: the commit's tree, as the map reads it. */
-export interface TestFileWhere {
+interface TestFileWhere {
   git: Git;
   /** The clone git reads the commit in. */
   cwd: string;
@@ -192,7 +192,7 @@ export async function unusableTest(
 }
 
 /** What a test run in a scratch tree needs. */
-export interface TreeRun {
+interface TreeRun {
   scratch: CommitTree;
   testRun: TestRun;
   repo: string;
@@ -234,7 +234,7 @@ export const lineEdit = (mutant: Mutant): TreeEdit => ({
 });
 
 /** An unmutated run, if one could start, and how long a mutant's run against it may take. */
-export interface Unmutated {
+interface Unmutated {
   run: TestRunEnd | undefined;
   budget: number;
 }

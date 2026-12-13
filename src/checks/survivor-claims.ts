@@ -27,7 +27,7 @@ import {
 import { areaOf, effectiveMap } from './test-map.ts';
 
 /** What `claimed` needs: the handles `mutated` runs a mutant with, and no Brett to wrap. */
-export type SurvivorClaimOptions = Omit<MutantRunOptions, 'mutates'>;
+type SurvivorClaimOptions = Omit<MutantRunOptions, 'mutates'>;
 
 /** A `fixed` disposition that names the test file catching the survivor at its place. */
 interface Claim {
