@@ -58,10 +58,12 @@ export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boo
 /**
  * The latest attempt of the batch's current run that ended blocked on findings and recorded a
  * tip, after the task tree's attempt: the code a brewer committed before it asked for a test to
- * change. Its end passed the tests guard, which reads a blocked end like a success.
+ * change. Its end passed the tests guard, which reads a blocked end like a success. A round of
+ * `provenStepId` itself is never one: no tests guard reads the step that proves the tests.
  */
 const blockedAfterTaskTree = (
   batch: Batch,
+  provenStepId: string,
   repository: { readonly repo: string },
 ): { stepId: string; attempt: number } | undefined => {
   const path = batch.path ?? [];
@@ -77,6 +79,7 @@ const blockedAfterTaskTree = (
     const attempt = step?.attempts.get(each.attempt);
     if (
       step === undefined ||
+      each.stepId === provenStepId ||
       attempt?.phase !== 'finished' ||
       !onFindings(attempt.outcome) ||
       attempt.tip === undefined
@@ -98,13 +101,13 @@ const blockedAfterTaskTree = (
  */
 export const attemptStart = (
   batch: Batch,
-  _stepId: string,
+  stepId: string,
   repository: { readonly repo: string; readonly base: string },
   proven: boolean,
 ): string => {
   // An open pull request's branch holds the code already, and is never pushed again without it.
   if (!proven || sentBackFrom(batch).size > 0) return taskTreeStart(batch, repository);
-  const blocked = blockedAfterTaskTree(batch, repository);
+  const blocked = blockedAfterTaskTree(batch, stepId, repository);
   if (blocked === undefined) return taskTreeStart(batch, repository);
   // Built from the attempt, never the recorded branch.
   return `refs/heads/${attemptBranch({ batchId: batch.id, ...blocked })}`;

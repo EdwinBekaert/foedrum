@@ -944,9 +944,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
         return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
       }
-      // At the commits of the steps before it, or for the step a red proof proves, at its own
-      // latest success, so its new tests come before the code (ADR 0358). The recipe the attempt
-      // was scheduled under decides.
+      // At the commits of the steps before it, or for the step a red proof proves, at the latest
+      // code, a blocked round's tip included (ADR 1798d). The recipe the attempt was scheduled
+      // under decides.
       if (proof === undefined) {
         const name = attemptRecipeOf(state, ref);
         const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;

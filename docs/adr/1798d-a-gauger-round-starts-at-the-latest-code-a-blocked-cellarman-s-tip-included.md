@@ -9,12 +9,12 @@ ADR 1798a reads each Gauger round from its own start to its own tip, and ADR 179
 
 ## Decision
 - An attempt at the step the recipe's first red proof proves starts at the task tree, the latest code, not at its own latest success.
-- When a round of the batch's current run that ended blocked on findings, in the batch's repository, came after the task tree's attempt and recorded a tip, the latest such round's branch is the start instead. A rewind, or an open pull request that sent the batch back, starts at the task tree as before.
+- When a round of the batch's current run that ended blocked on findings, in the batch's repository, came after the task tree's attempt and recorded a tip, the latest such round's branch is the start instead. A round of the proven step itself is never one: it is the Gauger's own, and no guard reads it. A rewind, or an open pull request that sent the batch back, starts at the task tree as before.
 - A blocked end on findings records the branch tip as a success does, and the tests guard reads it like a success: a changed or removed red line, or a changed test file the base holds, fails it retryably, and a git failure blocks it on the environment. A blocked end on the environment, a failed end and a step without the guard stay unread.
 - The Gauger's round commit still sets what the Cellarman is told to fix: the Cellarman starts at the red proof's tip after it.
 
 ## Consequences
-- A model's commits reach the Gauger's start only after the guard has read them.
+- A blocked Cellarman's commits reach the Gauger's start only after the guard has read them. A step without the guard that ends blocked on findings is a start too, and its tip stays unread.
 - A Gauger round sent back by a mutant step starts at the task tree too, so Brett's survivor tests are written on the code.
 - A Cellarman round after such a Gauger round holds the blocked tip, so its left-out input has no commit to name for it.
 - Code: `attemptStart` in `src/engine/task-tree.ts`, `tipOf` in `src/engine/driver.ts`, `guardTests` in `src/checks/tests-guard.ts`.

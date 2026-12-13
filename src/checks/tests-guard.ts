@@ -350,7 +350,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
         return { ...end, ending: { kind: 'failed', retryable: true, reason } };
       }
       if (base === undefined) return end;
-      // A test file the base holds is the Gauger's to change, before the code.
+      // A test file the base holds is the Gauger's to change.
       const between = await stretches(git, cwd, worktree.commit, tip, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in between) return unreadable(between.error);
