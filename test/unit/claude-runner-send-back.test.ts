@@ -500,6 +500,24 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
     });
   });
 
+  it('hands the failed check on his tip to the end as its one reading, and sends him back no more', async () => {
+    const { starts, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+      failing: (command) => command.startsWith('node'),
+    });
+    const end = await runner.start(cellarman).ended;
+    assert.equal(starts.length, 1);
+    assert.equal(end.readings?.length, 1, JSON.stringify(end.readings));
+    const [reading] = end.readings ?? [];
+    assert.ok(reading?.result === 'exited', JSON.stringify(reading));
+    assert.equal(reading.check, 'test');
+    assert.equal(reading.exitCode, 1);
+    assert.match(reading.command, /^node /);
+    assert.match(reading.tail, /found a problem/);
+  });
+
   it('regression test: sends him back once on a failing check when he made a commit', async () => {
     const { starts, runner } = setup({
       failing: (command) => command.startsWith('biome lint'),
