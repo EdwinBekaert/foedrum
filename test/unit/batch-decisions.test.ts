@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { decisionsOf, MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -18,6 +19,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { findingsStopEvents, findingsStopReason, openFindings } from '../helpers/findings-stop.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 import { stored } from '../helpers/stored-finding.ts';
 
 const fixNote = 'Cut the rewind at the git ancestry of the base, never at a date';
@@ -158,7 +160,8 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
     const prompt = await promptOf(tasteAfter(fixNote), 'taste', 3);
     const decisions = decisionsIn(prompt);
     assert.ok(decisions?.includes(fixNote), prompt);
-    assert.match(prompt, /source="[^"]*settled[^"]*" name="decisions">/);
+    assert.match(prompt, /source="[^"]*newest last[^"]*" name="decisions">/);
+    assert.match(prompt, /source="[^"]*a later one replaces an earlier one it contradicts[^"]*"/);
   });
 
   it('gives the implement round a later route scheduled the note of the fix answer as a decision', async () => {
@@ -253,8 +256,9 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
       ...runs('implement', 4, viaFindings),
     ];
     const prompt = await promptOf(events, 'implement', 4);
-    assert.ok(decisionsIn(prompt)?.includes(rewindNote), prompt);
-    assert.equal(prompt.split(fixNote).length - 1, 1, prompt);
+    const decisions = decisionsIn(prompt) ?? '';
+    assert.ok(decisions.includes(rewindNote), prompt);
+    assert.ok(decisions.indexOf(fixNote) > decisions.indexOf(rewindNote), decisions);
   });
 
   it('gives a batch with no note no decisions input: regression test', async () => {
@@ -263,8 +267,68 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
     assert.doesNotMatch(prompt, /name="decisions"/);
   });
 
-  it('gives the fix round the note once, as its own input reads it: regression test', async () => {
-    const prompt = await promptOf(fixRound(fixNote), 'implement', 3);
-    assert.equal(prompt.split(fixNote).length - 1, 1, prompt);
+  it("gives the fix round its own answer's note among the decisions too, as the newest", async () => {
+    const decisions = decisionsIn(await promptOf(fixRound(fixNote), 'implement', 3)) ?? '';
+    assert.match(decisions, /^Decision 1, the newest, given with an answer:\nCut the rewind/);
+  });
+
+  it("gives a rewind's newer note after the older note of a fix answer it replaces, marked the newest", async () => {
+    const ruleA = 'Use rule A';
+    const ruleB = 'Use rule B instead of rule A';
+    const events = [
+      ...fixRound(ruleA),
+      implemented(3),
+      ...runs('taste', 3),
+      tastedBlocked(3),
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'implement',
+        by: 'octocat',
+        via: 'terminal',
+        shas: { 'acme/api': 'a'.repeat(40) },
+        note: ruleB,
+      }),
+      ...runs('implement', 4),
+    ];
+    const decisions = decisionsIn(await promptOf(events, 'implement', 4)) ?? '';
+    assert.match(
+      decisions,
+      /^Decision 1, given with an answer:\nUse rule A\n\nDecision 2, the newest, given with a rewind:\nUse rule B instead of rule A$/,
+    );
+  });
+
+  it('keeps an earlier note whose text a later one repeats', async () => {
+    const events = [
+      ...findingsStopEvents({ batchId: '12-1', recipe: 'stout', at }),
+      rewoundTo('implement', rewindNote),
+      ...runs('implement', 3),
+      implemented(3),
+      rewoundTo('implement', rewindNote),
+      ...runs('implement', 4),
+    ];
+    const decisions = decisionsIn(await promptOf(events, 'implement', 4)) ?? '';
+    assert.equal(decisions.split(rewindNote).length - 1, 2, decisions);
+  });
+});
+
+describe('the decisions past their limit (ADR 1832)', () => {
+  /** The batch after a run of implement and a rewind to it for each of `notes`. */
+  const rewoundWith = (notes: readonly string[]) =>
+    batchOf(
+      notes.flatMap((note, at) => [
+        ...attemptOf('implement', at + 1),
+        rewoundTo('implement', note),
+      ]),
+    );
+
+  it('keeps the newest whole decisions and says how many older ones it left out', () => {
+    const notes = [1, 2, 3, 4, 5, 6].map((n) => `note ${n} ${'word '.repeat(3000)}`);
+    const input = decisionsOf(rewoundWith(notes), { batchId: '12-1', stepId: 'taste', attempt: 1 });
+    const text = input?.text ?? '';
+    assert.ok(Buffer.byteLength(text, 'utf8') <= MAX_ROUTE_INPUT_BYTES, `${text.length}`);
+    for (const kept of [3, 4, 5, 6]) assert.ok(text.includes(`note ${kept} `), `note ${kept}`);
+    for (const gone of [1, 2]) assert.ok(!text.includes(`note ${gone} `), `note ${gone}`);
+    assert.match(text, /^\[left out: the 2 oldest decisions/);
+    assert.doesNotMatch(text, /\[cut:/);
   });
 });

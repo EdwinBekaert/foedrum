@@ -189,7 +189,9 @@ describe('createAttemptPlans: the note of a proposal choice (ADR 0908a)', () => 
   it('gives the attempt of the step after the choice the note, as an input tagged as data', async () => {
     const prompt = await promptOf(chosen(note), 'act', 1);
     assert.ok(inAnInput(prompt, note), prompt);
-    assert.equal(prompt.split(note).length - 1, 1, prompt);
+    // In its own input, and among the batch's decisions (ADR 1832).
+    assert.match(prompt, /name="answer-note">\nPrefer the poll rule/);
+    assert.match(prompt, /name="decisions">\n[^<]*Prefer the poll rule/);
     // The brewer's own inputs come as they always do.
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
   });
