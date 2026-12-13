@@ -54,6 +54,7 @@ import {
   readFilesAt,
   readRounds,
   sentBackRound,
+  sentFromCellarman,
   spanOf,
   stepCommits,
   stepTests,
@@ -471,8 +472,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         );
       }
       rewrites = rewritesFirstRound(changed.files, firstChange.files);
-      // Only a findings-routed round on code may correct a line: the Cellarman's code ran it (ADR 1798f).
-      if (rewrites && !(onCode && round.first !== undefined)) return undefined;
+      // Only a round the Cellarman's findings sent back, on code, may correct a line: its code ran
+      // it (ADR 1798f).
+      const corrects =
+        onCode &&
+        round.first !== undefined &&
+        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+      if (rewrites && !corrects) return undefined;
     }
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {

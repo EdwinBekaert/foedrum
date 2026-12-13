@@ -8,8 +8,8 @@ That round answers the finding by correcting the test, so it replaces a line the
 Refusing it as a possible weakening sticks the batch: the Cellarman has already shown, with the code, that the line was wrong.
 
 ## Decision
-- A round a findings route sent back that starts on code and adds no test is proven by passing, naming the first round's red tests, though it removed a line the first round added to the same file; its other conditions (ADR 0474, 1798b) hold.
-- A round that adds a test and rewrote such a line, a round a rewind scheduled, and a round that does not start on code are proven red as before.
+- A round the findings of a Cellarman's step sent back that starts on code and adds no test is proven by passing, naming the first round's red tests, though it removed a line the first round added to the same file; its other conditions (ADR 0474, 1798b) hold.
+- A round that adds a test and rewrote such a line, a round a Taster's or a mutant step's findings sent back, a round a rewind scheduled, and a round that does not start on code are proven red as before: only the Cellarman's code has shown the line wrong.
 
 ## Consequences
-- Code: `sentBackOf` and `proveMapped` in `src/checks/mapped-proof.ts`.
+- Code: `sentBackOf` and `proveMapped` in `src/checks/mapped-proof.ts`, and `sentFromCellarman` in `src/checks/step-commits.ts`.
