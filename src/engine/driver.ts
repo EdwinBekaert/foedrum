@@ -37,7 +37,13 @@ import {
   unconcludedMerge,
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
-import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
+import {
+  type AttemptEnd,
+  type AttemptLimits,
+  type BrewerRunner,
+  leavesCode,
+  type RunningAttempt,
+} from './brewer-runner.ts';
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
@@ -1183,11 +1189,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     ref: AttemptRef,
     end: AttemptEnd,
   ): Promise<{ end: AttemptEnd; tip?: string }> => {
-    const { ending } = end;
-    const kept =
-      ending.kind === 'succeeded' ||
-      (ending.kind === 'blocked' && ending.blockerKind === 'findings');
-    if (!kept || !brews(ref) || worktrees.length === 0) return { end };
+    if (!leavesCode(end.ending) || !brews(ref) || worktrees.length === 0) return { end };
     const state = log.state();
     if (inCheckouts(state, ref.batchId)) return { end };
     const { manager } = repositoryOf(state, ref.batchId, worktrees);

@@ -4,7 +4,12 @@
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine, mergeResults } from '../engine/base-merge.ts';
-import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
+import {
+  type AttemptEnd,
+  type AttemptStart,
+  type BrewerRunner,
+  leavesCode,
+} from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { ranIn } from '../engine/session-resume.ts';
@@ -241,13 +246,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
   ): Promise<AttemptEnd> => {
     // A round that ends blocked on findings is read as a success: the Gauger's next round starts at
     // its tip (ADR 1798d).
-    const { ending } = end;
-    if (
-      ending.kind !== 'succeeded' &&
-      !(ending.kind === 'blocked' && ending.blockerKind === 'findings')
-    ) {
-      return end;
-    }
+    if (!leavesCode(end.ending)) return end;
     const of = protects(ref);
     if (of === undefined) return end;
     const batch = state().batches.get(ref.batchId);
