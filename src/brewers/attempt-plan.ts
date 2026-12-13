@@ -1078,7 +1078,7 @@ const EARLIER_CHANGE_FINDINGS_TEXT = [
   '- Judge an open finding again, as you judge the rest of the change.',
 ].join('\n');
 
-/** One commit a Gauger round left off the branch, as the Cellarman writing the code again is given it. */
+/** One commit of an earlier attempt that the branch does not hold, as the Cellarman writing the code again is given it. */
 export interface LeftOutCommit {
   sha: string;
   subject: string;
@@ -1107,7 +1107,7 @@ export function commitsOfLog(text: string): { sha: string; subject: string; afte
 }
 
 /**
- * The commits the attempts before a rewrite made, left off the branch by a Gauger round, oldest
+ * The commits the attempts before a rewrite made that the branch does not hold, oldest
  * first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
  * when that is past the limit, each commit with its files alone.
  */

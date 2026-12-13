@@ -1000,8 +1000,8 @@ export const Event = z.discriminatedUnion('type', [
     // When the engine decided the attempt ended, by its clock.
     at: Timestamp,
     outcome: StepOutcome,
-    // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
-    // its step end at once the cleanup has removed the branch.
+    // The tip of the branch a brewer's attempt that succeeded or ended blocked on findings
+    // committed on, where the commits of its step end once the cleanup has removed the branch.
     tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),

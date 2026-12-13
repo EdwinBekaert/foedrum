@@ -139,6 +139,14 @@ export interface AttemptEnd {
   wroteOutDoc?: true;
 }
 
+/**
+ * Whether `ending` is one that leaves the code its attempt committed to the Gauger's next round: a
+ * success, or an end blocked on findings (ADR 1798d). The tests guard reads such an end, and the
+ * driver records its branch tip.
+ */
+export const leavesCode = (ending: Ending): boolean =>
+  ending.kind === 'succeeded' || (ending.kind === 'blocked' && ending.blockerKind === 'findings');
+
 export interface RunningAttempt {
   /** Settles once with how the attempt ended. */
   readonly ended: Promise<AttemptEnd>;

@@ -11,6 +11,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { fakeGit } from '../helpers/attempt-worktrees.ts';
 import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -62,6 +63,7 @@ const plansOf = (
   all: Event[],
   loaded = loadedWith([{ name: 'notes', from: 'file:notes.md' }]),
   files: Record<string, OutDocRead> = {},
+  options: Partial<Parameters<typeof createAttemptPlans>[0]> = {},
 ) => {
   const reads: string[] = [];
   const plans = createAttemptPlans({
@@ -83,6 +85,7 @@ const plansOf = (
       },
       makeFolder: () => {},
     },
+    ...options,
   });
   return { plans, reads };
 };
@@ -169,16 +172,18 @@ describe('createAttemptPlans: rebuildInputs makes the inputs a fresh attempt rea
   });
 });
 
-describe('createAttemptPlans: rebuildInputs refuses a brewer whose fresh attempt gets inputs the engine adds', () => {
+describe('createAttemptPlans: rebuildInputs makes the inputs the engine adds to the list of a brewer', () => {
   const asked = [{ name: 'order', from: 'order' }];
   const refusal = /^Error: the brewer "cellarman" gets inputs the engine adds to its list/;
   const rebuild = (fields: Record<string, unknown>) =>
     plansOf(
       events('pale', true, { session, worktree }),
       loadedWith(asked, ['implement'], fields),
+      {},
+      { git: fakeGit().git },
     ).plans.rebuildInputs(ref);
 
-  it('refuses a Taster, the step `implement` here, which reviews through a lens', async () => {
+  it('makes the change of a Taster, the step `implement` here, which reviews through a lens', async () => {
     const loaded = loadRecipes({
       recipes: [
         {
@@ -212,8 +217,19 @@ describe('createAttemptPlans: rebuildInputs refuses a brewer whose fresh attempt
       },
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const { plans } = plansOf(events('pale', true, { session, worktree }), loaded);
-    await assert.rejects(plans.rebuildInputs(ref), refusal);
+    const { plans } = plansOf(
+      events('pale', true, { session, worktree }),
+      loaded,
+      {},
+      {
+        git: fakeGit().git,
+      },
+    );
+    const rebuilt = await plans.rebuildInputs(ref);
+    assert.deepEqual(
+      rebuilt.map(({ name }) => name),
+      ['order', 'lens', 'change'],
+    );
   });
 
   for (const [schema, doc] of [
@@ -221,8 +237,12 @@ describe('createAttemptPlans: rebuildInputs refuses a brewer whose fresh attempt
     ['fining', 'fine.md'],
     ['polishing', 'polish.md'],
   ]) {
-    it(`refuses a brewer whose out doc is of the schema ${schema}`, async () => {
-      await assert.rejects(rebuild({ output: { doc, schema } }), refusal);
+    it(`makes the change of a brewer whose out doc is of the schema ${schema}`, async () => {
+      const rebuilt = await rebuild({ output: { doc, schema } });
+      assert.deepEqual(
+        rebuilt.map(({ name }) => name),
+        ['order', 'change'],
+      );
     });
   }
 
