@@ -422,12 +422,14 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       cleans.length = 0;
       reads = 0;
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(started, [plan('b2')]);
       assert.deepStrictEqual(failures(), [
         { kind: 'batch_failed', batchId: 'b1', pass: 'cleanup' },
       ]);
       assert.deepStrictEqual(cleans, []);
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(cleans, ['b1']);
     });
 
@@ -958,11 +960,13 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       );
       reads = 0;
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(said(), ['failed b1 cleanup boom']);
       store.withTransaction((tx) =>
         tx.putBatchLease({ batchId: 'b1', owner: 'session', expiresAt: at(5) }),
       );
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(said(), ['failed b1 cleanup boom']);
     });
 
@@ -1026,11 +1030,14 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       );
       reads = 0;
       await driver.drive();
+      await driver.cleaning();
       reads = 0;
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(said(), ['failed b1 cleanup boom']);
       throws = false;
       await driver.drive();
+      await driver.cleaning();
       assert.deepStrictEqual(said(), ['failed b1 cleanup boom', 'recovered b1 cleanup']);
     });
 

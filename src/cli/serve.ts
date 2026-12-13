@@ -456,7 +456,15 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let beating: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
   const spent = new Map<string, LoopPart>();
-  const spend = ({ part, batchId, ms }: LoopPart): void => {
+  // The cleanups that ended since they were last said: one ends in a loop or in the pause between
+  // two, so none is part of a loop (ADR 1821).
+  const cleaned: LoopPart[] = [];
+  const spend = (told: LoopPart): void => {
+    if (told.part === 'cleanup') {
+      cleaned.push(told);
+      return;
+    }
+    const { part, batchId, ms } = told;
     const key = JSON.stringify([part, batchId]);
     spent.set(key, {
       part,
@@ -693,6 +701,15 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       run();
       parts.push({ part, ms: clock().getTime() - from });
     };
+    // A cleanup of more than 60 s is a slow loop of its own, said and recorded where it ended.
+    const sayLongCleanups = async (): Promise<void> => {
+      for (const part of cleaned.splice(0)) {
+        const slow = slowLoopOf({ at: clock(), ms: part.ms, parts: [part] });
+        if (slow === undefined) continue;
+        say(slowLoopLine(slow));
+        await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
+      }
+    };
     // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
     // driver and the holder file at once.
     let applied = started;
@@ -758,6 +775,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ...cleanups.splice(0),
       ];
       for (const line of lines) say(line);
+      await sayLongCleanups();
       seen = now;
       // The pause below is no part of the loop.
       parts.push(...spent.values());
@@ -779,6 +797,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       await drawing.pause(intervalMs);
     }
+    // The cleanup under way ends, under the live line that names it; the batches after it are
+    // cleaned by the next start's repair.
+    await driver.cleaning(true);
+    for (const line of cleanups.splice(0)) say(line);
+    await sayLongCleanups();
     // The live line goes before the last line, so the last lines on screen are the lasting ones.
     await drawing.stop();
     // Its deadline bounds the wait; a pass that waits for a tick gets none.
@@ -808,6 +831,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await racking?.settled();
     await merged?.settled();
     await beating;
+    // Also where serve ends on an error: no cleanup runs past the lock.
+    await opened.driver?.cleaning(true);
     // Closing the driver stops its runs and lets the lock go; without one, the lock goes here.
     try {
       closeOpened(opened);
