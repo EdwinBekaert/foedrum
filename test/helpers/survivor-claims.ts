@@ -87,9 +87,20 @@ export const claimEvents = (
 ];
 
 /** What git says `cat-file -t` of a path at Brett's commit; any other path is missing. */
-const kinds: Record<string, GitResult> = { [TEST]: gitOk('blob\n') };
+const kinds: Record<string, GitResult> = {
+  [TEST]: gitOk('blob\n'),
+  'test/unit/other.test.ts': gitOk('blob\n'),
+  'test/helpers/x.ts': gitOk('blob\n'),
+  'test/unit/folder': gitOk('tree\n'),
+  'test/unit/slow.test.ts': {
+    code: null,
+    stdout: '',
+    stderr: 'git timed out after 10000 ms',
+    killed: 'timed-out',
+  },
+};
 
-/** A git whose clone holds `TEST` at Brett's commit and no other path. */
+/** A git whose clone holds the test files of `kinds` at Brett's commit and no other path. */
 export const claimGit: Git = async (_cwd, args) => {
   const place = args.find((arg) => arg.includes(':')) ?? '';
   const [at = '', path = ''] = place.split(/:(.*)/s);
@@ -142,13 +153,14 @@ export const killsSubtraction = (edit: Edited | undefined): TestRunEnd =>
     ? ran({ ...baseline, 'adds two numbers': 'failed' })
     : ran(baseline);
 
-/** A Gauger attempt that ends `succeeded` with an out doc holding `dispositions`. */
+/** A Gauger attempt that ends `succeeded` with an out doc holding `dispositions`, or as `ending` says. */
 export const gaugerAnswering = (
   dispositions: readonly Record<string, string | number>[],
+  ending?: AttemptEnd['ending'],
 ): BrewerRunner => ({
   start: () => ({
     ended: Promise.resolve({
-      ending: {
+      ending: ending ?? {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Answered', dispositions: [...dispositions] },
       },
@@ -170,38 +182,50 @@ export interface ClaimSetup {
   runner: BrewerRunner;
   events?: Event[];
   runs?: (edit: Edited | undefined, scope: TestScope | undefined) => TestRunEnd;
+  /** The text of the mutated file at Brett's commit; the edit is applied to it. */
+  checkedOut?: string;
   map?: MapRead;
   testMap?: () => Promise<MapRead>;
   git?: Git;
   clock?: () => Date;
 }
 
-/** `claimed` around `runner`, over the batch of `events`, and what its runs asked of the fakes. */
+/**
+ * `claimed` around `runner`, over the batch of `events`, and what its runs asked of the fakes: the
+ * trees it opened, each run and the git calls.
+ */
 export const claimsOver = ({
   runner,
   events = claimEvents([survivedAdd]),
   runs = () => ran(baseline),
+  checkedOut = code,
   map = brettMap,
   testMap = async () => map,
   git = claimGit,
   clock = () => new Date(T0),
 }: ClaimSetup) => {
   const edits = new Map<string, Edited | undefined>();
+  const opened: { commit: string; edit?: Edited }[] = [];
   const calls: { edit: Edited | undefined; scope: TestScope | undefined }[] = [];
-  const tree: CommitTree = async (_commit, use, options = {}) => {
+  const asked: (readonly string[])[] = [];
+  const tree: CommitTree = async (commit, use, options = {}) => {
     const path = join('/scratch', String(edits.size + 1));
-    edits.set(
-      path,
+    const edit =
       options.edit === undefined
         ? undefined
-        : { file: options.edit.file, content: options.edit.rewrite(code) },
-    );
+        : { file: options.edit.file, content: options.edit.rewrite(checkedOut) };
+    opened.push({ commit, ...(edit === undefined ? {} : { edit }) });
+    edits.set(path, edit);
     return use(path);
   };
   const testRun: TestRun = async (at, _modules, _deadline, _signal, scope) => {
     const edit = edits.get(at.path);
     calls.push({ edit, scope });
-    return runs(edit, scope);
+    const ended = runs(edit, scope);
+    // As the real runner's end: a run its `testFiles` command scoped names the files it ran.
+    return ended.kind === 'ran' && scope?.files !== undefined
+      ? { ...ended, files: scope.files }
+      : ended;
   };
   const state = fold(events);
   const wrapped = claimed({
@@ -209,6 +233,7 @@ export const claimsOver = ({
     state: () => state,
     git: (cwd, args, options) => {
       if (cwd !== CLONE) throw new Error(`git asked in ${cwd}`);
+      asked.push(args);
       return git(cwd, args, options);
     },
     clone: () => CLONE,
@@ -221,5 +246,5 @@ export const claimsOver = ({
   const limits = { outDoc: { file: 'gauge.md', schema: OutDocFrontmatter }, blocking: false };
   const start = () => wrapped.start({ ref: GAUGE, limits });
   const end = (): Promise<AttemptEnd> => start().ended;
-  return { end, start, calls, progress: wrapped.progress };
+  return { end, start, calls, opened, asked, progress: wrapped.progress };
 };

@@ -3,7 +3,6 @@
 // Brett's survivors may end with no commit when every survivor is answered that way.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { noCommitAnswersOf } from '../../src/brewers/attempt-plan.ts';
 import {
@@ -12,14 +11,12 @@ import {
   settleAttempt,
 } from '../../src/engine/brewer-runner.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event, MutantRecord } from '../../src/schemas/events.ts';
+import type { MutantRecord } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
-import { BASE, BRETT, HEAD, T0 } from '../helpers/brett-mutated.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { claimEvents, GAUGE, survivedAdd, TEST } from '../helpers/survivor-claims.ts';
 
-const TEST = 'test/unit/add.test.ts';
-const place = { file: 'src/add.mjs', line: 1 };
+const place = { file: survivedAdd.file, line: survivedAdd.line };
 
 const frontmatter = (disposition: Record<string, unknown>) => ({
   status: 'done',
@@ -81,77 +78,23 @@ describe('settleAttempt, a round that answers survivors by a named test file', (
   });
 });
 
-const worktree = (stepId: string, commit: string) => ({
-  repo: 'acme/api',
-  path: join('/work', 'acme.api', 'attempts', '12-1', stepId, '1'),
-  branch: `foedrum/12-1/${stepId}/1`,
-  commit,
-});
-
-const deadlineAt = '2026-11-03T12:20:00.000Z';
-
 /** A batch whose step `from` was blocked with findings, and the Gauger's round sent back along them. */
 const roundFrom = (from: string, mutants: readonly MutantRecord[]): Batch => {
-  const ref = { ...BRETT, stepId: from };
-  const events: Event[] = [
-    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'taste', reason: 'l' }),
-    eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'implement', deadlineAt }),
-    eventBuilders['step.started']({
-      batchId: '12-1',
-      stepId: 'implement',
-      at: T0,
-      worktree: worktree('implement', BASE),
-    }),
-    eventBuilders['step.finished']({
-      batchId: '12-1',
-      stepId: 'implement',
-      at: T0,
-      outcome: { kind: 'succeeded', output: null },
-    }),
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
-    eventBuilders['step.started']({ ...ref, at: T0, worktree: worktree(from, HEAD) }),
-    eventBuilders['step.finished']({
-      ...ref,
-      at: T0,
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'blocked (findings): the change has gaps',
-      },
-      ...(mutants.length === 0 ? {} : { mutants: [...mutants] }),
-    }),
-    eventBuilders['step.scheduled']({
-      batchId: '12-1',
-      stepId: 'gauge',
-      deadlineAt,
-      route: { from, why: 'findings' },
-    }),
-  ];
-  const found = fold(events).batches.get('12-1');
+  const found = fold(claimEvents(mutants, { route: { from, why: 'findings' } })).batches.get(
+    '12-1',
+  );
   assert.ok(found, 'the events fold to no batch 12-1');
   return found;
 };
 
-const survivor: MutantRecord = {
-  ...place,
-  description: 'add subtracts',
-  original: 'export const add = (a, b) => a + b;',
-  replacement: 'export const add = (a, b) => a - b;',
-  verdict: { kind: 'survived' },
-  durationMs: 0,
-};
-
 describe('noCommitAnswersOf, a round sent back along Brett’s survivors', () => {
-  const round = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
-
   it('lets a fixed disposition answer a finding with no commit, beside dismissed and pre-existing', () => {
-    const answers = noCommitAnswersOf(roundFrom('brett', [survivor]), round);
+    const answers = noCommitAnswersOf(roundFrom('brett', [survivedAdd]), GAUGE);
     assert.deepStrictEqual([...answers].sort(), ['dismissed', 'fixed', 'pre-existing']);
   });
 
   it('names dismissed and pre-existing alone for a round sent back along a Taster’s findings (regression test)', () => {
-    const answers = noCommitAnswersOf(roundFrom('taste', []), round);
+    const answers = noCommitAnswersOf(roundFrom('taste', []), GAUGE);
     assert.deepStrictEqual([...answers].sort(), ['dismissed', 'pre-existing']);
   });
 });
