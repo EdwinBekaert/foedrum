@@ -220,13 +220,16 @@ const Digest = z.string().regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex char
 
 /**
  * The SHA-256 digests of what a brewer attempt read, never the text (ADR 1192a): its brewer file,
- * each input by name, each comment of the order by id, and each house-yeast rule by id.
+ * each input by name, each comment of the order by id, and each house-yeast rule by id. `maps` names
+ * the base commit of each system map entry its repositories input held, so a rebuild finds the
+ * entries (ADR 1797a); an attempt that read no map has none.
  */
 export const AttemptReads = z.strictObject({
   brewer: Digest,
   inputs: z.array(z.strictObject({ name: NonEmpty, digest: Digest })),
   comments: z.array(HeardComments.extend({ digest: Digest })),
   rules: z.array(z.strictObject({ id: NonEmpty, digest: Digest })),
+  maps: z.array(z.strictObject({ repo: NonEmpty, commit: CommitSha })).optional(),
 });
 export type AttemptReads = z.infer<typeof AttemptReads>;
 

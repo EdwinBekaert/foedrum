@@ -20,9 +20,11 @@ import { checksInput } from '../engine/check-readings.ts';
 import { claimOrderOf } from '../engine/claim-orders.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
+  type Attempt,
   attemptRecipeOf,
   type Batch,
   brewerRefOf,
+  mapEntryKey,
   type Proof,
   proofOf,
   roundRouteOf,
@@ -47,7 +49,7 @@ import {
   heardKey,
   ranIn,
 } from '../engine/session-resume.ts';
-import { LEFT_OUT } from '../engine/state-branch.ts';
+import { LEFT_OUT, outDocPath } from '../engine/state-branch.ts';
 import { entryOf, type MapModules, manifestsAt, modulesOf } from '../engine/system-map.ts';
 import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
@@ -250,9 +252,10 @@ export interface AttemptPlans {
    */
   outDoc(attempt: AttemptRef): string | undefined;
   /**
-   * The inputs a finished attempt read, made again: each out doc of a step input is that of the
-   * attempt it read, from the state branch, without its handover, and the order's comments are those
-   * up to the attempt's `commentsHeard`. Rejects when they cannot be made.
+   * The inputs a finished attempt read, made again from the batch as it stood when the attempt
+   * started: each out doc and the plan is the state branch's copy of the attempt it read, without
+   * its handover, and the order's comments are those up to the attempt's `commentsHeard`. Rejects
+   * when they cannot be made (ADR 1797a).
    */
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
@@ -260,21 +263,56 @@ export interface AttemptPlans {
 /** The tools that run a command: a brewer without one cannot use an install. */
 const shellTools = new Set(['Bash', 'PowerShell']);
 
+/** What a rebuild of a finished attempt reads from the state as it stood when that attempt started. */
+interface Rebuilding {
+  /** When the attempt started, ms since the epoch: the learnings are cut there. */
+  startedAt: number;
+  /** The highest comment id per issue it heard, by `heardKey`. */
+  until: ReadonlyMap<string, number>;
+  /** The base commit of each system map entry its repositories input held. */
+  maps: readonly { repo: string; commit: string }[];
+  /** Where its branch ended, which the cleanup removed with the branch itself. */
+  tip: string | undefined;
+}
+
+type FinishedAttempt = Extract<Attempt, { phase: 'finished' }>;
+
 /**
- * The inputs a rebuild has no state of the original's for: each is read from the batch as it is
- * now, or is the caller's, so a rebuilt list would lack it or hold another text without a sign. A
- * rebuild is refused one only when the original read it.
+ * `batch` as it stood when `original` started: an attempt that finished by then stays as it ended,
+ * one that had started and not finished, `original` among them, is a started attempt, and one
+ * that started later is gone, so a reader of a step's latest attempt finds what the original did.
  */
-const unrebuilt = new Set([
-  'plan',
-  'release',
-  'checks',
-  'earlier-sections',
-  'test-line',
-  'test-changed',
-  'learnings',
-  'older-tests',
-]);
+const asOfStart = (batch: Batch, original: FinishedAttempt): Batch => {
+  const at = Date.parse(original.startedAt);
+  const asOf = (attempt: Attempt): Attempt[] => {
+    if (attempt.phase === 'scheduled' || Date.parse(attempt.startedAt) > at) return [];
+    if (
+      attempt.phase === 'started' ||
+      (attempt !== original && Date.parse(attempt.finishedAt) <= at)
+    ) {
+      return [attempt];
+    }
+    // Its end is not yet: what the phase `started` never holds stays unread behind the phase.
+    const { finishedAt: _, outcome: __, ...ran } = attempt;
+    return [{ ...ran, phase: 'started' }];
+  };
+  return {
+    ...batch,
+    steps: new Map(
+      [...batch.steps].map(([id, step]) => [
+        id,
+        {
+          ...step,
+          attempts: new Map(
+            [...step.attempts.values()].flatMap((attempt) =>
+              asOf(attempt).map((each) => [each.attempt, each] as const),
+            ),
+          ),
+        },
+      ]),
+    ),
+  };
+};
 
 /**
  * The out doc schemas of the brewers whose fresh attempt gets inputs the engine adds to the list of
@@ -381,6 +419,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
 
+  const stateRoot = stateWorktreePath(workRoot);
+
   // The store's word on a learning list's proposals, read when its out doc is.
   const { lessonRepeats } = options;
   const checkOfList =
@@ -419,7 +459,6 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       return text;
     }
     let file = files.read(read.path, MAX_INPUT_BYTES, read.root);
-    const stateRoot = stateWorktreePath(workRoot);
     // A read of the state branch itself has no other copy to fall back to.
     if (file.kind === 'missing' && source.kind === 'out-doc' && read.root !== stateRoot) {
       // The batch's worktrees were cleaned: the state branch's worktree keeps the doc.
@@ -437,7 +476,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       }
     } else if (
       file.kind === 'text' &&
-      source.kind === 'out-doc' &&
+      (source.kind === 'out-doc' || source.kind === 'plan') &&
       read.root === stateRoot &&
       file.text.startsWith(LEFT_OUT)
     ) {
@@ -937,8 +976,27 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   /**
-   * The inputs of a fresh attempt `ref` of `found`, in `worktree`, in the order its prompt gives
-   * them, with the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's.
+   * An input of a past attempt as a rebuild reads it: an out doc or the plan is the state branch's
+   * copy, since the worktree that held it may be gone.
+   */
+  const keptInput = (batch: Batch, input: PlannedInput): PlannedInput => {
+    const { source } = input;
+    const kept =
+      source.kind === 'out-doc'
+        ? keptOutDocOf(batch, source.step)
+        : source.kind === 'plan'
+          ? outDocPath({ batchId: batch.id, stepId: source.step, attempt: source.attempt })
+          : undefined;
+    return kept === undefined
+      ? input
+      : { ...input, read: { kind: 'file', path: join(stateRoot, kept), root: stateRoot } };
+  };
+
+  /**
+   * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
+   * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
+   * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
+   * started, and the list ends where the engine's own inputs begin (ADR 1797a).
    */
   const inputsFor = async (
     batch: Batch,
@@ -946,12 +1004,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     found: StepBrewer,
     worktree: WorktreeRef | { path: string },
     checkouts?: readonly { repo: string; path: string }[],
+    rebuilding?: Rebuilding,
   ): Promise<{
     inputs: PromptInput[];
     houseYeast?: HouseYeastSelection;
     laterRound?: LaterRound;
     earlierFindings?: Reviewed;
     writesAgain?: true;
+    maps?: { repo: string; commit: string }[];
   }> => {
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
     const recipe = attemptRecipeOf(state(), ref) ?? '';
@@ -968,16 +1028,29 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     // A step whose lenses review a plan reads the batch's latest plan and the repositories, where
     // a step of a diff reads the change.
     const planLens = stepLenses[0]?.startsWith('plan/') === true;
-    // The system map, read again where a base moved, when the step reads the repositories.
-    if (planLens || found.brewer.inputs.some(({ from }) => from === 'repositories')) {
-      await refreshMap();
-    }
+    // The system map, read again where a base moved, when the step reads the repositories; a
+    // rebuild reads none and records none, and holds the entries its original's prompt held.
+    const readsMap = planLens || found.brewer.inputs.some(({ from }) => from === 'repositories');
+    if (readsMap && rebuilding === undefined) await refreshMap();
+    const map: State['systemMap'] =
+      rebuilding === undefined
+        ? state().systemMap
+        : new Map(
+            rebuilding.maps.flatMap(({ repo, commit }) => {
+              const entry = state().mapHistory?.get(mapEntryKey(repo, commit));
+              return entry === undefined ? [] : [[repo.toLowerCase(), { commit, entry }] as const];
+            }),
+          );
     const repositories = {
       repositories: options.repositories ?? [],
-      map: state().systemMap,
+      map,
       own: own?.repo,
       ...(checkouts === undefined ? {} : { checkouts }),
     };
+    const maps = (readsMap ? repositories.repositories : []).flatMap(({ repo }) => {
+      const commit = map.get(repo.toLowerCase())?.commit;
+      return commit === undefined ? [] : [{ repo, commit }];
+    });
     const asks = found.brewer.inputs.some(({ from }) => from === 'plan-entry');
     const entry = asks && batch.plan !== undefined ? planEntryText(state(), batch.plan) : undefined;
     const asksRelease = found.brewer.inputs.some(({ from }) => from === 'release');
@@ -995,15 +1068,28 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : { repo: own.repo, command };
     // After a merge of the base on the line to the attempt's head, the batch's own change starts
     // at the base it merged. An attempt that commits has its branch for head, since it merges the
-    // base at its start, after the commit it starts at; any other reads that commit.
+    // base at its start, after the commit it starts at; any other reads that commit. A rebuild's
+    // branch is gone: its head is the tip the original ended at, else the base its own start merge
+    // brought in, else the commit it started at.
+    const commits = found.brewer.produces === 'commits';
+    const ownMerge =
+      rebuilding !== undefined && commits && rebuilding.tip === undefined
+        ? startMergeOf(state(), ref)
+        : undefined;
     const merged =
       own === undefined
         ? undefined
-        : await mergedBaseOnLine(state(), batch.id, {
-            head:
-              found.brewer.produces === 'commits' ? `refs/heads/${attemptBranch(ref)}` : own.commit,
-            isAncestor: isAncestor(own.repo),
-          });
+        : ownMerge?.merged !== undefined
+          ? ownMerge.base
+          : await mergedBaseOnLine(state(), batch.id, {
+              head:
+                rebuilding !== undefined
+                  ? (rebuilding.tip ?? own.commit)
+                  : commits
+                    ? `refs/heads/${attemptBranch(ref)}`
+                    : own.commit,
+              isAncestor: isAncestor(own.repo),
+            });
     const start = own === undefined ? undefined : (merged ?? changeStart(batch, own.repo));
     // The testChanged line from where the change starts, as a check step's first green runs it; a
     // later green reads from the tree an earlier green passed.
@@ -1041,7 +1127,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // Only a brewer that asks for it reads every batch's model text (ADR 0908d) and the Brewery's
       // rules a curation is about (ADR 1189).
       found.brewer.inputs.some(({ from }) => from === 'learnings')
-        ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []))
+        ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
         : undefined,
       options.subOrderLines,
     );
@@ -1055,11 +1141,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
         : []),
     ]) {
-      const text = await textOf(batch, input);
+      const text = await textOf(batch, rebuilding === undefined ? input : keptInput(batch, input));
       inputs.push({ name: input.name, source: input.source, text });
       if (input.source.kind === 'out-doc' && input.source.step === 'map') mapDoc = text;
       if (input.read.kind === 'order') {
-        inputs.push(...(await orderCommentsFor(input.name, batch, { body: text })));
+        const comments =
+          rebuilding === undefined ? { body: text } : { body: text, until: rebuilding.until };
+        inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
       }
     }
     // The base's test files the map's paths, or a sub-order's plan entry's, reach, read at the base
@@ -1092,6 +1180,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         });
       }
     }
+    // What follows is the engine's own: the change, the findings, the rules, the notes of a retry.
+    if (rebuilding !== undefined) return { inputs };
     // A Finer simplifies the change, and Brett mutates it, so each reads it as a Taster of a diff
     // does. Brett after a Taster's round reads only the change since the commit the Brett attempt
     // before it tested, the whole change when the base was merged in since.
@@ -1198,6 +1288,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       ...(laterRound === undefined ? {} : { laterRound }),
       ...(earlier === undefined ? {} : { earlierFindings: reviews }),
       ...(rewrite.length === 0 ? {} : { writesAgain: true as const }),
+      ...(maps.length === 0 ? {} : { maps }),
     };
   };
 
@@ -1209,102 +1300,53 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
    */
   const rebuilt = async (ref: AttemptRef, proofTree?: string) => {
     const batch = state().batches.get(ref.batchId);
-    const original = batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    const step = batch?.steps.get(ref.stepId);
+    const original = step?.attempts.get(ref.attempt);
     const found = brewerOf(ref);
-    const recipe = attemptRecipeOf(state(), ref);
-    // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
+    const session = original?.phase === 'finished' ? original.session : undefined;
+    // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
+    const ranWith =
+      step === undefined || session === undefined ? undefined : checkoutsOf(step, session.id);
+    const folder =
+      ranWith === undefined || session === undefined
+        ? undefined
+        : { path: session.worktree, checkouts: ranWith.checkouts };
     const own = original?.phase === 'finished' ? original.worktree : undefined;
+    const worktree = own ?? folder;
+    // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
     if (
       batch === undefined ||
       original?.phase !== 'finished' ||
-      original.session?.resumes !== undefined ||
+      session?.resumes !== undefined ||
       found === undefined ||
-      recipe === undefined ||
-      own === undefined
+      worktree === undefined
     ) {
       throw new Error(
         `attempt ${ref.stepId}#${ref.attempt} of batch ${ref.batchId} is no finished attempt of a brewer's step that made its own worktree`,
       );
     }
-    // Only an input the original recorded reading: one it was never given (no release in its batch)
-    // leaves nothing to rebuild. An original with no record of its reads is refused for each.
-    const unfilled = found.brewer.inputs.find(
-      ({ from, name }) =>
-        unrebuilt.has(from) && (original.read?.inputs.some((read) => read.name === name) ?? true),
-    );
-    if (unfilled !== undefined) {
-      throw new Error(
-        `the input "${unfilled.name}" is from ${unfilled.from}, which a rebuild cannot make as it was`,
-      );
-    }
+    // The rules a prove attempt reads are those of the repository of its source's own worktree.
     if (
       addsInputs.has(found.brewer.output.schema) ||
-      (found.brewer.houseYeast && proofTree === undefined)
+      (found.brewer.houseYeast && (proofTree === undefined || own === undefined))
     ) {
       throw new Error(
         `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the change, earlier findings, the Brewery's rules), which a rebuild cannot make as they were`,
       );
     }
-    // The batch as it stood when the original started: a step input reads the latest attempt that
-    // had succeeded by then, never one a rewind or a retry added since.
-    const startedAt = Date.parse(original.startedAt);
-    const then: Batch = {
-      ...batch,
-      steps: new Map(
-        [...batch.steps].map(([id, step]) => [
-          id,
-          {
-            ...step,
-            attempts: new Map(
-              [...step.attempts].filter(
-                ([, attempt]) =>
-                  attempt.phase === 'finished' && Date.parse(attempt.finishedAt) <= startedAt,
-              ),
-            ),
-          },
-        ]),
-      ),
-    };
-    const stateRoot = stateWorktreePath(workRoot);
-    const until = new Map((original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id]));
-    const planned = inputsOf(
-      found.brewer.inputs,
-      then,
-      (id, attempt) =>
-        attempt === undefined
-          ? brewers.find(recipe, id)
-          : brewerOf({ batchId: ref.batchId, stepId: id, attempt }),
-      proofTree ?? own.path,
-      found.lenses,
-      undefined,
-      found.choices,
-      false,
-      undefined,
-      undefined,
-      (id) => brewers.has(recipe, id),
-      undefined,
-      claimOrderOf(state(), batch.id).issue,
+    const { inputs } = await inputsFor(
+      asOfStart(batch, original),
+      ref,
+      found,
+      proofTree === undefined ? worktree : { ...worktree, path: proofTree },
+      folder?.checkouts,
+      {
+        startedAt: Date.parse(original.startedAt),
+        until: new Map((original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id])),
+        maps: original.read?.maps ?? [],
+        tip: original.tip,
+      },
     );
-    const inputs: PromptInput[] = [];
-    for (const input of planned) {
-      // The copy on the state branch of the attempt the original read: its worktree may be gone.
-      const read: PlannedInput =
-        input.source.kind === 'out-doc'
-          ? {
-              ...input,
-              read: {
-                kind: 'file',
-                path: join(stateRoot, keptOutDocOf(then, input.source.step)),
-                root: stateRoot,
-              },
-            }
-          : input;
-      const text = await textOf(then, read);
-      inputs.push({ name: input.name, source: input.source, text });
-      if (input.read.kind === 'order') {
-        inputs.push(...(await orderCommentsFor(input.name, batch, { body: text, until })));
-      }
-    }
     // An input the engine added on its own (`retry`, `route`) is in the original's record only: a
     // prompt without it is not the one the original got.
     const made = new Set(inputs.map(({ name }) => name));
@@ -1350,12 +1392,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     );
     const { houseYeast } = options;
     // A brewer with no lens writes the change: it follows every lens's rules.
+    const { own } = ran;
     const rules =
-      ran.found.brewer.houseYeast && houseYeast !== undefined
+      ran.found.brewer.houseYeast && houseYeast !== undefined && own !== undefined
         ? await houseYeastFor(
-            ran.own.repo,
-            changeStart(ran.batch, ran.own.repo),
-            ran.own.commit,
+            own.repo,
+            changeStart(ran.batch, own.repo),
+            own.commit,
             [],
             houseYeast,
           )
@@ -1453,7 +1496,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : [];
       // A review the round took on in this attempt, which its session did not read.
       const joined = joinedRouteOf(batch, ref);
-      const { inputs, houseYeast, laterRound, earlierFindings, writesAgain } =
+      const { inputs, houseYeast, laterRound, earlierFindings, writesAgain, maps } =
         resumes === undefined
           ? proof === undefined
             ? await inputsFor(batch, ref, found, worktree, checkouts)
@@ -1494,7 +1537,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...planned,
         ...(houseYeast === undefined ? {} : { houseYeast }),
         ...(commentsHeard === undefined ? {} : { commentsHeard }),
-        read: readsOf(found, inputs),
+        read: { ...readsOf(found, inputs), ...(maps === undefined ? {} : { maps }) },
       };
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer
