@@ -1,0 +1,372 @@
+// A survivor a round was found to kill with a named test file is killed again by the next Brett
+// attempt, which proposes its mutants afresh and runs that file with the same mutant (#1810), so the
+// survivor does not come back and use up the route's rounds. A fake git, fake scratch trees and a
+// fake test run, as the tests of Brett's own runs have.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import type { TestRun, TestRunEnd, TestScope } from '../../src/checks/check-runner.ts';
+import { mutated } from '../../src/checks/mutant-run.ts';
+import type { AttemptRef } from '../../src/engine/attempt-key.ts';
+import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { answeredSurvivorsBefore } from '../../src/engine/mutant-rounds.ts';
+import type { Event, MutantRecord, SurvivorAnswer } from '../../src/schemas/events.ts';
+import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import {
+  brettEvents,
+  brettMap,
+  CLONE,
+  CODE,
+  DIFF,
+  gitOk,
+  HEAD,
+  T0,
+} from '../helpers/brett-mutated.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { baseline, deadlineAt, ran, survivedAdd } from '../helpers/survivor-claims.ts';
+
+const OWN = 'test/unit/add.test.ts';
+const CLAIMED = 'test/unit/claimed.test.ts';
+
+const at = (stepId: string, attempt: number): AttemptRef => ({ batchId: '12-1', stepId, attempt });
+
+const worktree = (stepId: string, attempt: number) => ({
+  repo: 'acme/api',
+  path: join('/work', 'acme.api', 'attempts', '12-1', stepId, String(attempt)),
+  branch: `foedrum/12-1/${stepId}/${attempt}`,
+  commit: HEAD,
+});
+
+/** The record of a survivor at `line` of `file`, as Brett kept it. */
+const survivor = (fields: Partial<MutantRecord> = {}): MutantRecord => ({
+  ...survivedAdd,
+  ...fields,
+});
+
+const killed = (file: string, line: number, test = CLAIMED): SurvivorAnswer => ({
+  file,
+  line,
+  test,
+  verdict: { kind: 'killed', by: 'adds two numbers' },
+});
+
+interface Round {
+  /** What the Brett attempt of the round recorded, which a blocking step answers with findings. */
+  mutants: MutantRecord[];
+  /** What the Gauger's round after it found. */
+  answers?: SurvivorAnswer[];
+}
+
+/** The batch: each round's Brett attempt blocked on its survivors, the Gauger's answers, and Brett again. */
+const batchOf = (rounds: readonly Round[]): Event[] => [
+  ...brettEvents.slice(0, 5),
+  ...rounds.flatMap(({ mutants, answers = [] }, index): Event[] => {
+    const attempt = index + 1;
+    return [
+      eventBuilders['step.scheduled']({ ...at('brett', attempt), deadlineAt }),
+      eventBuilders['step.started']({
+        ...at('brett', attempt),
+        at: T0,
+        worktree: worktree('brett', attempt),
+      }),
+      eventBuilders['step.finished']({
+        ...at('brett', attempt),
+        at: T0,
+        outcome: {
+          kind: 'failed',
+          retryable: false,
+          reason: 'blocked (findings): the tests let a mutant survive',
+        },
+        mutants,
+      }),
+      eventBuilders['step.scheduled']({
+        ...at('gauge', attempt),
+        deadlineAt,
+        route: { from: 'brett', why: 'findings' },
+      }),
+      eventBuilders['step.started']({
+        ...at('gauge', attempt),
+        at: T0,
+        worktree: worktree('gauge', attempt),
+      }),
+      eventBuilders['step.finished']({
+        ...at('gauge', attempt),
+        at: T0,
+        outcome: { kind: 'succeeded', output: null },
+        ...(answers.length === 0 ? {} : { survivorAnswers: answers }),
+      }),
+    ];
+  }),
+  eventBuilders['step.scheduled']({ ...at('brett', rounds.length + 1), deadlineAt }),
+  eventBuilders['step.started']({
+    ...at('brett', rounds.length + 1),
+    at: T0,
+    worktree: worktree('brett', rounds.length + 1),
+  }),
+];
+
+describe('answeredSurvivorsBefore', () => {
+  it('names the test file of each survivor a later round was found to kill, by the attempt that found it', () => {
+    const other = survivor({ line: 2, replacement: 'export const add = (a, b) => a * b;' });
+    const state = fold(
+      batchOf([
+        { mutants: [survivor()], answers: [killed('src/add.mjs', 1, 'test/unit/one.test.ts')] },
+        { mutants: [other], answers: [killed('src/add.mjs', 2, 'test/unit/two.test.ts')] },
+      ]),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 3)), [
+      {
+        file: 'src/add.mjs',
+        line: 1,
+        original: survivedAdd.original,
+        replacement: survivedAdd.replacement,
+        test: 'test/unit/one.test.ts',
+      },
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        original: other.original,
+        replacement: other.replacement,
+        test: 'test/unit/two.test.ts',
+      },
+    ]);
+  });
+
+  it('takes an answer for the attempt it follows only, never for an earlier one at the same place', () => {
+    // The second round answers line 1, which only the first attempt had as a survivor.
+    const state = fold(
+      batchOf([
+        { mutants: [survivor()] },
+        {
+          mutants: [{ ...survivedAdd, line: 9, verdict: { kind: 'killed', by: 'adds' } }],
+          answers: [killed('src/add.mjs', 1)],
+        },
+      ]),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 3)), []);
+  });
+
+  it('takes no open answer, and none for a survivor whose edit was not recorded', () => {
+    const bare: MutantRecord = {
+      file: 'src/add.mjs',
+      line: 1,
+      description: 'add subtracts',
+      verdict: { kind: 'survived' },
+      durationMs: 0,
+    };
+    const open: SurvivorAnswer = {
+      file: 'src/add.mjs',
+      line: 1,
+      test: CLAIMED,
+      verdict: { kind: 'open', why: 'it survived' },
+    };
+    assert.deepStrictEqual(
+      answeredSurvivorsBefore(
+        fold(batchOf([{ mutants: [survivor()], answers: [open] }])),
+        at('brett', 2),
+      ),
+      [],
+    );
+    assert.deepStrictEqual(
+      answeredSurvivorsBefore(
+        fold(batchOf([{ mutants: [bare], answers: [killed('src/add.mjs', 1)] }])),
+        at('brett', 2),
+      ),
+      [],
+    );
+  });
+
+  it('is empty for an attempt that is not on the batch’s path', () => {
+    const state = fold(batchOf([{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }]));
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 7)), []);
+  });
+});
+
+/** `events` without the end of `stepId`'s attempt: a run that has not finished. */
+const unfinished = (events: readonly Event[], stepId: string, attempt: number): Event[] =>
+  events.filter(
+    (event) =>
+      !(event.type === 'step.finished' && event.stepId === stepId && event.attempt === attempt),
+  );
+
+describe('answeredSurvivorsBefore, a path that holds a run not finished', () => {
+  it('is empty for a batch the state does not hold', () => {
+    const state = fold(batchOf([{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }]));
+    assert.deepStrictEqual(
+      answeredSurvivorsBefore(state, { batchId: '99-9', stepId: 'brett', attempt: 2 }),
+      [],
+    );
+  });
+
+  it('skips a Brett attempt not finished and keeps the one after it', () => {
+    const other = survivor({ line: 2, replacement: 'export const add = (a, b) => a * b;' });
+    const state = fold(
+      unfinished(
+        batchOf([
+          { mutants: [survivor()], answers: [killed('src/add.mjs', 1)] },
+          { mutants: [other], answers: [killed('src/add.mjs', 2, 'test/unit/two.test.ts')] },
+        ]),
+        'brett',
+        1,
+      ),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 3)), [
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        original: other.original,
+        replacement: other.replacement,
+        test: 'test/unit/two.test.ts',
+      },
+    ]);
+  });
+
+  it('takes no answer from a round not finished', () => {
+    const state = fold(
+      unfinished(
+        batchOf([{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }]),
+        'gauge',
+        1,
+      ),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 2)), []);
+  });
+});
+
+const git: Git = async (_cwd, args) => {
+  if (args.includes('diff')) return gitOk(DIFF);
+  if (args.includes('cat-file') && args.includes('-t')) {
+    const path = args.find((arg) => arg.includes(':'))?.split(/:(.*)/s)[1] ?? '';
+    return path.startsWith('test/unit/')
+      ? gitOk('blob\n')
+      : { code: 128, stdout: '', stderr: `fatal: path '${path}' does not exist` };
+  }
+  if (args.includes('cat-file')) return gitOk(CODE);
+  return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
+};
+
+const brettProposing = (mutants: readonly Mutant[]): BrewerRunner => ({
+  start: () => ({
+    ended: Promise.resolve({
+      ending: {
+        kind: 'succeeded',
+        output: {
+          status: 'done',
+          summary: 'Mutants',
+          mutants: mutants.map((each) => ({ ...each, tests: [...each.tests] })),
+        },
+      },
+    }),
+    stop: () => {},
+  }),
+  progress: () => undefined,
+});
+
+/** Brett's second attempt after `rounds`, proposing `proposed`; a mutant dies only when `CLAIMED` runs. */
+const secondAttempt = async (rounds: readonly Round[], proposed: readonly Mutant[]) => {
+  const edits = new Map<string, string | undefined>();
+  const asked: (readonly string[] | undefined)[] = [];
+  const tree: CommitTree = async (_commit, use, options = {}) => {
+    const path = join('/scratch', String(edits.size + 1));
+    edits.set(path, options.edit?.rewrite(CODE));
+    return use(path);
+  };
+  const testRun: TestRun = async (where, _modules, _deadline, _signal, scope?: TestScope) => {
+    const edit = edits.get(where.path);
+    asked.push(scope?.files);
+    const outcome: TestRunEnd =
+      edit?.includes('a - b') === true && scope?.files?.includes(CLAIMED) === true
+        ? ran({ ...baseline, 'adds two numbers': 'failed' })
+        : ran(baseline);
+    return outcome.kind === 'ran' && scope?.files !== undefined
+      ? { ...outcome, files: scope.files }
+      : outcome;
+  };
+  const state = fold(batchOf(rounds));
+  const wrapped = mutated({
+    runner: brettProposing(proposed),
+    state: () => state,
+    mutates: () => true,
+    git,
+    clone: () => CLONE,
+    testMap: async () => brettMap,
+    tree: () => tree,
+    testRun,
+    platform: 'linux',
+    clock: () => new Date(T0),
+  });
+  const limits = { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: false };
+  const ended: AttemptEnd = await wrapped.start({ ref: at('brett', rounds.length + 1), limits })
+    .ended;
+  return { verdicts: ended.mutants?.map(({ verdict }) => verdict.kind), asked };
+};
+
+const proposes = mutantEdit({ tests: [OWN] });
+
+describe('mutated, a survivor an earlier round was found to kill', () => {
+  it('runs the file the round named with the same mutant, and kills it', async () => {
+    const { verdicts, asked } = await secondAttempt(
+      [{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }],
+      [proposes],
+    );
+    assert.deepStrictEqual(verdicts, ['killed']);
+    // Sorted with Brett's own file, and the unmutated run of the pair first.
+    assert.deepStrictEqual(asked, [
+      [OWN, CLAIMED],
+      [OWN, CLAIMED],
+    ]);
+  });
+
+  it('survives, running its own file alone, when nothing was found to kill it', async () => {
+    const { verdicts, asked } = await secondAttempt([{ mutants: [survivor()] }], [proposes]);
+    assert.deepStrictEqual(verdicts, ['survived']);
+    assert.deepStrictEqual(asked, [[OWN], [OWN]]);
+  });
+
+  // Each of the five parts of its place that must agree, one of them off at a time.
+  const cases: [string, Round][] = [
+    [
+      'an answer that left the finding open',
+      {
+        mutants: [survivor()],
+        answers: [
+          { file: 'src/add.mjs', line: 1, test: CLAIMED, verdict: { kind: 'open', why: 'x' } },
+        ],
+      },
+    ],
+    [
+      'a survivor in another file',
+      { mutants: [survivor({ file: 'src/other.mjs' })], answers: [killed('src/other.mjs', 1)] },
+    ],
+    [
+      'a survivor on another line',
+      { mutants: [survivor({ line: 2 })], answers: [killed('src/add.mjs', 2)] },
+    ],
+    [
+      'a survivor of another original line',
+      {
+        mutants: [survivor({ original: 'export const sub = (a, b) => a - b;' })],
+        answers: [killed('src/add.mjs', 1)],
+      },
+    ],
+    [
+      'a survivor of another replacement',
+      {
+        mutants: [survivor({ replacement: 'export const add = (a, b) => a * b;' })],
+        answers: [killed('src/add.mjs', 1)],
+      },
+    ],
+  ];
+  for (const [what, round] of cases) {
+    it(`adds no file for ${what}`, async () => {
+      const { verdicts, asked } = await secondAttempt([round], [proposes]);
+      assert.deepStrictEqual(verdicts, ['survived']);
+      assert.deepStrictEqual(asked, [[OWN], [OWN]]);
+    });
+  }
+});

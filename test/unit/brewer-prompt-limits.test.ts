@@ -97,8 +97,14 @@ const noFindingsBack = 'no Taster findings come back to it in the default recipe
 const noDispositions = {
   dispositions: noFindingsBack,
   'dispositions.file': noFindingsBack,
+  'dispositions.test': noFindingsBack,
   'dispositions.why': noFindingsBack,
 };
+
+// The test file a `fixed` disposition names for a survivor is a path the brewer copies from the
+// repository, so it cannot shorten it.
+const testFileCopied =
+  "it names the repository's own test file and cannot shorten it; no prompt states its cap";
 
 // Every default brewer may end its out doc with a handover.
 const handover: readonly Limit[] = [
@@ -165,6 +171,7 @@ const brewers: Record<string, Expected> = {
     unstated: {
       'dispositions.file':
         "it copies the Taster's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+      'dispositions.test': testFileCopied,
     },
   },
   'finer-fine': {
@@ -201,6 +208,7 @@ const brewers: Record<string, Expected> = {
     unstated: {
       'dispositions.file':
         "it copies the Taster's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+      'dispositions.test': testFileCopied,
     },
   },
   gauger: {
@@ -213,7 +221,8 @@ const brewers: Record<string, Expected> = {
       ['tests', MAX_TEST_NAME, 'characters'],
       ['regressionTests', MAX_TEST_NAME, 'characters'],
     ],
-    unstated: noDispositions,
+    // The Gauger answers Brett's survivors, so it writes the `test` of a `fixed` disposition.
+    unstated: { ...noDispositions, 'dispositions.test': testFileCopied },
   },
   // Its proposals' sources, text and scope; the engine builds the question, so no `questions` field.
   cropper: {
