@@ -114,6 +114,12 @@ export interface AttemptWorktrees {
    */
   tip(ref: AttemptRef): Promise<string>;
   /**
+   * The commit `base` (a ref such as `origin/main`) is at in the clone now, read with no fetch: the
+   * tip the fetch of `create` just left, which a base merge takes instead of fetching the base a
+   * second time. Throws when `base` is no commit of the clone.
+   */
+  baseTip?(base: string): Promise<string>;
+  /**
    * Fetches the clone's remote, one fetch at a time with `create`'s: a plan's check reads a base
    * the clone has no ref of yet. Throws when the fetch fails.
    */
@@ -314,6 +320,11 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     const resolved = await git(clone, args);
     return resolved.code === 0 ? resolved.stdout.trim() : undefined;
   };
+  const baseCommit = async (base: string): Promise<string> => {
+    const resolved = await commitOf(base);
+    if (resolved === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
+    return resolved;
+  };
 
   // Whether the clone has the object: exit 0 says it does, 1 that it does not, and any other end is
   // git failing. The bare sha has no `^{commit}`, which makes git end 128 for a missing object, and
@@ -467,9 +478,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     async create(ref, base) {
       attemptBranch(ref);
       await fetchOnce();
-      const resolved = await commitOf(base);
-      if (resolved === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
-      return attach(ref, { kind: 'new', base: resolved });
+      return attach(ref, { kind: 'new', base: await baseCommit(base) });
     },
     async recreate(ref, commit) {
       attemptBranch(ref);
@@ -495,6 +504,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       }
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
+    baseTip: baseCommit,
     async tip(ref) {
       const branch = attemptBranch(ref);
       const tip = await commitOf(`refs/heads/${branch}`);

@@ -47,6 +47,11 @@ export interface FakeWorktreesOptions {
   refuseCheckout?: (ref: AttemptRef, target: Target) => string | undefined;
   /** Makes `clean` throw, as when git cannot list the worktrees. */
   cleanFails?: string;
+  /**
+   * The tip of the base as the fetch of `create` left it in the clone: given, the manager has
+   * `baseTip`, which reads it with no fetch; without it, it has none, as a manager that cannot.
+   */
+  baseTip?: (base: string) => string;
 }
 
 export interface FakeWorktrees extends AttemptWorktrees {
@@ -79,6 +84,7 @@ export const fakeWorktreeMerge = (merged = 'c'.repeat(40)): WorktreeMerge => {
 
 export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees => {
   const { root = join('work', 'acme.app', 'attempts'), commit = FAKE_COMMIT } = options;
+  const { baseTip: tipAt } = options;
   const calls: WorktreeCall[] = [];
   /** The branches of the worktrees this fake made or gave back: the only ones `tip` can read. */
   const made = new Set<string>();
@@ -132,6 +138,13 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       if (options.makeCheckouts === true) mkdirSync(path, { recursive: true });
       return { path, commit: target.kind === 'new' ? commit : target.commit };
     },
+    ...(tipAt === undefined
+      ? {}
+      : {
+          async baseTip(base: string): Promise<string> {
+            return tipAt(base);
+          },
+        }),
     async clean(claims, scope = {}): Promise<CleanReport> {
       calls.push({ kind: 'clean', claims, scope });
       if (options.cleanFails !== undefined) throw new Error(options.cleanFails);
