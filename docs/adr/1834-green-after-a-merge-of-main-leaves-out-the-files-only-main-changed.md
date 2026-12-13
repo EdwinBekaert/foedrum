@@ -10,17 +10,18 @@ It never dropped a test; it cost a whole-suite run after each merge of main that
 
 ## Decision
 - **`testChanged` may hold `{merged}`, which a check step replaces with the base of main the checked tip holds**: the base the batch merged last on the line to the step's branch, else where the batch started (`planChecks`, `testChangedLine`, `src/checks/gravity.ts`; the check runner's `run`, `src/checks/check-runner.ts`). Where nothing names it, as in the Gauger's and the Cellarman's `test-changed` input, it is `{base}` itself.
-- **Foedrum's own `testChanged` takes it as `--merged <commit>`** (`scripts/test-changed.ts`, `planTestChanged`): from the files changed since `--base` it leaves out each file main changed between the base `--base` holds and `--merged` (`git diff --name-only <base>...<merged>`) that the working tree holds as `--merged` has it (absent from `git diff --name-only <merged>`) (`affectedByChange`, `scripts/affected-tests.ts`).
-- **A file both main and the batch changed stays in**: the tip holds it apart from main's text. So does a file main changed whose merge into the batch's own earlier change no green tested yet, and every untracked file.
+- **Foedrum's own `testChanged` takes it as `--merged <commit>`** (`scripts/test-changed.ts`, `planTestChanged`): from the files changed since `--base` it leaves out each file main changed between the base `--base` holds and `--merged` (`git diff --name-only <base>...<merged>`) that the batch never changed: not by `--base`, against the base of main it holds (absent from `git diff --name-only <merged>...<base>`), and not since, as the working tree holds it as `--merged` has it (absent from `git diff --name-only <merged>`) (`onlyMainChanged`, `affectedByChange`, `scripts/affected-tests.ts`).
+- **A file both main and the batch changed stays in**: the tip holds it apart from main's text. So does a file the batch changed or deleted before the passing tree that main changed too, even when the merge resolved it as main's text: the tests that read it last ran the batch's text, so main's is new to them. So does every untracked file.
 - **With no merge after the passing tree, or after a green that failed, nothing changes**: `<base>...<merged>` is then empty, since `--merged` is `--base` or a commit `--base` already holds.
 - **A change main brought that cannot be read runs every test file, saying why**, as any unread change does.
 
 ## Consequences
 - Brewery 325-1's shape, a passing green, then a merge of main that changes a file reaching every test, then a batch change to one src file, runs that file's closest tests, not the whole suite.
-- A file the batch changed is left out only when the tip holds it exactly as main's merged base has it and main changed it: the batch's text of that file is then main's, which main's own checks ran.
+- A file is left out only when main changed it and the batch's commits never did: it differs from the passing tree only by main's change, and its tip text is main's, which main's own checks ran beside the rest of main.
 - A repository whose `testChanged` does not name `{merged}` runs as before.
 - The lines the script prints as untested after its run are still read from `--base`, so after a merge they may name lines main added; green's own uncovered-line check reads only the lines the batch added (ADR 1477).
-- Foedrum's Brewery adds `--merged {merged}` to its `testChanged` line once this is merged: a hand step, since a line that names `{merged}` before the engine replaces it fails as a base that is no full commit id.
+- Foedrum's Brewery adds `--merged {merged}` to its `testChanged` line by hand, in this order: merge this change, update the engine and restart serve, wait until every running batch's branch holds the new `scripts/test-changed/core.ts` (a merge of main into it), then edit `foedrum.jsonc`.
+  An engine that does not replace `{merged}` passes it on as text, and a worktree whose branch holds the old script refuses `--merged` as an unknown option; that hits the Gauger's and the Cellarman's `test-changed` runs as well as green, since their line carries `--merged <base>`.
 
 ## Alternatives considered
 - **The check runner lists the batch's own changed files and passes them.** It needs a third placeholder that carries a file list, which a long change would push past a command line's length on Windows, and every repository's `testChanged` would have to read such a list.

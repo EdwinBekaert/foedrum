@@ -1,8 +1,8 @@
 // `node scripts/test-changed.ts --base <commit> [--merged <commit>]`: runs the test files closest
 // to the change since the commit, the files only main changed since then left out when --merged
-// names the base the tip holds, not the whole chain npm run check -- --base follows, with a TAP report in
-// .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
-// line (docs/design/checks/check-steps.md).
+// names the base the tip holds, not the whole chain npm run check -- --base follows, with a TAP
+// report in .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's
+// testChanged line (docs/design/checks/check-steps.md).
 // The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run
 // it prints the changed lines no test ran (untestedReport); the exit code is the run's. In a brewer's
 // session the run waits for a check slot first (src/cli/test-run-gate.ts).

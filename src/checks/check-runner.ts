@@ -293,9 +293,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
 
   /**
    * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
-   * place of the test, `merged` the base its tip holds, and its `kinds` right after it; a scratch tree's run is `belowNormal` and may
-   * run its own `testLine`; a `mergedTree` run takes the repository's `testMerged` when it has one,
-   * since nothing reads the coverage of that run (ADR 1818).
+   * place of the test, `merged` the base its tip holds, and its `kinds` right after it; a scratch
+   * tree's run is `belowNormal` and may run its own `testLine`; a `mergedTree` run takes the
+   * repository's `testMerged` when it has one, since nothing reads the coverage of that run
+   * (ADR 1818).
    */
   const checksOf = async (
     refs: readonly CheckRef[],

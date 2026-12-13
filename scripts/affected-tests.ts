@@ -76,8 +76,10 @@ const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<s
 };
 
 /**
- * The files main changed between the base `base` holds and `merged` that the working tree holds as
- * `merged` has them: main's change alone, which no commit of the batch's touched since `base`.
+ * The files main changed between the base `base` holds and `merged` that the batch never changed:
+ * not by `base`, against the base of main it holds, and not since, as the working tree holds each
+ * as `merged` has it. A file the batch changed before `base` stays in even when a merge took
+ * main's text, since the tests that read it then ran the batch's.
  */
 const onlyMainChanged = async (
   git: OkGit,
@@ -85,11 +87,12 @@ const onlyMainChanged = async (
   base: string,
   merged: string,
 ): Promise<Set<string>> => {
-  const [main, apart] = await Promise.all([
+  const [main, before, apart] = await Promise.all([
     output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', `${base}...${merged}`]),
+    output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', `${merged}...${base}`]),
     output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', merged]),
   ]);
-  const ours = new Set(paths(apart));
+  const ours = new Set([...paths(before), ...paths(apart)]);
   return new Set(paths(main).filter((path) => !ours.has(path)));
 };
 
