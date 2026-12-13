@@ -1704,6 +1704,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const gauger = (stepId: string, attempt: number) =>
         brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
+      // A round a findings route or a repeated failure brought back answers or commits.
+      const cellarmanStep = cellarman?.steps.get(ref.stepId);
+      const sentBack =
+        cellarmanStep !== undefined && roundRouteOf(cellarmanStep, ref.attempt) !== undefined;
       return {
         ...attemptLimits(
           found.brewer,
@@ -1726,7 +1730,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
-        ...(cellarman || found.brewer.output.schema === GAUGE
+        ...((cellarman && (!sentBack || failedCheck !== undefined)) ||
+        found.brewer.output.schema === GAUGE
           ? { mayCommitNothing: true as const }
           : {}),
       };

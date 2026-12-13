@@ -76,8 +76,10 @@ export interface AttemptLimits {
    */
   afterCommittedRound?: true;
   /**
-   * For the Gauger and the Cellarman, in every round: a `done` with no commit succeeds, since the
-   * red proof, the Taster of the tests and his quick checks on his tip judge what the round left.
+   * For the Gauger in every round, and for the Cellarman in a round no route brought back or one a
+   * failed check's first failure did: a `done` with no commit succeeds, since the red proof, the
+   * Taster of the tests and his quick checks on his tip judge what the round left. A `fixed`
+   * disposition with no commit contradicts itself and stops.
    */
   mayCommitNothing?: true;
   /**
@@ -490,7 +492,9 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
         frontmatter,
         limits.findingsRoute,
         limits.answers,
-        limits.afterCommittedRound === true || limits.mayCommitNothing === true,
+        limits.afterCommittedRound === true ||
+          (limits.mayCommitNothing === true &&
+            !dispositionsOf(frontmatter).some(({ disposition }) => disposition === 'fixed')),
       );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };

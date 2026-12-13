@@ -7,7 +7,7 @@ A Gauger round that starts on code (ADR 1798b) may find its tests already there,
 Stopping the batch on a divergence for it made a person end it by hand, though the red proof after the Gauger and the quick checks on the Cellarman's tip judge what it left.
 
 ## Decision
-- A `done` with no commit succeeds for the Gauger and the Cellarman in every round of theirs, the plan's limits carrying `mayCommitNothing`. Every other brewer that produces commits keeps the divergence of ADR 0074, and a count git could not make or a rewritten start commit still stops the batch.
+- A `done` with no commit succeeds for the Gauger in every round of his, and for the Cellarman in a round no route brought back or one a check's first failure did, the plan's limits carrying `mayCommitNothing`. A `fixed` disposition with no commit stops, since it contradicts the round. A Cellarman round a findings route or a repeated failure brought back answers its findings as ADR 1415 says or commits. Every other brewer that produces commits keeps the divergence of ADR 0074, and a count git could not make or a rewritten start commit still stops the batch.
 - A Cellarman round that commits nothing runs the repository's quick checks on the tip of his branch, as the checks before a brewer's end run on a round with commits. A check that fails there keeps today's stop, the divergence, and is not sent back, since he has no commit of his own to fix; the failed check's reading goes to the attempt's receipt.
 - The Gauger's and the Cellarman's prompts say to end `done` with no commit when the order is clear and the work is already in place, and `blocked` as `unchanged` when a person has to look at the order again.
 
