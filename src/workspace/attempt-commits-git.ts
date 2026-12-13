@@ -8,16 +8,23 @@ import { messageOf } from '../platform/errors.ts';
 import { isCommitSha, noCommitSha } from '../schemas/store.ts';
 import { openBranchPush } from './branch-push-git.ts';
 import { inClone, isAncestorIn } from './clone-git.ts';
-import { type Git, gitFailure } from './git.ts';
+import { type Git, type GitResult, gitFailure } from './git.ts';
+
+/** A merge of the batch's base the engine made, as the ledger recorded it: the base tip and the commit. */
+export interface BaseMerge {
+  base: string;
+  merged: string;
+}
 
 /**
- * Counts the commits on `branch` in `clone` after `since`; never throws, git's failure is
- * `uncounted`.
+ * Counts the commits on `branch` in `clone` after `since`, leaving out the engine's `merges` of the
+ * batch's base that lie on it and what they brought; never throws, git's failure is `uncounted`.
  */
 export type CountCommits = (
   clone: string,
   branch: string,
   since: string,
+  merges: readonly BaseMerge[],
   signal?: AbortSignal,
 ) => Promise<CommitsSeen>;
 
@@ -35,11 +42,18 @@ const unsafe = (since: string, branch: string): string | undefined => {
   return undefined;
 };
 
+/**
+ * A merge is the base's only when the ledger recorded it: its commit says so, never its parents or
+ * its resolution, which a brewer's own merge of the same tip shares.
+ */
 export const countCommits =
   (shared: Git): CountCommits =>
-  async (clone, branch, since, signal) => {
+  async (clone, branch, since, recorded, signal) => {
     const git = inClone(shared);
-    const refused = unsafe(since, branch);
+    const unfit = recorded
+      .flatMap(({ base, merged }) => [base, merged])
+      .find((each) => !isCommitSha(each));
+    const refused = unsafe(since, branch) ?? (unfit === undefined ? undefined : noCommitSha(unfit));
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };
     const tip = `refs/heads/${branch}`;
     const options = signal === undefined ? {} : { signal };
@@ -48,15 +62,46 @@ export const countCommits =
     } catch (error) {
       return { kind: 'uncounted', reason: messageOf(error) };
     }
-    const listed = await git(clone, ['rev-list', '--count', `${since}..${tip}`], options);
-    if (listed.code !== 0) {
-      return { kind: 'uncounted', reason: `git rev-list failed: ${gitFailure(listed)}` };
+    const uncounted = (result: GitResult): CommitsSeen => ({
+      kind: 'uncounted',
+      reason: `git rev-list failed: ${gitFailure(result)}`,
+    });
+    // The revisions go through stdin: a base that grew by hundreds of commits passes the length a
+    // command line may have on Windows.
+    const countOf = async (revisions: readonly string[]): Promise<number | CommitsSeen> => {
+      const listed =
+        revisions.length === 1
+          ? await git(clone, ['rev-list', '--count', ...revisions], options)
+          : await git(clone, ['rev-list', '--count', '--stdin'], {
+              ...options,
+              stdin: `${revisions.join('\n')}\n`,
+            });
+      if (listed.code !== 0) return uncounted(listed);
+      const count = listed.stdout.trim();
+      if (!/^\d+$/.test(count)) {
+        return {
+          kind: 'uncounted',
+          reason: `git rev-list gave no count: ${JSON.stringify(count)}`,
+        };
+      }
+      return Number(count);
+    };
+    const range = `${since}..${tip}`;
+    // A recorded merge counts only where it lies on the line after the start: another attempt's
+    // merge, or one before the start, hides nothing.
+    let left = new Set<string>();
+    const tips = new Set<string>();
+    if (recorded.length > 0) {
+      const listed = await git(clone, ['rev-list', '--merges', range], options);
+      if (listed.code !== 0) return uncounted(listed);
+      const onLine = new Set(listed.stdout.split('\n'));
+      const found = recorded.filter(({ merged }) => onLine.has(merged));
+      left = new Set(found.map(({ merged }) => merged));
+      // A tip's history is every commit its merge brought; the merge itself is taken off after.
+      for (const { base } of found) tips.add(base);
     }
-    const count = listed.stdout.trim();
-    if (!/^\d+$/.test(count)) {
-      return { kind: 'uncounted', reason: `git rev-list gave no count: ${JSON.stringify(count)}` };
-    }
-    return { kind: 'counted', count: Number(count) };
+    const count = await countOf([range, ...[...tips].map((each) => `^${each}`)]);
+    return typeof count === 'number' ? { kind: 'counted', count: count - left.size } : count;
   };
 
 /** The paths an attempt's commits changed and left, or why git could not list them. */
