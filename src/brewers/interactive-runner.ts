@@ -241,10 +241,12 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       );
       if (commits !== undefined) facts.commits = commits;
       const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
+      // No quick check runs on a session's tip, so its done with no commit is no done that they hold.
+      const { mayCommitNothing: _, ...held } = limits;
       // Scanned for secrets on the attempt's branch, and a plan's paths read, as for every run.
       const ending = await touchesChecked(
         deps.touches,
-        await scannedIfDone(deps.scan, facts, limits, plan, new AbortController().signal),
+        await scannedIfDone(deps.scan, facts, held, plan, new AbortController().signal),
         plan.touches,
       );
       return { ending, ...outDoc, ...readings };

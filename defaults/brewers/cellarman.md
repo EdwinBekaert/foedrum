@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 34,
+  "version": 35,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -55,7 +55,7 @@ Before you write any code, when there is a {tests} input, find each test it name
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Get these kinds right before you end.** The review after the pull request opens found these in changes the Tasters passed, so check each against your change: old stored data (does the store keep what a later step needs, and do old events still parse and replay as they did, never as a false sign); the order of reads, races and locks (is a text read before its time, so an edit between two reads is never scanned again; is a lock held while a whole log is parsed); size and growth (a list or an input with no cap, or a hard limit that a growing repository will pass); model or person text reaching GitHub, a path or a command without the repository's filter for it (such as `withoutSecrets` for a pull request body); each checkbox under What to build in the order and each doneWhen of the plan entry left unmet, or an item that a record claims built but the code does not do; a recipe shape the change does not handle (such as a step that chooses proposals inside a parallel group).
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it, so that no review has to find it again.
-- **Nothing to change.** When the input does not say what to do, or the order needs a person to look at it again, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. When the order is clear and its code is already in place and passes, so you have nothing to commit, end done with no commit instead: Foedrum runs the repository's quick checks on the tip of your branch, and a failing one stops the batch.
+- **Nothing to change.** When the input does not say what to do, or the order needs a person to look at it again, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. When the order is clear and its code is already in place and passes, so you have nothing to commit, end done with no commit instead: Foedrum runs the repository's quick checks on the tip of your branch, and a failing one stops the batch. A round {route} brought back is no such round: answer each finding below, or commit.
 
 Follow the repository's conventions.
 

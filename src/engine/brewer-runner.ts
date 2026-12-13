@@ -76,10 +76,10 @@ export interface AttemptLimits {
    */
   afterCommittedRound?: true;
   /**
-   * For the Gauger in every round, and for the Cellarman in a round no route brought back or one a
-   * failed check's first failure did: a `done` with no commit succeeds, since the red proof, the
-   * Taster of the tests and his quick checks on his tip judge what the round left. A `fixed`
-   * disposition with no commit contradicts itself and stops.
+   * For the Gauger and the Cellarman in a round no route brought back: a `done` with no commit
+   * succeeds, since the red proof, the Taster of the tests and his quick checks on his tip judge
+   * what the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
+   * a route brought back answers each finding or commits.
    */
   mayCommitNothing?: true;
   /**
@@ -332,8 +332,8 @@ export function noCommitStop(since: string, summary: string): Ending {
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`:
  * without one its work never reached the task tree, so a human sees why. No commit is due when a
  * Finer says there was nothing to simplify, when a findings route brought it back and it dismissed
- * every finding, or when it may commit nothing: the Gauger's and the Cellarman's round, a guard
- * hand-over's retry too.
+ * every finding, or when it may commit nothing: a round of the Gauger's or the Cellarman's that no
+ * route brought back, a guard hand-over's retry too.
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },

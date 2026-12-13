@@ -1695,7 +1695,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
         );
       // The Cellarman is the brewer whose out doc is the pull request's and who holds the tests
-      // guard. A round of his or of the Gauger's may end done with no commit.
+      // guard. A round of his or of the Gauger's that no route brought back may end done with no
+      // commit.
       const cellarman =
         found.brewer.output.schema === PULL_REQUEST &&
         found.brewer.guards.includes('testsUnchanged')
@@ -1704,10 +1705,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const gauger = (stepId: string, attempt: number) =>
         brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
-      // A round a findings route or a repeated failure brought back answers or commits.
-      const cellarmanStep = cellarman?.steps.get(ref.stepId);
+      // A round a route brought back answers each finding or commits.
+      const routedStep = batch?.steps.get(ref.stepId);
       const sentBack =
-        cellarmanStep !== undefined && roundRouteOf(cellarmanStep, ref.attempt) !== undefined;
+        routedStep !== undefined && roundRouteOf(routedStep, ref.attempt) !== undefined;
       return {
         ...attemptLimits(
           found.brewer,
@@ -1730,8 +1731,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
-        ...((cellarman && (!sentBack || failedCheck !== undefined)) ||
-        found.brewer.output.schema === GAUGE
+        ...((cellarman || found.brewer.output.schema === GAUGE) && !sentBack
           ? { mayCommitNothing: true as const }
           : {}),
       };
