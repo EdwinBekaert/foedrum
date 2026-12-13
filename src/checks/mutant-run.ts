@@ -12,12 +12,14 @@ import {
   mutantRoundBefore,
   mutantRoundSinceMerge,
 } from '../engine/mutant-rounds.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import {
+  type BaselineRecord,
   MAX_MUTANT_TEXT,
   MOST_RECORDED_MUTANTS,
   type MutantRecord,
@@ -274,15 +276,13 @@ export const unmutatedRuns = (
 
 /**
  * What a mutant's `run` says against the unmutated run's reports: its own deadline `until` kills
- * it, the step's, `lastEnd`, says nothing. A survivor's `confirming` run of the whole check may
- * leave out its files, so there a test that no longer reports does not kill it.
+ * it, the step's, `lastEnd`, says nothing.
  */
 export const verdictOfRun = (
   run: TestRunEnd,
   { until, lastEnd }: { until: number; lastEnd: number },
   before: readonly MappedReport[],
   module: string,
-  confirming = false,
 ): RunMutantVerdict => {
   if (run.kind === 'unrun') return notJudged(run.why);
   const { reading } = run;
@@ -292,14 +292,7 @@ export const verdictOfRun = (
       : notJudged("the step's deadline came before its run ended");
   }
   if (reading.result !== 'exited') return notJudged(`its test check ended ${reading.result}`);
-  const judged = judgeRun(
-    before,
-    run.reports,
-    module,
-    reading.exitCode !== 0,
-    undefined,
-    !confirming,
-  );
+  const judged = judgeRun(before, run.reports, module, reading.exitCode !== 0);
   // A test's name is the run's text: one of blanks only is said so.
   if (judged.kind === 'killed') {
     return { kind: 'killed', by: keptName(judged.by) || '(a name of blanks)' };
@@ -484,8 +477,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
 
   /**
    * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
-   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place as soon as
-   * the run ends, so a throw keeps what ran.
+   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place and each
+   * unmutated run's into `baselines` as soon as the run ends, so a throw keeps what ran.
    */
   const judge = async (
     { ref, limits }: AttemptStart,
@@ -493,18 +486,21 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     signal: AbortSignal,
     records: MutantRecord[],
     ranFor: number[],
+    baselines: BaselineRecord[],
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     // An out doc whose mutants cannot be read proposes none, as an empty list does.
     const proposed = mutantsOf(end.ending.output) ?? [];
     const earlier = mutantRoundBefore(state(), ref);
     if (proposed.length === 0 && earlier === undefined) return end;
-    const attempt = state()
-      .batches.get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt);
-    // A Brewery order's read-only attempt has checkouts, and no worktree to run.
-    const worktree = attempt?.phase === 'started' ? attempt.worktree : undefined;
+    const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
+    const attempt = step?.attempts.get(ref.attempt);
+    // A Brewery order's read-only attempt has checkouts, and no worktree to run. A resumed attempt
+    // records none of its own: it runs in the one its session started in.
+    const worktree =
+      attempt?.phase === 'started' && step !== undefined
+        ? ranIn(step, attempt)?.worktree
+        : undefined;
     if (attempt === undefined || worktree === undefined) return end;
     const { repo, commit } = worktree;
     // The base merged on the line to the commit; a round from before that merge is no round: the
@@ -587,11 +583,16 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     };
 
     // Each set of files runs unmutated once: the mutant's run is compared with it, and timed by it.
-    const unmutatedOf = unmutatedRuns((files) => runIn(lastEnd, undefined, files), clock, lastEnd);
-
-    // The unmutated whole check, run once when the first survivor needs it: a survivor's
-    // confirming run is judged against it, since it runs tests its files leave out.
-    let entire: TestRunEnd | undefined;
+    const unmutatedOf = unmutatedRuns(
+      async (files) => {
+        const started = clock().getTime();
+        const run = await runIn(lastEnd, undefined, files);
+        baselines.push({ durationMs: Math.max(0, clock().getTime() - started) });
+        return run;
+      },
+      clock,
+      lastEnd,
+    );
 
     for (const each of checked) {
       const { mutant } = each;
@@ -646,27 +647,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const module = areaOf(change.modules, mutant.file, foldCase)?.module ?? '';
       const run = await runIn(until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
-      let judged = verdictOfRun(run, { until, lastEnd }, baseline.run.reports, module);
-      // A mutant that survives its files is run again on the whole test check, until the step's
-      // deadline, when its files are fewer than the check: a test outside its files may kill it,
-      // and one that ends it leaves the mutant not judged, never survived. That run is judged
-      // against the unmutated whole check, so a test that already failed kills nothing.
-      if (judged.kind === 'survived' && baseline.run.files !== undefined) {
-        if (clock().getTime() >= lastEnd) {
-          judged = notJudged("the step's deadline came before its confirming run could start");
-        } else {
-          entire ??= await runIn(lastEnd);
-          const whole = baselineOf(entire, 'the whole-check baseline');
-          if ('why' in whole) judged = notJudged(whole.why);
-          else {
-            const confirm = await runIn(lastEnd, edit);
-            ranFor[place] = Math.max(0, clock().getTime() - now);
-            const last = { until: lastEnd, lastEnd };
-            judged = verdictOfRun(confirm, last, whole.run.reports, module, true);
-          }
-        }
-      }
-      record(judged);
+      // A mutant its own test files do not catch survives: a test further off that would catch it is
+      // no test of this code (ADR 1808).
+      record(verdictOfRun(run, { until, lastEnd }, baseline.run.reports, module));
     }
     // The verdicts kept from earlier rounds are cut, oldest first, to what the step's event holds.
     const cut = Math.max(0, kept.length + records.length - MOST_RECORDED_MUTANTS);
@@ -716,8 +699,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   ): Promise<AttemptEnd> => {
     const records: MutantRecord[] = [];
     const ranFor: number[] = [];
+    const baselines: BaselineRecord[] = [];
+    // The unmutated runs go on the end however judging ended.
+    const recorded = (judgedEnd: AttemptEnd): AttemptEnd =>
+      baselines.length === 0 ? judgedEnd : { ...judgedEnd, baselines };
     try {
-      return await judge(start, end, signal, records, ranFor);
+      return recorded(await judge(start, end, signal, records, ranFor, baselines));
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
@@ -727,7 +714,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const mutants = proposed.map((mutant, index) =>
         recordOf(mutant, mutant.line, why, ranFor[index]),
       );
-      return { ...end, mutants };
+      return recorded({ ...end, mutants });
     }
   };
 

@@ -6,6 +6,7 @@ import type {
   Answer,
   AskedReview,
   AttemptReads,
+  BaselineRecord,
   CheckoutRef,
   ClaudeReport,
   CoverageListing,
@@ -253,6 +254,8 @@ export type Attempt =
       mutants?: readonly MutantRecord[];
       /** The claims of its out doc that a test file catches a survivor, with what the engine found. */
       survivorAnswers?: readonly SurvivorAnswer[];
+      /** A Brett attempt's unmutated runs, in the order they ran. */
+      baselines?: readonly BaselineRecord[];
     };
 
 export interface Input {
@@ -1522,6 +1525,7 @@ function apply(state: State, event: Event): State {
           ...(event.survivorAnswers === undefined
             ? {}
             : { survivorAnswers: event.survivorAnswers }),
+          ...(event.baselines === undefined ? {} : { baselines: event.baselines }),
         };
       });
       if (event.outcome.kind !== 'succeeded') return next;

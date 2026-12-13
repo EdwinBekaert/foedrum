@@ -4,6 +4,7 @@
 
 import type {
   AttemptReads,
+  BaselineRecord,
   CoverageListing,
   GravityReading,
   HeardComments,
@@ -117,6 +118,8 @@ export interface AttemptEnd {
   mutants?: readonly MutantRecord[];
   /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
   survivorAnswers?: readonly SurvivorAnswer[];
+  /** A Brett attempt's unmutated runs, in the order they ran. */
+  baselines?: readonly BaselineRecord[];
   /** The house-yeast rules the attempt's plan gave it. */
   houseYeast?: HouseYeastSelection;
   /** The highest comment id per issue the attempt's plan told it. */

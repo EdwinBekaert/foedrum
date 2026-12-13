@@ -9,9 +9,11 @@ import { type GaugerSources, gaugerFixes } from '../../src/cli/gauger-findings.t
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
-import { recipeChosenBy } from '../helpers/events.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
+  at,
   onTest,
   stopAfterGauger,
   stopWithOpenFindings,
@@ -115,6 +117,103 @@ describe('which fixes are about a test file the Gauger committed (ADR 0506)', ()
     reads = [];
     assert.deepStrictEqual(await fixed(open, all, { recipes: fakeRecipes({}) }), []);
     assert.deepStrictEqual(reads, []);
+  });
+
+  it("marks a finding about a test file of any round of the Gauger, and none about the Cellarman's code between them", async () => {
+    reads = [];
+    const secondFrom = '4'.repeat(40);
+    const secondTip = '5'.repeat(40);
+    const secondFile = 'spec/second.spec.ts';
+    const added = (file: string) =>
+      `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1 @@\n+x\n`;
+    const answers: Record<string, string> = {
+      [`${from}..${tip}`]: added(committed),
+      [`${secondFrom}..${secondTip}`]: added(secondFile),
+      [`${from}..${secondTip}`]:
+        added(committed) + added(secondFile) + added('spec/cellarman.spec.ts'),
+    };
+    const [ordered, chosen, scheduled, started, finished, ...rest] = stopAfterGauger({ from, tip });
+    assert.ok(ordered && chosen && scheduled && started && finished);
+    // Round 2, sent back by the Cellarman's findings route, started where the Cellarman's code ended.
+    const round = { batchId: 'b1', stepId: 'gauge', attempt: 2 };
+    const state = stateOf([
+      ordered,
+      chosen,
+      scheduled,
+      started,
+      finished,
+      eventBuilders['step.scheduled']({
+        ...round,
+        deadlineAt: at,
+        route: { from: 'implement', why: 'findings' },
+      }),
+      eventBuilders['step.started']({
+        at,
+        ...round,
+        worktree: {
+          repo: 'acme/api',
+          path: '/w/gauge2',
+          branch: 'foedrum/b1/gauge/2',
+          commit: secondFrom,
+        },
+      }),
+      eventBuilders['step.finished']({
+        at,
+        ...round,
+        outcome: { kind: 'succeeded', output: null },
+        tip: secondTip,
+      }),
+      ...rest,
+    ]);
+    const git: GaugerSources['git'] = async (_cwd, args) => {
+      reads.push(args.join(' '));
+      const answer = args.includes('diff') ? answers[`${args.at(-3)}..${args.at(-2)}`] : undefined;
+      return answer === undefined
+        ? { code: 128, stdout: '', stderr: 'no such thing' }
+        : { code: 0, stdout: answer, stderr: '' };
+    };
+    const files = [
+      about(committed),
+      about(secondFile),
+      about('spec/cellarman.spec.ts'),
+      about('spec/older.spec.ts'),
+    ];
+    assert.deepStrictEqual(await fixed(files, [1, 2, 3, 4], { git }, state), [1, 2]);
+    const asked = reads.filter((read) => read.includes(' diff '));
+    assert.equal(asked.length, 2);
+    assert.ok(asked.every((read) => !read.includes(`${from} ${secondTip}`)));
+  });
+
+  describe('after a rewind of the batch to the Taster at the Gauger’s tip', () => {
+    const rewound = () =>
+      stateOf([
+        ...stopAfterGauger({ from, tip }),
+        eventBuilders['batch.rewound']({
+          batchId: 'b1',
+          toStepId: 'taste',
+          by: 'maintainer',
+          via: 'terminal',
+          shas: { 'acme/api': tip },
+        }),
+      ]);
+    /** The sources with git answering ancestry from `history`: a commit it lacks fails git. */
+    const placing = (history: Parents): Partial<GaugerSources> => ({
+      git: gitOnHistory(history, sources().git).git,
+    });
+
+    it('marks the findings about the Gauger’s test files once git places its round before the rewind: regression test', async () => {
+      reads = [];
+      assert.deepStrictEqual(
+        await fixed(open, all, placing(lineOf(from, tip)), rewound()),
+        [1, 2, 3],
+      );
+    });
+
+    it('marks none when git cannot place the Gauger’s round before the rewind', async () => {
+      reads = [];
+      // The history lacks the start of the round, so `merge-base` fails for it.
+      assert.deepStrictEqual(await fixed(open, all, placing(lineOf(tip)), rewound()), []);
+    });
   });
 
   it('marks none when the batch’s Gauger has not succeeded, and reads no git', async () => {

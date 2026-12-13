@@ -99,10 +99,23 @@ export const baseMergeTarget = (
   keep = false,
 ): EffectTarget => ({
   find: async (_key, signal) => {
+    // A merge found in the worktree is the base's only when the base's tip, fetched by the engine,
+    // holds what it merged: a resumed session's worktree may hold a merge the brewer made itself,
+    // which the tests guard must never take for the base's (ADR 1798c).
+    const ofBase = async (commit: string): Promise<boolean> => {
+      const tip = await push.baseTip(base, signal);
+      return commit === tip || (await push.isAncestor(commit, tip, signal));
+    };
     if (keep) {
       const pending = await worktree.pending(path, signal);
       if (pending !== undefined) {
-        return { result: { base: pending.tip, kept: keptOf(pending.files) } satisfies MergeResult };
+        if (await ofBase(pending.tip)) {
+          return {
+            result: { base: pending.tip, kept: keptOf(pending.files) } satisfies MergeResult,
+          };
+        }
+        // The brewer's own merge in progress: aborted, so the engine merges the base itself.
+        await worktree.abort(path, signal);
       }
     }
     const head = await worktree.head(path, signal);
@@ -112,7 +125,7 @@ export const baseMergeTarget = (
       return undefined;
     }
     const [first, second, ...more] = await worktree.parents(path, head, signal);
-    if (first !== start || second === undefined || more.length > 0) {
+    if (first !== start || second === undefined || more.length > 0 || !(await ofBase(second))) {
       if (keep) return undefined;
       throw new Error(
         `The worktree ${path} moved from ${start} to ${head}, which is no merge of it`,

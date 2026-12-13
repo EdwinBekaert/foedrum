@@ -2042,6 +2042,25 @@
             ],
             "additionalProperties": false
           }
+        },
+        "baselines": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "durationMs"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

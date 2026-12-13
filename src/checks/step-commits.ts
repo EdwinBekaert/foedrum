@@ -33,28 +33,110 @@ export const firstWorktree = (batch: Batch, stepId: string) =>
     .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
     .find((each) => each !== undefined);
 
+/** The commits from `from` to `to`: one round of a step. */
+export interface CommitRange {
+  from: string;
+  to: string;
+}
+
+/** The rounds of a step, oldest first: at least one. */
+export type Rounds = readonly [CommitRange, ...CommitRange[]];
+
+/** Git's answer whether `commit` is on the line to `of`; rejects when git cannot say. */
+export type IsAncestor = (commit: string, of: string) => Promise<boolean>;
+
 /**
- * The commits of step `stepId`, from where its first attempt started to the tip its latest success
- * recorded, which outlives the branches; a success before the latest rewind ends where the rewind
- * put the repository, as a person may rewind past its tip.
+ * What of `round` a rewind that put the repository at `put` leaves, asked of git: the round is gone
+ * when `put` is its start or before it; whole when `put` is at or after its tip; cut at `put` when
+ * that lies inside it. When `put` lies on another line than its tip, an earlier rewind cut it: it
+ * ends at the latest of the `earlier` rewinds' commits, newest first, that lies inside it on the
+ * line to `put`, and is gone when none does.
  */
-export function stepCommits(
+const leftBy = async (
+  { from, to }: CommitRange,
+  put: string,
+  earlier: readonly string[],
+  isAncestor: IsAncestor,
+): Promise<CommitRange[]> => {
+  if (from === put || !(await isAncestor(from, put))) return [];
+  if (await isAncestor(to, put)) return [{ from, to }];
+  if (await isAncestor(put, to)) return [{ from, to: put }];
+  for (const cut of earlier) {
+    if (
+      cut !== from &&
+      (await isAncestor(from, cut)) &&
+      (await isAncestor(cut, to)) &&
+      (await isAncestor(cut, put))
+    ) {
+      return [{ from, to: cut }];
+    }
+  }
+  return [];
+};
+
+/**
+ * The commits of step `stepId`, one range per round that succeeded: from where the round started to
+ * the tip it recorded, which outlives the branches, so the code another step committed between two
+ * rounds lies in none. The rules are docs/design/checks/red-proof.md's (ADR 1798a).
+ */
+export async function stepCommits(
   batch: Batch,
   stepId: string,
-): { from: string; to: string } | undefined {
-  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  const worktree = firstWorktree(batch, stepId);
-  const from = worktree?.commit;
-  const done = attempts.findLast(succeeded);
-  const rewound =
-    done === undefined || inCurrentRun(batch, stepId, done.attempt)
-      ? undefined
-      : Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
-          ([repo]) => repo.toLowerCase() === worktree?.repo.toLowerCase(),
-        )?.[1];
-  const to = rewound ?? done?.tip;
-  return from === undefined || to === undefined ? undefined : { from, to };
+  isAncestor: IsAncestor,
+): Promise<Rounds | undefined> {
+  const step = batch.steps.get(stepId);
+  if (step === undefined) return undefined;
+  const path = batch.path ?? [];
+  const rounds: (CommitRange & { at: number })[] = [];
+  for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
+    const from = startOf(step, attempt);
+    if (from === undefined || tip === undefined) continue;
+    // A round run again from the same commit replaces it and the rounds after it: a rewind dropped them.
+    const again = rounds.findIndex((round) => round.from === from);
+    if (again !== -1) rounds.splice(again);
+    const start = roundStartOf(step, attempt);
+    rounds.push({
+      from,
+      to: tip,
+      at: path.findIndex((each) => each.stepId === stepId && each.attempt === start),
+    });
+  }
+  const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
+  // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
+  const shaOf = ({ shas }: Batch['rewinds'][number]) =>
+    Object.entries(shas).find(([each]) => each.toLowerCase() === repo)?.[1];
+  const last = batch.rewinds.at(-1);
+  const put = last === undefined ? undefined : shaOf(last);
+  const earlier = batch.rewinds
+    .slice(0, -1)
+    .map(shaOf)
+    .filter((sha): sha is string => sha !== undefined)
+    .reverse();
+  // The rewound step's next attempt starts at `put`: a round it or an attempt after it began is of
+  // the run after the rewind, and git is not asked about it. Before that attempt started, the run
+  // before ends where the rewind recorded it.
+  const next = batch.rewindAttempt;
+  const scheduled = path.findIndex(
+    ({ stepId: id, attempt }) => id === next?.stepId && attempt === next.attempt,
+  );
+  const runBefore = scheduled === -1 ? (batch.runFrom ?? 0) : scheduled;
+  const left: CommitRange[] = [];
+  for (const { at, ...range } of rounds) {
+    const kept =
+      put === undefined || at >= runBefore
+        ? [range]
+        : await leftBy(range, put, earlier, isAncestor);
+    left.push(...kept);
+  }
+  const [first, ...rest] = left;
+  return first === undefined ? undefined : [first, ...rest];
 }
+
+/** From the first round's start to the last round's tip: where the step's commits begin and end. */
+export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
+  from: first.from,
+  to: (rest.at(-1) ?? first).to,
+});
 
 /**
  * Whether attempt `attempt`'s round was sent back by a findings route, or by the failed route of the
@@ -79,13 +161,15 @@ export function sentBackByCellarman(
  * The round of step `stepId` its latest success ends, when it was sent back
  * (`sentBackByCellarman`), with the first round's red tests and commits; or the round a rewind with
  * a note scheduled (ADR 1639), with the red tests of the run before and no first round, since it
- * rewrites that run's tests; else undefined.
+ * rewrites that run's tests; else undefined. A rewind's round with no note is named only when
+ * `withoutNote` is set, and says `noted: false`: it is the caller's to prove (ADR 1798b).
  */
 export function sentBackRound(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
-): { from: string; redTests: readonly string[]; first?: { from: string; to: string } } | undefined {
+  withoutNote = false,
+): { from: string; redTests: readonly string[]; first?: CommitRange; noted?: false } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const wins = [...step.attempts.values()].filter(succeeded);
@@ -95,7 +179,7 @@ export function sentBackRound(
   if (first === undefined || done === undefined) return undefined;
   // A round that is its own first round has no red tests before it to keep, but a rewound one's run
   // before.
-  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done);
+  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done, withoutNote);
   if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
   const from = startOf(step, done.attempt);
   const firstFrom = startOf(step, first.attempt);
@@ -109,21 +193,27 @@ export function sentBackRound(
 }
 
 /**
- * The round `done` ends, when a rewind with a note scheduled it, with the red tests of the latest
- * success of the run before; else undefined.
+ * The round `done` ends, when a rewind scheduled it with a note, or with none when `withoutNote`,
+ * with the red tests of the latest success of the run before; else undefined.
  */
 const rewoundRound = (
   batch: Batch,
   step: Step,
   wins: readonly Succeeded[],
   done: Succeeded,
-): { from: string; redTests: readonly string[] } | undefined => {
+  withoutNote: boolean,
+): { from: string; redTests: readonly string[]; noted?: false } | undefined => {
   const before = wins.findLast(({ attempt }) => !inCurrentRun(batch, step.id, attempt));
   const from = startOf(step, done.attempt);
   if (before === undefined || from === undefined) return undefined;
-  if (batch.rewinds.at(-1)?.note === undefined) return undefined;
+  const noted = batch.rewinds.at(-1)?.note !== undefined;
+  if (!noted && !withoutNote) return undefined;
   if (!inRewindRound(batch, step.id, done.attempt)) return undefined;
-  return { from, redTests: gaugeOf(before.outcome.output)?.tests ?? [] };
+  return {
+    from,
+    redTests: gaugeOf(before.outcome.output)?.tests ?? [],
+    ...(noted ? {} : { noted: false }),
+  };
 };
 
 /** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
@@ -151,7 +241,7 @@ const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 export async function readDiff(
   git: Git,
   cwd: string,
-  range: { from: string; to: string },
+  range: CommitRange,
   options: { signal?: AbortSignal; paths?: readonly string[]; removedAt?: boolean } = {},
 ): Promise<{ files: DiffFile[] } | { error: string }> {
   const { signal, paths = [], removedAt = false } = options;
@@ -184,9 +274,34 @@ export async function readDiff(
   return { files: parseDiff(result.stdout, removedAt) };
 }
 
-/** The paths of the files of `diff` the change leaves in place: those it did not delete. */
-export const keptPaths = (diff: readonly DiffFile[]): string[] =>
-  diff.flatMap(({ newPath }) => (newPath === undefined ? [] : [newPath]));
+/** The files changed in each of `rounds`, one after the other: a file two rounds changed is there twice. */
+export async function readRounds(
+  git: Git,
+  cwd: string,
+  rounds: Rounds,
+  options: Parameters<typeof readDiff>[3] = {},
+): Promise<{ files: DiffFile[] } | { error: string }> {
+  const files: DiffFile[] = [];
+  for (const range of rounds) {
+    const read = await readDiff(git, cwd, range, options);
+    if ('error' in read) return read;
+    files.push(...read.files);
+  }
+  return { files };
+}
+
+/**
+ * The paths of the files of `diff`, in order, the change leaves in place: each once, and none that
+ * a later change in it deleted.
+ */
+export const keptPaths = (diff: readonly DiffFile[]): string[] => {
+  const kept = new Set<string>();
+  for (const { oldPath, newPath } of diff) {
+    if (oldPath !== undefined) kept.delete(oldPath);
+    if (newPath !== undefined) kept.add(newPath);
+  }
+  return [...kept];
+};
 
 /** The text of `path` at `commit`, read in `cwd`, the repository's clone; or why not. */
 export async function readFileAt(

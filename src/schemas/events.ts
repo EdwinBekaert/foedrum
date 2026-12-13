@@ -594,6 +594,10 @@ export const MutantRecord = z.strictObject({
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
+/** One unmutated run of a Brett attempt: how long it took, setup included, for the engine's time. */
+export const BaselineRecord = z.strictObject({ durationMs: Count });
+export type BaselineRecord = z.infer<typeof BaselineRecord>;
+
 /**
  * What the engine found of a brewer's claim that a test file catches a survivor (ADR 1810): the
  * survivor's place, the file named, and whether it killed the mutant, by the first test that failed,
@@ -1027,6 +1031,8 @@ export const Event = z.discriminatedUnion('type', [
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
     // The claims of a brewer's out doc that a test file catches a survivor, with what the engine found.
     survivorAnswers: z.array(SurvivorAnswer).min(1).max(MOST_DISPOSITIONS).optional(),
+    // Its unmutated runs, one per set of test files a round ran, in the order they ran.
+    baselines: z.array(BaselineRecord).min(1).max(MOST_MUTANTS).optional(),
   }),
   z.strictObject({
     type: z.literal('input.received'),

@@ -21,6 +21,7 @@ import type {
   WaitCondition,
 } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { baselineRecord, withBaselines } from '../helpers/baselines.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
@@ -506,6 +507,25 @@ describe('decide finish', () => {
     assert.deepStrictEqual(
       decision.kind === 'accepted' && decision.events[0],
       finished(final, 'plan', 1, { coverage }),
+    );
+  });
+
+  it("records the baseline runs of a Brett attempt beside its mutants, for the engine's time (#1816)", () => {
+    const mutants = [
+      {
+        file: 'src/add.mjs',
+        line: 1,
+        description: 'add subtracts',
+        verdict: { kind: 'survived' },
+        durationMs: 20_000,
+      },
+    ] as const;
+    const baselines = [baselineRecord(60_000), baselineRecord(30_000)];
+    const command = { ...finish(succeeded), mutants } as Command;
+    const decision = decide(fold(brewing()), withBaselines(command, baselines), context);
+    assert.deepStrictEqual(
+      decision.kind === 'accepted' && decision.events[0],
+      finished(succeeded, 'plan', 1, withBaselines({ mutants: [...mutants] }, baselines)),
     );
   });
 
