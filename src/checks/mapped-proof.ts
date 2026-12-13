@@ -148,7 +148,7 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
   );
 
 /** A sent-back round before `roundAddsTest` answers: where its worktree started, and its change. */
-type StartedRound = { from: string } & Omit<SentBackRound, 'addsTest'>;
+type StartedRound = { from: string; rewrites: boolean } & Omit<SentBackRound, 'addsTest'>;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
@@ -374,7 +374,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const changesKind =
       sentBack !== undefined &&
       kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
-    const round =
+    const started =
       sentBack === undefined
         ? undefined
         : {
@@ -394,6 +394,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 (path) => areaOf(modules, path, foldCase)?.module,
               ),
           };
+    // A correction of the first round's line is proven by passing only while it adds no test.
+    const round = sentBack?.rewrites === true && started?.addsTest === true ? undefined : started;
     const verdict = judgeMapped({
       reports: judged,
       unreported,
@@ -459,6 +461,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
+    let rewrites = false;
     if (firstRound !== undefined) {
       const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
       if ('error' in firstChange) {
@@ -467,7 +470,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           `the commits of step ${of} cannot be read: ${firstChange.error}`,
         );
       }
-      if (rewritesFirstRound(changed.files, firstChange.files)) return undefined;
+      rewrites = rewritesFirstRound(changed.files, firstChange.files);
+      // Only a findings-routed round on code may correct a line: the Cellarman's code ran it (ADR 1798f).
+      if (rewrites && !(onCode && round.first !== undefined)) return undefined;
     }
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
@@ -488,7 +493,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { from: round.from, diff: changed.files, held, redTests: round.redTests, onCode };
+    return {
+      from: round.from,
+      diff: changed.files,
+      held,
+      redTests: round.redTests,
+      onCode,
+      rewrites,
+    };
   };
 
   /** A red proof of what step `of` committed. */
