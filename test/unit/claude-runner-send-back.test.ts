@@ -466,12 +466,17 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
   const said = outDoc({ status: 'done', summary: 'Nothing to change' });
 
   it('runs the quick checks on his tip, and ends done when they pass', async () => {
-    const { starts, checked, runner } = setup({ commits: nothing, outDocs: [said] });
+    // Git lists no changed file for a round with no commit: lint and format have no file to read.
+    const { starts, checked, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+    });
     const end = await runner.start(cellarman).ended;
     assert.equal(starts.length, 1);
     assert.deepEqual(
       checked.map(({ command }) => command.split(' ')[0]),
-      ['tsc', 'biome', 'node'],
+      ['tsc', 'node'],
     );
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
@@ -479,11 +484,15 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
   it('keeps the divergence stop when a check fails on his tip', async () => {
     const { checked, runner } = setup({
       commits: nothing,
+      changed: { kind: 'listed', paths: [] },
       outDocs: [said],
-      failing: (command) => command.startsWith('biome lint'),
+      failing: (command) => command.startsWith('node'),
     });
     const end = await runner.start(cellarman).ended;
-    assert.ok(checked.length > 0, 'no check ran');
+    assert.deepEqual(
+      checked.map(({ command }) => command.split(' ')[0]),
+      ['tsc', 'node'],
+    );
     assert.deepEqual(end.ending, {
       kind: 'blocked',
       blockerKind: 'divergence',
