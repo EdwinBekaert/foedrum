@@ -287,7 +287,7 @@ interface Rebuilding {
   tip: string | undefined;
 }
 
-type FinishedAttempt = Extract<Attempt, { phase: 'finished' }>;
+type StartedAttempt = Exclude<Attempt, { phase: 'scheduled' }>;
 
 /**
  * `batch` as it stood when `original` started: an attempt that finished by then stays as it ended,
@@ -295,7 +295,7 @@ type FinishedAttempt = Extract<Attempt, { phase: 'finished' }>;
  * that started later is gone, so a reader of a step's latest attempt finds what the original did.
  * The commits the batch started at are those of the attempts that are left, as the fold takes them.
  */
-const asOfStart = (batch: Batch, original: FinishedAttempt): Batch => {
+const asOfStart = (batch: Batch, original: StartedAttempt): Batch => {
   const { starts: _starts, ...unstarted } = batch;
   const at = Date.parse(original.startedAt);
   const asOf = (attempt: Attempt): Attempt[] => {
@@ -1377,21 +1377,27 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const batch = state().batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
     const first = startedBy(batch, ref);
-    const original = step?.attempts.get(first.attempt);
+    const began = step?.attempts.get(first.attempt);
+    // A deadline or a stall may have stopped the attempt that began the session before it finished.
+    const original =
+      began?.phase === 'finished' ||
+      (first.attempt !== ref.attempt && began?.phase === 'started' && began.limitStopped === true)
+        ? began
+        : undefined;
     const found = brewerOf(first);
-    const session = original?.phase === 'finished' ? original.session : undefined;
+    const session = original?.session;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
     const checkouts =
       step === undefined || session === undefined
         ? undefined
         : checkoutsOf(step, session.id)?.checkouts;
-    const own = original?.phase === 'finished' ? original.worktree : undefined;
+    const own = original?.worktree;
     const worktree =
       own ??
       (checkouts === undefined || session === undefined ? undefined : { path: session.worktree });
     if (
       batch === undefined ||
-      original?.phase !== 'finished' ||
+      original === undefined ||
       found === undefined ||
       worktree === undefined
     ) {
@@ -1415,7 +1421,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         startedAt: Date.parse(original.startedAt),
         until: highestHeard(commentsReadBy(batch, ref)),
         maps: original.read?.maps ?? [],
-        tip: original.tip,
+        tip: original.phase === 'finished' ? original.tip : undefined,
       },
     );
     // The answers its session was given before it are the one engine-added input a resumed source's

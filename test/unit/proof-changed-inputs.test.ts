@@ -726,3 +726,41 @@ describe('a proof of a resumed source that a later attempt of its session follow
     assert.doesNotMatch(option, CHANGED);
   });
 });
+
+describe('a proof of a resumed source whose session began with an attempt stopped at its deadline (ADR 1797c)', () => {
+  /** note#1 ran past its deadline, so it recorded no read; note#2 resumed its session and succeeded. */
+  const stopped = (brewer: string): Event[] => [
+    ...ordered(),
+    ...ran('draft', 1, { from: 9, to: 10, commit: base, session: draftSession }),
+    ...ran('note', 1, { from: 11, commit: head, session: noteSession }),
+    eventBuilders['batch.stuck']({
+      batchId: '12-1',
+      reason: { kind: 'deadline_passed', stepId: 'note', deadlineAt },
+      options: ['retry', 'cancel'],
+      remindAt: deadlineAt,
+      at: hour(12),
+    }),
+    ...ran(
+      'note',
+      2,
+      { from: 14, to: 15, commit: head, session: noteSession, resumes: true },
+      { inputs: [{ name: 'retry', digest: digestOf('it stopped') }] },
+      brewer,
+    ),
+    ...proving(2),
+  ];
+
+  it('runs with the inputs its first attempt read', async () => {
+    const planned = await planOf(stopped('b'.repeat(64)));
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    assert.ok(textsOf(planned.prompt, 'order').includes(body), planned.prompt);
+  });
+
+  it('names no input as changed, as the first attempt recorded none to compare with', async () => {
+    const events = stopped(await brewerDigestOf());
+    const planned = await planOf(events);
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, CHANGED);
+  });
+});

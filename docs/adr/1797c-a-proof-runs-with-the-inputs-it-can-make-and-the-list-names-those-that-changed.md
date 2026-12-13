@@ -13,6 +13,7 @@ A prove attempt that rebuilds its source's inputs then never ran, and the learni
 - **A rebuild refuses only what it cannot read:** a source the store does not hold, an input over the limit, a path segment that is unsafe, a git read that fails, and a brewer that reads the Brewery's rules with no proof tree.
 - **A resumed source is rebuilt from the first attempt of its session,** the one that made the worktree, or for a Brewery order the checkouts, it ran in: its inputs as that attempt read them, the answers given before the source, and the order's comments up to the highest id any attempt of the session up to the source heard.
   What an attempt after the source was told or given is no part of it.
+  That first attempt may have been stopped at its deadline or a stall: it recorded no read and no comment mark, so the proof runs with its inputs as they stood at its start, and the list compares no input, as there is no read of the session's first inputs to compare with.
 - **The hold of ADR 1192f** checks the comments of that same mark, so a comment only the session's first attempt heard holds the proof.
 - **The list names each changed input.**
   The option of a rule compares the proof's read with its source's, and for a resumed source with the reads of the session's attempts up to it together, each counted once, and ends in `<name> changed since` for each input whose digest differs, an input the proof could not make included.

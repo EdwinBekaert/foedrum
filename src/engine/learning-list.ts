@@ -295,11 +295,20 @@ const latestProof = (
 
 /**
  * What the source `ran` of `step` read: a resumed attempt's session holds what the attempts of it
- * before read, so their reads count with its own, each once (ADR 1797c).
+ * before read, so their reads count with its own, each once (ADR 1797c). None when the attempt that
+ * began the session recorded no read, as a limit stop leaves it: what the session first read is unknown.
  */
 const readBy = (step: Step, ran: Finished): AttemptReads | undefined => {
   const { read, session } = ran;
   if (read === undefined || session?.resumes === undefined) return read;
+  const [began] = [...step.attempts.values()].flatMap((each) =>
+    each.phase !== 'scheduled' &&
+    each.session?.id === session.id &&
+    each.session.resumes === undefined
+      ? [each.read]
+      : [],
+  );
+  if (began === undefined) return undefined;
   const earlier = [...step.attempts.values()].flatMap((each) =>
     each.phase === 'finished' &&
     each.attempt < ran.attempt &&
