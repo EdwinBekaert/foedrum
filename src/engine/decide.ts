@@ -28,6 +28,7 @@ import {
   type StuckOption,
   type StuckReason,
   type Surface,
+  type SurvivorAnswer,
   type UnreportedTests,
   type Usage,
   type WaitCondition,
@@ -268,6 +269,8 @@ export type EngineCommand =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
+      survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
       baselines?: readonly BaselineRecord[];
       /** What claude reported in its init event, when it came. */
@@ -972,6 +975,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     coverage,
     unreported,
     mutants,
+    survivorAnswers,
     baselines,
     claude,
     receipt,
@@ -1031,6 +1035,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(unreported === undefined ? {} : { unreported }),
     ...(coverage === undefined ? {} : { coverage }),
     ...(mutants === undefined || mutants.length === 0 ? {} : { mutants: [...mutants] }),
+    ...(survivorAnswers === undefined ? {} : { survivorAnswers: [...survivorAnswers] }),
     ...(baselines === undefined ? {} : { baselines: [...baselines] }),
     ...(claude === undefined ? {} : { claude }),
     ...(receipt === undefined ? {} : { receipt }),

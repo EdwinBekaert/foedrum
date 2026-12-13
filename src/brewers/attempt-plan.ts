@@ -33,6 +33,7 @@ import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
+import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import type { BrewerOnStep, Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
@@ -1435,7 +1436,8 @@ export function findingsRouteOf(
  * The dispositions that answer a finding of attempt `ref`'s findings route with no commit:
  * `not-this-changes` for the one finding of a round sent back for its failing checks, which the
  * engine then reruns, none when no rerun follows; `dismissed` and `pre-existing` for the findings
- * of any other route, which act on nothing a rerun reaches.
+ * of any other route, which act on nothing a rerun reaches, and `fixed` too for the survivors of
+ * a Brett step, when it names the test file that catches the mutant (ADR 1810).
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -1443,8 +1445,11 @@ export function noCommitAnswersOf(
 ): NonNullable<AttemptLimits['answers']> {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (route?.why !== 'pull_request' || route.cause !== undefined)
-    return ['dismissed', 'pre-existing'];
+  if (route?.why !== 'pull_request' || route.cause !== undefined) {
+    return survivorRoundOf(batch, ref) === undefined
+      ? ['dismissed', 'pre-existing']
+      : ['dismissed', 'fixed', 'pre-existing'];
+  }
   const { pullRequest, head } = route;
   const failed = failedOn(batch, pullRequest, head);
   return noRerunWhy(batch, { pullRequest, head, failed }) === undefined ? ['not-this-changes'] : [];

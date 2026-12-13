@@ -602,6 +602,22 @@ export const BaselineRecord = z.strictObject({ durationMs: Count });
 export type BaselineRecord = z.infer<typeof BaselineRecord>;
 
 /**
+ * What the engine found of a brewer's claim that a test file catches a survivor (ADR 1810): the
+ * survivor's place, the file named, and whether it killed the mutant, by the first test that failed,
+ * or left the finding open, with why.
+ */
+export const SurvivorAnswer = z.strictObject({
+  file: MutantText,
+  line: z.int().positive(),
+  test: MutantText,
+  verdict: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('killed'), by: NonEmpty.max(MAX_TEST_NAME_LENGTH) }),
+    z.strictObject({ kind: z.literal('open'), why: MutantText }),
+  ]),
+});
+export type SurvivorAnswer = z.infer<typeof SurvivorAnswer>;
+
+/**
  * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
  * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
  * those that name a place the Gauger's tests guard keeps, which went back to the Gauger, absent
@@ -1016,6 +1032,8 @@ export const Event = z.discriminatedUnion('type', [
     // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
     // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // The claims of a brewer's out doc that a test file catches a survivor, with what the engine found.
+    survivorAnswers: z.array(SurvivorAnswer).min(1).max(MOST_DISPOSITIONS).optional(),
     // Its unmutated runs, one per set of test files a round ran, in the order they ran.
     baselines: z.array(BaselineRecord).min(1).max(MOST_MUTANTS).optional(),
   }),

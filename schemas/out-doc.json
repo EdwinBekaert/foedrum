@@ -64,6 +64,18 @@
                     "type": "string",
                     "maxLength": 2000,
                     "pattern": "\\S"
+                  },
+                  "test": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "allOf": [
+                      {
+                        "pattern": "\\S"
+                      },
+                      {
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -280,6 +292,18 @@
                     "type": "string",
                     "maxLength": 2000,
                     "pattern": "\\S"
+                  },
+                  "test": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "allOf": [
+                      {
+                        "pattern": "\\S"
+                      },
+                      {
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -533,6 +557,18 @@
                     "type": "string",
                     "maxLength": 2000,
                     "pattern": "\\S"
+                  },
+                  "test": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "allOf": [
+                      {
+                        "pattern": "\\S"
+                      },
+                      {
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -759,6 +795,18 @@
                     "type": "string",
                     "maxLength": 2000,
                     "pattern": "\\S"
+                  },
+                  "test": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "allOf": [
+                      {
+                        "pattern": "\\S"
+                      },
+                      {
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    ]
                   }
                 },
                 "required": [
