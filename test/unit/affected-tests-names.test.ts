@@ -153,8 +153,7 @@ describe('affectedTests, a changed file that tests read by path (#1819)', () => 
     const affected = affectedTests(
       ['docs/design/recipes/tasting.md'],
       texts({
-        'test/unit/sentence-lines.test.ts':
-          `const folder = join(root, 'docs', 'design');\nconst paths = readdirSync(folder, { recursive: true }).map((name) => \`docs/design/\${name}\`);\n`,
+        'test/unit/sentence-lines.test.ts': `const folder = join(root, 'docs', 'design');\nconst paths = readdirSync(folder, { recursive: true }).map((name) => \`docs/design/\${name}\`);\n`,
         'test/unit/other.test.ts': 'const x = 1;\n',
       }),
     );
