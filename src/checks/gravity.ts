@@ -55,6 +55,12 @@ export const blocked = (
 /** What `testChanged` holds for the commit a batch's change starts from. */
 const BASE = '{base}';
 
+/**
+ * What `testChanged` holds for the base the checked tip holds: the latest one the batch merged on
+ * its line, else its start (ADR 1834).
+ */
+const MERGED = '{merged}';
+
 /** A check ready to run: its command line on this platform, or a skip. */
 export type PlannedCheck =
   | { kind: 'skip'; check: CheckName }
@@ -88,12 +94,16 @@ export function commandLine(command: Command, platform: NodeJS.Platform): string
   }
 }
 
-/** The line `testChanged` runs on `platform` from the commit `base`, `{base}` replaced. */
+/**
+ * The line `testChanged` runs on `platform` from the commit `base`, `{base}` replaced, and
+ * `{merged}` by the base the tip holds, `base` itself when it is not given.
+ */
 export const testChangedLine = (
   testChanged: Command,
   platform: NodeJS.Platform,
   base: string,
-): string => commandLine(testChanged, platform).replaceAll(BASE, base);
+  merged = base,
+): string => commandLine(testChanged, platform).replaceAll(BASE, base).replaceAll(MERGED, merged);
 
 /** What `testFiles` holds for the test files a run names. */
 const FILES = '{files}';
@@ -169,13 +179,15 @@ export const testFilesLine = (
 
 /**
  * The checks of a step, in order, as `repository` maps the named ones: with the change's `base`,
- * its `testChanged` in place of `test`, `{base}` replaced.
+ * its `testChanged` in place of `test`, `{base}` replaced, and `{merged}` by the base the tip
+ * holds (`merged`).
  */
 export function planChecks(
   checks: readonly CheckRef[],
   repository: RepositoryChecks,
   platform: NodeJS.Platform,
   base?: string,
+  merged?: string,
 ): PlannedCheck[] {
   return checks.map((check): PlannedCheck => {
     if (typeof check !== 'string') return { kind: 'run', command: commandLine(check, platform) };
@@ -183,7 +195,7 @@ export function planChecks(
     if (command === null) return { kind: 'skip', check };
     const { testChanged } = repository;
     if (check === 'test' && testChanged !== undefined && base !== undefined) {
-      const line = testChangedLine(testChanged, platform, base);
+      const line = testChangedLine(testChanged, platform, base, merged);
       return { kind: 'run', check, changed: true, command: line };
     }
     return { kind: 'run', check, command: commandLine(command, platform) };

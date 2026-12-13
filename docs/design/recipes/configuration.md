@@ -69,7 +69,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "checks": {
         "build": null, "typecheck": "npm run typecheck", "lint": "npm run lint", "format": null,
         "test": "npm test",                                              // every test file with coverage, as its CI runs them
-        "testChanged": "node scripts/test-changed.ts --base {base}"      // the test files closest to the change, a TAP report and LCOV in .foedrum/tmp (ADR 0242, ADR 0513, ADR 0540)
+        "testChanged": "node scripts/test-changed.ts --base {base} --merged {merged}"      // the test files closest to the change, the files only main changed left out, a TAP report and LCOV in .foedrum/tmp (ADR 0242, ADR 0513, ADR 0540, ADR 1834)
       },
       "setup": { "command": "npm ci", "timeout": "10m" },
       "tools": [

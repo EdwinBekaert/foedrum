@@ -45,7 +45,7 @@ const Checks = z
     )
       .optional()
       .describe(
-        "The test of the changed code a check step runs in place of test, from {base}; setting it says the pull request's checks run the full test (ADR 0242)",
+        "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out (ADR 1834); setting it says the pull request's checks run the full test (ADR 0242)",
       ),
     testFiles: Command.refine(
       holds('{files}'),

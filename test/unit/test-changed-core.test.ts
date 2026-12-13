@@ -60,6 +60,25 @@ describe('planTestChanged for the files a change reaches', () => {
     assert.deepEqual(asked, [SHA1]);
   });
 
+  it('asks with the merged base it was given beside the base (ADR 1834)', async () => {
+    const merged = 'b'.repeat(40);
+    const asked: (string | undefined)[][] = [];
+    await planTestChanged(['--base', SHA1, '--merged', merged], async (base, _reach, by) => {
+      asked.push([base, by]);
+      return some('test/unit/a.test.ts');
+    });
+    assert.deepEqual(asked, [[SHA1, merged]]);
+  });
+
+  it('asks with no merged base when it was given none (ADR 1834)', async () => {
+    const asked: (string | undefined)[] = [];
+    await planTestChanged(['--base', SHA1], async (_base, _reach, by) => {
+      asked.push(by);
+      return some('test/unit/a.test.ts');
+    });
+    assert.deepEqual(asked, [undefined]);
+  });
+
   it('accepts a base that is a full SHA-256 commit id', async () => {
     const asked: string[] = [];
     await planTestChanged(['--base', SHA256], async (base) => {
@@ -414,6 +433,10 @@ describe('planTestChanged --base', () => {
 
   it('is refused when it is missing', async () => {
     await refused([], /--base/);
+  });
+
+  it('is refused with a merged base that is no full commit id (ADR 1834)', async () => {
+    await refused(['--base', SHA1, '--merged', 'main'], /--merged must be a full commit id/);
   });
 
   it('is refused with an option it does not know', async () => {

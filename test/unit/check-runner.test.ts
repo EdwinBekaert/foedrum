@@ -397,6 +397,71 @@ describe('createCheckRunner', () => {
       ];
       assert.deepEqual(await ranBy(2, events, []), since(start));
     });
+
+    // Brewery 325-1's green #6: the base main's tip held, beside where the change starts, so the
+    // selection leaves out the files only main changed since the passing green (ADR 1834).
+    describe('with the base the tip holds as {merged}', () => {
+      const withMerged = {
+        ...repository,
+        testChanged: 'vitest run --changed {base} --merged {merged}',
+      };
+      const mergedByLater = { base: '1'.repeat(40), merged: '2'.repeat(40) };
+      const ranWith = async (attempt: number, events: Event[], onLine: readonly string[]) => {
+        const { calls, runner } = setup({
+          checks: ['test'],
+          events,
+          repo: withMerged,
+          git: gitWith(attempt, onLine),
+        });
+        const end = await runner.start({ ref: greenAt(attempt), limits }).ended;
+        assert.equal(end.ending.kind, 'succeeded');
+        return calls.map(({ file }) => file);
+      };
+      const line = (base: string, merged: string) => [
+        `vitest run --changed ${base} --merged ${merged}`,
+      ];
+
+      it("puts the base a merge of main after the passing green's tree brought in {merged}", async () => {
+        const events: Event[] = [
+          ...gaugeDone,
+          ...green(1, checkedByFirst, passed),
+          ...green(2, checkedByLater),
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(baseMergeKey(greenAt(2))),
+            result: mergedByLater,
+          }),
+        ];
+        assert.deepEqual(
+          await ranWith(2, events, [checkedByFirst, mergedByLater.merged]),
+          line(checkedByFirst, mergedByLater.base),
+        );
+      });
+
+      it("puts the batch's start in {merged} when no merge lies on the line", async () => {
+        const events = [
+          ...gaugeDone,
+          ...green(1, checkedByFirst, passed),
+          ...green(2, checkedByLater),
+        ];
+        assert.deepEqual(await ranWith(2, events, [checkedByFirst]), line(checkedByFirst, start));
+      });
+
+      it('puts the merged base in both when the green before it failed', async () => {
+        const events: Event[] = [
+          ...gaugeDone,
+          ...green(1, checkedByFirst, failed),
+          ...green(2, checkedByLater),
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(baseMergeKey(greenAt(2))),
+            result: mergedByLater,
+          }),
+        ];
+        assert.deepEqual(
+          await ranWith(2, events, [checkedByFirst, mergedByLater.merged]),
+          line(mergedByLater.base, mergedByLater.base),
+        );
+      });
+    });
   });
 
   it('skips a check the repository has none of, and runs nothing for it', async () => {

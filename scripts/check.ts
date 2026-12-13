@@ -173,9 +173,9 @@ export const stepDeadlineMs = (env: NodeJS.ProcessEnv, tests: TestRun): number =
  * Throws unless `base` is a full SHA-1 or SHA-256 commit id: git would read anything else as a
  * revision or an option.
  */
-export const assertFullCommitId = (base: string): void => {
+export const assertFullCommitId = (base: string, option = '--base'): void => {
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
-    throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
+    throw new Error(`${option} must be a full commit id, not ${JSON.stringify(base)}`);
   }
 };
 
