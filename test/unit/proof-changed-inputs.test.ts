@@ -555,6 +555,54 @@ describe('a proof of a source that resumed a session runs with its first inputs,
     assert.doesNotMatch(option, CHANGED);
   });
 
+  it('counts an input only the resumed source read once, so the proof that read it again names nothing', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [
+      ...sourceOf({
+        // The first attempt of the session read the order alone; the resumed one read the draft.
+        recorded: { inputs: [{ name: 'order', digest: digestOf(body) }] },
+        brewer,
+        resumed: {
+          heard: [heard(7)],
+          recorded: {
+            inputs: [{ name: 'draft', digest: digestOf(FIRST_DRAFT) }],
+            comments: [4, 5, 6, 7].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+          },
+        },
+      }),
+      ...proving(2),
+    ];
+    const comments = [4, 5, 6, 7, 8].map((id) => comment(id));
+    const planned = await planOf(events, loadedWith(), { comments });
+    assert.deepEqual(textsOf(planned.prompt, 'draft'), [FIRST_DRAFT]);
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, CHANGED);
+  });
+
+  it('names an input only the resumed source read when the proof read it differently', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [
+      ...sourceOf({
+        recorded: { inputs: [{ name: 'order', digest: digestOf(body) }] },
+        brewer,
+        resumed: {
+          heard: [heard(7)],
+          recorded: {
+            inputs: [{ name: 'draft', digest: digestOf('# Another draft') }],
+            comments: [4, 5, 6, 7].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+          },
+        },
+      }),
+      ...proving(2),
+    ];
+    const comments = [4, 5, 6, 7, 8].map((id) => comment(id));
+    const planned = await planOf(events, loadedWith(), { comments });
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /draft changed since/);
+    assert.doesNotMatch(option, /issue text edited since|comment \d+ of/);
+  });
+
   it('names a comment a later attempt of the session heard when it was edited since', async () => {
     const brewer = await brewerDigestOf();
     const events = [
