@@ -161,6 +161,42 @@ describe('affectedTests', () => {
     });
   });
 
+  describe('a schema source under src/schemas/, which the generated schemas are written from (#1833)', () => {
+    // The same readers of the generated folder as above: json-schema.test.ts and a test through a
+    // helper; order.test.ts imports the source.
+    const reading = tree({
+      'test/unit/json-schema.test.ts':
+        "import { join } from 'node:path';\nconst committed = join(import.meta.dirname, '..', '..', 'schemas');\n",
+      'test/helpers/event-schema.ts': "export const path = 'schemas/event.json';\n",
+      'test/unit/event-schema.test.ts': "import { path } from '../helpers/event-schema.ts';\n",
+    });
+    const readers = ['test/unit/event-schema.test.ts', 'test/unit/json-schema.test.ts'];
+
+    for (const reach of ['chain', 'direct'] as const) {
+      it(`reaches the readers of the generated schemas and its importers for a change to src/schemas/order.ts alone (${reach})`, () => {
+        assert.deepEqual(
+          affectedTests(['src/schemas/order.ts'], reading, reach),
+          some(...readers, 'test/unit/order.test.ts'),
+        );
+      });
+    }
+
+    it('reaches the readers of the generated schemas for a change to src/schemas/events.ts, which no test imports', () => {
+      const texts = new Map([
+        ...reading,
+        ['src/schemas/events.ts', "import { z } from 'zod';\nexport const event = z.string();\n"],
+      ]);
+      assert.deepEqual(affectedTests(['src/schemas/events.ts'], texts, 'direct'), some(...readers));
+    });
+
+    it('reaches no reader of the generated schemas for a src file outside src/schemas/', () => {
+      assert.deepEqual(
+        affectedTests(['src/cli/format.ts'], reading, 'direct'),
+        some('test/unit/status.test.ts'),
+      );
+    });
+  });
+
   describe('a changed file that is not TypeScript, which only the tests that name it read (#1819)', () => {
     const prompt = 'defaults/brewers/gauger.md';
     // A test that reads another folder of defaults/, which no change to a brewer prompt reaches.
