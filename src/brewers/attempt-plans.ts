@@ -52,6 +52,7 @@ import {
   afterOverrun,
   checkoutsOf,
   commentsHeardBy,
+  commentsReadBefore,
   commentsReadBy,
   heardKey,
   highestHeard,
@@ -281,6 +282,8 @@ interface Rebuilding {
   startedAt: number;
   /** The highest comment id per issue it heard, by `heardKey`. */
   until: ReadonlyMap<string, number>;
+  /** Each comment made by then was heard, ms since the epoch: a limit stop recorded no mark. */
+  heardBefore: number | undefined;
   /** The base commit of each system map entry its repositories input held. */
   maps: readonly { repo: string; commit: string }[];
   /** The tip its end recorded; the cleanup has removed its branch. */
@@ -569,7 +572,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
    * issue, and for a claimed order on its Brewery issue once that is open. A claimed issue's are
    * those its approval approved, none without one; a Brewery issue's its maintainers'. With the body
    * they are one input's worth of text, so a thread past it fails the attempt rather than losing a
-   * decision. `until` cuts each issue at its mark, as an attempt that heard them up to it did.
+   * decision. `until` cuts each issue at its mark, as an attempt that heard them up to it did, and
+   * `before` keeps the comments made by then whatever the mark.
    */
   const orderCommentsFor = async (
     name: string,
@@ -578,9 +582,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       body,
       heard,
       until,
+      before,
     }:
-      | { body: string; heard?: never; until?: ReadonlyMap<string, number> }
-      | { body?: never; heard: ReadonlyMap<string, number>; until?: never },
+      | {
+          body: string;
+          heard?: never;
+          until?: ReadonlyMap<string, number>;
+          before?: number | undefined;
+        }
+      | { body?: never; heard: ReadonlyMap<string, number>; until?: never; before?: never },
   ): Promise<PromptInput[]> => {
     const { issue, repo } = batch;
     const brewery = repo === undefined ? undefined : claimOrderOf(state(), batch.id).issue;
@@ -596,7 +606,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ? read.filter((comment) => comment.id > (heard.get(heardKey(comment)) ?? 0))
         : until === undefined
           ? read
-          : read.filter((comment) => comment.id <= (until.get(heardKey(comment)) ?? 0));
+          : read.filter(
+              (comment) =>
+                comment.id <= (until.get(heardKey(comment)) ?? 0) ||
+                (before !== undefined && Date.parse(comment.at) <= before),
+            );
     const bytes = comments.reduce(
       (sum, { text }) => sum + Buffer.byteLength(text, 'utf8'),
       Buffer.byteLength(body ?? '', 'utf8'),
@@ -1217,7 +1231,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       if (input.source.kind === 'out-doc' && input.source.step === 'map') mapDoc = text;
       if (input.read.kind === 'order') {
         const comments =
-          rebuilding === undefined ? { body: text } : { body: text, until: rebuilding.until };
+          rebuilding === undefined
+            ? { body: text }
+            : { body: text, until: rebuilding.until, before: rebuilding.heardBefore };
         inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
       }
     }
@@ -1420,16 +1436,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       {
         startedAt: Date.parse(original.startedAt),
         until: highestHeard(commentsReadBy(batch, ref)),
+        heardBefore: commentsReadBefore(batch, ref),
         maps: original.read?.maps ?? [],
         tip: original.phase === 'finished' ? original.tip : undefined,
       },
     );
-    // The answers its session was given before it are the one engine-added input a resumed source's
-    // list holds: the notes of a retry or a route are not made again.
-    const answers =
-      first.attempt === ref.attempt
-        ? undefined
-        : answersOf(batch, ref.stepId, 'every', ref.attempt);
+    // The answers a person gave before the source are the one engine-added input a rebuild makes
+    // again: the notes of a retry or a route are not.
+    const answers = answersOf(batch, ref.stepId, 'every', ref.attempt);
     return { inputs: answers === undefined ? inputs : [...inputs, answers], batch, found, own };
   };
 

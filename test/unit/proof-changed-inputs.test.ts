@@ -12,20 +12,26 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { openDriver } from '../../src/engine/driver.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';
+import { createOrderCheck, type OrderCheck } from '../../src/engine/order-changes.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { LEFT_OUT } from '../../src/engine/state-branch.ts';
 import type { OrderComment } from '../../src/github/order-text.ts';
 import type { Event, HeardComments } from '../../src/schemas/events.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { defaultLimits } from '../helpers/brewing.ts';
 import {
   attemptReadEvent,
   eventBuilders,
   proofChosenEvent,
   recipeChosenBy,
 } from '../helpers/events.ts';
+import { fakeLock } from '../helpers/fake-lock.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -762,5 +768,179 @@ describe('a proof of a resumed source whose session began with an attempt stoppe
     const option = optionAfter(events, planned, 2);
     assert.match(option, /proof: mistake gone/);
     assert.doesNotMatch(option, CHANGED);
+  });
+});
+
+/** note#1 was stopped at its deadline at hour 11 and recorded no mark; note#2 resumed its session. */
+const limitStopped = (): Event[] => [
+  ...ordered(),
+  ...ran('draft', 1, { from: 9, to: 10, commit: base, session: draftSession }),
+  ...ran('note', 1, { from: 11, commit: head, session: noteSession }),
+  eventBuilders['batch.stuck']({
+    batchId: '12-1',
+    reason: { kind: 'deadline_passed', stepId: 'note', deadlineAt },
+    options: ['retry', 'cancel'],
+    remindAt: deadlineAt,
+    at: hour(12),
+  }),
+  ...ran('note', 2, {
+    from: 14,
+    to: 15,
+    commit: head,
+    session: noteSession,
+    resumes: true,
+  }),
+];
+
+describe('a proof of a source that began its own session reads the answers a person gave before it (ADR 1797c)', () => {
+  it('hands over the answers of the round that came before the source', async () => {
+    const freshSession = ['3c4d5e6f', 'd9cb', '469f', 'a165', '70867728953b'].join('-');
+    const events = [
+      ...ordered(),
+      ...ran('draft', 1, { from: 9, to: 10, commit: base, session: draftSession }),
+      ...ran('note', 1, { from: 11, to: 12, commit: head, session: noteSession, failed: true }),
+      eventBuilders['input.received']({ batchId: '12-1', stepId: 'note' }),
+      ...ran('note', 2, { from: 14, to: 15, commit: head, session: freshSession }),
+      ...proving(2),
+    ];
+    const planned = await planOf(events);
+    assert.ok(
+      textsOf(planned.prompt, 'answers').some((text) => text.includes('A: yes')),
+      planned.prompt,
+    );
+  });
+});
+
+describe('a proof of a resumed source whose session began with a limit stop reads the comments made before it (ADR 1797c)', () => {
+  const at = (time: string, id: number): OrderComment => ({ ...comment(id), at: time });
+
+  it('reads each comment made by the start of the stopped attempt, and no later one', async () => {
+    const comments = [
+      at('2026-10-15T10:59:00.000Z', 4),
+      at('2026-10-15T11:00:00.000Z', 5),
+      at('2026-10-15T11:01:00.000Z', 6),
+    ];
+    const planned = await planOf([...limitStopped(), ...proving(2)], loadedWith(), { comments });
+    const orders = textsOf(planned.prompt, 'order');
+    assert.ok(orders.includes('Comment 4.'), 'a comment made before the start');
+    assert.ok(orders.includes('Comment 5.'), 'a comment made at the start');
+    assert.ok(!planned.prompt.includes('Comment 6.'), 'a comment made after the start');
+  });
+
+  it('holds the proof for a comment made by that start and edited since, not for a later one', async () => {
+    const approved = '2026-11-10T10:00:00Z';
+    const edited = '2026-11-10T12:00:00Z';
+    const entry = (id: number, created: string) => ({
+      id,
+      by: 'stranger',
+      association: 'NONE',
+      created,
+      updated: edited,
+      body: `Comment ${id}.`,
+    });
+    const check = createOrderCheck({
+      activity: async () => ({
+        labelled: [{ label: 'foedrum:brew', by: 'maintainer', at: approved }],
+        renamed: [],
+        edited: [],
+        comments: [entry(1, '2026-11-10T10:10:00Z'), entry(2, '2026-11-10T11:10:00Z')],
+      }),
+      users: ['maintainer'],
+      login: 'brewery-bot',
+      filterOf: () => ({ labels: ['foedrum:brew'] }),
+    });
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: '908-1', order: { issue: 908, repo: 'acme/web' } }),
+    ]).batches.get('908-1');
+    assert.ok(batch !== undefined);
+    const stoppedAt = Date.parse('2026-11-10T11:00:00Z');
+    const reads = { heardUpTo: 0, approvedUpTo: undefined };
+    const held = await check(batch, undefined, { ...reads, heardBefore: stoppedAt });
+    assert.deepEqual(held?.changes, [{ what: 'comment', comment: 1, by: 'stranger', at: edited }]);
+    assert.equal(await check(batch, undefined, reads), undefined);
+  });
+
+  it('passes the stopped attempt start to the order check of the proof', async () => {
+    const web = (stepId: string, attempt: number) => ({ batchId: '908-1', stepId, attempt });
+    const worktree = {
+      repo: 'acme/web',
+      path: 'work/908-1',
+      branch: 'foedrum/908-1',
+      commit: head,
+    };
+    const session = { id: noteSession, agent: 'claude_sub' as const, worktree: worktree.path };
+    const store = openSqliteEventStore(':memory:');
+    store.withTransaction((tx) => {
+      for (const event of [
+        eventBuilders['batch.ordered']({
+          batchId: '908-1',
+          order: { issue: 908, repo: 'acme/web' },
+        }),
+        recipeChosenBy.label({ batchId: '908-1', recipe: 'nip', reason: 'label' }),
+        eventBuilders['step.scheduled']({ ...web('taste', 1), deadlineAt }),
+        eventBuilders['step.started']({ ...web('taste', 1), at: hour(11), session, worktree }),
+        eventBuilders['batch.stuck']({
+          batchId: '908-1',
+          reason: { kind: 'deadline_passed', stepId: 'taste', deadlineAt },
+          options: ['retry', 'cancel'],
+          remindAt: deadlineAt,
+          at: hour(12),
+        }),
+        eventBuilders['step.scheduled']({ ...web('taste', 2), deadlineAt, retry: true }),
+        eventBuilders['step.started']({
+          ...web('taste', 2),
+          at: hour(14),
+          session: { ...session, resumes: noteSession },
+        }),
+        attemptReadEvent({ ...web('taste', 2), at: hour(14) }),
+        eventBuilders['step.finished']({ ...web('taste', 2), at: hour(15) }),
+        eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+        recipeChosenBy.label({ batchId: 'b1', recipe: 'repitch', reason: 'label' }),
+        eventBuilders['step.scheduled']({ ...proveRef, deadlineAt }),
+        proofChosenEvent({
+          ...proveRef,
+          proposal: 'rule-a',
+          source: { batch: '908-1', step: 'taste', attempt: 2 },
+        }),
+      ]) {
+        tx.append(event);
+      }
+    });
+    const reads: unknown[] = [];
+    const orderCheck: OrderCheck = async (_batch, _signal, proof) => {
+      if (proof !== undefined) reads.push(proof);
+      return undefined;
+    };
+    const driver = await openDriver({
+      store,
+      runner: {
+        start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
+        progress: () => undefined,
+      },
+      recipes: fakeRecipes({
+        repitch: fakeRecipe({
+          steps: ['crop', 'prove'],
+          proposes: ['crop'],
+          proves: { prove: 'crop' },
+          pullRequests: [],
+        }),
+        nip: fakeRecipe({ steps: ['taste'] }),
+      }),
+      clock: () => new Date(hour(16)),
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+      limits: () => defaultLimits,
+      orderCheck,
+    });
+    try {
+      await driver.tick();
+      assert.deepEqual(reads, [
+        { heardUpTo: 0, heardBefore: Date.parse(hour(11)), approvedUpTo: undefined },
+      ]);
+    } finally {
+      driver.close();
+      store.close();
+    }
   });
 });

@@ -11,10 +11,11 @@ A prove attempt that rebuilds its source's inputs then never ran, and the learni
   An out-doc or plan input whose state copy is gone, or is the left-out line, is no input of the rebuilt list: no text and no placeholder reaches the prompt, and no later copy is read in its place.
   The notes of a retry or a route, and an input only the engine adds, are not made again, and the original's record of reading them is no reason to refuse.
 - **A rebuild refuses only what it cannot read:** a source the store does not hold, an input over the limit, a path segment that is unsafe, a git read that fails, and a brewer that reads the Brewery's rules with no proof tree.
-- **A resumed source is rebuilt from the first attempt of its session,** the one that made the worktree, or for a Brewery order the checkouts, it ran in: its inputs as that attempt read them, the answers given before the source, and the order's comments up to the highest id any attempt of the session up to the source heard.
+- **A resumed source is rebuilt from the first attempt of its session,** the one that made the worktree, or for a Brewery order the checkouts, it ran in: its inputs as that attempt read them and the order's comments up to the highest id any attempt of the session up to the source heard.
   What an attempt after the source was told or given is no part of it.
-  That first attempt may have been stopped at its deadline or a stall: it recorded no read and no comment mark, so the proof runs with its inputs as they stood at its start, and the list compares no input, as there is no read of the session's first inputs to compare with.
-- **The hold of ADR 1192f** checks the comments of that same mark, so a comment only the session's first attempt heard holds the proof.
+  That first attempt may have been stopped at its deadline or a stall: it recorded no read and no comment mark, so the proof runs with its inputs as they stood at its start, with each comment made by then, and the list compares no input, as there is no read of the session's first inputs to compare with.
+- **Every rebuild makes the answers a person gave before the source,** a source that began its own session included, as the source's own plan did; the notes of a retry or a route are not made again.
+- **The hold of ADR 1192f** checks the comments the proof reads: those of that same mark, and those made by the start of a stopped first attempt, so a comment only the session's first attempt heard holds the proof.
 - **The list names each changed input.**
   The option of a rule compares the proof's read with its source's, and for a resumed source with the reads of the session's attempts up to it together, each counted once, and ends in `<name> changed since` for each input whose digest differs, an input the proof could not make included.
   The inputs of one attempt alone (`retry`, `route`, `answers`) are no change.

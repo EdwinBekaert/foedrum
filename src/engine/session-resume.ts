@@ -92,6 +92,18 @@ export function commentsReadBy(batch: Batch, ref: AttemptRef): readonly HeardCom
 }
 
 /**
+ * When the supervisor stopped the attempt that began the session the finished attempt `ref` of
+ * `batch` resumes, ms since the epoch: it recorded no comment mark, so each comment made by then
+ * counts as read; undefined when it finished, or `ref` began its own session (ADR 1797c).
+ */
+export function commentsReadBefore(batch: Batch, ref: AttemptRef): number | undefined {
+  const began = batch.steps.get(ref.stepId)?.attempts.get(startedBy(batch, ref).attempt);
+  return began?.phase === 'started' && began.limitStopped === true
+    ? Date.parse(began.startedAt)
+    : undefined;
+}
+
+/**
  * The attempt that started the session the finished attempt `ref` of `batch` resumes, by the
  * worktree or, for a Brewery order, the checkouts it made; `ref` itself when it resumes none or
  * `batch` holds none for it.

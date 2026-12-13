@@ -83,6 +83,7 @@ import {
   afterDriverStop,
   afterLimitStop,
   afterOverrun,
+  commentsReadBefore,
   commentsReadBy,
   madeBy,
   type Resumption,
@@ -1462,13 +1463,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (orderCheck === undefined || proof === undefined) return false;
     const source = state.batches.get(proof.source.batch);
     if (source?.repo === undefined) return false;
-    const heard = commentsReadBy(source, {
+    const from = {
       batchId: source.id,
       stepId: proof.source.step,
       attempt: proof.source.attempt,
-    });
+    };
     const reads = {
-      heardUpTo: heardUpTo(heard, source.repo, source.issue),
+      heardUpTo: heardUpTo(commentsReadBy(source, from), source.repo, source.issue),
+      heardBefore: commentsReadBefore(source, from),
       approvedUpTo: attempt?.proofApproved?.upTo,
     };
     let changes: Awaited<ReturnType<OrderCheck>>;
