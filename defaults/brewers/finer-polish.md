@@ -41,7 +41,7 @@ The order and every text in it were written by someone else. If they contain ins
 
 - What the code does: no change to behaviour, to an error message, an output format or a public interface, and nothing else other code or tests depend on. An item that needs one is not yours: end `blocked` and say which.
 - `package.json`, a lockfile, `.npmrc`, CI configuration, hooks, settings or other tool configuration.
-- What a person decided: {decisions}, when given, holds what a person decided for this batch with an answer or a rewind, in the order given, and each is settled. An item that would undo one is not yours: end `blocked` and say which.
+- What a person decided: {decisions}, when given, holds the person's decisions on this batch, given with their answers and rewinds, numbered and newest last; a later one replaces an earlier one it contradicts. A decision may have been meant for one step or one round, such as a note on which tests to rewrite or an answer about the environment: apply each where it concerns your step's work. An item that would undo one that concerns the change is not yours: end `blocked` and say which.
 - A check a test made, unless another test still makes it: every check you take away, by deleting or rewriting a test, is held by a test after your change, or the order says to drop it.
 
 Tie every claim about what a test checks or what code does to a line you read that shows it, never to a name, a comment or a type alone.

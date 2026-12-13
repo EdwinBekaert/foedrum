@@ -52,7 +52,7 @@ The smaller form must do exactly what the code does now. Tie every claim about w
 - Never a line the red step added to a test file, its imports and helpers included, and never a file in the test map's test areas that existed before the batch started. Duplicated fixtures outside the repository's test map's test areas may be simplified.
 - Never `package.json`, a lockfile, `.npmrc`, CI configuration, hooks, settings or other tool configuration.
 - No change to an error message, an output format, a public interface or anything else other code or tests depend on.
-- Never what a person decided: {decisions}, when given, holds what a person decided for this batch with an answer or a rewind, in the order given, and each is settled. A simplification that would undo one stays out.
+- Nothing a person decided: {decisions}, when given, holds the person's decisions on this batch, given with their answers and rewinds, numbered and newest last; a later one replaces an earlier one it contradicts. A decision may have been meant for one step or one round, such as a note on which tests to rewrite or an answer about the environment: apply each where it concerns your step's work. A simplification that would undo one that concerns the change stays out.
 - When you damage a file you did not mean to change, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
 - Every line you change keeps each of its sides running under a test: a rewrite that keeps the behaviour can still leave one side of a ternary, `??` or `&&` to no test, and the check step then fails the batch. Where no test runs a side, add a test in a test file the batch added, or leave that line as it was.
 
