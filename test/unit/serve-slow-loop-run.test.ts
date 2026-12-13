@@ -33,10 +33,11 @@ describe('runServe: a loop that takes long (#1566)', () => {
     const cleanDone = new Promise<void>((resolve) => {
       cleanSettled = resolve;
     });
-    // The cleanup goes on to the settings cleaner after the manager's clean: its folder going is the end.
+    // The cleanup goes on to the settings cleaner after the manager's clean, which removes its folder
+    // on the thread pool: the folder going is the end, and the turns given to it only guard against a hang.
     const cleanEnded = async (): Promise<void> => {
       await cleanDone;
-      for (let polls = 0; polls < 300; polls++) {
+      for (let polls = 0; polls < 100_000; polls++) {
         if (!existsSync(settingsFolder)) break;
         await new Promise((resolve) => setImmediate(resolve));
       }
