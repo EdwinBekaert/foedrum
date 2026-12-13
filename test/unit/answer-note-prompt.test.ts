@@ -189,7 +189,9 @@ describe('createAttemptPlans: the note of a proposal choice (ADR 0908a)', () => 
   it('gives the attempt of the step after the choice the note, as an input tagged as data', async () => {
     const prompt = await promptOf(chosen(note), 'act', 1);
     assert.ok(inAnInput(prompt, note), prompt);
-    assert.equal(prompt.split(note).length - 1, 1, prompt);
+    // In its own input, and among the batch's decisions (ADR 1832).
+    assert.match(prompt, /name="answer-note">\nPrefer the poll rule/);
+    assert.match(prompt, /name="decisions">\n[^<]*Prefer the poll rule/);
     // The brewer's own inputs come as they always do.
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
   });
@@ -201,16 +203,20 @@ describe('createAttemptPlans: the note of a proposal choice (ADR 0908a)', () => 
     assert.equal(prompt.match(/<untrusted-input-[0-9a-f]+ /g)?.length, 1, prompt);
   });
 
-  it('gives a later round of the step after the choice no note: regression test', async () => {
-    // The note is in this batch's events; act#1, which got it, has ended and is planned no more.
+  it('gives a later round of the step after the choice the note among the decisions alone (ADR 1832)', async () => {
+    // act#1, which got the note as its own input, has ended and is planned no more.
     const prompt = await promptOf(laterRound(note), 'act', 2);
     assert.match(prompt, /name="route">/);
-    assert.ok(!prompt.includes(note), prompt);
+    assert.doesNotMatch(prompt, /name="answer-note"/);
+    assert.equal(prompt.split(note).length - 1, 1, prompt);
+    assert.match(prompt, /name="decisions">\n[^<]*Prefer the poll rule/);
   });
 
-  it('gives a step after the step after the choice no note: regression test', async () => {
+  it('gives a step after the step after the choice the note among the decisions alone (ADR 1832)', async () => {
     const prompt = await promptOf(laterStep(note), 'wrap', 1);
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
-    assert.ok(!prompt.includes(note), prompt);
+    assert.doesNotMatch(prompt, /name="answer-note"/);
+    assert.equal(prompt.split(note).length - 1, 1, prompt);
+    assert.match(prompt, /name="decisions">\n[^<]*Prefer the poll rule/);
   });
 });

@@ -64,6 +64,28 @@ describe('changedTestsIn', () => {
   });
 });
 
+describe('changedTestsIn with the base the tip holds (ADR 1834)', () => {
+  const MERGED = `${'cd34ab'.repeat(6)}0123`;
+  const merging = checkoutOf(
+    { 'src/a.ts': '', 'src/b.ts': '', 'test/unit/a.test.ts': "import '../../src/a.ts';\n" },
+    {
+      [`diff --name-only --no-renames -z ${SINCE}`]: ok(z('src/a.ts', 'src/b.ts')),
+      [`diff --name-only --no-renames -z ${SINCE}...${MERGED}`]: ok(z('src/a.ts')),
+      [`diff --name-only --no-renames -z ${MERGED}...${SINCE}`]: ok(''),
+      [`diff --name-only --no-renames -z ${MERGED}`]: ok(z('src/b.ts')),
+      [UNTRACKED]: ok(''),
+      [TYPESCRIPT]: ok(z('src/a.ts', 'src/b.ts', 'test/unit/a.test.ts')),
+    },
+  );
+
+  it('hands the merged base to the change it reads, so a file only main changed reaches no test', async () => {
+    assert.deepEqual(await changedTestsIn(WHERE, merging)(SINCE, 'direct', MERGED), {
+      kind: 'some',
+      files: [],
+    });
+  });
+});
+
 describe('realCheckout', () => {
   let dir: TempDir;
   beforeEach(() => {

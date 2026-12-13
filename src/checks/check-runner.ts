@@ -293,9 +293,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
 
   /**
    * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
-   * place of the test, and its `kinds` right after it; a scratch tree's run is `belowNormal` and may
-   * run its own `testLine`; a `mergedTree` run takes the repository's `testMerged` when it has one,
-   * since nothing reads the coverage of that run (ADR 1818).
+   * place of the test, `merged` the base its tip holds, and its `kinds` right after it; a scratch
+   * tree's run is `belowNormal` and may run its own `testLine`; a `mergedTree` run takes the
+   * repository's `testMerged` when it has one, since nothing reads the coverage of that run
+   * (ADR 1818).
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -304,12 +305,14 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     signal: AbortSignal,
     {
       base,
+      merged,
       belowNormal = false,
       mergedTree = false,
       testLine: ownLine,
       kinds = [],
     }: {
       readonly base?: string | undefined;
+      readonly merged?: string | undefined;
       readonly belowNormal?: boolean;
       readonly mergedTree?: boolean;
       readonly testLine?: string | undefined;
@@ -332,7 +335,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       mergedTree && repository.testMerged !== undefined
         ? commandLine(repository.testMerged, platform)
         : ownLine;
-    const planned = planChecks(refs, repository, platform, base).flatMap((check) => {
+    const planned = planChecks(refs, repository, platform, base, merged).flatMap((check) => {
       if (check.kind !== 'run' || check.check !== 'test') return [check];
       return [
         testLine === undefined ? check : { ...check, command: testLine },
@@ -469,17 +472,23 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const passing =
       of !== undefined || survey !== undefined ? undefined : passedTree(batch, ref, worktree);
     const since = passing === undefined ? undefined : await passing;
-    const base =
+    // The base the tip holds: testChanged's {merged}, from which a change since the passing green's
+    // tree leaves out the files only main changed (ADR 1834).
+    const held =
       of !== undefined || survey !== undefined
         ? undefined
-        : (since ??
-          (mergedBase(state(), batch.id) === undefined
-            ? startOf(batch, worktree)
-            : await baseOnce()));
+        : mergedBase(state(), batch.id) === undefined
+          ? startOf(batch, worktree)
+          : await baseOnce();
+    const base = since ?? held;
     const end =
       of !== undefined
         ? await proveRed(batch, ref, worktree, current.deadlineAt, of, signal, baseOnce)
-        : await checksOf(refs, worktree, current.deadlineAt, signal, { base, kinds: kinds.runs });
+        : await checksOf(refs, worktree, current.deadlineAt, signal, {
+            base,
+            merged: held,
+            kinds: kinds.runs,
+          });
     const judged = await afterRun(
       worktree,
       end,

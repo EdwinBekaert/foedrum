@@ -91,6 +91,7 @@ import {
   changeInput,
   changeStart,
   commitsOfLog,
+  decisionsOf,
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
@@ -1328,6 +1329,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     if (rewound !== undefined) inputs.push(rewound);
     const chosenWith = answerNoteOf(batch, ref);
     if (chosenWith !== undefined) inputs.push(chosenWith);
+    const decisions = decisionsOf(batch);
+    if (decisions !== undefined) inputs.push(decisions);
     // Its commits are gone: it writes what the scan named another way.
     const scanned = scanRetryOf(batch, ref);
     if (scanned !== undefined) inputs.push(scanned);

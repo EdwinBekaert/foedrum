@@ -37,25 +37,42 @@ const OPTIONS = [
 // of the change is not one.
 const CODE_FILE = /\.[cm]?[jt]s$/;
 
+/** The options of the command line: `--base` and `--merged`, each a string when given. */
+const optionsOf = (argv: string[]) =>
+  parseArgs({ args: argv, options: { base: { type: 'string' }, merged: { type: 'string' } } })
+    .values;
+
 /** The `--base` of the command line, a full commit id; it throws when it is missing or is not one. */
 export const baseOf = (argv: string[]): string => {
-  const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
+  const { base } = optionsOf(argv);
   if (base === undefined) throw new Error('--base <commit> is needed');
   assertFullCommitId(base);
   return base;
 };
 
 /**
- * The plan for the change since `--base`, a full commit id, which `affected` reads; it throws,
- * before reading anything, when `--base` is missing or is not a full commit id.
+ * The `--merged` of the command line, the base the checked tip holds, a full commit id; undefined
+ * when it is not given. It throws when it is not one.
+ */
+const mergedOf = (argv: string[]): string | undefined => {
+  const { merged } = optionsOf(argv);
+  if (merged !== undefined) assertFullCommitId(merged, '--merged');
+  return merged;
+};
+
+/**
+ * The plan for the change since `--base`, a full commit id, which `affected` reads, the files only
+ * main changed left out when `--merged` names the base the tip holds (ADR 1834); it throws, before
+ * reading anything, when `--base` is missing or either is not a full commit id.
  */
 export const planTestChanged = async (
   argv: string[],
-  affected: (base: string, reach: Reach) => Promise<Affected>,
+  affected: (base: string, reach: Reach, merged?: string) => Promise<Affected>,
 ): Promise<TestChangedPlan> => {
   const base = baseOf(argv);
+  const merged = mergedOf(argv);
   // The test files closest to the change; the pull request's checks run every one.
-  const reached = await affected(base, 'direct');
+  const reached = await affected(base, 'direct', merged);
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
   if (reached.files.length === 0) {
     return {
