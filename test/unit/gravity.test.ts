@@ -9,6 +9,7 @@ import {
   readingOf,
   settleReadings,
   tailOf,
+  testChangedLine,
   testFilesLine,
   testGateOf,
   withFailing,
@@ -87,10 +88,33 @@ describe('planChecks', () => {
     ]);
   });
 
+  it('replaces {merged} with the base the tip holds, beside {base} (ADR 1834)', () => {
+    const merged = 'b'.repeat(40);
+    const both = { ...repository, testChanged: 'node t.ts --base {base} --merged {merged}' };
+    assert.deepEqual(planChecks(['test'], both, 'linux', base, merged), [
+      {
+        kind: 'run',
+        check: 'test',
+        changed: true,
+        command: `node t.ts --base ${base} --merged ${merged}`,
+      },
+    ]);
+  });
+
   it('runs test when the change has no base, though the repository names testChanged (ADR 0242)', () => {
     assert.deepEqual(planChecks(['test'], changed, 'linux'), [
       { kind: 'run', check: 'test', command: 'npm test' },
     ]);
+  });
+});
+
+describe('testChangedLine (ADR 1834)', () => {
+  it('puts the base in {merged} when it is given no merged base, as the Gauger reads it', () => {
+    const base = 'a'.repeat(40);
+    assert.equal(
+      testChangedLine('node t.ts --base {base} --merged {merged}', 'linux', base),
+      `node t.ts --base ${base} --merged ${base}`,
+    );
   });
 });
 

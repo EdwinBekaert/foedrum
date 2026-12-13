@@ -169,6 +169,68 @@ describe('affectedByChange', () => {
   });
 });
 
+// Brewery 325-1's green #6: a green passed at `passed`, main was merged in at `merged`, bringing a
+// change to a file that reaches every test, and the batch then changed one src file (ADR 1834).
+describe('affectedByChange from a passing green with a merge of main after it', () => {
+  const passed = 'c'.repeat(40);
+  const merged = 'd'.repeat(40);
+  const reachesAll = 'scripts/affected-tests/core.ts';
+  const since = `diff --name-only --no-renames -z ${passed}`;
+  const mainSince = `diff --name-only --no-renames -z ${passed}...${merged}`;
+  const notMain = `diff --name-only --no-renames -z ${merged}`;
+  const checkout = (answers: Record<string, OkGitResult>) =>
+    fakeGit({ [UNTRACKED]: ok(''), [TYPESCRIPT]: ok(z(...Object.keys(files))), ...answers }).git;
+
+  it('leaves out a file only main changed, so a reach-everything file of main runs no extra test', async () => {
+    const git = checkout({
+      [since]: ok(z(reachesAll, 'src/cli/new.ts')),
+      [mainSince]: ok(z(reachesAll)),
+      [notMain]: ok(z('src/cli/new.ts')),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
+      kind: 'some',
+      files: ['test/unit/new.test.ts'],
+    });
+  });
+
+  it('keeps a file both main and the batch changed', async () => {
+    const git = checkout({
+      [since]: ok(z(reachesAll, 'src/cli/format.ts')),
+      [mainSince]: ok(z(reachesAll, 'src/cli/format.ts')),
+      [notMain]: ok(z('src/cli/format.ts')),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
+      kind: 'some',
+      files: ['test/unit/status.test.ts'],
+    });
+  });
+
+  it("keeps a file main changed whose merged text differs from main's", async () => {
+    // The batch changed format.ts before the passing green: the merge of main's change into it is
+    // text no green tested yet.
+    const git = checkout({
+      [since]: ok(z('src/cli/format.ts')),
+      [mainSince]: ok(z('src/cli/format.ts')),
+      [notMain]: ok(z('src/cli/format.ts', 'src/cli/status.ts')),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read, base: passed, merged }), {
+      kind: 'some',
+      files: ['test/unit/status.test.ts'],
+    });
+  });
+
+  it('runs every test file, saying why, when the change main brought cannot be read', async () => {
+    const git = checkout({
+      [since]: ok(z('src/cli/new.ts')),
+      [mainSince]: { ok: false, stdout: '', stderr: 'fatal: no merge base\n' },
+      [notMain]: ok(z('src/cli/new.ts')),
+    });
+    const affected = await affectedByChange({ cwd, git, read, base: passed, merged });
+    assert.equal(affected.kind, 'all');
+    assert.match((affected as { why: string }).why, /git diff failed: fatal: no merge base/);
+  });
+});
+
 // node scripts/affected-tests.ts --untested: the src files no unit, property or chaos test
 // imports, from the whole tree and not from a change.
 describe('untestedByTree', () => {
