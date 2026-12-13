@@ -202,6 +202,11 @@ const ran = (
 interface World {
   /** The note attempt that the proof runs again resumes the session of one that failed. */
   resumed?: { heard?: HeardComments[]; answered?: boolean; recorded?: Recorded };
+  /**
+   * A note attempt that resumes the session once more after the resumed one, which then failed:
+   * with the answer a person gave it, when it has one, and the comments it heard.
+   */
+  after?: { heard?: HeardComments[]; answer?: string; recorded?: Recorded };
   /** What the note attempt that started its session recorded reading, or the only one. */
   recorded?: Recorded;
   /** The comments the first attempt of the session heard. */
@@ -223,6 +228,7 @@ const ordered = (): Event[] => [
  */
 const sourceOf = ({
   resumed,
+  after,
   recorded,
   heard: first = [heard(5)],
   brewer,
@@ -261,8 +267,37 @@ const sourceOf = ({
             resumes: true,
             ...(resumed.answered === true ? { answered: true } : {}),
             ...(resumed.heard === undefined ? {} : { heard: resumed.heard }),
+            failed: after !== undefined,
           },
           resumed.recorded,
+          brewer,
+        ),
+      ]),
+  ...(resumed === undefined || after === undefined
+    ? []
+    : [
+        ...(after.answer === undefined
+          ? []
+          : [
+              eventBuilders['input.received']({
+                batchId: '12-1',
+                stepId: 'note',
+                answers: [{ q: 'Ship it later?', answer: after.answer }],
+              }),
+            ]),
+        ...ran(
+          'note',
+          3,
+          {
+            from: 16,
+            to: 17,
+            commit: head,
+            session: noteSession,
+            resumes: true,
+            ...(after.answer === undefined ? {} : { answered: true }),
+            ...(after.heard === undefined ? {} : { heard: after.heard }),
+          },
+          after.recorded,
           brewer,
         ),
       ]),
@@ -624,5 +659,70 @@ describe('a proof of a source that resumed a session runs with its first inputs,
     const option = optionAfter(events, planned, 2);
     assert.match(option, /comment 7 of acme\/brewery#12 edited since/);
     assert.doesNotMatch(option, /draft changed since|issue text edited since|comment [456] of/);
+  });
+});
+
+describe('a proof of a resumed source that a later attempt of its session followed reads only what the source read (ADR 1797c)', () => {
+  /** note#1 failed, note#2 resumed it and failed, note#3 resumed it again: the proof is of note#2. */
+  const followed = (after: NonNullable<World['after']>): Event[] => [
+    ...sourceOf({ resumed: { answered: true, heard: [heard(7)] }, after }),
+    ...proving(2),
+  ];
+  const everyComment = [4, 5, 6, 7, 8, 9].map((id) => comment(id));
+
+  it('does not read a comment that only a later attempt of the session heard', async () => {
+    const events = followed({ heard: [heard(8)] });
+    const planned = await planOf(events, loadedWith(), { comments: everyComment });
+    const orders = textsOf(planned.prompt, 'order');
+    for (const id of [4, 5, 6, 7]) {
+      assert.ok(orders.includes(`Comment ${id}.`), `comment ${id} is missing`);
+    }
+    assert.ok(!planned.prompt.includes('Comment 8.'), 'a comment only note#3 heard');
+    assert.ok(!planned.prompt.includes('Comment 9.'), 'a comment nobody heard');
+    assert.deepEqual(planned.commentsHeard, [heard(7)]);
+  });
+
+  it('does not hand over the answers a person gave to a later attempt of the session', async () => {
+    const events = followed({ answer: 'the-later-round' });
+    const planned = await planOf(events);
+    const answers = textsOf(planned.prompt, 'answers');
+    assert.ok(
+      answers.some((text) => text.includes('A: yes')),
+      'the answers the source was given are missing',
+    );
+    assert.ok(
+      !planned.prompt.includes('the-later-round'),
+      'an answer given after the source ended reached its proof',
+    );
+  });
+
+  it('names no comment that only a later attempt of the session read, though it was edited since', async () => {
+    const brewer = await brewerDigestOf();
+    const events = [
+      ...sourceOf({
+        recorded: plainRead(),
+        brewer,
+        resumed: {
+          heard: [heard(7)],
+          recorded: {
+            inputs: [{ name: 'retry', digest: digestOf('it stopped') }],
+            comments: [6, 7].map((id) => ({ id, digest: digestOf(`Comment ${id}.`) })),
+          },
+        },
+        after: {
+          heard: [heard(8)],
+          recorded: {
+            inputs: [{ name: 'retry', digest: digestOf('it stopped again') }],
+            comments: [{ id: 8, digest: digestOf('Comment 8.') }],
+          },
+        },
+      }),
+      ...proving(2),
+    ];
+    const comments = [4, 5, 6, 7].map((id) => comment(id)).concat(comment(8, 'Comment 8, edited.'));
+    const planned = await planOf(events, loadedWith(), { comments });
+    const option = optionAfter(events, planned, 2);
+    assert.match(option, /proof: mistake gone/);
+    assert.doesNotMatch(option, CHANGED);
   });
 });
