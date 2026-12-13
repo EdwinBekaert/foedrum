@@ -549,8 +549,6 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return { mutant, verdict: mutantCheck(mutant, target) };
     });
     const treeRun = { scratch: tree(repo), testRun, repo, commit, modules: change.modules, signal };
-    const runIn = (until: number, edit: TreeEdit | undefined, files: readonly string[]) =>
-      runInTree(treeRun, until, edit, files);
 
     // The test files the batch added or changed run with every mutant, as the red proof names them:
     // a helper, a fixture or a data file is no test file.
@@ -583,7 +581,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const unmutatedOf = unmutatedRuns(
       async (files) => {
         const started = clock().getTime();
-        const run = await runIn(lastEnd, undefined, files);
+        const run = await runInTree(treeRun, lastEnd, undefined, files);
         baselines.push({ durationMs: Math.max(0, clock().getTime() - started) });
         return run;
       },
@@ -651,7 +649,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const until = Math.min(lastEnd, now + before.budget);
       const edit = lineEdit(mutant);
       const module = areaOf(change.modules, mutant.file, foldCase)?.module ?? '';
-      const run = await runIn(until, edit, files);
+      const run = await runInTree(treeRun, until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
       // A mutant its own test files do not catch survives: a test further off that would catch it is
       // no test of this code (ADR 1808).
