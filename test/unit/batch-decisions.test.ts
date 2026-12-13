@@ -323,7 +323,7 @@ describe('the decisions past their limit (ADR 1832)', () => {
 
   it('keeps the newest whole decisions and says how many older ones it left out', () => {
     const notes = [1, 2, 3, 4, 5, 6].map((n) => `note ${n} ${'word '.repeat(3000)}`);
-    const input = decisionsOf(rewoundWith(notes), { batchId: '12-1', stepId: 'taste', attempt: 1 });
+    const input = decisionsOf(rewoundWith(notes));
     const text = input?.text ?? '';
     assert.ok(Buffer.byteLength(text, 'utf8') <= MAX_ROUTE_INPUT_BYTES, `${text.length}`);
     for (const kept of [3, 4, 5, 6]) assert.ok(text.includes(`note ${kept} `), `note ${kept}`);

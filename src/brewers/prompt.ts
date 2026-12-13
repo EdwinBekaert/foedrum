@@ -207,7 +207,7 @@ function describeSource(source: InputSource): string {
     case 'answer-note':
       return `a person's note with their choice of proposals, for step ${source.step}`;
     case 'decisions':
-      return "a person's decisions for this batch, given with their answers and rewinds, in the order given: each is settled, so keep it and do not undo it";
+      return "a person's decisions on this batch, given with their answers and rewinds, newest last: a later one replaces an earlier one it contradicts; apply each where it concerns your step's work";
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {

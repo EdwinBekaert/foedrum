@@ -716,7 +716,8 @@ const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
   const answered = fixedFor(batch, ref)?.note;
-  const note = answered ?? rewoundNote(batch, ref);
+  const rewound = sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
+  const note = answered ?? rewound;
   if (note === undefined) return undefined;
   const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
   return {
@@ -726,37 +727,48 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   };
 }
 
-/** The note of the latest rewind when attempt `ref` is its attempt or a later one of its step. */
-const rewoundNote = (batch: Batch, { stepId, attempt }: AttemptRef): string | undefined =>
-  sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
-
 /**
- * Every note a person gave the batch with an answer or a rewind, in the order given, as one input
- * of its own after theirs: decisions the brewer keeps and a Taster does not ask to undo (ADR 1832).
- * A note the attempt reads in another input, its step's answers, its `rewind` input, or its choice
- * of proposals, is left out of it, so no prompt holds a note twice; none when no other is left.
+ * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
+ * the newest marked, as one input of its own after theirs (ADR 1832). It holds a note the attempt
+ * also reads in another input, so that a newer note never sits apart from the older one it
+ * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
  */
-export function decisionsOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
-  const { note: chosen, for: after } = batch.answerNote ?? {};
-  const read = new Set([
-    ...(batch.steps.get(ref.stepId)?.inputs ?? []).map(({ note }) => note),
-    // A fix answer's note takes the rewind's place in its round, as `rewindNoteOf` gives it.
-    fixedFor(batch, ref)?.note ?? rewoundNote(batch, ref),
-    after?.stepId === ref.stepId && after.attempt === ref.attempt ? chosen : undefined,
-  ]);
-  const blocks = (batch.decisions ?? [])
-    .filter(({ note }) => !read.has(note))
-    .map(
-      ({ note, with: given }, at) =>
-        `Decision ${at + 1}, given with ${given === 'answer' ? 'an answer' : 'a rewind'}:\n${readNote(note).text}`,
-    );
+export function decisionsOf(batch: Batch): PromptInput | undefined {
+  const decisions = batch.decisions ?? [];
+  const blocks = decisions.map(({ note, with: given }, at) => {
+    const newest = at === decisions.length - 1 ? ', the newest' : '';
+    const how = given === 'answer' ? 'an answer' : 'a rewind';
+    return `Decision ${at + 1}${newest}, given with ${how}:\n${readNote(note).text}`;
+  });
   if (blocks.length === 0) return undefined;
+  // The newest always stays, cut when it is past the limit alone; room is kept for the count.
+  const room = MAX_ROUTE_INPUT_BYTES - DECISIONS_COUNT_BYTES;
+  let kept = 1;
+  let bytes = Buffer.byteLength(blocks.at(-1) ?? '', 'utf8');
+  for (const block of blocks.slice(0, -1).reverse()) {
+    bytes += Buffer.byteLength(block, 'utf8') + 2;
+    if (bytes > room) break;
+    kept++;
+  }
+  const left = blocks.length - kept;
+  const shown = blocks.slice(left);
+  const text = [
+    ...(left === 0
+      ? []
+      : [
+          `[left out: the ${left} oldest decisions, past the decisions' limit of ${MAX_ROUTE_INPUT_BYTES} bytes]`,
+        ]),
+    ...shown,
+  ].join('\n\n');
   return {
     name: 'decisions',
     source: { kind: 'decisions' },
-    text: bounded(blocks.join('\n\n'), MAX_ROUTE_INPUT_BYTES, 'decisions'),
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'decisions'),
   };
 }
+
+/** The most the line that counts the decisions left out takes, with the break after it. */
+const DECISIONS_COUNT_BYTES = 120;
 
 /**
  * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
