@@ -72,11 +72,16 @@ export const countCommits =
       return Number(count);
     };
     const range = `${since}..${tip}`;
-    // Hidden from a count, the tips' history is every commit a merge of the base brought.
+    // Hidden from a count, the tips' history is every commit a merge of the base brought, and the
+    // merges the base holds itself are not on the attempt's line, so none is taken off twice.
     const hidden = tips.map((each) => `^${each}`);
     let merges = 0;
     if (tips.length > 0) {
-      const listed = await git(clone, ['rev-list', '--merges', '--parents', range], options);
+      const listed = await git(
+        clone,
+        ['rev-list', '--merges', '--parents', range, ...hidden],
+        options,
+      );
       if (listed.code !== 0) return uncounted('rev-list', listed);
       for (const line of listed.stdout.split('\n').filter((each) => each !== '')) {
         const [merge = '', , ...others] = line.split(' ');
