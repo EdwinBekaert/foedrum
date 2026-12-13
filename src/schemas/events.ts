@@ -597,6 +597,10 @@ export const MutantRecord = z.strictObject({
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
+/** One unmutated run of a Brett attempt: how long it took, setup included, for the engine's time. */
+export const BaselineRecord = z.strictObject({ durationMs: Count });
+export type BaselineRecord = z.infer<typeof BaselineRecord>;
+
 /**
  * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
  * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
@@ -1012,6 +1016,8 @@ export const Event = z.discriminatedUnion('type', [
     // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
     // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // Its unmutated runs, one per set of test files a round ran, in the order they ran.
+    baselines: z.array(BaselineRecord).min(1).max(MOST_MUTANTS).optional(),
   }),
   z.strictObject({
     type: z.literal('input.received'),

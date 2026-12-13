@@ -103,7 +103,12 @@ import { formatLensModels, formatLensReport, lensModels, lensReport } from './le
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
-import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import {
+  DEFAULT_LESSON_REPEATS,
+  githubHostname,
+  NAME_THE_BREWERY,
+  storePath,
+} from './serve-config.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import {
@@ -204,6 +209,18 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
     return [`the limits could not be read: ${first}`];
   }
   return limitLines(state, limits);
+};
+
+/**
+ * The `lessonRepeats` foedrum.jsonc gives, or undefined while it cannot be read: a skip or an answer
+ * of a held proof asks its list, and serve marks that list by the same setting.
+ */
+const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
+  try {
+    return config().lessonRepeats ?? DEFAULT_LESSON_REPEATS;
+  } catch {
+    return undefined;
+  }
 };
 
 /** The open-order limit foedrum.jsonc gives, or undefined while it cannot be read. */
@@ -407,14 +424,19 @@ const laneLine = (state: State, batchId: string): string => {
 // refuses the log. Never creates a store.
 const writeBrewery = async (
   command: string,
-  { cwd, openWritableStore, recipes, mark }: CliContext,
+  context: CliContext,
   use: (log: CommandLog, store: EventStore) => Promise<CliResult>,
 ): Promise<CliResult> => {
+  const { cwd, openWritableStore, recipes, mark } = context;
   const path = storePath(cwd);
   const store = openWritableStore(path);
   if (store === undefined) return failed(command, `no event store at ${path}`);
   try {
-    const log = createCommandLog({ store, recipes: recipes() });
+    const log = createCommandLog({
+      store,
+      recipes: recipes(),
+      lessonRepeats: lessonRepeatsOf(context),
+    });
     await reading(mark, () => log.catchUp());
     return await use(log, store);
   } catch (error) {

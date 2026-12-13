@@ -224,7 +224,7 @@ export type ServeSetupResult =
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
 export const DEFAULT_CONCURRENCY = 1;
-const DEFAULT_LESSON_REPEATS = 2;
+export const DEFAULT_LESSON_REPEATS = 2;
 const DEFAULT_POLL = '60s';
 
 /** A reason's lines joined with spaces, as doctor prints it; brew's `oneLine` escapes them. */

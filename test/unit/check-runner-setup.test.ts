@@ -349,7 +349,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     );
   });
 
-  it("runs a scratch tree's setup and test check below normal priority (ADR 0413)", async () => {
+  it("runs a scratch tree's setup at normal priority and its test check below normal (ADR 1814)", async () => {
     const { runner, setup, checked, started } = run();
     await started.ended;
     setup.length = 0;
@@ -360,7 +360,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     assert.deepEqual(
       [...setup, ...checked].map(({ file, options }) => [file, options.belowNormal]),
       [
-        ['npm ci', true],
+        ['npm ci', undefined],
         ['npm test', true],
       ],
     );

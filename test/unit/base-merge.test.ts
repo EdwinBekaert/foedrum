@@ -307,3 +307,83 @@ describe('baseMergeTarget, keeping a conflict at the start of a routed fix (ADR 
     assert.deepEqual(merges, [`${tip} into ${moved}, kept`]);
   });
 });
+
+describe('baseMergeTarget: a merge the brewer made is never found as the base merge (ADR 1798c)', () => {
+  const start = 'a'.repeat(40);
+  const tip = 'e'.repeat(40);
+  const own = 'b'.repeat(40);
+  const mergedOwn = 'c'.repeat(40);
+  const key = effectKey.encode(baseMergeKey(ref(2)));
+  const files: KeptFile[] = [{ path: 'test/add.test.ts', status: 'both modified' }];
+
+  it("aborts the brewer's own merge in progress in a resumed worktree, and records no base tip for it", async () => {
+    const aborted: string[] = [];
+    const merge: BaseMerge = {
+      base: 'main',
+      // The base's tip holds none of the brewer's branch.
+      push: { baseTip: async () => tip, isAncestor: async () => false },
+      worktree: {
+        head: async () => start,
+        parents: async () => [],
+        abort: async (path) => {
+          aborted.push(path);
+        },
+        pending: async () => (aborted.length === 0 ? { tip: own, files } : undefined),
+        dirty: async () => false,
+        merge: async () => ({ kind: 'kept', files }),
+      },
+    };
+    const found = await baseMergeTarget(
+      merge,
+      { path: '/work/tree', start },
+      'implement',
+      true,
+    ).find(key);
+    assert.equal(found, undefined);
+    assert.deepEqual(aborted, ['/work/tree']);
+  });
+
+  it('finds no base merge in a HEAD that merged a commit the base does not hold', async () => {
+    const merge: BaseMerge = {
+      base: 'main',
+      push: { baseTip: async () => tip, isAncestor: async () => false },
+      worktree: {
+        head: async () => mergedOwn,
+        parents: async () => [start, own],
+        abort: async () => assert.fail('a kept merge is never aborted'),
+        pending: async () => undefined,
+        dirty: async () => false,
+        merge: async () => ({ kind: 'kept', files }),
+      },
+    };
+    const found = await baseMergeTarget(
+      merge,
+      { path: '/work/tree', start },
+      'implement',
+      true,
+    ).find(key);
+    assert.equal(found, undefined);
+  });
+
+  it('still finds a merge in progress of the base tip itself: regression test', async () => {
+    const merge: BaseMerge = {
+      base: 'main',
+      push: { baseTip: async () => tip, isAncestor: async () => false },
+      worktree: {
+        head: async () => start,
+        parents: async () => [],
+        abort: async () => assert.fail('a base merge in progress is kept'),
+        pending: async () => ({ tip, files }),
+        dirty: async () => false,
+        merge: async () => ({ kind: 'kept', files }),
+      },
+    };
+    const found = await baseMergeTarget(
+      merge,
+      { path: '/work/tree', start },
+      'implement',
+      true,
+    ).find(key);
+    assert.deepEqual(found?.result, { base: tip, kept: { files, more: 0 } });
+  });
+});

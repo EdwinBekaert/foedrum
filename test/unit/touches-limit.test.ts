@@ -341,6 +341,16 @@ describe('two ready sub-orders whose touches overlap (#566)', () => {
       assert.deepStrictEqual(held(), []);
     });
 
+    it('starts two sub-orders side by side whose only shared touch is the decision records folder (ADR 1455)', async () => {
+      const numbers = breakdown([
+        { issue: 10, touches: ['src/checks/step-commits.ts', 'docs/adr'] },
+        { issue: 11, touches: ['src/brewers/attempt-plans.ts', 'docs/ADR/1797a-a-rebuild.md'] },
+      ]);
+      await intake(numbers).poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing', '10-1 brewing', '11-1 brewing']);
+      assert.deepStrictEqual(held(), []);
+    });
+
     it('takes a folder for the paths under it, not for the names that only begin like it', async () => {
       const numbers = breakdown([
         { issue: 10, touches: ['src/engine'] },

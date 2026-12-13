@@ -6,6 +6,7 @@ import type {
   Answer,
   AskedReview,
   AttemptReads,
+  BaselineRecord,
   CheckoutRef,
   ClaudeReport,
   CoverageListing,
@@ -250,6 +251,8 @@ export type Attempt =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** A Brett attempt's unmutated runs, in the order they ran. */
+      baselines?: readonly BaselineRecord[];
     };
 
 export interface Input {
@@ -1526,6 +1529,7 @@ function apply(state: State, event: Event): State {
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
+          ...(event.baselines === undefined ? {} : { baselines: event.baselines }),
         };
       });
       if (event.outcome.kind !== 'succeeded') return next;

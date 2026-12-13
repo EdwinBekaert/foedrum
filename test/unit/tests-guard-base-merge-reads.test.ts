@@ -8,10 +8,13 @@ import { describe, it } from 'node:test';
 import type { EffectiveModule, MapRead } from '../../src/checks/test-map.ts';
 import { guardTests } from '../../src/checks/tests-guard.ts';
 import { changedTestLines, takenByBase } from '../../src/checks/tests-unchanged.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { gaugeFinishedAt, orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
 
@@ -21,6 +24,8 @@ const GAUGED = sha('d');
 const MERGED = sha('2');
 const MAIN = sha('1');
 const BRANCHED = sha('b');
+/** The base tip the ledger recorded, which main's commit `MAIN` is an ancestor of. */
+const TIP = sha('7');
 const API = 'test/api.test.mjs';
 const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
@@ -28,12 +33,20 @@ const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 const fatal = (stderr: string): GitResult => ({ code: 128, stdout: '', stderr: `${stderr}\n` });
 
 const pathOf = (stepId: string) => join('/work', 'acme.api', 'attempts', '12-1', stepId, '1');
-const events: Event[] = [
+const started: Event[] = [
   ...orderedBatch,
   ...startedIn('gauge', pathOf('gauge'), START, { repo: 'acme/api' }),
   gaugeFinishedAt(GAUGED),
   ...startedIn('implement', pathOf('implement'), MERGED, { repo: 'acme/api' }),
 ];
+/** The merge of the base the attempt's start kept a conflict of, as the ledger records the tip. */
+const recordedAt = (base: string): Event =>
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey(ref)),
+    result: { base, kept: { files: [{ path: 'src/api.mjs', status: 'both modified' }], more: 0 } },
+  });
+/** The ledger holds the tip `TIP`, which the merge of `MAIN` brought in or is an ancestor of. */
+const events: Event[] = [...started, recordedAt(TIP)];
 
 const testMap: MapRead = {
   kind: 'map',
@@ -70,13 +83,20 @@ const cloneGit = (
   holdsGaugerTip: GitResult = { code: 1, stdout: '', stderr: '' },
   /** The commits of the Gauger's range, newest first, each with its parent. */
   gauged = `${GAUGED} ${START}\n`,
+  /** What git says of whether the merge's second parent, `MAIN`, is in the recorded tip `TIP`. */
+  holdsMain: GitResult = { code: 0, stdout: '', stderr: '' },
 ): Git => {
   return (_cwd, args) => {
     if (args.includes('rev-list')) {
       const gauge = args.includes(`${START}..${GAUGED}`);
       return Promise.resolve(ok(gauge ? gauged : `${MERGED} ${GAUGED} ${MAIN}\n`));
     }
-    if (args.includes('--is-ancestor')) return Promise.resolve(holdsGaugerTip);
+    if (args.includes('--is-ancestor')) {
+      const [commit, of] = args.slice(args.indexOf('--is-ancestor') + 1);
+      // A commit is in itself, as git answers; main's commit is the one the recorded tip holds.
+      if (commit === of) return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+      return Promise.resolve(commit === MAIN && of === TIP ? holdsMain : holdsGaugerTip);
+    }
     if (args[0] === 'merge-base') {
       return Promise.resolve(
         fails !== undefined && 'mergeBase' in fails ? fails.mergeBase : ok(`${BRANCHED}\n`),
@@ -98,10 +118,10 @@ const cloneGit = (
   };
 };
 
-const guarding = (git: Git) =>
+const guarding = (git: Git, recorded: readonly Event[] = events) =>
   guardTests({
     runner: fakeBrewerRunner(() => behave.succeed()),
-    state: () => fold(events),
+    state: () => fold([...recorded]),
     protects: () => 'gauge',
     git,
     clone: () => join('/work', 'acme.api', 'clone.git'),
@@ -172,7 +192,8 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
     const clone = cloneGit(undefined, { code: 0, stdout: '', stderr: '' }, '');
     const reads: string[] = [];
     const git: Git = (cwd, args, options) => {
-      if (args[0] === 'merge-base') reads.push(args.join(' '));
+      // The merge bases, not the ancestry questions.
+      if (args[0] === 'merge-base' && !args.includes('--is-ancestor')) reads.push(args.join(' '));
       return clone(cwd, args, options);
     };
     await guarding(git).start({ ref, limits: defaultLimits }).ended;
@@ -187,10 +208,87 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
       return clone(cwd, args, options);
     };
     await guarding(git).start({ ref, limits: defaultLimits }).ended;
-    // Of the merge's two parents, only the one ancestry question: no merge base, no read of a side.
+    // Of the merge's two parents, only the one ancestry question about the Gauger's commit (not the
+    // one about the recorded tip): no merge base, no read of a side.
     assert.deepEqual(
-      reads.filter((read) => read.includes(MAIN) || read.includes(BRANCHED)),
+      reads.filter(
+        (read) => (read.includes(MAIN) || read.includes(BRANCHED)) && !read.includes(TIP),
+      ),
       [`merge-base --is-ancestor ${GAUGED} ${MAIN}`],
+    );
+  });
+
+  it("asks whether a merge's second parent is in a base tip the ledger recorded, and is blocked on the environment when git cannot tell", async () => {
+    const ending = await guarding(
+      cloneGit(undefined, undefined, undefined, fatal('bad object')),
+    ).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(ending.ending, blocked('git merge-base failed: bad object'));
+  });
+
+  it("asks whether a merge's second parent is in a recorded base tip under the guard's 10 s deadline", async () => {
+    const clone = cloneGit();
+    const asked: (number | undefined)[] = [];
+    const git: Git = (cwd, args, options) => {
+      if (args.join(' ') === `merge-base --is-ancestor ${MAIN} ${TIP}`)
+        asked.push(options?.timeoutMs);
+      return clone(cwd, args, options);
+    };
+    await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(asked, [10_000]);
+  });
+
+  it('cancels the attempt when it is stopped while git tells whether a merge is in a recorded base tip', async () => {
+    let stop = () => {};
+    const clone = cloneGit();
+    const git: Git = (cwd, args, options) => {
+      if (args.join(' ') === `merge-base --is-ancestor ${MAIN} ${TIP}`) stop();
+      return clone(cwd, args, options);
+    };
+    const running = guarding(git).start({ ref, limits: defaultLimits });
+    stop = () => running.stop();
+    const ended = await running.ended;
+    assert.deepEqual(ended.ending, { kind: 'cancelled' });
+  });
+
+  /** The reads of a side of the merge of `MAIN`, and the ending, when the ledger records `recorded`. */
+  const readsOfMainWhen = async (recorded: readonly Event[], holdsMain?: GitResult) => {
+    const reads: string[] = [];
+    const clone = cloneGit(undefined, undefined, undefined, holdsMain);
+    const git: Git = (cwd, args, options) => {
+      if (
+        args.includes('ls-tree') ||
+        (args[0] === 'merge-base' && !args.includes('--is-ancestor'))
+      ) {
+        reads.push(args.join(' '));
+      }
+      return clone(cwd, args, options);
+    };
+    const { ending } = await guarding(git, recorded).start({ ref, limits: defaultLimits }).ended;
+    return {
+      ending,
+      reads: reads.filter((read) => read.includes(MAIN) || read.includes(BRANCHED)),
+    };
+  };
+
+  it('reads no side of a merge whose second parent no base tip the ledger recorded holds', async () => {
+    const { ending, reads } = await readsOfMainWhen(events, { code: 1, stdout: '', stderr: '' });
+    assert.deepEqual(reads, []);
+    // Passed over, not a read that failed.
+    assert.notEqual(ending.kind, 'blocked');
+  });
+
+  it('reads no side of a merge when the ledger recorded no base tip', async () => {
+    const { ending, reads } = await readsOfMainWhen(started);
+    assert.deepEqual(reads, []);
+    // Passed over, not a read that failed.
+    assert.notEqual(ending.kind, 'blocked');
+  });
+
+  it('reads the sides of a merge whose second parent a recorded base tip holds: regression test', async () => {
+    const { reads } = await readsOfMainWhen(events);
+    assert.deepEqual(
+      reads.filter((read) => read.startsWith('merge-base')),
+      [`merge-base ${GAUGED} ${MAIN}`],
     );
   });
 

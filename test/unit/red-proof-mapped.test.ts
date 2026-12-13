@@ -420,6 +420,7 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
     diff: [fix],
     held: [calc],
     addsTest: false,
+    onCode: false,
     redTests,
     ...more,
   });
@@ -485,6 +486,49 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
   it("still proves a round whose run shows the first round's red tests failing: regression test", () => {
     const report = tap(...fails(1, 'multiplies', 'test\\calc.test.ts:18:1'), '1..1');
     assert.equal(run([report], whole, { round: round() }).proven, true);
+  });
+
+  // A round that started on code (a rewind or a findings route put the Gauger there) and changed
+  // nothing has nothing new to make fail either: it is proven by passing, as one that updated older tests.
+  describe('a round that started on code', () => {
+    const onCode = (more: Partial<SentBackRound> = {}): SentBackRound =>
+      round({ onCode: true, ...more });
+
+    it("proves a round that changed nothing on a run in which no test fails, naming the first round's red tests", () => {
+      assert.deepEqual(run([green()], whole, { round: onCode({ diff: [], held: [] }) }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it('proves a round that updated an older test: regression test', () => {
+      assert.deepEqual(run([green()], whole, { round: onCode() }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it('refuses a round that changed code: regression test', () => {
+      const stub = changed('src/calc.ts', [3]);
+      const held = [calc, 'src/calc.ts'];
+      assert.equal(why([green()], whole, { round: onCode({ diff: [fix, stub], held }) }), noFail);
+    });
+
+    it('refuses a round that added a test: regression test', () => {
+      assert.equal(why([green()], whole, { round: onCode({ addsTest: true }) }), noFail);
+    });
+
+    it('refuses a round that changed nothing when its run shows a load error: regression test', () => {
+      const report = tap(
+        'ok 1 - multiplies',
+        "# SyntaxError: The requested module '../src/clamp.ts' does not provide an export named 'clamp'",
+        '1..1',
+      );
+      assert.match(
+        why([report], whole, { round: onCode({ diff: [], held: [] }) }),
+        /^the run has a load, compile, import or collection error: SyntaxError/,
+      );
+    });
   });
 });
 

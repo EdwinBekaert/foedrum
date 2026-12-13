@@ -13,6 +13,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const batchId = '12-1';
@@ -102,12 +103,19 @@ const setup = ({
   repo = 'acme/api',
   /** The step the recipe's red proof proves; null when the recipe has none. */
   of = 'gauge' as string | null,
+  /** The history git answers `merge-base --is-ancestor` from, in place of `ancestors`: a commit it lacks fails git. */
+  history = undefined as Parents | undefined,
 } = {}) => {
-  const { git, calls, options } = fakeGit((_cwd, args) => {
+  const {
+    git: reading,
+    calls,
+    options,
+  } = fakeGit((_cwd, args) => {
     if (args.includes('merge-base'))
       return args[2] !== undefined && ancestors.includes(args[2]) ? ok() : failed('');
     return args.includes('diff') ? (diffEnd ?? ok(diff)) : undefined;
   });
+  const git = history === undefined ? reading : gitOnHistory(history, reading).git;
   const read: string[] = [];
   const state = fold(events);
   const batch = state.batches.get(batchId) ?? assert.fail();
@@ -171,6 +179,104 @@ describe('redTestFiles: the files the red step changed in a test area of the map
     const { files, read } = setup({ diffEnd: failed('fatal: bad object\n') });
     assert.deepEqual(await files(), []);
     assert.deepEqual(read, []);
+  });
+});
+
+describe('redTestFiles: a red step of several rounds with the Cellarman between them', () => {
+  const second = '7'.repeat(40);
+  const codeAt = '9'.repeat(40);
+  const ref = { batchId, stepId: 'gauge' };
+  /** Round 1 ran from `start` to `tip`; the Cellarman's code lies between it and round 2, from `codeAt`. */
+  const rounds: Event[] = [
+    ...eventsOf(),
+    eventBuilders['step.scheduled']({
+      ...ref,
+      attempt: 2,
+      deadlineAt,
+      route: { from: 'implement', why: 'findings' },
+    }),
+    eventBuilders['step.started']({
+      at,
+      ...ref,
+      attempt: 2,
+      worktree: {
+        repo: 'acme/api',
+        path: join('/work', 'g2'),
+        branch: 'foedrum/12-1/gauge/2',
+        commit: codeAt,
+      },
+    }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      attempt: 2,
+      outcome: { kind: 'succeeded', output: null },
+      tip: second,
+    }),
+  ];
+  const answered = (range: Record<string, string>) => {
+    const { git, calls } = fakeGit((_cwd, args) => {
+      if (!args.includes('diff')) return undefined;
+      const asked = `${args.at(-3)}..${args.at(-2)}`;
+      return range[asked] === undefined ? failed('fatal: bad revision\n') : ok(range[asked]);
+    });
+    const state = fold(rounds);
+    const read: string[] = [];
+    const files = () =>
+      redTestFiles({
+        git,
+        clone,
+        head,
+        testMap: async (repo, commit) => {
+          read.push(`${repo} at ${commit}`);
+          return mapOf(web);
+        },
+        state,
+        batch: state.batches.get(batchId) ?? assert.fail(),
+        repo: 'acme/api',
+        of: 'gauge',
+        platform: 'linux',
+      });
+    const asked = () =>
+      calls
+        .filter(([, ...args]) => args.includes('diff'))
+        .map((call) => call.slice(-3, -1).join('..'));
+    return { files, read, asked };
+  };
+  const diffs = {
+    [`${start}..${tip}`]: diffOf('web/test/a.test.mjs'),
+    [`${codeAt}..${second}`]: diffOf('web/test/b.test.mjs'),
+    // The two rounds and the Cellarman's code between them, which a Cellarman's test file is part of.
+    [`${start}..${second}`]: diffOf(
+      'web/test/a.test.mjs',
+      'web/test/cellarman.test.mjs',
+      'web/test/b.test.mjs',
+    ),
+  };
+
+  it("names the test files of each round, and none the Cellarman's code between them changed", async () => {
+    const { files } = answered(diffs);
+    assert.deepEqual(await files(), ['web/test/a.test.mjs', 'web/test/b.test.mjs']);
+  });
+
+  it('reads each round from where it started to its tip, never from where the first round started to the last tip', async () => {
+    const { files, asked } = answered(diffs);
+    await files();
+    assert.deepEqual(asked(), [`${start}..${tip}`, `${codeAt}..${second}`]);
+  });
+
+  it("reads the map the red step committed at the last round's tip: regression test", async () => {
+    const { files, read } = answered(diffs);
+    await files();
+    assert.deepEqual(read, [`acme/api at ${start}`, `acme/api at ${second}`]);
+  });
+
+  it('names none when git cannot read one of the rounds', async () => {
+    const { files } = answered({
+      [`${start}..${tip}`]: diffs[`${start}..${tip}`] ?? '',
+      [`${start}..${second}`]: diffs[`${start}..${second}`] ?? '',
+    });
+    assert.deepEqual(await files(), []);
   });
 });
 
@@ -246,5 +352,31 @@ describe('redTestFiles: the effective map the files are judged by (ADR 0274)', (
     const diff = diffOf('Web/Test/A.test.mjs');
     assert.deepEqual(await setup({ diff, platform: 'linux' }).files(), []);
     assert.deepEqual(await setup({ diff, platform: 'win32' }).files(), ['Web/Test/A.test.mjs']);
+  });
+});
+
+describe('redTestFiles: a batch rewound to the step after the red step', () => {
+  /** The step after the red step, scheduled, and a person's rewind of the batch to it at `tip`. */
+  const rewound = (): Event[] => [
+    eventBuilders['step.scheduled']({ batchId, stepId: 'implement', attempt: 1, deadlineAt }),
+    eventBuilders['batch.rewound']({
+      batchId,
+      toStepId: 'implement',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': tip },
+    }),
+  ];
+
+  it('names the files of the round the rewind left whole, once git places it: regression test', async () => {
+    const { files } = setup({ events: eventsOf({ more: rewound() }), history: lineOf(start, tip) });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+  });
+
+  it('names none when git cannot tell where the rewind put the batch among the rounds', async () => {
+    // The history lacks the start of the round, so `merge-base` fails for it.
+    const { files, read } = setup({ events: eventsOf({ more: rewound() }), history: lineOf(tip) });
+    assert.deepEqual(await files(), []);
+    assert.deepEqual(read, []);
   });
 });

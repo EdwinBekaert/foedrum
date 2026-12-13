@@ -8,7 +8,9 @@ import { cleanedLine, lastingLines, readFailureLine } from '../../src/cli/serve-
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { baselineRecord, withBaselines } from '../helpers/baselines.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { mutantRecord } from '../helpers/readings.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
 const startedAt = '2026-10-15T12:00:00.000Z';
@@ -128,6 +130,86 @@ describe('lastingLines', () => {
       assert.equal(lines.length, 2, lines.join('\n'));
       assert.match(lines[0] ?? '', /\bbrew #1\b/);
       assert.match(lines[1] ?? '', /\bgreen #1\b/);
+    });
+  });
+
+  // The engine's runs in a Brett attempt are its time too: the mutants' runs and the baseline run of
+  // each set of test files, said as one total with their count, beside the brewer's own time (#1816).
+  describe("a Brett attempt that ran the engine's tests (#1816)", () => {
+    const brewerUsage = { ...usage, inputTokens: 6, outputTokens: 1658 };
+    const brewerReceipt = { ...receipt, durationMs: 12_000 };
+    const mutantsOf = (...times: number[]) =>
+      times.map((durationMs, index) => mutantRecord({ line: index + 1, durationMs }));
+    const ended = (
+      mutants: ReturnType<typeof mutantsOf>,
+      baselines?: readonly { durationMs: number }[],
+      more: { usage?: typeof brewerUsage } = { usage: brewerUsage },
+    ): string[] => {
+      const fields = {
+        ...succeeded('12-1', 'brett'),
+        ...more,
+        receipt: brewerReceipt,
+        mutants,
+      };
+      const brett = [...ordered('12-1', 12), ...running('12-1', 'brett')];
+      return between(brett, [
+        eventBuilders['step.finished'](
+          baselines === undefined ? fields : withBaselines(fields, baselines),
+        ),
+      ]);
+    };
+
+    it("names the brewer's time, and the engine's with its count of test runs, baseline included", () => {
+      const lines = ended(mutantsOf(294_000, 91_000, 46_000), [baselineRecord(10_000)]);
+      assert.deepStrictEqual(lines, [
+        '#12 brett #1 succeeded (12s brewer, 7m 21s in 4 test runs, 6 input, 1,658 output tokens)',
+      ]);
+    });
+
+    it('adds up the baseline of each set of test files', () => {
+      const lines = ended(mutantsOf(20_000, 30_000), [
+        baselineRecord(60_000),
+        baselineRecord(5_000),
+      ]);
+      assert.deepStrictEqual(lines, [
+        '#12 brett #1 succeeded (12s brewer, 1m 55s in 4 test runs, 6 input, 1,658 output tokens)',
+      ]);
+    });
+
+    it('says one test run in the singular, when the baseline run is the only one that ran', () => {
+      const lines = ended(mutantsOf(0), [baselineRecord(10_000)]);
+      assert.deepStrictEqual(lines, [
+        '#12 brett #1 succeeded (12s brewer, 10s in 1 test run, 6 input, 1,658 output tokens)',
+      ]);
+    });
+
+    it('says the engine time with no tokens when the attempt reported none', () => {
+      const lines = ended(mutantsOf(20_000), [baselineRecord(10_000)], {});
+      assert.deepStrictEqual(lines, ['#12 brett #1 succeeded (12s brewer, 30s in 2 test runs)']);
+    });
+
+    it("counts the runs of an old log, whose attempt recorded the mutants' runs and no baseline", () => {
+      const lines = ended(mutantsOf(100_000, 40_000));
+      assert.deepStrictEqual(lines, [
+        '#12 brett #1 succeeded (12s brewer, 2m 20s in 2 test runs, 6 input, 1,658 output tokens)',
+      ]);
+    });
+
+    // A verdict a later round kept was decided by the round before, whose line says its time.
+    it('counts no run for a verdict a later round kept', () => {
+      const kept = mutantRecord({ line: 9, durationMs: 0, keptFrom: 1 });
+      const lines = ended([kept, ...mutantsOf(20_000)], [baselineRecord(10_000)]);
+      assert.deepStrictEqual(lines, [
+        '#12 brett #1 succeeded (12s brewer, 30s in 2 test runs, 6 input, 1,658 output tokens)',
+      ]);
+    });
+
+    it('names no engine time for an attempt that ran no test, as before (regression test)', () => {
+      const lines = ended([
+        mutantRecord({ line: 1, durationMs: 0, verdict: { kind: 'notCovered' } }),
+        mutantRecord({ line: 2, durationMs: 0, verdict: { kind: 'invalid', reason: 'no change' } }),
+      ]);
+      assert.deepStrictEqual(lines, ['#12 brett #1 succeeded (12s, 6 input, 1,658 output tokens)']);
     });
   });
 

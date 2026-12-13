@@ -38,7 +38,12 @@ import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-round
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
-import { MAX_INPUT_BYTES, type StepBrewer, type StepBrewers } from '../engine/recipe-files.ts';
+import {
+  MAX_INPUT_BYTES,
+  type RecipeChoice,
+  type StepBrewer,
+  type StepBrewers,
+} from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import {
   afterDriverStop,
@@ -74,6 +79,7 @@ import {
 } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { type Command, parseRule } from '../schemas/primitives.ts';
+import { RecipeGuidance } from '../schemas/recipe.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
@@ -391,6 +397,34 @@ const readsOf = (
 });
 
 type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
+type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
+
+/**
+ * `choices` with the line `field` of the recipe `recipe` the guidance change `change` is to said as
+ * its text, as the Innkeeper's proof reads it. A recipe the Innkeeper is not offered, or a text no
+ * line of a recipe's guidance may hold, fails the plan: the proof would else run the live guidance.
+ */
+const withGuidance = (
+  choices: readonly RecipeChoice[] = [],
+  { id, recipe, field, text }: GuidanceLesson,
+): RecipeChoice[] => {
+  if (!choices.some(({ name }) => name === recipe)) {
+    throw new Error(
+      `the guidance change "${id}" is for the recipe "${recipe}", which the Innkeeper is not offered`,
+    );
+  }
+  const line = RecipeGuidance.shape[field].safeParse(text);
+  if (!line.success) {
+    throw new Error(
+      `the guidance change "${id}" is no line of a recipe's guidance: ${line.error.issues.map(({ message }) => message).join('; ')}`,
+    );
+  }
+  return choices.map((choice) =>
+    choice.name === recipe
+      ? { ...choice, guidance: { ...choice.guidance, [field]: text } }
+      : choice,
+  );
+};
 
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
@@ -1298,7 +1332,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
    * original read at its commit and makes the house-yeast rules a brewer reads; with none, a brewer
    * that reads rules is refused.
    */
-  const rebuilt = async (ref: AttemptRef, proofTree?: string) => {
+  const rebuilt = async (ref: AttemptRef, proofTree?: string, change?: GuidanceLesson) => {
     const batch = state().batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
     const original = step?.attempts.get(ref.attempt);
@@ -1337,7 +1371,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const { inputs } = await inputsFor(
       asOfStart(batch, original),
       ref,
-      found,
+      change === undefined ? found : { ...found, choices: withGuidance(found.choices, change) },
       proofTree === undefined ? worktree : { ...worktree, path: proofTree },
       checkouts,
       {
@@ -1362,7 +1396,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   /**
    * The inputs of a prove attempt (ADR 1192g): those the attempt it proves read, made again; the
    * rules that attempt was given, read at the start of its batch's change; and the proposal, as its
-   * list's lesson says it, which no person accepted yet and no file holds.
+   * list's lesson says it, which no person accepted yet and no file holds: a rule as an input of its
+   * own, a guidance change as the one line it changes in the recipes input (ADR 1193).
    */
   const proofInputs = async (
     batch: Batch,
@@ -1378,17 +1413,20 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : [],
       )
       .findLast(
-        (each): each is RuleLesson =>
-          each.kind === 'rule' && each.id === proposal && PathSafeId.safeParse(each.id).success,
+        (each): each is RuleLesson | GuidanceLesson =>
+          (each.kind === 'rule' || each.kind === 'guidance') &&
+          each.id === proposal &&
+          PathSafeId.safeParse(each.id).success,
       );
     if (lesson === undefined) {
       throw new Error(
-        `the proposal "${proposal}" is no rule among the lessons of its list, or its id is no path segment`,
+        `the proposal "${proposal}" is no rule or guidance change among the lessons of its list, or its id is no path segment`,
       );
     }
     const ran = await rebuilt(
       { batchId: source.batch, stepId: source.step, attempt: source.attempt },
       worktree,
+      lesson.kind === 'guidance' ? lesson : undefined,
     );
     const { houseYeast } = options;
     // A brewer with no lens writes the change: it follows every lens's rules.
@@ -1403,13 +1441,16 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             houseYeast,
           )
         : { inputs: [], record: { selected: [], cut: [] } };
+    const rule =
+      lesson.kind === 'rule'
+        ? {
+            inputs: [proposalInput(lesson.id, lesson.ruleKind, lesson.text)],
+            selected: [lesson.id],
+          }
+        : { inputs: [], selected: [] };
     return {
-      inputs: [
-        ...ran.inputs,
-        ...rules.inputs,
-        proposalInput(lesson.id, lesson.ruleKind, lesson.text),
-      ],
-      houseYeast: { ...rules.record, selected: [...rules.record.selected, lesson.id] },
+      inputs: [...ran.inputs, ...rules.inputs, ...rule.inputs],
+      houseYeast: { ...rules.record, selected: [...rules.record.selected, ...rule.selected] },
     };
   };
 
