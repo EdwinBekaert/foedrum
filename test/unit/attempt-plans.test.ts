@@ -2466,6 +2466,7 @@ describe('createAttemptPlans: plan', () => {
       assert.deepEqual(planned.commits, {
         clone: join('/clones', 'acme/api'),
         branch: 'foedrum/12-1/brew/1',
+        baseTips: [],
       });
       assert.equal(planned.touches?.length, 2);
     });
@@ -2568,6 +2569,7 @@ describe('createAttemptPlans: limits', () => {
     assert.deepEqual((await plans([...ordered, started]).plan(start)).commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
+      baseTips: [],
     });
     assert.deepEqual(plans([...ordered, started]).limits(ref), {
       outDoc: { file: 'out.md', schema: OutDocFrontmatter },
@@ -2601,10 +2603,111 @@ describe('createAttemptPlans: limits', () => {
     assert.deepEqual((await plans(resumed).plan({ ...start, ref: second })).commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
+      baseTips: [],
     });
     assert.deepEqual(plans(resumed).limits(second), {
       outDoc: { file: 'out.md', schema: OutDocFrontmatter },
       commitsSince: 'c'.repeat(40),
+    });
+  });
+
+  describe('the base tips a plan names for the count of commits', () => {
+    const committing = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText(
+            'pale',
+            [brewerStep('brew', 'cellarman'), { action: 'openPullRequest' }],
+            {
+              testFirst: false,
+            },
+          ),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/cellarman.md',
+          text: brewerText('cellarman', {
+            produces: 'commits',
+            access: 'write',
+            git: { commit: true },
+            tools: { allow: ['Read', 'Write'] },
+          }),
+        },
+      ],
+    });
+    const TIP_ONE = '1'.repeat(40);
+    const TIP_TWO = '2'.repeat(40);
+    const TIP_KEPT = '3'.repeat(40);
+    const TIP_OTHER = '4'.repeat(40);
+    const deadlineAt = '2026-10-17T13:00:00.000Z';
+    /** A merge of the base recorded for the attempt `stepId`#`attempt`, as the driver does. */
+    const mergedFor = (
+      batchId: string,
+      stepId: string,
+      attempt: number,
+      result: object,
+    ): Event[] => [
+      ...(batchId === '12-1'
+        ? []
+        : [
+            eventBuilders['batch.ordered']({ batchId, order: { issue: 13 }, routeBy: deadlineAt }),
+            recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
+          ]),
+      eventBuilders['step.scheduled']({ batchId, stepId, attempt, deadlineAt }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(baseMergeKey({ batchId, stepId, attempt })),
+        result,
+      }),
+    ];
+    const planOf = async (events: Event[]) => {
+      assert.ok(committing.valid, committing.valid ? '' : committing.problems.join('\n'));
+      const plans = createAttemptPlans({
+        state: () => fold(events),
+        brewers: committing.brewers,
+        models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+        repoTools: () => [],
+        clone: (repo) => join('/clones', repo),
+        sandbox: false,
+        workRoot,
+        env: { base: {}, forced: {} },
+        orderText: async () => '',
+        orderComments: async () => [],
+        files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
+        // Every recorded merge is on the line to the attempt's branch, as git says.
+        git: async () => ({ code: 0, stdout: '', stderr: '' }),
+      });
+      return plans.plan(start);
+    };
+
+    it("names each base tip the ledger recorded for the batch, once and in the order recorded, and no other batch's", async () => {
+      const planned = await planOf([
+        ...ordered,
+        started,
+        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: 'a'.repeat(40) }),
+        ...mergedFor('12-1', 'gauge', 2, { base: TIP_TWO, merged: 'b'.repeat(40) }),
+        ...mergedFor('13-1', 'map', 1, { base: TIP_OTHER, merged: 'c'.repeat(40) }),
+        ...mergedFor('12-1', 'implement', 1, { base: TIP_ONE, merged: 'd'.repeat(40) }),
+        ...mergedFor('12-1', 'fix', 1, {
+          base: TIP_KEPT,
+          kept: { files: [{ path: 'src/a.ts', status: 'both modified' }], more: 0 },
+        }),
+      ]);
+      assert.deepEqual(planned.commits?.baseTips, [TIP_ONE, TIP_TWO, TIP_KEPT]);
+    });
+
+    it("keeps the clone and branch of the plan's commits beside the tips", async () => {
+      const planned = await planOf([
+        ...ordered,
+        started,
+        ...mergedFor('12-1', 'map', 1, { base: TIP_ONE, merged: 'a'.repeat(40) }),
+      ]);
+      assert.deepEqual(planned.commits, {
+        clone: join('/clones', 'acme/api'),
+        branch: 'foedrum/12-1/brew/1',
+        baseTips: [TIP_ONE],
+      });
     });
   });
 
@@ -4520,7 +4623,11 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.equal(plan?.cwd, worktreeOf(1));
     assert.deepEqual(plan?.call.session, { kind: 'new', id: session });
     assert.equal(plan?.call.model, 'claude-haiku-5-5');
-    assert.deepEqual(plan?.commits, { clone, branch: `foedrum/${batchId}/brew/1` });
+    assert.deepEqual(plan?.commits, {
+      clone,
+      branch: `foedrum/${batchId}/brew/1`,
+      baseTips: [],
+    });
     // The order's text in nonce tags, with the out doc contract that tells it to commit.
     assert.match(
       plan?.prompt ?? '',
@@ -4567,7 +4674,11 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     assert.equal(planned.length, 2);
     assert.deepEqual(resumed?.call.session, { kind: 'resume', id: session });
     assert.equal(resumed?.cwd, worktreeOf(1));
-    assert.deepEqual(resumed?.commits, { clone, branch: `foedrum/${batchId}/brew/1` });
+    assert.deepEqual(resumed?.commits, {
+      clone,
+      branch: `foedrum/${batchId}/brew/1`,
+      baseTips: [],
+    });
     const answered = /^A human answered the questions the run before this one asked\./;
     assert.match(resumed?.prompt ?? '', answered);
     assert.doesNotMatch(asking?.prompt ?? '', answered);

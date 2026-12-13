@@ -69,7 +69,7 @@ const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
   },
   permissions: { allow: ['Read'], deny: [], sandbox: false },
   settingsFile: '/work/attempt/settings.json',
-  commits: { clone: '/work/clone.git', branch: 'foedrum/12-1/implement/1' },
+  commits: { clone: '/work/clone.git', branch: 'foedrum/12-1/implement/1', baseTips: [] },
   refresh,
   ...more,
 });
@@ -389,7 +389,7 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
       return result;
     };
     const recordedPlan = plan({
-      commits: { clone: recorded.path('/work/clone'), branch },
+      commits: { clone: recorded.path('/work/clone'), branch, baseTips: [] },
       refresh: {
         ...refresh,
         own: { url: recorded.path('/work/nowhere.git'), root, id: () => 'one' },

@@ -184,6 +184,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     assert.deepEqual(plan.commits, {
       clone: join('/clones', 'acme/api'),
       branch: 'foedrum/12-1/brew/1',
+      baseTips: [],
     });
   });
 
@@ -259,7 +260,7 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     },
     permissions: { allow: ['Read'], deny: [], sandbox: false },
     settingsFile: '/work/attempt/settings.json',
-    commits: { clone: '/work/clone', branch: 'foedrum/21-1/plan/1' },
+    commits: { clone: '/work/clone', branch: 'foedrum/21-1/plan/1', baseTips: [] },
     ...(setup === undefined ? {} : { setup: { run: setup, deadlineAt, env: setupEnv } }),
   });
 

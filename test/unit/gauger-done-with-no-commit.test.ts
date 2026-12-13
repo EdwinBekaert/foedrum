@@ -12,6 +12,8 @@ import {
   settleAttempt,
 } from '../../src/engine/brewer-runner.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
+import { countCommits } from '../../src/workspace/attempt-commits-git.ts';
+import { graphGit } from '../helpers/attempt-graph-git.ts';
 import {
   foundFindingsAttempt,
   roundRef,
@@ -300,6 +302,97 @@ describe('a Cellarman round with no commit, whose commits git could not count', 
       retryable: true,
       reason: `the brewer rewrote ${TESTS.slice(0, 7)}, the commit its worktree started at`,
     });
+  });
+});
+
+describe('a round that starts with the merge of a recorded base tip, and commits nothing of its own (#319)', () => {
+  const BASE_TIP = 'e'.repeat(40);
+  const MERGED = 'f'.repeat(40);
+  const OWN = 'd'.repeat(40);
+  const clone = '/work/acme.api/clone.git';
+  const branch = 'foedrum/b1/round/2';
+
+  /**
+   * What the count says of a round that started at `since`, whose worktree the engine merged the
+   * recorded base tip into, with the round's own commit on top when `own`.
+   */
+  const counted = (since: string, own = false) => {
+    const graph = {
+      [since]: { parents: [] },
+      [BASE_TIP]: { parents: [since] },
+      [MERGED]: { parents: [since, BASE_TIP] },
+      [OWN]: { parents: [MERGED] },
+    };
+    const { git } = graphGit(graph, { [`refs/heads/${branch}`]: own ? OWN : MERGED });
+    return countCommits(git)(clone, branch, since, [BASE_TIP]);
+  };
+
+  const fining: Event[] = [
+    ...head,
+    ...tested,
+    ...implemented,
+    scheduledAttempt('fine', 1),
+    startedAttempt('fine', 1, FIRST),
+  ];
+  const change = { file: 'src/slug.ts', line: 4, why: 'slugOf repeated toSlug; it now calls it' };
+  const listed = outDoc({ status: 'done', summary: 'Fined', changes: [change], assumptions: [] });
+  const nothing = outDoc({
+    status: 'done',
+    summary: 'Nothing to simplify',
+    unchanged: 'Already simple',
+    assumptions: [],
+  });
+
+  it('stops a Finer that lists changes and committed none, as the divergence it is', async () => {
+    assert.deepEqual(settle(fining, 'fine', 1, await counted(FIRST), listed), {
+      kind: 'blocked',
+      blockerKind: 'divergence',
+      summary: `the out doc says done, but the brewer made no commit since ${FIRST.slice(0, 7)}: Fined`,
+    });
+  });
+
+  it('succeeds a Finer that says there was nothing to simplify, the merge being no change of his', async () => {
+    const ending = settle(fining, 'fine', 1, await counted(FIRST), nothing);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('lets a Finer end blocked with nothing to change, the merge being no change of his', async () => {
+    const unchanged = outDoc({
+      status: 'blocked',
+      blockerKind: 'unchanged',
+      summary: 'Nothing to change',
+      assumptions: [],
+    });
+    assert.deepEqual(settle(fining, 'fine', 1, await counted(FIRST), unchanged), {
+      kind: 'blocked',
+      blockerKind: 'unchanged',
+      summary: 'Nothing to change',
+    });
+  });
+
+  it('stops a Gauger who marks a finding fixed and committed nothing but the merge', async () => {
+    const doc = answering([{ disposition: 'fixed' }]);
+    assert.deepEqual(
+      settle(sentBack('mutants'), 'gauge', 2, await counted(FIRST), doc),
+      stoppedAtFirst,
+    );
+  });
+
+  it('regression test: succeeds a Gauger who dismisses the finding of Brett and committed nothing but the merge', async () => {
+    const doc = answering([dismissing(survivorFinding)]);
+    const ending = settle(sentBack('mutants'), 'gauge', 2, await counted(FIRST), doc);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('regression test: succeeds a Finer whose own commit follows the merge', async () => {
+    const ending = settle(fining, 'fine', 1, await counted(FIRST, true), listed);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('regression test: fails a Finer, retryably, who says there was nothing to simplify and committed after the merge', async () => {
+    const ending = settle(fining, 'fine', 1, await counted(FIRST, true), nothing);
+    assert.equal(ending.kind, 'failed', JSON.stringify(ending));
+    assert.equal(ending.kind === 'failed' && ending.retryable, true);
   });
 });
 

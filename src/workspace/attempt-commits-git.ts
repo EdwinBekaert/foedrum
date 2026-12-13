@@ -11,13 +11,14 @@ import { inClone, isAncestorIn } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 
 /**
- * Counts the commits on `branch` in `clone` after `since`; never throws, git's failure is
- * `uncounted`.
+ * Counts the commits on `branch` in `clone` after `since`, leaving out the merges of the batch's
+ * recorded base `tips` and what they brought; never throws, git's failure is `uncounted`.
  */
 export type CountCommits = (
   clone: string,
   branch: string,
   since: string,
+  tips: readonly string[],
   signal?: AbortSignal,
 ) => Promise<CommitsSeen>;
 
@@ -37,7 +38,7 @@ const unsafe = (since: string, branch: string): string | undefined => {
 
 export const countCommits =
   (shared: Git): CountCommits =>
-  async (clone, branch, since, signal) => {
+  async (clone, branch, since, _tips, signal) => {
     const git = inClone(shared);
     const refused = unsafe(since, branch);
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };

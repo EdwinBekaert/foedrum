@@ -13,6 +13,7 @@ import {
 } from '../../src/workspace/attempt-commits-git.ts';
 import { attemptBranch } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
+import { type Graph, type GraphCommit, graphGit } from '../helpers/attempt-graph-git.ts';
 import { mergedHistoryGit } from '../helpers/merged-history-git.ts';
 
 const START = 'c'.repeat(40);
@@ -36,7 +37,7 @@ describe('countCommits', () => {
   it("asks in the clone whether the start is an ancestor of the attempt's branch, then counts the commits after it", async () => {
     const { git, calls } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('3\n') });
     const signal = new AbortController().signal;
-    assert.deepEqual(await countCommits(git)(clone, branch, START, signal), {
+    assert.deepEqual(await countCommits(git)(clone, branch, START, [], signal), {
       kind: 'counted',
       count: 3,
     });
@@ -52,7 +53,7 @@ describe('countCommits', () => {
 
   it('runs git in the clone with no hook or fsmonitor (ADR 0137)', async () => {
     const { git, calls } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('3\n') });
-    await countCommits(git)(clone, branch, START);
+    await countCommits(git)(clone, branch, START, []);
     assert.equal(calls.length, 2);
     for (const { options } of calls) {
       assert.equal(options?.env, undefined);
@@ -65,13 +66,16 @@ describe('countCommits', () => {
 
   it('counts none when the branch is at the start', async () => {
     const { git } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('0\n') });
-    assert.deepEqual(await countCommits(git)(clone, branch, START), { kind: 'counted', count: 0 });
+    assert.deepEqual(await countCommits(git)(clone, branch, START, []), {
+      kind: 'counted',
+      count: 0,
+    });
   });
 
   it('runs no git for a SHA-256 start: Foedrum supports SHA-1 repositories (ADR 0254)', async () => {
     const start = 'd'.repeat(64);
     const { git, calls } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('1\n') });
-    assert.deepEqual(await countCommits(git)(clone, branch, start), {
+    assert.deepEqual(await countCommits(git)(clone, branch, start, []), {
       kind: 'uncounted',
       reason: `${start} is a SHA-256 commit id: Foedrum supports SHA-1 repositories only`,
     });
@@ -80,23 +84,23 @@ describe('countCommits', () => {
 
   it('says the start was rewritten when it is no ancestor of the branch, and counts nothing', async () => {
     const { git, calls } = recordingGit({ 'merge-base': exited(1) });
-    assert.deepEqual(await countCommits(git)(clone, branch, START), { kind: 'rewritten' });
+    assert.deepEqual(await countCommits(git)(clone, branch, START, []), { kind: 'rewritten' });
     assert.equal(calls.length, 1);
   });
 
   it("gives git's first line when either call fails", async () => {
     const failing = recordingGit({ 'merge-base': exited(128, '\nfatal: not a git repository\n') });
-    assert.deepEqual(await countCommits(failing.git)(clone, branch, START), {
+    assert.deepEqual(await countCommits(failing.git)(clone, branch, START, []), {
       kind: 'uncounted',
       reason: 'git merge-base failed: fatal: not a git repository',
     });
     const silent = recordingGit({ 'merge-base': exited(128) });
-    assert.deepEqual(await countCommits(silent.git)(clone, branch, START), {
+    assert.deepEqual(await countCommits(silent.git)(clone, branch, START, []), {
       kind: 'uncounted',
       reason: 'git merge-base failed: git exited with 128',
     });
     const killed = recordingGit({ 'merge-base': ok(), 'rev-list': exited(null) });
-    assert.deepEqual(await countCommits(killed.git)(clone, branch, START), {
+    assert.deepEqual(await countCommits(killed.git)(clone, branch, START, []), {
       kind: 'uncounted',
       reason: 'git rev-list failed: git did not finish in time',
     });
@@ -104,7 +108,7 @@ describe('countCommits', () => {
 
   it('does not read a count that is no number', async () => {
     const { git } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('three\n') });
-    assert.deepEqual(await countCommits(git)(clone, branch, START), {
+    assert.deepEqual(await countCommits(git)(clone, branch, START, []), {
       kind: 'uncounted',
       reason: 'git rev-list gave no count: "three"',
     });
@@ -113,7 +117,7 @@ describe('countCommits', () => {
   it('runs no git for a start that is no full commit sha, so nothing reaches git as an option', async () => {
     const { git, calls } = recordingGit({});
     for (const since of ['--output=x', 'HEAD~1', 'c'.repeat(39), 'c'.repeat(41)]) {
-      assert.deepEqual(await countCommits(git)(clone, branch, since), {
+      assert.deepEqual(await countCommits(git)(clone, branch, since, []), {
         kind: 'uncounted',
         reason: `${since} is no full commit sha`,
       });
@@ -124,17 +128,189 @@ describe('countCommits', () => {
   it('counts on every branch attemptBranch makes, a target batch and a step id with a dot among them (review of #208)', async () => {
     const other = attemptBranch({ batchId: 'web-12-2', stepId: 'red.proof', attempt: 3 });
     const { git, calls } = recordingGit({ 'merge-base': ok(), 'rev-list': ok('1\n') });
-    assert.deepEqual(await countCommits(git)(clone, other, START), { kind: 'counted', count: 1 });
+    assert.deepEqual(await countCommits(git)(clone, other, START, []), {
+      kind: 'counted',
+      count: 1,
+    });
     assert.equal(calls[0]?.args[3], `refs/heads/${other}`);
   });
 
   it('runs no git for a branch that is no attempt branch', async () => {
     const { git, calls } = recordingGit({});
     for (const other of ['main', '--all', 'foedrum/../main', 'foedrum/12-1/brew/1 x']) {
-      assert.deepEqual(await countCommits(git)(clone, other, START), {
+      assert.deepEqual(await countCommits(git)(clone, other, START, []), {
         kind: 'uncounted',
         reason: `${JSON.stringify(other)} is no attempt branch`,
       });
+    }
+    assert.deepEqual(calls, []);
+  });
+});
+
+describe('countCommits and the merges of the base tips the batch recorded', () => {
+  const sha = (char: string) => char.repeat(40);
+  /** The base after the start: two commits, and a third that a later merge brings. */
+  const B0 = sha('1');
+  const B1 = sha('2');
+  const B2 = sha('3');
+  /** Commits of the brewer. */
+  const OWN = sha('4');
+  const SIDE = sha('5');
+  /** Merges. */
+  const MERGE = sha('6');
+  const MERGE_2 = sha('7');
+  const trunk: Graph = {
+    [START]: { parents: [] },
+    [B0]: { parents: [START] },
+    [B1]: { parents: [B0] },
+    [B2]: { parents: [B1] },
+  };
+  const tipRef = `refs/heads/${branch}`;
+  const counted = (count: number) => ({ kind: 'counted', count });
+
+  /** What the count says of the attempt's branch that ends at `tip` in `graph`, with `tips` recorded. */
+  const countAt = async (graph: Graph, tip: string, tips: readonly string[]) => {
+    const { git, calls } = graphGit(graph, { [tipRef]: tip });
+    const seen = await countCommits(git)(clone, branch, START, tips);
+    return { seen, calls };
+  };
+
+  it("leaves out the merge a recorded base tip made at the start, and the commits it brought: a Gauger's round that committed nothing counts none (#319)", async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B1] } };
+    assert.deepEqual((await countAt(graph, MERGE, [B1])).seen, counted(0));
+  });
+
+  it('leaves out the merge of a commit that a recorded base tip holds, and what it brought', async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B0] } };
+    assert.deepEqual((await countAt(graph, MERGE, [B1])).seen, counted(0));
+  });
+
+  it("counts the brewer's commit after the merge of a recorded base tip, and nothing the merge brought", async () => {
+    const graph = {
+      ...trunk,
+      [MERGE]: { parents: [START, B1] },
+      [OWN]: { parents: [MERGE] },
+    };
+    assert.deepEqual((await countAt(graph, OWN, [B1])).seen, counted(1));
+  });
+
+  it("counts the brewer's commit before the merge of a recorded base tip, and nothing the merge brought", async () => {
+    const graph = {
+      ...trunk,
+      [OWN]: { parents: [START] },
+      [MERGE]: { parents: [OWN, B1] },
+    };
+    assert.deepEqual((await countAt(graph, MERGE, [B1])).seen, counted(1));
+  });
+
+  it("leaves out each of two merges of the base, one of an older tip and one of the recorded tip, with the brewer's commit between them counted", async () => {
+    const graph = {
+      ...trunk,
+      [MERGE]: { parents: [START, B1] },
+      [OWN]: { parents: [MERGE] },
+      [MERGE_2]: { parents: [OWN, B2] },
+    };
+    assert.deepEqual((await countAt(graph, MERGE_2, [B2])).seen, counted(1));
+  });
+
+  it('leaves out a long run of merges of the base: one per commit of a base that grew by sixty', async () => {
+    const graph: Record<string, GraphCommit> = { [START]: { parents: [] } };
+    const base = Array.from({ length: 60 }, (_, at) => `b${at}`.padEnd(40, '0'));
+    const merges = Array.from({ length: 60 }, (_, at) => `c${at}`.padEnd(40, '0'));
+    for (const [at, id] of base.entries()) graph[id] = { parents: [base[at - 1] ?? START] };
+    for (const [at, id] of merges.entries()) {
+      graph[id] = { parents: [merges[at - 1] ?? START, base[at] ?? START] };
+    }
+    const last = merges.at(-1) ?? START;
+    // Only the base's last commit is recorded: each merge's second parent is an ancestor of it.
+    assert.deepEqual((await countAt(graph, last, [base.at(-1) ?? START])).seen, counted(0));
+  });
+
+  it('leaves out a long run of merges of the base when every commit of it is a recorded tip', async () => {
+    const graph: Record<string, GraphCommit> = { [START]: { parents: [] } };
+    const base = Array.from({ length: 60 }, (_, at) => `b${at}`.padEnd(40, '0'));
+    const merges = Array.from({ length: 60 }, (_, at) => `c${at}`.padEnd(40, '0'));
+    for (const [at, id] of base.entries()) graph[id] = { parents: [base[at - 1] ?? START] };
+    for (const [at, id] of merges.entries()) {
+      graph[id] = { parents: [merges[at - 1] ?? START, base[at] ?? START] };
+    }
+    assert.deepEqual((await countAt(graph, merges.at(-1) ?? START, base)).seen, counted(0));
+  });
+
+  it('reads the merges in the clone, in the git environment of the count and with its signal', async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B1] } };
+    const { git, calls } = graphGit(graph, { [tipRef]: MERGE });
+    const signal = new AbortController().signal;
+    assert.deepEqual(await countCommits(git)(clone, branch, START, [B1], signal), counted(0));
+    assert.ok(calls.some(({ args }) => args[0] === 'diff-tree'));
+    for (const { cwd, options } of calls) {
+      assert.equal(cwd, clone);
+      assert.equal(options?.signal, signal);
+      assert.equal(options?.env, undefined);
+      assert.deepEqual(options?.config, {
+        'core.hooksPath': devNull,
+        'core.fsmonitor': 'false',
+      });
+    }
+  });
+
+  it("regression test: counts a merge whose resolution is its own, though its second parent is a recorded base tip: the brewer's work", async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B1], resolved: true } };
+    assert.deepEqual((await countAt(graph, MERGE, [B1])).seen, counted(3));
+  });
+
+  it('regression test: counts a merge of a branch the brewer made itself, whose commits no recorded base tip holds', async () => {
+    const graph = {
+      ...trunk,
+      [OWN]: { parents: [START] },
+      [SIDE]: { parents: [START] },
+      [MERGE]: { parents: [OWN, SIDE] },
+    };
+    assert.deepEqual((await countAt(graph, MERGE, [B1])).seen, counted(3));
+  });
+
+  it("regression test: counts the brewer's commit on a branch it built on a recorded base tip, merged in: the tip is not the merge's second parent", async () => {
+    const graph = {
+      ...trunk,
+      [SIDE]: { parents: [B1] },
+      [MERGE]: { parents: [START, SIDE] },
+    };
+    const { seen } = await countAt(graph, MERGE, [B1]);
+    assert.equal(seen.kind, 'counted');
+    // At least the brewer's commit and its merge: the base's commits under it are not the guarantee.
+    assert.ok(seen.kind === 'counted' && seen.count >= 2, JSON.stringify(seen));
+  });
+
+  it('regression test: counts every commit after the start, a merge and what it brought, when the batch recorded no base tip', async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B1] } };
+    assert.deepEqual((await countAt(graph, MERGE, [])).seen, counted(3));
+  });
+
+  it('regression test: counts the commits after the start of a branch with no merge, with a base tip recorded', async () => {
+    const graph = { ...trunk, [OWN]: { parents: [START] }, [SIDE]: { parents: [OWN] } };
+    assert.deepEqual((await countAt(graph, SIDE, [B1])).seen, counted(2));
+  });
+
+  it('regression test: says the start was rewritten when it is no ancestor of the branch, with a base tip recorded', async () => {
+    // The branch is a root of its own: the start is no ancestor of it.
+    const graph = { ...trunk, [OWN]: { parents: [] } };
+    assert.deepEqual((await countAt(graph, OWN, [B1])).seen, { kind: 'rewritten' });
+  });
+
+  it("says why when git cannot read a merge's resolution, never throwing", async () => {
+    const graph = { ...trunk, [MERGE]: { parents: [START, B1] } };
+    const { git } = graphGit(graph, { [tipRef]: MERGE }, ['diff-tree']);
+    const seen = await countCommits(git)(clone, branch, START, [B1]);
+    assert.equal(seen.kind, 'uncounted');
+    assert.match(seen.kind === 'uncounted' ? seen.reason : '', /fatal: bad object/);
+  });
+
+  it('runs no git for a base tip that is no full commit sha, so nothing reaches git as an option', async () => {
+    const { git, calls } = recordingGit({});
+    for (const tip of ['--output=x', 'HEAD~1', 'c'.repeat(39), 'c'.repeat(64)]) {
+      const seen = await countCommits(git)(clone, branch, START, [B1, tip]);
+      assert.equal(seen.kind, 'uncounted');
+      assert.match(seen.kind === 'uncounted' ? seen.reason : '', /is no full commit sha|SHA-256/);
     }
     assert.deepEqual(calls, []);
   });

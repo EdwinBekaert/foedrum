@@ -46,7 +46,7 @@ const plan = (kind: 'new' | 'resume'): ClaudeAttemptPlan => ({
   },
   permissions: { allow: ['Read', 'Write'], deny: [], sandbox: false },
   settingsFile: resolve('work', 'settings.json'),
-  commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1' },
+  commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseTips: [] },
 });
 
 describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
@@ -198,6 +198,35 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     const none = runner('resume', { commits: async () => ({ kind: 'counted', count: 0 }) });
     const { ending } = await none.start(attempt).ended;
     assert.equal(ending.kind, 'blocked');
+  });
+
+  it("counts a resumed session's commits with the base tips the plan names, as any run", async () => {
+    const baseTips = ['e'.repeat(40), 'f'.repeat(40)];
+    const seen: (readonly string[])[] = [];
+    const resumed = runner('resume', {
+      plan: async () => ({
+        ...plan('resume'),
+        commits: { clone: resolve('clone'), branch: 'foedrum/12-1/brew/1', baseTips },
+      }),
+      commits: async (_clone, _branch, _since, tips) => {
+        seen.push(tips);
+        return { kind: 'counted', count: 1 };
+      },
+    });
+    await resumed.start(attempt).ended;
+    assert.deepEqual(seen, [baseTips]);
+  });
+
+  it('regression test: counts a resumed session with no base tips when the plan names none', async () => {
+    const seen: (readonly string[])[] = [];
+    const resumed = runner('resume', {
+      commits: async (_clone, _branch, _since, tips) => {
+        seen.push(tips);
+        return { kind: 'counted', count: 1 };
+      },
+    });
+    await resumed.start(attempt).ended;
+    assert.deepEqual(seen, [[]]);
   });
 
   it('needs a commit of a session a person ran, though the plan lets its round commit nothing: no quick check runs on its tip', async () => {

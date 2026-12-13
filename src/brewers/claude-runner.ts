@@ -91,9 +91,10 @@ export interface ClaudeAttemptPlan {
   systemPrompt?: AttemptSystemPrompt;
   /**
    * For a brewer that produces commits: the clone its worktree was added to and the attempt's
-   * branch, where its commits are counted, never what its worktree says.
+   * branch, where its commits are counted, never what its worktree says; and the base tips the
+   * ledger recorded for the batch, whose merges the count leaves out.
    */
-  commits?: { clone: string; branch: string };
+  commits?: { clone: string; branch: string; baseTips: readonly string[] };
   /**
    * The repository's setup: the runner runs it in the worktree before claude starts, in the checks'
    * environment, killed before the attempt's deadline.
@@ -426,7 +427,7 @@ export async function commitsOf(
     return { kind: 'uncounted', reason: 'the plan names no clone to count them in' };
   }
   const { clone, branch } = plan.commits;
-  return count(clone, branch, since, signal).catch(
+  return count(clone, branch, since, [], signal).catch(
     (error: unknown): CommitsSeen => ({ kind: 'uncounted', reason: messageOf(error) }),
   );
 }

@@ -147,6 +147,7 @@ const setup = (
     clone: string;
     branch: string;
     since: string;
+    tips: readonly string[];
     signal: AbortSignal | undefined;
   }[] = [];
   // One play per start of claude, the last one again for every start after it.
@@ -220,8 +221,8 @@ const setup = (
       if (more.waitForever !== true) return Promise.resolve();
       return new Promise<void>((done) => signal.addEventListener('abort', () => done()));
     },
-    commits: async (clone, branch, since, signal) => {
-      counts.push({ clone, branch, since, signal });
+    commits: async (clone, branch, since, tips, signal) => {
+      counts.push({ clone, branch, since, tips, signal });
       more.whileCounting?.();
       return more.commits ?? { kind: 'counted', count: 1 };
     },
@@ -565,7 +566,7 @@ describe('claudeBrewerRunner', () => {
     const start = 'c'.repeat(40);
     const committing: AttemptStart = { ...attempt, limits: { ...limits, commitsSince: start } };
     // Where the attempt's commits are: its branch in the clone, never what its worktree says.
-    const inClone = { clone: '/work/clone.git', branch: 'foedrum/21-1/plan/1' };
+    const inClone = { clone: '/work/clone.git', branch: 'foedrum/21-1/plan/1', baseTips: [] };
     const counting = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), commits: inClone });
     const clean = { lines: fixture('success.jsonl'), result: exited(0) };
 
@@ -578,6 +579,27 @@ describe('claudeBrewerRunner', () => {
         [['/work/clone.git', 'foedrum/21-1/plan/1', start]],
       );
       assert.ok(counts[0]?.signal instanceof AbortSignal);
+    });
+
+    it("counts with the base tips the plan names, so a merge of the batch's base stays out of the count", async () => {
+      const baseTips = ['e'.repeat(40), 'f'.repeat(40)];
+      const { counts, runner } = setup(clean, {
+        plan: async () => ({ ...plan(), commits: { ...inClone, baseTips } }),
+      });
+      await runner.start(committing).ended;
+      assert.deepEqual(
+        counts.map(({ tips }) => tips),
+        [baseTips],
+      );
+    });
+
+    it('regression test: counts with no base tips when the plan names none', async () => {
+      const { counts, runner } = setup(clean, { plan: counting });
+      await runner.start(committing).ended;
+      assert.deepEqual(
+        counts.map(({ tips }) => tips),
+        [[]],
+      );
     });
 
     it('blocks on a divergence when the out doc says done but nothing was committed (#196)', async () => {

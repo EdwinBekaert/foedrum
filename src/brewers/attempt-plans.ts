@@ -1676,7 +1676,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           `attempt ${stepId}#${attempt} of batch ${batchId} commits in no repository`,
         );
       }
-      const commits = { clone: options.clone(own.repo), branch: attemptBranch(ranIn.madeBy) };
+      const commits = {
+        clone: options.clone(own.repo),
+        branch: attemptBranch(ranIn.madeBy),
+        baseTips: [],
+      };
       // In a batch that waited for a release, the lockfiles its commits leave behind are refreshed
       // in the setup's sandbox and environment once it succeeds.
       const committed =
