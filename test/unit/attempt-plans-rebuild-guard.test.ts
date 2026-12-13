@@ -20,7 +20,6 @@ import { brewerStep } from '../helpers/recipe-steps.ts';
 const workRoot = join('/root');
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const sessionId = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
-const earlierSessionId = ['1a9fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
 const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
 /**
@@ -122,11 +121,23 @@ describe('createAttemptPlans: rebuildInputs refuses an attempt it cannot rebuild
     assert.deepEqual(reads, []);
   });
 
-  it('refuses a resumed attempt, which made a worktree of its own too', async () => {
-    const resumed = { ...session, resumes: earlierSessionId };
-    const { plans, reads } = plansOf(events('pale', true, { session: resumed, worktree }));
-    await assert.rejects(plans.rebuildInputs(ref), refusal);
-    assert.deepEqual(reads, []);
+  it('rebuilds a resumed attempt from the first attempt of its session, which made the worktree it ran in (ADR 1797c)', async () => {
+    const resumedRef = { ...ref, attempt: 2 };
+    const all = [
+      ...events('pale', true, { session, worktree }),
+      eventBuilders['step.scheduled']({ ...resumedRef, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
+        ...resumedRef,
+        session: { ...session, resumes: session.id },
+      }),
+      eventBuilders['step.finished']({ ...resumedRef }),
+    ];
+    const { plans } = plansOf(all, loadedWith([{ name: 'order', from: 'order' }]));
+    const rebuilt = await plans.rebuildInputs(resumedRef);
+    assert.deepEqual(
+      rebuilt.map(({ name }) => name),
+      ['order'],
+    );
   });
 });
 

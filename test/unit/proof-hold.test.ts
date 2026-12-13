@@ -431,4 +431,91 @@ describe('a proof whose source issue changed after its approval (ADR 1192f)', ()
       assert.equal(lane(driver)?.kind, 'brewing');
     });
   });
+
+  // The proof of taste#2, which resumed the session of taste#1 (heard the comments up to #5): its
+  // brewer reads what the session read, so the hold checks every comment the session heard (ADR 1797c).
+  describe('a source that resumed the session of an attempt before it', () => {
+    const session = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
+    const taste = (attempt: number) => ({ batchId: '908-1', stepId: 'taste', attempt });
+    const resumedSource = (heardByResumed?: number): Event[] => {
+      const at = t0.toISOString();
+      return [
+        eventBuilders['batch.ordered']({
+          batchId: '908-1',
+          order: { issue: 908, repo: 'acme/web' },
+        }),
+        recipeChosenBy.label({ batchId: '908-1', recipe: 'nip', reason: 'label' }),
+        eventBuilders['step.scheduled'](taste(1)),
+        eventBuilders['step.started']({
+          ...taste(1),
+          at,
+          session: { id: session, agent: 'claude_sub', worktree: 'work/908-1' },
+          worktree: { repo: 'acme/web', path: 'work/908-1', branch: 'foedrum/908-1', commit: sha },
+        }),
+        attemptReadEvent({ ...taste(1), at }),
+        eventBuilders['step.finished']({
+          ...taste(1),
+          at,
+          outcome: { kind: 'failed', retryable: true, reason: 'it stopped' },
+          commentsHeard: [{ repo: 'acme/web', issue: 908, id: 5 }],
+        }),
+        eventBuilders['step.scheduled']({ ...taste(2), retry: true }),
+        eventBuilders['step.started']({
+          ...taste(2),
+          at,
+          session: { id: session, agent: 'claude_sub', resumes: session, worktree: 'work/908-1' },
+        }),
+        attemptReadEvent({ ...taste(2), at }),
+        eventBuilders['step.finished']({
+          ...taste(2),
+          at,
+          ...(heardByResumed === undefined
+            ? {}
+            : { commentsHeard: [{ repo: 'acme/web', issue: 908, id: heardByResumed }] }),
+        }),
+      ];
+    };
+    const reseed = (events: readonly Event[]): void => {
+      store.close();
+      store = openSqliteEventStore(':memory:');
+      log = createCommandLog({ store, recipes });
+      seed([
+        ...events,
+        eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+        recipeChosenBy.label({ batchId: 'b1', recipe: 'repitch', reason: 'label' }),
+        eventBuilders['step.scheduled'](proveRef(1)),
+        proofChosenEvent({ ...proveRef(1), ...proof, source: { ...source, attempt: 2 } }),
+      ]);
+    };
+
+    it('holds the proof for a comment only the first attempt of the session heard, changed after its approval', async () => {
+      reseed(resumedSource());
+      activity = { ...approved(), comments: [comment(5, 'collaborator', after)] };
+      const { runner, started } = handRunner();
+      const reason = await heldBy(await open(runner), started);
+      assert.equal(reason.kind, 'proof_changed');
+      assert.deepStrictEqual(reason.changes, [
+        { what: 'comment', comment: 5, by: 'collaborator', at: after },
+      ]);
+    });
+
+    it('holds the proof for a comment only the resumed attempt heard, changed after its approval: regression test', async () => {
+      reseed(resumedSource(7));
+      activity = { ...approved(), comments: [comment(7, 'collaborator', after)] };
+      const { runner, started } = handRunner();
+      const reason = await heldBy(await open(runner), started);
+      assert.equal(reason.kind, 'proof_changed');
+      assert.deepStrictEqual(reason.changes, [
+        { what: 'comment', comment: 7, by: 'collaborator', at: after },
+      ]);
+    });
+
+    it('starts the proof when only a comment no attempt of the session heard was made after its approval: regression test', async () => {
+      reseed(resumedSource(7));
+      activity = { ...approved(), comments: [comment(8, 'stranger', after)] };
+      const { runner, started } = handRunner();
+      await (await open(runner)).tick();
+      assert.deepStrictEqual(started, [proveRef(1)]);
+    });
+  });
 });

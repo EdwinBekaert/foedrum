@@ -1,7 +1,7 @@
-// The inputs a rebuild cannot make as they were (`rebuildInputs` of createAttemptPlans, ADR 1192g):
-// it fails when the original recorded reading an input the batch has no state for, so a brewer that
-// declares a release input is rebuilt for an attempt of a batch that had no release, and one that
-// recorded reading it is not.
+// The inputs a rebuild cannot make as they were (`rebuildInputs` of createAttemptPlans, ADR 1192g,
+// ADR 1797c): it leaves out an input the batch has no state for, whether or not the original recorded
+// reading it, so a brewer that declares a release input is rebuilt for an attempt of a batch that had
+// no release, and the digests of what it made tell a proof's list what is missing.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -98,10 +98,11 @@ describe('createAttemptPlans: rebuildInputs refuses an input only when the origi
     );
   });
 
-  it('refuses an attempt that recorded reading the release input, which its batch holds none of', async () => {
-    await assert.rejects(
-      rebuild(['order', 'notes']),
-      /^Error: the original read the input "notes", which a rebuild cannot make as it was$/,
+  it('leaves out the release input an attempt recorded reading, which its batch holds none of (ADR 1797c)', async () => {
+    const inputs = await rebuild(['order', 'notes']);
+    assert.deepEqual(
+      inputs.map(({ name, text }) => [name, text]),
+      [['order', body]],
     );
   });
 

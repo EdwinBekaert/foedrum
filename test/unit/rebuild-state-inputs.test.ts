@@ -643,11 +643,10 @@ describe('rebuildInputs replays the inputs a Brewmaster read when a person chose
     [keptAs('12-1', 'plan', 1)]: copy(kept),
   });
 
-  it('fails, naming the plan input and the placeholder, when the state branch kept only the left-out line of the plan', async () => {
-    await assert.rejects(
-      run({ disk: planCopies(leftOut) }),
-      /^Error: the input "plan" was not read: .*placeholder/,
-    );
+  it('leaves the plan input out when the state branch kept only the left-out line of the plan (ADR 1797c)', async () => {
+    const replayed = await run({ disk: planCopies(leftOut) });
+    assert.equal(textOf(replayed.rebuilt, 'plan'), undefined);
+    assert.notEqual(textOf(replayed.rebuilt, 'order'), undefined);
   });
 
   it('hands over a plan copy that holds a left-out line within its text, not as its first line', async () => {

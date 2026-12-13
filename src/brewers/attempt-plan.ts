@@ -657,14 +657,15 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
  * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
  * the session that holds the rounds before. None when nobody answered. A round's note follows its
- * answers.
+ * answers. With `before`, only the rounds that answered an attempt earlier than it.
  */
 export function answersOf(
   batch: Batch,
   stepId: string,
   rounds: 'every' | 'latest' = 'every',
+  before = Infinity,
 ): PromptInput | undefined {
-  const inputs = batch.steps.get(stepId)?.inputs ?? [];
+  const inputs = (batch.steps.get(stepId)?.inputs ?? []).filter(({ attempt }) => attempt < before);
   const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
     ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
     ...(note === undefined
