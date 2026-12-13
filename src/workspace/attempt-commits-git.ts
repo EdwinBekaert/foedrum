@@ -62,9 +62,9 @@ export const countCommits =
     } catch (error) {
       return { kind: 'uncounted', reason: messageOf(error) };
     }
-    const uncounted = (command: string, result: GitResult): CommitsSeen => ({
+    const uncounted = (result: GitResult): CommitsSeen => ({
       kind: 'uncounted',
-      reason: `git ${command} failed: ${gitFailure(result)}`,
+      reason: `git rev-list failed: ${gitFailure(result)}`,
     });
     // The revisions go through stdin: a base that grew by hundreds of commits passes the length a
     // command line may have on Windows.
@@ -76,7 +76,7 @@ export const countCommits =
               ...options,
               stdin: `${revisions.join('\n')}\n`,
             });
-      if (listed.code !== 0) return uncounted('rev-list', listed);
+      if (listed.code !== 0) return uncounted(listed);
       const count = listed.stdout.trim();
       if (!/^\d+$/.test(count)) {
         return {
@@ -93,7 +93,7 @@ export const countCommits =
     const tips = new Set<string>();
     if (recorded.length > 0) {
       const listed = await git(clone, ['rev-list', '--merges', range], options);
-      if (listed.code !== 0) return uncounted('rev-list', listed);
+      if (listed.code !== 0) return uncounted(listed);
       const onLine = new Set(listed.stdout.split('\n'));
       const found = recorded.filter(({ merged }) => onLine.has(merged));
       left = new Set(found.map(({ merged }) => merged));
