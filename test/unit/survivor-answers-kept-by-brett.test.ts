@@ -187,6 +187,57 @@ describe('answeredSurvivorsBefore', () => {
   });
 });
 
+/** `events` without the end of `stepId`'s attempt: a run that has not finished. */
+const unfinished = (events: readonly Event[], stepId: string, attempt: number): Event[] =>
+  events.filter(
+    (event) =>
+      !(event.type === 'step.finished' && event.stepId === stepId && event.attempt === attempt),
+  );
+
+describe('answeredSurvivorsBefore, a path that holds a run not finished', () => {
+  it('is empty for a batch the state does not hold', () => {
+    const state = fold(batchOf([{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }]));
+    assert.deepStrictEqual(
+      answeredSurvivorsBefore(state, { batchId: '99-9', stepId: 'brett', attempt: 2 }),
+      [],
+    );
+  });
+
+  it('skips a Brett attempt not finished and keeps the one after it', () => {
+    const other = survivor({ line: 2, replacement: 'export const add = (a, b) => a * b;' });
+    const state = fold(
+      unfinished(
+        batchOf([
+          { mutants: [survivor()], answers: [killed('src/add.mjs', 1)] },
+          { mutants: [other], answers: [killed('src/add.mjs', 2, 'test/unit/two.test.ts')] },
+        ]),
+        'brett',
+        1,
+      ),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 3)), [
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        original: other.original,
+        replacement: other.replacement,
+        test: 'test/unit/two.test.ts',
+      },
+    ]);
+  });
+
+  it('takes no answer from a round not finished', () => {
+    const state = fold(
+      unfinished(
+        batchOf([{ mutants: [survivor()], answers: [killed('src/add.mjs', 1)] }]),
+        'gauge',
+        1,
+      ),
+    );
+    assert.deepStrictEqual(answeredSurvivorsBefore(state, at('brett', 2)), []);
+  });
+});
+
 const git: Git = async (_cwd, args) => {
   if (args.includes('diff')) return gitOk(DIFF);
   if (args.includes('cat-file') && args.includes('-t')) {
