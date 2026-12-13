@@ -501,7 +501,11 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       }
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
-    baseTip: () => Promise.reject(new Error('not implemented')),
+    async baseTip(base) {
+      const tip = await commitOf(base);
+      if (tip === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
+      return tip;
+    },
     async tip(ref) {
       const branch = attemptBranch(ref);
       const tip = await commitOf(`refs/heads/${branch}`);
