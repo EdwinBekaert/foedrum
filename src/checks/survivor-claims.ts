@@ -161,8 +161,9 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded') return end;
     const round = survivorRoundOf(state().batches.get(ref.batchId), ref);
-    const claims = round === undefined ? [] : claimsOf(end.ending.output, round);
-    if (round === undefined || claims.length === 0) return end;
+    if (round === undefined) return end;
+    const claims = claimsOf(end.ending.output, round);
+    if (claims.length === 0) return end;
     judging.add(attemptKey.encode(ref));
     // A throw (git that cannot start, a tree that cannot be made) leaves every finding open.
     const answers = await judgeClaims(claims, round, signal).catch((error: unknown) =>
