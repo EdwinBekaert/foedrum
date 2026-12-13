@@ -201,26 +201,19 @@ export interface TreeRun {
   signal: AbortSignal;
 }
 
-/** A run of `files`, else the whole test check, in a fresh scratch tree with `edit` in it. */
+/** A run of `files` in a fresh scratch tree, with `edit` in it when there is one. */
 export async function runInTree(
   where: TreeRun,
   until: number,
-  edit?: TreeEdit,
-  files?: readonly string[],
+  edit: TreeEdit | undefined,
+  files: readonly string[],
 ): Promise<TestRunEnd> {
   const { scratch, testRun, repo, commit, modules, signal } = where;
   const deadline = new Date(until).toISOString();
   try {
     return await scratch(
       commit,
-      (path) =>
-        testRun(
-          { repo, path },
-          modules,
-          deadline,
-          signal,
-          files === undefined ? undefined : { files },
-        ),
+      (path) => testRun({ repo, path }, modules, deadline, signal, { files }),
       edit === undefined ? { signal } : { signal, edit },
     );
   } catch (error) {
@@ -552,7 +545,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return { mutant, verdict: mutantCheck(mutant, target) };
     });
     const treeRun = { scratch: tree(repo), testRun, repo, commit, modules: change.modules, signal };
-    const runIn = (until: number, edit?: TreeEdit, files?: readonly string[]) =>
+    const runIn = (until: number, edit: TreeEdit | undefined, files: readonly string[]) =>
       runInTree(treeRun, until, edit, files);
 
     // The test files the batch added or changed run with every mutant, as the red proof names them:
