@@ -733,16 +733,15 @@ const rewoundNote = (batch: Batch, { stepId, attempt }: AttemptRef): string | un
 /**
  * Every note a person gave the batch with an answer or a rewind, in the order given, as one input
  * of its own after theirs: decisions the brewer keeps and a Taster does not ask to undo (ADR 1832).
- * A note the attempt reads in another input, its step's answers, its rewind's or fix answer's, or
- * its choice of proposals, is left out of it, so no prompt holds a note twice; none when no
- * other is left.
+ * A note the attempt reads in another input, its step's answers, its `rewind` input, or its choice
+ * of proposals, is left out of it, so no prompt holds a note twice; none when no other is left.
  */
 export function decisionsOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { note: chosen, for: after } = batch.answerNote ?? {};
   const read = new Set([
     ...(batch.steps.get(ref.stepId)?.inputs ?? []).map(({ note }) => note),
-    fixedFor(batch, ref)?.note,
-    rewoundNote(batch, ref),
+    // A fix answer's note takes the rewind's place in its round, as `rewindNoteOf` gives it.
+    fixedFor(batch, ref)?.note ?? rewoundNote(batch, ref),
     after?.stepId === ref.stepId && after.attempt === ref.attempt ? chosen : undefined,
   ]);
   const blocks = (batch.decisions ?? [])
