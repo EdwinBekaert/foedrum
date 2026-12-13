@@ -333,11 +333,35 @@ describe('affectedTests', () => {
       );
     });
 
-    it('still reaches no test file for a change to docs that a test names: regression test', () => {
+    it('reaches the test that names a docs page by its path, and not one that names a page of another folder', () => {
       const texts = tree({
         'test/unit/design.test.ts': "const page = 'docs/design/testing/unit.md';\n",
+        'test/unit/other-page.test.ts': "const page = 'docs/design/humans/github.md';\n",
       });
-      assert.deepEqual(affectedTests(['docs/design/testing/unit.md'], texts), some());
+      assert.deepEqual(
+        affectedTests(['docs/design/testing/unit.md'], texts),
+        some('test/unit/design.test.ts'),
+      );
+    });
+
+    it('reaches the test that reads docs/design through its join parts for a page two folders below it', () => {
+      const texts = tree({
+        'test/unit/sentence-lines.test.ts':
+          "const folder = join(root, 'docs', 'design');\nconst names = readdirSync(folder, { recursive: true });\n",
+        'test/unit/adr.test.ts': "const folder = join(root, 'docs', 'adr');\n",
+      });
+      assert.deepEqual(
+        affectedTests(['docs/design/recipes/tasting.md'], texts, 'direct'),
+        some('test/unit/sentence-lines.test.ts'),
+      );
+    });
+
+    it('reaches the test that names a top-level *.md file, and not one that names another', () => {
+      const texts = tree({
+        'test/unit/readme.test.ts': "const text = readFileSync(join(root, 'README.md'), 'utf8');\n",
+        'test/unit/contributing.test.ts': "const text = readFileSync('CONTRIBUTING.md', 'utf8');\n",
+      });
+      assert.deepEqual(affectedTests(['README.md'], texts), some('test/unit/readme.test.ts'));
     });
 
     it('still reaches every test file when a file under scripts/ changed with a brewer prompt: regression test', () => {
@@ -389,7 +413,7 @@ describe('affectedTests', () => {
     });
   });
 
-  it('reaches no test file for a change only to docs', () => {
+  it('reaches no test file for a change only to docs that no test names', () => {
     assert.deepEqual(
       affectedTests(['docs/adr/0241-x.md', 'docs/design/testing/unit.md', 'README.md'], tree()),
       some(),
