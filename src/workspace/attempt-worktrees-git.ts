@@ -320,6 +320,11 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     const resolved = await git(clone, args);
     return resolved.code === 0 ? resolved.stdout.trim() : undefined;
   };
+  const baseCommit = async (base: string): Promise<string> => {
+    const resolved = await commitOf(base);
+    if (resolved === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
+    return resolved;
+  };
 
   // Whether the clone has the object: exit 0 says it does, 1 that it does not, and any other end is
   // git failing. The bare sha has no `^{commit}`, which makes git end 128 for a missing object, and
@@ -473,9 +478,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     async create(ref, base) {
       attemptBranch(ref);
       await fetchOnce();
-      const resolved = await commitOf(base);
-      if (resolved === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
-      return attach(ref, { kind: 'new', base: resolved });
+      return attach(ref, { kind: 'new', base: await baseCommit(base) });
     },
     async recreate(ref, commit) {
       attemptBranch(ref);
@@ -501,11 +504,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       }
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
-    async baseTip(base) {
-      const tip = await commitOf(base);
-      if (tip === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
-      return tip;
-    },
+    baseTip: baseCommit,
     async tip(ref) {
       const branch = attemptBranch(ref);
       const tip = await commitOf(`refs/heads/${branch}`);
