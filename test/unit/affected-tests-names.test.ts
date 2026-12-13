@@ -124,6 +124,43 @@ describe('affectedTests, a changed file that tests read by path (#1819)', () => 
     assert.deepEqual(affected, { kind: 'some', files: [] });
   });
 
+  for (const quote of ["'", '"']) {
+    it(`reaches the test that names a folder above the file as consecutive ${quote}-quoted join parts`, () => {
+      const affected = affectedTests(
+        ['docs/design/recipes/tasting.md'],
+        texts({
+          'test/unit/design.test.ts': `const folder = join(root, ${quote}docs${quote}, ${quote}design${quote});\n`,
+          'test/unit/other.test.ts': 'const x = 1;\n',
+        }),
+      );
+      assert.deepEqual(affected, { kind: 'some', files: ['test/unit/design.test.ts'] });
+    });
+  }
+
+  it('reaches the test that names a fixture folder above the file as join parts, which it reads whole', () => {
+    const affected = affectedTests(
+      [changed],
+      texts({
+        'test/unit/github.test.ts':
+          "const names = readdirSync(join(root, 'fixtures', 'github'), { recursive: true });\n",
+        'test/unit/claude.test.ts': "const dir = join(root, 'fixtures', 'claude');\n",
+      }),
+    );
+    assert.deepEqual(affected, { kind: 'some', files: ['test/unit/github.test.ts'] });
+  });
+
+  it('reaches no test whose join parts go on past the folder above the file into another folder', () => {
+    const affected = affectedTests(
+      ['docs/design/recipes/tasting.md'],
+      texts({
+        'test/unit/humans.test.ts': "const page = join(root, 'docs', 'design', 'humans', 'a.md');\n",
+        'test/unit/adr.test.ts': "const folder = join(root, 'docs', 'adr');\n",
+        'test/unit/data.test.ts': "const parts = ['docs', 'design'];\n",
+      }),
+    );
+    assert.deepEqual(affected, { kind: 'some', files: [] });
+  });
+
   it('reaches no test that names the same file name under another folder', () => {
     const affected = affectedTests(
       ['defaults/brewers/gauger.md'],
