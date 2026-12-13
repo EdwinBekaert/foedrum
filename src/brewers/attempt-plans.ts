@@ -1708,10 +1708,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const gauger = (stepId: string, attempt: number) =>
         brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
-      // A round a route brought back answers each finding or commits.
+      // A round a route brought back answers each finding or commits. A Gauger's round a failed
+      // red proof brought back has no finding to answer: its tests may pass on the code already.
       const routedStep = batch?.steps.get(ref.stepId);
-      const sentBack =
-        routedStep !== undefined && roundRouteOf(routedStep, ref.attempt) !== undefined;
+      const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
+      const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
       return {
         ...attemptLimits(
           found.brewer,
