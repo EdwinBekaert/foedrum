@@ -563,6 +563,15 @@ export interface Fixed {
   word?: 'context' | 'call' | 'engine';
 }
 
+/**
+ * A note a person gave the batch with an answer or with a rewind: what they decided, which every
+ * later attempt of the batch reads as settled (ADR 1832).
+ */
+export interface Decision {
+  note: string;
+  with: 'answer' | 'rewind';
+}
+
 export interface Rewind {
   toStepId: string;
   by: string;
@@ -748,6 +757,8 @@ export interface Batch {
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it (ADR 0345). */
   endShown?: true;
   rewinds: readonly Rewind[];
+  /** The notes of its answers and rewinds, in the order they came; absent while none had one. */
+  decisions?: readonly Decision[];
   /** What its latest answer to a findings stop sent back for a fix; absent before one. */
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
@@ -1614,9 +1625,10 @@ function apply(state: State, event: Event): State {
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
-      const resolved = updateBatch(state, event.batchId, (batch) =>
-        resolving(batch, { command: action, by, via }),
-      );
+      const resolved = updateBatch(state, event.batchId, (batch) => ({
+        ...resolving(batch, { command: action, by, via }),
+        ...decided(batch, note, 'answer'),
+      }));
       // A retry of a batch Stuck on routing waits to be routed again.
       const lifted = setLane(
         withoutItsFailingMark(resolved, event.batchId),
@@ -1803,6 +1815,7 @@ function apply(state: State, event: Event): State {
         const attempt = nextAttemptOf(stepOf(batch, toStepId));
         return {
           ...resolving(batch, { command: 'rewind', toStepId, by, via }),
+          ...decided(batch, note, 'rewind'),
           lane: { kind: 'brewing' },
           rewinds: [
             ...batch.rewinds,
@@ -2360,6 +2373,14 @@ const withFindingsAnswer = (
     ...(fixedNow.length === 0 ? {} : { fixed: [...(batch.fixed ?? []), ...fixedNow] }),
   };
 };
+
+/** `batch`'s decisions with `note` added when there is one, from an answer or a rewind. */
+const decided = (
+  batch: Batch,
+  note: string | undefined,
+  given: Decision['with'],
+): Pick<Batch, 'decisions'> =>
+  note === undefined ? {} : { decisions: [...(batch.decisions ?? []), { note, with: given }] };
 
 /** `batch` with `stepId` added to or taken out of its skipped steps; none is kept as absent. */
 function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {

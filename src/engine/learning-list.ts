@@ -186,7 +186,7 @@ export const innkeeperSources = (
   });
 
 /** The inputs of one attempt alone: a proof never reads its source's, so they are no change. */
-const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note']);
+const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note', 'decisions']);
 
 /** A guidance proof's own change is its `recipes` input. */
 const GUIDANCE_OWN_INPUTS = new Set([...OWN_INPUTS, 'recipes']);
