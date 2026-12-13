@@ -589,13 +589,9 @@ describe('the default deep-brew', () => {
       call.kind === 'create' ? [`${call.ref.stepId}#${call.ref.attempt} ${call.base}`] : [],
     );
     // On the code Brett tested, never at the Gauger's own success before it: the tests that catch
-    // the survivor are written on the tree the survivor is in. Brett's own branch, when its blocked
-    // end recorded a tip, is that tree too.
-    assert.match(
-      creates[10] ?? '',
-      /^gauge#2 refs\/heads\/foedrum\/b1\/(green\/1|mutants\/1)$/,
-      creates.join('\n'),
-    );
+    // the survivor are written on the tree the survivor is in: Brett's own branch, whose blocked end
+    // recorded a tip, and not the task tree (green/1) a start without that rule would take.
+    assert.equal(creates[10], 'gauge#2 refs/heads/foedrum/b1/mutants/1', creates.join('\n'));
     assert.deepEqual(
       [...creates.slice(9, 10), ...creates.slice(11)],
       [
