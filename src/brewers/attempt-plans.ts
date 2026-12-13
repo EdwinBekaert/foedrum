@@ -839,8 +839,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   /**
    * For a Cellarman that writes the code again: the commits of its earlier attempts in the batch's
    * current run that its branch, started at `own.commit`, does not hold, oldest first, with their
-   * log and diff as git prints them; none when it holds the latest one's tip. A Gauger round starts
-   * it at the Gauger's tip, so those attempts' code is off the branch. Each attempt's own line from
+   * log and diff as git prints them; none when it holds the latest one's tip, as it does after a
+   * Gauger round that started at a blocked round's tip (ADR 1798d). Each attempt's own line from
    * where it started to its tip, never a base merge or what it brought in, read in the clone.
    */
   const leftOutFor = async (

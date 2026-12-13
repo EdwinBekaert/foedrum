@@ -1,9 +1,15 @@
-// The testsUnchanged guard's shell: once a guarded attempt succeeded, it reads from git what
-// tests-unchanged.ts decides on. The rules are docs/design/checks/red-proof.md's.
+// The testsUnchanged guard's shell: once a guarded attempt succeeded or ended blocked on
+// findings, it reads from git what tests-unchanged.ts decides on. The rules are
+// docs/design/checks/red-proof.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine, mergeResults } from '../engine/base-merge.ts';
-import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
+import {
+  type AttemptEnd,
+  type AttemptStart,
+  type BrewerRunner,
+  leavesCode,
+} from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { ranIn } from '../engine/session-resume.ts';
@@ -238,7 +244,9 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
-    if (end.ending.kind !== 'succeeded') return end;
+    // A round that ends blocked on findings is read as a success: the Gauger's next round starts at
+    // its tip (ADR 1798d).
+    if (!leavesCode(end.ending)) return end;
     const of = protects(ref);
     if (of === undefined) return end;
     const batch = state().batches.get(ref.batchId);
@@ -342,7 +350,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
         return { ...end, ending: { kind: 'failed', retryable: true, reason } };
       }
       if (base === undefined) return end;
-      // A test file the base holds is the Gauger's to change, before the code.
+      // A test file the base holds is the Gauger's to change.
       const between = await stretches(git, cwd, worktree.commit, tip, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in between) return unreadable(between.error);

@@ -153,9 +153,28 @@ export function sentBackByCellarman(
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
   if (step === undefined || route === undefined) return false;
   if (route.why === 'findings') return true;
-  const recipe = step.attempts.get(roundStartOf(step, attempt))?.recipe ?? batch.recipe?.name ?? '';
-  return route.why === 'failed' && byCellarman(route.from, recipe);
+  return route.why === 'failed' && byCellarman(route.from, scheduledUnder(batch, step, attempt));
 }
+
+/**
+ * Whether the route that scheduled the round step `stepId`'s latest success ends came from a step
+ * of the Cellarman's: a Taster's or Brett's findings route does not.
+ */
+export function sentFromCellarman(
+  batch: Batch,
+  stepId: string,
+  byCellarman: (stepId: string, recipe: string) => boolean,
+): boolean {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].filter(succeeded).at(-1);
+  if (step === undefined || done === undefined) return false;
+  const route = roundRouteOf(step, done.attempt);
+  return route !== undefined && byCellarman(route.from, scheduledUnder(batch, step, done.attempt));
+}
+
+/** The recipe the round of attempt `attempt` was scheduled under, which the batch may have left since. */
+const scheduledUnder = (batch: Batch, step: Step, attempt: number): string =>
+  step.attempts.get(roundStartOf(step, attempt))?.recipe ?? batch.recipe?.name ?? '';
 
 /**
  * The round of step `stepId` its latest success ends, when it was sent back
