@@ -1,7 +1,7 @@
 // The default deep-brew played through the driver with the fake runner, whose attempts settle by the
-// real `settleAttempt`: a Gauger round that Brett's surviving mutant sent back and that commits
-// nothing, since the code already passes what it would add, is no divergence. The batch goes on
-// through the red proof and the code rounds to Brett again.
+// real `settleAttempt`: a Gauger round that Brett's surviving mutant sent back must answer each
+// survivor or commit, so one that commits nothing and answers none is a divergence that stops the
+// batch before the red proof. A round that commits goes on to Brett again.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -105,22 +105,19 @@ const startedIn = (events: Awaited<ReturnType<typeof brewSurvivor>>): string[] =
   events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
 
 describe('a Gauger round that Brett sent back and that commits nothing', () => {
-  it('goes on through the red proof and the code rounds to Brett again', async () => {
+  it('stops the batch at that round, before the red proof, when it answers no survivor', async () => {
     const events = await brewSurvivor(behave.succeedWithoutCommit('The tests already kill it'));
     const started = startedIn(events);
     const first = started.indexOf('mutants');
-    assert.deepEqual(started.slice(first + 1), [
-      'gauge',
-      'red',
-      'taste-tests',
-      'implement',
-      'fine',
-      'green',
-      'mutants',
-      'taste',
-      'open-pull-request',
-    ]);
-    assert.equal(fold(events).batches.get('b1')?.steps.get('mutants')?.attempts.size, 2);
+    assert.deepEqual(started.slice(first + 1), ['gauge']);
+    const round = fold(events).batches.get('b1')?.steps.get('gauge')?.attempts.get(2);
+    assert.ok(round?.phase === 'finished', JSON.stringify(round));
+    assert.equal(round.outcome.kind, 'failed');
+    const reason = round.outcome.kind === 'failed' ? round.outcome.reason : '';
+    assert.match(
+      reason,
+      /^blocked \(divergence\): the out doc says done, but the brewer made no commit since [0-9a-f]{7}: The tests already kill it$/,
+    );
   });
 
   it('regression test: goes on the same way when the round commits', async () => {

@@ -407,9 +407,9 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
-  it('goes on when he says nothing of the failure and committed nothing: his quick checks hold the tip', () => {
+  it('stops when he says nothing of the failure and committed nothing, though his quick checks hold the tip', () => {
     const ending = settle(failedOnce(), 2);
-    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.deepEqual(ending, stoppedSince(FIRST));
   });
 
   it('stops when he marks the failure fixed and committed nothing', () => {

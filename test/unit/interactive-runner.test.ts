@@ -200,6 +200,17 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.equal(ending.kind, 'blocked');
   });
 
+  it('needs a commit of a session a person ran, though the plan lets its round commit nothing: no quick check runs on its tip', async () => {
+    const lenient: AttemptStart = { ...attempt, limits: { ...limits, mayCommitNothing: true } };
+    const none = runner('resume', { commits: async () => ({ kind: 'counted', count: 0 }) });
+    const { ending } = await none.start(lenient).ended;
+    assert.deepEqual(ending, {
+      kind: 'blocked',
+      blockerKind: 'divergence',
+      summary: `the out doc says done, but the brewer made no commit since ${'a'.repeat(7)}: Brewed by hand`,
+    });
+  });
+
   it('scans the commits of a done session for secrets on the attempt branch, as any run (ADR 0187)', async () => {
     const scans: string[][] = [];
     const finding = { commit: 'f'.repeat(40), place: 'test/keys.test.ts', kind: 'GitHub token' };
