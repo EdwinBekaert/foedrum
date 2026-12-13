@@ -1669,3 +1669,82 @@ describe('createMappedProof: a Gauger round on code that added a test (ADR 1798b
     assert.deepEqual(end.ending, green);
   });
 });
+
+// A Gauger round that committed nothing: its tip is the commit its worktree started at, so its range
+// is empty. The proof reads it as ADR 1798b says, so a round the end of which settles done with no
+// commit reaches a proof that holds: on code it is proven by passing; where no code lay between it
+// and the round before, it is proven red as any round that changed nothing.
+describe('createMappedProof: a Gauger round that committed nothing', () => {
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  /** The second round of the Gauger as `attemptStartedAt` plays it, ended at the commit it started at. */
+  const committedNothing = (at: string, from: string): Event[] =>
+    attemptStartedAt('gauge', 2, at, { route: { from, why: 'findings' } }).map((event) =>
+      event.type === 'step.finished' ? { ...event, tip: at } : event,
+    );
+  const eventsAt = (at: string, from = 'mutants'): Event[] => [
+    ...ordered,
+    ...firstRound,
+    ...committedNothing(at, from),
+    ...redStarted,
+  ];
+  const passingRun = [
+    'TAP version 13',
+    'ok 1 - adds two numbers',
+    '  ---',
+    "  location: 'test/add.test.mjs:1:1'",
+    '  ...',
+    '1..1',
+  ].join('\n');
+  const around = (at: string) => ({
+    cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${at}..${at}`]: '',
+    },
+    atBase: nul('README.md'),
+    ...wrote({ 'web.tap': passingRun }),
+    runs: { 'npm test': { exitCode: 0 } },
+  });
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+  for (const from of ['mutants', 'taste', 'implement']) {
+    it(`regression test: is proven by passing when it started on the code the findings route of ${from} sent it back to, naming the first round's red tests`, async () => {
+      const { end } = await prove({ ...around(roundStart), events: eventsAt(roundStart, from) });
+      assert.deepEqual(end.ending, shownBy);
+    });
+  }
+
+  it('regression test: is proven red when it started where the round before it ended, with no code between', async () => {
+    const { end } = await prove({
+      ...around(tipOf(1)),
+      events: eventsAt(tipOf(1)),
+      history: lineOf(start, tipOf(1)),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('regression test: is refused on code when its run shows a load error', async () => {
+    const loadErrorRun = [
+      'TAP version 13',
+      "# SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      '1..1',
+    ].join('\n');
+    const { end } = await prove({
+      ...around(roundStart),
+      ...wrote({ 'web.tap': loadErrorRun }),
+      events: eventsAt(roundStart),
+    });
+    assert.deepEqual(
+      end.ending,
+      loadError(
+        "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      ),
+    );
+  });
+});

@@ -172,18 +172,23 @@ describe('a brewer that ends with nothing to change (#1689)', () => {
         assert.deepStrictEqual(lane.options, OPTIONS);
       });
 
-      it('a done out doc that says nothing to change, with no commit, is still the divergence: regression test', () => {
-        const ending = settled(events, stepId, {
-          status: 'done',
-          summary: REASON,
-          assumptions: [],
+      // A Gauger's or a Cellarman's done with no commit succeeds, since the red proof and his quick
+      // checks hold it; the Blender's is still the divergence.
+      const nothingDone = { status: 'done', summary: REASON, assumptions: [] };
+      if (name === 'Blender') {
+        it('a done out doc that says nothing to change, with no commit, is still the divergence: regression test', () => {
+          assert.deepStrictEqual(settled(events, stepId, nothingDone), {
+            kind: 'blocked',
+            blockerKind: 'divergence',
+            summary: `the out doc says done, but the brewer made no commit since ${start.slice(0, 7)}: ${REASON}`,
+          });
         });
-        assert.deepStrictEqual(ending, {
-          kind: 'blocked',
-          blockerKind: 'divergence',
-          summary: `the out doc says done, but the brewer made no commit since ${start.slice(0, 7)}: ${REASON}`,
+      } else {
+        it('a done out doc that says nothing to change, with no commit, succeeds', () => {
+          const ending = settled(events, stepId, nothingDone);
+          assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
         });
-      });
+      }
 
       it('is refused as a retryable failure when the brewer made commits, as the Finer is', () => {
         assert.deepStrictEqual(settled(events, stepId, unchanged, 2), {
@@ -198,18 +203,21 @@ describe('a brewer that ends with nothing to change (#1689)', () => {
         });
       });
 
-      it('a done out doc with no commit stops the batch on the divergence with the same options: regression test', () => {
-        const ending = settled(events, stepId, {
-          status: 'done',
-          summary: REASON,
-          assumptions: [],
+      if (name === 'Blender') {
+        it('a done out doc with no commit stops the batch on the divergence with the same options: regression test', () => {
+          const ending = settled(events, stepId, nothingDone);
+          const lane = laneAfter(events, stepId, ending);
+          assert.equal(lane.kind, 'stuck', JSON.stringify(lane));
+          if (lane.kind !== 'stuck') return;
+          assert.equal(lane.reason.kind === 'blocked' && lane.reason.blockerKind, 'divergence');
+          assert.deepStrictEqual(lane.options, OPTIONS);
         });
-        const lane = laneAfter(events, stepId, ending);
-        assert.equal(lane.kind, 'stuck', JSON.stringify(lane));
-        if (lane.kind !== 'stuck') return;
-        assert.equal(lane.reason.kind === 'blocked' && lane.reason.blockerKind, 'divergence');
-        assert.deepStrictEqual(lane.options, OPTIONS);
-      });
+      } else {
+        it('a done out doc with no commit leaves the batch brewing, on to its next step', () => {
+          const ending = settled(events, stepId, nothingDone);
+          assert.equal(laneAfter(events, stepId, ending).kind, 'brewing');
+        });
+      }
     });
   }
 
