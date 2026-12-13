@@ -1694,9 +1694,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         findingsRouteOf(batch, ref, (stepId, attempt) =>
           groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
         );
-      // The Cellarman's, the brewer whose out doc is the pull request's and who holds the tests
-      // guard, round with no commit may go on after a Gauger round that committed and after the
-      // first failure of a check on its tree.
+      // The Cellarman is the brewer whose out doc is the pull request's and who holds the tests
+      // guard. A round of his or of the Gauger's may end done with no commit.
       const cellarman =
         found.brewer.output.schema === PULL_REQUEST &&
         found.brewer.guards.includes('testsUnchanged')
@@ -1726,6 +1725,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...((cellarman && startsAfterCommittedRound(cellarman, ref, gauger)) ||
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
+          : {}),
+        ...(cellarman || found.brewer.output.schema === GAUGE
+          ? { mayCommitNothing: true as const }
           : {}),
       };
     },
