@@ -40,6 +40,11 @@ const mayRead = (at: string, path: string): boolean => !(isDocs(path) && at.star
 // source; only a file that reads the generated ones by path is reached by them.
 const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/');
 
+// A source the generated schemas are written from: a change to it changes what the generator
+// writes, so it reaches their readers too, where a forgotten npm run schemas fails (ADR 1833).
+const isSchemaSource = (path: string): boolean =>
+  path.startsWith('src/schemas/') && path.endsWith('.ts');
+
 // A path that names the generated folder: a `'schemas'` path part, as join() takes it, or a
 // `schemas/<name>.json` not under src/. It may find another folder of that name too, which only
 // adds a test file, never leaves one out.
@@ -213,10 +218,10 @@ export const affectedTests = (
       return text !== undefined && isTestFile(path);
     });
   const code = changed.filter((path) => path.endsWith('.ts'));
-  // The files that name a changed file, or read the generated schemas, reach their importers
-  // through the chain.
+  // The files that name a changed file, or read the generated schemas when they or their source
+  // changed, reach their importers through the chain.
   const names = byName.map((path) => ({ path, name: namesOf(path) }));
-  const readsSchemas = changed.some(isGeneratedSchema);
+  const readsSchemas = changed.some((path) => isGeneratedSchema(path) || isSchemaSource(path));
   const readers = [...texts]
     .filter(
       ([path, text]) =>

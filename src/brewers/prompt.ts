@@ -92,6 +92,8 @@ export type InputSource =
   | { kind: 'rewind'; step: string; later?: true }
   /** What a person wants from the step after their choice of proposals, as the answer recorded it. */
   | { kind: 'answer-note'; step: string }
+  /** What a person decided for the batch with their answers and rewinds, in the order given. */
+  | { kind: 'decisions' }
   /** That an answered attempt got no session to continue: it starts again from the task tree. */
   | { kind: 'starts-again'; step: string };
 
@@ -204,6 +206,8 @@ function describeSource(source: InputSource): string {
       return `why step ${source.step} runs again: a person rewound the batch to it${source.later === true ? ' in an earlier round' : ''}, with this note`;
     case 'answer-note':
       return `a person's note with their choice of proposals, for step ${source.step}`;
+    case 'decisions':
+      return "a person's decisions on this batch, given with their answers and rewinds, newest last: a later one replaces an earlier one it contradicts; apply each where it concerns your step's work";
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {
