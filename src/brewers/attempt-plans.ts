@@ -271,7 +271,7 @@ interface Rebuilding {
   until: ReadonlyMap<string, number>;
   /** The base commit of each system map entry its repositories input held. */
   maps: readonly { repo: string; commit: string }[];
-  /** Where its branch ended, which the cleanup removed with the branch itself. */
+  /** The tip its end recorded; the cleanup has removed its branch. */
   tip: string | undefined;
 }
 
