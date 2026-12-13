@@ -43,16 +43,16 @@ const unsafe = (since: string, branch: string): string | undefined => {
 };
 
 /**
- * A merge is the base's when each parent after the first is, or is in, a recorded base tip, which
- * a brewer's own branch never is (docs/design/checks/red-proof.md), and its combined diff is
- * empty: a resolution of its own is the brewer's work, and counts.
+ * A merge is the base's only when the ledger recorded it: its commit says so, never its parents or
+ * its resolution, which a brewer's own merge of the same tip shares.
  */
 export const countCommits =
   (shared: Git): CountCommits =>
   async (clone, branch, since, recorded, signal) => {
-    const tips = recorded.map(({ base }) => base);
     const git = inClone(shared);
-    const unfit = tips.find((each) => !isCommitSha(each));
+    const unfit = recorded
+      .flatMap(({ base, merged }) => [base, merged])
+      .find((each) => !isCommitSha(each));
     const refused = unsafe(since, branch) ?? (unfit === undefined ? undefined : noCommitSha(unfit));
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };
     const tip = `refs/heads/${branch}`;
@@ -66,8 +66,16 @@ export const countCommits =
       kind: 'uncounted',
       reason: `git ${command} failed: ${gitFailure(result)}`,
     });
+    // The revisions go through stdin: a base that grew by hundreds of commits passes the length a
+    // command line may have on Windows.
     const countOf = async (revisions: readonly string[]): Promise<number | CommitsSeen> => {
-      const listed = await git(clone, ['rev-list', '--count', ...revisions], options);
+      const listed =
+        revisions.length === 1
+          ? await git(clone, ['rev-list', '--count', ...revisions], options)
+          : await git(clone, ['rev-list', '--count', '--stdin'], {
+              ...options,
+              stdin: `${revisions.join('\n')}\n`,
+            });
       if (listed.code !== 0) return uncounted('rev-list', listed);
       const count = listed.stdout.trim();
       if (!/^\d+$/.test(count)) {
@@ -79,33 +87,21 @@ export const countCommits =
       return Number(count);
     };
     const range = `${since}..${tip}`;
-    // Hidden from a count, the tips' history is every commit a merge of the base brought, and the
-    // merges the base holds itself are not on the attempt's line, so none is taken off twice.
-    const hidden = tips.map((each) => `^${each}`);
-    let merges = 0;
-    if (tips.length > 0) {
-      const listed = await git(
-        clone,
-        ['rev-list', '--merges', '--parents', range, ...hidden],
-        options,
-      );
+    // A recorded merge counts only where it lies on the line after the start: another attempt's
+    // merge, or one before the start, hides nothing.
+    let left = new Set<string>();
+    const tips = new Set<string>();
+    if (recorded.length > 0) {
+      const listed = await git(clone, ['rev-list', '--merges', range], options);
       if (listed.code !== 0) return uncounted('rev-list', listed);
-      for (const line of listed.stdout.split('\n').filter((each) => each !== '')) {
-        const [merge = '', , ...others] = line.split(' ');
-        const outside = await countOf([...others, ...hidden]);
-        if (typeof outside !== 'number') return outside;
-        if (outside > 0) continue;
-        const combined = await git(
-          clone,
-          ['diff-tree', '--cc', '--no-commit-id', '--no-ext-diff', merge],
-          options,
-        );
-        if (combined.code !== 0) return uncounted('diff-tree', combined);
-        if (combined.stdout.trim() === '') merges++;
-      }
+      const onLine = new Set(listed.stdout.split('\n'));
+      const found = recorded.filter(({ merged }) => onLine.has(merged));
+      left = new Set(found.map(({ merged }) => merged));
+      // A tip's history is every commit its merge brought; the merge itself is taken off after.
+      for (const { base } of found) tips.add(base);
     }
-    const count = await countOf(merges > 0 ? [range, ...hidden] : [range]);
-    return typeof count === 'number' ? { kind: 'counted', count: count - merges } : count;
+    const count = await countOf([range, ...[...tips].map((each) => `^${each}`)]);
+    return typeof count === 'number' ? { kind: 'counted', count: count - left.size } : count;
   };
 
 /** The paths an attempt's commits changed and left, or why git could not list them. */
