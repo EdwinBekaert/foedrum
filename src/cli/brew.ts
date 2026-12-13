@@ -287,6 +287,13 @@ export const runBrew = async (
       }),
     );
     progressOf = (ref) => driver.progress(ref);
+    // The driver cleans an ended batch's worktrees beside the tick; a brew ends with its batch, so
+    // it waits for the cleanup under the live line.
+    const ticked = (): Promise<void> =>
+      lively(undefined, async () => {
+        await tick(driver, report);
+        await driver.cleaning();
+      });
     const log = createCommandLog({ store, recipes: setup.recipes });
     const heldElsewhere = (id: string): BatchLease | undefined =>
       store.batchLeases(clock()).find((lease) => lease.batchId === id && lease.owner !== owner);
@@ -530,7 +537,7 @@ export const runBrew = async (
     if (waitsForOrder && batch.lane.kind === 'ordered') {
       // One tick applies the claim's effects, the Brewery issue among them; one with no recipe
       // label is brewed by the Brewery's default recipe.
-      await lively(undefined, () => tick(driver, report));
+      await ticked();
       // A batch that may wait for a person is not Stuck: it keeps no lease while it is unrouted;
       // routed to the default below, the next tick leases it again.
       store.withTransaction((tx) => releaseBatch(tx, batch.id, owner));
@@ -667,7 +674,7 @@ export const runBrew = async (
           );
       while (running() && clock().getTime() < until && !signal.aborted) {
         await pause();
-        await lively(undefined, () => tick(driver, report));
+        await ticked();
       }
     };
 
@@ -681,7 +688,7 @@ export const runBrew = async (
     // and it may stick again before brew reads another lane.
     let settled: string | undefined;
     for (;;) {
-      await lively(undefined, () => tick(driver, report));
+      await ticked();
       const other = holder ?? heldElsewhere(batchId);
       if (other !== undefined) {
         await endStoppedRuns(batchId, other);
@@ -828,6 +835,8 @@ export const runBrew = async (
   } finally {
     // The live line goes before any exit, so the last lines on screen are the lasting ones.
     await drawing.stop();
+    // A tick that threw leaves no cleanup running past the lock; what it left is the next start's.
+    await opened.driver?.cleaning(true);
     // Closing the driver stops its runs and lets the lock go; a Stuck batch keeps its lease.
     try {
       closeOpened(opened);

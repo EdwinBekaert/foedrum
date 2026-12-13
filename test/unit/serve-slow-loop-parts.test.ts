@@ -1,10 +1,12 @@
 // The parts of a serve tick that a slow loop names (#1661): the state branch flush, the effects of
 // each batch (both passes added up), the ends of the attempts a drive collects, and the cleanup of
-// each ended batch, each timed as the drive of a batch is. Serve over a fake clock that only the
-// waits and the one call a test makes slow move, so each loop takes the time a test gives it and no
-// real time passes (CLAUDE.md: no test holds the wall clock to a limit).
+// each ended batch, which runs beside the tick and is named where it ends (#345), in a quick loop
+// or in the pause between two. Serve over a fake clock that only the waits and the one call a test
+// makes slow move, so each loop takes the time a test gives it and no real time passes (CLAUDE.md:
+// no test holds the wall clock to a limit).
 
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
@@ -30,15 +32,29 @@ interface Slow {
   openPullRequest?: number;
   /** The first read of the tip of an attempt's branch, when its end is collected. */
   tip?: number;
-  /** The first cleanup of an ended batch. */
-  clean?: number;
 }
+
+/**
+ * A cleanup of the ended batch that takes `ms` on the clock, held from its start until the pause
+ * after the tick that began it has passed: the loops are quick, the cleanup is the slow one.
+ */
+interface SlowCleanup {
+  ms: number;
+  /** Where it ends: inside the flush of the next loop, or inside the pause before that loop. */
+  endsIn: 'loop' | 'pause';
+}
+
+/** How many macrotasks a held cleanup waits for its release before it gives up, so a tick that waits for it ends the test. */
+const HOLD_POLLS = 1000;
 
 describe('runServe: the parts of a slow tick (#1661)', () => {
   const f = serveFixture();
 
-  /** Serves until the batch is cleaned, with the calls of `slow` taking their time on the clock. */
-  const served = async (slow: Slow) => {
+  /**
+   * Serves until the batch is cleaned, with the calls of `slow` taking their time on the clock and
+   * the cleanup of the batch, when `cleanup` is given, taking its own.
+   */
+  const served = async (slow: Slow, cleanup?: SlowCleanup) => {
     let now = t0.getTime();
     const spent = new Set<string>();
     const lag = (call: keyof Slow, always = false): void => {
@@ -47,12 +63,48 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
       now += slow[call] ?? 0;
     };
     const stamped: string[] = [];
+    // A cleanup runs beside the tick (#345). It begins in a tick and is held; the pause after that
+    // tick carries its time on the clock (no loop is running then, so no loop is slow); and it is
+    // let go either in that pause (`endsIn: 'pause'`) or in the flush of the next, quick loop
+    // (`endsIn: 'loop'`), which waits until it is done so it ends where the test says. A cleanup the
+    // drive itself waits for never reaches either: it gives up after `HOLD_POLLS` macrotasks and
+    // `endedIn` says so.
+    const settingsFolder = join(f.dir.path, 'attempt-settings', '12-1');
+    let cleanBegun = false;
+    let carried = false;
+    let letGo: 'loop' | 'pause' | undefined;
+    let endedIn: 'loop' | 'pause' | 'fallback' | undefined;
+    let cleanSettled: () => void = () => {};
+    const cleanDone = new Promise<void>((resolve) => {
+      cleanSettled = resolve;
+    });
+    // The batch's cleanup goes on to the settings cleaner after the manager's clean, which removes
+    // its folder on the thread pool: the folder going is the end of the pass, and the turns given to
+    // it only guard against a hang.
+    const cleanEnded = async (): Promise<void> => {
+      await cleanDone;
+      for (let polls = 0; polls < 100_000; polls++) {
+        if (!existsSync(settingsFolder)) break;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
     const base = f.shell();
     const gh = ghOver(f.api.fetch).exec;
     const shell = f.shell({
       clock: () => new Date(now),
       wait: async (ms, signal) => {
-        now += 5 * SECOND;
+        if (cleanup !== undefined && cleanBegun && !carried) {
+          carried = true;
+          now += cleanup.ms;
+          if (cleanup.endsIn === 'pause') {
+            letGo = 'pause';
+            await cleanEnded();
+          }
+          return;
+        }
+        // Once the cleanup's time is on the clock, no wait adds to it: the cleanup's end reaches the
+        // driver a few turns after its folder goes, and a pause in between is not its time.
+        if (!carried) now += 5 * SECOND;
         await base.wait(ms, signal);
       },
       out: (line) => {
@@ -68,6 +120,10 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
         start: async () => ({ decision: 'ready' }),
         flush: async () => {
           lag('flush', true);
+          if (cleanup?.endsIn === 'loop' && carried && letGo === undefined) {
+            letGo = 'loop';
+            await cleanEnded();
+          }
           return { kind: 'unchanged' };
         },
       }),
@@ -88,14 +144,30 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
           },
           // The cleanup at a driver's start covers every batch: only a batch's own is slow.
           clean: async (claims, scope) => {
-            if (scope?.batchId !== undefined) lag('clean');
-            return inner.clean(claims, scope);
+            if (scope?.batchId === undefined || cleanup === undefined) {
+              return inner.clean(claims, scope);
+            }
+            cleanBegun = true;
+            for (let polls = 0; letGo === undefined && polls < HOLD_POLLS; polls++) {
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+            endedIn = letGo ?? 'fallback';
+            try {
+              return await inner.clean(claims, scope);
+            } finally {
+              cleanSettled();
+            }
           },
         };
       },
     });
     const code = await runServe(f.setup, shell);
-    return { code, stamped, slowLines: stamped.filter((line) => SLOW_LINE.test(line)) };
+    return {
+      code,
+      stamped,
+      endedIn,
+      slowLines: stamped.filter((line) => SLOW_LINE.test(line)),
+    };
   };
 
   /** The stored slowest parts of the last slow loop, as `part ms` or `part batch ms`. */
@@ -157,11 +229,40 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
   });
 
   describe('the cleanup of an ended batch', () => {
-    it('is named with its batch when it takes 61 s', async () => {
-      const { stamped, slowLines } = await served({ clean: 61 * SECOND });
-      assert.equal(slowLines.length, 1, stamped.join('\n'));
-      assert.match(slowLines[0] ?? '', /slowest: .*cleanup 12-1 61 s/);
+    it('is named with its batch and its 61 s when it ends inside a quick loop', async () => {
+      const { code, stamped, endedIn } = await served({}, { ms: 61 * SECOND, endsIn: 'loop' });
+      assert.equal(code, 0, stamped.join('\n'));
+      assert.equal(endedIn, 'loop', 'the cleanup ran beside the tick, which went on to a flush');
+      assert.ok(
+        stamped.some((line) => /cleanup 12-1 61 s/.test(line)),
+        stamped.join('\n'),
+      );
       assert.ok(storedParts().includes('cleanup 12-1 61000'), storedParts().join(', '));
+    });
+
+    it('is named with its batch and its 61 s when it ends in the pause between two loops', async () => {
+      const { code, stamped, endedIn } = await served({}, { ms: 61 * SECOND, endsIn: 'pause' });
+      assert.equal(code, 0, stamped.join('\n'));
+      assert.equal(endedIn, 'pause', 'the cleanup ran beside the tick, which went on to a pause');
+      assert.ok(
+        stamped.some((line) => /cleanup 12-1 61 s/.test(line)),
+        stamped.join('\n'),
+      );
+      assert.ok(storedParts().includes('cleanup 12-1 61000'), storedParts().join(', '));
+    });
+
+    it('is not named when it takes 20 s and ends in the pause: regression test', async () => {
+      const { code, stamped } = await served({}, { ms: 20 * SECOND, endsIn: 'pause' });
+      assert.equal(code, 0, stamped.join('\n'));
+      assert.ok(
+        stamped.some((line) => line.includes('cleaned')),
+        stamped.join('\n'),
+      );
+      assert.deepEqual(
+        stamped.filter((line) => line.includes('cleanup 12-1')),
+        [],
+      );
+      assert.equal(f.store.slowLoop(), undefined);
     });
   });
 

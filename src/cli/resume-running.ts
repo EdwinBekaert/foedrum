@@ -206,6 +206,8 @@ export const runResumeRunning = async (
     say(messageOf(error));
     return 1;
   } finally {
+    // The cleanup of a batch the tick ended runs beside it: it ends the batch under way, not past the lock.
+    await opened.driver?.cleaning(true);
     closeOpened(opened);
   }
 };
