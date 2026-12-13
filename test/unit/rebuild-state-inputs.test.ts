@@ -11,13 +11,16 @@ import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import type { PromptInput } from '../../src/brewers/prompt.ts';
 import { NO_CHECKS } from '../../src/checks/gravity.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { LEFT_OUT, MAX_BRANCH_OUT_DOC_BYTES } from '../../src/engine/state-branch.ts';
 import type { OrderComment } from '../../src/github/order-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
-import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { digestOf } from '../helpers/digest.ts';
 import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -152,6 +155,8 @@ interface Replay {
   finishedAt: number;
   /** What the original succeeded with; a step that writes a plan finishes with it. */
   output?: Extract<StepOutcome, { kind: 'succeeded' }>['output'];
+  /** The tip of the branch the original committed on, which its end records. */
+  tip?: string;
   disk?: Record<string, OutDocRead>;
   thread?: OrderComment[];
   options?: Partial<Parameters<typeof createAttemptPlans>[0]>;
@@ -209,6 +214,7 @@ const replay = async (setup: Replay): Promise<Replayed> => {
       ...setup.ref,
       at: hour(setup.finishedAt),
       outcome: { kind: 'succeeded', output: setup.output ?? null },
+      ...(setup.tip === undefined ? {} : { tip: setup.tip }),
       ...(original.commentsHeard === undefined
         ? {}
         : { commentsHeard: [...original.commentsHeard] }),
@@ -1031,5 +1037,144 @@ describe('rebuildInputs replays the checks that ran on the commit the original s
     });
     assertSameRead(replayed, ['order']);
     assert.equal(textOf(replayed.rebuilt, 'checks'), undefined);
+  });
+});
+
+describe('rebuildInputs and the base a batch merged, for a Gauger that commits', () => {
+  const batchStart = 'a'.repeat(40);
+  const mergedBase = 'b'.repeat(40);
+  const mergeCommit = 'd'.repeat(40);
+  const tip = 'e'.repeat(40);
+  const branch = 'refs/heads/foedrum/12-1/gauge/1';
+  const gauger = writerFile('gauger', {
+    inputs: [asked.order, asked.testChanged],
+    output: { doc: 'gauger.md', schema: 'outDoc' },
+  });
+  const loaded = loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/pale.jsonc',
+        text: recipeText(
+          'pale',
+          [
+            brewerStep('map', 'maltster-map'),
+            brewerStep('gauge', 'gauger'),
+            { action: 'openPullRequest' },
+          ],
+          { testFirst: false },
+        ),
+      },
+    ],
+    brewers: [brewerOf('maltster-map', [asked.order]), gauger],
+    defaults: { lenses: [] },
+  });
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+
+  const mergeOf = (at: Ref): Event =>
+    eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey(at)),
+      result: { base: mergedBase, merged: mergeCommit },
+    });
+  const lineOf = (text: string | undefined) => text?.split('\n').at(-1);
+  const startedAt = (base: string) => `node scripts/test-changed.ts --base ${base}`;
+
+  /** A git that answers each ancestry question by the line it is asked about, and records it. */
+  const ancestry = (holds: (of: string) => boolean) => {
+    const answer = { holds, asked: [] as string[] };
+    const git: Git = async (_cwd, args) => {
+      if (args[0] !== 'merge-base' || args[1] !== '--is-ancestor') {
+        throw new Error(`unexpected git ${args.join(' ')}`);
+      }
+      const of = args[3] ?? '';
+      answer.asked.push(of);
+      return { code: answer.holds(of) ? 0 : 1, stdout: '', stderr: '' };
+    };
+    return { answer, git };
+  };
+
+  const before = [...ordered(), ...brewed(ref('map'), 7, 8, { commit: batchStart })];
+  const started = brewed(ref('gauge'), 10, undefined, { commit: head });
+
+  const planFresh = async (events: Event[], git: Git) => {
+    const world: World = { events, disk: new Map(), thread: [] };
+    const plans = plansOf(loaded, world, { repoChecks: checksOf, git });
+    const { prompt } = await plans.plan({ ref: ref('gauge'), limits: plans.limits(ref('gauge')) });
+    return /name="testChanged">\n([^\n]*)\n<\//.exec(prompt)?.[1];
+  };
+
+  const run = (git: Git, more: Partial<Replay> = {}) =>
+    replay({
+      loaded,
+      before,
+      original: started,
+      ref: ref('gauge'),
+      finishedAt: 12,
+      options: { repoChecks: checksOf, git },
+      ...more,
+    });
+
+  it("passes a fresh Gauger over its own start merge that its branch does not hold, and starts at the batch's start: regression test", async () => {
+    const { git } = ancestry(() => false);
+    const line = await planFresh([...before, ...started, mergeOf(ref('gauge'))], git);
+    assert.equal(line, startedAt(batchStart));
+  });
+
+  it('starts a fresh Gauger at the base its own start merge brought in, when its branch holds it: regression test', async () => {
+    const { git, answer } = ancestry((of) => of === branch);
+    const line = await planFresh([...before, ...started, mergeOf(ref('gauge'))], git);
+    assert.equal(line, startedAt(mergedBase));
+    assert.deepEqual(answer.asked, [branch]);
+  });
+
+  it('reads the line to the tip the original ended at, so a start merge that line does not hold stays passed over', async () => {
+    const { git, answer } = ancestry(() => false);
+    const replayed = await run(git, {
+      original: [...started, mergeOf(ref('gauge'))],
+      tip,
+    });
+    assertSameRead(replayed, ['order', 'testChanged']);
+    assert.equal(lineOf(textOf(replayed.rebuilt, 'testChanged')), startedAt(batchStart));
+    assert.ok(answer.asked.length > 0, 'git was never asked about the merge');
+  });
+
+  it('asks git about the tip the original ended at, never the branch it was made on', async () => {
+    const { git, answer } = ancestry((of) => of === branch);
+    let fresh = 0;
+    const replayed = await run(git, {
+      original: [...started, mergeOf(ref('gauge'))],
+      tip,
+      after: () => {
+        fresh = answer.asked.length;
+        answer.holds = (of) => of === tip;
+      },
+    });
+    assertSameRead(replayed, ['order', 'testChanged']);
+    assert.equal(lineOf(textOf(replayed.rebuilt, 'testChanged')), startedAt(mergedBase));
+    assert.deepEqual(answer.asked.slice(fresh), [tip]);
+  });
+
+  it("starts the rebuild at the base the original's own start merge brought in, though its branch is gone and it ended with no tip", async () => {
+    const { git, answer } = ancestry((of) => of === branch);
+    const replayed = await run(git, {
+      original: [...started, mergeOf(ref('gauge'))],
+      after: () => {
+        answer.holds = () => false;
+      },
+    });
+    assertSameRead(replayed, ['order', 'testChanged']);
+    assert.equal(lineOf(textOf(replayed.rebuilt, 'testChanged')), startedAt(mergedBase));
+  });
+
+  it("starts the rebuild at the base an earlier step's merge brought in, when the original ended with no tip and merged none itself", async () => {
+    const { git, answer } = ancestry((of) => of === branch);
+    const replayed = await run(git, {
+      before: [...before, mergeOf(ref('map'))],
+      after: () => {
+        // The commit the original started at holds the earlier step's merge.
+        answer.holds = (of) => of === head;
+      },
+    });
+    assertSameRead(replayed, ['order', 'testChanged']);
+    assert.equal(lineOf(textOf(replayed.rebuilt, 'testChanged')), startedAt(mergedBase));
   });
 });
