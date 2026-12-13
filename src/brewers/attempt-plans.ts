@@ -52,8 +52,11 @@ import {
   afterOverrun,
   checkoutsOf,
   commentsHeardBy,
+  commentsReadBy,
   heardKey,
+  highestHeard,
   ranIn,
+  startedBy,
 } from '../engine/session-resume.ts';
 import { LEFT_OUT, outDocPath } from '../engine/state-branch.ts';
 import { entryOf, type MapModules, manifestsAt, modulesOf } from '../engine/system-map.ts';
@@ -263,7 +266,8 @@ export interface AttemptPlans {
    * started: each out doc and the plan is the state branch's copy of the attempt it read, without
    * its handover, and the order's comments are those up to the attempt's `commentsHeard`. The
    * change, its round's change and the earlier findings are read from git and the batch as they
-   * stood then. Rejects when they cannot be made (ADR 1797a, ADR 1797b).
+   * stood then. An input no copy holds any more is left out; it rejects for an attempt the store
+   * does not hold, and for what it cannot read (ADR 1797c).
    */
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
@@ -497,8 +501,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     }
   };
 
-  /** The text of one input, untrusted. */
-  const textOf = async (batch: Batch, { name, source, read }: PlannedInput): Promise<string> => {
+  /**
+   * The text of one input, untrusted. A rebuild has none for an input no copy holds any more or only
+   * the state branch's left-out line holds: a proof runs with what it can make (ADR 1797c).
+   */
+  const textOf = async (
+    batch: Batch,
+    { name, source, read }: PlannedInput,
+    rebuilding = false,
+  ): Promise<string | undefined> => {
     // A lens's text was read, and held to the limit, when the brewer loaded.
     if (read.kind === 'text') return read.text;
     if (read.kind === 'order') {
@@ -534,8 +545,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       file.text.startsWith(LEFT_OUT)
     ) {
       // A rebuild reads the branch's copy directly, and the placeholder is no input there either.
+      if (rebuilding) return undefined;
       file = { kind: 'unread', reason: 'the state branch kept only a placeholder' };
     }
+    if (rebuilding && file.kind === 'missing') return undefined;
     const found = source.kind === 'out-doc' || source.kind === 'plan' ? laterRead(file) : file;
     switch (found.kind) {
       case 'text':
@@ -1194,7 +1207,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
         : []),
     ]) {
-      const text = await textOf(batch, rebuilding === undefined ? input : keptInput(batch, input));
+      const text = await textOf(
+        batch,
+        rebuilding === undefined ? input : keptInput(batch, input),
+        rebuilding !== undefined,
+      );
+      if (text === undefined) continue;
       inputs.push({ name: input.name, source: input.source, text });
       if (input.source.kind === 'out-doc' && input.source.step === 'map') mapDoc = text;
       if (input.read.kind === 'order') {
@@ -1348,16 +1366,19 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   /**
-   * The inputs a finished attempt read, made again, with the batch, the brewer and the worktree they
-   * were made for. `proofTree` is the worktree of a prove attempt, which reads the files the
-   * original read at its commit and makes the house-yeast rules a brewer reads; with none, a brewer
-   * that reads rules is refused.
+   * The inputs a finished attempt read, made again where something still holds them, with the batch,
+   * the brewer and the worktree they were made for. A resumed attempt is made again from the first
+   * attempt of its session, which made its worktree, with the answers and the comments its session
+   * was given up to it (ADR 1797c). `proofTree` is the worktree of a prove attempt, which reads the
+   * files the original read at its commit and makes the house-yeast rules a brewer reads; with none,
+   * a brewer that reads rules is refused.
    */
   const rebuilt = async (ref: AttemptRef, proofTree?: string, change?: GuidanceLesson) => {
     const batch = state().batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
-    const original = step?.attempts.get(ref.attempt);
-    const found = brewerOf(ref);
+    const first = startedBy(batch, ref);
+    const original = step?.attempts.get(first.attempt);
+    const found = brewerOf(first);
     const session = original?.phase === 'finished' ? original.session : undefined;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
     const checkouts =
@@ -1368,11 +1389,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const worktree =
       own ??
       (checkouts === undefined || session === undefined ? undefined : { path: session.worktree });
-    // A resumed attempt reads no inputs of its own: its session holds what an earlier one read.
     if (
       batch === undefined ||
       original?.phase !== 'finished' ||
-      session?.resumes !== undefined ||
       found === undefined ||
       worktree === undefined
     ) {
@@ -1388,27 +1407,24 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     }
     const { inputs } = await inputsFor(
       asOfStart(batch, original),
-      ref,
+      first,
       change === undefined ? found : { ...found, choices: withGuidance(found.choices, change) },
       proofTree === undefined ? worktree : { ...worktree, path: proofTree },
       checkouts,
       {
         startedAt: Date.parse(original.startedAt),
-        until: new Map((original.commentsHeard ?? []).map((mark) => [heardKey(mark), mark.id])),
+        until: highestHeard(commentsReadBy(batch, ref)),
         maps: original.read?.maps ?? [],
         tip: original.tip,
       },
     );
-    // An input the engine added on its own (`retry`, `route`) is in the original's record only: a
-    // prompt without it is not the one the original got.
-    const made = new Set(inputs.map(({ name }) => name));
-    const missing = original.read?.inputs.find(({ name }) => !made.has(name));
-    if (missing !== undefined) {
-      throw new Error(
-        `the original read the input "${missing.name}", which a rebuild cannot make as it was`,
-      );
-    }
-    return { inputs, batch, found, own };
+    // The answers its session was given before it are the one engine-added input a resumed source's
+    // list holds: the notes of a retry or a route are not made again.
+    const answers =
+      first.attempt === ref.attempt
+        ? undefined
+        : answersOf(batch, ref.stepId, 'every', ref.attempt);
+    return { inputs: answers === undefined ? inputs : [...inputs, answers], batch, found, own };
   };
 
   /**

@@ -2,7 +2,7 @@
 // claude started it and an attempt of it has a worktree to run in again
 // (docs/design/recipes/how-a-brewer-runs.md). Pure: the driver recreates the worktree.
 
-import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
+import type { CheckoutRef, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
@@ -48,20 +48,64 @@ export function checkoutsOf(
 export const heardKey = ({ repo, issue }: { repo: string; issue: number }): string =>
   `${repo.toLowerCase()}#${issue}`;
 
+/** The highest comment id per issue among `marks`. */
+export function highestHeard(marks: readonly HeardComments[]): ReadonlyMap<string, number> {
+  const heard = new Map<string, number>();
+  for (const mark of marks) {
+    const key = heardKey(mark);
+    heard.set(key, Math.max(heard.get(key) ?? 0, mark.id));
+  }
+  return heard;
+}
+
 /**
  * The highest comment id per issue that the attempts of session `id` were told: a resumed
  * attempt records only what it was told itself, so the mark is over them all.
  */
 export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, number> {
-  const heard = new Map<string, number>();
-  for (const attempt of step.attempts.values()) {
-    if (attempt.phase !== 'finished' || attempt.session?.id !== id) continue;
-    for (const mark of attempt.commentsHeard ?? []) {
-      const key = heardKey(mark);
-      heard.set(key, Math.max(heard.get(key) ?? 0, mark.id));
-    }
-  }
-  return heard;
+  return highestHeard(
+    [...step.attempts.values()].flatMap((attempt) =>
+      attempt.phase === 'finished' && attempt.session?.id === id
+        ? (attempt.commentsHeard ?? [])
+        : [],
+    ),
+  );
+}
+
+/**
+ * The comment marks that the finished attempt `ref` of `batch` read, for a prove attempt that runs
+ * it again: its own, and for a resumed attempt those of the attempts of its session up to it, never
+ * a later one's; none for an attempt that has not finished (ADR 1797c).
+ */
+export function commentsReadBy(batch: Batch, ref: AttemptRef): readonly HeardComments[] {
+  const step = batch.steps.get(ref.stepId);
+  const ran = step?.attempts.get(ref.attempt);
+  if (step === undefined || ran?.phase !== 'finished') return [];
+  const id = ran.session?.id;
+  return [...step.attempts.values()].flatMap((each) =>
+    each.phase === 'finished' &&
+    each.attempt <= ref.attempt &&
+    (each === ran || (id !== undefined && each.session?.id === id))
+      ? (each.commentsHeard ?? [])
+      : [],
+  );
+}
+
+/**
+ * The attempt that started the session the finished attempt `ref` of `batch` resumes, by the
+ * worktree or, for a Brewery order, the checkouts it made; `ref` itself when it resumes none or
+ * `batch` holds none for it.
+ */
+export function startedBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
+  const step = batch?.steps.get(ref.stepId);
+  const ran = step?.attempts.get(ref.attempt);
+  const resumed =
+    ran?.phase === 'finished' && ran.session?.resumes !== undefined ? ran.session : undefined;
+  const started =
+    step === undefined || resumed === undefined
+      ? undefined
+      : (worktreeOf(step, resumed.id) ?? checkoutsOf(step, resumed.id));
+  return { ...ref, attempt: started?.attempt ?? ref.attempt };
 }
 
 /**
