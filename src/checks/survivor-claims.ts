@@ -103,9 +103,9 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
         return open("the survivor's edit was not recorded, so it cannot run again");
       }
       if (mapped.kind !== 'map') return open(noMap);
-      const unusable = await unusableTest(test, where);
-      if (unusable !== undefined) return open(`${nameOf(test)} cannot be run: ${unusable.why}`);
       const cannot = (why: string) => open(`${nameOf(test)} cannot be run: ${why}`);
+      const unusable = await unusableTest(test, where);
+      if (unusable !== undefined) return cannot(unusable.why);
       const before = await unmutatedOf([test]);
       if (before.run === undefined) {
         return cannot("the step's deadline came before the baseline could run");
