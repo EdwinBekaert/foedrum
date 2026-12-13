@@ -750,15 +750,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       if (stopCleaning) return;
       cleaningNow = batchId;
+      // Taken out before the cleanup, so a batch that ends again while it runs is queued again.
+      toClean.delete(batchId);
       const cleanDone = timing('cleanup', batchId);
       try {
         // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
-        // while its git steps run. An ended batch gets no new lease, so asking early misses none.
+        // while its git steps run. The drive starts no attempt of the batch under cleanup, so
+        // asking early misses no lease.
         if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
         doing({ kind: 'clean', batchId });
         report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
-        toClean.delete(batchId);
       } catch (error) {
+        toClean.add(batchId);
         cleanFailed.add(batchId);
         if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'cleanup', error });
       } finally {
@@ -1518,6 +1521,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       slotWaited.delete(batch.id);
     }
     if (untaken.has(batch.id)) return moved;
+    // A cleanup reads its claims once and then acts: a new attempt's branch and folder in its scope
+    // would be removed as stale. The drive after the cleanup starts it.
+    if (batch.id === cleaningNow) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
       if (latest?.phase !== 'scheduled') continue;
