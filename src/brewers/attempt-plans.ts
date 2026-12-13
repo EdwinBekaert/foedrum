@@ -335,10 +335,7 @@ const asOfStart = (batch: Batch, original: FinishedAttempt): Batch => {
   };
   const started = ran.reduce<Batch>(
     (current, { step, each }) => startedAt(current, step, each, false),
-    {
-      ...unstarted,
-      steps,
-    },
+    { ...unstarted, steps },
   );
   return ran
     .flatMap(({ step, each }) =>
