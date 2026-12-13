@@ -167,6 +167,26 @@ describe('BreweryConfig', () => {
     ]);
   });
 
+  it('accepts a testMerged line beside test, as a command or one per platform, and beside testChanged and testFiles', () => {
+    const line = { ...checks, testMerged: 'node --test' };
+    assert.equal(accepted(config({ checks: line })), true);
+    const lines = {
+      ...checks,
+      testChanged: 'vitest --changed {base}',
+      testFiles: 'vitest run {files}',
+      testMerged: { run: 'vitest run', windows: 'vitest.cmd run' },
+    };
+    assert.equal(accepted(config({ checks: lines })), true);
+  });
+
+  it('refuses a testMerged beside a test of null, pointing at it', () => {
+    const issues = issuesOf({ ...checks, test: null, testMerged: 'node --test' });
+    assert.deepEqual(
+      issues?.map(({ path }) => path),
+      [['repositories', 'acme/web', 'checks', 'testMerged']],
+    );
+  });
+
   it('accepts a command per test kind with {files}, beside test, testChanged and testFiles (#1175)', () => {
     const kinds = { integration: 'node --test {files}' };
     assert.equal(accepted(config({ checks: { ...checks, kinds } })), true);

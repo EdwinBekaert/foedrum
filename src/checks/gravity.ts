@@ -26,6 +26,8 @@ export type RepositoryChecks = Readonly<Record<CheckName, Command | null>> & {
   readonly testChanged?: Command | undefined;
   /** The command that runs the test files `{files}` names: a mutant's run and the red proof use it. */
   readonly testFiles?: Command | undefined;
+  /** The test line the checks of an open pull request's merged tree run in place of `test`. */
+  readonly testMerged?: Command | undefined;
   /**
    * The command per test kind the test map names, which runs the test files of that kind `{files}`
    * names and writes the kind's coverage report; a check step runs it right after `test`.

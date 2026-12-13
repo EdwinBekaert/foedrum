@@ -45,11 +45,13 @@ export const MergeBriefReady = z.strictObject({ ready: z.literal(true) });
 export type MergeBriefReady = z.infer<typeof MergeBriefReady>;
 
 /**
- * A pull request whose merge brief a new head outdated, turned back into a draft or found one, or
- * in a repository that cannot have drafts.
+ * A pull request whose merge brief a new head outdated, turned back into a draft, found a draft
+ * that Foedrum did not make (`held`: a person's, which no later brief marks ready), or in a
+ * repository that cannot have drafts.
  */
 export const MergeBriefDraft = z.union([
   z.strictObject({ draft: z.literal(true) }),
+  z.strictObject({ held: z.literal(true) }),
   z.strictObject({ draftless: z.literal(true) }),
 ]);
 export type MergeBriefDraft = z.infer<typeof MergeBriefDraft>;

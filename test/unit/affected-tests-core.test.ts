@@ -94,10 +94,8 @@ describe('affectedTests', () => {
     'biome.json',
     'plugin/skills/status/SKILL.md',
   ]) {
-    it(`reaches every test file when a file that is not TypeScript changed: ${path}`, () => {
-      const affected = affectedTests([path], tree());
-      assert.equal(affected.kind, 'all');
-      assert.match((affected as { why: string }).why, /read by path/);
+    it(`reaches no test file when a file that is not TypeScript changed and no test names it: ${path}`, () => {
+      assert.deepEqual(affectedTests([path], tree()), some());
     });
   }
 
@@ -122,8 +120,19 @@ describe('affectedTests', () => {
       assert.deepEqual(affectedTests(['schemas/event.json'], tree()), some());
     });
 
-    it('still reaches every test file when another file that is not TypeScript changed with it: regression test', () => {
-      assert.equal(affectedTests(['schemas/event.json', 'biome.json'], reading).kind, 'all');
+    it('reaches the readers of the schemas and the test that names another changed file that is not TypeScript, and no other', () => {
+      const texts = new Map([
+        ...reading,
+        ...tree({ 'test/unit/lint.test.ts': "const config = 'biome.json';\n" }),
+      ]);
+      assert.deepEqual(
+        affectedTests(['schemas/event.json', 'biome.json'], texts),
+        some(
+          'test/unit/event-schema.test.ts',
+          'test/unit/json-schema.test.ts',
+          'test/unit/lint.test.ts',
+        ),
+      );
     });
 
     it('reaches a test that names the folder in double quotes', () => {
@@ -152,6 +161,234 @@ describe('affectedTests', () => {
     });
   });
 
+  describe('a changed file that is not TypeScript, which only the tests that name it read (#1819)', () => {
+    const prompt = 'defaults/brewers/gauger.md';
+    // A test that reads another folder of defaults/, which no change to a brewer prompt reaches.
+    const recipes = {
+      'test/unit/recipes.test.ts': "const file = 'defaults/recipes/default.jsonc';\n",
+    };
+
+    it('reaches the test that names the prompt by its path, and no other', () => {
+      const texts = tree({
+        'test/unit/gauger.test.ts': "const file = 'defaults/brewers/gauger.md';\n",
+        ...recipes,
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some('test/unit/gauger.test.ts'));
+    });
+
+    it('reaches the test that names the folder of the prompt by its path', () => {
+      const texts = tree({
+        'test/unit/every-brewer.test.ts': "const dir = 'defaults/brewers';\n",
+        ...recipes,
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some('test/unit/every-brewer.test.ts'));
+    });
+
+    it('reaches the test that names the folder as path parts, defaults and brewers apart', () => {
+      const texts = tree({
+        'test/unit/limits.test.ts':
+          "const dir = join(import.meta.dirname, '..', '..', 'defaults', 'brewers');\n",
+        ...recipes,
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some('test/unit/limits.test.ts'));
+    });
+
+    it('reaches the test that names only the brewers part, under a root it took from a module', () => {
+      const texts = tree({
+        'test/unit/unchanged.test.ts': "const dir = join(FOEDRUM_DEFAULTS, 'brewers');\n",
+        ...recipes,
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some('test/unit/unchanged.test.ts'));
+    });
+
+    it('reaches the test that names the folder in double quotes', () => {
+      const texts = tree({ 'test/unit/quoted.test.ts': 'const dir = join(root, "brewers");\n' });
+      assert.deepEqual(affectedTests([prompt], texts), some('test/unit/quoted.test.ts'));
+    });
+
+    it('reaches no test that names another folder of defaults/ or a folder whose name only holds brewers', () => {
+      const texts = tree({
+        ...recipes,
+        'test/unit/lenses.test.ts': "const dir = join(root, 'defaults', 'lenses');\n",
+        'test/unit/old.test.ts': "const dir = join(root, 'old-brewers');\n",
+        'test/unit/longer.test.ts': "const dir = 'defaults/brewers-old/gauger.md';\n",
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some());
+    });
+
+    it('reaches no test that names a path part which only starts with brewers, in either quote', () => {
+      const texts = tree({
+        ...recipes,
+        'test/unit/single.test.ts': "const dir = join(root, 'brewers-old');\n",
+        'test/unit/double.test.ts': 'const dir = join(root, "brewers2");\n',
+      });
+      assert.deepEqual(affectedTests([prompt], texts), some());
+    });
+
+    it('reaches no test file when no test names the prompt or its folder', () => {
+      assert.deepEqual(affectedTests([prompt], tree(recipes)), some());
+    });
+
+    it('reaches the tests that name each of several changed prompts, each once, sorted', () => {
+      const texts = tree({
+        'test/unit/gauger.test.ts': "const file = 'defaults/brewers/gauger.md';\n",
+        'test/unit/cellarman.test.ts': "const file = 'defaults/brewers/cellarman.md';\n",
+        'test/unit/every-brewer.test.ts': "const dir = 'defaults/brewers';\n",
+        ...recipes,
+      });
+      assert.deepEqual(
+        affectedTests([prompt, 'defaults/brewers/cellarman.md'], texts),
+        some(
+          'test/unit/cellarman.test.ts',
+          'test/unit/every-brewer.test.ts',
+          'test/unit/gauger.test.ts',
+        ),
+      );
+    });
+
+    it('reaches the test that imports a helper which names the prompt, through the whole chain', () => {
+      const texts = tree({
+        'test/helpers/prompts.ts': "export const dir = 'defaults/brewers';\n",
+        'test/unit/prompts.test.ts': "import { dir } from '../helpers/prompts.ts';\n",
+        'test/unit/outer.test.ts': "import '../../src/cli/prompt-user.ts';\n",
+        'src/cli/prompt-user.ts': "import { dir } from '../../test/helpers/prompts.ts';\n",
+      });
+      assert.deepEqual(
+        affectedTests([prompt], texts),
+        some('test/unit/outer.test.ts', 'test/unit/prompts.test.ts'),
+      );
+    });
+
+    it('reaches the tests that import a src file which names the prompt folder, for green too', () => {
+      const texts = tree({
+        'src/engine/prompt-files.ts': "export const dir = join(root, 'brewers');\n",
+        'src/engine/prompt-reader.ts': "import { dir } from './prompt-files.ts';\n",
+        'test/unit/prompt-reader.test.ts': "import '../../src/engine/prompt-reader.ts';\n",
+      });
+      assert.deepEqual(
+        affectedTests([prompt], texts, 'direct'),
+        some('test/unit/prompt-reader.test.ts'),
+      );
+      assert.deepEqual(
+        affectedTests([prompt], texts, 'chain'),
+        some('test/unit/prompt-reader.test.ts'),
+      );
+    });
+
+    it('reaches the tests of a changed prompt together with the tests of a changed TypeScript file', () => {
+      const texts = tree({
+        'test/unit/gauger.test.ts': "const file = 'defaults/brewers/gauger.md';\n",
+        ...recipes,
+      });
+      assert.deepEqual(
+        affectedTests([prompt, 'src/cli/format.ts'], texts),
+        some('test/unit/gauger.test.ts', 'test/unit/status.test.ts'),
+      );
+    });
+
+    it('reaches the test that names a fixture by its path, and no other', () => {
+      const texts = tree({
+        'test/unit/planted.test.ts':
+          "const file = 'test/fixtures/brew-review/planted-demo/a.json';\n",
+        'test/unit/other.test.ts': "const file = 'test/fixtures/brew-review/other/a.json';\n",
+      });
+      assert.deepEqual(
+        affectedTests(['test/fixtures/brew-review/planted-demo/a.json'], texts),
+        some('test/unit/planted.test.ts'),
+      );
+    });
+
+    it('reaches the test that names a fixture by a path from its own file, the file part computed', () => {
+      const texts = tree({
+        'test/unit/issue.test.ts': `const read = (name: string) => new URL(\`../fixtures/github/\${name}.json\`, import.meta.url);\n`,
+        'test/unit/claude.test.ts': "const dir = join(root, '..', 'fixtures', 'claude-stream');\n",
+      });
+      assert.deepEqual(
+        affectedTests(['test/fixtures/github/issue.json'], texts),
+        some('test/unit/issue.test.ts'),
+      );
+    });
+
+    it('reaches the test that names the folder of a fixture as path parts', () => {
+      const texts = tree({
+        'test/unit/claude.test.ts':
+          "const dir = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');\n",
+        'test/unit/github.test.ts':
+          "const dir = join(import.meta.dirname, '..', 'fixtures', 'github');\n",
+      });
+      assert.deepEqual(
+        affectedTests(['test/fixtures/claude-stream/success.jsonl'], texts),
+        some('test/unit/claude.test.ts'),
+      );
+    });
+
+    it('reaches the test that names the plugin skill it reads, and not one that reads another skill', () => {
+      const texts = tree({
+        'test/unit/skill.test.ts': "const file = 'plugin/skills/status/SKILL.md';\n",
+        'test/unit/other-skill.test.ts': "const file = 'plugin/skills/other/SKILL.md';\n",
+      });
+      assert.deepEqual(
+        affectedTests(['plugin/skills/status/SKILL.md'], texts),
+        some('test/unit/skill.test.ts'),
+      );
+    });
+
+    it('still reaches no test file for a change to docs that a test names: regression test', () => {
+      const texts = tree({
+        'test/unit/design.test.ts': "const page = 'docs/design/testing/unit.md';\n",
+      });
+      assert.deepEqual(affectedTests(['docs/design/testing/unit.md'], texts), some());
+    });
+
+    it('still reaches every test file when a file under scripts/ changed with a brewer prompt: regression test', () => {
+      const texts = tree({
+        'test/unit/gauger.test.ts': "const file = 'defaults/brewers/gauger.md';\n",
+      });
+      const affected = affectedTests([prompt, 'scripts/affected-tests/core.ts'], texts);
+      assert.equal(affected.kind, 'all');
+      assert.match((affected as { why: string }).why, /scripts\/affected-tests\/core\.ts/);
+    });
+
+    describe('a fixture folder read by a computed path', () => {
+      const changed = 'test/fixtures/git/attempt-worktrees/lifecycle.json';
+      // The test names the fixtures folder and its git/ folder, then builds the rest at run time.
+      const computed = {
+        'test/unit/worktrees.test.ts': `const file = (name: string) => join(import.meta.dirname, '..', 'fixtures', 'git', \`\${name}.json\`);\n`,
+      };
+
+      it('reaches every test file, saying why, when a test builds the path under a folder above the changed file', () => {
+        const affected = affectedTests([changed], tree(computed));
+        assert.equal(affected.kind, 'all');
+        assert.match(
+          (affected as { why: string }).why,
+          /test\/fixtures\/git\/attempt-worktrees\/lifecycle\.json/,
+        );
+        assert.match((affected as { why: string }).why, /computed/);
+      });
+
+      it('reaches every test file for green too, saying why', () => {
+        const affected = affectedTests([changed], tree(computed), 'direct');
+        assert.equal(affected.kind, 'all');
+        assert.match((affected as { why: string }).why, /computed/);
+      });
+
+      it('reaches no test file when the test names the folders above the file and then another folder', () => {
+        const texts = tree({
+          'test/unit/push.test.ts':
+            "const file = join(import.meta.dirname, '..', 'fixtures', 'git', 'push', 'a.json');\n",
+        });
+        assert.deepEqual(affectedTests([changed], texts), some());
+      });
+
+      it('reaches the test that names the folder of the file, whose file part it computes, and not every test file', () => {
+        const texts = tree({
+          'test/unit/worktrees.test.ts': `const file = (name: string) => join(root, 'fixtures', 'git', 'attempt-worktrees', \`\${name}.json\`);\n`,
+        });
+        assert.deepEqual(affectedTests([changed], texts), some('test/unit/worktrees.test.ts'));
+      });
+    });
+  });
+
   it('reaches no test file for a change only to docs', () => {
     assert.deepEqual(
       affectedTests(['docs/adr/0241-x.md', 'docs/design/testing/unit.md', 'README.md'], tree()),
@@ -168,10 +405,18 @@ describe('affectedTests', () => {
     );
   });
 
-  it('reaches every test file when a TypeScript fixture changed, since tests load fixtures by path', () => {
-    const affected = affectedTests(['test/fixtures/processes/tree.ts'], tree());
-    assert.equal(affected.kind, 'all');
-    assert.match((affected as { why: string }).why, /test\/fixtures\/processes\/tree\.ts/);
+  it('reaches the test file that names a TypeScript fixture by its path, and not another', () => {
+    const texts = tree({
+      'test/unit/processes.test.ts': "const tree = 'test/fixtures/processes/tree.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/fixtures/processes/tree.ts'], texts),
+      some('test/unit/processes.test.ts'),
+    );
+  });
+
+  it('reaches no test file for a TypeScript fixture no test names', () => {
+    assert.deepEqual(affectedTests(['test/fixtures/processes/tree.ts'], tree()), some());
   });
 
   it('reaches no test file for a TypeScript file no test imports', () => {
