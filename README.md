@@ -74,7 +74,9 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 
 ## How it fits together
 
-[![The recipes: every recipe is its own brewing line, and these six ship with Foedrum](docs/images/foedrum-recipes.png)](docs/images/foedrum-recipes.png)
+[![The recipes that build: Nip, Deep-brew and Dry-hop, each ending in a pull request](docs/images/foedrum-recipes-2-build.png)](docs/images/foedrum-recipes-2-build.png)
+
+[![The recipes that choose, plan and keep: Mash-in, Mash, Deep-mash, Repitch and Rack, and how to write your own](docs/images/foedrum-recipes-1-choose-plan-keep.png)](docs/images/foedrum-recipes-1-choose-plan-keep.png)
 
 Nip, which builds a change whose effect stays inside the code it changes and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
 
