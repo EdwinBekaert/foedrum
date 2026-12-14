@@ -6,11 +6,12 @@
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
 import { ClaimRecord } from '../schemas/claim.ts';
+import { MOST_EVIDENCE } from '../schemas/infection-verdict.ts';
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { Lane } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import { plainWithin } from './plain-within.ts';
+import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 
 /** Which issues of a repository a Brewery brews: all of `labels`, and `milestone` when set. */
 export type { IntakeFilter };
@@ -374,22 +375,31 @@ const splitReleased = ({ splitDropped, splitPullRequests }: ClaimedBatch): strin
 /** The longest a line of evidence is on the report, after escaping: its own 300 characters at most, each perhaps escaped. */
 const MOST_EVIDENCE_SHOWN = 1_000;
 
-// A report closed by the verdict of its check gets the verdict and each line of its evidence, which a
-// model wrote: secrets left out, and Markdown, HTML and mentions shown as text. No commit is known
-// here, so a full commit hash is cut to the short one before the scan reads it as a key.
+const found: Record<InfectionVerdict, string> = {
+  not_a_bug: 'This does not look like a bug.',
+  duplicate: 'This looks like a duplicate.',
+  fixed_on_main: 'This looks fixed on main.',
+  fixed_in_pull_request: 'This looks fixed in a pull request.',
+  not_reproducible: 'This could not be reproduced.',
+};
+
+// A report closed by the verdict of its check gets the verdict in plain words and each line of its
+// evidence, which a model wrote: closing keywords and then secrets left out, and Markdown, HTML and
+// mentions shown as text. No commit is known here, so a full commit hash is cut to the short one
+// before the scan reads it as a key. The lines are capped, as the event holds no cap of its own.
 const closedReleased = ({ verdict, evidence }: NonNullable<ClaimedBatch['closed']>): string => {
-  const lines = evidence.map(
+  const lines = evidence.slice(0, MOST_EVIDENCE).map(
     (line) =>
       `- ${plainWithin(
         withoutSecrets(
-          line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12)),
+          withoutClosingKeywords(line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12))),
           '',
           () => false,
         ),
         MOST_EVIDENCE_SHOWN,
       )}`,
   );
-  return `ended: its check says the report does not stand (\`${verdict}\`), so this issue is closed.\n\nEvidence:\n${lines.join('\n')}`;
+  return `ended: its check says the report does not stand (\`${verdict}\`), so this issue is closed.\n\n${found[verdict]}\n\nEvidence:\n${lines.join('\n')}\n\nIf this is wrong, reopen the issue and say why.`;
 };
 
 /**

@@ -39,6 +39,7 @@ import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
 import { answeredAt, keptRound, lensRounds } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { KEYWORD } from './plain-within.ts';
 import { type Brewed, brewedText } from './receipt.ts';
 import {
   blockedByFindings,
@@ -343,10 +344,6 @@ export interface StepReport {
   ignored?: readonly { by: string; finding: KeptFinding }[];
 }
 
-// A keyword after anything but an ASCII letter or digit, the word boundary GitHub reads: emphasis
-// with `_` around it starts a word once GitHub renders it (`_fixes #3_`), and so does `é`.
-const KEYWORD =
-  /(?<![A-Za-z0-9])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[^A-Za-z0-9]*(?=#|GH-|[\w.-]+\/[\w.-]+#|https?:)/giu;
 const MENTION = /(^|[^A-Za-z0-9])@(?=[A-Za-z0-9])/gu;
 // Every character reference GitHub would decode, named or numeric: `&commat;` is an `@`.
 const REFERENCE = /&(?!amp;)(?=[#\p{L}])/gu;

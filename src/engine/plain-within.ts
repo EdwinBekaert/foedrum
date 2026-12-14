@@ -1,6 +1,25 @@
 // Text a brewer or an issue wrote, as one line that GitHub renders as it is. Pure, and apart from the
 // status comment so that the release of a claim can show it without importing the comment.
 
+// A keyword after anything but an ASCII letter or digit, the word boundary GitHub reads: emphasis
+// with `_` around it starts a word once GitHub renders it (`_fixes #3_`), and so does `é`.
+export const KEYWORD =
+  /(?<![A-Za-z0-9])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[^A-Za-z0-9]*(?=#|GH-|[\w.-]+\/[\w.-]+#|https?:)/giu;
+
+/**
+ * `text` without a closing keyword before an issue reference, which `plainWithin` would leave
+ * before its escaped `#`. A removal can make what it removes again (`closes closes #3`), so it
+ * goes on until nothing is left to remove.
+ */
+export const withoutClosingKeywords = (text: string): string => {
+  let out = text;
+  for (let before = ''; before !== out; ) {
+    before = out;
+    out = out.replace(KEYWORD, '');
+  }
+  return out;
+};
+
 /** HTML's characters and `@`, as the entities GitHub shows as themselves. */
 const entities: Readonly<Record<string, string>> = {
   '&': '&amp;',

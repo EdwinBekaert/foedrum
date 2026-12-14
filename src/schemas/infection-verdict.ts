@@ -9,7 +9,7 @@ import { z } from './zod.ts';
 export const INFECTION_VERDICT = 'infectionVerdict';
 
 /** The most lines of evidence a verdict gives, and the longest one. */
-const MOST_EVIDENCE = 10;
+export const MOST_EVIDENCE = 10;
 const MAX_EVIDENCE_LINE = 300;
 
 /** The two answers a person gives at a verdict, which the question's options are. */

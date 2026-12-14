@@ -888,7 +888,7 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
     case 'cancelled':
       return `cancelled by ${person(login)} (${how.via})`;
     case 'closed':
-      return `closed by its verdict ${how.verdict}, answered by ${person(login)} (${how.via})`;
+      return `closed the report by its verdict ${how.verdict}, answered by ${person(login)} (${how.via})`;
     default:
       return how satisfies never;
   }
