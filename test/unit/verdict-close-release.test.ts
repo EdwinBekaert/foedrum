@@ -140,6 +140,21 @@ describe('the comment of the release of a report closed by its verdict (order #1
     assert.ok(body.endsWith(reopenLine), 'the way to reopen is not cut off');
   });
 
+  it('shows the first ten lines of evidence an event holds and no eleventh', () => {
+    const eleven = Array.from({ length: 11 }, (_, n) => `finding number ${n}`);
+    const body = bodyOf({ verdict: 'not_a_bug', evidence: eleven });
+    assert.deepStrictEqual(
+      listed(body),
+      eleven.slice(0, 10).map((line) => `- ${line}`),
+    );
+    assert.ok(!body.includes('finding number 10'), body);
+  });
+
+  it('leaves a blank line before the way to reopen, so it is no part of the last evidence line', () => {
+    const lines = bodyOf({ verdict: 'duplicate', evidence }).split('\n');
+    assert.deepStrictEqual(lines.slice(-3), [`- ${evidence[1]}`, '', reopenLine]);
+  });
+
   // What stays as it is: the evidence is cleaned and cut to its limit already.
 
   it('shows a line of evidence cut at its limit, whole characters only: regression test', () => {
