@@ -28,10 +28,9 @@ import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { oneLine } from './brew.ts';
 import { columns } from './columns.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
-import { printable } from './run.ts';
+import { oneLine, printable } from './printable.ts';
 import { breweryFileProblems, githubHostname, mergedModels } from './serve-config.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { printable } from '../../src/cli/run.ts';
+import { printable } from '../../src/cli/printable.ts';
 import { commandLines } from '../../src/cli/serve-lines.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
