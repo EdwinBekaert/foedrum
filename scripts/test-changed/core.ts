@@ -98,13 +98,25 @@ export const planTestChanged = async (
  * slot through `gate`, runs node with the plan's arguments through `run` and gives the slot back,
  * also when the run throws; resolves to the run's exit code.
  */
-export const runPlannedTests = async (_options: {
+export const runPlannedTests = async ({
+  plan,
+  write,
+  gate,
+  run,
+}: {
   plan: Extract<TestChangedPlan, { kind: 'run' }>;
   write: (text: string) => void;
   gate: () => Promise<() => void>;
   run: (args: string[]) => Promise<number>;
 }): Promise<number> => {
-  throw new Error('not implemented');
+  write(plan.says);
+  // A brewer's session holds a check slot while it runs the tests (ADR 1788).
+  const release = await gate();
+  try {
+    return await run(plan.args);
+  } finally {
+    release();
+  }
 };
 
 /**
