@@ -537,7 +537,7 @@ describe('runCheck with the test files a change reaches', () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
     assert.ok(written.startsWith('No test file reached by the change.\n'), written);
-    assert.equal(calls.length, 7);
+    assert.equal(calls.length, 8);
   });
 
   it('runs every test file without coverage when the change reaches them all, saying why', async () => {
@@ -639,7 +639,7 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [7, 6, 5, 4, 2, 0, 3, 1]);
+    const { written } = await check(allGreen(), [8, 7, 6, 5, 4, 2, 0, 3, 1]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');
