@@ -1,0 +1,435 @@
+// The change a Taster reviews and the earlier rounds of its step: the change input, the earlier
+// rounds' findings, the commits a Gauger round left out, and the engine's fixed texts for them.
+
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import { cutFindingText } from '../engine/decide.ts';
+import { attemptBefore, type Batch } from '../engine/fold.ts';
+import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
+import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
+import { ranIn } from '../engine/session-resume.ts';
+import { inCurrentRun } from '../engine/task-tree.ts';
+import type { OpenFinding } from '../schemas/events.ts';
+import {
+  type Disposition,
+  type KeptFinding,
+  lensFirst,
+  missingNote,
+  placeOf,
+} from '../schemas/out-doc.ts';
+import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
+import type { PromptInput } from './prompt.ts';
+
+/**
+ * Where the change a Taster's step that reviews a diff is given starts: the commit `batch` started
+ * at in `repo`; none before any attempt recorded one.
+ */
+export const changeStart = (batch: Batch, repo: string): string | undefined =>
+  batch.starts?.[repo.toLowerCase()]?.commit;
+
+/** The most of a change input a prompt holds, in UTF-8 bytes. */
+export const MAX_CHANGE_INPUT_BYTES = 256 * 1024;
+
+/** The regression tests a step of the batch named: model text, untrusted. */
+export interface RegressionTests {
+  step: string;
+  names: readonly string[];
+}
+
+/**
+ * The change input of a Taster that reviews a diff: the commits after `since`, the regression
+ * tests the batch's steps named, and the commits' diff, as git printed it, held to its limit. The
+ * engine reads them, so the Taster runs no git; the lists come before the diff, which the limit
+ * cuts.
+ */
+export function changeInput(
+  since: string,
+  log: string,
+  diff: string,
+  regression: readonly RegressionTests[],
+): PromptInput {
+  const lists = regression.map(({ step, names }) => {
+    const items = names.map((name) => `- ${name.replace(/\s+/g, ' ').trim()}\n`);
+    return `The tests step ${step} named as regression tests, which pass before the change:\n${items.join('')}\n`;
+  });
+  const text = `The commits after ${since}, up to HEAD:
+${log.trimEnd()}
+
+${lists.join('')}Their diff:
+${diff}`;
+  return {
+    name: 'change',
+    source: { kind: 'change', since },
+    text: bounded(text, MAX_CHANGE_INPUT_BYTES, 'change input'),
+  };
+}
+
+/**
+ * The latest round of a lens step before attempt `ref` that reviewed: the commit its worktree
+ * started at, or `unfound` when nothing records one. None for a first round:
+ * a retry, or an attempt after an answer, belongs to the round of the attempt it follows, so it
+ * reviews what that round reviews.
+ */
+export function roundBefore(batch: Batch, ref: AttemptRef): RoundBefore | undefined {
+  const step = batch.steps.get(ref.stepId);
+  if (step === undefined) return undefined;
+  const before = (n: number) => attemptBefore(step, n);
+  let first = step.attempts.get(ref.attempt);
+  while (first !== undefined && (first.retry === true || first.answered === true)) {
+    first = before(first.attempt);
+  }
+  // A failed, cancelled or lost attempt reviewed nothing: the one before it may have.
+  let earlier = first === undefined ? undefined : before(first.attempt);
+  while (earlier !== undefined && !(earlier.phase === 'finished' && reviewed(earlier.outcome))) {
+    earlier = before(earlier.attempt);
+  }
+  if (earlier === undefined) return undefined;
+  const ran = ranIn(step, earlier);
+  return ran === undefined
+    ? { kind: 'unfound', attempt: earlier.attempt }
+    : { kind: 'reviewed', attempt: earlier.attempt, ...ran.worktree };
+}
+
+/** The round before a later one, as `roundBefore` finds it. */
+type RoundBefore =
+  | { kind: 'reviewed'; attempt: number; repo: string; commit: string }
+  | { kind: 'unfound'; attempt: number };
+
+/**
+ * What a later round of a lens step that reviews a diff is told: with the change since the round
+ * before, to review only that; without it, why, and to review the whole change.
+ */
+export type LaterRound =
+  | { kind: 'since'; step: string; commit: string }
+  | { kind: 'unread'; step: string; why: string };
+
+/** The engine's fixed text for every `diff/` lens of a later round. */
+export function laterRoundText(round: LaterRound): string {
+  switch (round.kind) {
+    case 'since':
+      return [
+        '## A later round',
+        '',
+        `An earlier round of this step, ${round.step}, reviewed the change up to commit ${round.commit}. {roundChange} holds the change since that commit.`,
+        '',
+        '- Review only the change since the round before.',
+        '- Name a defect a fix brought in as such: say in its `why` that the fix brought it in.',
+        '- Leave alone what the earlier round already reviewed. {change} still holds the whole change, to read a fix in its context.',
+      ].join('\n');
+    case 'unread':
+      return [
+        '## A later round',
+        '',
+        `An earlier round of this step, ${round.step}, reviewed the change, but the change since the round before could not be read: ${round.why}. Review the whole change in {change}.`,
+      ].join('\n');
+    default: {
+      const unhandled: never = round;
+      throw new Error(`Unhandled round ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * One earlier round of a lens step: its attempt, its findings, with how many more its event did
+ * not record, or why they could not be read, and the dispositions the brewer its findings route
+ * brought back wrote.
+ */
+export type EarlierRound = {
+  step: string;
+  dispositions: readonly Disposition[];
+  /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
+  ignored?: readonly { by: string; finding: OpenFinding }[];
+} & (
+  | { findings: readonly KeptFinding[]; more?: number }
+  | { unread: string }
+  /** A review round: each remark of the reviews that sent the batch back, and its answer. */
+  | { remarks: ReviewAnswer['remarks'] }
+);
+
+/**
+ * The earlier rounds of the lens step of attempt `ref`, in the order they started: each attempt of
+ * it that reviewed, and each review round the batch ran before `ref`, at its place among them. Each
+ * gets the dispositions of the attempt its findings route brought back, or of a retry or an
+ * answered attempt that continued that one; a route of another step is never its own.
+ */
+export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref);
+}
+
+/**
+ * The rounds of the current run of several lens steps together, in the order they started, with
+ * each review round once.
+ */
+export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
+  roundsOf(batch, stepIds, undefined);
+
+/**
+ * The rounds of `stepIds` before the attempt `before`; without one, those of the current run.
+ */
+function roundsOf(
+  batch: Batch,
+  stepIds: readonly string[],
+  before: AttemptRef | undefined,
+): EarlierRound[] {
+  const currentRun = before === undefined;
+  // What a person ignored at a findings stop is settled for the rounds after it. A stop
+  // of a parallel group is recorded at its first child, so every step's rounds see all of them.
+  const ignored = batch.ignored ?? [];
+  const path = batch.path ?? [];
+  const placeOf = (stepId: string, attempt: number) =>
+    path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
+  // An attempt not started yet is on no path: every review round before it counts.
+  const here = before === undefined ? -1 : placeOf(before.stepId, before.attempt);
+  const from = currentRun ? (batch.runFrom ?? 0) : 0;
+  const lens = stepIds.flatMap((stepId) =>
+    lensRounds(batch, stepId, before?.attempt)
+      .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
+      .map(({ attempt, ran, dispositions }) => {
+        const step = `${stepId}#${attempt}`;
+        const at = placeOf(stepId, attempt);
+        if (ran.outcome.kind === 'succeeded') {
+          return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
+        }
+        // A blocked round's findings as its event records them, with the engine's marks.
+        const round =
+          ran.findings === undefined
+            ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+            : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
+        return { at, round };
+      }),
+  );
+  const reviews = reviewAnswers(batch)
+    .filter(({ at }) => (here < 0 || at < here) && at >= from)
+    .map(({ at, stepId, attempt, remarks }) => ({
+      at,
+      round: { step: `${stepId}#${attempt}`, dispositions: [], remarks },
+    }));
+  return [...lens, ...reviews].sort((a, b) => a.at - b.at).map(({ round }) => round);
+}
+
+/** The most of the earlier findings input a prompt holds, in UTF-8 bytes. */
+export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
+
+/**
+ * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
+ * and why, the file and the why read as the stop cut them.
+ */
+export const sameFinding = (stopped: OpenFinding, round: KeptFinding): boolean =>
+  stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
+  stopped.line === round.line &&
+  stopped.lens === round.lens &&
+  stopped.severity === round.severity &&
+  stopped.why === cutFindingText(round.why);
+
+/** What a lens step reviews: a change, or a plan. */
+export type Reviewed = 'change' | 'plan';
+
+/**
+ * One finding on one line: its lens, how bad, where, with the engine's note when that place does
+ * not exist in the reviewed code, and why; one with no file is about the change, or the plan, as
+ * a whole.
+ */
+export function findingLine(finding: KeptFinding, of: Reviewed): string {
+  const where =
+    finding.file === undefined
+      ? `the ${of} as a whole`
+      : `${placeOf(finding)}${missingNote(finding)}`;
+  const before = finding.introduced ? '' : ', there before the change';
+  return `- ${lensFirst(finding)}${finding.severity} in ${where}${before}: ${flatLine(finding.why)}`;
+}
+
+/**
+ * One round's findings, each with the first disposition at its place not already taken, and how
+ * many more its event did not record.
+ */
+function roundLines(
+  findings: readonly KeptFinding[],
+  more: number,
+  dispositions: readonly Disposition[],
+  of: Reviewed,
+  ignored: NonNullable<EarlierRound['ignored']>,
+) {
+  if (findings.length === 0) return ['No findings.'];
+  const lines = withDispositions(findings, dispositions).flatMap(
+    ({ finding, disposition: disposed }) => {
+      const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
+      const said =
+        disposed !== undefined
+          ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
+          : by === undefined
+            ? 'open'
+            : `ignored by ${flatLine(by)}`;
+      return [findingLine(finding, of), `  ${said}`];
+    },
+  );
+  if (more === 0) return lines;
+  return [...lines, `${more} more ${more === 1 ? 'finding was' : 'findings were'} not recorded.`];
+}
+
+/**
+ * The remarks of a review round, each on a line with its reviewer and place, a person's words on
+ * one line, and under it what the brewer did with it, or open.
+ */
+function remarkLines(remarks: ReviewAnswer['remarks']): string[] {
+  return remarks.flatMap(({ remark, disposition }) => {
+    const where =
+      remark.file === undefined
+        ? 'the change as a whole'
+        : `${remark.file}${remark.line === undefined ? '' : ` line ${remark.line}`}`;
+    const said =
+      disposition === undefined
+        ? 'open'
+        : `${disposition.disposition}${disposition.why === undefined ? '' : `: ${flatLine(disposition.why)}`}`;
+    return [
+      `- Review ${remark.review} by ${flatLine(remark.by)} on ${flatLine(where)}: ${flatLine(remark.text)}`,
+      `  ${said}`,
+    ];
+  });
+}
+
+/**
+ * The input of a later round of `stepId`: the earlier rounds' findings in the order the rounds
+ * ran, each with the disposition at its place, or open, held to its limit; `of` says what the step
+ * reviews, a change or a plan.
+ */
+export function earlierFindingsInput(
+  stepId: string,
+  rounds: readonly EarlierRound[],
+  of: Reviewed = 'change',
+): PromptInput {
+  const linesOf = (round: EarlierRound): string[] => {
+    if ('unread' in round) return [`Its findings could not be read: ${flatLine(round.unread)}.`];
+    if ('remarks' in round) return remarkLines(round.remarks);
+    return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round.ignored ?? []);
+  };
+  const text = rounds
+    .map((round) =>
+      [`${'remarks' in round ? 'Review round' : 'Round'} ${round.step}:`, ...linesOf(round)].join(
+        '\n',
+      ),
+    )
+    .join('\n\n');
+  return {
+    name: 'earlierFindings',
+    source: { kind: 'findings', step: stepId },
+    text: bounded(text, MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
+  };
+}
+
+/** The engine's fixed text for a step of several lenses together. */
+export function togetherText(lenses: readonly string[]): string {
+  // A step's lenses are of one folder; a plan's Taster has no change, and ties a finding to its
+  // sub-order.
+  const plan = lenses[0]?.startsWith('plan/') === true;
+  const place = plan
+    ? `"severity": …, "why": "<the sub-order's id>: …"`
+    : '"file": …, "line": …, "severity": …, "why": …';
+  return [
+    '## Several lenses together',
+    '',
+    `{lens} holds the lenses this step reviews through, together, in this order: ${lenses.join(', ')}.`,
+    '',
+    `- Review the ${plan ? 'plan' : 'change'} through each lens in turn.`,
+    `- Give every finding the key "lens", naming the lens it was found through, one of ${lenses.join(', ')}: { "lens": "${lenses[0]}", ${place}, "introduced": …, "confidence": … }. A finding without it, or with another lens, makes the out doc invalid.`,
+    '- Where the instructions or a lens file say to stay inside one lens, report under each lens only what it asks for.',
+    `- Start each item of \`riskLeft\` with its lens, such as \`${lenses[0]}: …\`.`,
+  ].join('\n');
+}
+
+/** The engine's fixed text for a later round of a lens step with earlier findings. */
+const EARLIER_CHANGE_FINDINGS_TEXT = [
+  "## The earlier rounds' findings",
+  '',
+  "{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so. A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.",
+  '',
+  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored (ADR 0469).',
+  '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
+  "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
+  '- After a rewrite, the code written again after a Gauger round, a fixed finding that is missing again is a regression: raise it once, name the old one and say it is missing again, not as new (ADR 0500).',
+  '- Judge an open finding again, as you judge the rest of the change.',
+].join('\n');
+
+/** One commit of an earlier attempt that the branch does not hold, as the Cellarman writing the code again is given it. */
+export interface LeftOutCommit {
+  sha: string;
+  subject: string;
+  files: readonly string[];
+}
+
+/**
+ * The byte that opens a commit's line in the log `commitsOfLog` reads. Git prints a path with a
+ * control character quoted, so no file name starts a line with it.
+ */
+export const LOG_COMMIT_MARK = '\u0001';
+
+/**
+ * The commits of a `git log` printed with `--format=${LOG_COMMIT_MARK}%H %s`: each with its
+ * subject and what git printed after its line (its files).
+ */
+export function commitsOfLog(text: string): { sha: string; subject: string; after: string }[] {
+  // The text before the first commit, then each commit's sha, subject, and what follows its line.
+  const [, ...parts] = text.split(new RegExp(`^${LOG_COMMIT_MARK}(\\S+) (.*)\\n`, 'm'));
+  const commits: { sha: string; subject: string; after: string }[] = [];
+  for (let at = 0; at < parts.length; at += 3) {
+    const [sha = '', subject = '', after = ''] = parts.slice(at, at + 3);
+    commits.push({ sha, subject, after });
+  }
+  return commits;
+}
+
+/**
+ * The commits the attempts before a rewrite made that the branch does not hold, oldest
+ * first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
+ * when that is past the limit, each commit with its files alone.
+ */
+export function leftOutInput(
+  commits: readonly LeftOutCommit[],
+  diffs: string,
+  stepId: string,
+): PromptInput {
+  const text =
+    Buffer.byteLength(diffs, 'utf8') <= MAX_ROUTE_INPUT_BYTES
+      ? diffs
+      : [
+          `Their diffs are past ${MAX_ROUTE_INPUT_BYTES} bytes, so the commits come with their files alone:`,
+          ...commits.flatMap(({ sha, subject, files }) => [
+            `${sha} ${flatLine(subject)}`,
+            ...files.map((file) => `  ${flatLine(file)}`),
+          ]),
+        ].join('\n');
+  return {
+    name: 'leftOut',
+    source: { kind: 'left-out', step: stepId },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'left-out commits input'),
+  };
+}
+
+/** The engine's fixed text for a Cellarman that writes the code again after a Gauger round. */
+export const WRITES_AGAIN_TEXT = [
+  '## The code written again',
+  '',
+  "A round of the Gauger left the commits of the attempts before this one off your branch, which starts at the Gauger's tests (ADR 0358). {leftOut} holds those commits, oldest first, each with its diff, or with its files alone when the diffs are too large. {earlierFindings}, when it is there, holds the Tasters' findings of the earlier rounds of this run, each with what was done with it.",
+  '',
+  '- Each finding marked fixed must hold again in your code, whether or not a test asks for it: write its fix again.',
+  '- Read the left-out commits for what they did, and write the code the order and the tests ask for; never rely on them being on the branch.',
+  '- A finding marked dismissed or pre-existing stays as it was settled.',
+].join('\n');
+
+/**
+ * The engine's fixed text for a later round of a plan lens step: the plan step records
+ * fixed or dismissed, and a plan's dismissal names a line of the order, a repository's file and
+ * line, or a field of the plan.
+ */
+const EARLIER_PLAN_FINDINGS_TEXT = [
+  "## The earlier rounds' findings",
+  '',
+  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open.',
+  '',
+  '- Never raise a fixed or dismissed finding again as it was.',
+  '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
+  "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
+  '- Judge an open finding again, as you judge the rest of the plan.',
+].join('\n');
+
+/** The fixed text for a later round of a lens step that reviews `of`. */
+export const earlierFindingsText = (of: Reviewed): string =>
+  of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
