@@ -17,6 +17,7 @@ Its rules are scoped by globs and, for a Taster, a lens; the Gauger and the Cell
   - the test helpers: the repository's test helpers and fakes.
   The correctness lens's "Recipe shapes" kind is named "Shapes of a run".
 - **A name from Foedrum's own code goes into Foedrum's house yeast.** Two rules in `.foedrum/house-yeast/` keep it: `outgoing-text-passes-without-secrets` (globs `src/**/*.ts`, lens `security`, from #1745) and `parallel-group-step-ends-its-batch` (globs `src/engine/**/*.ts`, lens `correctness`, from #1655).
+  The loader already refuses a child of a group that chooses proposals or waits for a person ([ADR 1752](1752-a-step-whose-answer-a-person-gives-is-no-child-of-a-parallel-group.md)); the second rule is kept beside that refusal for what it does not catch: an engine change that weakens it, and a child that ends the batch inside a group.
 - **The Cellarman goes to version 38 and the Gauger to version 31**, as their prompts change.
 - **`docs/design/recipes/tasting.md` describes the lenses in the same general words.**
 

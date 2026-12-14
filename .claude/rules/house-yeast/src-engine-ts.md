@@ -15,7 +15,7 @@ A new driver effect, which the driver asks of every batch in the store, is due o
 
 ## parallel-group-step-ends-its-batch (semantic)
 
-A step that chooses proposals, waits for a person or ends the batch inside a parallel group must not hang its batch: the group and the batch still reach an end, and a test drives that shape.
+A parallel group must never hang its batch: a change to the engine's groups keeps the loader's refusal of a child that chooses proposals or waits for a person (ADR 1752), and a child that ends the batch still ends the group and the batch, with a test that drives that shape.
 
 ## re-entered-step-counts-per-round (semantic)
 
