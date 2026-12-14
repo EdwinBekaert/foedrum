@@ -53,6 +53,21 @@ describe('commitsThrough', () => {
     );
   });
 
+  it('asks git about one hash at a time, however many the text holds', async () => {
+    const shas = [KNOWN, UNKNOWN, `${'0a'.repeat(19)}ab`];
+    let running = 0;
+    let most = 0;
+    const runProcess: RunProcess = async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((done) => setImmediate(done));
+      running -= 1;
+      return { exitCode: 1, output: '' };
+    };
+    await commitsThrough(runProcess, 'checkout')(shas);
+    assert.equal(most, 1);
+  });
+
   it('leaves out a hash whose lookup failed to start or was killed at its deadline', async () => {
     const { runProcess } = runnerKnowing({
       [KNOWN]: { exitCode: null, output: '', killed: 'timed-out' },
