@@ -161,6 +161,30 @@ describe('the comment of the release of a report closed by its verdict (order #1
     assert.ok(body.includes(`This looks like a duplicate.\n\nEvidence:\n- ${evidence[0]}`), body);
   });
 
+  it('keeps a line of evidence on its own line, whatever line break the model wrote in it', () => {
+    // A line feed, a carriage return, and the Unicode line and paragraph separators each end a
+    // line for some reader: none may start a list item, a heading or a paragraph of its own.
+    const breaks = [10, 13, 0x2028, 0x2029].map((code) => String.fromCharCode(code));
+    const forged = ['first', '- forged item', '# heading', 'last'].join(breaks.join(''));
+    const body = bodyOf({ verdict: 'not_a_bug', evidence: [forged, 'second line'] });
+    const [, shown] = body.split('Evidence:\n');
+    const block = (shown ?? '').split('\n\n')[0] ?? '';
+    assert.deepStrictEqual(block.split('\n').length, 2, body);
+    assert.ok(block.startsWith('- first - forged item \\# heading last'), block);
+    assert.ok(block.endsWith('\n- second line'), block);
+    for (const each of breaks.slice(1)) assert.ok(!body.includes(each), JSON.stringify(each));
+    assert.ok(body.endsWith(`\n\n${reopenLine}`), body);
+  });
+
+  it('writes no link to the Brewery issue in the comment, which readers of the report may not see', () => {
+    const body = bodyOf({ verdict: 'duplicate', evidence });
+    assert.match(body, plainWords.duplicate);
+    assert.doesNotMatch(body, /#40\b/);
+    assert.doesNotMatch(body, /alice\/brewery#/);
+    assert.doesNotMatch(body, /https?:\/\//);
+    assert.doesNotMatch(body, /\]\(/);
+  });
+
   // What stays as it is: the evidence is cleaned and cut to its limit already.
 
   it('shows a line of evidence cut at its limit, whole characters only: regression test', () => {
