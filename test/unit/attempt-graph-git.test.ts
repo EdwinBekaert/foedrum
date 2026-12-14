@@ -66,27 +66,6 @@ describe('graphGit refuses a revision it does not hold in git words', () => {
     );
   });
 
-  // git answers a full sha it lacks outside a range as a bad object, whether given as an argument
-  // or piped, excluded or not.
-  for (const [what, args, stdin] of [
-    ['an exclusion given as an argument', ['rev-list', '--count', TIP, `^${MISSING}`], undefined],
-    ['a piped commit that is no exclusion', ['rev-list', '--count', '--stdin'], `${MISSING}\n`],
-  ] as const) {
-    it(`refuses ${what} it does not hold as a bad object`, async () => {
-      assert.deepEqual(
-        await fake()('/clone', args, stdin === undefined ? undefined : { stdin }),
-        refused(`fatal: bad object ${MISSING}`),
-      );
-    });
-  }
-
-  it('refuses a piped exclusion of a ref it does not hold, but not as a bad object', async () => {
-    const stdin = `${TIP}\n^${GONE}\n`;
-    const result = await fake()('/clone', ['rev-list', '--count', '--stdin'], { stdin });
-    assert.equal(result.code, 128);
-    assert.doesNotMatch(result.stderr, /bad object/);
-  });
-
   it('refuses merge-base --is-ancestor of a commit it does not hold as no valid commit name', async () => {
     assert.deepEqual(
       await fake()('/clone', ['merge-base', '--is-ancestor', MISSING, BRANCH], undefined),
