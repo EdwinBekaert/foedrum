@@ -11,15 +11,19 @@ import {
   breweryMapPath,
   type EffectiveModule,
   effectiveMap,
+  type MapRead,
   manifestFreshness,
+  needsTestMap,
   readTestMap,
   refusalCommit,
   reportPaths,
   reportUnder,
+  type StartRefusalSources,
+  startRefusal,
   testMaps,
   touchedPaths,
 } from '../../src/checks/test-map.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -938,5 +942,140 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
   it('reads nothing in a repository the batch has not started in', () => {
     const batch = batchOf([]);
     assert.equal(refusalCommit(batch, at('gauge', 1), 'acme/web'), undefined);
+  });
+});
+
+describe('startRefusal: a test-first batch with no test map is refused before its first step (ADR 0297)', () => {
+  const deadlineAt = '2026-11-02T12:30:00.000Z';
+  const [base, moved] = ['a'.repeat(40), 'b'.repeat(40)];
+  const ref = { batchId: '12-1', stepId: 'gauge', attempt: 2 };
+  const ordered: Event[] = [
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
+  ];
+  const started = (attempt: number, commit: string): Event[] => [
+    eventBuilders['step.scheduled']({ ...ref, attempt, deadlineAt }),
+    eventBuilders['step.started']({
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      attempt,
+      worktree: {
+        repo: 'acme/web',
+        path: join('/work', `gauge-${attempt}`),
+        branch: `foedrum/12-1/gauge/${attempt}`,
+        commit,
+      },
+    }),
+  ];
+  const brewing = fold([
+    ...ordered,
+    ...started(1, base),
+    eventBuilders['step.finished']({
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      attempt: 1,
+      outcome: { kind: 'failed', retryable: true, reason: 'needs a test map' },
+    }),
+    ...started(2, moved),
+  ]).batches.get('12-1');
+  const reads: Array<[string, string]> = [];
+  // Every source answers so that the batch is refused; each case changes one.
+  const sources = (over: Partial<StartRefusalSources> = {}): StartRefusalSources => ({
+    batch: (batchId) => (batchId === '12-1' ? brewing : undefined),
+    redProof: (recipe) => (recipe === 'nip' ? 'red' : undefined),
+    survey: () => undefined,
+    skip: () => undefined,
+    repository: (batchId) => (batchId === '12-1' ? 'acme/web' : 'other/repo'),
+    keptIn: () => 'repo',
+    breweryHasMap: () => false,
+    mapAt: async (repo, commit) => {
+      reads.push([repo, commit]);
+      return { kind: 'none' };
+    },
+    ...over,
+  });
+  const refusedIn = needsTestMap('nip', 'acme/web', 'repo');
+
+  it('refuses a batch whose repository has no map where its attempt started, naming the file', async () => {
+    reads.length = 0;
+    assert.equal(await startRefusal(sources())(ref), refusedIn);
+    assert.deepEqual(reads, [['acme/web', moved]]);
+    assert.match(refusedIn, /\.foedrum\/test-map\.jsonc/);
+  });
+
+  it('refuses nothing for a batch the state does not hold', () => {
+    assert.equal(startRefusal(sources())({ ...ref, batchId: '13-1' }), undefined);
+  });
+
+  it('refuses nothing for a batch with no recipe yet', () => {
+    const unrouted = fold(ordered.slice(0, 1)).batches.get('12-1');
+    assert.equal(startRefusal(sources({ batch: () => unrouted }))(ref), undefined);
+  });
+
+  it('refuses nothing when the recipe has no red proof', () => {
+    assert.equal(startRefusal(sources({ redProof: () => undefined }))(ref), undefined);
+  });
+
+  it('refuses nothing when the recipe skips the red proof for the batch', () => {
+    const skip = (recipe: string, batch: Batch, stepId: string) =>
+      recipe === 'nip' && batch === brewing && stepId === 'red' ? 'when: no' : undefined;
+    assert.equal(startRefusal(sources({ skip }))(ref), undefined);
+  });
+
+  it('refuses nothing when the batch names no repository: the driver fails the attempt', () => {
+    const repository = () => {
+      throw new Error('batch 12-1 names no repository, and the Brewery has 2');
+    };
+    assert.equal(startRefusal(sources({ repository }))(ref), undefined);
+  });
+
+  it('refuses at once a batch whose Brewery keeps the map and has none, reading nothing', () => {
+    reads.length = 0;
+    const refusal = startRefusal(sources({ keptIn: () => 'brewery' }))(ref);
+    assert.equal(refusal, needsTestMap('nip', 'acme/web', 'brewery'));
+    assert.deepEqual(reads, []);
+  });
+
+  it('refuses nothing when the Brewery keeps a map of the repository, even with no survey', () => {
+    reads.length = 0;
+    const breweryHasMap = (repo: string) => repo === 'acme/web';
+    assert.equal(startRefusal(sources({ keptIn: () => 'brewery', breweryHasMap }))(ref), undefined);
+    assert.deepEqual(reads, []);
+  });
+
+  it('still refuses a surveying batch whose Brewery keeps the map and has none', () => {
+    const refusal = startRefusal(sources({ keptIn: () => 'brewery', survey: () => 'survey' }))(ref);
+    assert.equal(refusal, needsTestMap('nip', 'acme/web', 'brewery'));
+  });
+
+  it('refuses nothing when the recipe runs a survey that proposes the map', () => {
+    reads.length = 0;
+    const survey = (recipe: string) => (recipe === 'nip' ? 'survey' : undefined);
+    assert.equal(startRefusal(sources({ survey }))(ref), undefined);
+    assert.deepEqual(reads, []);
+  });
+
+  it('refuses a batch whose recipe skips its survey', async () => {
+    const skip = (_recipe: string, _batch: Batch, stepId: string) =>
+      stepId === 'survey' ? 'when: no' : undefined;
+    const refusal = startRefusal(sources({ survey: () => 'survey', skip }))(ref);
+    assert.equal(await refusal, refusedIn);
+  });
+
+  it('refuses nothing when there is no commit to read the map at', () => {
+    reads.length = 0;
+    const unstarted = fold(ordered).batches.get('12-1');
+    assert.equal(startRefusal(sources({ batch: () => unstarted }))(ref), undefined);
+    assert.deepEqual(reads, []);
+  });
+
+  it('refuses nothing when the map is there', async () => {
+    const mapAt = async (): Promise<MapRead> => readTestMap(example);
+    assert.equal(await startRefusal(sources({ mapAt }))(ref), undefined);
+  });
+
+  it('lets a map that cannot be read past, for the red proof to name', async () => {
+    const mapAt = async (): Promise<MapRead> => ({ kind: 'unreadable', reason: 'not JSONC' });
+    assert.equal(await startRefusal(sources({ mapAt }))(ref), undefined);
   });
 });

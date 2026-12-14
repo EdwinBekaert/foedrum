@@ -77,6 +77,35 @@ export const refusalCommit = (batch: Batch, ref: AttemptRef, repo: string): stri
     : start.commit;
 };
 
+export interface StartRefusalSources {
+  /** The batch of an attempt, or undefined when the state has none. */
+  batch: (batchId: string) => Batch | undefined;
+  /** The step id of a recipe's red proof, or undefined when it has none. */
+  redProof: (recipe: string) => string | undefined;
+  /** The step id of a recipe's survey check, or undefined when it has none. */
+  survey: (recipe: string) => string | undefined;
+  /** Why a recipe skips a step for a batch, or undefined when it runs it. */
+  skip: (recipe: string, batch: Batch, stepId: string) => string | undefined;
+  /** The repository a batch's attempts work in; throws when the batch names none it can find. */
+  repository: (batchId: string) => string;
+  /** Where a repository's map is kept: in it, or in the Brewery. */
+  keptIn: (repo: string) => 'repo' | 'brewery';
+  /** Whether the Brewery has a map of a repository. */
+  breweryHasMap: (repo: string) => boolean;
+  mapAt: ReadTestMapAt;
+}
+
+/**
+ * Why an attempt of a test-first batch may not start, as the step runner's `refuse` takes it: a
+ * batch whose red proof would run needs a test map from the start, or a survey that proposes one,
+ * so no brewer spends tokens on a batch that cannot prove its tests red (ADR 0297).
+ */
+export const startRefusal =
+  (_sources: StartRefusalSources) =>
+  (_ref: AttemptRef): string | undefined | Promise<string | undefined> => {
+    throw new Error('not implemented');
+  };
+
 /** A map is a few modules' places: far less than this. */
 const MAX_MAP_BYTES = 1024 * 1024;
 
