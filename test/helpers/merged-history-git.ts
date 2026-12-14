@@ -1,6 +1,8 @@
 // A fake git over a history with merges, for the secret scan's range: a log
 // or rev-list of `<tip> ^<since> ^<parent>` shows what a real git would, the commits reachable from
-// the tip and from none of the excluded ones, so a test sees which commits a scan reads.
+// the tip and from none of the excluded ones, so a test sees which commits a scan reads. A commit it
+// does not hold fails a log, rev-list or diff after `--end-of-options` as git does, a bad object
+// with code 128, and `cat-file -e` of one exits 1.
 
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 
@@ -56,12 +58,19 @@ export const mergedHistoryGit = (commits: readonly HistoryCommit[]) => {
   const git: Git = async (cwd, args, options) => {
     calls.push({ cwd, args, options });
     if (args[0] === 'rev-parse') return ok(`${commits[0]?.sha}\n`);
-    if (args[0] === 'cat-file') return ok();
+    if (args[0] === 'cat-file') {
+      const asked = args.at(-1) ?? '';
+      return args.includes('-e') && !byName.has(asked) ? { code: 1, stdout: '', stderr: '' } : ok();
+    }
+    const range = args.slice(args.indexOf('--end-of-options') + 1);
+    const missing = range.map((arg) => arg.replace(/^\^/, '')).find((sha) => !byName.has(sha));
+    if (missing !== undefined) {
+      return { code: 128, stdout: '', stderr: `fatal: bad object ${missing}\n` };
+    }
     if (args[0] === 'diff') {
       const merge = byName.get(args.at(-1) ?? '');
       return merge === undefined ? ok() : ok(diffOf(merge));
     }
-    const range = args.slice(args.indexOf('--end-of-options') + 1);
     const wanted = reachable(range.filter((arg) => !arg.startsWith('^')));
     const left = reachable(range.filter((arg) => arg.startsWith('^')).map((arg) => arg.slice(1)));
     const shown = commits.filter(({ sha }) => wanted.has(sha) && !left.has(sha));

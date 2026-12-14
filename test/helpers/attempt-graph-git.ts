@@ -2,9 +2,10 @@
 // commits may ask of it, as git does: `rev-list` (ranges, `^exclusions`, `--count`, `--parents`,
 // `--first-parent`, `--merges`, `--no-merges`, `--reverse`, `-n`, `--stdin`), `merge-base` (also
 // `--is-ancestor`), `rev-parse`, `diff-tree` (a merge's combined diff shows only a resolution of
-// its own: nothing for a merge that took each side as it was) and `cat-file -p`. A commit it does
-// not hold is a bad revision; any other command is an error, so code that asks something else
-// fails loudly.
+// its own: nothing for a merge that took each side as it was) and `cat-file -p`. A revision it does
+// not hold fails with code 128: in git's words for `merge-base` and for the forms of `rev-list` the
+// commit count sends, as a bad revision otherwise. Any other command is an error, so code that asks
+// something else fails loudly.
 
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 
@@ -24,11 +25,13 @@ export interface GraphCall {
 }
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
-const bad = (rev: string): GitResult => ({
+const fatal = (message: string): GitResult => ({
   code: 128,
   stdout: '',
-  stderr: `fatal: bad revision '${rev}'\n`,
+  stderr: `fatal: ${message}\n`,
 });
+const bad = (rev: string): GitResult => fatal(`bad revision '${rev}'`);
+const isFullSha = (rev: string): boolean => /^[0-9a-f]{40}$/.test(rev);
 
 /**
  * A git over `graph`, where `refs` names the commit each ref points at (the attempt's branch as
@@ -62,6 +65,20 @@ export const graphGit = (
     return found;
   };
 
+  /**
+   * git's refusal of `rev`, which `arg` names, as rev-list words it for the forms the commit count
+   * sends: a range from a commit, a range to a ref, and an exclusion read from stdin.
+   */
+  const unknown = (arg: string, rev: string, lower: boolean, piped: boolean): GitResult => {
+    if (arg.includes('..')) {
+      if (lower) return fatal(`Invalid revision range ${arg}`);
+      return piped
+        ? bad(arg)
+        : fatal(`ambiguous argument '${arg}': unknown revision or path not in the working tree.`);
+    }
+    return piped && arg.startsWith('^') && isFullSha(rev) ? fatal(`bad object ${rev}`) : bad(rev);
+  };
+
   const revList = (args: readonly string[], stdin: string | undefined): GitResult => {
     const heads: string[] = [];
     const hidden: string[] = [];
@@ -71,6 +88,7 @@ export const graphGit = (
       ? (stdin ?? '').split('\n').filter((rev) => rev !== '')
       : [];
     const rest = [...args.slice(1), ...piped];
+    const fromStdin = (at: number): boolean => at >= args.length - 1;
     for (let at = 0; at < rest.length; at++) {
       const arg = rest[at] ?? '';
       if (arg === '--') break;
@@ -93,7 +111,7 @@ export const graphGit = (
       ] as const) {
         if (rev === undefined || rev === '') continue;
         const id = resolve(rev);
-        if (id === undefined) return bad(rev);
+        if (id === undefined) return unknown(arg, rev, into === hidden, fromStdin(at));
         into.push(id);
       }
     }
@@ -139,8 +157,11 @@ export const graphGit = (
     const [one = '', other = ''] = args.slice(1).filter((arg) => !arg.startsWith('-'));
     const first = resolve(one);
     const second = resolve(other);
-    if (first === undefined) return bad(one);
-    if (second === undefined) return bad(other);
+    // git names a full sha no valid commit name, and any other revision no valid object name.
+    const refused = (rev: string): GitResult =>
+      fatal(`Not a valid ${isFullSha(rev) ? 'commit' : 'object'} name ${rev}`);
+    if (first === undefined) return refused(one);
+    if (second === undefined) return refused(other);
     if (args.includes('--is-ancestor')) {
       return { code: ancestors([second]).has(first) ? 0 : 1, stdout: '', stderr: '' };
     }
