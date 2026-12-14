@@ -162,7 +162,6 @@ export const textRefusal =
           try {
             text = readAt(cwd, each.path);
           } catch (error) {
-            // The error names the path, which may hold the word.
             // The error names the path as resolved (the hook's directory, the home folder), so
             // it is quoted only when it holds no word either.
             const named = !holdsEntry(each.path.join('/'), list);

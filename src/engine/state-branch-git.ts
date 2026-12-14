@@ -41,8 +41,6 @@ export interface StateBranchOptions {
   clone: string;
   /** The state branch's own worktree, in the work root outside the clone. */
   worktree: string;
-  /** Default `origin`. */
-  remote?: string;
   /** Default `foedrum/state`. */
   branch?: string;
   /** Where a stale lock file's removal is said; default nowhere. */
@@ -134,12 +132,14 @@ const TMP_SUFFIX = '.foedrum-tmp';
 export const WRITER_POLL_MS = 250;
 export const WRITER_WAIT_MS = 150_000;
 
+/** The Brewery clone's remote the state branch is pushed to and read from. */
+const REMOTE = 'origin';
+
 export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   const {
     store,
     clone,
     worktree,
-    remote = 'origin',
     branch = STATE_BRANCH,
     out = () => {},
     sleep = (ms) => delay(ms),
@@ -148,7 +148,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     rename: move = rename,
   } = options;
   const ref = `refs/heads/${branch}`;
-  const remoteBranch = `${remote}/${branch}`;
+  const remoteBranch = `${REMOTE}/${branch}`;
   // --no-verify skips pre-commit and pre-push only. Every call gets core.hooksPath at an empty
   // folder Foedrum owns, next to the worktree, so no hook of the clone runs. Auto gc and
   // maintenance are off, so no git outlives the writer lock and takes the branch's ref lock after
@@ -269,7 +269,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   };
   /** The remote branch's commit, or undefined when it does not exist. */
   const remoteHead = async (cwd: string): Promise<string | undefined> => {
-    const result = await git(cwd, ['ls-remote', '--exit-code', remote, ref]);
+    const result = await git(cwd, ['ls-remote', '--exit-code', REMOTE, ref]);
     if (result.code === 2) return undefined;
     if (result.code !== 0) throw new Error(`Cannot read ${remoteBranch}: ${gitFailure(result)}`);
     return remoteCommitOf(result.stdout, ref);
@@ -422,7 +422,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     // The commit itself, not the branch, which that pack-refs can still set back before the push.
     const pushed = await git(
       worktree,
-      ['push', '--porcelain', '--no-verify', remote, `${commit}:${ref}`],
+      ['push', '--porcelain', '--no-verify', REMOTE, `${commit}:${ref}`],
       { timeoutMs: PUSH_TIMEOUT_MS },
     );
     const outcome = classifyPush(pushed);
@@ -460,7 +460,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     await emptyHooks();
     const remoteSha = await remoteHead(clone);
     if (remoteSha !== undefined) {
-      await must(clone, ['fetch', '--no-tags', remote, `+${ref}:refs/remotes/${remoteBranch}`]);
+      await must(clone, ['fetch', '--no-tags', REMOTE, `+${ref}:refs/remotes/${remoteBranch}`]);
     }
     if (remoteSha !== undefined) await refuseLinks(remoteSha);
     await removeCloneLocks();

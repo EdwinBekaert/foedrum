@@ -106,11 +106,11 @@ export const affectedByChange = async (
 ): Promise<Affected> => {
   let base = given;
   if (base === undefined) {
-    const merged = await git(cwd, ['merge-base', 'HEAD', 'origin/main']);
-    if (!merged.ok) {
-      return { kind: 'all', why: `no merge base with origin/main: ${firstLine(merged.stderr)}` };
+    const mergeBase = await git(cwd, ['merge-base', 'HEAD', 'origin/main']);
+    if (!mergeBase.ok) {
+      return { kind: 'all', why: `no merge base with origin/main: ${firstLine(mergeBase.stderr)}` };
     }
-    base = merged.stdout.trim();
+    base = mergeBase.stdout.trim();
   }
   try {
     const [changed, mainOnly, untracked, texts] = await Promise.all([

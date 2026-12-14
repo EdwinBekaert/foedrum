@@ -93,6 +93,7 @@ import { RecipeGuidance } from '../schemas/recipe.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
+import { blobTexts } from '../workspace/git-blobs.ts';
 import {
   answerNoteOf,
   answersOf,
@@ -142,7 +143,6 @@ import {
 import type { ClaudeAttemptPlan, OutDocRead } from './claude-runner.ts';
 import {
   baseRules,
-  blobTexts,
   breweryRules,
   changedFilesZ,
   type PickedRules,

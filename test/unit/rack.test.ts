@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { lstat, readdir, rm } from 'node:fs/promises';
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
@@ -518,6 +518,7 @@ describe('rack (ADR 0383)', () => {
         readdir: (path) => after('readdir', path, () => readdir(path, { withFileTypes: true })),
         lstat: (path) => after('lstat', path, () => lstat(path)),
         remove: (path) => after('remove', path, () => rm(path)),
+        rmdir: (path) => after('rmdir', path, () => rmdir(path)),
       };
       return files;
     };
@@ -543,6 +544,23 @@ describe('rack (ADR 0383)', () => {
     it('deletes nothing, and ends, when the Brewery has no .foedrum/tmp yet (ADR 0383): regression test', async () => {
       const ran = await run('delete-temporary', [], [], { temporary: join(dir.path, 'none') });
       assert.deepStrictEqual(ran.ending, { kind: 'succeeded', output: { deleted: 0, left: 0 } });
+    });
+
+    it('deleteTemporary removes a folder it emptied through the injected rmdir', async () => {
+      const emptied = join(dir.path, '921');
+      file(join('921', 'run.log'), 3 * day);
+      const removed: string[] = [];
+      const files = io({
+        rmdir: {
+          [emptied]: async () => {
+            removed.push(emptied);
+          },
+        },
+      });
+      const ran = await run('delete-temporary', [], [], { temporary: dir.path, files });
+      assert.deepStrictEqual(ran.ending, { kind: 'succeeded', output: { deleted: 1, left: 0 } });
+      assert.deepStrictEqual(removed, [emptied]);
+      assert.equal(existsSync(emptied), false);
     });
 
     it('deleteTemporary skips a file that vanished and deletes the rest', async () => {

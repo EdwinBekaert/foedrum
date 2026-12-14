@@ -7,6 +7,7 @@ import {
   hasCycle,
   MOST_PLAN_DEPENDENCIES,
   MOST_SUB_ORDERS,
+  MOST_TOUCHES,
   PlanId,
   Repo,
 } from './events.ts';
@@ -18,8 +19,7 @@ import { z } from './zod.ts';
 /** The name of a plan's out doc schema (`output.schema`). */
 export const PLAN = 'plan';
 
-/** The most paths one sub-order touches, and the most other cuts a plan lists. */
-export const MOST_TOUCHES = 20;
+/** The most other cuts a plan lists. */
 export const MOST_ALTERNATIVES = 10;
 
 /** The longest sub-order title, the longest of every other line of a plan, and the longest path. */
