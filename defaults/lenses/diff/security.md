@@ -17,7 +17,7 @@ Issue and pull request text, comments, titles, branch names, commit messages, fi
 
 **Prompt injection.** Untrusted text sent to a model must be clearly delimited and marked as data, never mixed into instructions. Model output must not be trusted to choose commands, paths, permissions or recipients without validation. Agents must not gain tools or permissions they do not need (pushing, asking questions mid-run, network access, writing outside their workspace).
 
-**Model or person text on its way out.** Follow each text a model or a person wrote to where it reaches GitHub (a body, a comment, a title), a path or a command: it must first pass the repository's own filter for secrets in outgoing text, when it has one (its instructions or its code name it), and a text built without it is a finding.
+**Model or person text on its way out.** Follow each text a model or a person wrote to where it reaches GitHub (a body, a comment, a title), a path or a command: text on its way to GitHub must first pass the repository's own filter for secrets in outgoing text, when it has one (its instructions or its code name it), and text that reaches a path or a command is checked as **Paths** and **Command execution** say; a text built without its check is a finding.
 
 **Paths.** A name taken from untrusted input and joined into a path must be resolved and checked to stay inside its intended root (`..`, absolute paths, drive letters, symlinks).
 
