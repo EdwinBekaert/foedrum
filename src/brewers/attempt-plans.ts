@@ -1,7 +1,9 @@
 // The attempt plans' shell: for an attempt the driver started, it finds the brewer of its step,
-// reads git, the files and the issues the brewer's inputs need, and makes the settings file's
-// folder; attempt-plan.ts and the pure modules its header names decide the plan. The rules are
-// docs/design/recipes/how-a-brewer-runs.md's.
+// reads git, the files and the issues the brewer's inputs need, through the modules it wires
+// (clone-reads.ts, attempt-repositories.ts, attempt-changes.ts, attempt-house-yeast.ts,
+// attempt-input-texts.ts, attempt-input-list.ts, attempt-rebuilds.ts), and makes the settings
+// file's folder; attempt-plan.ts and the pure modules its header names decide the plan. The rules
+// are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -60,9 +62,6 @@ import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import { createCloneReads } from './clone-reads.ts';
 import type { PromptInput } from './prompt.ts';
 import { sendBackChecks } from './send-back.ts';
-
-// Temporary: the importers move to attempt-plans-options.ts in the next commit.
-export type { AttemptPlansOptions } from './attempt-plans-options.ts';
 
 export interface AttemptPlans {
   /** The plan of an attempt the driver started; rejects when it cannot be made. */
