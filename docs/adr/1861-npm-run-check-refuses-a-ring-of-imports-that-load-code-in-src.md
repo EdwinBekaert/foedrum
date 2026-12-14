@@ -15,9 +15,10 @@ The rings grew one import at a time, and nothing saw them: a review counts them 
 - **A ring is a strongly connected part of the graph of those imports with more than one module, or a module that loads itself.** Only relative specifiers that name a `.ts` file under `src/` are followed; a package loads nothing of `src/`, and a specifier that names no file is tsc's to refuse.
 - **No ring is excepted.** A ring is broken, by moving what one module needs into a module none of the ring loads, or by `import type` when only a type crosses; there is no exception list to keep.
 - **Only `src/` is read**, the code the package ships; `scripts/` and `test/` are not checked.
+- **A script, not Biome's `noImportCycles`.** The linter the check already runs has a rule for import cycles, and on `main` before #1859 it named the same 23 modules in `src/engine/`. Its idea of a load is not this one: tried on Biome 2.6.10, it reports a ring closed only by `import()`, misses one closed by `import { type A } from`, and misses a module that loads itself. It also names a file with a cycle, not each import in the ring.
 
 ## Consequences
 - A change that closes a ring fails `npm run check` with the imports to look at, at the push and in CI, before it can merge.
 - The guard reads the source as text, with comments, strings, templates and regular expressions blanked by the scan the test-layer guard uses (`scripts/source-scan.ts`); an import built in a way that scan does not see is not seen.
-- The `src/cli/` ring is broken already (#1860). The step will fail on `main` until #1859, which breaks the two rings in `src/engine/`, has merged, so this change merges after it.
+- #1860 broke the ring in `src/cli/` and #1859 the two in `src/engine/`, so the step passes on `main` as it lands.
 - **An existing Brewery:** nothing by hand. The step is in Foedrum's own `npm run check`, and no default prompt or recipe changes.
