@@ -212,6 +212,40 @@ describe('the test-design lens names the missing test for each kind (order #1748
       assert.ok(text.includes(`**${heading}**`), heading);
     }
   });
+
+  it("names no example only Foedrum's own code has (order #1844)", () => {
+    assert.match(text, /^# Lens: test design$/m);
+    assert.doesNotMatch(
+      text,
+      /\bwithoutSecrets\b|test\/helpers\/|\bparallel group|\bchooses proposals/i,
+    );
+  });
+});
+
+describe('no lens asks the Taster for a git command to prove a finding (order #1843)', () => {
+  const lensDir = join(FOEDRUM_DEFAULTS, 'lenses', 'diff');
+  const proofSections = readdirSync(lensDir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => ({
+      name,
+      section: /^## How to prove it$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(
+        readFileSync(join(lensDir, name), 'utf8'),
+      )?.[1],
+    }))
+    .filter(({ section }) => section !== undefined);
+
+  it('reads the How to prove it section of correctness and security', () => {
+    assert.deepEqual(
+      proofSections.map(({ name }) => name),
+      ['correctness.md', 'security.md'],
+    );
+  });
+
+  for (const { name, section } of proofSections) {
+    it(`the ${name} section names no git command`, () => {
+      assert.doesNotMatch(section ?? '', /\bgit (?:grep|log|ls-files|ls-tree|show|blame)\b|`git\b/);
+    });
+  }
 });
 
 describe('the writing brewers name the kinds as things to get right before they end (order #1748)', () => {
