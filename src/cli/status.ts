@@ -310,7 +310,7 @@ const doneText = (how: DoneHow): string => {
     case 'cancelled':
       return `cancelled by ${how.by} via ${how.via}`;
     case 'closed':
-      return `closed by its verdict ${how.verdict}, answered by ${how.by} via ${how.via}`;
+      return `closed the report by its verdict ${how.verdict}, answered by ${how.by} via ${how.via}`;
     default:
       return how satisfies never;
   }
