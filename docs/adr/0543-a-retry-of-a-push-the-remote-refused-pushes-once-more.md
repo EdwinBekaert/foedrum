@@ -1,6 +1,6 @@
 # 0543. A retry of a push the remote refused pushes once more
 
-Date: 2026-12-04 · Status: Accepted · Amends [0507](0507-a-first-push-over-an-ended-batch-s-bottle-branch-goes-by-lease-and-a-branch-another-holds-or-a-refusal-stops-the-batch.md) (a refused push is recorded for good, and a retry does not push again)
+Date: 2026-12-04 · Status: Accepted · Amends [0507](0507-a-first-push-over-an-ended-batch-s-bottle-branch-goes-by-lease-and-a-branch-another-holds-or-a-refusal-stops-the-batch.md) (a refused push is recorded for good, and a retry does not push again) · Amended by [1758](1758-limits-hold-answers-and-continued-stuck-orders-held-pushes-retry-ci-step-named-counts-live.md)
 
 ## Context
 ADR 0507 records a push the remote refuses (`! [rejected]` or `! [remote rejected]`) as `rejected` on the push and Sticks the batch, blocked on the environment. It says the push is recorded for good, so `foedrum retry` pushed nothing, and the way out was to cancel and order the issue again, which brews the whole batch from the start. A refusal can be one-off, such as a `cannot lock ref` or a branch that appeared between the check and the push (`fetch first`), and one more push would have done.

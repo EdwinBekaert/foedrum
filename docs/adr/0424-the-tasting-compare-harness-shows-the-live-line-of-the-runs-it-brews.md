@@ -1,6 +1,6 @@
 # 0424. The tasting-compare harness shows the live line of the runs it brews
 
-Date: 2026-11-19 · Status: Accepted · Amends [0174](0174-foedrum-brew-keeps-a-live-line-on-a-terminal.md) (its scope: `brew` only)
+Date: 2026-11-19 · Status: Accepted · Amends [0174](0174-foedrum-brew-keeps-a-live-line-on-a-terminal.md) (its scope: `brew` only) · Superseded by [0427](0427-foedrum-serve-keeps-a-live-line-on-a-terminal.md)
 
 ## Context
 A Flight and `scripts/tasting-compare.ts` brew each run through `scripts/tasting-compare/harness.ts`, which calls `runBrew` as `foedrum brew` does but gave it no terminal. In between its start and end lines it was silent, for minutes per order (#1156).

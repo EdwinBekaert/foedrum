@@ -1,6 +1,6 @@
 # 0908f. An option of a learning list quotes the evidence of its sources
 
-Date: 2026-12-09 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (an option is `<n>. <kind>: <text> (<scope>)`: it now goes on with the evidence of its sources) and [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (a handover line is shown in an option's quoted evidence, as well as through `foedrum handover`)
+Date: 2026-12-09 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (an option is `<n>. <kind>: <text> (<scope>)`: it now goes on with the evidence of its sources) and [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (a handover line is shown in an option's quoted evidence, as well as through `foedrum handover`) · Amended by [1192h](1192h-the-learning-list-marks-each-rule-by-its-proof-run.md) and [1688](1688-an-option-of-a-learning-list-shows-the-first-five-sources-of-a-proposal-once-each.md)
 
 ## Context
 A person accepts a proposal by its number, from the words of the model that proposed it.

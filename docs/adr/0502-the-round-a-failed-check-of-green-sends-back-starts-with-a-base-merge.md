@@ -1,6 +1,6 @@
 # 0502. The round a failed check of green sends back starts with a base merge
 
-Date: 2026-12-02 · Status: Accepted · Amends [0164](0164-a-batch-merges-its-base-before-its-last-check.md) (the round green's `onFail` route schedules for a failed check merges the base at its start, as the round after green's conflict does) and [0461](0461-an-on-fail-route-counts-its-rounds-per-pass-and-a-conflict-at-a-check-step-s-base-merge-goes-back-along-it.md) (the routed start merge is no longer only for a conflict's round)
+Date: 2026-12-02 · Status: Accepted · Amends [0164](0164-a-batch-merges-its-base-before-its-last-check.md) (the round green's `onFail` route schedules for a failed check merges the base at its start, as the round after green's conflict does) and [0461](0461-an-on-fail-route-counts-its-rounds-per-pass-and-a-conflict-at-a-check-step-s-base-merge-goes-back-along-it.md) (the routed start merge is no longer only for a conflict's round) · Amended by [1626](1626-the-gauger-s-round-after-a-guard-hand-over-starts-as-the-refused-round-did.md)
 
 ## Context
 [ADR 0164](0164-a-batch-merges-its-base-before-its-last-check.md) merges the base before green's checks, and says each attempt merges again: the round after `onFail` starts at the task tree, which holds no merge, since a failed attempt's commits are not the task tree's.

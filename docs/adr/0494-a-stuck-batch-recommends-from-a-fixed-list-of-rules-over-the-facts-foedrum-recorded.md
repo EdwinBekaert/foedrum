@@ -1,6 +1,6 @@
 # 0494. A Stuck batch recommends from a fixed list of rules over the facts Foedrum recorded
 
-Date: 2026-12-02 · Status: Accepted · Amends [0467](0467-a-stuck-batch-says-what-happened-what-you-decide-and-each-option-in-foedrum-stuck-and-the-status-comment.md) (its last line, that Foedrum recommends no option yet, and the recommendation rules it left to #1283)
+Date: 2026-12-02 · Status: Accepted · Amends [0467](0467-a-stuck-batch-says-what-happened-what-you-decide-and-each-option-in-foedrum-stuck-and-the-status-comment.md) (its last line, that Foedrum recommends no option yet, and the recommendation rules it left to #1283) · Amended by [1308c](1308c-a-stuck-batch-recommends-the-command-that-resolved-its-stop-most-often-before.md)
 
 ## Context
 [ADR 0467](0467-a-stuck-batch-says-what-happened-what-you-decide-and-each-option-in-foedrum-stuck-and-the-status-comment.md) made every stop say that Foedrum cannot tell which option is right. Some stops are decided by a fact Foedrum already recorded, and a person re-derived it from the replay each time. On 2026-11-30 a batch failed at one step with the same refusal on three attempts in a row, so a retry could only repeat it. The maintainer decided on 2026-11-30 that Foedrum recommends only from facts it recorded, by a fixed list of rules each with its own test, and never asks a model.

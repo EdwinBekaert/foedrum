@@ -1,6 +1,6 @@
 # 0162. Sandboxed commands read the toolchain folders of the driver's PATH
 
-Date: 2026-10-23 · Status: Accepted · Amends [0160](0160-sandboxed-commands-read-only-inside-the-working-directories.md) (its consequence that a toolchain under the home is unreadable, and that Foedrum writes no `allowRead`) and [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the keys of the settings file)
+Date: 2026-10-23 · Status: Accepted · Amends [0160](0160-sandboxed-commands-read-only-inside-the-working-directories.md) (its consequence that a toolchain under the home is unreadable, and that Foedrum writes no `allowRead`) and [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the keys of the settings file) · Amended by [0414](0414-attempt-settings-name-no-login-places-the-agent-s-sandbox-hides-the-person-s-logins.md)
 
 ## Context
 Since [ADR 0160](0160-sandboxed-commands-read-only-inside-the-working-directories.md), the attempt settings of the sandboxed level (macOS, Linux, WSL2) turn on `permissions.blockReadsOutsideWorkingDirectories`. Sandboxed commands then lose the home directory and the other user roots, so a toolchain installed under the home is unreadable to them. That covers node from nvm, Volta or asdf, tools in `~/.local/bin`, and Homebrew on Linux, whose prefix `/home/linuxbrew/.linuxbrew` lies under `/home`. An allowed `npm test` fails there (#427).

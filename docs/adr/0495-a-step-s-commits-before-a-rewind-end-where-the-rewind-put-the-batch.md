@@ -1,6 +1,6 @@
 # 0495. A step's commits before a rewind end where the rewind put the batch
 
-Date: 2026-11-30 · Status: Accepted · Amends [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (where `stepCommits` ends after a rewind)
+Date: 2026-11-30 · Status: Accepted · Amends [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (where `stepCommits` ends after a rewind) · Amended by [1798a](1798a-each-round-of-the-gauger-is-read-from-its-own-start-to-its-own-tip.md)
 
 ## Context
 ADR 0478 ends a step's commits at the `tip` its latest successful attempt recorded; the testsUnchanged guard reads the tests the Gauger committed in that range, and keeps every line of them in a later attempt.

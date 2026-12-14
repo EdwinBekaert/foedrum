@@ -1,6 +1,6 @@
 # 0404. The Flight's tasting room is a folder of orders, each proved by its hidden tests
 
-Date: 2026-11-16 · Status: Accepted
+Date: 2026-11-16 · Status: Accepted · Amended by [0409](0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md), [0410](0410-the-tasting-room-holds-all-benchmark-material-a-folder-per-kind.md), [0411](0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md) and [1529](1529-no-test-runs-the-flight-s-hidden-tests-and-the-fairness-proof-is-run-by-hand.md)
 
 ## Context
 [docs/design/evaluation.md](../design/evaluation.md) designs a Flight: known orders brewed and scored, with hidden acceptance tests the brewers never see.

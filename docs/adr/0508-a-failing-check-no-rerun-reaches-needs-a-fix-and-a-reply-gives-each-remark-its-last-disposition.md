@@ -1,6 +1,6 @@
 # 0508. A failing check no rerun reaches needs a fix, and a reply gives each remark its last disposition
 
-Date: 2026-12-02 · Status: Accepted · Amends [0432](0432-a-submitted-review-sends-a-batch-back-and-each-remark-and-failing-check-is-judged.md) (when a failing check may be judged `not-this-changes`, what the stop after its rerun leaves a retry, and which disposition a remark's reply shows)
+Date: 2026-12-02 · Status: Accepted · Amends [0432](0432-a-submitted-review-sends-a-batch-back-and-each-remark-and-failing-check-is-judged.md) (when a failing check may be judged `not-this-changes`, what the stop after its rerun leaves a retry, and which disposition a remark's reply shows) · Amended by [0530](0530-a-check-that-never-ran-the-tests-runs-again-and-counts-no-round.md) and [1794](1794-a-review-remark-is-answered-in-its-own-thread-and-a-fixed-one-resolves-it.md)
 
 ## Context
 ADR 0432 lets the Cellarman judge a failing check `not-this-changes` with no commit, after which the engine runs the failed Actions jobs again once. The read of its pull request (#1323) found three defects:

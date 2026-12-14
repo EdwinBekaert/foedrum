@@ -1,6 +1,6 @@
 # 0095. The cleanups read a worktree through its record, and run no fsmonitor command or hook there
 
-Date: 2026-10-20 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (never git by discovery in the worktree, for the gits that read one, not only the commit count) and [0029](0029-attempt-worktrees-layout-claims-and-repair.md) (the status call of the attempt cleanup)
+Date: 2026-10-20 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (never git by discovery in the worktree, for the gits that read one, not only the commit count) and [0029](0029-attempt-worktrees-layout-claims-and-repair.md) (the status call of the attempt cleanup) · Amended by [1460](1460-the-cleanup-scripts-real-git-tests-go-and-they-are-tested-on-recorded-git-output.md)
 
 ## Context
 ADR 0074 counts a brewer's commits in the clone, "never in the worktree, whose `.git` file the brewer can write". A git run in a folder finds its repository through that file, reads the configuration of the git folder it names, and runs the command in its `core.fsmonitor` while it reads the index. So a `.git` file of `gitdir: ./x`, with `core.fsmonitor = <command>` in `x/config`, makes that git run the command, outside the attempt's isolation and with the environment of whoever ran git.

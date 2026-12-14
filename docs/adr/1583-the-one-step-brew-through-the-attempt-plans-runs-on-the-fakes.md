@@ -1,6 +1,6 @@
 # 1583. The one-step brew through the attempt plans runs on the fakes
 
-Date: 2026-12-07 · Status: Accepted · Amends [0059](0059-attempt-plans-from-the-brewer-of-the-step.md) (a driver brewing a recipe from the Brewery's files with the real runner in `test/integration/attempt-plans.test.ts`) and [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (that file running a commit-producing brewer through the real `claude`, its commit and the divergence without one)
+Date: 2026-12-07 · Status: Accepted · Amends [0059](0059-attempt-plans-from-the-brewer-of-the-step.md) (a driver brewing a recipe from the Brewery's files with the real runner in `test/integration/attempt-plans.test.ts`) and [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (that file running a commit-producing brewer through the real `claude`, its commit and the divergence without one) · Amended by [1614](1614-the-lockfile-refresh-runs-on-the-fakes-and-git-s-recorded-answers.md), [1618](1618-the-claude-runner-s-real-claude-tests-run-on-the-fakes.md) and [1644](1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)
 
 ## Context
 `test/integration/attempt-plans.test.ts` brewed one step end to end through `openDriver`, with the real claude runner, the attempt plans and real attempt worktrees over real git, a fake Messages API standing in for the model.

@@ -1,6 +1,6 @@
 # 1448. Only the merged-tree run frees its check slot, and a run whose pull request is no longer due stops
 
-Date: 2026-12-05 · Status: Accepted · Amends [0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) (what frees the slot a merged-tree check holds, and what a run does when its pull request is no longer due)
+Date: 2026-12-05 · Status: Accepted · Amends [0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) (what frees the slot a merged-tree check holds, and what a run does when its pull request is no longer due) · Amended by [1468](1468-a-slot-no-running-process-holds-is-freed-and-a-batch-sent-to-its-fix-step-keeps-its-slot-until-its-run-stopped.md)
 
 ## Context
 [ADR 0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) has the fold drop the slot on any `pull_request.base_checked` of the same pull request. The intake pass writes that event too, when it finds a conflict or a moved branch (`src/engine/base-check.ts`), while the merged-tree run still reads the base it began with. The slot was then free while the run went on, and a scheduled green started beside it: the cap was one over until the run ended, and its result was thrown away, since the pull request was no longer due. A merge or a close mid-run did the same: an ended pull request counts for nothing, and the run went on.

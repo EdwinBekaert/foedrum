@@ -1,6 +1,6 @@
 # 0541. The Cellarman writes a failing test before code the Gauger's tests do not reach, and runs testChanged before it ends
 
-Date: 2026-12-04 · Status: Accepted · Amends [0482](0482-the-default-brewers-never-run-the-whole-test-suite-or-write-a-key-as-a-literal.md) (the Cellarman's rules: a test of its own first, and a run of `testChanged` before its end) and [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (`scripts/test-changed.ts` prints the changed lines no test ran)
+Date: 2026-12-04 · Status: Accepted · Amends [0482](0482-the-default-brewers-never-run-the-whole-test-suite-or-write-a-key-as-a-literal.md) (the Cellarman's rules: a test of its own first, and a run of `testChanged` before its end) and [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (`scripts/test-changed.ts` prints the changed lines no test ran) · Amended by [0544](0544-an-empty-tap-plan-and-an-empty-lcov-are-a-run-no-test-reached-and-green-and-the-printout-name-its-lines.md)
 
 ## Context
 Green sends a change back to implement when changed lines run under no test ([ADR 0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md)). Each such gap costs a whole round: implement, fine, green and what follows, and the wait for a check slot.

@@ -1,6 +1,6 @@
 # 0384. The merge brief names, by fixed checks, what to look at before merging
 
-Date: 2026-11-12 · Status: Accepted · Amends [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (the push's ledger result keeps what to look at before merging), [0201](0201-a-repository-names-its-sensitive-paths-and-a-batch-that-touches-one-says-so.md) (the push reads the change's files whatever the repository names, and the brief shows the sensitive paths in the new line) and [0225](0225-a-ready-pull-request-gets-a-merge-brief.md) (the brief's line under its verdict, and its Evidence no longer lists the sensitive paths)
+Date: 2026-11-12 · Status: Accepted · Amends [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (the push's ledger result keeps what to look at before merging), [0201](0201-a-repository-names-its-sensitive-paths-and-a-batch-that-touches-one-says-so.md) (the push reads the change's files whatever the repository names, and the brief shows the sensitive paths in the new line) and [0225](0225-a-ready-pull-request-gets-a-merge-brief.md) (the brief's line under its verdict, and its Evidence no longer lists the sensitive paths) · Amended by [0422](0422-the-merge-brief-names-the-files-to-read-first-and-a-review-effort.md)
 
 ## Context
 The merge brief tells the person who merges that a pull request is ready and why ([ADR 0225](0225-a-ready-pull-request-gets-a-merge-brief.md)).

@@ -1,6 +1,6 @@
 # 0039. On Windows, a process tree that must not outlive a kill runs in a Job Object
 
-Date: 2026-10-16 · Status: Accepted · Amends [0010](0010-cross-platform-and-isolation-levels.md)
+Date: 2026-10-16 · Status: Accepted · Amends [0010](0010-cross-platform-and-isolation-levels.md) · Amended by [0413](0413-brett-s-scratch-tree-runs-start-below-normal-priority.md) and [1631](1631-the-process-runner-s-tree-kills-job-object-helper-and-executable-lookup-are-tested-on-the-spawner.md)
 
 ## Context
 On Windows the process runner (`src/platform/processes.ts`) kills a tree with `taskkill /T /F /PID <pid>`. taskkill finds the tree through parent pids, starting from a process that must still be alive, so it cannot see a grandchild whose parent has already exited (#92). Such a grandchild keeps running after the kill and holds the runner's output pipes open, which is why the runner answers at its deadline without waiting for them. Node holds the children it starts in a kill-on-close job of its own. That job allows silent breakaway, though, so it holds only node's direct children, and a child started detached (or by cmd.exe, a shell or any other program) is in no job at all. The brewer runner (#11) will hit this: `claude` starts shells, test runners and servers whose parents come and go, and stopping an attempt must end them all (ADR 0028).
