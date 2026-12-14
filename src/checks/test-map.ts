@@ -101,9 +101,33 @@ export interface StartRefusalSources {
  * so no brewer spends tokens on a batch that cannot prove its tests red (ADR 0297).
  */
 export const startRefusal =
-  (_sources: StartRefusalSources) =>
-  (_ref: AttemptRef): string | undefined | Promise<string | undefined> => {
-    throw new Error('not implemented');
+  (sources: StartRefusalSources) =>
+  (ref: AttemptRef): string | undefined | Promise<string | undefined> => {
+    const batch = sources.batch(ref.batchId);
+    const name = batch?.recipe?.name;
+    if (batch === undefined || name === undefined) return undefined;
+    const proof = sources.redProof(name);
+    if (proof === undefined || sources.skip(name, batch, proof) !== undefined) return undefined;
+    let repo: string;
+    try {
+      repo = sources.repository(ref.batchId);
+    } catch {
+      // The driver fails the attempt with the reason when it makes its worktree.
+      return undefined;
+    }
+    // A survey cannot write the Brewery: its map is there from the start, or never.
+    if (sources.keptIn(repo) === 'brewery') {
+      return sources.breweryHasMap(repo) ? undefined : needsTestMap(name, repo, 'brewery');
+    }
+    // A repository that keeps its test map has its survey propose one.
+    const survey = sources.survey(name);
+    if (survey !== undefined && sources.skip(name, batch, survey) === undefined) return undefined;
+    // A map that cannot be read is the red proof's to name.
+    const at = refusalCommit(batch, ref, repo);
+    if (at === undefined) return undefined;
+    return sources
+      .mapAt(repo, at)
+      .then((read) => (read.kind === 'none' ? needsTestMap(name, repo, 'repo') : undefined));
   };
 
 /** A map is a few modules' places: far less than this. */
