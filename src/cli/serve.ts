@@ -50,7 +50,7 @@ import {
   runningAttempts,
 } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
-import { printable } from './run.ts';
+import { printable } from './printable.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
   announcedIn,

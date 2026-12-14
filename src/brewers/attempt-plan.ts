@@ -1,8 +1,9 @@
 // The attempt plan's core: the plan the claude runner takes, put together from what the session
 // is given (attempt-session.ts), the fixed texts of a later round (attempt-rounds.ts) and the
-// inputs, which attempt-plans.ts builds with attempt-inputs.ts, attempt-notes.ts,
-// attempt-rounds.ts, attempt-retries.ts and attempt-routes.ts. Pure: attempt-plans.ts reads the
-// state, the inputs and the files. The rules are docs/design/recipes/how-a-brewer-runs.md's.
+// inputs, which attempt-input-list.ts builds with attempt-inputs.ts, attempt-notes.ts,
+// attempt-rounds.ts, attempt-retries.ts and attempt-routes.ts. Pure: attempt-plans.ts and the
+// modules it wires read the state, the inputs and the files. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';

@@ -45,7 +45,7 @@ import type { Surface } from '../schemas/events.ts';
 import { type OrderClaim, orderIssue } from './commands.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import { createLiveLine, doingWords, elapsed, type Running, runningAttempts } from './live-line.ts';
-import { printable } from './run.ts';
+import { oneLine, printable } from './printable.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
 import { describeLane } from './status.ts';
@@ -147,18 +147,6 @@ const unfinishedSubOrders = (state: State, order: OrderIssue): number[] => {
     return (kind !== 'on_tap' && kind !== 'cancelled') || unendedPullRequests(batch).length > 0;
   });
 };
-
-/** The line feed and the Unicode line and paragraph separators, which end a line. */
-const BREAKS = new Set([0x0a, 0x2028, 0x2029]);
-
-/** `text` with each line break shown as a `\uXXXX` escape, as `printable` shows the rest. */
-export const oneLine = (text: string): string =>
-  [...text]
-    .map((char) => {
-      const code = char.codePointAt(0) ?? 0;
-      return BREAKS.has(code) ? `\\u${code.toString(16).padStart(4, '0')}` : char;
-    })
-    .join('');
 
 /**
  * Who drives a batch another driver holds, until when, and `wayOn`, what a person can do about it.
