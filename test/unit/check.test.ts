@@ -99,12 +99,13 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the five guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the six guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
       { label: 'npm test', args: [npmCli, 'test'] },
       { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
+      { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
       {
         label: 'node scripts/check-deps.ts --offline',
         args: ['scripts/check-deps.ts', '--offline'],
@@ -161,7 +162,7 @@ const testRun = [
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
+      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
         label,
       ),
   );
@@ -287,6 +288,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
@@ -302,6 +304,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
