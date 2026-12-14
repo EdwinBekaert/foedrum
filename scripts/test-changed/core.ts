@@ -94,6 +94,20 @@ export const planTestChanged = async (
 };
 
 /**
+ * Runs a plan of tests to run: writes why every test file runs, when it says, then takes a check
+ * slot through `gate`, runs node with the plan's arguments through `run` and gives the slot back,
+ * also when the run throws; resolves to the run's exit code.
+ */
+export const runPlannedTests = async (_options: {
+  plan: Extract<TestChangedPlan, { kind: 'run' }>;
+  write: (text: string) => void;
+  gate: () => Promise<() => void>;
+  run: (args: string[]) => Promise<number>;
+}): Promise<number> => {
+  throw new Error('not implemented');
+};
+
+/**
  * What the shell prints after the run: the lines the change added that the run's LCOV shows no test
  * ran, a branch not taken included, worded as green's uncovered-line check words them; nothing
  * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
