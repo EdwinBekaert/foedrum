@@ -66,8 +66,8 @@ export const graphGit = (
   };
 
   /**
-   * git's refusal of `rev`, which `arg` names, as rev-list words it for the forms the commit count
-   * sends: a range from a commit, a range to a ref, and an exclusion read from stdin.
+   * git's refusal of `rev`, which `arg` names, as rev-list words it for a range from a commit, a
+   * range to a ref, and a full sha outside a range.
    */
   const unknown = (arg: string, rev: string, lower: boolean, piped: boolean): GitResult => {
     if (arg.includes('..')) {
@@ -76,7 +76,7 @@ export const graphGit = (
         ? bad(arg)
         : fatal(`ambiguous argument '${arg}': unknown revision or path not in the working tree.`);
     }
-    return piped && arg.startsWith('^') && isFullSha(rev) ? fatal(`bad object ${rev}`) : bad(rev);
+    return isFullSha(rev) ? fatal(`bad object ${rev}`) : bad(rev);
   };
 
   const revList = (args: readonly string[], stdin: string | undefined): GitResult => {
