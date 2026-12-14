@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ProcessOutcome } from '../../scripts/process-runner.ts';
+import type { ProcessOutcome, RunProcess } from '../../scripts/process-runner.ts';
 import {
   COMMIT_LOOKUP_MS,
   commitsThrough,
@@ -46,12 +46,7 @@ describe('isCommitThrough', () => {
 // what `answer` says for a hash it names.
 const runnerKnowing = (answer: Record<string, ProcessOutcome> = {}) => {
   const calls: { file: string; args: string[]; cwd: string; timeoutMs: number | undefined }[] = [];
-  const runProcess = async (
-    file: string,
-    args: string[],
-    cwd: string,
-    options?: { timeoutMs?: number },
-  ): Promise<ProcessOutcome> => {
+  const runProcess: RunProcess = async (file, args, cwd, options) => {
     calls.push({ file, args, cwd, timeoutMs: options?.timeoutMs });
     const sha = (args[2] ?? '').replace('^{commit}', '');
     return answer[sha] ?? { exitCode: sha === KNOWN ? 0 : 1, output: '' };
