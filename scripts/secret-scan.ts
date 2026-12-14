@@ -15,20 +15,20 @@ export const COMMIT_LOOKUP_MS = 10_000;
 
 /**
  * The commits among `shas`, asked of git in `cwd` through `runProcess`, one `git cat-file -e
- * <sha>^{commit}` each; a hash git could not answer for is not one.
+ * <sha>^{commit}` each, one at a time, since the text decides how many there are; a hash git
+ * could not answer for is not one.
  */
 export const commitsThrough =
   (runProcess: RunProcess, cwd: string) =>
   async (shas: readonly string[]): Promise<ReadonlySet<string>> => {
-    const answers = await Promise.all(
-      shas.map(async (sha) => {
-        const { exitCode } = await runProcess('git', ['cat-file', '-e', `${sha}^{commit}`], cwd, {
-          timeoutMs: COMMIT_LOOKUP_MS,
-        });
-        return exitCode === 0 ? [sha] : [];
-      }),
-    );
-    return new Set(answers.flat());
+    const commits = new Set<string>();
+    for (const sha of shas) {
+      const { exitCode } = await runProcess('git', ['cat-file', '-e', `${sha}^{commit}`], cwd, {
+        timeoutMs: COMMIT_LOOKUP_MS,
+      });
+      if (exitCode === 0) commits.add(sha);
+    }
+    return commits;
   };
 
 export interface RunDeps {
