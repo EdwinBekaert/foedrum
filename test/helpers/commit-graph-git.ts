@@ -22,12 +22,6 @@ export interface GraphCommit {
 }
 
 const done = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
-const bad = (rev: string): GitResult => ({
-  code: 128,
-  stdout: '',
-  stderr: `fatal: bad revision '${rev}'
-`,
-});
 
 /** The files a diff changes, in the order it names them. */
 const filesOf = (diff: string): string[] =>
@@ -60,7 +54,9 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
     if (verb === 'merge-base') {
       const [of = '', head = ''] = revs;
       const missing = [of, head].find((rev) => !graph.has(rev));
-      if (missing !== undefined) return bad(missing);
+      if (missing !== undefined) {
+        return { code: 128, stdout: '', stderr: `fatal: bad revision '${missing}'\n` };
+      }
       return { code: reach(head).has(of) ? 0 : 1, stdout: '', stderr: '' };
     }
 
