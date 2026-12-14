@@ -27,6 +27,7 @@ import { commands, type RegisteredCommand } from './commands.ts';
 import type { DoctorFacts } from './doctor.ts';
 import type { BranchReading } from './kept-branches.ts';
 import type { LensSource } from './lens-report.ts';
+import { printable } from './printable.ts';
 import type { ResolvedCommits, RewindCommit } from './rewind-commits.ts';
 import type { WaitMark } from './wait-mark.ts';
 
@@ -220,16 +221,6 @@ const NOTICE = [
   'Copyright (C) 2026 Edwin Bekaert. AGPL-3.0, no warranty.',
   'Source: https://github.com/EdwinBekaert/foedrum',
 ];
-
-// Every control character but the line feed, DEL and the C1 controls: model-written text in the
-// event log (a Stuck summary, a failure reason) must not move the cursor, rewrite earlier lines
-// or set the clipboard (OSC 52) when it is printed.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is its job
-const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
-
-/** The text with each control character but the line feed shown as a `\uXXXX` escape. */
-export const printable = (text: string): string =>
-  text.replace(CONTROL, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stderr: `${line}\n` });
 
