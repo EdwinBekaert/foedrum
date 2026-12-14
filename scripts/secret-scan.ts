@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { findSecrets, type IsCommit } from '../src/formats/secrets.ts';
+import type { RunProcess } from './process-runner.ts';
 
 export { findSecrets, type IsCommit, type SecretMatch } from '../src/formats/secrets.ts';
 
@@ -27,9 +28,23 @@ export const isCommitThrough =
 
 const isCommitHere = isCommitThrough(execFileSync);
 
+/** How long git may take to say whether one hash is a commit. */
+export const COMMIT_LOOKUP_MS = 10_000;
+
+/**
+ * The commits among `shas`, asked of git in `cwd` through `runProcess`, one `git cat-file -e
+ * <sha>^{commit}` each; a hash git could not answer for is not one.
+ */
+export const commitsThrough =
+  (_runProcess: RunProcess, _cwd: string) =>
+  async (_shas: readonly string[]): Promise<ReadonlySet<string>> => {
+    throw new Error('not implemented');
+  };
+
 export interface RunDeps {
   readFile: (file: string) => string;
-  isCommit: IsCommit;
+  /** The commits among the 40-character hexadecimal strings of the text. */
+  commits: (shas: readonly string[]) => Promise<ReadonlySet<string>>;
   out: (text: string) => void;
   err: (text: string) => void;
 }
