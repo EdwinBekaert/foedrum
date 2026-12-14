@@ -12,11 +12,11 @@ A hand session then ran a subset it picked, and a Brewery check step on Windows 
 - **One limit, 30,000 characters, on node's arguments joined by spaces** (`fitsCommandLine` in `scripts/check.ts`). It leaves room under 32,767 for node's own path and the quotes Windows adds to an argument with a space.
 - **It holds on every platform.** A run on Linux or macOS takes the same path as one on Windows, so a change behaves alike on a developer's machine, in CI and in a Brewery.
 - **Past it, every test file runs** through the glob node expands itself (`TEST_GLOB`), as a change that reaches them all already does (`withinCommandLine`). Past about 900 of the suite's files, the whole suite costs little more than the files reached.
-- **The run says why.** `npm run check` writes `Every test file runs, without coverage: the <n> test files the change reaches make a command line longer than 30000 characters`. `node scripts/test-changed.ts` writes `Every test file runs: <why>.` before the run, and does the same for any other reason every test file runs.
+- **The run says why.** `npm run check` writes `Every test file runs, without coverage: the <n> test files the change reaches make a command line longer than 30000 characters`, or `with its coverage in lcov.info` in place of `without coverage` when `--base` asks for coverage. `node scripts/test-changed.ts` writes `Every test file runs: <why>.` before the run, and does the same for any other reason every test file runs.
 - `npm run check` and `scripts/test-changed/core.ts` take the limit from one function, so the two cannot drift.
 
 ## Consequences
-- A change that reaches more than about 900 test files runs the whole suite locally, which takes longer but gives a real result; CI already runs every test file on every pull request.
+- A change that reaches more than about 900 test files runs the whole suite, which takes longer but starts. A Brewery check step gets a real result within its deadline. A hand session's `npm run check` keeps its 300 s step deadline, which the whole suite passes on a laptop running several sessions: such a session runs the files it changed, each alone, as `.claude/rules/hand-sessions.md` says for a change that reaches every test file, and CI runs every test file on every pull request.
 - A Brewery check step that failed with `spawn ENAMETOOLONG` now runs the whole suite. Nothing stored changes.
 - The limit is measured on node's arguments, not on the whole command line the operating system builds; the margin covers the difference.
 
