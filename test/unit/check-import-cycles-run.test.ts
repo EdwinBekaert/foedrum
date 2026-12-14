@@ -1,7 +1,7 @@
 // The import-cycle guard's command without the process, on the folders under
 // test/fixtures/import-cycles/: ring/ holds a ring of three, one of which also loads a leaf outside
-// it, with a tail, and a module that loads itself; clean/ a module whose way back is an import
-// type. The matching is tested in check-import-cycles.test.ts, and the real src/ is read by the
+// it, with a tail, and a module that loads itself; single/ one ring of two; clean/ a module whose
+// way back is an import type. The matching is tested in check-import-cycles.test.ts, and the real src/ is read by the
 // guard step of `npm run check`.
 
 import assert from 'node:assert/strict';
@@ -20,6 +20,17 @@ const guard = (folder: string) => {
 describe('runCycleGuard', () => {
   it('exits 0 and writes nothing when the only way back is an import type', () => {
     assert.deepEqual(guard('clean'), { code: 0, lines: [] });
+  });
+
+  it('exits 1 for one ring alone', () => {
+    assert.deepEqual(guard('single'), {
+      code: 1,
+      lines: [
+        'src/a.ts and src/b.ts load each other: move what one of them needs into a module none of them loads, or import it with import type when it is only a type (ADR 1861)',
+        'src/a.ts:1 loads src/b.ts',
+        'src/b.ts:1 loads src/a.ts',
+      ],
+    });
   });
 
   it('exits 1 with a line per ring naming its modules, then a line per edge inside it', () => {

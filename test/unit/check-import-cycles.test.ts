@@ -60,6 +60,16 @@ describe('ringsOf', () => {
     );
   });
 
+  it('sorts the rings by their first module, whichever closes first', () => {
+    assert.deepEqual(
+      ringsOf(graph({ 'x.ts': ['y.ts'], 'y.ts': ['x.ts'], 'a.ts': ['b.ts'], 'b.ts': ['a.ts'] })),
+      [
+        ['a.ts', 'b.ts'],
+        ['x.ts', 'y.ts'],
+      ],
+    );
+  });
+
   it('finds a module that loads itself', () => {
     assert.deepEqual(ringsOf(graph({ 'a.ts': ['a.ts', 'b.ts'], 'b.ts': [] })), [['a.ts']]);
   });
@@ -109,6 +119,13 @@ describe('loadedBy', () => {
       loadedBy(
         "import type { A } from './a.ts';\nimport type B from './b.ts';\nexport type { C } from './c.ts';\n",
       ),
+      [],
+    );
+  });
+
+  it('leaves out import type * as and export type * from', () => {
+    assert.deepEqual(
+      loadedBy("import type * as ns from './n.ts';\nexport type * from './m.ts';\n"),
       [],
     );
   });
