@@ -48,7 +48,7 @@ export function changeInput(
   regression: readonly RegressionTests[],
 ): PromptInput {
   const lists = regression.map(({ step, names }) => {
-    const items = names.map((name) => `- ${name.replace(/\s+/g, ' ').trim()}\n`);
+    const items = names.map((name) => `- ${flatLine(name)}\n`);
     return `The tests step ${step} named as regression tests, which pass before the change:\n${items.join('')}\n`;
   });
   const text = `The commits after ${since}, up to HEAD:
