@@ -27,6 +27,7 @@ export interface Read {
 const LAZY_FETCH_OFF = 'warning: lazy fetching disabled; some objects may not be available';
 
 const ok = (stdout = ''): GitResult => ({ code: 0, stdout, stderr: '' });
+const unexpected: GitResult = { code: 2, stdout: '', stderr: 'unexpected call' };
 
 const diffOf = ({ file, added }: HistoryCommit): string =>
   file === undefined
@@ -62,7 +63,9 @@ export const mergedHistoryGit = (commits: readonly HistoryCommit[]) => {
       const asked = args.at(-1) ?? '';
       return args.includes('-e') && !byName.has(asked) ? { code: 1, stdout: '', stderr: '' } : ok();
     }
-    const range = args.slice(args.indexOf('--end-of-options') + 1);
+    const end = args.indexOf('--end-of-options');
+    if (end < 0) return unexpected;
+    const range = args.slice(end + 1);
     const missing = range.map((arg) => arg.replace(/^\^/, '')).find((sha) => !byName.has(sha));
     if (missing !== undefined) {
       return { code: 128, stdout: '', stderr: `fatal: bad object ${missing}\n` };
@@ -78,7 +81,7 @@ export const mergedHistoryGit = (commits: readonly HistoryCommit[]) => {
       const merges = shown.filter(({ parents }) => parents.length > 1);
       return ok(merges.map(({ sha, parents }) => `${sha} ${parents.join(' ')}\n`).join(''));
     }
-    if (args[0] !== 'log') return { code: 2, stdout: '', stderr: 'unexpected call' };
+    if (args[0] !== 'log') return unexpected;
     if (args.includes('--patch')) {
       const own = shown.filter(({ parents }) => parents.length < 2);
       reads.push({ kind: 'patches', shown: own.map(({ sha }) => sha) });
