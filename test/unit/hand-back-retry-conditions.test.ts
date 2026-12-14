@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { handBackInputOf, retryInputOf } from '../../src/brewers/attempt-plan.ts';
+import { handBackInputOf, retryInputOf } from '../../src/brewers/attempt-retries.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,

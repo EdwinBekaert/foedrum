@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { answerNoteOf } from '../../src/brewers/attempt-plan.ts';
+import { answerNoteOf } from '../../src/brewers/attempt-notes.ts';
 import { type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';

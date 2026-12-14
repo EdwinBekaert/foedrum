@@ -56,7 +56,7 @@ import { readFilesAt } from '../workspace/finding-files-git.ts';
 import { type Git, runGit } from '../workspace/git.ts';
 import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
-import { type AttemptSystemPrompt, outDocCopyOf } from './attempt-plan.ts';
+import { type AttemptSystemPrompt, outDocCopyOf } from './attempt-session.ts';
 import {
   type AttemptPermissions,
   attemptSettings,

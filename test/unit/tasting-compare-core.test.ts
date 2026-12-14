@@ -30,7 +30,7 @@ import {
   tableMarkdown,
   tasterLine,
 } from '../../scripts/tasting-compare/core.ts';
-import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';

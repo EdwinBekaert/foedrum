@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findingsRouteOf, rewindNoteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { rewindNoteOf } from '../../src/brewers/attempt-notes.ts';
+import { findingsRouteOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';

@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { startsAgainOf } from '../../src/brewers/attempt-plan.ts';
+import { startsAgainOf } from '../../src/brewers/attempt-notes.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { resumeOf } from '../../src/engine/session-resume.ts';

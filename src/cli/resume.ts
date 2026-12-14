@@ -11,7 +11,7 @@ import {
   modelOf,
   settingsFileOf,
   toolsOf,
-} from '../brewers/attempt-plan.ts';
+} from '../brewers/attempt-session.ts';
 import { attemptSettings } from '../brewers/attempt-settings.ts';
 import { isSessionId, resumeArgs } from '../brewers/claude-command.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';

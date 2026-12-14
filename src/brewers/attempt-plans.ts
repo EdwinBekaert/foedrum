@@ -1,6 +1,6 @@
 // The attempt plans' shell: for an attempt the driver started, it finds the brewer of its step,
 // reads git, the files and the issues the brewer's inputs need, and makes the settings file's
-// folder; attempt-plan.ts decides the plan. The rules are
+// folder; attempt-plan.ts and the pure modules its header names decide the plan. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
 import { createHash } from 'node:crypto';
@@ -94,51 +94,51 @@ import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attemp
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
 import {
+  type InputRead,
+  inputsOf,
+  keptOutDocOf,
+  type PlannedInput,
+  planLensInputs,
+} from './attempt-inputs.ts';
+import {
   answerNoteOf,
   answersOf,
-  attemptLimits,
+  decisionsOf,
+  rewindNoteOf,
+  startsAgainOf,
+} from './attempt-notes.ts';
+import { planAttempt } from './attempt-plan.ts';
+import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
+import {
   changeInput,
   changeStart,
   commitsOfLog,
-  decisionsOf,
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
-  failedCheckRouteOf,
-  findingsRouteOf,
-  groupOfStep,
-  handBackInputOf,
-  type InputRead,
-  inputsOf,
-  joinedRouteOf,
-  keptMergeInput,
-  keptOutDocOf,
   type LaterRound,
   type LeftOutCommit,
   LOG_COMMIT_MARK,
   leftOutInput,
   MAX_CHANGE_INPUT_BYTES,
-  MAX_ROUTE_INPUT_BYTES,
+  type RegressionTests,
+  type Reviewed,
+  roundBefore,
+} from './attempt-rounds.ts';
+import {
+  failedCheckRouteOf,
+  findingsRouteOf,
+  groupOfStep,
+  joinedRouteOf,
+  keptMergeInput,
   mergeBranchOf,
   metByRoute,
   noCommitAnswersOf,
-  outDocCopyOf,
-  type PlannedInput,
-  planAttempt,
-  planLensInputs,
-  type RegressionTests,
-  type Resumed,
-  type Reviewed,
-  retryInputOf,
-  rewindNoteOf,
-  roundBefore,
   routeInput,
   routeOf,
-  scanRetryOf,
-  settingsFileOf,
   startsAfterCommittedRound,
-  startsAgainOf,
-} from './attempt-plan.ts';
+} from './attempt-routes.ts';
+import { attemptLimits, outDocCopyOf, type Resumed, settingsFileOf } from './attempt-session.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from './claude-runner.ts';
 import {
   baseRules,
@@ -151,6 +151,7 @@ import {
   type RuleSource,
   ruleBlobs,
 } from './house-yeast.ts';
+import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput, RandomBytes } from './prompt.ts';
 import { sendBackChecks } from './send-back.ts';
 

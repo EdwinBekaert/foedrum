@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findingsRouteOf, type GroupOf } from '../../src/brewers/attempt-plan.ts';
+import { findingsRouteOf, type GroupOf } from '../../src/brewers/attempt-routes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';

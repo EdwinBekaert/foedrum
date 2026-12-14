@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { noCommitAnswersOf, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { noCommitAnswersOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import type { CommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { keptMergeInput, metByRoute } from '../../src/brewers/attempt-plan.ts';
+import { keptMergeInput, metByRoute } from '../../src/brewers/attempt-routes.ts';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
 import type { ScheduleRoute } from '../../src/schemas/events.ts';
 import type { MergeResult } from '../../src/schemas/store.ts';

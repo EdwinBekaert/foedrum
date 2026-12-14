@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { keptOutDocOf } from '../../src/brewers/attempt-plan.ts';
+import { keptOutDocOf } from '../../src/brewers/attempt-inputs.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';

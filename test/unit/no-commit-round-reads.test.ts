@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { failedCheckRouteOf, startsAfterCommittedRound } from '../../src/brewers/attempt-plan.ts';
+import { failedCheckRouteOf, startsAfterCommittedRound } from '../../src/brewers/attempt-routes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { StepBrewers } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';

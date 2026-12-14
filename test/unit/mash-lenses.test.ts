@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { modelOf } from '../../src/brewers/attempt-plan.ts';
+import { modelOf } from '../../src/brewers/attempt-session.ts';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';

@@ -25,7 +25,7 @@ import {
   tasterSetups,
   withoutLevels,
 } from '../../scripts/tasting-compare/real.ts';
-import { effortOf, modelOf } from '../../src/brewers/attempt-plan.ts';
+import { effortOf, modelOf } from '../../src/brewers/attempt-session.ts';
 import { claudeArgs } from '../../src/brewers/claude-command.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
