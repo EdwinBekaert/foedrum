@@ -5,25 +5,10 @@
 // The patterns are in src/formats/secrets.ts, which gravity readings share.
 
 import { readFileSync } from 'node:fs';
-import { findSecrets, type IsCommit } from '../src/formats/secrets.ts';
+import { findSecrets } from '../src/formats/secrets.ts';
 import { type RunProcess, spawnProcess } from './process-runner.ts';
 
 export { findSecrets, type IsCommit, type SecretMatch } from '../src/formats/secrets.ts';
-
-/**
- * IsCommit through `exec`, which runs `git cat-file -e <sha>^{commit}` the way execFileSync does:
- * a commit when it returns, not one when it throws.
- */
-export const isCommitThrough =
-  (exec: (file: string, args: string[], options: { stdio: 'ignore' }) => unknown): IsCommit =>
-  (sha) => {
-    try {
-      exec('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
 /** How long git may take to say whether one hash is a commit. */
 export const COMMIT_LOOKUP_MS = 10_000;
