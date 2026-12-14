@@ -1,6 +1,6 @@
 # 0463. A Taster reads the Gauger's tests before the code is written
 
-Date: 2026-11-28 · Status: Accepted · Amends [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (where Deep-brew reviews the Gauger's tests)
+Date: 2026-11-28 · Status: Accepted · Amends [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (where Deep-brew reviews the Gauger's tests) · Amended by [0493](0493-a-taster-of-the-gauger-s-tests-judges-them-against-the-order-and-lets-a-red-test-stand.md)
 
 ## Context
 Deep-brew and Nip write the tests first (`gauge`, proven by `red`), then the code (`implement`), and review everything once at the end. Nothing reviews the Gauger's tests before Cellarman builds on them. A finding on such a test arrives after the code, at Cellarman, who may not change a test the batch's base holds (ADR 0358) and can only send it back to the Gauger, once.

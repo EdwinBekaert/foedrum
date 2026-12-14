@@ -8,7 +8,7 @@ import type { AttemptReads, Receipt } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
 import type { Question } from '../schemas/step-outcome.ts';
-import type { Attempt, Proof, State, Taught } from './fold.ts';
+import type { Attempt, Proof, State, Step, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
@@ -186,7 +186,7 @@ export const innkeeperSources = (
   });
 
 /** The inputs of one attempt alone: a proof never reads its source's, so they are no change. */
-const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note']);
+const OWN_INPUTS = new Set(['retry', 'route', 'answers', 'rewind', 'answer-note', 'decisions']);
 
 /** A guidance proof's own change is its `recipes` input. */
 const GUIDANCE_OWN_INPUTS = new Set([...OWN_INPUTS, 'recipes']);
@@ -293,8 +293,41 @@ const latestProof = (
   return latest;
 };
 
-/** What the proof `ended` read or ran on that its source `ran` did not, as the mark names it. */
+/**
+ * What the source `ran` of `step` read: a resumed attempt's session holds what the attempts of it
+ * before read, so their reads count with its own, each once (ADR 1797c). None when the attempt that
+ * began the session recorded no read, as a limit stop leaves it: what the session first read is unknown.
+ */
+const readBy = (step: Step, ran: Finished): AttemptReads | undefined => {
+  const { read, session } = ran;
+  if (read === undefined || session?.resumes === undefined) return read;
+  const [began] = [...step.attempts.values()].flatMap((each) =>
+    each.phase !== 'scheduled' &&
+    each.session?.id === session.id &&
+    each.session.resumes === undefined
+      ? [each.read]
+      : [],
+  );
+  if (began === undefined) return undefined;
+  const earlier = [...step.attempts.values()].flatMap((each) =>
+    each.phase === 'finished' &&
+    each.attempt < ran.attempt &&
+    each.session?.id === session.id &&
+    each.read !== undefined
+      ? [each.read]
+      : [],
+  );
+  return {
+    ...read,
+    inputs: [...earlier.flatMap((each) => each.inputs), ...read.inputs],
+    comments: [...earlier.flatMap((each) => each.comments), ...read.comments],
+    rules: [...earlier.flatMap((each) => each.rules), ...read.rules],
+  };
+};
+
+/** What the proof `ended` read or ran on that its source `ran` of `step` did not, as the mark names it. */
 const changesAfter = (
+  step: Step,
   ran: Finished,
   ended: Finished,
   id: string,
@@ -302,10 +335,11 @@ const changesAfter = (
 ): string[] => {
   const was = modelOf(ran.receipt);
   const now = modelOf(ended.receipt);
+  const before = readBy(step, ran);
   return [
-    ...(ran.read === undefined || ended.read === undefined
+    ...(before === undefined || ended.read === undefined
       ? []
-      : changesOf(ran.read, ended.read, id, ownInputs)),
+      : changesOf(before, ended.read, id, ownInputs)),
     ...(was === undefined || now === undefined || was === now
       ? []
       : [`model was ${was}, now ${now}`]),
@@ -345,8 +379,9 @@ const markOf = (
   if (ended.outcome.kind === 'failed') return failedMark(ended.outcome.reason);
   if (ended.outcome.kind === 'needs_input') return NO_RESULT;
   const { batch, step, attempt } = proof.source;
-  const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
-  if (ran?.phase !== 'finished') return undefined;
+  const sourceStep = state.batches.get(batch)?.steps.get(step);
+  const ran = sourceStep?.attempts.get(attempt);
+  if (sourceStep === undefined || ran?.phase !== 'finished') return undefined;
   const before = troubleOf(ran.receipt);
   const again =
     (ended.handover ?? []).some((line) => ran.handover?.includes(line)) ||
@@ -355,7 +390,7 @@ const markOf = (
     again ? 'proof: mistake again' : 'proof: mistake gone',
     ...(ended.receipt === undefined ? [] : [counted(ended.receipt.turns, 'turn')]),
   ].join(', ');
-  return withChanges(head, changesAfter(ran, ended, id, OWN_INPUTS));
+  return withChanges(head, changesAfter(sourceStep, ran, ended, id, OWN_INPUTS));
 };
 
 /** A recipe's name on one line, cut and kept free of secrets: a model's text, or a person's typing. */
@@ -386,8 +421,9 @@ const guidanceMarkOf = (
   const { ended, proof } = latest;
   if (ended.outcome.kind === 'failed') return failedMark(ended.outcome.reason);
   const { batch, step, attempt } = proof.source;
-  const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
-  if (ran?.phase !== 'finished') return undefined;
+  const sourceStep = state.batches.get(batch)?.steps.get(step);
+  const ran = sourceStep?.attempts.get(attempt);
+  if (sourceStep === undefined || ran?.phase !== 'finished') return undefined;
   const now = suggestionOf(ended.outcome);
   const was = suggestionOf(ran.outcome);
   if (now === undefined || was === undefined) return undefined;
@@ -403,7 +439,7 @@ const guidanceMarkOf = (
     switched === undefined
       ? `proof: now suggests ${shown}, ${now === was ? 'same as before' : `was ${recipeShown(was)}`}`
       : `proof: now suggests ${shown}, ${now === switched.recipe ? '' : `not ${recipeShown(switched.recipe)}, `}the recipe the person switched to`;
-  return withChanges(head, changesAfter(ran, ended, id, GUIDANCE_OWN_INPUTS));
+  return withChanges(head, changesAfter(sourceStep, ran, ended, id, GUIDANCE_OWN_INPUTS));
 };
 
 /**

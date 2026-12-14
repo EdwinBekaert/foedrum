@@ -46,7 +46,7 @@ const ROWS: Row[] = [
   },
   {
     reader: 'countCommits',
-    read: (git, id) => countCommits(git)(clone, branch, id),
+    read: (git, id) => countCommits(git)(clone, branch, id, []),
     refusal: { kind: 'uncounted', reason: REFUSED },
   },
   {

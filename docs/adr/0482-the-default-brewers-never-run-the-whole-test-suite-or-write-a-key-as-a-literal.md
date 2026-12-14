@@ -1,6 +1,6 @@
 # 0482. The default brewers never run the whole test suite or write a key as a literal
 
-Date: 2026-11-30 · Status: Accepted · Amends [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (the Cellarman and the Gauger are told the retry's advice before their first attempt)
+Date: 2026-11-30 · Status: Accepted · Amends [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (the Cellarman and the Gauger are told the retry's advice before their first attempt) · Amended by [0541](0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md) and [1742](1742-the-credential-assignment-rule-reads-a-value-not-prose.md)
 
 ## Context
 The default brewers' prompts left three things to chance, and each cost a batch a run:

@@ -1,6 +1,6 @@
 # 0481. A rewind note passes a commit hash and follows a resume of its round
 
-Date: 2026-11-29 · Status: Accepted · Amends [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) (the note's secret filter passes a commit hash, its cut line names the note, and the round that gets it includes the attempt a resume schedules in its place)
+Date: 2026-11-29 · Status: Accepted · Amends [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) (the note's secret filter passes a commit hash, its cut line names the note, and the round that gets it includes the attempt a resume schedules in its place) · Amended by [0491](0491-a-findings-answer-is-kept-past-a-recipe-choice-and-a-resume-and-a-stop-that-offers-none-says-why.md) and [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md)
 
 ## Context
 [ADR 0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) gives the brewer of a rewound step the person's note, filtered line by line for secrets and cut to the route input's limit. The consultant's read of its pull request found four places where the note does not reach the brewer as meant:

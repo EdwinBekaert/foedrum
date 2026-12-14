@@ -1,6 +1,6 @@
 # 0520. The watch board names a batch's issue and pull requests on a line under its row
 
-Date: 2026-12-03 · Status: Accepted · Amends [0475](0475-the-watch-board-leads-with-the-brewery-issue-s-number-and-puts-a-batch-s-message-on-a-line-under-its-row.md) (the board shows no target issue beside a Brewery issue's number)
+Date: 2026-12-03 · Status: Accepted · Amends [0475](0475-the-watch-board-leads-with-the-brewery-issue-s-number-and-puts-a-batch-s-message-on-a-line-under-its-row.md) (the board shows no target issue beside a Brewery issue's number) · Amended by [0553](0553-the-watch-board-names-a-sub-order-s-parent-and-puts-pull-requests-on-a-line-of-their-own.md)
 
 ## Context
 [ADR 0475](0475-the-watch-board-leads-with-the-brewery-issue-s-number-and-puts-a-batch-s-message-on-a-line-under-its-row.md) led each row of `foedrum status --watch` with the Brewery issue's number and showed no target issue beside it, so the board's rows stayed short.

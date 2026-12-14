@@ -1091,8 +1091,28 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
-  it('refuses a round whose run places a test in a line the round added: it added a test', async () => {
+  it("proves a round on the Cellarman's code whose run places a test in a line the round added, naming the first round's red tests", async () => {
     const { end } = await prove({ ...round, ...wrote({ 'web.tap': olderTap(2) }) });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+
+  it('refuses a round whose run places a test in a line the round added and that started where the round before it ended, with no code between: regression test', async () => {
+    const { end } = await prove({
+      ...round,
+      ...wrote({ 'web.tap': olderTap(2) }),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...attemptStartedAt('gauge', 2, tipOf(1), {
+          route: { from: 'implement', why: 'findings' },
+        }),
+        ...redStarted,
+      ],
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${tipOf(1)}..${tipOf(2)}`]: roundDiff,
+      },
+    });
     assert.deepEqual(end.ending, green);
   });
 
@@ -1131,7 +1151,7 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.deepEqual(end.ending, green);
   });
 
-  it('refuses a round that removed a line the first round added, which may weaken its red tests', async () => {
+  it("proves a findings-routed round on the Cellarman's code that corrected a line the first round added by passing, naming the first round's red tests", async () => {
     const added = '  assert.equal(add(1, 2), 3);';
     const first = [
       'diff --git a/test/old.test.mjs b/test/old.test.mjs',
@@ -1147,10 +1167,10 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
       diffs: {
         ...round.diffs,
         [`${start}..${tipOf(1)}`]: first,
-        [`${roundStart}..${tipOf(2)}`]: edit(added, '  assert.ok(true);', 5),
+        [`${roundStart}..${tipOf(2)}`]: edit(added, '  assert.equal(add(1, 2), 4);', 5),
       },
     });
-    assert.deepEqual(end.ending, green);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
   });
 
   it("proves a round on the Cellarman's code that changed nothing by passing, naming the first round's red tests", async () => {
@@ -1443,12 +1463,12 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
       assert.deepEqual(end.ending, green);
     });
 
-    it('refuses a round whose run places a test in a line the round added: regression test', async () => {
+    it("proves a round whose run places a test in a line the round added, naming the run before's red tests", async () => {
       const { end } = await prove({
         ...around,
         ...webWrote(passingAt(['test/old.test.mjs', 2], ['test/older.test.mjs', 1])),
       });
-      assert.deepEqual(end.ending, green);
+      assert.deepEqual(end.ending, shownBy);
     });
 
     it('refuses a round that changed nothing when its run shows a load error: regression test', async () => {
@@ -1502,5 +1522,229 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
       });
       assert.deepEqual(end.ending, green);
     });
+  });
+});
+
+// A findings route sends the Gauger back to a round that starts on the code. The tests it adds pass
+// there, as a survivor's test does on correct code, so the proof asks for no failing test of them.
+describe('createMappedProof: a Gauger round on code that added a test (ADR 1798b)', () => {
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  const sentBackBy = (from: string) => [
+    ...ordered,
+    ...firstRound,
+    ...attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'findings' } }),
+    ...redStarted,
+  ];
+  const survivorTest = 'test/survivor.test.mjs';
+  /** A passing run: the first round's test in its file, and the survivor's test in the round's. */
+  const passingRun = (...more: string[]): string =>
+    [
+      'TAP version 13',
+      ...more,
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      'ok 2 - kills the mutant',
+      '  ---',
+      `  location: '${survivorTest}:1:1'`,
+      '  ...',
+      '1..2',
+    ].join('\n');
+  const around = (roundChange: string) => ({
+    cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${roundStart}..${tipOf(2)}`]: roundChange,
+      [`${start}..${tipOf(2)}`]: changing('test/add.test.mjs') + roundChange,
+    },
+    atBase: nul('README.md'),
+    runs: { 'npm test': { exitCode: 0 } },
+  });
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+  for (const from of ['mutants', 'implement']) {
+    it(`proves a round the findings route of ${from} sent back that added a test file, by passing, naming the first round's red tests`, async () => {
+      const { end } = await prove({
+        ...around(changing(survivorTest)),
+        ...wrote({ 'web.tap': passingRun() }),
+        events: sentBackBy(from),
+      });
+      assert.deepEqual(end.ending, shownBy);
+    });
+  }
+
+  it('refuses such a round that also changed code: regression test', async () => {
+    const { end } = await prove({
+      ...around(changing(survivorTest) + changing('src/add.mjs')),
+      ...wrote({ 'web.tap': passingRun() }),
+      events: sentBackBy('mutants'),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a round whose added test is skipped', async () => {
+    const skipped = passingRun().replace(
+      'ok 2 - kills the mutant',
+      'ok 2 - kills the mutant # SKIP',
+    );
+    const { end } = await prove({
+      ...around(changing(survivorTest)),
+      ...wrote({ 'web.tap': skipped }),
+      events: sentBackBy('mutants'),
+    });
+    assert.deepEqual(
+      end.ending,
+      refusal(
+        `test "kills the mutant" is skipped at ${survivorTest}:1, a line the step added, so it proves nothing`,
+      ),
+    );
+  });
+
+  it('refuses such a round whose run shows a load error: regression test', async () => {
+    const { end } = await prove({
+      ...around(changing(survivorTest)),
+      ...wrote({
+        'web.tap': passingRun(
+          "# SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+        ),
+      }),
+      events: sentBackBy('mutants'),
+    });
+    assert.deepEqual(
+      end.ending,
+      loadError(
+        "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      ),
+    );
+  });
+
+  it('refuses such a round that changed a test file of a kind whose run passed: regression test', async () => {
+    const slow = {
+      kind: 'slow',
+      paths: ['it/**'],
+      coverage: { format: 'lcov' as const, path: 'it/lcov.info' },
+    };
+    const kindTest = 'it/a.test.mjs';
+    const line = `npm run slow -- ${kindTest}`;
+    const firstTestOnly = [
+      'TAP version 13',
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      '1..1',
+    ].join('\n');
+    const { end } = await prove({
+      ...around(changing(kindTest)),
+      ...wrote({ 'web.tap': firstTestOnly, 'it/lcov.info': '' }),
+      maps: {
+        [start]: mapOf({ ...web, kinds: [slow] }),
+        [redStart]: mapOf({ ...web, kinds: [slow] }),
+      },
+      checks: { ...repository, kinds: { slow: 'npm run slow -- {files}' } },
+      runs: { 'npm test': { exitCode: 0 }, [line]: { exitCode: 0 } },
+      events: sentBackBy('mutants'),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses a round that added a test and started where the round before it ended, with no code between: regression test', async () => {
+    const { end } = await prove({
+      ...around(changing(survivorTest)),
+      ...wrote({ 'web.tap': passingRun() }),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...attemptStartedAt('gauge', 2, tipOf(1), { route: { from: 'mutants', why: 'findings' } }),
+        ...redStarted,
+      ],
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${tipOf(1)}..${tipOf(2)}`]: changing(survivorTest),
+      },
+    });
+    assert.deepEqual(end.ending, green);
+  });
+});
+
+// A Gauger round that committed nothing: its tip is the commit its worktree started at, so its range
+// is empty. The proof reads it as ADR 1798b says, so a round the end of which settles done with no
+// commit reaches a proof that holds: on code it is proven by passing; where no code lay between it
+// and the round before, it is proven red as any round that changed nothing.
+describe('createMappedProof: a Gauger round that committed nothing', () => {
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  /** The second round of the Gauger as `attemptStartedAt` plays it, ended at the commit it started at. */
+  const committedNothing = (at: string, from: string): Event[] =>
+    attemptStartedAt('gauge', 2, at, { route: { from, why: 'findings' } }).map((event) =>
+      event.type === 'step.finished' ? { ...event, tip: at } : event,
+    );
+  const eventsAt = (at: string, from = 'mutants'): Event[] => [
+    ...ordered,
+    ...firstRound,
+    ...committedNothing(at, from),
+    ...redStarted,
+  ];
+  const passingRun = [
+    'TAP version 13',
+    'ok 1 - adds two numbers',
+    '  ---',
+    "  location: 'test/add.test.mjs:1:1'",
+    '  ...',
+    '1..1',
+  ].join('\n');
+  const around = (at: string) => ({
+    cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${at}..${at}`]: '',
+    },
+    atBase: nul('README.md'),
+    ...wrote({ 'web.tap': passingRun }),
+    runs: { 'npm test': { exitCode: 0 } },
+  });
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+  for (const from of ['mutants', 'taste', 'implement']) {
+    it(`regression test: is proven by passing when it started on the code the findings route of ${from} sent it back to, naming the first round's red tests`, async () => {
+      const { end } = await prove({ ...around(roundStart), events: eventsAt(roundStart, from) });
+      assert.deepEqual(end.ending, shownBy);
+    });
+  }
+
+  it('regression test: is proven red when it started where the round before it ended, with no code between', async () => {
+    const { end } = await prove({
+      ...around(tipOf(1)),
+      events: eventsAt(tipOf(1)),
+      history: lineOf(start, tipOf(1)),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('regression test: is refused on code when its run shows a load error', async () => {
+    const loadErrorRun = [
+      'TAP version 13',
+      "# SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      '1..1',
+    ].join('\n');
+    const { end } = await prove({
+      ...around(roundStart),
+      ...wrote({ 'web.tap': loadErrorRun }),
+      events: eventsAt(roundStart),
+    });
+    assert.deepEqual(
+      end.ending,
+      loadError(
+        "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      ),
+    );
   });
 });

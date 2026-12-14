@@ -1,6 +1,6 @@
 # 0411. A Flight report calls equal passes the same and counts a run that measured nothing as not passed
 
-Date: 2026-11-17 · Status: Accepted · Amends [0404](0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md) (how its rule reads equal counts) and [0409](0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md) (the comparison it left to #1084)
+Date: 2026-11-17 · Status: Accepted · Amends [0404](0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md) (how its rule reads equal counts) and [0409](0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md) (the comparison it left to #1084) · Amended by [0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md), [0425](0425-the-flight-shows-tokens-by-kind-and-how-each-run-ended-beside-the-score.md) and [0445](0445-the-flight-report-shows-the-spread-of-the-runs-and-says-when-a-token-or-time-difference-is-within-it.md)
 
 ## Context
 ADR 0404 set the rule a report of two Flights follows: a difference only when one setup passes every run and the other at most one; anything else is "too close to call".

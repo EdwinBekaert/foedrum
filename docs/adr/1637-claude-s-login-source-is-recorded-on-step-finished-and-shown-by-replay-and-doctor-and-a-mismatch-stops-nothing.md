@@ -1,6 +1,6 @@
 # 1637. Claude's login source is recorded on step.finished and shown by replay and doctor, and a mismatch stops nothing
 
-Date: 2026-12-08 · Status: Accepted · Amends [0116](0116-the-driver-records-each-attempt-s-session-and-claude-s-report-goes-on-step-finished.md) (the `claude` report holds the login source too) and [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the init event must carry the source) · Builds on [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)
+Date: 2026-12-08 · Status: Accepted · Amends [0116](0116-the-driver-records-each-attempt-s-session-and-claude-s-report-goes-on-step-finished.md) (the `claude` report holds the login source too) and [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the init event must carry the source) · Amended by [1657](1657-claude-s-login-source-is-optional-and-replay-and-doctor-say-login-not-recorded.md), [1671a](1671a-replay-and-doctor-do-not-show-claude-s-login.md) and [1671c](1671c-a-brewer-attempt-records-its-agent-and-no-login-source.md) · Builds on [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)
 
 ## Context
 Since ADR 1597 a Brewery picks its agent (`claude_sub`, `claude_api`), and `claude_api` adds an `apiKeyHelper` to each attempt's settings.

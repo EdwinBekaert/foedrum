@@ -1,6 +1,6 @@
 # 1612. The Gauger is given the older test files its change reaches
 
-Date: 2026-12-07 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (the Gauger finds the older tests the order changes: it is now given a list to start from)
+Date: 2026-12-07 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (the Gauger finds the older tests the order changes: it is now given a list to start from) · Amended by [1749](1749-the-older-tests-list-is-ranked-capped-and-says-when-it-cannot-be-built.md)
 
 ## Context
 [ADR 0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) makes an older test the order changes the Gauger's to update, in its red commit, and the tests guard refuses any change the Cellarman makes to such a file.

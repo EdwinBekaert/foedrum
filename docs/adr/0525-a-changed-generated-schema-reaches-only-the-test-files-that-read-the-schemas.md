@@ -1,6 +1,6 @@
 # 0525. A changed generated schema reaches only the test files that read the schemas
 
-Date: 2026-12-03 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) and [0515](0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md) (a change to a file under `schemas/` reaches the test files that read the generated schemas by path, where it reached every test file before).
+Date: 2026-12-03 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) and [0515](0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md) (a change to a file under `schemas/` reaches the test files that read the generated schemas by path, where it reached every test file before). · Amended by [1819](1819-a-changed-file-that-tests-read-by-path-reaches-only-the-test-files-that-name-it.md) and [1833](1833-a-change-to-a-schema-source-reaches-the-tests-that-read-the-generated-schemas.md)
 
 ## Context
 ADR 0241 made a change to any file that is not TypeScript outside the docs reach every test file, since tests read such files by path; ADR 0515 kept that rule.

@@ -1,6 +1,6 @@
 # 1798b. A Gauger round that starts on code and changes only tests, or nothing, is proven by passing
 
-Date: 2026-12-12 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round that changed nothing may be proven by passing) and [1639](1639-a-gauger-round-a-rewind-with-a-note-scheduled-is-proven-by-passing-when-it-only-updates-tests.md) (a rewind with no note may schedule such a round)
+Date: 2026-12-12 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round that changed nothing may be proven by passing) and [1639](1639-a-gauger-round-a-rewind-with-a-note-scheduled-is-proven-by-passing-when-it-only-updates-tests.md) (a rewind with no note may schedule such a round) · Amended by [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md)
 
 ## Context
 ADR 1798a gives each Gauger round its own range, so the code the Cellarman wrote between two rounds is in none.

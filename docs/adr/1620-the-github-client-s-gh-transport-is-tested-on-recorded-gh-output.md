@@ -1,6 +1,6 @@
 # 1620. The GitHub client's gh transport is tested on recorded gh output
 
-Date: 2026-12-07 · Status: Accepted · Amends [0073](0073-github-only-through-gh-s-own-login.md) (the client tests through the real `gh` against a local fake GitHub in `test/integration/github-gh.test.ts`) and [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (`github-gh.test.ts` as one of the two places `gh` runs for real)
+Date: 2026-12-07 · Status: Accepted · Amends [0073](0073-github-only-through-gh-s-own-login.md) (the client tests through the real `gh` against a local fake GitHub in `test/integration/github-gh.test.ts`) and [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (`github-gh.test.ts` as one of the two places `gh` runs for real) · Amended by [1644](1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)
 
 ## Context
 `test/integration/github-gh.test.ts` ran the GitHub client (`createGitHubClient`, `src/github/client.ts`) through the real `gh` against the local fake GitHub of `test/integration/fake-github-over-gh.ts`, with a synthetic login in a `GH_CONFIG_DIR` of its own (ADR 0073).

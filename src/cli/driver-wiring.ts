@@ -14,6 +14,7 @@ import { mutated } from '../checks/mutant-run.ts';
 import { needsTestMap } from '../checks/red-proof.ts';
 import { checksEnv } from '../checks/setup.ts';
 import { surveyed } from '../checks/survey.ts';
+import { claimed as survivorClaims } from '../checks/survivor-claims.ts';
 import { addedUnmeasured, refusalCommit, sensitivePathsOf, testMaps } from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
@@ -671,10 +672,24 @@ export const wireDriver = async (
           testRun: checks.testRun,
           clock,
         });
+  // A brewer's claim that a test file catches a survivor runs the mutant in a scratch tree too.
+  const claiming =
+    commitTree === undefined
+      ? mutating
+      : survivorClaims({
+          runner: mutating,
+          state,
+          git: shell.git,
+          clone,
+          testMap: mapAt,
+          tree: (repo) => commitTree(repositoryCalled(repo)),
+          testRun: checks.testRun,
+          clock,
+        });
   // A Taster's findings that name a place the Gauger's tests guard keeps go back to the Gauger, in
   // the recipe the attempt was scheduled under (docs/design/checks/red-proof.md).
   const brewer = markGaugerFindings({
-    runner: mutating,
+    runner: claiming,
     keptOf: keptTestsReader({
       state,
       provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),

@@ -30,6 +30,7 @@ import type {
   StuckOption,
   StuckReason,
   Surface,
+  SurvivorAnswer,
   UnreportedTests,
   Usage,
   WaitCondition,
@@ -223,7 +224,7 @@ export type Attempt =
       outcome: StepOutcome;
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       outDoc?: true;
-      /** The tip of the branch it succeeded on, where its step's commits end. */
+      /** The tip of the branch it succeeded or ended blocked on findings on, where its step's commits end. */
       tip?: string;
       usage?: Usage;
       /** A check step's gravity readings, or a brewer's setup's. */
@@ -252,6 +253,8 @@ export type Attempt =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** The claims of its out doc that a test file catches a survivor, with what the engine found. */
+      survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
       baselines?: readonly BaselineRecord[];
     };
@@ -561,6 +564,15 @@ export interface Fixed {
   word?: 'context' | 'call' | 'engine';
 }
 
+/**
+ * A note a person gave the batch with an answer or with a rewind: what they decided, which every
+ * later attempt of the batch reads as settled (ADR 1832).
+ */
+export interface Decision {
+  note: string;
+  with: 'answer' | 'rewind';
+}
+
 export interface Rewind {
   toStepId: string;
   by: string;
@@ -751,6 +763,8 @@ export interface Batch {
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it (ADR 0345). */
   endShown?: true;
   rewinds: readonly Rewind[];
+  /** The notes of its answers and rewinds, in the order they came; absent while none had one. */
+  decisions?: readonly Decision[];
   /** What its latest answer to a findings stop sent back for a fix; absent before one. */
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
@@ -1085,6 +1099,11 @@ export interface State {
   ranks: ReadonlyMap<string, Rank>;
   /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
+  /**
+   * Every system map entry recorded, by `mapEntryKey`: the entry an attempt's `read.maps` names,
+   * which `systemMap` no longer holds once the base moved (ADR 1797a). Absent before the first.
+   */
+  mapHistory?: ReadonlyMap<string, SystemMapEntry>;
   /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
 }
@@ -1101,6 +1120,10 @@ export const emptyState: State = {
   ranks: new Map(),
   systemMap: new Map(),
 };
+
+/** The key of the system map entry of `repo` at its base commit `commit`: a sha holds no `@`. */
+export const mapEntryKey = (repo: string, commit: string): string =>
+  `${repo.toLowerCase()}@${commit}`;
 
 /** The key of an order's pause: its repository in lower case (GitHub's are case-insensitive), and its issue. */
 export const orderKey = ({ issue, repo }: OrderRef): string =>
@@ -1469,10 +1492,11 @@ function apply(state: State, event: Event): State {
       );
     }
     case 'attempt.read': {
-      const { brewer, inputs, comments, rules } = event;
+      const { brewer, inputs, comments, rules, maps } = event;
       return updateAttempt(state, event, (current) => {
         if (current.phase !== 'started') throw attemptError(event, 'is not started');
-        return { ...current, read: { brewer, inputs, comments, rules } };
+        const read = { brewer, inputs, comments, rules, ...(maps === undefined ? {} : { maps }) };
+        return { ...current, read };
       });
     }
     case 'proof.chosen': {
@@ -1525,6 +1549,9 @@ function apply(state: State, event: Event): State {
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
+          ...(event.survivorAnswers === undefined
+            ? {}
+            : { survivorAnswers: event.survivorAnswers }),
           ...(event.baselines === undefined ? {} : { baselines: event.baselines }),
         };
       });
@@ -1604,9 +1631,10 @@ function apply(state: State, event: Event): State {
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
-      const resolved = updateBatch(state, event.batchId, (batch) =>
-        resolving(batch, { command: action, by, via }),
-      );
+      const resolved = updateBatch(state, event.batchId, (batch) => ({
+        ...resolving(batch, { command: action, by, via }),
+        ...decided(batch, note, 'answer'),
+      }));
       // A retry of a batch Stuck on routing waits to be routed again.
       const lifted = setLane(
         withoutItsFailingMark(resolved, event.batchId),
@@ -1781,7 +1809,11 @@ function apply(state: State, event: Event): State {
     }
     case 'system.mapped': {
       const { repo, commit, entry } = event;
-      return { ...state, systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }) };
+      return {
+        ...state,
+        systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }),
+        mapHistory: put(state.mapHistory ?? new Map(), mapEntryKey(repo, commit), entry),
+      };
     }
     case 'batch.rewound': {
       const { batchId, toStepId, by, via, shas, note } = event;
@@ -1789,6 +1821,7 @@ function apply(state: State, event: Event): State {
         const attempt = nextAttemptOf(stepOf(batch, toStepId));
         return {
           ...resolving(batch, { command: 'rewind', toStepId, by, via }),
+          ...decided(batch, note, 'rewind'),
           lane: { kind: 'brewing' },
           rewinds: [
             ...batch.rewinds,
@@ -2353,6 +2386,14 @@ const withFindingsAnswer = (
   };
 };
 
+/** `batch`'s decisions with `note` added when there is one, from an answer or a rewind. */
+const decided = (
+  batch: Batch,
+  note: string | undefined,
+  given: Decision['with'],
+): Pick<Batch, 'decisions'> =>
+  note === undefined ? {} : { decisions: [...(batch.decisions ?? []), { note, with: given }] };
+
 /** `batch` with `stepId` added to or taken out of its skipped steps; none is kept as absent. */
 function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
   const steps = new Set(batch.skipped);
@@ -2461,7 +2502,7 @@ function setLane(state: State, batchId: string, lane: Lane): State {
  * `batch` started at `commit` in `repo` unless it has a start there already: its first attempt
  * there, until the first that succeeded replaces it.
  */
-const startAt = (
+export const startAt = (
   batch: Batch,
   { repo, commit }: { repo: string; commit: string },
   succeeded: boolean,

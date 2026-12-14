@@ -92,11 +92,13 @@ export const heardUpTo = (
 
 /**
  * What a prove attempt reads of its source's issue: the comments up to id `heardUpTo`, the highest
- * its source attempt heard (none when 0), and the issue as a person's continue approved it for that
- * proof alone, up to `approvedUpTo`.
+ * its source attempt heard (none when 0), those made by `heardBefore` (ms since the epoch) when the
+ * session began with a limit stop, and the issue as a person's continue approved it for that proof
+ * alone, up to `approvedUpTo`.
  */
 export interface ProofReads {
   heardUpTo: number;
+  heardBefore?: number | undefined;
   approvedUpTo: string | undefined;
 }
 
@@ -233,6 +235,13 @@ export const createOrderCheck =
     const heard =
       proof === undefined
         ? read
-        : { ...read, comments: read.comments.filter(({ id }) => id <= proof.heardUpTo) };
+        : {
+            ...read,
+            comments: read.comments.filter(
+              ({ id, created }) =>
+                id <= proof.heardUpTo ||
+                (proof.heardBefore !== undefined && Date.parse(created) <= proof.heardBefore),
+            ),
+          };
     return changesSince(heard, approval, login);
   };

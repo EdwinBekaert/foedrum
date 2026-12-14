@@ -22,9 +22,17 @@ import type {
   StreamOptions,
   StreamResult,
 } from '../../src/platform/processes.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { PathsChanged } from '../../src/workspace/attempt-commits-git.ts';
+import {
+  scheduledAttempt,
+  startedAttempt,
+  succeededAttempt,
+} from '../helpers/commit-round-events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { stepLimits } from '../helpers/step-limits.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');
 const fixture = (file: string): string[] =>
@@ -74,7 +82,7 @@ const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
   },
   permissions: { allow: ['Read'], deny: [], sandbox: false },
   settingsFile: '/work/attempt/settings.json',
-  commits: { clone: '/work/clone.git', branch: 'foedrum/21-1/implement/1' },
+  commits: { clone: '/work/clone.git', branch: 'foedrum/21-1/implement/1', baseMerges: [] },
   sendBack,
   ...more,
 });
@@ -419,5 +427,135 @@ describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
       output: { status: 'done', summary: 'Implemented', assumptions: [] },
     });
     assert.equal(end.receipt?.resumed, undefined);
+  });
+});
+
+// A Cellarman's round that commits nothing is held by his quick checks on the tip of his branch;
+// the limits are the real ones the plan gives a round of the default deep-brew recipe.
+describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
+  const BASE = 'a'.repeat(40);
+  const TESTS = 'b'.repeat(40);
+  const FIRST = 'c'.repeat(40);
+  const head: Event[] = [
+    eventBuilders['batch.ordered']({
+      batchId: 'b1',
+      order: { issue: 100 },
+      routeBy: '2026-12-31T00:00:00.000Z',
+    }),
+    recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
+    scheduledAttempt('gauge', 1),
+    startedAttempt('gauge', 1, BASE),
+    succeededAttempt('gauge', 1, TESTS),
+    scheduledAttempt('red', 1),
+    startedAttempt('red', 1, TESTS),
+    succeededAttempt('red', 1, undefined, true),
+    scheduledAttempt('taste-tests', 1),
+    startedAttempt('taste-tests', 1, TESTS),
+    succeededAttempt('taste-tests', 1),
+  ];
+  const cellarmanLimits = stepLimits(
+    [...head, scheduledAttempt('implement', 1), startedAttempt('implement', 1, TESTS)],
+    'implement',
+    1,
+  );
+  const cellarman: AttemptStart = {
+    ref: { batchId: '21-1', stepId: 'implement', attempt: 1 },
+    limits: cellarmanLimits,
+  };
+  const nothing: CommitsSeen = { kind: 'counted', count: 0 };
+  const said = outDoc({ status: 'done', summary: 'Nothing to change' });
+
+  it('runs the quick checks on his tip, and ends done when they pass', async () => {
+    // Git lists no changed file for a round with no commit: lint and format have no file to read.
+    const { starts, checked, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+    });
+    const end = await runner.start(cellarman).ended;
+    assert.equal(starts.length, 1);
+    assert.deepEqual(
+      checked.map(({ command }) => command.split(' ')[0]),
+      ['tsc', 'node'],
+    );
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('keeps the divergence stop when a check fails on his tip', async () => {
+    const { checked, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+      failing: (command) => command.startsWith('node'),
+    });
+    const end = await runner.start(cellarman).ended;
+    assert.deepEqual(
+      checked.map(({ command }) => command.split(' ')[0]),
+      ['tsc', 'node'],
+    );
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'divergence',
+      summary: `the out doc says done, but the brewer made no commit since ${TESTS.slice(0, 7)}: Nothing to change`,
+    });
+  });
+
+  it('hands the failed check on his tip to the end as its one reading, and sends him back no more', async () => {
+    const { starts, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+      failing: (command) => command.startsWith('node'),
+    });
+    const end = await runner.start(cellarman).ended;
+    assert.equal(starts.length, 1);
+    assert.equal(end.readings?.length, 1, JSON.stringify(end.readings));
+    const [reading] = end.readings ?? [];
+    assert.ok(reading?.result === 'exited', JSON.stringify(reading));
+    assert.equal(reading.check, 'test');
+    assert.equal(reading.exitCode, 1);
+    assert.match(reading.command, /^node /);
+    assert.match(reading.tail, /found a problem/);
+  });
+
+  it('regression test: sends him back once on a failing check when he made a commit', async () => {
+    const { starts, runner } = setup({
+      failing: (command) => command.startsWith('biome lint'),
+      outDocs: [said, outDoc({ status: 'done', summary: 'Fixed the lint' })],
+    });
+    const end = await runner.start(cellarman).ended;
+    assert.equal(starts.length, 2);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('regression test: runs no checks for a Finer that says nothing is to simplify and made no commit', async () => {
+    const fining = stepLimits(
+      [
+        ...head,
+        scheduledAttempt('implement', 1),
+        startedAttempt('implement', 1, TESTS),
+        succeededAttempt('implement', 1, FIRST),
+        scheduledAttempt('fine', 1),
+        startedAttempt('fine', 1, FIRST),
+      ],
+      'fine',
+      1,
+    );
+    const unchanged = outDoc({
+      status: 'done',
+      summary: 'Fined',
+      unchanged: 'The change is already as small as it does',
+    });
+    const { checked, runner } = setup({
+      commits: nothing,
+      outDocs: [unchanged],
+      failing: () => true,
+    });
+    const end = await runner.start({
+      ref: { batchId: '21-1', stepId: 'fine', attempt: 1 },
+      limits: fining,
+    }).ended;
+    assert.deepEqual(checked, []);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 });

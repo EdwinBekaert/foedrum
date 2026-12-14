@@ -1,6 +1,6 @@
 # 0268. The brewers that write a change get the house-yeast rules of every lens
 
-Date: 2026-10-30 · Status: Accepted · Amends [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (a brewer whose step has no lens gets the rules of every lens, within one budget, and the default Gauger and Cellarman ask for house yeast)
+Date: 2026-10-30 · Status: Accepted · Amends [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (a brewer whose step has no lens gets the rules of every lens, within one budget, and the default Gauger and Cellarman ask for house yeast) · Amended by [0437](0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md)
 
 ## Context
 House-yeast rules reached only the reviewer: the default Taster was the only default brewer with `"houseYeast": true` ([ADR 0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md)).

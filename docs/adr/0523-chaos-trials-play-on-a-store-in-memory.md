@@ -1,6 +1,6 @@
 # 0523. Chaos trials play on a store in memory
 
-Date: 2026-12-03 · Status: Accepted · Amends [0033](0033-chaos-tests-effects-found-by-key-and-leases-at-start.md) (the harness plays on an SQLite store in memory, not on a file), [0051](0051-chaos-runs-on-the-real-driver-with-two-drivers-and-a-terminal.md) (it chooses the in-memory database it set aside) and [0134](0134-the-red-proof-runs-once-the-review-drops-its-coverage-delta-and-property-and-chaos-run-on-one-leg-per-pull-request.md) (the chaos tests' platform edge is no longer the SQLite file)
+Date: 2026-12-03 · Status: Accepted · Amends [0033](0033-chaos-tests-effects-found-by-key-and-leases-at-start.md) (the harness plays on an SQLite store in memory, not on a file), [0051](0051-chaos-runs-on-the-real-driver-with-two-drivers-and-a-terminal.md) (it chooses the in-memory database it set aside) and [0134](0134-the-red-proof-runs-once-the-review-drops-its-coverage-delta-and-property-and-chaos-run-on-one-leg-per-pull-request.md) (the chaos tests' platform edge is no longer the SQLite file) · Amended by [1527](1527-the-driver-lock-s-real-process-tests-go-and-a-worker-thread-holds-the-lock-in-its-unit-test.md)
 
 ## Context
 ADR 0033 played the chaos harness on an SQLite file, closed after a kill and opened again by the restarted driver.

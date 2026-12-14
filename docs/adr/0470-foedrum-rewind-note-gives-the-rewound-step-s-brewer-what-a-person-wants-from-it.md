@@ -1,6 +1,6 @@
 # 0470. `foedrum rewind --note` gives the rewound step's brewer what a person wants from it
 
-Date: 2026-11-28 · Status: Accepted · Amends [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (one more input, after the route's, for the attempt a person's rewind schedules) and [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (what `rewind` records)
+Date: 2026-11-28 · Status: Accepted · Amends [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (one more input, after the route's, for the attempt a person's rewind schedules) and [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (what `rewind` records) · Amended by [0469](0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md), [0481](0481-a-rewind-note-passes-a-commit-hash-and-follows-a-resume-of-its-round.md) and [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md)
 
 ## Context
 `foedrum rewind <n> <step> <owner/name>=<commit>` takes a Stuck batch back to a step at a commit and records `batch.rewound` with the step and the commits ([ADR 0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md)). The step's next attempt is scheduled with no route, so [ADR 0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md)'s input does not reach it: the brewer is not told why a person sent the work back. A rewind to `implement` after a Taster's findings ran a Cellarman that did not know them, and the way out each time was a hand commit and a rewind past the fix.

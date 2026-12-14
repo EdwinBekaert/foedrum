@@ -1,6 +1,6 @@
 # 0458. The tests guard counts a line the proven step moved once
 
-Date: 2026-11-27 · Status: Accepted · Amends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (how many copies of a red line the tip must hold)
+Date: 2026-11-27 · Status: Accepted · Amends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (how many copies of a red line the tip must hold) · Amended by [0501](0501-a-line-main-changed-through-a-base-merge-is-not-the-attempt-s-to-keep.md)
 
 ## Context
 The guard `testsUnchanged` keeps the lines the proven step added to a separate test file. It asked the tip for as many copies of each as the file held where the step started plus the copies the step added. A copy the step itself removed was not taken off.

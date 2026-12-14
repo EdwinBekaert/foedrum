@@ -19,7 +19,10 @@ import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
 const redTree = '/work/acme.api/attempts/12-1/red/1';
 const testTap = `${redTree}/test.tap`;
 const baseCommit = 'a'.repeat(40);
-const roundStart = 'd'.repeat(40);
+/** Where the second round started: the first round's tip, with no code between the rounds. */
+const roundStart = tipOf(1);
+/** Where a second round that started on the Cellarman's code started. */
+const codeAt = 'd'.repeat(40);
 const deadlineAt = '2026-10-18T12:30:00.000Z';
 const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
 
@@ -31,8 +34,8 @@ const redStarted = attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2);
 const firstRound = attemptStartedAt('gauge', 1, baseCommit, {
   output: { tests: ['adds two numbers'], regressionTests: [] },
 });
-const sentBackBy = (from: string, why: 'findings' | 'failed' = 'findings') =>
-  attemptStartedAt('gauge', 2, roundStart, { route: { from, why } });
+const sentBackBy = (from: string, why: 'findings' | 'failed' = 'findings', at = roundStart) =>
+  attemptStartedAt('gauge', 2, at, { route: { from, why } });
 
 /** The Gauger's first round: a new test file. */
 const wholeDiff = [
@@ -224,7 +227,14 @@ const ownRewriteDiff = [
 const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
 const setup = ({
-  events = [...ordered, ...firstRound, ...sentBackBy('implement'), ...redStarted],
+  /** Where the second round's worktree started: git reads its change and its files from there. */
+  roundAt = roundStart,
+  events = [
+    ...ordered,
+    ...firstRound,
+    ...sentBackBy('implement', 'findings', roundAt),
+    ...redStarted,
+  ],
   cellarman = (_recipe: string, stepId: string) => stepId === 'implement',
   tap = green,
   roundAnswer = answer(roundDiff),
@@ -245,7 +255,7 @@ const setup = ({
   /** The paths the red proof read at the round's start, in order. */
   startReads = [] as string[],
   /** The history git answers `merge-base --is-ancestor` from: the first round, then the second. */
-  history = lineOf(baseCommit, tipOf(1), roundStart, tipOf(2)) as Parents,
+  history = lineOf(...new Set([baseCommit, tipOf(1), roundAt, tipOf(2)])) as Parents,
 } = {}) => {
   const filesAtStart: Record<string, string | undefined> = {
     'test/add.test.mjs': unrelatedAtStart,
@@ -253,9 +263,9 @@ const setup = ({
   };
   const reading: Git = (_cwd, args) => {
     // A file read at the round's start, as `<commit>:<path>` whatever the git command that reads it.
-    const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
+    const startRead = args.find((arg) => arg.startsWith(`${roundAt}:`));
     if (startRead !== undefined) {
-      const path = startRead.slice(roundStart.length + 1);
+      const path = startRead.slice(roundAt.length + 1);
       startReads.push(path);
       const text = filesAtStart[path];
       return Promise.resolve(
@@ -263,7 +273,7 @@ const setup = ({
           ? {
               code: 128,
               stdout: '',
-              stderr: `fatal: path '${path}' does not exist in '${roundStart}'`,
+              stderr: `fatal: path '${path}' does not exist in '${roundAt}'`,
             }
           : answer(text),
       );
@@ -271,7 +281,7 @@ const setup = ({
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
     if (args[0] === 'ls-tree') return Promise.resolve(atBase);
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
-    if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
+    if (args.at(-3) === roundAt) return Promise.resolve(roundAnswer);
     // The first round's own change ends at the tip its attempt recorded.
     if (args.at(-2) === tipOf(1)) return Promise.resolve(firstAnswer);
     return Promise.resolve(stepAnswer);
@@ -1080,5 +1090,101 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       end.ending.summary,
       /test\/add\.test\.mjs.*cannot be read|cannot be read.*test\/add\.test\.mjs/,
     );
+  });
+});
+
+/** A round that added a test file, with one test in it. */
+const newTestFileDiff = [
+  'diff --git a/test/new.test.mjs b/test/new.test.mjs',
+  'new file mode 100644',
+  '--- /dev/null',
+  '+++ b/test/new.test.mjs',
+  '@@ -0,0 +1,3 @@',
+  "+test('is new', () => {",
+  '+  assert.ok(true);',
+  '+});',
+  '',
+].join('\n');
+
+// A round that started on the Cellarman's code has no test to make fail: its code is written. Every
+// round above started where the round before it ended, so adding a test there stays refused.
+describe('the red proof of a Gauger round that started on the Cellarman’s code and added a test', () => {
+  const provenByPassing = {
+    kind: 'succeeded',
+    output: { shownBy: ['adds two numbers'] },
+  };
+  const onCode = (from = 'implement', why: 'findings' | 'failed' = 'findings') => ({
+    roundAt: codeAt,
+    events: [...ordered, ...firstRound, ...sentBackBy(from, why, codeAt), ...redStarted],
+  });
+
+  it('proves a round that added a test to an older test file by passing, naming the first round’s red tests', async () => {
+    const end = await setup({ ...onCode(), tap: placedInRound });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves such a round when the Cellarman’s failed route, the guard’s hand-over, sent it back', async () => {
+    const end = await setup({ ...onCode('implement', 'failed'), tap: placedInRound });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves such a round when a Taster’s findings route sent it back', async () => {
+    const end = await setup({ ...onCode('taste-tests'), tap: placedInRound });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves such a round when a mutant step’s findings route sent it back', async () => {
+    const end = await setup({ ...onCode('mutants'), tap: placedInRound });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves a round that added a test to the batch’s own test file', async () => {
+    const end = await setup({
+      ...onCode(),
+      roundAnswer: answer(ownNewTestDiff),
+      tap: tapAt(4, 'adds again', 'test/add.test.mjs'),
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves a round that added a test file neither the base holds nor the batch added', async () => {
+    const end = await setup({
+      ...onCode(),
+      roundAnswer: answer(newTestFileDiff),
+      stepAnswer: answer(wholeDiff + newTestFileDiff),
+      tap: tapAt(1, 'is new', 'test/new.test.mjs'),
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves a round whose run places no test, which its changed test file did not quote at the round’s start', async () => {
+    const end = await setup({ ...onCode(), tap: unplaced });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('reads the changed test files at the round’s start, where the Cellarman’s code left them, when the run places no test: regression test', async () => {
+    const startReads: string[] = [];
+    await setup({ ...onCode(), tap: unplaced, startReads });
+    assert.deepEqual(startReads.toSorted(), ['test/add.test.mjs', 'test/old.test.mjs']);
+  });
+
+  it('refuses a round that added a test and also changed code: regression test', async () => {
+    const end = await setup({
+      ...onCode(),
+      roundAnswer: answer(roundDiff + codeDiff),
+      atBase: answer('README.md\0test/old.test.mjs\0src/add.mjs\0'),
+      tap: placedInRound,
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that added a test and rewrote a line the first round added, which may weaken its red test: regression test', async () => {
+    const end = await setup({
+      ...onCode(),
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(rewriteDiff),
+      tap: tapAt(5),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 });

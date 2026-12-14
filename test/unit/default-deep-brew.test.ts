@@ -525,7 +525,7 @@ describe('the default deep-brew', () => {
     assert.ok(deep.steps.indexOf('mutants') < deep.steps.indexOf('taste'));
   });
 
-  it("starts the Gauger a survivor sent back at its own success, without the code, and Cellarman's again at the red proof's tip", async () => {
+  it("starts the Gauger a survivor sent back on the code, and Cellarman's again at the red proof's tip (ADR 1798d)", async () => {
     const { recipes } = loaded();
     const store = openSqliteEventStore(':memory:');
     // The second round's Gauger, Cellarman and Finer each leave a commit of their own, as real ones
@@ -588,19 +588,24 @@ describe('the default deep-brew', () => {
     const creates = manager.calls.flatMap((call) =>
       call.kind === 'create' ? [`${call.ref.stepId}#${call.ref.attempt} ${call.base}`] : [],
     );
-    assert.deepEqual(creates.slice(9), [
-      'mutants#1 refs/heads/foedrum/b1/green/1',
-      // Not at the code: the tests that catch the survivor come before it.
-      'gauge#2 refs/heads/foedrum/b1/gauge/1',
-      'red#2 refs/heads/foedrum/b1/gauge/2',
-      // The Taster of the new tests reads them again before the code is written.
-      'taste-tests#2 refs/heads/foedrum/b1/red/2',
-      'implement#2 refs/heads/foedrum/b1/taste-tests/2',
-      'fine#2 refs/heads/foedrum/b1/implement/2',
-      'green#2 refs/heads/foedrum/b1/fine/2',
-      'mutants#2 refs/heads/foedrum/b1/green/2',
-      'taste#1 refs/heads/foedrum/b1/mutants/2',
-    ]);
+    // On the code Brett tested, never at the Gauger's own success before it: the tests that catch
+    // the survivor are written on the tree the survivor is in: Brett's own branch, whose blocked end
+    // recorded a tip, and not the task tree (green/1) a start without that rule would take.
+    assert.equal(creates[10], 'gauge#2 refs/heads/foedrum/b1/mutants/1', creates.join('\n'));
+    assert.deepEqual(
+      [...creates.slice(9, 10), ...creates.slice(11)],
+      [
+        'mutants#1 refs/heads/foedrum/b1/green/1',
+        'red#2 refs/heads/foedrum/b1/gauge/2',
+        // The Taster of the new tests reads them again before the code is written.
+        'taste-tests#2 refs/heads/foedrum/b1/red/2',
+        'implement#2 refs/heads/foedrum/b1/taste-tests/2',
+        'fine#2 refs/heads/foedrum/b1/implement/2',
+        'green#2 refs/heads/foedrum/b1/fine/2',
+        'mutants#2 refs/heads/foedrum/b1/green/2',
+        'taste#1 refs/heads/foedrum/b1/mutants/2',
+      ],
+    );
     const events = store.eventsAfter(0).map(({ event }) => event);
     const started = events.flatMap((event) =>
       event.type === 'step.started' ? [event.stepId] : [],

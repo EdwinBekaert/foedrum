@@ -1,6 +1,6 @@
 # 1510. Dry-hop polishes an order that keeps what the code does
 
-Date: 2026-12-06 · Status: Accepted · Amends [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's file is `finer-fine.md`, the Finer gets a second file, `finer-polish.md`, and Dry-hop, whose polish is its Finer step, has no `fine` step), [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (in Dry-hop, which has no red proof, the polish changes older test files) and [0395](0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md) (the Maltster's map also runs before Dry-hop's polish)
+Date: 2026-12-06 · Status: Accepted · Amends [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's file is `finer-fine.md`, the Finer gets a second file, `finer-polish.md`, and Dry-hop, whose polish is its Finer step, has no `fine` step), [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (in Dry-hop, which has no red proof, the polish changes older test files) and [0395](0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md) (the Maltster's map also runs before Dry-hop's polish) · Amended by [1564](1564-a-dry-hop-pull-request-shows-the-polish-s-sections-and-removed-checks.md) and [1565](1565-dry-hop-sends-a-conflict-with-main-to-the-blender.md)
 
 ## Context
 Every default recipe that writes code is test-first: the Gauger writes failing tests, red proves they fail, then Cellarman makes them pass.

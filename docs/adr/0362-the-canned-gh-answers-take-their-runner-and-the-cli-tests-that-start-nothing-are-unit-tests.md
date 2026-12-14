@@ -1,6 +1,6 @@
 # 0362. The canned gh answers take their runner, and the CLI tests that start nothing are unit tests
 
-Date: 2026-11-10 · Status: Accepted · Amends [0073](0073-github-only-through-gh-s-own-login.md) (where `cannedGhLogin` lives, and that it has no default runner) and [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (where the tests of `cliFromCheckout`'s injected runner are)
+Date: 2026-11-10 · Status: Accepted · Amends [0073](0073-github-only-through-gh-s-own-login.md) (where `cannedGhLogin` lives, and that it has no default runner) and [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (where the tests of `cliFromCheckout`'s injected runner are) · Amended by [1498](1498-foedrum-status-reads-kept-branches-through-the-exec-it-is-given-and-its-real-git-test-goes.md) and [1673](1673-only-the-demo-s-two-tests-start-a-real-tool.md)
 
 ## Context
 `cannedGhLogin` answers gh from captured output and hands every other tool to a runner, the real `execProcess` by default ([ADR 0073](0073-github-only-through-gh-s-own-login.md)).

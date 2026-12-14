@@ -1,6 +1,6 @@
 # 1759. Brett judges a confirming run against one unmutated whole check, runs test files only, and cuts kept verdicts
 
-Date: 2026-12-10 · Status: Accepted · Amends [0489](0489-brett-s-mutants-run-the-tests-brett-names-with-no-baseline-coverage-run.md) (a survivor's confirming run is compared with one unmutated run of the whole check, a Brewery without `testFiles` makes one unmutated run and no confirming run, and only test files run) and [0441](0441-after-a-taster-s-round-the-mutant-step-tests-only-the-lines-the-round-changed.md) (the verdicts a round keeps are cut to what the step's event records)
+Date: 2026-12-10 · Status: Accepted · Amends [0489](0489-brett-s-mutants-run-the-tests-brett-names-with-no-baseline-coverage-run.md) (a survivor's confirming run is compared with one unmutated run of the whole check, a Brewery without `testFiles` makes one unmutated run and no confirming run, and only test files run) and [0441](0441-after-a-taster-s-round-the-mutant-step-tests-only-the-lines-the-round-changed.md) (the verdicts a round keeps are cut to what the step's event records) · Amended by [1808](1808-a-mutant-its-own-test-files-do-not-catch-survives-with-no-run-of-the-whole-check.md)
 
 ## Context
 A re-review of the Brett step on 10 December found four faults.

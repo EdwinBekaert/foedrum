@@ -1,6 +1,6 @@
 # 1345. A test area marks a test file by its folder in the files-only red proof
 
-Date: 2026-12-05 · Status: Accepted · Amends [0512](0512-the-red-proof-runs-only-the-test-files-the-step-changed-when-the-repository-names-testfiles.md) (the files-only run names only a file whose name marks a test)
+Date: 2026-12-05 · Status: Accepted · Amends [0512](0512-the-red-proof-runs-only-the-test-files-the-step-changed-when-the-repository-names-testfiles.md) (the files-only run names only a file whose name marks a test) · Amended by [1487](1487-a-folder-marked-test-file-is-named-only-in-the-module-s-own-languages.md)
 
 ## Context
 The files-only red proof ([ADR 0512](0512-the-red-proof-runs-only-the-test-files-the-step-changed-when-the-repository-names-testfiles.md)) named a changed test file only when its file name marked a test (`namesTestFile`).

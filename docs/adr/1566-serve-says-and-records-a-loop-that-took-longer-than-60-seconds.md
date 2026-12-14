@@ -1,6 +1,6 @@
 # 1566. Serve says and records a loop that took longer than 60 seconds
 
-Date: 2026-12-06 · Status: Accepted · Amends [1376](1376-serve-and-status-say-that-no-serve-runs-and-that-the-checkout-is-behind-origin-main-and-refuse-neither.md) (`foedrum status` and `foedrum doctor` say one more thing of serve)
+Date: 2026-12-06 · Status: Accepted · Amends [1376](1376-serve-and-status-say-that-no-serve-runs-and-that-the-checkout-is-behind-origin-main-and-refuse-neither.md) (`foedrum status` and `foedrum doctor` say one more thing of serve) · Amended by [1661](1661-serve-names-the-parts-of-a-slow-tick-and-its-live-line-says-what-the-driver-does.md)
 
 ## Context
 `foedrum status` says `serve is not running` when serve's heartbeat is more than two minutes old ([ADR 1376](1376-serve-and-status-say-that-no-serve-runs-and-that-the-checkout-is-behind-origin-main-and-refuse-neither.md)).

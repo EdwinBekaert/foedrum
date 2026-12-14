@@ -1,6 +1,6 @@
 # 0552. The Gauger's success after a guard hand-over goes back along the refused round's route
 
-Date: 2026-12-05 · Status: Accepted · Amends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (what follows the Gauger's round that the guard's hand-over sent, and how its round counts)
+Date: 2026-12-05 · Status: Accepted · Amends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (what follows the Gauger's round that the guard's hand-over sent, and how its round counts) · Amended by [1683](1683-the-retry-after-a-guard-hand-over-is-told-what-the-gauger-s-round-did.md)
 
 ## Context
 [ADR 0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) hands an attempt the tests guard refused over to the Gauger along a failed route from the refused step. When the Gauger's round succeeded, only a round a Taster's findings split handed the batch on (`handOnOf`); the batch otherwise went on in recipe order, so the Cellarman's next attempt got no route input. What had sent him back (a Taster's findings, a pull request's failed checks) was lost, and the batch ran the Finer, green and Brett before the Taster found the same findings again, one of its rounds and a full mutant run later.

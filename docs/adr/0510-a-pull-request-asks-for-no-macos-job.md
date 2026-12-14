@@ -1,6 +1,6 @@
 # 0510. A pull request asks for no macOS job
 
-Date: 2026-12-02 · Status: Accepted · Amends [0407](0407-a-pull-request-asks-for-one-macos-job.md) (`check` as a pull request's one macOS job)
+Date: 2026-12-02 · Status: Accepted · Amends [0407](0407-a-pull-request-asks-for-one-macos-job.md) (`check` as a pull request's one macOS job) · Amended by [1714](1714-ci-ok-passes-a-macos-job-no-runner-was-acquired-for-and-fails-one-that-ran-and-failed.md)
 
 ## Context
 [ADR 0407](0407-a-pull-request-asks-for-one-macos-job.md) kept `check` on macOS for every pull request.

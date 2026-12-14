@@ -1,6 +1,6 @@
 # 1308b. The fold attaches to each stop the command that resolved it, and `stopHistory` counts stops by fingerprint
 
-Date: 2026-12-09 · Status: Accepted · Amends [1308a](1308a-a-stop-s-fingerprint-is-its-structure-worked-out-on-read-and-the-fold-keeps-each-batch-s-stops.md) (what a stop in `Batch.stops` holds)
+Date: 2026-12-09 · Status: Accepted · Amends [1308a](1308a-a-stop-s-fingerprint-is-its-structure-worked-out-on-read-and-the-fold-keeps-each-batch-s-stops.md) (what a stop in `Batch.stops` holds) · Amended by [1308d](1308d-foedrum-stuck-ends-with-the-counts-of-stops-by-fingerprint.md)
 
 ## Context
 Issue #1308 asks what a person did to move a stop on, and whether it worked.

@@ -1,6 +1,6 @@
 # 1469. A Cellarman round after the Gauger needs a round of his that succeeded, and a repeated check failure is named in his input
 
-Date: 2026-12-06 · Status: Accepted · Amends [1415](1415-a-cellarman-round-with-no-commit-goes-on-after-a-gauger-round-that-committed-and-after-a-failure-he-judged-not-in-the-code.md) (the two conditions of its two rounds that read a round of his that did not succeed, and a failure that the input did not name).
+Date: 2026-12-06 · Status: Accepted · Amends [1415](1415-a-cellarman-round-with-no-commit-goes-on-after-a-gauger-round-that-committed-and-after-a-failure-he-judged-not-in-the-code.md) (the two conditions of its two rounds that read a round of his that did not succeed, and a failure that the input did not name). · Amended by [1683](1683-the-retry-after-a-guard-hand-over-is-told-what-the-gauger-s-round-did.md) and [1798g](1798g-a-gauger-or-cellarman-round-that-commits-nothing-ends-done.md)
 
 ## Context
 A full read of ADR 1415's change found two gaps.

@@ -515,7 +515,7 @@
                 ]
               },
               "testChanged": {
-                "description": "The test of the changed code a check step runs in place of test, from {base}; setting it says the pull request's checks run the full test (ADR 0242)",
+                "description": "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out (ADR 1834); setting it says the pull request's checks run the full test (ADR 0242)",
                 "anyOf": [
                   {
                     "type": "string",
@@ -589,6 +589,79 @@
               },
               "testFiles": {
                 "description": "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "allOf": [
+                      {
+                        "pattern": "\\S"
+                      },
+                      {
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "run": {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      "windows": {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      "macos": {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      "linux": {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      "files": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "run"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "testMerged": {
+                "description": "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test (ADR 1818)",
                 "anyOf": [
                   {
                     "type": "string",

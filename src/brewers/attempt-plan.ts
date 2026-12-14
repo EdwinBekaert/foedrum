@@ -33,6 +33,7 @@ import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
+import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import type { BrewerOnStep, Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
@@ -656,14 +657,15 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
  * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
  * the session that holds the rounds before. None when nobody answered. A round's note follows its
- * answers.
+ * answers. With `before`, only the rounds that answered an attempt earlier than it.
  */
 export function answersOf(
   batch: Batch,
   stepId: string,
   rounds: 'every' | 'latest' = 'every',
+  before = Infinity,
 ): PromptInput | undefined {
-  const inputs = batch.steps.get(stepId)?.inputs ?? [];
+  const inputs = (batch.steps.get(stepId)?.inputs ?? []).filter(({ attempt }) => attempt < before);
   const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
     ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
     ...(note === undefined
@@ -725,6 +727,49 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
     text: noteText(note, 'rewind note'),
   };
 }
+
+/**
+ * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
+ * the newest marked, as one input of its own after theirs (ADR 1832). It holds a note the attempt
+ * also reads in another input, so that a newer note never sits apart from the older one it
+ * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
+ */
+export function decisionsOf(batch: Batch): PromptInput | undefined {
+  const decisions = batch.decisions ?? [];
+  const blocks = decisions.map(({ note, with: given }, at) => {
+    const newest = at === decisions.length - 1 ? ', the newest' : '';
+    const how = given === 'answer' ? 'an answer' : 'a rewind';
+    return `Decision ${at + 1}${newest}, given with ${how}:\n${readNote(note).text}`;
+  });
+  if (blocks.length === 0) return undefined;
+  // The newest always stays, cut when it is past the limit alone; room is kept for the count.
+  const room = MAX_ROUTE_INPUT_BYTES - DECISIONS_COUNT_BYTES;
+  let kept = 1;
+  let bytes = Buffer.byteLength(blocks.at(-1) ?? '', 'utf8');
+  for (const block of blocks.slice(0, -1).reverse()) {
+    bytes += Buffer.byteLength(block, 'utf8') + 2;
+    if (bytes > room) break;
+    kept++;
+  }
+  const left = blocks.length - kept;
+  const shown = blocks.slice(left);
+  const text = [
+    ...(left === 0
+      ? []
+      : [
+          `[left out: the ${left} oldest decisions, past the decisions' limit of ${MAX_ROUTE_INPUT_BYTES} bytes]`,
+        ]),
+    ...shown,
+  ].join('\n\n');
+  return {
+    name: 'decisions',
+    source: { kind: 'decisions' },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'decisions'),
+  };
+}
+
+/** The most the line that counts the decisions left out takes, with the break after it. */
+const DECISIONS_COUNT_BYTES = 120;
 
 /**
  * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
@@ -1077,7 +1122,7 @@ const EARLIER_CHANGE_FINDINGS_TEXT = [
   '- Judge an open finding again, as you judge the rest of the change.',
 ].join('\n');
 
-/** One commit a Gauger round left off the branch, as the Cellarman writing the code again is given it. */
+/** One commit of an earlier attempt that the branch does not hold, as the Cellarman writing the code again is given it. */
 export interface LeftOutCommit {
   sha: string;
   subject: string;
@@ -1106,7 +1151,7 @@ export function commitsOfLog(text: string): { sha: string; subject: string; afte
 }
 
 /**
- * The commits the attempts before a rewrite made, left off the branch by a Gauger round, oldest
+ * The commits the attempts before a rewrite made that the branch does not hold, oldest
  * first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
  * when that is past the limit, each commit with its files alone.
  */
@@ -1435,7 +1480,8 @@ export function findingsRouteOf(
  * The dispositions that answer a finding of attempt `ref`'s findings route with no commit:
  * `not-this-changes` for the one finding of a round sent back for its failing checks, which the
  * engine then reruns, none when no rerun follows; `dismissed` and `pre-existing` for the findings
- * of any other route, which act on nothing a rerun reaches.
+ * of any other route, which act on nothing a rerun reaches, and `fixed` too for the survivors of
+ * a Brett step, when it names the test file that catches the mutant (ADR 1810).
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -1443,8 +1489,11 @@ export function noCommitAnswersOf(
 ): NonNullable<AttemptLimits['answers']> {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (route?.why !== 'pull_request' || route.cause !== undefined)
-    return ['dismissed', 'pre-existing'];
+  if (route?.why !== 'pull_request' || route.cause !== undefined) {
+    return survivorRoundOf(batch, ref) === undefined
+      ? ['dismissed', 'pre-existing']
+      : ['dismissed', 'fixed', 'pre-existing'];
+  }
   const { pullRequest, head } = route;
   const failed = failedOn(batch, pullRequest, head);
   return noRerunWhy(batch, { pullRequest, head, failed }) === undefined ? ['not-this-changes'] : [];

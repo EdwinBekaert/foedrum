@@ -390,10 +390,27 @@ describe('guardTests (ADR 0078)', () => {
     assert.deepEqual(unguarded.asked, [ref]);
     assert.deepEqual(unguarded.calls, []);
 
-    const blocked = setup({ behaviour: behave.blocked('findings', 'The test is wrong') });
-    const ended = await blocked.runner.start({ ref, limits: defaultLimits }).ended;
-    assert.equal(ended.ending.kind, 'blocked');
-    assert.deepEqual(blocked.calls, []);
+    const failed = setup({ behaviour: behave.fail(true) });
+    const ended = await failed.runner.start({ ref, limits: defaultLimits }).ended;
+    assert.equal(ended.ending.kind, 'failed');
+    assert.deepEqual(failed.calls, []);
+  });
+
+  it('reads nothing for an attempt blocked on the environment, which no findings route sends back: regression test', async () => {
+    const { calls, runner } = setup({ behaviour: behave.blocked('environment', 'No network') });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind === 'blocked' && end.ending.blockerKind, 'environment');
+    assert.deepEqual(calls, []);
+  });
+
+  it('reads nothing for a step without the guard whose attempt is blocked on findings: regression test', async () => {
+    const { calls, runner } = setup({
+      protects: null,
+      behaviour: behave.blocked('findings', 'The test is wrong'),
+    });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind === 'blocked' && end.ending.blockerKind, 'findings');
+    assert.deepEqual(calls, []);
   });
 
   it('has nothing to guard when the proven step never succeeded, as when the batch skipped it', async () => {
@@ -963,6 +980,73 @@ describe('guardTests: regression tests', () => {
         ({ args }) => args.includes('ls-tree') && args.includes('refs/heads/foedrum/12-1/fine/1'),
       ),
     );
+  });
+});
+
+describe('guardTests on an attempt blocked on its findings (ADR 1798d)', () => {
+  const wrong = behave.blocked('findings', 'The test is wrong');
+  const older = 'test/older.test.mjs';
+
+  it('reads what the attempt left and passes a blocked end that kept the red tests, as it was', async () => {
+    const { calls, runner } = setup({ behaviour: wrong, tip: tips.kept });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'blocked');
+    assert.ok(end.ending.kind === 'blocked');
+    assert.equal(end.ending.blockerKind, 'findings');
+    assert.equal(end.ending.summary, 'The test is wrong');
+    // It read the proven step's commits, then the test file at the attempt's branch, in the clone.
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(({ cwd }) => cwd === clone));
+    assert.ok(
+      calls.some(({ args }) => args.includes('refs/heads/foedrum/12-1/implement/1')),
+      calls.map(({ args }) => args.join(' ')).join('\n'),
+    );
+  });
+
+  it('fails a blocked end whose attempt weakened an assertion of the red tests, for its retry to keep them', async () => {
+    const { runner } = setup({ behaviour: wrong, tip: tips.weakened });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
+    });
+  });
+
+  it("fails a blocked end whose attempt changed a test file the batch's base holds", async () => {
+    const changed = [
+      `diff --git a/${older} b/${older}`,
+      `--- a/${older}`,
+      `+++ b/${older}`,
+      '@@ -2 +2 @@',
+      '-  assert.equal(add(1, 2), 3);',
+      "+  assert.equal(add(1, 2), 'three');",
+      '',
+    ].join('\n');
+    const before = { [older]: ['  assert.equal(add(1, 2), 3);'] };
+    const { runner } = setup({ behaviour: wrong, tip: tips.kept, before, changed });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        "the guard testsUnchanged: the attempt changed a test file the batch's base holds, test/older.test.mjs: a test that must change goes back to the Gauger as a finding (ADR 0358)",
+    });
+  });
+
+  it('is blocked on the environment when git cannot read the commits of a blocked end', async () => {
+    const { runner } = setup({
+      behaviour: wrong,
+      git: () => Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: bad object HEAD\n' }),
+    });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary:
+        'the guard testsUnchanged cannot read the commits of step implement: fatal: bad object HEAD',
+    });
   });
 });
 

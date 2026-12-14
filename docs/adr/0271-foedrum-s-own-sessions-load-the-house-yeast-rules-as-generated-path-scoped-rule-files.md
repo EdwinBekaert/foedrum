@@ -1,6 +1,6 @@
 # 0271. Foedrum's own sessions load the house-yeast rules as generated path-scoped rule files
 
-Date: 2026-10-30 · Status: Accepted · Amends [0015](0015-house-yeast.md) (the rules a session loads have no budget, only their paths) and [0122](0122-house-yeast-for-foedrum-s-own-reviews-candidates-in-the-main-checkout-rules-per-lens.md) (Foedrum's own rules reach the sessions that write the code, not only the lenses of `/brew-review`)
+Date: 2026-10-30 · Status: Accepted · Amends [0015](0015-house-yeast.md) (the rules a session loads have no budget, only their paths) and [0122](0122-house-yeast-for-foedrum-s-own-reviews-candidates-in-the-main-checkout-rules-per-lens.md) (Foedrum's own rules reach the sessions that write the code, not only the lenses of `/brew-review`) · Amended by [1380](1380-npm-run-check-fails-while-the-session-rule-files-are-not-current.md)
 
 ## Context
 [ADR 0122](0122-house-yeast-for-foedrum-s-own-reviews-candidates-in-the-main-checkout-rules-per-lens.md) gives the rules in Foedrum's `.foedrum/house-yeast/` to the lenses of `/brew-review`, after the code is written.

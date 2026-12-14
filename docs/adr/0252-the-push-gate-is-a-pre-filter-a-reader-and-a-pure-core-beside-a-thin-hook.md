@@ -1,6 +1,6 @@
 # 0252. The push gate is a pre-filter, a reader and a pure core beside a thin hook
 
-Date: 2026-10-28 · Status: Accepted · Amends [0045](0045-the-local-gate-reads-commands-as-the-shells-would.md) (where the gate's code lives), [0132](0132-the-gate-reads-what-gh-posts-against-the-personal-denylist.md) (where the gh texts are read and `forbiddenReason` lives) and [0056](0056-the-gate-pre-filter-reads-the-command.md) (what loads before the pre-filter lets a command go)
+Date: 2026-10-28 · Status: Accepted · Amends [0045](0045-the-local-gate-reads-commands-as-the-shells-would.md) (where the gate's code lives), [0132](0132-the-gate-reads-what-gh-posts-against-the-personal-denylist.md) (where the gh texts are read and `forbiddenReason` lives) and [0056](0056-the-gate-pre-filter-reads-the-command.md) (what loads before the pre-filter lets a command go) · Amended by [1555](1555-the-npm-audit-deps-sync-and-push-gate-real-process-tests-go-and-they-are-tested-on-recorded-answers.md)
 
 ## Context
 The local gate (`scripts/precheck.ts`, [ADR 0045](0045-the-local-gate-reads-commands-as-the-shells-would.md)) was one file of 2,049 lines: the pre-filter, the shell-word lexer, the reader that finds each `git push`, `gh` and `npx` call and where it runs, every policy on what the reader found (the tree a push comes from, git's push configuration, the denylist hand-off, `npx`, `gh pr ready`'s review summary) and the hook's shell, which starts git, gh and npm.

@@ -1,6 +1,6 @@
 # 0521. A test process that collects no coverage runs with Node's compile cache
 
-Date: 2026-12-03 · Status: Accepted
+Date: 2026-12-03 · Status: Accepted · Amended by [1486](1486-the-test-preloads-and-wrappers-are-tested-in-process-without-a-node-child.md)
 
 ## Context
 Every test process strips the TypeScript it loads and compiles each module again: a full run starts 528 of them.

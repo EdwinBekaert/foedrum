@@ -405,7 +405,7 @@ function misplaced(kind: Reference['kind'], from: Place, to: Place): string | un
 export const RecipeType = z.enum(['mash', 'brew']);
 export type RecipeType = z.infer<typeof RecipeType>;
 
-/** The longest line of a recipe's guidance, in UTF-16 units. */
+/** The longest line of a recipe's guidance, in code points. */
 export const MAX_GUIDANCE_LINE = 300;
 
 // One line: a line break would forge a line of the recipes input it is shown in.

@@ -31,6 +31,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
 import type { ProgressSource } from './supervisor.ts';
+import type { SurvivorAnswer } from './survivors.ts';
 
 /** A finding of a findings route's input at its place, and the step that found it when not the routing one. */
 interface RouteFinding {
@@ -64,7 +65,8 @@ export interface AttemptLimits {
   /**
    * For a brewer a findings route brought back: the dispositions that answer one of its findings
    * with no commit, `not-this-changes` for the one finding of a failing check, `dismissed` and
-   * `pre-existing` for a Taster's finding or a review's remark. Without it, any but `fixed` answers.
+   * `pre-existing` for a Taster's finding or a review's remark, and `fixed` too for a survivor,
+   * when it names the test that catches it. Without it, any but `fixed` answers.
    */
   answers?: readonly Disposition['disposition'][];
   /**
@@ -73,6 +75,14 @@ export interface AttemptLimits {
    * test passes on the code already and no check has run on the Gauger's tree yet.
    */
   afterCommittedRound?: true;
+  /**
+   * For the Gauger and the Cellarman in a round no route brought back: a `done` with no commit
+   * succeeds, since the red proof, the Taster of the tests and his quick checks on his tip judge
+   * what the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
+   * a route brought back answers each finding or commits, except a Gauger's a failed check brought
+   * back.
+   */
+  mayCommitNothing?: true;
   /**
    * For a plan: a `done` out doc's body must hold its summary and assumptions, so the out doc the
    * comments link reads on GitHub.
@@ -114,6 +124,8 @@ export interface AttemptEnd {
   unreported?: UnreportedTests;
   /** A Brett attempt's mutants, with what the engine's runs found. */
   mutants?: readonly MutantRecord[];
+  /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
+  survivorAnswers?: readonly SurvivorAnswer[];
   /** A Brett attempt's unmutated runs, in the order they ran. */
   baselines?: readonly BaselineRecord[];
   /** The house-yeast rules the attempt's plan gave it. */
@@ -134,6 +146,14 @@ export interface AttemptEnd {
   /** The runner read an out doc: set by `markOutDocs`, since `keepOutDocs` takes the text off. */
   wroteOutDoc?: true;
 }
+
+/**
+ * Whether `ending` is one that leaves the code its attempt committed to the Gauger's next round: a
+ * success, or an end blocked on findings (ADR 1798d). The tests guard reads such an end, and the
+ * driver records its branch tip.
+ */
+export const leavesCode = (ending: Ending): boolean =>
+  ending.kind === 'succeeded' || (ending.kind === 'blocked' && ending.blockerKind === 'findings');
 
 export interface RunningAttempt {
   /** Settles once with how the attempt ended. */
@@ -267,7 +287,8 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 /**
  * Whether `output` answers each finding of `route` with its own disposition of `answers` (any but
  * `fixed` without it) at its place, in the step that found it; a route with no finding is
- * answered by none. An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
+ * answered by none. A `fixed` answers it only when it names the `test` that catches the survivor
+ * (ADR 1810). An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
  * route, the first in the order its prompt names them, need one (ADR 1755).
  */
 function dismissesEvery(
@@ -276,8 +297,10 @@ function dismissesEvery(
   answers: AttemptLimits['answers'],
 ): boolean {
   if (route === undefined || route.findings.length === 0) return false;
-  const left = dispositionsOf(output).filter(({ disposition }) =>
-    answers === undefined ? disposition !== 'fixed' : answers.includes(disposition),
+  const left = dispositionsOf(output).filter((each) =>
+    each.disposition === 'fixed'
+      ? answers?.includes('fixed') === true && each.test !== undefined
+      : answers === undefined || answers.includes(each.disposition),
   );
   return route.findings.slice(0, MOST_DISPOSITIONS).every((found) => {
     const at = left.findIndex(
@@ -297,11 +320,21 @@ function madeCommits(said: string, count: number, since: string): string {
   return `the out doc says ${said}, but the brewer made ${count} commit${count === 1 ? '' : 's'} since ${since.slice(0, 7)}`;
 }
 
+/** The stop of a `done` that made no commit since `since`: not retried, a human sees why. */
+export function noCommitStop(since: string, summary: string): Ending {
+  return {
+    kind: 'blocked',
+    blockerKind: 'divergence',
+    summary: `the out doc says done, but the brewer made no commit since ${since.slice(0, 7)}: ${summary}`,
+  };
+}
+
 /**
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`:
  * without one its work never reached the task tree, so a human sees why. No commit is due when a
  * Finer says there was nothing to simplify, when a findings route brought it back and it dismissed
- * every finding, or right after a Gauger round that committed, a guard hand-over's retry included.
+ * every finding, or when it may commit nothing: a round of the Gauger's or the Cellarman's that no
+ * route brought back, a guard hand-over's retry too.
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },
@@ -309,7 +342,7 @@ function doneWithCommits(
   output: OutDocFrontmatter,
   route: AttemptLimits['findingsRoute'],
   answers: AttemptLimits['answers'],
-  afterCommittedRound: boolean,
+  mayCommitNothing: boolean,
 ): Ending {
   const start = since.slice(0, 7);
   const unchanged = 'unchanged' in output && output.unchanged !== undefined;
@@ -321,17 +354,13 @@ function doneWithCommits(
       if (
         unchanged ||
         seen.count > 0 ||
-        afterCommittedRound ||
+        mayCommitNothing ||
         dismissesEvery(output, route, answers)
       ) {
         return { kind: 'succeeded', output };
       }
       // Not retried: a brewer that found nothing to change would find it again.
-      return {
-        kind: 'blocked',
-        blockerKind: 'divergence',
-        summary: `the out doc says done, but the brewer made no commit since ${start}: ${output.summary}`,
-      };
+      return noCommitStop(since, output.summary);
     case 'rewritten':
       return failed(true, `the brewer rewrote ${start}, the commit its worktree started at`);
     case 'uncounted': {
@@ -464,7 +493,9 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
         frontmatter,
         limits.findingsRoute,
         limits.answers,
-        limits.afterCommittedRound === true,
+        limits.afterCommittedRound === true ||
+          (limits.mayCommitNothing === true &&
+            !dispositionsOf(frontmatter).some(({ disposition }) => disposition === 'fixed')),
       );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };

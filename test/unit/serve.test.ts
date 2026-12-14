@@ -818,7 +818,11 @@ describe('runServe', () => {
     );
     // The cellarman produces commits: they are counted on its branch in the local clone its
     // worktree was added to, which the push takes too.
-    assert.deepStrictEqual(plan?.commits, { clone, branch: 'foedrum/12-1/brew/1' });
+    assert.deepStrictEqual(plan?.commits, {
+      clone,
+      branch: 'foedrum/12-1/brew/1',
+      baseMerges: [],
+    });
     assert.deepStrictEqual(
       [f.lines[0], f.lines.at(-1)],
       [

@@ -1,6 +1,6 @@
 # 1308a. A stop's fingerprint is its structure, worked out on read, and the fold keeps each batch's stops
 
-Date: 2026-12-09 · Status: Accepted · Amends [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (what the fold keeps of a batch's stops)
+Date: 2026-12-09 · Status: Accepted · Amends [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (what the fold keeps of a batch's stops) · Amended by [1308b](1308b-the-fold-attaches-to-each-stop-the-command-that-resolved-it-and-stop-history-counts-stops-by-fingerprint.md)
 
 ## Context
 Issue #245 asks that a stop which recurs is known again: the same step stopping the same way, whatever its summary or time says this time.

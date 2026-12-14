@@ -1,6 +1,6 @@
 # 0093. A brewer's file-tool rules are Read and Edit rules scoped to its worktree
 
-Date: 2026-10-20 · Status: Accepted · Amends [0049](0049-reviewers-read-only-inside-the-checkout.md) and [0057](0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)
+Date: 2026-10-20 · Status: Accepted · Amends [0049](0049-reviewers-read-only-inside-the-checkout.md) and [0057](0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md) · Amended by [1618](1618-the-claude-runner-s-real-claude-tests-run-on-the-fakes.md)
 
 ## Context
 Under `dontAsk` (ADR 0042) a bare file-tool allow rule allows its tool anywhere on disk: a brewer allowed `Write` writes a file next to its worktree as readily as one inside it, and one allowed `Read` reads `~/.config/gh/hosts.yml`. The read guard of ADR 0049 cannot cover brewers, because the runner's `--safe-mode` turns off the hooks of the `--settings` file as well. ADR 0049 therefore decided that `attemptSettings` turns the brewer's bare `Read`, `Edit` and `Write` into `Read(./**)`, `Edit(./**)` and `Write(./**)`, and a bare `Grep` or `Glob` into `Read(./**)` (#135).
