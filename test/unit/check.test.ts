@@ -18,6 +18,7 @@ import {
 } from '../../scripts/check.ts';
 import type { ReadText } from '../../scripts/deps-sync.ts';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
+import { manyFiles } from '../helpers/many-test-files.ts';
 
 const execPath = '/usr/local/bin/node';
 const npmCli = '/usr/local/lib/node_modules/npm/bin/npm-cli.js';
@@ -157,13 +158,6 @@ const testRun = [
   '--test-reporter=./scripts/test-budget-reporter.ts',
   '--test-reporter-destination=stdout',
 ];
-// `count` test files of 46 characters each: 1000 of them take about 47,000 characters of a command
-// line, past what Windows allows; 300 take about 14,100.
-const manyFiles = (count: number): string[] =>
-  Array.from(
-    { length: count },
-    (_, index) => `test/unit/a-file-with-a-long-name-${String(index).padStart(4, '0')}.test.ts`,
-  );
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>

@@ -8,6 +8,7 @@ import { TEST_COMMAND, TEST_GLOB } from '../../scripts/check.ts';
 import { planTestChanged, untestedChangedLines } from '../../scripts/test-changed/core.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { parseTap } from '../../src/formats/tap.ts';
+import { manyFiles } from '../helpers/many-test-files.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA256 = '0123456789abcdef'.repeat(4);
@@ -118,14 +119,6 @@ describe('planTestChanged for a change that reaches every test file', () => {
     assert.deepEqual(allArgs.slice(0, -1), someArgs.slice(0, -files.length));
   });
 });
-
-// `count` test files of 46 characters each: 1000 of them take about 47,000 characters of a command
-// line, past what Windows allows.
-const manyFiles = (count: number): string[] =>
-  Array.from(
-    { length: count },
-    (_, index) => `test/unit/a-file-with-a-long-name-${String(index).padStart(4, '0')}.test.ts`,
-  );
 
 describe('planTestChanged for a change whose files pass the command-line limit (#1856)', () => {
   it('runs every test file instead, with the options of a run of some files', async () => {
