@@ -5,8 +5,8 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/decide.ts';
 import { attemptBefore, type Batch } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
-import { ranIn } from '../engine/session-resume.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import type { OpenFinding } from '../schemas/events.ts';
 import {

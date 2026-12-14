@@ -44,6 +44,7 @@ import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-round
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import {
   MAX_INPUT_BYTES,
   type RecipeChoice,
@@ -61,7 +62,6 @@ import {
   commentsReadBy,
   heardKey,
   highestHeard,
-  ranIn,
   startedBy,
 } from '../engine/session-resume.ts';
 import { LEFT_OUT, outDocPath } from '../engine/state-branch.ts';

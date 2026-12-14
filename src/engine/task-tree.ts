@@ -5,7 +5,7 @@
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { type Batch, onFindings } from './fold.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn } from './ran-in.ts';
 
 // GitHub names are case-insensitive.
 export const sameRepo = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();

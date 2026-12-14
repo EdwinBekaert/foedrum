@@ -5,7 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { type Batch, roundRouteOf } from '../engine/fold.ts';
 import { refusedByGuard } from '../engine/guard-refusal.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import { OutDocSummary } from '../schemas/out-doc.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';

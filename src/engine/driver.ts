@@ -77,6 +77,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
+import { ranIn } from './ran-in.ts';
 import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
@@ -87,7 +88,6 @@ import {
   commentsReadBy,
   madeBy,
   type Resumption,
-  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';

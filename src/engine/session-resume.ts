@@ -10,8 +10,6 @@ import { refusedByGuard } from './guard-refusal.ts';
 import { lostToStoppedDriver } from './lost-reason.ts';
 import { ranIn, worktreeOf } from './ran-in.ts';
 
-export { ranIn };
-
 /** How attempt `ref` starts when its brewer resumes: in a session it continues, or fresh, and why. */
 export type Resumption =
   | {

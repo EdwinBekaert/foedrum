@@ -47,7 +47,7 @@ import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
