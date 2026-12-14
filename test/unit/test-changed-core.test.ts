@@ -128,9 +128,33 @@ const manyFiles = (count: number): string[] =>
   );
 
 describe('planTestChanged for a change whose files pass the command-line limit (#1856)', () => {
+  it('runs every test file instead, with the options of a run of some files', async () => {
+    const args = await argsFor(some(...manyFiles(1000)));
+    assert.deepEqual(args, await argsFor(everything));
+    assert.ok(args.join(' ').length < 32_767);
+  });
+
+  it('says why every test file runs', async () => {
+    const plan = await planFor(some(...manyFiles(1000)));
+    assert.equal(
+      plan.says,
+      'Every test file runs: the 1000 test files the change reaches make a command line longer than 30000 characters.\n',
+    );
+  });
+
   it('still runs the files the change reaches when their command line fits', async () => {
     const files = manyFiles(300);
     assert.deepEqual((await argsFor(some(...files))).slice(-files.length), files);
+  });
+});
+
+describe('planTestChanged says why every test file runs (#1856)', () => {
+  it('names the reason the change reaches them all', async () => {
+    assert.equal((await planFor(everything)).says, 'Every test file runs: package.json changed.\n');
+  });
+
+  it('says nothing more for a run of the files the change reaches', async () => {
+    assert.equal((await planFor(some('test/unit/a.test.ts'))).says, '');
   });
 });
 

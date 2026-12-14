@@ -43,6 +43,11 @@ export const TEST_COMMAND = [
 // Every test file; node --test expands the glob itself.
 export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
+/** Whether node's arguments, joined by spaces, fit a command line on every platform. */
+export const fitsCommandLine = (_args: readonly string[]): boolean => {
+  throw new Error('not implemented');
+};
+
 // node's coverage of the files run, as LCOV in lcov.info and without npm test's thresholds, which
 // a part of the suite cannot meet: what a check step's uncovered-line check reads.
 const LCOV = [

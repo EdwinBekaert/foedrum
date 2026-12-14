@@ -10,6 +10,7 @@ import {
   type CheckOptions,
   checkMode,
   checkSteps,
+  fitsCommandLine,
   runCheck,
   stepDeadlineMs,
   TEST_COMMAND,
@@ -231,6 +232,28 @@ describe('checkSteps for the test files a change reaches', () => {
     );
   });
 
+  it('runs every test file when the files the change reaches would pass the command-line limit (#1856)', () => {
+    const [step, ...more] = testStepOf(
+      checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }),
+    );
+    assert.deepEqual(more, []);
+    assert.equal(step?.label, 'node --test (every test file, without coverage)');
+    assert.deepEqual(step?.args, [...testRun, 'test/{unit,property,chaos}/**/*.test.ts']);
+    assert.ok((step?.args.join(' ').length ?? Infinity) < 32_767);
+  });
+
+  it('runs every test file with its coverage when the long list asks for coverage (#1856)', () => {
+    assert.deepEqual(
+      testStepOf(checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }, true)),
+      [
+        {
+          label: 'node --test (every test file, with its coverage in lcov.info)',
+          args: [...testRun, ...lcov, 'test/{unit,property,chaos}/**/*.test.ts'],
+        },
+      ],
+    );
+  });
+
   it('still runs the files the change reaches when their command line fits (#1856)', () => {
     const files = manyFiles(300);
     assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'some', files }))[0]?.args, [
@@ -267,6 +290,23 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-sentence-lines.ts',
       ],
     );
+  });
+});
+
+// Windows refuses a command line past 32,767 characters with ENAMETOOLONG before node starts; the
+// limit leaves room for node's own path and quotes, and is the same on every platform (#1856).
+describe('fitsCommandLine', () => {
+  it('lets arguments of 30000 characters joined through', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(30_000)]), true);
+  });
+
+  it('refuses arguments of 30001 characters joined', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(30_001)]), false);
+  });
+
+  it('counts the space between two arguments', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(14_999), 'b'.repeat(15_000)]), true);
+    assert.equal(fitsCommandLine(['a'.repeat(15_000), 'b'.repeat(15_000)]), false);
   });
 });
 
@@ -430,6 +470,24 @@ describe('runCheck with the test files a change reaches', () => {
       [[...testRun, ...files]],
     );
     assert.ok(!calls.some((args) => args.includes('test')), 'npm test ran');
+  });
+
+  it('says why every test file runs when the files the change reaches pass the command-line limit (#1856)', async () => {
+    const { exitCode, written, calls } = await run(async () => ({
+      kind: 'some',
+      files: manyFiles(1000),
+    }));
+    assert.equal(exitCode, 0);
+    assert.ok(
+      written.startsWith(
+        'Every test file runs, without coverage: the 1000 test files the change reaches make a command line longer than 30000 characters\n',
+      ),
+      written.slice(0, 300),
+    );
+    assert.deepEqual(
+      calls.filter((args) => args[0] === 'scripts/with-checkout-tmp.ts'),
+      [[...testRun, 'test/{unit,property,chaos}/**/*.test.ts']],
+    );
   });
 
   it('says no test file is reached and runs the other steps', async () => {

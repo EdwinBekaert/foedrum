@@ -15,7 +15,7 @@ import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
  * and the empty LCOV the shell writes in their place, and the line that says so.
  */
 export type TestChangedPlan =
-  | { kind: 'run'; args: string[] }
+  | { kind: 'run'; args: string[]; says?: string }
   | { kind: 'empty'; tap: string; lcov: string; says: string };
 
 // Where the Brewery's test map reads the run's report and coverage.
