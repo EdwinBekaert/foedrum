@@ -7,6 +7,7 @@ import type { Event } from '../schemas/events.ts';
 import { isPersons, type PlannedSubOrder } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
+import { code } from './comment-text.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -22,7 +23,7 @@ import {
   parentKey,
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
-import { code, plain } from './status-comment.ts';
+import { plain } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
 export { openedSubIssues } from './plan-applied.ts';

@@ -9,6 +9,7 @@ import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
+import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
@@ -17,7 +18,6 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
-import { code, longest } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
 /** The label of every issue a pre-existing finding opens. */

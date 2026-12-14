@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { settleReadings } from '../../src/checks/gravity.ts';
 import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import { code } from '../../src/engine/comment-text.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { type Driver, type DriverNotice, openDriver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -23,7 +24,6 @@ import {
 import type { SubOrderRow } from '../../src/engine/order-end.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import {
-  code,
   labelled,
   planNextLine,
   planNextStep,
