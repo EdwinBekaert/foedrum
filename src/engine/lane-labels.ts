@@ -12,7 +12,8 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch } from './fold.ts';
 import { same } from './issue-claims.ts';
-import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
+import { batchRows, type SubOrderRow } from './order-end.ts';
+import { orderEnd } from './order-end-rows.ts';
 import { planApproval } from './plan-applied.ts';
 
 /** The labels of the lanes, in the order a batch moves through them. */

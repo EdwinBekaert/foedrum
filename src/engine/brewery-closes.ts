@@ -14,7 +14,8 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
-import { droppedOf, orderEnd, subOrderRows } from './order-end.ts';
+import { subOrderRows } from './order-end.ts';
+import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
 import { plain } from './status-comment.ts';
 
