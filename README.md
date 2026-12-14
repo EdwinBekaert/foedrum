@@ -15,7 +15,7 @@
 
 Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in a control repository (*the Brewery*); Foedrum runs it through a pipeline you define (*a Recipe*) made of specialised agents (*Brewers*), and delivers a pull request in the target repository — with quality gates, budgets, and a promise: **a batch is never silently stuck.**
 
-> 🚧 **Status: early development.** Milestones M1 (First pour) to M3 (Open doors) are done: an issue in a Brewery goes to a pull request end to end through the default recipes (Nip, Mash, Deep-mash and Deep-brew), with `foedrum serve`, `foedrum brew` and the Claude Code plugin. M4 (Blind tasting), measuring brewers and models on the tasting room, is under way. Foedrum is not on npm yet. See [M1's "See it"](docs/milestones/m1.md#see-it), and what comes next in [ROADMAP.md](ROADMAP.md).
+> 🚧 **Status: early development.** Milestones M1 (First pour) to M4 (Blind tasting) are done: an issue in a Brewery goes to a pull request end to end through the default recipes (Nip, Mash, Deep-mash and Deep-brew), with `foedrum serve`, `foedrum brew` and the Claude Code plugin, and M4 added measuring brewers and models on the tasting room (the Flight, its reports, and tasting suggestions in `foedrum doctor`). M5 (Strong ales), larger recipes at scale and triage of target-repository issues, is next. Foedrum is not on npm yet. See [M1's "See it"](docs/milestones/m1.md#see-it), and what comes next in [ROADMAP.md](ROADMAP.md).
 
 ## Requirements
 
@@ -69,7 +69,7 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 | **Recipes, not one pipeline** | A change that stays inside the code it touches doesn't need the ceremony of one that can reach a lot. Compose your own recipes from your own brewers, with loops. |
 | **Bring your own Claude** | Foedrum drives your installed `claude` CLI — it works with a Claude subscription or an API key. Foedrum never reads or stores your credentials. |
 | **Orchestration costs (almost) no tokens** | The engine is plain code. Tokens are spent on the work, not on coordinating it. |
-| **Measured quality** | Deterministic checks first (tests, lint, types), AI review second. Lenses and models are measured on planted defects and practice orders, [the tasting room](tasting-room/README.md); proposing a model upgrade as a pull request is the goal of milestone M4. |
+| **Measured quality** | Deterministic checks first (tests, lint, types), AI review second. Lenses and models are measured on planted defects and practice orders, [the tasting room](tasting-room/README.md); proposing a model upgrade as a pull request, run by hand, was the exit of milestone M4. |
 | **Minimal supply chain** | One runtime dependency. No install scripts. Built-in Node features first. |
 
 ## How it fits together
