@@ -57,6 +57,20 @@ describe('mergedHistoryGit fails on a commit it does not hold, as git does', () 
     assert.deepEqual(reads, []);
   });
 
+  it('answers a command with no --end-of-options as an unexpected call, not as a bad object', async () => {
+    const { git } = mergedHistoryGit(history);
+    for (const args of [
+      ['log', '--format=%x00%H', OWN, `^${BASE}`],
+      ['merge-base', '--is-ancestor', BASE, OWN],
+    ]) {
+      assert.deepEqual(await git('/clone', args, undefined), {
+        code: 2,
+        stdout: '',
+        stderr: 'unexpected call',
+      });
+    }
+  });
+
   // A regression test: it pins what main already does for commits the history holds.
   it('shows the commits of a range it holds, and answers cat-file -e of a held commit with 0', async () => {
     const { git, reads } = mergedHistoryGit(history);
