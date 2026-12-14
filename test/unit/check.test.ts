@@ -256,6 +256,30 @@ describe('checkSteps for the test files a change reaches', () => {
     ]);
   });
 
+  // A test file name of `length` characters.
+  const fileOf = (length: number): string => `test/unit/${'a'.repeat(length - 18)}.test.ts`;
+  // The last argument of the test step for one reached file after `command`, at the longest name
+  // that fits after it and one character longer; both names fit 30,000 on their own.
+  const lastArgsAtTheLimit = (command: string[], lcov: boolean): (string | undefined)[] => {
+    const longest = 30_000 - command.join(' ').length - 1;
+    return [longest, longest + 1].map((length) =>
+      testStepOf(checkSteps(npmCli, { kind: 'some', files: [fileOf(length)] }, lcov))[0]?.args.at(
+        -1,
+      ),
+    );
+  };
+
+  it("counts the test command's own arguments in the limit (review of #1857)", () => {
+    const longest = 30_000 - testRun.join(' ').length - 1;
+    assert.deepEqual(lastArgsAtTheLimit(testRun, false), [fileOf(longest), TEST_GLOB]);
+  });
+
+  it('counts the coverage options in the limit when it is asked for coverage (review of #1857)', () => {
+    const command = [...testRun, ...lcov];
+    const longest = 30_000 - command.join(' ').length - 1;
+    assert.deepEqual(lastArgsAtTheLimit(command, true), [fileOf(longest), TEST_GLOB]);
+  });
+
   it('has no test step with --no-tests, and keeps the others', () => {
     assert.deepEqual(
       checkSteps(npmCli, { kind: 'none' }).map(({ label }) => label),

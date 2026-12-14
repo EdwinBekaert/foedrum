@@ -139,6 +139,22 @@ describe('planTestChanged for a change whose files pass the command-line limit (
     const files = manyFiles(300);
     assert.deepEqual((await argsFor(some(...files))).slice(-files.length), files);
   });
+
+  it("counts node's options in the limit, not only the files (review of #1857)", async () => {
+    // The Brewery test line's options, as the tests above pin them.
+    const options = [
+      ...TEST_COMMAND,
+      '--experimental-test-coverage',
+      '--test-reporter=tap',
+      '--test-reporter-destination=.foedrum/tmp/test-report.tap',
+      '--test-reporter=lcov',
+      '--test-reporter-destination=.foedrum/tmp/coverage.lcov',
+    ];
+    const fileOf = (length: number): string => `test/unit/${'a'.repeat(length - 18)}.test.ts`;
+    const longest = 30_000 - options.join(' ').length - 1;
+    assert.equal((await argsFor(some(fileOf(longest)))).at(-1), fileOf(longest));
+    assert.equal((await argsFor(some(fileOf(longest + 1)))).at(-1), TEST_GLOB);
+  });
 });
 
 describe('planTestChanged says why every test file runs (#1856)', () => {
