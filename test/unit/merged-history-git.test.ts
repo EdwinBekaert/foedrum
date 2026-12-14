@@ -51,6 +51,12 @@ describe('mergedHistoryGit fails on a commit it does not hold, as git does', () 
     });
   });
 
+  it('answers a cat-file batch check of a commit it does not hold with 0, as only -e exits 1', async () => {
+    const { git } = mergedHistoryGit(history);
+    const args = ['cat-file', '--batch-check=%(objectname) %(objecttype)'];
+    assert.equal((await git('/clone', args, { stdin: `${MISSING}\n` })).code, 0);
+  });
+
   it('records no read of a range it cannot show', async () => {
     const { git, reads } = mergedHistoryGit(history);
     await git('/clone', ['log', '--format=%x00%H', '--end-of-options', MISSING], undefined);
