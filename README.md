@@ -9,7 +9,7 @@
 
 **Your issues, brewed into pull requests.**
 
-📖 **[Meet the brewers](docs/foedrum-brewers-comic.pdf)** (comic, PDF, 8 pages): the whole crew as designed, in the order they work. Nip's brewers work today; the rest are on the way.
+📖 **[Meet the brewers](docs/foedrum-brewers-comic.pdf)** (comic, PDF, 8 pages): the whole crew in the order they work, and the blind tasting behind the scenes. Four brewers still on the way are marked as such.
 
 [![The Foedrum brewers at work in the brewhouse](docs/images/foedrum-brewery.jpg)](docs/images/foedrum-brewery.jpg)
 
