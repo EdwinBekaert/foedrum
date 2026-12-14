@@ -632,7 +632,10 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       eventBuilders['step.scheduled'](toRun('implement', 3)),
       eventBuilders['step.started'](inTree('implement', 3, G2)),
     ];
-    await assert.rejects(planPrompt(events, 'implement', 3), /git merge-base failed/);
+    await assert.rejects(
+      planPrompt(events, 'implement', 3),
+      new RegExp(`git merge-base failed: .*Not a valid commit name ${sha('9')}`),
+    );
   });
 
   // A regression test: it pins what main already does (no `leftOut` input for any brewer) and passes there.
