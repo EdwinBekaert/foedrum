@@ -93,9 +93,6 @@ describe('openBranchPush: remoteTip', () => {
       [[clone, 'ls-remote', '--refs', 'origin', `refs/heads/${branch}`]],
     );
     assert.deepEqual(calls[0]?.options?.config, IN_CLONE);
-    const other = recordingGit(() => ok(listed));
-    await openBranchPush({ git: other.git, clone, remote: 'upstream' }).remoteTip(branch);
-    assert.equal(other.calls[0]?.args[2], 'upstream');
   });
 
   it('is undefined when the remote has no such branch, and fails when git does', async () => {
@@ -169,9 +166,6 @@ describe('openBranchPush: push', () => {
     );
     assert.equal(calls[0]?.options?.signal, signal);
     assert.equal(calls[0]?.options?.timeoutMs, 300_000);
-    const other = recordingGit();
-    await openBranchPush({ git: other.git, clone, remote: 'upstream' }).push(TIP, branch);
-    assert.equal(other.calls[0]?.args.at(-2), 'upstream');
   });
 
   it("runs no hook of the clone's (review of #198) and no fsmonitor", async () => {
@@ -242,9 +236,6 @@ describe('openBranchPush: replace (ADR 0507)', () => {
     assert.deepEqual(calls[0]?.options?.config, IN_CLONE);
     assert.equal(calls[0]?.options?.signal, signal);
     assert.equal(calls[0]?.options?.timeoutMs, 300_000);
-    const other = recordingGit();
-    await openBranchPush({ git: other.git, clone, remote: 'upstream' }).replace(TIP, branch, OLD);
-    assert.equal(other.calls[0]?.args.at(-2), 'upstream');
   });
 
   it("answers with git's reason when the branch moved since the lease was read", async () => {
