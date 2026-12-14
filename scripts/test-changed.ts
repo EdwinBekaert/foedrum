@@ -52,6 +52,7 @@ if (import.meta.main) {
     await writeFile(LCOV_REPORT, plan.lcov);
     process.stdout.write(plan.says);
   } else {
+    process.stdout.write(plan.says);
     // A brewer's session holds a check slot while it runs the tests (ADR 1788).
     const release = await gateTestRun(process.env, realTestRunGate);
     try {
