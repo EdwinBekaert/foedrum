@@ -6,13 +6,7 @@ import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
 import type { ReportedTest, TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import {
-  areaOf,
-  breweryMapPath,
-  type EffectiveModule,
-  kindFiles,
-  TEST_MAP_PATH,
-} from './test-map.ts';
+import { areaOf, type EffectiveModule, kindFiles } from './test-map.ts';
 
 /**
  * What a run says when a test did not load, compile, import or get collected: such a test never
@@ -430,11 +424,3 @@ export function skipsInAddedLines(
     ? undefined
     : `test "${cut(skip.name)}" is skipped at ${cut(skip.path)}:${skip.line}, a line the step added, so it proves nothing`;
 }
-
-/** Why a recipe that proves its tests red cannot brew in `repo`, which has no test map. */
-export const needsTestMap = (recipe: string, repo: string, keptIn: 'repo' | 'brewery'): string => {
-  const needs = `recipe ${recipe} proves its tests red, which needs a test map of ${repo}`;
-  return keptIn === 'brewery'
-    ? `${needs}: the Brewery keeps it and has none, so add ${breweryMapPath(repo)} to the Brewery (ADR 0297)`
-    : `${needs}: commit ${TEST_MAP_PATH} to ${repo}, or add a survey step to the recipe (ADR 0297)`;
-};

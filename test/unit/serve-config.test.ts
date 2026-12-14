@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { modelOf } from '../../src/brewers/attempt-plan.ts';
+import { modelOf } from '../../src/brewers/attempt-session.ts';
 import { diagnose } from '../../src/cli/doctor.ts';
 import {
   attemptClone,

@@ -5,7 +5,8 @@
 
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import { type Batch, runningAttempt } from './fold.ts';
-import { droppedOf, orderEnd, type SubOrderRow } from './order-end.ts';
+import type { SubOrderRow } from './order-end.ts';
+import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { atGate, planApproval } from './plan-applied.ts';
 
 /** What a batch waits for a person to do. */

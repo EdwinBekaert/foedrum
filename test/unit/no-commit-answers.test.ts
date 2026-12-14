@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { noCommitAnswersOf } from '../../src/brewers/attempt-plan.ts';
+import { noCommitAnswersOf } from '../../src/brewers/attempt-routes.ts';
 import {
   type AttemptFacts,
   type AttemptLimits,

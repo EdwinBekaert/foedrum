@@ -78,7 +78,9 @@ import { checkedPartsOf, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
+import { ranIn } from './ran-in.ts';
 import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
+import { ownRepoOf, repositoryOf } from './repository-of.ts';
 import {
   afterAnswer,
   afterDriverStop,
@@ -88,7 +90,6 @@ import {
   commentsReadBy,
   madeBy,
   type Resumption,
-  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -353,30 +354,6 @@ export interface Driver {
   close(): void;
 }
 
-/**
- * The repository an attempt of `batchId` writes in: a claimed issue's, a sub-order's,
- * or the only one of the Brewery for a Brewery order. Throws with the reason when there is none.
- */
-export const repositoryOf = <R extends { readonly repo: string }>(
-  state: State,
-  batchId: string,
-  repositories: readonly R[],
-): R => {
-  const repo = ownRepoOf(state, batchId);
-  if (repo === undefined) {
-    const [only] = repositories;
-    if (only !== undefined && repositories.length === 1) return only;
-    throw new Error(
-      `batch ${batchId} names no repository, and the Brewery has ${repositories.length}`,
-    );
-  }
-  const found = repositories.find((each) => sameRepo(each.repo, repo));
-  if (found === undefined) {
-    throw new Error(`batch ${batchId} writes in ${repo}, which the Brewery does not list`);
-  }
-  return found;
-};
-
 /** The commit the source of `proof` started in its worktree at; throws when it ran in none. */
 const sourceStart = (state: State, { source }: Proof): string => {
   const step = state.batches.get(source.batch)?.steps.get(source.step);
@@ -386,16 +363,6 @@ const sourceStart = (state: State, { source }: Proof): string => {
     throw new Error(`${source.step}#${source.attempt} of batch ${source.batch} ran in no worktree`);
   }
   return ran.worktree.commit;
-};
-
-/**
- * The repository of `batchId`'s own: a claimed issue's or a sub-order's; undefined for a Brewery
- * order, which has none.
- */
-const ownRepoOf = (state: State, batchId: string): string | undefined => {
-  const batch = state.batches.get(batchId);
-  // A Brewery issue that is a sub-order writes in its repository, with a parent batch or not.
-  return batch?.repo ?? (batch === undefined ? undefined : state.subOrders.get(batch.issue)?.repo);
 };
 
 /** How much of a rejected run's message its summary keeps: the runner may quote what it read. */

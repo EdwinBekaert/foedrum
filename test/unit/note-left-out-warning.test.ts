@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { noteWarning } from '../../src/brewers/note-warning.ts';
 import { type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';

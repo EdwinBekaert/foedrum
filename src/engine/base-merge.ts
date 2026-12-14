@@ -18,7 +18,7 @@ import type { EffectTarget } from './effects.ts';
 import { type Attempt, type Batch, roundRouteOf, type State, type Step } from './fold.ts';
 import { refusedRoundOf } from './guard-refusal.ts';
 import type { BranchPush } from './pull-request-actions.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn } from './ran-in.ts';
 
 /**
  * What a merge in a worktree came to: its commit, or the files it conflicts in, aborted, or kept

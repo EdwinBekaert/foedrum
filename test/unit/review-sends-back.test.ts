@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { routeInput, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { routeInput, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { routedMerge } from '../../src/engine/base-merge.ts';
 import { batchState } from '../../src/engine/batch-state.ts';

@@ -1,5 +1,5 @@
 // What looks like a secret in text: tokens, keys, credential assignments and long random strings,
-// one match per line. Pure. scripts/secret-scan.ts uses it before /brew-review posts a summary, and
+// each match with its line; a later pattern never reports text an earlier one matched. Pure. scripts/secret-scan.ts uses it before /brew-review posts a summary, and
 // a gravity reading before a check's output reaches the event log.
 
 export interface SecretMatch {

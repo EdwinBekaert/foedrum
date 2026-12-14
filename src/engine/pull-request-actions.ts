@@ -14,7 +14,7 @@ import { remoteBranch } from '../workspace/attempt-worktrees.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
 import { partOfNamed } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
-import { type DriverActions, repositoryOf } from './driver.ts';
+import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
@@ -43,6 +43,7 @@ import {
 import type { PushRefusal } from './push-refused.ts';
 import { type ChangedFile, sizeOf } from './read-first.ts';
 import { type Brewed, brewedOf } from './receipt.ts';
+import { repositoryOf } from './repository-of.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
 

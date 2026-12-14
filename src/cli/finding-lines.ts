@@ -2,10 +2,10 @@
 // lines of `foedrum serve` and the row of `foedrum status`.
 
 import { calledAs } from '../engine/claim-orders.ts';
+import { longest } from '../engine/comment-text.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { withoutSecrets } from '../engine/out-doc-text.ts';
 import { findingText, knownCommits } from '../engine/pull-request.ts';
-import { longest } from '../engine/status-comment.ts';
 import { findingsAnswer } from '../engine/stuck-text.ts';
 import type { RoundsOut } from '../schemas/events.ts';
 

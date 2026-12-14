@@ -6,8 +6,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findingsRouteOf, joinedRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { findingsRouteOf, joinedRouteOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { RecordedEvent } from '../../src/engine/decide.ts';
 import {

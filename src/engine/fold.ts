@@ -46,9 +46,9 @@ import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-ou
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-orders.ts';
+import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */

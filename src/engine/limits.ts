@@ -6,7 +6,8 @@
 // intake reads its links.
 
 import type { OrderRef } from '../schemas/events.ts';
-import { breweryIssueOf, orderName } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { orderName } from './claim-orders.ts';
 import {
   type Batch,
   hasRunningAttempt,

@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_ROUTE_INPUT_BYTES, rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
+import { rewindNoteOf } from '../../src/brewers/attempt-notes.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';

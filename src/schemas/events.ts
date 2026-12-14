@@ -322,6 +322,9 @@ export const PlanId = z
     'Must be 1 to 40 lower-case letters, digits or "-", starting and ending with a letter or digit',
   );
 
+/** The most paths one sub-order touches: a plan limit, as `MOST_SUB_ORDERS` is. */
+export const MOST_TOUCHES = 20;
+
 /**
  * A sub-order writes in exactly one repository. `touches`: the paths its plan says it changes, at
  * most as many as a plan lists (`MOST_TOUCHES`).
@@ -329,7 +332,7 @@ export const PlanId = z
 export const SubOrderRef = z.strictObject({
   issue: IssueNumber,
   repo: Repo,
-  touches: z.array(RelativePath).min(1).max(20).optional(),
+  touches: z.array(RelativePath).min(1).max(MOST_TOUCHES).optional(),
   // The id of the plan entry it was opened from.
   entry: PlanId.optional(),
 });

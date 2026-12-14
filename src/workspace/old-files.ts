@@ -11,12 +11,14 @@ export interface TemporaryFilesIo {
   readdir: (path: string) => Promise<Dirent[]>;
   lstat: (path: string) => Promise<{ mtimeMs: number }>;
   remove: (path: string) => Promise<void>;
+  rmdir: (path: string) => Promise<void>;
 }
 
 export const NODE_FILES: TemporaryFilesIo = {
   readdir: (path) => readdir(path, { withFileTypes: true }),
   lstat,
   remove: rm,
+  rmdir,
 };
 
 /**
@@ -51,7 +53,7 @@ export const deleteOldFiles = async (
           done.deleted > deleted &&
           (await files.readdir(path).catch(() => undefined))?.length === 0
         ) {
-          await rmdir(path).catch(() => {});
+          await files.rmdir(path).catch(() => {});
         }
       } else if (
         entry.isFile() &&

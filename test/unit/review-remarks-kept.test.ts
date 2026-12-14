@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { earlierRoundsOf, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { reviewAnswers } from '../../src/engine/review-remarks.ts';

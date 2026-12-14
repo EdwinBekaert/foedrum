@@ -1,6 +1,8 @@
 // A fake git over a history with merges, for the secret scan's range: a log
 // or rev-list of `<tip> ^<since> ^<parent>` shows what a real git would, the commits reachable from
-// the tip and from none of the excluded ones, so a test sees which commits a scan reads.
+// the tip and from none of the excluded ones, so a test sees which commits a scan reads. A commit it
+// does not hold fails a log, rev-list or diff after `--end-of-options` as git does, a bad object
+// with code 128, and `cat-file -e` of one exits 1.
 
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 
@@ -25,6 +27,7 @@ export interface Read {
 const LAZY_FETCH_OFF = 'warning: lazy fetching disabled; some objects may not be available';
 
 const ok = (stdout = ''): GitResult => ({ code: 0, stdout, stderr: '' });
+const unexpected: GitResult = { code: 2, stdout: '', stderr: 'unexpected call' };
 
 const diffOf = ({ file, added }: HistoryCommit): string =>
   file === undefined
@@ -56,12 +59,21 @@ export const mergedHistoryGit = (commits: readonly HistoryCommit[]) => {
   const git: Git = async (cwd, args, options) => {
     calls.push({ cwd, args, options });
     if (args[0] === 'rev-parse') return ok(`${commits[0]?.sha}\n`);
-    if (args[0] === 'cat-file') return ok();
+    if (args[0] === 'cat-file') {
+      const asked = args.at(-1) ?? '';
+      return args.includes('-e') && !byName.has(asked) ? { code: 1, stdout: '', stderr: '' } : ok();
+    }
+    const end = args.indexOf('--end-of-options');
+    if (end < 0) return unexpected;
+    const range = args.slice(end + 1);
+    const missing = range.map((arg) => arg.replace(/^\^/, '')).find((sha) => !byName.has(sha));
+    if (missing !== undefined) {
+      return { code: 128, stdout: '', stderr: `fatal: bad object ${missing}\n` };
+    }
     if (args[0] === 'diff') {
       const merge = byName.get(args.at(-1) ?? '');
       return merge === undefined ? ok() : ok(diffOf(merge));
     }
-    const range = args.slice(args.indexOf('--end-of-options') + 1);
     const wanted = reachable(range.filter((arg) => !arg.startsWith('^')));
     const left = reachable(range.filter((arg) => arg.startsWith('^')).map((arg) => arg.slice(1)));
     const shown = commits.filter(({ sha }) => wanted.has(sha) && !left.has(sha));
@@ -69,7 +81,7 @@ export const mergedHistoryGit = (commits: readonly HistoryCommit[]) => {
       const merges = shown.filter(({ parents }) => parents.length > 1);
       return ok(merges.map(({ sha, parents }) => `${sha} ${parents.join(' ')}\n`).join(''));
     }
-    if (args[0] !== 'log') return { code: 2, stdout: '', stderr: 'unexpected call' };
+    if (args[0] !== 'log') return unexpected;
     if (args.includes('--patch')) {
       const own = shown.filter(({ parents }) => parents.length < 2);
       reads.push({ kind: 'patches', shown: own.map(({ sha }) => sha) });

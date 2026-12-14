@@ -11,11 +11,10 @@ import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
-import { needsTestMap } from '../checks/red-proof.ts';
 import { checksEnv } from '../checks/setup.ts';
 import { surveyed } from '../checks/survey.ts';
 import { claimed as survivorClaims } from '../checks/survivor-claims.ts';
-import { addedUnmeasured, refusalCommit, sensitivePathsOf, testMaps } from '../checks/test-map.ts';
+import { addedUnmeasured, sensitivePathsOf, startRefusal, testMaps } from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { baseConflictEffects } from '../engine/base-check.ts';
@@ -23,7 +22,7 @@ import type { BrewerRunner, RunningAttempt } from '../engine/brewer-runner.ts';
 import { breweryCloseEffects } from '../engine/brewery-closes.ts';
 import { checksRerunEffects } from '../engine/checks-rerun.ts';
 import { claimEffects } from '../engine/claim-effects.ts';
-import { breweryIssueOf } from '../engine/claim-orders.ts';
+import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import {
   type Doing,
@@ -32,7 +31,6 @@ import {
   type DriverNotice,
   openDriver,
   type RepositoryWorktrees,
-  repositoryOf,
 } from '../engine/driver.ts';
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
@@ -58,6 +56,7 @@ import { rackActions, withLearning, withRack } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
+import { repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
@@ -706,42 +705,16 @@ export const wireDriver = async (
     brewer,
     check: checks,
     isCheck,
-    // A batch whose red proof would run needs a test map from the start, or a survey that proposes
-    // one, so no brewer spends tokens on a batch that cannot prove its tests red.
-    refuse: (ref) => {
-      const { batchId } = ref;
-      const current = state();
-      const batch = current.batches.get(batchId);
-      const name = batch?.recipe?.name;
-      const proof = name === undefined ? undefined : setup.checks.redProof(name);
-      if (batch === undefined || name === undefined || proof === undefined) return undefined;
-      if (setup.recipes.find(name)?.skip(batch, proof.id) !== undefined) return undefined;
-      let repo: string;
-      try {
-        repo = repositoryOf(current, batchId, worktrees).repo;
-      } catch {
-        // The driver fails the attempt with the reason when it makes its worktree.
-        return undefined;
-      }
-      // A survey cannot write the Brewery: its map is there from the start, or never.
-      if (mapKeptIn(repo) === 'brewery') {
-        return repositoryNamed(repo)?.testMap?.text === undefined
-          ? needsTestMap(name, repo, 'brewery')
-          : undefined;
-      }
-      // A repository that keeps its test map has its survey propose one.
-      const survey = setup.checks.surveyCheck?.(name);
-      if (survey !== undefined && setup.recipes.find(name)?.skip(batch, survey.id) === undefined) {
-        return undefined;
-      }
-      // Read where the batch started, or where this attempt did while none succeeded there: a map
-      // that cannot be read is the red proof's to name.
-      const at = refusalCommit(batch, ref, repo);
-      if (at === undefined) return undefined;
-      return mapAt(repo, at).then((read) =>
-        read.kind === 'none' ? needsTestMap(name, repo, 'repo') : undefined,
-      );
-    },
+    refuse: startRefusal({
+      batch: (batchId) => state().batches.get(batchId),
+      redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+      survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
+      skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
+      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      keptIn: mapKeptIn,
+      breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
+      mapAt,
+    }),
   });
   let unlooked = false;
   const inner = await openDriver({

@@ -5,12 +5,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  earlierFindingsInput,
-  earlierRoundsOf,
-  findingsRouteOf,
-  rewindNoteOf,
-} from '../../src/brewers/attempt-plan.ts';
+import { rewindNoteOf } from '../../src/brewers/attempt-notes.ts';
+import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { findingsRouteOf } from '../../src/brewers/attempt-routes.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';

@@ -9,6 +9,7 @@ import {
   type HouseYeastSelection,
 } from '../schemas/house-yeast.ts';
 import { readDoc } from '../schemas/read.ts';
+import type { BlobText } from '../workspace/git-blobs.ts';
 import type { PromptInput } from './prompt.ts';
 
 export interface RuleFile {
@@ -207,14 +208,8 @@ export const selectRules = (
   return selection;
 };
 
-/** A rule file of the Brewery that could not be read, with why. */
-export interface UnreadRuleFile {
-  path: string;
-  unreadable: string;
-}
-
 /** A rule file as it was read, or why it could not be. */
-export type RuleSource = RuleFile | UnreadRuleFile;
+export type RuleSource = BlobText;
 
 /**
  * The rule files `git ls-tree -z <commit> -- .foedrum/house-yeast/` lists: the regular `.md` files
@@ -225,40 +220,6 @@ export const ruleBlobs = (lsTree: string): { path: string; blob: string }[] =>
     const [, blob, path] = /^100(?:644|755) blob ([0-9a-f]+)\t(.+\.md)$/.exec(entry) ?? [];
     return blob === undefined || path === undefined ? [] : [{ path, blob }];
   });
-
-/**
- * The text of each of `blobs`, from what `git cat-file --batch` printed for their ids, in order,
- * or why it is not a rule's; throws when the output does not hold them.
- */
-export const blobTexts = (
-  blobs: readonly { path: string; blob: string }[],
-  batch: string,
-): RuleSource[] => {
-  // Each blob is `<id> blob <size>`, a line feed, its bytes and a line feed: sizes count bytes.
-  // The runner decoded them as UTF-8, and a byte that is not became U+FFFD, three bytes, so a
-  // blob ends where the next one's header starts, and its size only checks it.
-  let at = 0;
-  return blobs.map(({ path, blob }, index) => {
-    const lineEnd = batch.indexOf('\n', at);
-    const header = lineEnd < 0 ? '' : batch.slice(at, lineEnd);
-    const [, id, size = ''] = /^([0-9a-f]+) blob (\d+)$/.exec(header) ?? [];
-    const next = blobs[index + 1];
-    const end =
-      next === undefined ? batch.length - 1 : batch.indexOf(`\n${next.blob} blob `, lineEnd);
-    const text = batch.slice(lineEnd + 1, end);
-    const unreadable = text.includes('�');
-    if (
-      id !== blob ||
-      end <= lineEnd ||
-      batch[end] !== '\n' ||
-      (!unreadable && Buffer.byteLength(text) !== Number(size))
-    ) {
-      throw new Error(`git cat-file did not print the blob ${blob} of ${path}`);
-    }
-    at = end + 1;
-    return unreadable ? { path, unreadable: 'it is not UTF-8 text' } : { path, text };
-  });
-};
 
 /**
  * The Brewery's rule files by layer: those directly in `house-yeast/` are the Brewery

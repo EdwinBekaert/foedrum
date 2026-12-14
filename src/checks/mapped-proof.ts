@@ -40,7 +40,6 @@ import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
   type MappedReport,
-  needsTestMap,
   roundAddsTest,
   type SentBackRound,
   unplacedNames,
@@ -67,6 +66,7 @@ import {
   effectiveMap,
   kindFiles,
   type MapRead,
+  needsTestMap,
   reportPaths,
   unclearable,
 } from './test-map.ts';

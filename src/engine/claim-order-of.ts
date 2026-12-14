@@ -1,0 +1,93 @@
+// The Brewery issue that is the order of a claimed target-repository issue, and the order a
+// Brewery issue stands for, read from the ledger of the folded state alone, so the fold can use
+// them without loading the claim's other readings.
+
+import type { OrderRef } from '../schemas/events.ts';
+import { effectKey } from './effect-key.ts';
+import type { Batch, State } from './fold.ts';
+import { type ClaimOrder, orderEffects, same } from './issue-claims.ts';
+
+// The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
+// never names one.
+const openedBy = (state: State, batchId: string): number | undefined => {
+  const result = state.effects.get(effectKey.encode({ batchId, effect: orderEffects.open }));
+  return typeof result === 'number' && Number.isSafeInteger(result) && result > 0
+    ? result
+    : undefined;
+};
+
+// A person deleted the Brewery issue, as the batch's reopen or close found it.
+const foundGone = (state: State, batchId: string, effect: string): boolean =>
+  state.effects.get(effectKey.encode({ batchId, effect })) === 'gone';
+
+/** The batch's own Brewery issue, given the one the batches before it left (`earlier`). */
+const ownOrder = (state: State, batchId: string, earlier: number | undefined) =>
+  openedBy(state, batchId) ??
+  (foundGone(state, batchId, orderEffects.reopen) ? undefined : earlier);
+
+// The batch is cancelled and the ledger records `effect` of its release.
+export const cancelledAfter = (state: State, batchId: string, effect: string): boolean =>
+  state.batches.get(batchId)?.lane.kind === 'cancelled' &&
+  state.effects.has(effectKey.encode({ batchId, effect }));
+
+/** The Brewery issue the batch leaves for the next batch of its issue. */
+export const leftBy = (state: State, batchId: string, earlier: number | undefined) =>
+  // A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
+  // later batch reopens it.
+  foundGone(state, batchId, orderEffects.close) ||
+  cancelledAfter(state, batchId, orderEffects.close)
+    ? undefined
+    : ownOrder(state, batchId, earlier);
+
+/** The Brewery issue of the claimed batch `batchId`; none for a batch of a Brewery issue. */
+export const claimOrderOf = (state: State, batchId: string): ClaimOrder => {
+  const batch = state.batches.get(batchId);
+  if (batch?.repo === undefined) return {};
+  const { repo, issue } = batch;
+  // The batches of the issue before this one, in the order they were ordered.
+  let earlier: number | undefined;
+  for (const other of state.batches.values()) {
+    if (other.id === batchId) break;
+    if (other.issue !== issue || other.repo === undefined || !same(other.repo, repo)) continue;
+    earlier = leftBy(state, other.id, earlier);
+  }
+  const own = ownOrder(state, batchId, earlier);
+  const gone = foundGone(state, batchId, orderEffects.reopen);
+  return {
+    ...(earlier === undefined ? {} : { earlier: { issue: earlier, ...(gone ? { gone } : {}) } }),
+    ...(own === undefined ? {} : { issue: own }),
+  };
+};
+
+/** The latest claimed batch whose order is the Brewery issue `issue`, or undefined. */
+export const claimOfOrder = (state: State, issue: number): Batch | undefined => {
+  // The Brewery issue each claimed issue has so far, by `<repo in lower case>#<issue>`: one pass.
+  const orders = new Map<string, number | undefined>();
+  let found: Batch | undefined;
+  for (const batch of state.batches.values()) {
+    if (batch.repo === undefined) continue;
+    const key = `${batch.repo.toLowerCase()}#${batch.issue}`;
+    const earlier = orders.get(key);
+    if (ownOrder(state, batch.id, earlier) === issue) found = batch;
+    orders.set(key, leftBy(state, batch.id, earlier));
+  }
+  return found;
+};
+
+/**
+ * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
+ * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
+ * Brewery issue's number.
+ */
+export const orderRefOf = (state: State, issue: number): OrderRef => {
+  const claimed = claimOfOrder(state, issue);
+  return claimed?.repo === undefined ? { issue } : { issue: claimed.issue, repo: claimed.repo };
+};
+
+/**
+ * The Brewery issue that routes a batch and shows its status comment and lane label: a Brewery
+ * issue's batch's own, and a claimed batch's order once the ledger records it, never the target
+ * issue's number.
+ */
+export const breweryIssueOf = (state: State, batch: Batch): number | undefined =>
+  batch.repo === undefined ? batch.issue : claimOrderOf(state, batch.id).issue;

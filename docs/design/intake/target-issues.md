@@ -41,7 +41,7 @@ sequenceDiagram
 - **The Brewery issue** is the order of a claimed issue: the target issue shows only the marks, and the order's own work happens in the private Brewery ([ADR 0144](../../adr/0144-a-claimed-target-issue-gets-a-brewery-issue-that-is-its-order.md)).
   After the marks, the driver opens it once, through the ledger (`order.issue`), with only the target issue's title and a body that links the target issue and carries the effect's key.
   A run killed before it recorded finds it by that key in an issue its own identity opened (`IssueMarks.findIssue`).
-  Its number is the ledger's result for that effect (`claimOrderOf`, `src/engine/claim-orders.ts`), and `foedrum status` and `foedrum stuck` show both issues: `#200 (web#123)`, or `web#123` until it is open.
+  Its number is the ledger's result for that effect (`claimOrderOf`, `src/engine/claim-order-of.ts`), and `foedrum status` and `foedrum stuck` show both issues: `#200 (web#123)`, or `web#123` until it is open.
   The batch keeps its id `<alias>-<issue>`, and `batch.ordered` keeps the target issue.
   Its pull requests are opened in the target repository and close the target issue (`Closes owner/name#<n>`); they never name the Brewery issue.
   A claimed order whose approved plan splits it opens no pull request of its own: its sub-orders are sub-issues of its Brewery issue, and their pull requests close nothing in the target repository; the release of its claim closes the target issue instead ([ADR 0545](../../adr/0545-a-claimed-order-s-approved-plan-opens-its-sub-orders-under-its-brewery-issue.md), [work breakdown](work-breakdown.md)).

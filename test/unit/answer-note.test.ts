@@ -5,7 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { answerNoteOf, MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
+import { answerNoteOf } from '../../src/brewers/attempt-notes.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
