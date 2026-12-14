@@ -1,0 +1,411 @@
+// The inputs of an attempt in the order its prompt gives them, the engine's own among them, and
+// the same list made again for a finished attempt.
+
+import { testChangedLine } from '../checks/gravity.ts';
+import { mapPaths } from '../checks/older-tests.ts';
+import { stepTests } from '../checks/step-commits.ts';
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import { mergedBaseOnLine, startMergeOf } from '../engine/base-merge.ts';
+import { checksInput } from '../engine/check-readings.ts';
+import { claimOrderOf } from '../engine/claim-orders.ts';
+import { earlierSectionsInput } from '../engine/earlier-sections.ts';
+import {
+  attemptRecipeOf,
+  type Batch,
+  mapEntryKey,
+  roundRouteOf,
+  type State,
+} from '../engine/fold.ts';
+import { learningsInput } from '../engine/learnings.ts';
+import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
+import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
+import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
+import { releaseInput } from '../engine/release-input.ts';
+import type { WorktreeRef } from '../schemas/events.ts';
+import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import { FINING, MUTANTS, POLISHING, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
+import { attemptBranch } from '../workspace/attempt-worktrees.ts';
+import type { createChangeReads } from './attempt-changes.ts';
+import type { createHouseYeastReads } from './attempt-house-yeast.ts';
+import type { createInputTexts } from './attempt-input-texts.ts';
+import { inputsOf, planLensInputs } from './attempt-inputs.ts';
+import {
+  answerNoteOf,
+  answersOf,
+  decisionsOf,
+  rewindNoteOf,
+  startsAgainOf,
+} from './attempt-notes.ts';
+import type { AttemptPlansOptions } from './attempt-plans-options.ts';
+import type { createRepositoryReads } from './attempt-repositories.ts';
+import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
+import { changeStart, type LaterRound, type Reviewed } from './attempt-rounds.ts';
+import { groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
+import type { createCloneReads } from './clone-reads.ts';
+import { baseRules } from './house-yeast.ts';
+import type { PromptInput } from './prompt.ts';
+
+/** What a rebuild of a finished attempt reads from the state as it stood when that attempt started. */
+interface Rebuilding {
+  /** When the attempt started, ms since the epoch: the learnings are cut there. */
+  startedAt: number;
+  /** The highest comment id per issue it heard, by `heardKey`. */
+  until: ReadonlyMap<string, number>;
+  /** Each comment made by then was heard, ms since the epoch: a limit stop recorded no mark. */
+  heardBefore: number | undefined;
+  /** The base commit of each system map entry its repositories input held. */
+  maps: readonly { repo: string; commit: string }[];
+  /** The tip its end recorded; the cleanup has removed its branch. */
+  tip: string | undefined;
+}
+
+export function createInputsFor(
+  options: Pick<
+    AttemptPlansOptions,
+    | 'state'
+    | 'brewers'
+    | 'repositories'
+    | 'repoTestLine'
+    | 'repoChecks'
+    | 'olderTestsAt'
+    | 'subOrderLines'
+    | 'houseYeast'
+  >,
+  {
+    platform,
+    files,
+    refreshMap,
+    textOf,
+    keptInput,
+    laterRead,
+    orderCommentsFor,
+    changeFor,
+    roundFor,
+    earlierFindingsFor,
+    writesAgainInputs,
+    houseYeastFor,
+    isAncestor,
+  }: { platform: NodeJS.Platform; files: NonNullable<AttemptPlansOptions['files']> } & Pick<
+    ReturnType<typeof createRepositoryReads>,
+    'refreshMap'
+  > &
+    ReturnType<typeof createInputTexts> &
+    ReturnType<typeof createChangeReads> &
+    ReturnType<typeof createHouseYeastReads> &
+    Pick<ReturnType<typeof createCloneReads>, 'isAncestor'>,
+) {
+  const { state, brewers } = options;
+
+  /**
+   * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
+   * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
+   * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
+   * started, and the list ends with the change and the earlier findings (ADR 1797b).
+   */
+  const inputsFor = async (
+    batch: Batch,
+    ref: AttemptRef,
+    found: StepBrewer,
+    worktree: WorktreeRef | { path: string },
+    checkouts?: readonly { repo: string; path: string }[],
+    rebuilding?: Rebuilding,
+  ): Promise<{
+    inputs: PromptInput[];
+    houseYeast?: HouseYeastSelection;
+    laterRound?: LaterRound;
+    earlierFindings?: Reviewed;
+    writesAgain?: true;
+    maps?: { repo: string; commit: string }[];
+  }> => {
+    // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
+    const recipe = attemptRecipeOf(state(), ref) ?? '';
+    const stepBrewer = (id: string, attempt?: number) =>
+      brewers.find(
+        attempt === undefined
+          ? recipe
+          : (attemptRecipeOf(state(), { batchId: batch.id, stepId: id, attempt }) ?? ''),
+        id,
+      );
+    // A Brewery order's folder of checkouts is no repository's, and holds each one.
+    const own = 'repo' in worktree ? worktree : undefined;
+    const stepLenses = found.together ?? (found.lens === undefined ? [] : [found.lens]);
+    // A step whose lenses review a plan reads the batch's latest plan and the repositories, where
+    // a step of a diff reads the change.
+    const planLens = stepLenses[0]?.startsWith('plan/') === true;
+    // The system map, read again where a base moved, when the step reads the repositories; a
+    // rebuild reads none and records none, and holds the entries its original's prompt held.
+    const readsMap = planLens || found.brewer.inputs.some(({ from }) => from === 'repositories');
+    if (readsMap && rebuilding === undefined) await refreshMap();
+    const map: State['systemMap'] =
+      rebuilding === undefined
+        ? state().systemMap
+        : new Map(
+            rebuilding.maps.flatMap(({ repo, commit }) => {
+              const entry = state().mapHistory?.get(mapEntryKey(repo, commit));
+              return entry === undefined ? [] : [[repo.toLowerCase(), { commit, entry }] as const];
+            }),
+          );
+    const repositories = {
+      repositories: options.repositories ?? [],
+      map,
+      own: own?.repo,
+      ...(checkouts === undefined ? {} : { checkouts }),
+    };
+    const maps = (readsMap ? repositories.repositories : []).flatMap(({ repo }) => {
+      const commit = map.get(repo.toLowerCase())?.commit;
+      return commit === undefined ? [] : [{ repo, commit }];
+    });
+    const asks = found.brewer.inputs.some(({ from }) => from === 'plan-entry');
+    const entry = asks && batch.plan !== undefined ? planEntryText(state(), batch.plan) : undefined;
+    const asksRelease = found.brewer.inputs.some(({ from }) => from === 'release');
+    const release = asksRelease ? releaseInput(state(), batch) : undefined;
+    const asksChecks = found.brewer.inputs.some(({ from }) => from === 'checks');
+    const checks = asksChecks ? checksInput(state(), batch, own?.commit) : undefined;
+    // Read only by a brewer that asks for them.
+    const earlierSections = earlierSectionsInput(batch, ref.stepId, ref.attempt);
+    const asksTestLine = found.brewer.inputs.some(({ from }) => from === 'test-line');
+    const command =
+      asksTestLine && own !== undefined ? options.repoTestLine?.(own.repo) : undefined;
+    const testLine =
+      own === undefined || command === undefined || command === null
+        ? undefined
+        : { repo: own.repo, command };
+    // After a merge of the base on the line to the attempt's head, the batch's own change starts
+    // at the base it merged. An attempt that commits has its branch for head, since it merges the
+    // base at its start, after the commit it starts at; any other reads that commit. A rebuild's
+    // branch is gone: its head is the tip the original ended at, else the base its own start merge
+    // brought in, else the commit it started at.
+    const commits = found.brewer.produces === 'commits';
+    const ownMerge =
+      rebuilding !== undefined && commits && rebuilding.tip === undefined
+        ? startMergeOf(state(), ref)
+        : undefined;
+    const merged =
+      own === undefined
+        ? undefined
+        : ownMerge?.merged !== undefined
+          ? ownMerge.base
+          : await mergedBaseOnLine(state(), batch.id, {
+              head:
+                rebuilding !== undefined
+                  ? (rebuilding.tip ?? own.commit)
+                  : commits
+                    ? `refs/heads/${attemptBranch(ref)}`
+                    : own.commit,
+              isAncestor: isAncestor(own.repo),
+            });
+    const start = own === undefined ? undefined : (merged ?? changeStart(batch, own.repo));
+    // The testChanged line from where the change starts, as a check step's first green runs it; a
+    // later green reads from the tree an earlier green passed.
+    const asksChanged = found.brewer.inputs.some(({ from }) => from === 'test-changed');
+    const changed = asksChanged && own !== undefined ? options.repoChecks?.(own.repo) : undefined;
+    const testChanged =
+      own === undefined || start === undefined || changed?.testChanged === undefined
+        ? undefined
+        : {
+            repo: own.repo,
+            base: start,
+            line: testChangedLine(changed.testChanged, platform, start),
+          };
+    // A step a findings route sent back corrects the plan they name, as a chosen step does, and a
+    // fresh retry of it too.
+    const routedStep = batch.steps.get(ref.stepId);
+    const routed = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
+    const planned = inputsOf(
+      found.brewer.inputs,
+      batch,
+      stepBrewer,
+      worktree.path,
+      found.lenses,
+      repositories,
+      found.choices,
+      found.chosenBy !== undefined || routed?.why === 'findings',
+      entry,
+      release,
+      (id) => brewers.has(recipe, id),
+      checks,
+      claimOrderOf(state(), batch.id).issue,
+      earlierSections,
+      testLine,
+      testChanged,
+      // Only a brewer that asks for it reads every batch's model text (ADR 0908d) and the Brewery's
+      // rules a curation is about (ADR 1189).
+      found.brewer.inputs.some(({ from }) => from === 'learnings')
+        ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
+        : undefined,
+      options.subOrderLines,
+    );
+    // A step's lenses together share one folder.
+    const diffLens = stepLenses[0]?.startsWith('diff/') === true;
+    const inputs: PromptInput[] = [];
+    let mapDoc: string | undefined;
+    for (const input of [
+      ...planned,
+      ...(planLens
+        ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
+        : []),
+    ]) {
+      const text = await textOf(
+        batch,
+        rebuilding === undefined ? input : keptInput(batch, input),
+        rebuilding !== undefined,
+      );
+      if (text === undefined) continue;
+      inputs.push({ name: input.name, source: input.source, text });
+      if (input.source.kind === 'out-doc' && input.source.step === 'map') mapDoc = text;
+      if (input.read.kind === 'order') {
+        const comments =
+          rebuilding === undefined
+            ? { body: text }
+            : { body: text, until: rebuilding.until, before: rebuilding.heardBefore };
+        inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
+      }
+    }
+    // The base's test files the map's paths, or a sub-order's plan entry's, reach, read at the base
+    // `{testChanged}` starts from; left out when none does.
+    const olderTests = found.brewer.inputs.find(({ from }) => from === 'older-tests');
+    if (
+      olderTests !== undefined &&
+      options.olderTestsAt !== undefined &&
+      own !== undefined &&
+      start !== undefined
+    ) {
+      const touched =
+        mapDoc !== undefined
+          ? mapPaths(mapDoc)
+          : batch.plan === undefined
+            ? undefined
+            : planEntryPaths(state(), batch.plan);
+      const files =
+        touched === undefined ? [] : await options.olderTestsAt(own.repo, start, touched);
+      if (files.length > 0) {
+        inputs.push({
+          name: olderTests.name,
+          source: {
+            kind: 'older-tests',
+            repo: own.repo,
+            base: start,
+            reaches: mapDoc !== undefined ? 'map' : 'plan-entry',
+          },
+          text: files.join('\n'),
+        });
+      }
+    }
+    // What follows is the engine's own: the change, the findings, the rules, the notes of a retry.
+    // A Finer simplifies the change, and Brett mutates it, so each reads it as a Taster of a diff
+    // does. Brett after a Taster's round reads only the change since the commit the Brett attempt
+    // before it tested, the whole change when the base was merged in since.
+    const mutating = found.brewer.output.schema === MUTANTS;
+    const mutantRound =
+      own === undefined || !mutating
+        ? undefined
+        : await mutantRoundSinceMerge(
+            mutantRoundBefore(state(), ref),
+            merged,
+            isAncestor(own.repo),
+          );
+    // The fine and the polish read the batch's whole change, the polish to list every round's
+    // changes and removed checks in its out doc.
+    const finer = found.brewer.output.schema === FINING || found.brewer.output.schema === POLISHING;
+    const since = diffLens || finer || mutating ? (mutantRound?.commit ?? start) : undefined;
+    let laterRound: LaterRound | undefined;
+    if (since !== undefined && own !== undefined) {
+      // The regression tests the batch's steps named, for the test-design lens.
+      const regression = [...batch.steps.keys()].flatMap((step) => {
+        const names = stepTests(batch, step)?.regressionTests ?? [];
+        return names.length === 0 ? [] : [{ step, names }];
+      });
+      inputs.push(await changeFor(own.repo, since, own.commit, regression));
+      if (diffLens) {
+        const round = await roundFor(batch, ref, own, merged);
+        if (round.input !== undefined) inputs.push(round.input);
+        laterRound = round.laterRound;
+      }
+    }
+    const reviews: Reviewed = planLens ? 'plan' : 'change';
+    const earlier =
+      found.brewer.output.schema === TASTING ? earlierFindingsFor(batch, ref, reviews) : undefined;
+    if (earlier !== undefined) inputs.push(earlier);
+    // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
+    // does not make.
+    if (rebuilding !== undefined) return { inputs };
+    const rewrite =
+      own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
+        ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
+            const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
+            if (!isTaster(id)) return [];
+            const group = groupOfStep(stepBrewer(id))?.group;
+            return group === undefined
+              ? [id]
+              : [...batch.steps.keys()].filter(
+                  (of) => isTaster(of) && groupOfStep(stepBrewer(of))?.group === group,
+                );
+          })
+        : [];
+    inputs.push(...rewrite);
+    // Only where the driver gives the Brewery's rules: serve always does.
+    const { houseYeast } = options;
+    const rules =
+      found.brewer.houseYeast && houseYeast !== undefined && own !== undefined
+        ? await houseYeastFor(
+            own.repo,
+            planLens ? own.commit : start,
+            own.commit,
+            stepLenses,
+            houseYeast,
+          )
+        : undefined;
+    if (rules !== undefined) inputs.push(...rules.inputs);
+    const again = startsAgainOf(batch, ref);
+    if (again !== undefined) inputs.push(again);
+    const answers = answersOf(batch, ref.stepId);
+    if (answers !== undefined) inputs.push(answers);
+    const route = routeOf(
+      batch,
+      ref,
+      (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
+      (of) => startMergeOf(state(), of),
+      // The other children of a group's round back.
+      (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
+      // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
+      found.brewer.guards.includes('testsUnchanged'),
+    );
+    if (route !== undefined) {
+      const { outDoc } = route;
+      const read =
+        outDoc === undefined
+          ? undefined
+          : laterRead(files.read(outDoc.path, MAX_INPUT_BYTES, outDoc.root));
+      inputs.push(routeInput(route, read));
+    }
+    // A findings round of a review round takes on the reviews recorded while it brewed, with the
+    // Taster's findings its route input holds; a review round's own route input names them.
+    const joined = route?.source.why === 'findings' ? joinedRouteOf(batch, ref, true) : undefined;
+    if (joined !== undefined) inputs.push(routeInput(joined));
+    const rewound = rewindNoteOf(batch, ref);
+    if (rewound !== undefined) inputs.push(rewound);
+    const chosenWith = answerNoteOf(batch, ref);
+    if (chosenWith !== undefined) inputs.push(chosenWith);
+    const decisions = decisionsOf(batch);
+    if (decisions !== undefined) inputs.push(decisions);
+    // Its commits are gone: it writes what the scan named another way.
+    const scanned = scanRetryOf(batch, ref);
+    if (scanned !== undefined) inputs.push(scanned);
+    // The Gauger's round a guard hand-over came back from: its lines are the ones to keep.
+    const handedBack = handBackInputOf(batch, ref);
+    if (handedBack !== undefined) inputs.push(handedBack);
+    // Any other failure: its reason, which only the engine may know.
+    const failed = retryInputOf(batch, ref);
+    if (failed !== undefined) inputs.push(failed);
+    return {
+      inputs,
+      ...(rules === undefined ? {} : { houseYeast: rules.record }),
+      ...(laterRound === undefined ? {} : { laterRound }),
+      ...(earlier === undefined ? {} : { earlierFindings: reviews }),
+      ...(rewrite.length === 0 ? {} : { writesAgain: true as const }),
+      ...(maps.length === 0 ? {} : { maps }),
+    };
+  };
+
+  return { inputsFor };
+}
