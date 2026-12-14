@@ -4,7 +4,8 @@
 The Innkeeper routes it like any claimed order, and a `recipe:infection-check` label on the Brewery issue forces the recipe ([routing](routing.md), [ADR 1732](../../adr/1732-a-claimed-bug-report-is-brewed-by-the-infection-check-recipe-in-one-batch.md)).
 Nip's and Deep-brew's guidance send a report nobody has confirmed to it, and the Infection check's own says it is not for a change whose cause is known.
 The report's text is written by someone else: the brewers read it as untrusted input.
-Two checks of a claimed issue's text before any step reads it are future work, and no code does either yet: when #1727 merges, a claimed issue that looks like it holds a secret stops; when #1729 merges, a stranger's text is sanitized first.
+A claimed issue's text is checked before any step reads it: one that looks like it holds a secret stops first, Stuck `sanitize` (#1727, [ADR 1727](../../adr/1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), described in [target issues](target-issues.md)).
+Sanitizing a stranger's text before any step reads it is future work: when #1729 merges, that text is cleaned first.
 
 One batch does it all, in the recipe `infection-check` (`defaults/recipes/infection-check.jsonc`):
 
