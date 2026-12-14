@@ -1,6 +1,6 @@
 # 0400. pasta comes first for a setup where its resolver works, and slirp4netns's gap is recorded
 
-Date: 2026-11-14 · Status: Accepted · Amends [0218](0218-a-linux-setup-gets-a-network-namespace-of-its-own-through-a-user-mode-network-stack.md) (pasta comes before slirp4netns where its resolver works, and doctor says which stack runs and whether it is isolated) and [0277](0277-slirp4netns-runs-under-its-seccomp-filter.md) (what a taken-over slirp4netns keeps in reach is recorded and accepted for now)
+Date: 2026-11-14 · Status: Accepted · Amends [0218](0218-a-linux-setup-gets-a-network-namespace-of-its-own-through-a-user-mode-network-stack.md) (pasta comes before slirp4netns where its resolver works, and doctor says which stack runs and whether it is isolated) and [0277](0277-slirp4netns-runs-under-its-seccomp-filter.md) (what a taken-over slirp4netns keeps in reach is recorded and accepted for now) · Amended by [1499](1499-the-check-sandbox-s-real-sandbox-test-goes-and-its-unit-test-asserts-the-argument-behind-each-property.md)
 
 ## Context
 Since [ADR 0218](0218-a-linux-setup-gets-a-network-namespace-of-its-own-through-a-user-mode-network-stack.md) a repository's setup on Linux and WSL2 gets the network from a user-mode network stack that joins its network namespace from outside: slirp4netns first, pasta where slirp4netns is missing.

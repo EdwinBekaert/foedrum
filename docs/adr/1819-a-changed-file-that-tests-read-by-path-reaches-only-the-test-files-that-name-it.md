@@ -1,6 +1,6 @@
 # 1819. A changed file that tests read by path reaches only the test files that name it
 
-Date: 2026-12-13 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) and [0525](0525-a-changed-generated-schema-reaches-only-the-test-files-that-read-the-schemas.md) (a change to a fixture or to a file that is not TypeScript reaches the test files that name it, where it reached every test file before).
+Date: 2026-12-13 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) and [0525](0525-a-changed-generated-schema-reaches-only-the-test-files-that-read-the-schemas.md) (a change to a fixture or to a file that is not TypeScript reaches the test files that name it, where it reached every test file before). · Amended by [1828](1828-a-change-to-docs-reaches-the-tests-that-read-it-a-folder-named-by-join-parts-included.md)
 
 ## Context
 ADR 0241 made a change to a file under `test/fixtures/`, or to any file that is not TypeScript outside the docs, reach every test file, since tests read such files by path; ADR 0525 narrowed that for the generated schemas only.

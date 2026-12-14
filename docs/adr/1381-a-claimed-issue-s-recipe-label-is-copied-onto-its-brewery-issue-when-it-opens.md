@@ -1,6 +1,6 @@
 # 1381. A claimed issue's recipe label is copied onto its Brewery issue when it opens
 
-Date: 2026-12-05 · Status: Accepted · Amends [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the target issue's `recipe:<name>` label is ignored, and is never copied to the Brewery issue), [0336](0336-small-rough-edges-of-the-self-brew-trial.md) (`foedrum brew` no longer says that it does not read a target issue's recipe label) and [0370](0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md) (the Brewery issue a brew opens routes by the label copied onto it, and to the default only with none)
+Date: 2026-12-05 · Status: Accepted · Amends [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the target issue's `recipe:<name>` label is ignored, and is never copied to the Brewery issue), [0336](0336-small-rough-edges-of-the-self-brew-trial.md) (`foedrum brew` no longer says that it does not read a target issue's recipe label) and [0370](0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md) (the Brewery issue a brew opens routes by the label copied onto it, and to the default only with none) · Amended by [1757](1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)
 
 ## Context
 A claimed order is routed by the `recipe:<name>` label of its Brewery issue only ([ADR 0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md)).

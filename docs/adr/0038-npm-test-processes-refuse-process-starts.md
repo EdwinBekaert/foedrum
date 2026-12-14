@@ -1,6 +1,6 @@
 # 0038. npm test's processes refuse to start processes
 
-Date: 2026-10-16 · Status: Accepted · Amends [0021](0021-unit-tests-spawn-no-processes.md) and [0036](0036-test-budget-in-cpu-time.md)
+Date: 2026-10-16 · Status: Accepted · Amends [0021](0021-unit-tests-spawn-no-processes.md) and [0036](0036-test-budget-in-cpu-time.md) · Amended by [1486](1486-the-test-preloads-and-wrappers-are-tested-in-process-without-a-node-child.md)
 
 ## Context
 Unit, property and chaos tests start no processes ([0021](0021-unit-tests-spawn-no-processes.md)). Two things enforced that: the test-layer guard (`scripts/check-test-layers.ts`), which sees only a test's direct imports of `node:child_process` or the process runner, and the per-file budget, which caught the time a process cost. Since the budget counts the test process's own CPU time ([0036](0036-test-budget-in-cpu-time.md)), a started process no longer shows in it: the child's time is its own, and waiting costs the test process almost none. A test that starts a process through a module it imports was left to review (#111).

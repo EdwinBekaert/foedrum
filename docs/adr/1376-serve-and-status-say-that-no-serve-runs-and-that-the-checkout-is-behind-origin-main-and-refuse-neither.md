@@ -1,6 +1,6 @@
 # 1376. Serve and status say that no serve runs and that the checkout is behind origin/main, and refuse neither
 
-Date: 2026-12-05 · Status: Accepted · Amends [0346](0346-the-live-line-runs-from-a-brew-s-first-second-to-its-last-with-gh-s-moving-mark.md) (serve's start says one more thing) and [0188](0188-foedrum-status-watch-redraws-a-board-of-the-live-batches.md) (the board starts with lines of its own)
+Date: 2026-12-05 · Status: Accepted · Amends [0346](0346-the-live-line-runs-from-a-brew-s-first-second-to-its-last-with-gh-s-moving-mark.md) (serve's start says one more thing) and [0188](0188-foedrum-status-watch-redraws-a-board-of-the-live-batches.md) (the board starts with lines of its own) · Amended by [1566](1566-serve-says-and-records-a-loop-that-took-longer-than-60-seconds.md) and [1753](1753-a-merged-tree-check-holds-a-place-only-while-serve-runs-and-serve-renews-its-heartbeat-beside-its-loop.md)
 
 ## Context
 Two states of serve went unsaid, three times in a week.

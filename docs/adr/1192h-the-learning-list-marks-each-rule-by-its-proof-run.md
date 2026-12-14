@@ -1,6 +1,6 @@
 # 1192h. The learning list marks each rule by its proof run
 
-Date: 2026-12-12 · Status: Accepted · Amends [0908f](0908f-an-option-of-a-learning-list-quotes-the-evidence-of-its-sources.md) (an option of a rule also ends with the mark of its proof) and [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (the list is asked with the crop's question plus these marks)
+Date: 2026-12-12 · Status: Accepted · Amends [0908f](0908f-an-option-of-a-learning-list-quotes-the-evidence-of-its-sources.md) (an option of a rule also ends with the mark of its proof) and [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (the list is asked with the crop's question plus these marks) · Amended by [1193](1193-the-learning-list-asks-the-innkeeper-again-for-each-guidance-change.md) and [1797c](1797c-a-proof-runs-with-the-inputs-it-can-make-and-the-list-names-those-that-changed.md)
 
 ## Context
 A prove attempt ([1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md)) runs the source of a rule again with the rule added. The person who accepts the rule reads only the evidence of its sources, never whether the rule changed what the source did, nor what else differed between the two runs.

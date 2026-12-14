@@ -1,6 +1,6 @@
 # 1797b. A rebuild makes the change and the earlier findings from git and the batch as it stood then
 
-Date: 2026-12-13 · Status: Accepted · Amends [1797a](1797a-rebuild-makes-the-inputs-a-past-attempt-read-from-the-state-cut-at-its-start.md)
+Date: 2026-12-13 · Status: Accepted · Amends [1797a](1797a-rebuild-makes-the-inputs-a-past-attempt-read-from-the-state-cut-at-its-start.md) · Amended by [1797c](1797c-a-proof-runs-with-the-inputs-it-can-make-and-the-list-names-those-that-changed.md)
 
 ## Context
 [ADR 1797a](1797a-rebuild-makes-the-inputs-a-past-attempt-read-from-the-state-cut-at-its-start.md) ends a rebuild's list where the engine's own inputs begin and refuses a Taster, Brett and the two Finers, which get the change, the change since the round before and the earlier findings.

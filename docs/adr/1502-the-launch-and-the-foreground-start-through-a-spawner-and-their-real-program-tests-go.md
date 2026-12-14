@@ -1,6 +1,6 @@
 # 1502. The launch and the foreground start through a spawner, and their real-program tests go
 
-Date: 2026-12-06 · Status: Accepted · Amends [0126](0126-foedrum-resume-opens-a-finished-attempt-s-session-in-its-worktree.md) (`foregroundProcess` starts the program through a `Spawner`) and [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (`launchProcess` starts the launcher through a `Spawner`)
+Date: 2026-12-06 · Status: Accepted · Amends [0126](0126-foedrum-resume-opens-a-finished-attempt-s-session-in-its-worktree.md) (`foregroundProcess` starts the program through a `Spawner`) and [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (`launchProcess` starts the launcher through a `Spawner`) · Amended by [1631](1631-the-process-runner-s-tree-kills-job-object-helper-and-executable-lookup-are-tested-on-the-spawner.md)
 
 ## Context
 `execProcess` and `streamProcess` are built on a `Spawner` (`execProcessWith(processSpawner)`), so their tests answer through a recording spawner. `launchProcess` ([ADR 0222](0222-a-recipe-s-brewer-step-may-be-interactive.md)) and `foregroundProcess` ([ADR 0126](0126-foedrum-resume-opens-a-finished-attempt-s-session-in-its-worktree.md)) called node's `spawn` directly, so their only tests, seven in `test/integration/processes.test.ts`, started real programs.

@@ -1,6 +1,6 @@
 # 1487. A folder-marked test file is named only in the module's own languages
 
-Date: 2026-12-06 · Status: Accepted · Amends [1345](1345-a-test-area-marks-a-test-file-by-its-folder-in-the-files-only-red-proof.md) (a file of code of any language in a test area counts as a test file)
+Date: 2026-12-06 · Status: Accepted · Amends [1345](1345-a-test-area-marks-a-test-file-by-its-folder-in-the-files-only-red-proof.md) (a file of code of any language in a test area counts as a test file) · Amended by [1507](1507-the-testfiles-runner-gives-a-module-its-language-only-as-the-command-s-program.md)
 
 ## Context
 [ADR 1345](1345-a-test-area-marks-a-test-file-by-its-folder-in-the-files-only-red-proof.md) names a file of a module's test area whose name marks no test when its extension is one of code, in any language (`CODE_NAME` in `src/checks/gravity.ts`).

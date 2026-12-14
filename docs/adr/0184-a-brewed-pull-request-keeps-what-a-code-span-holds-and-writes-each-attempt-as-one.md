@@ -1,6 +1,6 @@
 # 0184. A brewed pull request keeps what a code span holds, and writes each attempt as one
 
-Date: 2026-10-25 · Status: Accepted · Amends [0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md) (`unlinked` keeps what a code span closed on its line holds, and the brew table writes each attempt as a code span)
+Date: 2026-10-25 · Status: Accepted · Amends [0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md) (`unlinked` keeps what a code span closed on its line holds, and the brew table writes each attempt as a code span) · Amended by [0451](0451-how-this-was-brewed-is-one-line-and-the-merge-brief-counts-its-checks-in-one.md)
 
 ## Context
 The brewed pull request's layout takes out of model text what GitHub would act on outside a fence (`unlinked`, [ADR 0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md)): the `@` of a mention, a closing keyword before an issue reference, and the `&` of a character reference.

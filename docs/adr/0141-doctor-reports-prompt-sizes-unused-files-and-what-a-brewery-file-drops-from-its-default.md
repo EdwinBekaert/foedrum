@@ -1,6 +1,6 @@
 # 0141. Doctor reports prompt sizes, unused files and what a Brewery file drops from its default
 
-Date: 2026-10-22 · Status: Accepted · Amends [0098](0098-foedrum-s-defaults-load-under-the-brewery-s-files-and-a-brewer-input-can-name-a-lens.md) (doctor says more about the files in use than which defaults they are)
+Date: 2026-10-22 · Status: Accepted · Amends [0098](0098-foedrum-s-defaults-load-under-the-brewery-s-files-and-a-brewer-input-can-name-a-lens.md) (doctor says more about the files in use than which defaults they are) · Amended by [0440](0440-a-person-writes-a-lens-from-a-copy-of-a-default-lens.md)
 
 ## Context
 `foedrum doctor` checks that a Brewery's recipe, brewer and lens files load ([ADR 0053](0053-recipe-files-reach-the-engine-brewer-steps-in-a-line-first.md)) and lists the defaults in use ([ADR 0098](0098-foedrum-s-defaults-load-under-the-brewery-s-files-and-a-brewer-input-can-name-a-lens.md)). Once a team writes its own brewers, three questions come up that a load does not answer (#282): which brewer's prompt is costly, which file nothing uses, and what a Brewery file that replaces a default left out of it. A Brewery file replaces the default of its name whole (ADR 0098), so a copy of the Gauger with one rule deleted loads as well as the original, and nothing says the rule is gone. The answers must stay deterministic and free: doctor makes no model call and reads only the files it already reads.

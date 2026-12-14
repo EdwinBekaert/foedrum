@@ -1,6 +1,6 @@
 # 1192c. A past attempt's inputs are rebuilt from the state branch and its comment mark
 
-Date: 2026-12-10 · Status: Accepted
+Date: 2026-12-10 · Status: Accepted · Amended by [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md), [1784](1784-a-rebuilt-out-doc-input-refuses-the-state-branch-s-left-out-line.md), [1797a](1797a-rebuild-makes-the-inputs-a-past-attempt-read-from-the-state-cut-at-its-start.md) and [1797c](1797c-a-proof-runs-with-the-inputs-it-can-make-and-the-list-names-those-that-changed.md)
 
 ## Context
 Issue #278 asks for a later attempt that reads what an earlier one read, to compare the two against the digests of [ADR 1192a](1192a-a-brewer-attempt-records-digests-of-the-brewer-file-inputs-and-rules-it-read.md).

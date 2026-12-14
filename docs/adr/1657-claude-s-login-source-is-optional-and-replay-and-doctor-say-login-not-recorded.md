@@ -1,6 +1,6 @@
 # 1657. Claude's login source is optional, and replay and doctor say "login not recorded" without it
 
-Date: 2026-12-08 · Status: Accepted · Amends [1637](1637-claude-s-login-source-is-recorded-on-step-finished-and-shown-by-replay-and-doctor-and-a-mismatch-stops-nothing.md) (the `claude` report's `apiKeySource` is optional)
+Date: 2026-12-08 · Status: Accepted · Amends [1637](1637-claude-s-login-source-is-recorded-on-step-finished-and-shown-by-replay-and-doctor-and-a-mismatch-stops-nothing.md) (the `claude` report's `apiKeySource` is optional) · Amended by [1671a](1671a-replay-and-doctor-do-not-show-claude-s-login.md) and [1671c](1671c-a-brewer-attempt-records-its-agent-and-no-login-source.md)
 
 ## Context
 ADR 1637 made `apiKeySource` a required field of the `claude` report on `step.finished`, and said an event log written before it would be refused, since nothing is published yet.

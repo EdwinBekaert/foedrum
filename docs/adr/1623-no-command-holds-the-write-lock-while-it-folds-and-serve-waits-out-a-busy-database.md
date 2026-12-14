@@ -1,6 +1,6 @@
 # 1623. No command holds the write lock while it folds, and serve waits out a busy database
 
-Date: 2026-12-07 · Status: Accepted · Amends [0044](0044-batch-leases-held-by-the-driver-and-one-command-log.md) (where the command log folds: before the write transaction, and inside it only what was committed since)
+Date: 2026-12-07 · Status: Accepted · Amends [0044](0044-batch-leases-held-by-the-driver-and-one-command-log.md) (where the command log folds: before the write transaction, and inside it only what was committed since) · Amended by [1640](1640-serve-reminds-every-five-minutes-while-the-database-stays-busy.md) and [1750](1750-forget-reads-the-log-before-its-write-lock-and-serve-s-startup-writes-wait-out-a-busy-database.md)
 
 ## Context
 On 2026-12-07 `foedrum serve` stopped with `foedrum serve: database is locked`; its last alive record was at 13:30 UTC, and nothing brewed for about two hours.

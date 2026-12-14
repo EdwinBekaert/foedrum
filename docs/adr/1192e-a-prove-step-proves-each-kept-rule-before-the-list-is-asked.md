@@ -1,6 +1,6 @@
 # 1192e. A prove step proves each kept rule before the list is asked
 
-Date: 2026-12-10 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a source counts when the store records that attempt; a prove attempt is no source) and Amends [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the learnings input leaves a prove attempt out)
+Date: 2026-12-10 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a source counts when the store records that attempt; a prove attempt is no source) and Amends [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the learnings input leaves a prove attempt out) · Amended by [1192f](1192f-a-proof-whose-source-issue-changed-asks-the-engineer-to-continue-or-skip.md), [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md), [1192h](1192h-the-learning-list-marks-each-rule-by-its-proof-run.md) and [1193](1193-the-learning-list-asks-the-innkeeper-again-for-each-guidance-change.md)
 
 ## Context
 A learning list offers a rule on the batches that cite it, which a cropper's model wrote. Nothing runs the rule against an attempt that already happened before a person is asked to accept it. The attempt that runs a rule again is a later change; the step that schedules it, and the event that says which attempt it runs, come first.

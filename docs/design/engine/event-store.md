@@ -13,4 +13,6 @@ The `EventStore` interface (`src/engine/event-store.ts`) hides the storage; its 
 
 Events are validated against the zod schemas when appended and when read.
 All writes go through `withTransaction` (`BEGIN IMMEDIATE`; rolled back on any throw; not nestable), in WAL mode with a busy timeout, and a command folds the log before its transaction, so the lock is held for the tail only ([ADR 1623](../../adr/1623-no-command-holds-the-write-lock-while-it-folds-and-serve-waits-out-a-busy-database.md)).
+A command that still finds the database busy after the timeout ends with the database's own message.
+Serve's own writes that find it busy, its startup's included, say `the database is busy, another command holds its write lock; trying again`, wait a pass and go again until they succeed or serve is stopped, never ending serve, and a wait that lasts says so again every five minutes (`retried`, `src/cli/serve.ts`; [ADR 1623](../../adr/1623-no-command-holds-the-write-lock-while-it-folds-and-serve-waits-out-a-busy-database.md), [ADR 1640](../../adr/1640-serve-reminds-every-five-minutes-while-the-database-stays-busy.md), [ADR 1750](../../adr/1750-forget-reads-the-log-before-its-write-lock-and-serve-s-startup-writes-wait-out-a-busy-database.md)).
 The store reads no clock: callers pass `now`.

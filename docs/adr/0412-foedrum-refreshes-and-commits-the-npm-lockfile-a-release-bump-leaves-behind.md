@@ -1,6 +1,6 @@
 # 0412. Foedrum refreshes and commits the npm lockfile a release bump leaves behind
 
-Date: 2026-11-17 · Status: Accepted · Amends [0291](0291-a-release-blocked-sub-order-s-brewers-read-the-release-it-waited-for-as-written.md) (after the bump, Foedrum refreshes the lockfile itself) [0163](0163-a-repository-s-setup-runs-before-a-brewer-attempt.md) (the setup's sandbox and environment also run a lockfile's refresh, after a brewer attempt) and [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (the refresh's commit comes after the attempt's scan, and the push's scan reads it)
+Date: 2026-11-17 · Status: Accepted · Amends [0291](0291-a-release-blocked-sub-order-s-brewers-read-the-release-it-waited-for-as-written.md) (after the bump, Foedrum refreshes the lockfile itself) [0163](0163-a-repository-s-setup-runs-before-a-brewer-attempt.md) (the setup's sandbox and environment also run a lockfile's refresh, after a brewer attempt) and [0187](0187-a-committing-brewer-s-attempt-is-scanned-for-secrets-when-it-ends-done.md) (the refresh's commit comes after the attempt's scan, and the push's scan reads it) · Amended by [0415](0415-a-release-bump-also-refreshes-a-cargo-lock-and-a-nuget-packages-lock-json.md)
 
 ## Context
 A sub-order that waited for a release starts by bumping its dependency to that release (ADR 0291).

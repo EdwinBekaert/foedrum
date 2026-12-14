@@ -1,6 +1,6 @@
 # 0149. Docs layout: a map, and one page per concept under docs/design/
 
-Date: 2026-10-22 · Status: Accepted
+Date: 2026-10-22 · Status: Accepted · Amended by [1403](1403-npm-run-check-refuses-a-line-in-docs-design-with-more-than-one-sentence.md)
 
 ## Context
 `docs/architecture.md` had grown to 626 lines and 122 KB, about 30,000 tokens, and every session reads it (CLAUDE.md, Where things are).

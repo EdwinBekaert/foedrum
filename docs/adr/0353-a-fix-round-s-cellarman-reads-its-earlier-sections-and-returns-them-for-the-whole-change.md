@@ -1,6 +1,6 @@
 # 0353. A fix round's Cellarman reads its earlier sections and returns them for the whole change
 
-Date: 2026-11-08 · Status: Accepted · Amends [0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md) (the sections are the Cellarman's for the batch's whole change) and [0227](0227-a-later-round-renders-the-pull-request-s-body-again-unless-someone-edited-it.md) (the body rendered again describes the whole change, not the latest round's)
+Date: 2026-11-08 · Status: Accepted · Amends [0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md) (the sections are the Cellarman's for the batch's whole change) and [0227](0227-a-later-round-renders-the-pull-request-s-body-again-unless-someone-edited-it.md) (the body rendered again describes the whole change, not the latest round's) · Amended by [1564](1564-a-dry-hop-pull-request-shows-the-polish-s-sections-and-removed-checks.md)
 
 ## Context
 The pull request's How it works, Before and after and See it come from the sections the Cellarman wrote in its latest attempt that succeeded (`stepReports` and `pullRequestText`, `src/engine/pull-request.ts`), and a later round renders the body again ([ADR 0227](0227-a-later-round-renders-the-pull-request-s-body-again-unless-someone-edited-it.md)).

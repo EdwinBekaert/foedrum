@@ -1,6 +1,6 @@
 # 1797a. A rebuild makes the inputs a past attempt read from the batch as it stood when it started
 
-Date: 2026-12-13 · Status: Accepted · Amends [1192c](1192c-a-past-attempt-s-inputs-are-rebuilt-from-the-state-branch-and-its-comment-mark.md) and [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md)
+Date: 2026-12-13 · Status: Accepted · Amends [1192c](1192c-a-past-attempt-s-inputs-are-rebuilt-from-the-state-branch-and-its-comment-mark.md) and [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md) · Amended by [1797b](1797b-a-rebuild-makes-the-change-and-earlier-findings-from-git-and-the-batch-then.md) and [1797c](1797c-a-proof-runs-with-the-inputs-it-can-make-and-the-list-names-those-that-changed.md)
 
 ## Context
 [ADR 1192c](1192c-a-past-attempt-s-inputs-are-rebuilt-from-the-state-branch-and-its-comment-mark.md) refuses a rebuild of an attempt whose brewer asks for a plan, a release, the checks, the earlier sections, the test line, the testChanged line, the learnings, the older tests, the repositories or a plan entry, and [ADR 1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md) fails the proof of such a source.

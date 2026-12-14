@@ -1,6 +1,6 @@
 # 1667. `foedrum serve` keeps one live line for each batch on a terminal
 
-Date: 2026-12-09 · Status: Accepted · Amends [0427](0427-foedrum-serve-keeps-a-live-line-on-a-terminal.md) (that `serve` shows its batches as the parts of one line, and how a lasting line goes over it)
+Date: 2026-12-09 · Status: Accepted · Amends [0427](0427-foedrum-serve-keeps-a-live-line-on-a-terminal.md) (that `serve` shows its batches as the parts of one line, and how a lasting line goes over it) · Amended by [1771](1771-a-burst-of-serve-s-lasting-lines-redraws-its-live-lines-once-in-one-write.md)
 
 ## Context
 ADR 0427 gives `serve` one live line that every batch shares, cut to the terminal's width, so with several batches brewing most of them are cut off. `foedrum status --watch` already draws a board of the live batches, one line each, redrawn in place with no blank frame between two boards and with rewrapped rows counted (ADR 0188, ADR 0189).

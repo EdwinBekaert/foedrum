@@ -1,6 +1,6 @@
 # 1570. `foedrum drop` records that a sub-order is not built and no longer keeps its order open
 
-Date: 2026-12-06 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a sub-order a person dropped no longer waits for a correction, and its Brewery issue is closed with a comment), [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (the order ends once every sub-order its latest breakdown keeps merged or was dropped) and [1496](1496-foedrum-merged-records-a-sub-order-s-work-merged-in-a-pull-request-no-batch-opened.md) (`foedrum merged` refuses a sub-order dropped)
+Date: 2026-12-06 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a sub-order a person dropped no longer waits for a correction, and its Brewery issue is closed with a comment), [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (the order ends once every sub-order its latest breakdown keeps merged or was dropped) and [1496](1496-foedrum-merged-records-a-sub-order-s-work-merged-in-a-pull-request-no-batch-opened.md) (`foedrum merged` refuses a sub-order dropped) · Amended by [1660](1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md)
 
 ## Context
 A split order ends once every sub-order its latest breakdown keeps merged (ADR 0293).

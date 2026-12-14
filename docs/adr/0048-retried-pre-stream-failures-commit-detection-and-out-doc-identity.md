@@ -1,6 +1,6 @@
 # 0048. Retried failures before the stream, commit detection, and the out doc's identity
 
-Date: 2026-10-17 · Status: Accepted · Amends [0047](0047-the-claude-brewer-runner-its-stream-endings-and-progress.md)
+Date: 2026-10-17 · Status: Accepted · Amends [0047](0047-the-claude-brewer-runner-its-stream-endings-and-progress.md) · Amended by [0457](0457-the-limits-are-one-backstop-claude-s-max-turns-a-hung-process-and-a-wall-clock.md)
 
 ## Context
 The consultant's review of #133 left follow-ups that were not blocking (#134):

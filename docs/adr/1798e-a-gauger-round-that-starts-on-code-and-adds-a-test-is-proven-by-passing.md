@@ -1,6 +1,6 @@
 # 1798e. A Gauger round that starts on code and adds a test is proven by passing
 
-Date: 2026-12-12 · Status: Accepted · Amends [1798b](1798b-a-gauger-round-that-starts-on-code-and-changes-only-tests-or-nothing-is-proven-by-passing.md) (a round that starts on code may add a test) and [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a sent-back round that adds a test is proven red only when it did not start on code)
+Date: 2026-12-12 · Status: Accepted · Amends [1798b](1798b-a-gauger-round-that-starts-on-code-and-changes-only-tests-or-nothing-is-proven-by-passing.md) (a round that starts on code may add a test) and [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a sent-back round that adds a test is proven red only when it did not start on code) · Amended by [1798f](1798f-a-findings-routed-gauger-round-on-code-may-correct-a-line-the-first-round-added.md)
 
 ## Context
 A Gauger round that starts on code, such as a survivor round of a mutant step or a round after a blocked Cellarman's tip (ADR 1798d), runs its tests against code that is already written.

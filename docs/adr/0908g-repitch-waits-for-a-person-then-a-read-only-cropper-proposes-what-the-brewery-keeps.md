@@ -1,6 +1,6 @@
 # 0908g. Repitch waits for a person, then a read-only cropper proposes what the Brewery keeps
 
-Date: 2026-12-09 · Status: Accepted · Extends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (the first recipe with a step that chooses proposals) and [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the first brewer that asks for `learnings`)
+Date: 2026-12-09 · Status: Accepted · Extends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (the first recipe with a step that chooses proposals) and [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the first brewer that asks for `learnings`) · Amended by [1191](1191-serve-opens-a-learning-issue-every-4-weeks-and-the-rack-issue-once-its-list-is-asked.md)
 
 ## Context
 0908a to 0908f built what a list of proposals needs: its out doc, its question, the `learnings` input, the count of batches that cite a proposal and the evidence an option quotes.

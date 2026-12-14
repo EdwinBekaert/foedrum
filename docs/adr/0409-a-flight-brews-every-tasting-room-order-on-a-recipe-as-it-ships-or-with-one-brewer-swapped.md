@@ -1,6 +1,6 @@
 # 0409. A Flight brews every tasting-room order on a recipe as it ships, or with one brewer swapped
 
-Date: 2026-11-16 · Status: Accepted · Amends [0404](0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md) (the runner it left to #1083: what it brews, what it records, and the dry run's open question answered by reading)
+Date: 2026-11-16 · Status: Accepted · Amends [0404](0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md) (the runner it left to #1083: what it brews, what it records, and the dry run's open question answered by reading) · Amended by [0411](0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md), [0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md) and [0425](0425-the-flight-shows-tokens-by-kind-and-how-each-run-ended-beside-the-score.md)
 
 ## Context
 ADR 0404 made the tasting room: orders with hidden tests, proved fair, which nothing brews.

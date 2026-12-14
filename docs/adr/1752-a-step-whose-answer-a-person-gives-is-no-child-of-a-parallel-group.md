@@ -1,6 +1,6 @@
 # 1752. A step whose answer a person gives is no child of a parallel group
 
-Date: 2026-12-10 · Status: Accepted · Amends [0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md) (which steps may be children of a group), [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (the refusal of a step a person answers in a group) and [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (where a step that chooses proposals may stand)
+Date: 2026-12-10 · Status: Accepted · Amends [0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md) (which steps may be children of a group), [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (the refusal of a step a person answers in a group) and [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (where a step that chooses proposals may stand) · Amended by [1730](1730-a-check-of-a-bug-report-that-says-no-stops-with-its-evidence-and-a-person-closes-the-report-or-brews-it-anyway.md)
 
 ## Context
 A step with `chooses` (the recipe, [ADR 0232](0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md), or proposals, ADR 0908a) stops the batch with `needs_input`, and the person's answer goes on from that step.
