@@ -37,6 +37,7 @@ flowchart LR
 Every comparison is a script or a skill run by hand from a checkout.
 A real run needs `claude`'s login and spends tokens, which no test may ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)).
 Each brews with `foedrum brew`'s own run in a scratch Brewery on the fake code host.
+On a terminal each run it brews shows brew's live line, and the comparison's own lines print above it ([ADR 0424](../adr/0424-the-tasting-compare-harness-shows-the-live-line-of-the-runs-it-brews.md)).
 It keeps its runs and records under `.foedrum/tmp/tasting-compare/`, a Flight's under `.foedrum/tmp/flight/`, and goes on where it stopped when run again.
 `--dry-run` plays every model step scripted, so it shows what a run will do before any token is spent.
 A dry run keeps its records in a `dry-run/` folder of their own, inside the folder a real run uses.
@@ -191,7 +192,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   One summary line gives each Flight's orders passed on every run with the runs that reached a pull request beside them (a run stuck on the commit green read still passes, ADR 0409), the orders too close to call and the candidate's tokens per order and brewers' time per order against the baseline's, never a cost in money.
   Each order's tokens in sum and its time show the lowest and highest run beside the mean ("200 (100–300)"); the summary adds up each order's lowest runs and, apart, its highest runs for each Flight, and says "within the spread of the runs" with both ranges when the two Flights' ranges overlap, or "one run per order: no spread to compare against" when a Flight has one run per order; the tasted entry keeps the means, and the verdict stays the hidden-test rule ([ADR 0445](../adr/0445-the-flight-report-shows-the-spread-of-the-runs-and-says-when-a-token-or-time-difference-is-within-it.md)).
   For a real Flight whose candidate swapped a brewer, the report keeps the latest result in a `tasted` list (#1141, [ADR 0416](../adr/0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md)):
-  - it adds that brewer's entry to `defaults/models.jsonc`'s `tasted` list, or replaces the one of its brewer, recipe, level and effort, with its tokens per order in sum and by kind (ADR 0425);
+  - it adds that brewer's entry to the `tasted` list of `defaults/models.jsonc`'s `claude_sub` agent ([ADR 1597](../adr/1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)), or replaces the one of its brewer, recipe, level and effort, with its tokens per order in sum and by kind (ADR 0425);
   - it writes `pull-request.md` beside `report.md`, and prints the pull request's title and description;
   - a person or a session opens the pull request and adds its link to the entry.
 
