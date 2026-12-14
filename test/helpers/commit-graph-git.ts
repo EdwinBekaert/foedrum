@@ -1,7 +1,8 @@
 // A git that reads a small commit graph held in memory, for tests of what a plan reads of a
 // repository's history without a process: `log`, `rev-list`, `show`/`diff-tree` and `diff` of
-// known commits, and `merge-base --is-ancestor`. A revision the graph does not hold, and any other
-// command, answers as a plain stub does: a log line and a one-file diff.
+// known commits, and `merge-base --is-ancestor`. `merge-base` refuses a revision the graph does not
+// hold as git does, a bad revision with code 128; to the other commands such a revision, and any
+// other command, answers as a plain stub does: a log line and a one-file diff.
 //
 // What it understands of a command, after any `-c key=value` pairs:
 // - a revision range as `A..B`, or `B ^A`; `--first-parent`, `--no-merges` and `--reverse`;
@@ -21,6 +22,12 @@ export interface GraphCommit {
 }
 
 const done = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+const bad = (rev: string): GitResult => ({
+  code: 128,
+  stdout: '',
+  stderr: `fatal: bad revision '${rev}'
+`,
+});
 
 /** The files a diff changes, in the order it names them. */
 const filesOf = (diff: string): string[] =>
@@ -51,10 +58,9 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
     const plain = (): GitResult => done(verb === 'log' ? 'f00dfee Wait\n' : 'diff --git a/x b/x\n');
 
     if (verb === 'merge-base') {
-      const [of, head] = revs;
-      if (of === undefined || head === undefined || !graph.has(of) || !graph.has(head)) {
-        return done('');
-      }
+      const [of = '', head = ''] = revs;
+      const missing = [of, head].find((rev) => !graph.has(rev));
+      if (missing !== undefined) return bad(missing);
       return { code: reach(head).has(of) ? 0 : 1, stdout: '', stderr: '' };
     }
 
