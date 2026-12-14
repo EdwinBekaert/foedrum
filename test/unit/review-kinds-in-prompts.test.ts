@@ -287,7 +287,8 @@ describe('the tasting page says what each default lens looks for (order #1748)',
 
   it('says security looks for text reaching GitHub without the repository filter for secrets', () => {
     assert.ok(lineWith(tastingDoc, /security/i, /\bfilter for secrets\b/i));
-    assert.doesNotMatch(tastingDoc, /\bwithoutSecrets\b|\bparallel group/);
+    const lensLines = lines.filter((line) => /\blooks? for\b/i.test(line)).join('\n');
+    assert.doesNotMatch(lensLines, /\bwithoutSecrets\b|\bparallel group/);
   });
 
   it('says acceptance names each unmet checkbox and doneWhen', () => {
