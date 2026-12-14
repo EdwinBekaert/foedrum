@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  blobTexts,
   breweryRules,
   changedFilesZ,
   pickRules,
@@ -10,6 +9,7 @@ import {
   ruleBlobs,
   selectRules,
 } from '../../src/brewers/house-yeast.ts';
+import { blobTexts } from '../../src/workspace/git-blobs.ts';
 
 const ruleText = (id: string, scope: object, body: string, created = '2026-10-01'): string =>
   `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #1', created, status: 'active' })}\n---\n${body}\n`;

@@ -8,7 +8,7 @@ import { areaOf, effectiveMap, type ReadTestMapAt } from '../checks/test-map.ts'
 import { messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
-import { blobTexts } from './house-yeast.ts';
+import { type BlobText, blobTexts } from '../workspace/git-blobs.ts';
 
 /** As much as one git call may print: the listing, or the text of one part of the test files. */
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -84,7 +84,7 @@ export const olderTestsReader = ({ git, clone, testMap, platform, say }: OlderTe
       // The runner decodes git's output as UTF-8, where each byte of a blob that is not text becomes
       // three: a part git is killed on is read again in halves, and a blob that is too big even
       // alone is left out.
-      const read = async (part: readonly TestBlob[]): Promise<ReturnType<typeof blobTexts>> => {
+      const read = async (part: readonly TestBlob[]): Promise<BlobText[]> => {
         const printed = await git(cwd, ['cat-file', '--batch'], {
           ...options,
           stdin: `${part.map(({ blob }) => blob).join('\n')}\n`,
