@@ -37,4 +37,10 @@ describe('blobTexts: what git cat-file --batch printed', () => {
     assert.throws(() => blobTexts(blobs, 'cccc blob 1\nx\nbbbb blob 1\ny\n'), /aaaa/);
     assert.throws(() => blobTexts(blobs, 'aaaa blob 1\nx\nbbbb blob 10\ny\n'), /bbbb/);
   });
+
+  it('throws on an empty blob whose line feed is missing before the next header', () => {
+    // git prints an empty blob as its header and two line feeds; here the next header follows the
+    // first line feed at once.
+    assert.throws(() => blobTexts(blobs, 'aaaa blob 0\nbbbb blob 1\nx\n'), /aaaa/);
+  });
 });
