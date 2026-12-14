@@ -1,7 +1,8 @@
 // The import-cycle guard's command without the process, on the folders under
-// test/fixtures/import-cycles/: ring/ holds a ring of three with a tail and a module that loads
-// itself, clean/ a module whose way back is an import type. The matching is tested in
-// check-import-cycles.test.ts, and the real src/ is read by the guard step of `npm run check`.
+// test/fixtures/import-cycles/: ring/ holds a ring of three, one of which also loads a leaf outside
+// it, with a tail, and a module that loads itself; clean/ a module whose way back is an import
+// type. The matching is tested in check-import-cycles.test.ts, and the real src/ is read by the
+// guard step of `npm run check`.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

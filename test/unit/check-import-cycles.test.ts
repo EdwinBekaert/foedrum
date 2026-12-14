@@ -48,6 +48,18 @@ describe('ringsOf', () => {
     );
   });
 
+  it('finds a later ring whose module also loads a module of a ring found before it', () => {
+    assert.deepEqual(
+      ringsOf(
+        graph({ 'a.ts': ['b.ts'], 'b.ts': ['a.ts'], 'c.ts': ['a.ts', 'd.ts'], 'd.ts': ['c.ts'] }),
+      ),
+      [
+        ['a.ts', 'b.ts'],
+        ['c.ts', 'd.ts'],
+      ],
+    );
+  });
+
   it('finds a module that loads itself', () => {
     assert.deepEqual(ringsOf(graph({ 'a.ts': ['a.ts', 'b.ts'], 'b.ts': [] })), [['a.ts']]);
   });
@@ -70,6 +82,13 @@ describe('loadedBy', () => {
   it("reads import '…', which runs a module for its effect", () => {
     assert.deepEqual(loadedBy("\nimport './effect.ts';\n"), [
       { specifier: './effect.ts', line: 2 },
+    ]);
+  });
+
+  it("gives an import '…' and an import … from in source order", () => {
+    assert.deepEqual(loadedBy("import './effect.ts';\nimport { a } from './a.ts';\n"), [
+      { specifier: './effect.ts', line: 1 },
+      { specifier: './a.ts', line: 2 },
     ]);
   });
 
