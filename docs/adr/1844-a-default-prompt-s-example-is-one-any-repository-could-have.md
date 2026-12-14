@@ -16,7 +16,7 @@ Its rules are scoped by globs and, for a Taster, a lens; the Gauger and the Cell
   - the old answer: an old record read as a newer kind it now resembles;
   - the test helpers: the repository's test helpers and fakes.
   The correctness lens's "Recipe shapes" kind is named "Shapes of a run".
-- **A name from Foedrum's own code goes into Foedrum's house yeast.** Two rules in `.foedrum/house-yeast/` keep it: `outgoing-text-passes-without-secrets` (globs `src/**/*.ts`, lens `security`, from #1745) and `parallel-group-step-ends-its-batch` (globs `src/engine/**/*.ts`, lens `correctness`, from #1655).
+- **A name from Foedrum's own code goes into Foedrum's house yeast.** Two rules in `.foedrum/house-yeast/` keep it: `outgoing-text-passes-without-secrets` (globs `src/**/*.ts`, lens `security`, from #1745) and `parallel-group-step-ends-its-batch` (globs `src/engine/**/*.ts` and `src/schemas/recipe.ts`, where a parallel group is defined, lens `correctness`, from #1655).
   The loader already refuses a child of a group that chooses proposals or waits for a person ([ADR 1752](1752-a-step-whose-answer-a-person-gives-is-no-child-of-a-parallel-group.md)); the second rule is kept beside that refusal for what it does not catch: an engine change that weakens it, and a child that ends the batch inside a group.
 - **The Cellarman goes to version 38 and the Gauger to version 31**, as their prompts change.
 - **`docs/design/recipes/tasting.md` describes the lenses in the same general words.**
@@ -24,7 +24,7 @@ Its rules are scoped by globs and, for a Taster, a lens; the Gauger and the Cell
 ## Consequences
 - A brewer on another repository looks for its own filter and its own runs of steps, not for names it cannot find.
 - Foedrum's own batches and sessions still get the Foedrum names, through the rule selection that exists today, and `.claude/rules/house-yeast/` is regenerated from the two rules.
-- A Taster on Foedrum's own code gets each rule only when the change touches a file its globs match, and within its lens's budget, where the lens text gave the name on every change; the writing brewers get both with no budget.
+- On Foedrum's own code, a rule reaches a brewer only once the batch's change touches a file its globs match, where the lens and brewer text gave the name on every change. A Taster gets it within its lens's budget, and only through the lens the rule names. The Cellarman, and the Gauger from its second attempt, get it with no budget. The Gauger's first attempt has changed nothing yet, so it gets neither name ([house yeast](../design/house-yeast.md)).
 
 ## Existing Brewery
 Nothing by hand: a Brewery with no copy of a default lens or brewer reads the new text at its next run. A Brewery with its own copy of a changed lens or brewer keeps the old text until it copies again.

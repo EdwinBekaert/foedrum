@@ -3,7 +3,8 @@
   "id": "parallel-group-step-ends-its-batch",
   "scope": {
     "globs": [
-      "src/engine/**/*.ts"
+      "src/engine/**/*.ts",
+      "src/schemas/recipe.ts"
     ],
     "lens": "correctness"
   },
