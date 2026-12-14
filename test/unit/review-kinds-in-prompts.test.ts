@@ -77,8 +77,15 @@ describe('the correctness lens names the kinds the review found (order #1748)', 
     kindLine(text, 'the order of reads, races and locks', /\braces?\b/i, /\blocks?\b/i, /\bread/i);
   });
 
-  it('names the recipe shapes a step does not handle, a step inside a parallel group', () => {
-    kindLine(text, 'recipe shapes', /\brecipe/i, /\bparallel group/i);
+  it('names the shapes of a run that must still end, in words any repository has', () => {
+    kindLine(
+      text,
+      'shapes of a run',
+      /\bseveral steps\b/i,
+      /\bwaits for a person\b/i,
+      /\bends the run\b/i,
+    );
+    assert.doesNotMatch(text, /\bparallel group|\bchooses proposals|\bsrc\/schemas\b/i);
   });
 
   it('keeps its sections as they are: regression test', () => {
@@ -102,11 +109,12 @@ describe('the security lens names the kinds the review found (order #1748)', () 
     kindLine(
       text,
       'text reaching GitHub, a path or a command',
-      /\bwithoutSecrets\b/,
+      /\bfilter for secrets\b/i,
       /\bGitHub\b/,
       /\bpath\b/i,
       /\bcommand\b/i,
     );
+    assert.doesNotMatch(text, /\bwithoutSecrets\b/);
   });
 
   it('names the growth of a list or an input with no cap', () => {
@@ -179,7 +187,7 @@ describe('the test-design lens names the missing test for each kind (order #1748
     ['size and growth', /\bgrow|\bcap\b/i],
     ['text reaching GitHub, a path or a command', /\bwithoutSecrets\b|\bfilters?\b/i],
     ['a checkbox or doneWhen left unmet', /\bcheckbox|\bunmet\b|\bdoneWhen\b/i],
-    ['recipe shapes', /\bparallel group|\brecipe shape/i],
+    ['a run of several steps that must still end', /\bseveral steps\b/i],
   ] as const) {
     it(`names the missing test for ${kind}`, () => {
       assert.ok(missing, 'no line names a missing test');
@@ -208,9 +216,9 @@ describe('the writing brewers name the kinds as things to get right before they 
     ['old stored data and replay', /\breplay/i],
     ['races and locks', /\braces?\b/i],
     ['size and growth with no cap', /\bgrow/i],
-    ['text reaching GitHub without withoutSecrets', /\bwithoutSecrets\b/],
+    ['text reaching GitHub without the filter for secrets', /\bfilter for secrets\b/i],
     ['the order checkboxes and the plan doneWhen left unmet', /\bcheckbox/i],
-    ['a step inside a parallel group', /\bparallel group/i],
+    ['a run of several steps that must still end', /\bseveral steps\b/i],
   ] as const;
 
   for (const name of ['cellarman', 'gauger']) {
@@ -223,6 +231,11 @@ describe('the writing brewers name the kinds as things to get right before they 
       });
     }
 
+    it(`the ${name} prompt names no example only Foedrum's own code has`, () => {
+      assert.match(body, /\bfilter for secrets\b/i);
+      assert.doesNotMatch(body, /\bwithoutSecrets\b|\bparallel group|\bchooses proposals/i);
+    });
+
     it(`the ${name} prompt holds every kind under one rule whose lead or heading says before you end`, () => {
       const scope = beforeYouEndScope(body);
       for (const [kind, pattern] of kinds) {
@@ -232,11 +245,11 @@ describe('the writing brewers name the kinds as things to get right before they 
   }
 
   it('raises the version of the Cellarman, whose prompt changed', () => {
-    assert.ok(Number(/"version": (\d+)/.exec(brewer('cellarman'))?.[1]) > 32);
+    assert.ok(Number(/"version": (\d+)/.exec(brewer('cellarman'))?.[1]) > 37);
   });
 
   it('raises the version of the Gauger, whose prompt changed', () => {
-    assert.ok(Number(/"version": (\d+)/.exec(brewer('gauger'))?.[1]) > 24);
+    assert.ok(Number(/"version": (\d+)/.exec(brewer('gauger'))?.[1]) > 30);
   });
 
   it('the Gauger still has its stubs throw not implemented: regression test', () => {
@@ -272,8 +285,9 @@ describe('the tasting page says what each default lens looks for (order #1748)',
     assert.ok(lineWith(tastingDoc, /correctness/i, /\breplay/i, /\braces?\b|\blocks?\b/i));
   });
 
-  it('says security looks for text reaching GitHub without withoutSecrets', () => {
-    assert.ok(lineWith(tastingDoc, /security/i, /\bwithoutSecrets\b/));
+  it('says security looks for text reaching GitHub without the repository filter for secrets', () => {
+    assert.ok(lineWith(tastingDoc, /security/i, /\bfilter for secrets\b/i));
+    assert.doesNotMatch(tastingDoc, /\bwithoutSecrets\b|\bparallel group/);
   });
 
   it('says acceptance names each unmet checkbox and doneWhen', () => {
