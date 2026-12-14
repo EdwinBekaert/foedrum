@@ -21,6 +21,10 @@ When a map key gains a part (an attempt number, a repository), a test holds two 
 
 A regular expression run over text from a Brewery, an order, a repository or a model is linear in its input: no two adjacent quantifiers can match the same characters, and a global search whose run can fail after it starts only at the run's first character (a lookbehind), so a failed search does not rescan the run from each of its characters.
 
+## outgoing-text-passes-without-secrets (semantic)
+
+Model or person text on its way to GitHub (a pull request body, a comment, a title) goes through `withoutSecrets` (`src/checks/gravity.ts`) before it is posted, and a text built without it is a finding.
+
 ## outside-values-parsed-never-cast (semantic)
 
 A value from outside (JSON, a process's output, a model's text, a thrown value) is parsed with a schema or read through a shared helper, never cast; a helper is shared before a second copy is written.
