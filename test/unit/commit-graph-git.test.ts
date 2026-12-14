@@ -11,6 +11,27 @@ const graph = new Map<string, GraphCommit>([
 ]);
 
 describe('commitGraphGit answers merge-base as git does', () => {
+  it('refuses a commit the graph does not hold as a bad revision', async () => {
+    const git = commitGraphGit(graph);
+    const missing = sha('c');
+    for (const args of [
+      ['merge-base', '--is-ancestor', missing, sha('b')],
+      ['merge-base', '--is-ancestor', sha('a'), missing],
+    ]) {
+      assert.deepEqual(await git('/clone', args), {
+        code: 128,
+        stdout: '',
+        stderr: `fatal: bad revision '${missing}'\n`,
+      });
+    }
+  });
+
+  it('refuses a merge-base asked with one revision', async () => {
+    const result = await commitGraphGit(graph)('/clone', ['merge-base', '--is-ancestor', sha('a')]);
+    assert.equal(result.code, 128);
+    assert.match(result.stderr, /^fatal: bad revision/);
+  });
+
   // A regression test: it pins what main already does for commits the graph holds.
   it('answers 0 for an ancestor and 1 for a commit off the line', async () => {
     const git = commitGraphGit(graph);
