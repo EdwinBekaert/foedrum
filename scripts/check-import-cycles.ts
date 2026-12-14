@@ -70,14 +70,8 @@ export const ringsOf = (graph: Graph): string[][] => {
       }
     }
     if (low.get(module) !== index.get(module)) return;
-    const part: string[] = [];
-    let popped: string | undefined;
-    do {
-      popped = stack.pop();
-      if (popped === undefined) break;
-      onStack.delete(popped);
-      part.push(popped);
-    } while (popped !== module);
+    const part = stack.splice(stack.indexOf(module));
+    for (const member of part) onStack.delete(member);
     if (part.length > 1 || graph.get(module)?.includes(module)) rings.push(part.sort());
   };
   for (const module of graph.keys()) if (!index.has(module)) visit(module);
