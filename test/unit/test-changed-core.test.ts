@@ -119,6 +119,21 @@ describe('planTestChanged for a change that reaches every test file', () => {
   });
 });
 
+// `count` test files of 46 characters each: 1000 of them take about 47,000 characters of a command
+// line, past what Windows allows.
+const manyFiles = (count: number): string[] =>
+  Array.from(
+    { length: count },
+    (_, index) => `test/unit/a-file-with-a-long-name-${String(index).padStart(4, '0')}.test.ts`,
+  );
+
+describe('planTestChanged for a change whose files pass the command-line limit (#1856)', () => {
+  it('still runs the files the change reaches when their command line fits', async () => {
+    const files = manyFiles(300);
+    assert.deepEqual((await argsFor(some(...files))).slice(-files.length), files);
+  });
+});
+
 describe('planTestChanged for a change that reaches no test file', () => {
   it('runs no tests, and writes an empty passing TAP report and an empty LCOV', async () => {
     const plan = await planFor(some());

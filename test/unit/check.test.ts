@@ -156,6 +156,13 @@ const testRun = [
   '--test-reporter=./scripts/test-budget-reporter.ts',
   '--test-reporter-destination=stdout',
 ];
+// `count` test files of 46 characters each: 1000 of them take about 47,000 characters of a command
+// line, past what Windows allows; 300 take about 14,100.
+const manyFiles = (count: number): string[] =>
+  Array.from(
+    { length: count },
+    (_, index) => `test/unit/a-file-with-a-long-name-${String(index).padStart(4, '0')}.test.ts`,
+  );
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
@@ -222,6 +229,14 @@ describe('checkSteps for the test files a change reaches', () => {
         },
       ],
     );
+  });
+
+  it('still runs the files the change reaches when their command line fits (#1856)', () => {
+    const files = manyFiles(300);
+    assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'some', files }))[0]?.args, [
+      ...testRun,
+      ...files,
+    ]);
   });
 
   it('has no test step with --no-tests, and keeps the others', () => {
