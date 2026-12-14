@@ -11,11 +11,16 @@ import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
-import { needsTestMap } from '../checks/red-proof.ts';
 import { checksEnv } from '../checks/setup.ts';
 import { surveyed } from '../checks/survey.ts';
 import { claimed as survivorClaims } from '../checks/survivor-claims.ts';
-import { addedUnmeasured, refusalCommit, sensitivePathsOf, testMaps } from '../checks/test-map.ts';
+import {
+  addedUnmeasured,
+  needsTestMap,
+  refusalCommit,
+  sensitivePathsOf,
+  testMaps,
+} from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { baseConflictEffects } from '../engine/base-check.ts';

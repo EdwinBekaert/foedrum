@@ -37,6 +37,14 @@ export const readTestMap = (text: string): MapRead => {
 /** Where the Brewery keeps the map of `repo`, from its root, for `testMap: "brewery"`. */
 export const breweryMapPath = (repo: string): string => `test-maps/${repo.toLowerCase()}.jsonc`;
 
+/** Why a recipe that proves its tests red cannot brew in `repo`, which has no test map. */
+export const needsTestMap = (recipe: string, repo: string, keptIn: 'repo' | 'brewery'): string => {
+  const needs = `recipe ${recipe} proves its tests red, which needs a test map of ${repo}`;
+  return keptIn === 'brewery'
+    ? `${needs}: the Brewery keeps it and has none, so add ${breweryMapPath(repo)} to the Brewery (ADR 0297)`
+    : `${needs}: commit ${TEST_MAP_PATH} to ${repo}, or add a survey step to the recipe (ADR 0297)`;
+};
+
 export interface TestMapSources {
   git: Git;
   /** The clone of a repository, where git reads its commits. */
