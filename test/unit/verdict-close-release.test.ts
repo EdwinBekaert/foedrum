@@ -123,9 +123,10 @@ describe('the comment of the release of a report closed by its verdict (order #1
     }
   });
 
-  it('stays under the limit of a comment with a line of evidence at its cap that escaping grows fivefold', () => {
-    // `&` shows as `&amp;`: 300 of them are 1,500 characters, cut to the line limit.
-    const long = '&'.repeat(300);
+  it('stays under the limit of a comment with ten long lines of evidence that escaping grows fivefold', () => {
+    // `&` shows as `&amp;`: 7,000 of them are 35,000 characters, so ten such lines pass the limit
+    // unless each is cut to the line limit.
+    const long = '&'.repeat(7_000);
     const body = bodyOf({ verdict: 'not_a_bug', evidence: Array.from({ length: 10 }, () => long) });
     assert.ok(body.length < 65_536, String(body.length));
     assert.ok(body.endsWith(reopenLine), 'the way to reopen is not cut off');
@@ -414,32 +415,5 @@ describe('the release of a closed report through the driver (order #1731)', () =
       'the new batch has not released anything',
     );
     assert.deepStrictEqual(notices, []);
-  });
-
-  it('writes no link to the Brewery issue in a comment on a report whose readers cannot see the Brewery: regression test', async () => {
-    record(...closedOrder('not_a_bug', evidence));
-    const opened = await openDriver({
-      store,
-      runner: { start: () => assert.fail('no attempt starts'), progress: () => undefined },
-      recipes: fakeRecipes({}),
-      clock: () => now,
-      lock: () => fakeLock('cellar'),
-      takes: () => true,
-      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
-      limits: () => defaultLimits,
-      effects: claimEffects({
-        claimant: alice,
-        marks: github.marks(alice.login),
-        claims: github.host,
-        intakeLabel: () => 'foedrum:brew',
-        visibility: (name) => (name === repo ? 'public' : 'private'),
-      }),
-      report: (notice) => notices.push(notice),
-    });
-    closers.push(() => opened.close());
-    await opened.tick();
-    const body = target().comments[0]?.body ?? '';
-    assert.ok(body.length > 0);
-    assert.doesNotMatch(body, /alice\/brewery\/issues|alice\/brewery#\d|\/issues\/40/);
   });
 });

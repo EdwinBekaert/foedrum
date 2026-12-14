@@ -384,19 +384,17 @@ const found: Record<InfectionVerdict, string> = {
 };
 
 // A report closed by the verdict of its check gets the verdict in plain words and each line of its
-// evidence, which a model wrote: secrets and closing keywords left out, and Markdown, HTML and
+// evidence, which a model wrote: closing keywords and then secrets left out, and Markdown, HTML and
 // mentions shown as text. No commit is known here, so a full commit hash is cut to the short one
 // before the scan reads it as a key. The lines are capped, as the event holds no cap of its own.
 const closedReleased = ({ verdict, evidence }: NonNullable<ClaimedBatch['closed']>): string => {
   const lines = evidence.slice(0, MOST_EVIDENCE).map(
     (line) =>
       `- ${plainWithin(
-        withoutClosingKeywords(
-          withoutSecrets(
-            line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12)),
-            '',
-            () => false,
-          ),
+        withoutSecrets(
+          withoutClosingKeywords(line.replace(/\b[0-9a-f]{40}\b/gi, (sha) => sha.slice(0, 12))),
+          '',
+          () => false,
         ),
         MOST_EVIDENCE_SHOWN,
       )}`,
