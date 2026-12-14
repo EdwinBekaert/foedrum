@@ -16,7 +16,7 @@ A hand session then ran a subset it picked, and a Brewery check step on Windows 
 - `npm run check` and `scripts/test-changed/core.ts` take the limit from one function, so the two cannot drift.
 
 ## Consequences
-- A change that reaches more than about 900 test files runs the whole suite, which takes longer but starts. A Brewery check step gets a real result within its deadline. A hand session's `npm run check` keeps its 300 s step deadline, which the whole suite passes on a laptop running several sessions: such a session runs the files it changed, each alone, as `.claude/rules/hand-sessions.md` says for a change that reaches every test file, and CI runs every test file on every pull request.
+- A change that reaches more than about 900 test files runs the whole suite, which takes longer but starts. A Brewery check step gets a real result within its deadline. A hand session's `npm run check` keeps its 300 s step deadline, and on a laptop running several sessions the whole suite takes longer than that, so the step times out: such a session runs the files it changed, each alone, as `.claude/rules/hand-sessions.md` says for a change that reaches every test file, and CI runs every test file on every pull request.
 - A Brewery check step that failed with `spawn ENAMETOOLONG` now runs the whole suite. Nothing stored changes.
 - The limit is measured on node's arguments, not on the whole command line the operating system builds; the margin covers the difference.
 
