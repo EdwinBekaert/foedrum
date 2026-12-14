@@ -1,6 +1,6 @@
 # 1748. The diff lenses and the writing brewers name the kinds the review found
 
-Date: 2026-12-10 · Status: Accepted
+Date: 2026-12-10 · Status: Accepted · Amended by [1843](1843-the-diff-lenses-proof-steps-use-only-the-taster-s-reading-tools.md) and [1844](1844-a-default-prompt-s-example-is-one-any-repository-could-have.md)
 
 ## Context
 A Taster's `changes` verdict sends a batch back to coding before the pull request opens ([ADR 0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)), and a review after it opens sends it back again through a submitted review ([ADR 0432](0432-a-submitted-review-sends-a-batch-back-and-each-remark-and-failing-check-is-judged.md)).
