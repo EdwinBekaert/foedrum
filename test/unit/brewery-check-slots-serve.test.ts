@@ -1,6 +1,6 @@
 // The slots `breweryCheckSlots` builds beside a serve that runs, or none (#1753): a serve with no cap
-// counts every check and says the cap foedrum.jsonc names applies from its next start, and only a
-// serve runs the check of a merged tree.
+// counts every check and says the cap foedrum.jsonc names applies at its next tick (#1758), and only
+// a serve runs the check of a merged tree.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -36,7 +36,7 @@ describe('breweryCheckSlots beside a serve (#1753)', () => {
     assert.equal(slots?.nextCap, 2);
     assert.equal(
       uncappedLine(slots),
-      'serve runs with no checkConcurrency; checkConcurrency 2 takes effect at the next serve start',
+      "serve runs with no checkConcurrency; checkConcurrency 2 takes effect at serve's next tick",
     );
   });
 

@@ -177,6 +177,14 @@ export const GitHubCheckRun = z.object({
   html_url: z.string().nullable().optional(),
 });
 
+/** `GET /repos/{owner}/{repo}/actions/jobs/{job_id}`: the steps of an Actions job, `conclusion` null until one ends. */
+export const GitHubJob = z.object({
+  // GitHub's job schema does not require `steps`.
+  steps: z
+    .array(z.object({ name: z.string(), conclusion: z.string().nullable().optional() }))
+    .optional(),
+});
+
 /**
  * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews`: `user` null for a deleted account,
  * `commit_id` null when GitHub has none.
@@ -195,6 +203,7 @@ export const GitHubReview = z.object({
  * reply answers.
  */
 export const GitHubReviewComment = z.object({
+  id: z.int().positive(),
   path: z.string(),
   line: z.int().nullable().optional(),
   body: z.string(),
@@ -248,6 +257,41 @@ export const GitHubOrderComment = GitHubComment.extend({
 /** A comment as the order check reads it, with when it last changed. */
 export const GitHubActivityComment = GitHubOrderComment.extend({
   updated_at: z.iso.datetime({ offset: true }),
+});
+
+/**
+ * One page of the review threads of a pull request, as GraphQL gives it: each thread's node id,
+ * whether it is resolved, and its comments, the first of which starts it. `author` is null for an
+ * account that was deleted since.
+ */
+export const ReviewThreadsPage = z.object({
+  repository: z.object({
+    pullRequest: z.object({
+      reviewThreads: z.object({
+        pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+        nodes: z.array(
+          z.object({
+            id: z.string().min(1),
+            isResolved: z.boolean(),
+            comments: z.object({
+              nodes: z.array(
+                z.object({
+                  databaseId: z.int().positive(),
+                  body: z.string(),
+                  author: z.object({ login: z.string() }).nullable(),
+                }),
+              ),
+            }),
+          }),
+        ),
+      }),
+    }),
+  }),
+});
+
+/** GraphQL's answer to `resolveReviewThread`. */
+export const ResolvedThread = z.object({
+  resolveReviewThread: z.object({ thread: z.object({ isResolved: z.literal(true) }) }),
 });
 
 /** GraphQL's answer to whether a comment is hidden. */

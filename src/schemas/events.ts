@@ -128,7 +128,8 @@ export type CheckLog = z.infer<typeof CheckLog>;
 
 /**
  * A finished check on a pull request's head; its link only when it is https; `log` only on one of
- * the first failed checks that is an Actions job.
+ * the first failed checks that is an Actions job; `beforeTests` only on a failed job whose first
+ * failed step comes before the repository's named test step.
  */
 export const HeadCheck = z.strictObject({
   name: z.string().min(1).max(MAX_HEAD_CHECK_NAME_LENGTH),
@@ -136,6 +137,7 @@ export const HeadCheck = z.strictObject({
   conclusion: CheckConclusion,
   url: HttpsUrl.max(MAX_HEAD_CHECK_URL_LENGTH).optional(),
   log: CheckLog.optional(),
+  beforeTests: z.literal(true).optional(),
 });
 export type HeadCheck = z.infer<typeof HeadCheck>;
 
@@ -162,9 +164,11 @@ export const ReviewId = z.int().positive();
 
 /**
  * A comment of a review at its file and, unless outdated or on the whole file, its line: a
- * person's words, untrusted, read for secrets when recorded.
+ * person's words, untrusted, read for secrets when recorded. Its `id` is the GitHub review comment
+ * id, which finds the thread the comment starts.
  */
 export const ReviewComment = z.strictObject({
+  id: z.int().positive(),
   path: z.string().min(1).max(MAX_REVIEW_PATH_LENGTH),
   line: z.int().positive().optional(),
   body: z.string().min(1).max(MAX_REVIEW_TEXT_LENGTH),
@@ -216,13 +220,16 @@ const Digest = z.string().regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex char
 
 /**
  * The SHA-256 digests of what a brewer attempt read, never the text (ADR 1192a): its brewer file,
- * each input by name, each comment of the order by id, and each house-yeast rule by id.
+ * each input by name, each comment of the order by id, and each house-yeast rule by id. `maps` names
+ * the base commit of each system map entry its repositories input held, so a rebuild finds the
+ * entries (ADR 1797a); an attempt that read no map has none.
  */
 export const AttemptReads = z.strictObject({
   brewer: Digest,
   inputs: z.array(z.strictObject({ name: NonEmpty, digest: Digest })),
   comments: z.array(HeardComments.extend({ digest: Digest })),
   rules: z.array(z.strictObject({ id: NonEmpty, digest: Digest })),
+  maps: z.array(z.strictObject({ repo: NonEmpty, commit: CommitSha })).optional(),
 });
 export type AttemptReads = z.infer<typeof AttemptReads>;
 
@@ -590,6 +597,26 @@ export const MutantRecord = z.strictObject({
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
+/** One unmutated run of a Brett attempt: how long it took, setup included, for the engine's time. */
+export const BaselineRecord = z.strictObject({ durationMs: Count });
+export type BaselineRecord = z.infer<typeof BaselineRecord>;
+
+/**
+ * What the engine found of a brewer's claim that a test file catches a survivor (ADR 1810): the
+ * survivor's place, the file named, and whether it killed the mutant, by the first test that failed,
+ * or left the finding open, with why.
+ */
+export const SurvivorAnswer = z.strictObject({
+  file: MutantText,
+  line: z.int().positive(),
+  test: MutantText,
+  verdict: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('killed'), by: NonEmpty.max(MAX_TEST_NAME_LENGTH) }),
+    z.strictObject({ kind: z.literal('open'), why: MutantText }),
+  ]),
+});
+export type SurvivorAnswer = z.infer<typeof SurvivorAnswer>;
+
 /**
  * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
  * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
@@ -644,7 +671,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: NonEmpty,
     // Only when a findings route ran out of rounds.
     roundsOut: RoundsOut.optional(),
-    // Only when the remote refused the push: a retry pushes it once more.
+    // Only when the remote refused the push or another pull request holds the branch: a retry pushes it once more.
     pushRejected: z.literal(true).optional(),
     // Only when a findings route sent a round and no attempt committed since: the step a skip goes on to.
     skipsTo: StepId.optional(),
@@ -973,8 +1000,8 @@ export const Event = z.discriminatedUnion('type', [
     // When the engine decided the attempt ended, by its clock.
     at: Timestamp,
     outcome: StepOutcome,
-    // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
-    // its step end at once the cleanup has removed the branch.
+    // The tip of the branch a brewer's attempt that succeeded or ended blocked on findings
+    // committed on, where the commits of its step end once the cleanup has removed the branch.
     tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
@@ -1005,6 +1032,10 @@ export const Event = z.discriminatedUnion('type', [
     // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
     // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // The claims of a brewer's out doc that a test file catches a survivor, with what the engine found.
+    survivorAnswers: z.array(SurvivorAnswer).min(1).max(MOST_DISPOSITIONS).optional(),
+    // Its unmutated runs, one per set of test files a round ran, in the order they ran.
+    baselines: z.array(BaselineRecord).min(1).max(MOST_MUTANTS).optional(),
   }),
   z.strictObject({
     type: z.literal('input.received'),

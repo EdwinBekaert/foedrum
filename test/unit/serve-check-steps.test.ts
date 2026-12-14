@@ -11,6 +11,7 @@ import type { WorktreeMerge } from '../../src/engine/base-merge.ts';
 import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { ExecOptions, ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -312,6 +313,103 @@ describe('runServe', () => {
       });
     });
 
+    it('holds the whole-suite check of a draft a person holds, merge-tree tested all the while, until it is marked ready (ADR 1818)', async () => {
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+      log.issue(
+        { kind: 'route', batchId: '13-1', recipe: 'porter', reason: 'label', source: 'label' },
+        t0,
+      );
+      const mergedRoot = join(f.dir.path, 'merged', 'one.tree');
+      const ran: string[] = [];
+      const exec: ExecProcess = async (file, _args, options) => {
+        ran.push(`${file} in ${options.cwd}`);
+        return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
+      };
+      const succeeding: BrewerRunner = {
+        start: () => ({
+          ended: Promise.resolve({
+            ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
+          }),
+          stop: () => {},
+        }),
+        progress: () => undefined,
+      };
+      const trees: string[] = [];
+      let merges = 0;
+      let waits = 0;
+      // What serve had done when the maintainer marked the pull request ready.
+      let held: { draft: boolean | undefined; merges: number; trees: string[] } | undefined;
+      const checked = () => log.state().batches.get('13-1')?.baseChecks ?? [];
+      const code = await runServe(
+        { ...f.setup, intake: { ...f.setup.intake, pollEveryMs: 0 } },
+        shell({
+          runner: () => succeeding,
+          exec,
+          push: (repository) =>
+            fakeBranchPush({
+              baseTip: async () => (f.pushes.length > 0 ? 'e' : 'b').repeat(40),
+              remoteTip: async () => (f.pushes.length > 0 ? FAKE_COMMIT : undefined),
+              push: async (commit, branch) => {
+                f.pushes.push(`${repository.repo} ${commit} ${branch}`);
+              },
+            }),
+          mergeTree: () => async () => {
+            merges += 1;
+            return { kind: 'clean' };
+          },
+          mergedTree: () => async (head, tip, use) => {
+            trees.push(`${head} ${tip}`);
+            return use(mergedRoot);
+          },
+          wait: async () => {
+            f.calls.push('wait');
+            // The serve fixture holds batch 12-1's pull request too: the one under test is batch 13-1's.
+            const pull = f.api.pulls.find((each) => each.head.includes('/13-1/'));
+            if (pull !== undefined) waits += 1;
+            // Foedrum marked the pull request ready, so the draft it is on the code host is a person's.
+            if (pull !== undefined && waits === 1) {
+              const url = `https://github.com/${pull.repo}/pull/${pull.number}`;
+              const brief = { batchId: '13-1', effect: 'brief.1' };
+              const marked = { batchId: '13-1', effect: 'brief.1.ready.1' };
+              const applied = (key: typeof brief, result: unknown) =>
+                log.issue(
+                  {
+                    kind: 'record',
+                    event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
+                  },
+                  t0,
+                );
+              applied(brief, {
+                comment: 1,
+                pullRequest: url,
+                head: FAKE_COMMIT,
+                digest: '1'.repeat(16),
+              });
+              applied(marked, { ready: true });
+            }
+            if (pull !== undefined && waits === 12) {
+              held = { draft: pull.draft, merges, trees: [...trees] };
+              pull.draft = false;
+            }
+            // Serve goes on until the maintainer's mark, so a run it started on the draft shows in `held`.
+            if ((held !== undefined && checked().length > 0) || f.calls.length > 120) {
+              f.controller.abort();
+            }
+          },
+        }),
+      );
+      assert.equal(code, 0);
+      assert.deepStrictEqual(held, { draft: true, merges: held?.merges ?? 0, trees: [] });
+      assert.ok((held?.merges ?? 0) > 0, 'the draft got the merge-tree test');
+      assert.deepStrictEqual(trees, [`${FAKE_COMMIT} ${'e'.repeat(40)}`]);
+      assert.deepStrictEqual(
+        ran.filter((line) => line.endsWith(mergedRoot)),
+        [`npm test in ${mergedRoot}`],
+      );
+      assert.equal(checked()[0]?.tip, 'e'.repeat(40));
+    });
+
     // Serve closes the store and lets the lock go: a run underway is stopped and settles first.
     it('stops a run on the merged tree and waits for it when a tick must stop the engine', async () => {
       const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
@@ -420,6 +518,7 @@ describe('runServe', () => {
             owner: 'cellar',
             path: join(f.dir.path, 'drivers', 'cellar.lock'),
             held: true,
+            record: () => {},
             release: () => {
               events.push('lock released');
             },

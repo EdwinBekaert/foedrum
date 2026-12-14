@@ -136,7 +136,7 @@ export const ROUTING_DOES = {
   recipe: 'brew it with this recipe, from the first step',
 } as const;
 
-/** What `retry` does at a stop on a push the remote refused. */
+/** What `retry` does at a stop on a push the remote refused or a branch another pull request holds. */
 export const PUSH_AGAIN = 'push the branch once more';
 
 /** What an option does in a stop where it does not do what it does in the others. */

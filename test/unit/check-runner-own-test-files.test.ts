@@ -33,6 +33,18 @@ const sentBackBy = (from: string) =>
   attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'findings' } });
 const events: Event[] = [...ordered, ...firstRound, ...sentBackBy('taste-tests'), ...redStarted];
 
+/** A middle round between the first and the judged one, which started at its own commit. */
+const middleStart = 'c'.repeat(40);
+const threeRounds: Event[] = [
+  ...ordered,
+  ...firstRound,
+  ...attemptStartedAt('gauge', 2, middleStart, {
+    route: { from: 'taste-tests', why: 'findings' },
+  }),
+  ...attemptStartedAt('gauge', 3, roundStart, { route: { from: 'taste-tests', why: 'findings' } }),
+  ...redStarted,
+];
+
 /** A test file a round added. */
 const addedDiff = [
   'diff --git a/test/add.test.mjs b/test/add.test.mjs',
@@ -99,13 +111,18 @@ const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 const proved = ({
   cellarman,
   firstAnswer,
+  middleAnswer,
   stepAnswer,
+  rounds = events,
 }: {
   cellarman: StepChecksCellarman | undefined;
   /** The first round's change. */
   firstAnswer: string;
-  /** The proven step's whole change. */
-  stepAnswer: string;
+  /** The change of the round between the first and the judged one, when there is one. */
+  middleAnswer?: string;
+  /** What git answers for any other range, such as one from the first round's start to the last tip; undefined: it refuses. */
+  stepAnswer: string | undefined;
+  rounds?: Event[];
 }) => {
   const git: Git = (_cwd, args) => {
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
@@ -114,6 +131,12 @@ const proved = ({
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     if (args.at(-3) === roundStart) return Promise.resolve(answer(roundDiff));
     if (args.at(-2) === tipOf(1)) return Promise.resolve(answer(firstAnswer));
+    if (args.at(-3) === middleStart && middleAnswer !== undefined) {
+      return Promise.resolve(answer(middleAnswer));
+    }
+    if (stepAnswer === undefined) {
+      return Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: bad revision' });
+    }
     return Promise.resolve(answer(stepAnswer));
   };
   const checks: StepChecks = {
@@ -123,7 +146,7 @@ const proved = ({
     redProof: (recipe) => (recipe === 'nip' ? { id: 'red', of: 'gauge' } : undefined),
   };
   const runner = createCheckRunner({
-    state: () => fold(events),
+    state: () => fold(rounds),
     checks,
     repositoryChecks: () => ({
       build: null,
@@ -185,12 +208,14 @@ describe('the red proof of a Gauger round a findings route sent back (ADR 0528)'
   });
 
   it('counts a test file a later round added as the batch’s own, though the first round did not add it', async () => {
-    // The first round only edited an older test file; a later round added test/add.test.mjs, so the
-    // step's whole change adds it, and the judged round only updates it.
+    // The first round only edited an older test file; the middle round added test/add.test.mjs, and
+    // the judged round only updates it. Git knows the rounds' own ranges and no other.
     const end = await proved({
       cellarman: () => false,
+      rounds: threeRounds,
       firstAnswer: editedDiff,
-      stepAnswer: editedDiff + addedDiff,
+      middleAnswer: addedDiff,
+      stepAnswer: undefined,
     });
     assert.deepEqual(end.ending, {
       kind: 'succeeded',

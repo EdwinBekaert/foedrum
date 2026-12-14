@@ -1,6 +1,6 @@
 # 0429. A Brewing batch no step of which has started reads as Ready, and recipe and order check the Brewery's files first
 
-Date: 2026-11-19 · Status: Accepted · Amends [0385](0385-a-person-reads-a-batch-as-one-of-four-states.md) (four states become five: a Brewing batch whose attempts have not started reads Ready) and [0037](0037-attempt-worktrees-in-the-engine-and-driver-locks.md) (`lockDriver` is no longer the only opener of `drivers/*.lock`: `driverRuns` looks at each lock through `takeFileLock` too)
+Date: 2026-11-19 · Status: Accepted · Amends [0385](0385-a-person-reads-a-batch-as-one-of-four-states.md) (four states become five: a Brewing batch whose attempts have not started reads Ready) and [0037](0037-attempt-worktrees-in-the-engine-and-driver-locks.md) (`lockDriver` is no longer the only opener of `drivers/*.lock`: `driverRuns` looks at each lock through `takeFileLock` too) · Amended by [0526](0526-a-brewery-caps-how-many-check-steps-run-at-once.md) and [1210](1210-a-batch-s-time-is-the-time-it-brewed-and-the-lines-name-the-batch-the-issues-and-the-attempt.md)
 
 ## Context
 With no `foedrum serve` or `foedrum brew` running, three commands told a person less than they did (#1174, frictions 3, 4 and 10 of 2026-11-19):

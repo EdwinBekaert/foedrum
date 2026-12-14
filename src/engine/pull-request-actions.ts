@@ -253,7 +253,8 @@ type Plan =
   | { kind: 'fail'; reason: string }
   /**
    * The push stopped, and the batch waits on a human: the secret scan refused it, with what it
-   * found; or the branch is another's, or the remote refused the push.
+   * found; or the branch is another's, or the remote refused the push, which `rejected` marks: a
+   * retry pushes it once more.
    */
   | { kind: 'blocked'; summary: string; refused?: PushRefusal; rejected?: true };
 
@@ -273,10 +274,10 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
   ].join('; ')}`;
 };
 
-// A first push found the branch another's: whose it is, and the line to type. The batch cannot push
-// again over it, so once it is gone a new batch of the order pushes.
+// A first push found the branch another's: whose it is, and the line to type. A retry looks at the
+// branch again, so it pushes once the branch is gone.
 const heldText = (batchId: string, branch: string, pullRequest: string): string =>
-  `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", cancel this batch and order the issue again`;
+  `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", then run foedrum retry: it checks the branch again and pushes (ADR 1758)`;
 
 // The remote refused a push, and said why; a retry pushes it once more.
 const rejectedText = (batchId: string, branch: string, reason: string): string =>
@@ -338,10 +339,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           reason: `the ledger holds a push of batch ${batchId} that is not one the engine records`,
         };
       }
-      // A person's retry of a push the remote refused pushes once more, under a key of its own.
+      // A person's retry of a push the remote refused, or a branch another held, pushes once more
+      // under a key of its own.
       const retries = batch.pushRetries ?? 0;
       const retried =
-        pushed?.data?.rejected !== undefined && retries > retriesPushed(state, batchId, round);
+        (pushed?.data?.rejected !== undefined || pushed?.data?.held !== undefined) &&
+        retries > retriesPushed(state, batchId, round);
       const key = retried ? againPushKey(batchId, round, retries) : latest;
       const why = retried ? undefined : pushed?.data;
       // Recorded for good: a rewind after it does not scan again.
@@ -353,7 +356,11 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         };
       }
       if (why?.held !== undefined) {
-        return { kind: 'blocked', summary: heldText(batchId, why.branch, why.held.pullRequest) };
+        return {
+          kind: 'blocked',
+          summary: heldText(batchId, why.branch, why.held.pullRequest),
+          rejected: true,
+        };
       }
       if (why?.rejected !== undefined) {
         return {

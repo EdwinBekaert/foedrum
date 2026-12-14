@@ -5,11 +5,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { effectMarker } from '../../src/engine/claim-effects.ts';
+import type { DriverEffects } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { type ReviewReplyHost, reviewReplyEffects } from '../../src/engine/review-reply.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
 import type { AskedReview, Event } from '../../src/schemas/events.ts';
+import type { EffectKey } from '../../src/schemas/store.ts';
 import {
   doneWith,
   reviewRoundEvents,
@@ -17,6 +19,7 @@ import {
   reviewsRead,
 } from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeReviewThreads } from '../helpers/fake-review-threads.ts';
 import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 import {
   firstHead,
@@ -54,11 +57,15 @@ const fakeHost = (found?: { id: number; body: string }) => {
   return { host, posted, finds };
 };
 
-/** Applies every effect `due` gives for batch b1 on `events`, in order. */
+/** The effects `due` gives for batch b1 on `events` that are the summary comment's, not a thread's. */
+const summaryKeys = (effects: DriverEffects, events: readonly Event[]): EffectKey[] =>
+  effects.due(fold(events), 'b1').filter(({ effect }) => effect === 'reply');
+
+/** Applies every effect of the summary comment `due` gives for batch b1 on `events`, in order. */
 const applyDue = async (events: readonly Event[], found?: { id: number; body: string }) => {
   const fake = fakeHost(found);
-  const effects = reviewReplyEffects({ host: fake.host });
-  const keys = effects.due(fold(events), 'b1').map((key) => effectKey.encode(key));
+  const effects = reviewReplyEffects({ host: fake.host, threads: fakeReviewThreads().host });
+  const keys = summaryKeys(effects, events).map((key) => effectKey.encode(key));
   const results: unknown[] = [];
   for (const key of keys) results.push(await effects.target.apply(key));
   return { ...fake, keys, results, effects };
@@ -88,8 +95,11 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
     const [key] = first.keys;
     assert.ok(key);
     const recorded = eventBuilders['effect.applied']({ key, result: first.results[0] });
-    const effects = reviewReplyEffects({ host: fakeHost().host });
-    assert.deepStrictEqual(effects.due(fold([...events, recorded]), 'b1'), []);
+    const effects = reviewReplyEffects({
+      host: fakeHost().host,
+      threads: fakeReviewThreads().host,
+    });
+    assert.deepStrictEqual(summaryKeys(effects, [...events, recorded]), []);
   });
 
   it('is due for nothing while the round still runs', async () => {
@@ -101,8 +111,8 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
   it('finds the reply a killed driver posted by its key, and posts no second one', async () => {
     const events = reviewRoundEvents(answers);
     const fake = fakeHost({ id: 55, body: 'a reply' });
-    const effects = reviewReplyEffects({ host: fake.host });
-    const [key] = effects.due(fold(events), 'b1').map((each) => effectKey.encode(each));
+    const effects = reviewReplyEffects({ host: fake.host, threads: fakeReviewThreads().host });
+    const [key] = summaryKeys(effects, events).map((each) => effectKey.encode(each));
     assert.ok(key);
     const found = await effects.target.find(key);
     assert.notEqual(found, undefined);
@@ -115,8 +125,11 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
 
   it('finds nothing to reuse when the pull request has no reply of its own yet', async () => {
     const events = reviewRoundEvents(answers);
-    const effects = reviewReplyEffects({ host: fakeHost().host });
-    const [key] = effects.due(fold(events), 'b1').map((each) => effectKey.encode(each));
+    const effects = reviewReplyEffects({
+      host: fakeHost().host,
+      threads: fakeReviewThreads().host,
+    });
+    const [key] = summaryKeys(effects, events).map((each) => effectKey.encode(each));
     assert.ok(key);
     assert.equal(await effects.target.find(key), undefined);
   });
@@ -183,6 +196,7 @@ describe('the reply to a round with more remarks than a comment holds (#1755)', 
     commit: firstHead,
     body: '',
     comments: Array.from({ length: 30 }, (_, at) => ({
+      id: id * 100 + at,
       path: `src/${'d'.repeat(240)}/f${id}-${at}.ts`,
       line: at + 1,
       body: 'Rename this.',

@@ -1,9 +1,15 @@
-// The testsUnchanged guard's shell: once a guarded attempt succeeded, it reads from git what
-// tests-unchanged.ts decides on. The rules are docs/design/checks/red-proof.md's.
+// The testsUnchanged guard's shell: once a guarded attempt succeeded or ended blocked on
+// findings, it reads from git what tests-unchanged.ts decides on. The rules are
+// docs/design/checks/red-proof.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
-import { mergedBaseOnLine } from '../engine/base-merge.ts';
-import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
+import { mergedBaseOnLine, mergeResults } from '../engine/base-merge.ts';
+import {
+  type AttemptEnd,
+  type AttemptStart,
+  type BrewerRunner,
+  leavesCode,
+} from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { ranIn } from '../engine/session-resume.ts';
@@ -16,7 +22,7 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitResult } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
-import { readDiff, stepCommits } from './step-commits.ts';
+import { type Rounds, readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 import {
   type BaseMerge,
@@ -127,19 +133,28 @@ async function stretches(
 
 /**
  * Every merge of the base from where the proven step's commits end to `tip`, with `paths` at its
- * sides. A merge of a branch that holds a commit of the proven step is no merge of the base, which
- * never holds them.
+ * sides. A merge is the base's only when its second parent is, or is in, a base tip the ledger
+ * recorded (`tips`), which a brewer's own branch never is; a branch that holds a commit of the
+ * proven step is no merge of the base either, which never holds them.
  */
 async function readBaseMerges(
   git: Git,
   cwd: string,
   range: { gauged: { from: string; to: string }; tip: string },
+  tips: readonly string[],
   paths: readonly string[],
   signal: AbortSignal,
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
   const line = await firstParentLine(git, cwd, range.gauged.to, range.tip, signal);
   if ('error' in line) return line;
+  // Under the guard's own deadline, as every other read of the merges.
+  const isIn = isAncestorIn(git, cwd, signal, TIP_READ_MS);
+  const holds = (commit: string, of: string) =>
+    isIn(commit, of).then(
+      (answer) => ({ answer }),
+      (error: unknown) => ({ error: messageOf(error) }),
+    );
   // The proven step's oldest commit, read once a merge needs it: any branch of the brewer's from a
   // commit of the step holds it.
   let oldest: string | undefined;
@@ -153,19 +168,20 @@ async function readBaseMerges(
         oldest = gauged.commits.at(-1)?.[0] ?? '';
       }
       if (oldest !== '') {
-        // Under the guard's own deadline, as every other read of the merges.
-        const held = await isAncestorIn(
-          git,
-          cwd,
-          signal,
-          TIP_READ_MS,
-        )(oldest, main).then(
-          (answer) => ({ answer }),
-          (error: unknown) => ({ error: messageOf(error) }),
-        );
+        const held = await holds(oldest, main);
         if ('error' in held) return held;
         if (held.answer) continue;
       }
+      let recorded = false;
+      for (const tip of tips) {
+        const inTip = await holds(main, tip);
+        if ('error' in inTip) return inTip;
+        if (inTip.answer) {
+          recorded = true;
+          break;
+        }
+      }
+      if (!recorded) continue;
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };
       const branched = await readTip(git, cwd, found.stdout.trim(), paths, signal);
@@ -228,7 +244,9 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
-    if (end.ending.kind !== 'succeeded') return end;
+    // A round that ends blocked on findings is read as a success: the Gauger's next round starts at
+    // its tip (ADR 1798d).
+    if (!leavesCode(end.ending)) return end;
     const of = protects(ref);
     if (of === undefined) return end;
     const batch = state().batches.get(ref.batchId);
@@ -241,9 +259,19 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     if (batch === undefined || ran === undefined) return end;
     const { worktree } = ran;
     // A step the batch skipped, or that never succeeded, committed no tests to keep.
-    const proven = stepCommits(batch, of);
-    if (proven === undefined) return end;
     const cwd = clone(worktree.repo);
+    const unreadable = (error: string): AttemptEnd => {
+      const summary = `the guard testsUnchanged cannot read the commits of step ${ref.stepId}: ${error}`;
+      return { ...end, ending: { kind: 'blocked', blockerKind: 'environment', summary } };
+    };
+    let rounds: Rounds | undefined;
+    try {
+      rounds = await stepCommits(batch, of, isAncestorIn(git, cwd, signal));
+    } catch (error) {
+      return unreadable(messageOf(error));
+    }
+    if (rounds === undefined) return end;
+    const proven = spanOf(rounds);
     // Its branch, which the task tree carries on whatever HEAD is.
     const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
     const foldCase = foldsCase(platform);
@@ -287,12 +315,8 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
           ending: { kind: 'blocked', blockerKind: 'environment', summary: kept.summary },
         };
       }
-      const unreadable = (error: string): AttemptEnd => {
-        const summary = `the guard testsUnchanged cannot read the commits of step ${ref.stepId}: ${error}`;
-        return { ...end, ending: { kind: 'blocked', blockerKind: 'environment', summary } };
-      };
       // Never by discovery in the worktree, whose .git file the brewer can rewrite.
-      const tests = await readDiff(git, cwd, proven, { signal });
+      const tests = await readRounds(git, cwd, rounds, { signal });
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in tests) return unreadable(tests.error);
       // Each test file as the attempt left it, and as it was where the proven step started, so a
@@ -304,8 +328,11 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
       // A line main changed through a merge of the base, one before the attempt or inside it, is
-      // main's, not the attempt's; a kept merge's own resolution only bounds it.
-      const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, paths, signal);
+      // main's, not the attempt's; a kept merge's own resolution only bounds it. Only a merge of a
+      // base tip the ledger recorded is the base's: the engine writes those, and checks a merge it
+      // finds in a worktree against the base tip it fetched.
+      const tips = [...new Set(mergeResults(state(), batch.id).map(({ merge }) => merge.base))];
+      const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, tips, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
       const left = {
@@ -323,7 +350,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
         return { ...end, ending: { kind: 'failed', retryable: true, reason } };
       }
       if (base === undefined) return end;
-      // A test file the base holds is the Gauger's to change, before the code.
+      // A test file the base holds is the Gauger's to change.
       const between = await stretches(git, cwd, worktree.commit, tip, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in between) return unreadable(between.error);

@@ -4,7 +4,9 @@ import type { StuckReason } from '../schemas/events.ts';
  * The structure of a stop: what recurs when a batch stops the same way again (ADR 1308a). It holds
  * the kind, the step and the sub-kind, and leaves out what differs each time (summaries, times,
  * heads, people). A blocked stop is `blocked:<step>:<blockerKind>:<open|rounds-out>`, with
- * `:push-rejected` after it when the remote refused its push; a failed pull request is
+ * `:push-rejected` after it when the remote refused its push or another pull request holds its
+ * branch, two stops that share the mark and so count as the same stop (a held stop recorded
+ * without the mark fingerprints as an unmarked one); a failed pull request is
  * `pull_request_failed:<step>:<cause kind or no-cause>`; a missed routing deadline is `routing`;
  * every other stop is `<kind>:<step>`. The fold works it out from the stored reason; no event
  * stores it.

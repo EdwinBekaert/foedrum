@@ -202,7 +202,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
   it('a "Request changes" review by someone in users sends the batch back to its Cellarman', async () => {
     const log = logOf(openedOnTap());
-    const comments = [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }];
+    const comments = [{ id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' }];
     const { reader, calls } = fakeReader([asks(81, 'ADA', 'Name the flag.')], {
       81: { comments },
     });
@@ -282,7 +282,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
 
   it('a "Comment" review by someone in users sends the batch back, with its body and its comments (#1177)', async () => {
     const log = logOf(openedOnTap());
-    const comments = [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }];
+    const comments = [{ id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' }];
     const { reader, calls } = fakeReader([commented(81, 'ADA', 'Name the flag.')], {
       81: { comments },
     });
@@ -327,7 +327,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
   });
 
   describe('a reply in a review thread is a review of its own on GitHub (#316)', () => {
-    const newComment = { path: 'src/cli.ts', line: 12, body: 'Call it --json.' };
+    const newComment = { id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' };
 
     it('a "Comment" review with no body whose comments all reply in existing threads sends nothing back', async () => {
       const log = logOf(openedOnTap());
@@ -540,8 +540,8 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     const { reader } = fakeReader([asks(81, 'ada', 'Name the flag.\nAnd document it.')], {
       81: {
         comments: [
-          { path: 'src/cli.ts', line: 12, body: 'Call it --json.' },
-          { path: 'src/old.ts', body: 'Remove this file.' },
+          { id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' },
+          { id: 502, path: 'src/old.ts', body: 'Remove this file.' },
         ],
         more: 2,
       },
@@ -909,7 +909,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       pullRequest: fixPullRequest,
       reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
     });
-    const comments = [{ path: 'src/cli.ts', line: 3, body: 'Name it.' }];
+    const comments = [{ id: 501, path: 'src/cli.ts', line: 3, body: 'Name it.' }];
     // GitHub lists review 81, which the round answers, and review 95, submitted while it runs.
     const submitted = () => [commented(81, 'ada'), commented(95, 'dave', 'Rename it.')];
     /** Review 81 sent the batch back as round 2: its Cellarman runs, so the batch is brewing. */

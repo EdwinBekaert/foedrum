@@ -1,6 +1,6 @@
 # 0512. The red proof runs only the test files the step changed when the repository names testFiles
 
-Date: 2026-12-03 · Status: Accepted · Amends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (the red proof runs the confirmed `test` line once and reads every module's reports and coverage) and [0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) (the red proof keeps the full `test`)
+Date: 2026-12-03 · Status: Accepted · Amends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (the red proof runs the confirmed `test` line once and reads every module's reports and coverage) and [0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) (the red proof keeps the full `test`) · Amended by [1345](1345-a-test-area-marks-a-test-file-by-its-folder-in-the-files-only-red-proof.md)
 
 ## Context
 The red proof ran the repository's whole `test` check to see a handful of new tests fail.

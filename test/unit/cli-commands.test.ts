@@ -976,7 +976,7 @@ describe('foedrum: commands that change state', () => {
         });
         assert.match(
           stdout,
-          /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at the next serve start\)/,
+          /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at serve's next tick\)/,
         );
       });
 
@@ -989,11 +989,11 @@ describe('foedrum: commands that change state', () => {
         });
         assert.match(
           stdout,
-          /93-1 .*green #1 waits for a check slot \(4 of 4 running; checkConcurrency 2 takes effect at the next serve start\)/,
+          /93-1 .*green #1 waits for a check slot \(4 of 4 running; checkConcurrency 2 takes effect at serve's next tick\)/,
         );
       });
 
-      it('says nothing of a cap that takes effect at the next serve start when serve runs with the cap foedrum.jsonc sets: regression test', async () => {
+      it("says nothing of a cap that takes effect at serve's next tick when serve runs with the cap foedrum.jsonc sets: regression test", async () => {
         running(2);
         scheduled('93-1', later);
         const stdout = await board({

@@ -61,8 +61,9 @@ function loadError(text: string): string | undefined {
 export type MappedReport = TestReport & { module?: string };
 
 /**
- * A Gauger round a findings route, the Cellarman's hand-over or a rewind with a note sent back,
- * which the red proof may prove by a run that shows no failing test when it only updated older tests.
+ * A Gauger round a findings route, the Cellarman's hand-over or a rewind sent back, which the red
+ * proof may prove by a run that shows no failing test when it only updated older tests, or, started
+ * on code, changed nothing.
  */
 export interface SentBackRound {
   /** The round's own change: its commits from where its worktree started to its success. */
@@ -71,6 +72,8 @@ export interface SentBackRound {
   held: readonly string[];
   /** Whether the round added a test. */
   addsTest: boolean;
+  /** Whether the round started on code: the commits before it hold code no Gauger round wrote. */
+  onCode: boolean;
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
 }
@@ -196,15 +199,19 @@ export function judgeMapped(
   // A suite's own result follows its tests'.
   const failing = failures.filter(({ leaf }) => leaf);
   // A round that only updated older tests has nothing new to make fail: the first round's red
-  // tests, still failing without the code, show the behaviour missing.
+  // tests, still failing without the code, show the behaviour missing. So has one that started on
+  // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
+  const addsOnCode = run.round?.addsTest === true && run.round.onCode;
   const updatesOlderTests =
     run.round !== undefined &&
-    !run.round.addsTest &&
-    run.round.diff.length > 0 &&
+    (!run.round.addsTest || addsOnCode) &&
+    (run.round.diff.length > 0 || run.round.onCode) &&
     run.round.diff.every(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
-      return path !== undefined && heldKeys.has(keyOf(path, foldCase)) && inTests(path);
+      return (
+        path !== undefined && (addsOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)
+      );
     });
   if (failing.length === 0 && !updatesOlderTests) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));
@@ -241,13 +248,15 @@ export function judgeMapped(
     : { proven: true };
 }
 
-/** The lines each file of `diff` adds, by the file's new path. */
-const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> =>
-  new Map(
-    diff.flatMap(({ newPath, addedAt }) =>
-      newPath === undefined ? [] : [[newPath, new Set(addedAt ?? [])] as const],
-    ),
-  );
+/** The lines the files of `diff` add, by new path: a file in two rounds of the step holds both's. */
+const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> => {
+  const added = new Map<string, Set<number>>();
+  for (const { newPath, addedAt = [] } of diff) {
+    if (newPath !== undefined)
+      added.set(newPath, new Set([...(added.get(newPath) ?? []), ...addedAt]));
+  }
+  return added;
+};
 
 /** A skipped test, the added file it lies in as `added` names it, and its line there. */
 export interface AddedSkip {

@@ -1,6 +1,6 @@
 # 0555. A lost attempt's retry resumes only when no run of it goes on in this process
 
-Date: 2026-12-05 · Status: Accepted · Amends [0529](0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md) (a lost attempt resumes where this driver's start expired its lease)
+Date: 2026-12-05 · Status: Accepted · Amends [0529](0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md) (a lost attempt resumes where this driver's start expired its lease) · Amended by [1613](1613-a-stop-longer-than-a-step-s-deadline-continues-on-start-and-the-resumed-session-is-told-foedrum-was-stopped.md)
 
 ## Context
 ADR 0529 lets the retry of an attempt lost because its driver stopped resume its session where this driver's start expired the attempt's lease, as that run died with the earlier process of the same owner.

@@ -7,10 +7,13 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { testMaps } from '../../src/checks/test-map.ts';
 import { guardTests } from '../../src/checks/tests-guard.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { defaultLimits } from './brewing.ts';
+import { eventBuilders } from './events.ts';
 import { behave, fakeBrewerRunner } from './fake-brewer-runner.ts';
 import { gaugeFinishedAt, orderedBatch, startedIn } from './guard-attempts.ts';
 
@@ -50,6 +53,12 @@ export const guardOnRecording = async (
   const git: Git = async (cwd, args) => {
     folders.push(cwd);
     const call = calls.find((each) => each.args.join('\0') === args.join('\0'));
+    const at = args.indexOf('--is-ancestor');
+    // A commit is in itself, as git answers: the question whether a merged commit is in the tip the
+    // ledger recorded for it, which the recordings, made before the guard asked it, do not hold.
+    if (call === undefined && at !== -1 && args[at + 1] === args[at + 2]) {
+      return { code: 0, stdout: '', stderr: '' };
+    }
     if (call === undefined) {
       return {
         code: 128,
@@ -61,11 +70,26 @@ export const guardOnRecording = async (
   };
   const start = commits.start ?? '';
   const gauged = commits.gauged ?? '';
+  const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
   const events = [
     ...orderedBatch,
     ...startedIn('gauge', join('/work', 'acme.app', 'gauge'), start),
     gaugeFinishedAt(gauged),
     ...startedIn('implement', join('/work', 'acme.app', 'implement'), commits[startedAt] ?? ''),
+    // A recording that holds main's commit is a merge of the base: the tip the ledger recorded for
+    // it, kept so that the ledger counts no merge commit and the test map is read where the batch
+    // started, as in the recording. A merge of the brewer's own branch has no such record.
+    ...(commits.main === undefined
+      ? []
+      : [
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(baseMergeKey(ref)),
+            result: {
+              base: commits.main,
+              kept: { files: [{ path: 'api.test.mjs', status: 'both modified' }], more: 0 },
+            },
+          }),
+        ]),
   ];
   const runner = guardTests({
     runner: fakeBrewerRunner({ implement: [behave.succeed()] }),
@@ -76,7 +100,6 @@ export const guardOnRecording = async (
     testMap: testMaps({ git, clone: () => clone, keptIn: () => 'repo', brewery: () => undefined }),
     clock: () => new Date('2026-10-18T12:00:00.000Z'),
   });
-  const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
   const { ending } = await runner.start({ ref, limits: defaultLimits }).ended;
   return { ending, outsideClone: folders.filter((folder) => folder !== clone) };
 };

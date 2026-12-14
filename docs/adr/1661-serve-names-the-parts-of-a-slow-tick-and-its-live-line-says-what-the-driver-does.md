@@ -1,6 +1,6 @@
 # 1661. Serve names the parts of a slow tick, and its live line says what the driver does
 
-Date: 2026-12-08 · Status: Accepted · Amends [1566](1566-serve-says-and-records-a-loop-that-took-longer-than-60-seconds.md) (the parts of a loop that serve times) and [0427](0427-foedrum-serve-keeps-a-live-line-on-a-terminal.md) (what the live line says during a tick)
+Date: 2026-12-08 · Status: Accepted · Amends [1566](1566-serve-says-and-records-a-loop-that-took-longer-than-60-seconds.md) (the parts of a loop that serve times) and [0427](0427-foedrum-serve-keeps-a-live-line-on-a-terminal.md) (what the live line says during a tick) · Amended by [1821](1821-an-ended-batch-s-cleanup-runs-beside-the-tick-and-an-attempt-start-fetches-once.md)
 
 ## Context
 Serve's slow-loop line named three parts at most: the polls, `tick` and one `drive <batch>` for each batch the driver drove.

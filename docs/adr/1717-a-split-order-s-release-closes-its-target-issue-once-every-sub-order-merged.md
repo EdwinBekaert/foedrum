@@ -1,6 +1,6 @@
 # 1717. A split order's release closes its target issue once every sub-order merged
 
-Date: 2026-12-09 · Status: Accepted · Amends [0545](0545-a-claimed-order-s-approved-plan-opens-its-sub-orders-under-its-brewery-issue.md) (a person no longer closes the target issue of a split order whose sub-orders all merged) and [0296](0296-a-target-repository-s-pull-request-names-no-brewery-issue-and-the-engine-closes-it.md) (a split order's target issue is closed by its claim's release)
+Date: 2026-12-09 · Status: Accepted · Amends [0545](0545-a-claimed-order-s-approved-plan-opens-its-sub-orders-under-its-brewery-issue.md) (a person no longer closes the target issue of a split order whose sub-orders all merged) and [0296](0296-a-target-repository-s-pull-request-names-no-brewery-issue-and-the-engine-closes-it.md) (a split order's target issue is closed by its claim's release) · Amended by [1730](1730-a-check-of-a-bug-report-that-says-no-stops-with-its-evidence-and-a-person-closes-the-report-or-brews-it-anyway.md)
 
 ## Context
 A claimed order whose approved plan splits it opens no pull request of its own, and its sub-orders' pull requests close nothing in the target repository ([ADR 0545](0545-a-claimed-order-s-approved-plan-opens-its-sub-orders-under-its-brewery-issue.md)).

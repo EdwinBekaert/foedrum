@@ -302,7 +302,7 @@ const valid: Record<Event['type'], Event> = {
         by: 'octocat',
         commit: sha,
         body: 'Please name the flag.',
-        comments: [{ path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
+        comments: [{ id: 501, path: 'src/cli.ts', line: 12, body: 'Call it --json.' }],
       },
     ],
   }),

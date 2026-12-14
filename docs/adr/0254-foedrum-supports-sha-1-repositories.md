@@ -1,6 +1,6 @@
 # 0254. Foedrum supports SHA-1 repositories
 
-Date: 2026-10-28 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (the start of a commit count is a SHA-1 sha, no longer a SHA-1 or SHA-256 one)
+Date: 2026-10-28 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (the start of a commit count is a SHA-1 sha, no longer a SHA-1 or SHA-256 one) · Amended by [0459](0459-a-rewind-takes-a-short-or-full-commit-and-resolves-it-in-the-clone.md)
 
 ## Context
 git names an object by its SHA-1 (40 hex characters) or, in a repository made with `--object-format=sha256`, by its SHA-256 (64).

@@ -20,13 +20,12 @@ export const MAX_DISPOSITION_WHY = 2_000;
 export const MOST_HANDOVER_LINES = 3;
 export const MAX_HANDOVER_LINE = 300;
 
+const onePath = NonEmpty.max(MAX_DISPOSITION_FILE).regex(/^[^\r\n]*$/, 'Must be one line');
 const place = {
   // The step whose finding it is, when another step of the group found it; else the step whose
   // route brought the brewer back.
   step: PathSafeId.exactOptional(),
-  file: NonEmpty.max(MAX_DISPOSITION_FILE)
-    .regex(/^[^\r\n]*$/, 'Must be one line')
-    .exactOptional(),
+  file: onePath.exactOptional(),
   line: z.int().positive().exactOptional(),
 };
 const said = NonEmpty.max(MAX_DISPOSITION_WHY);
@@ -35,10 +34,16 @@ const said = NonEmpty.max(MAX_DISPOSITION_WHY);
  * What the brewer a findings route brought back did with one finding of its route input (ADR 0191),
  * at the finding's place as the Taster wrote it, or the change as a whole without a file: fixed, or
  * with a `why` that names the evidence a later round checks, dismissed as not a defect or left as
- * there before the change. A failing check on the pull request may also be `not-this-changes`.
+ * there before the change. A failing check on the pull request may also be `not-this-changes`. A
+ * `fixed` answer to a survivor may name the `test` file that catches the mutant (ADR 1810).
  */
 export const Disposition = z.discriminatedUnion('disposition', [
-  z.strictObject({ ...place, disposition: z.literal('fixed'), why: said.exactOptional() }),
+  z.strictObject({
+    ...place,
+    disposition: z.literal('fixed'),
+    why: said.exactOptional(),
+    test: onePath.exactOptional(),
+  }),
   z.strictObject({ ...place, disposition: z.literal('dismissed'), why: said }),
   z.strictObject({ ...place, disposition: z.literal('pre-existing'), why: said }),
   z.strictObject({ ...place, disposition: z.literal('not-this-changes'), why: said }),

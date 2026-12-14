@@ -420,6 +420,7 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
     diff: [fix],
     held: [calc],
     addsTest: false,
+    onCode: false,
     redTests,
     ...more,
   });
@@ -485,6 +486,95 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
   it("still proves a round whose run shows the first round's red tests failing: regression test", () => {
     const report = tap(...fails(1, 'multiplies', 'test\\calc.test.ts:18:1'), '1..1');
     assert.equal(run([report], whole, { round: round() }).proven, true);
+  });
+
+  // A round that started on code (a rewind or a findings route put the Gauger there) has nothing to
+  // make fail: the code its tests run against is written. It is proven by passing when it changed
+  // nothing, updated older tests, or added a test, whose files all lie in a test area.
+  describe('a round that started on code', () => {
+    const onCode = (more: Partial<SentBackRound> = {}): SentBackRound =>
+      round({ onCode: true, ...more });
+    const survivor = changed('test/clamp.test.ts', [1]);
+    const withSurvivor = [...whole, survivor];
+
+    it("proves a round that changed nothing on a run in which no test fails, naming the first round's red tests", () => {
+      assert.deepEqual(run([green()], whole, { round: onCode({ diff: [], held: [] }) }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it('proves a round that updated an older test: regression test', () => {
+      assert.deepEqual(run([green()], whole, { round: onCode() }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it('refuses a round that changed code: regression test', () => {
+      const stub = changed('src/calc.ts', [3]);
+      const held = [calc, 'src/calc.ts'];
+      assert.equal(why([green()], whole, { round: onCode({ diff: [fix, stub], held }) }), noFail);
+    });
+
+    it("proves a round that added a test to an older test file by passing, naming the first round's red tests", () => {
+      assert.deepEqual(run([green()], whole, { round: onCode({ addsTest: true }) }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it("proves a round that added a test in a test file the base does not hold, naming the first round's red tests", () => {
+      const sent = onCode({ addsTest: true, diff: [survivor], held: [] });
+      assert.deepEqual(run([green()], withSurvivor, { round: sent }), {
+        proven: true,
+        shownBy: redTests,
+      });
+    });
+
+    it('refuses a round that added a test and also changed code: regression test', () => {
+      const stub = changed('src/calc.ts', [3]);
+      const held = [calc, 'src/calc.ts'];
+      const sent = onCode({ addsTest: true, diff: [fix, stub], held });
+      assert.equal(why([green()], whole, { round: sent }), noFail);
+    });
+
+    it('refuses a round that added a test and changed no file in a test area: regression test', () => {
+      const stub = changed('src/calc.ts', [3]);
+      const sent = onCode({ addsTest: true, diff: [stub], held: ['src/calc.ts'] });
+      assert.equal(why([green()], whole, { round: sent }), noFail);
+    });
+
+    it('refuses a round that added a test in a line its report places a skip in', () => {
+      assert.equal(
+        why([skippedAt(4)], whole, { round: onCode({ addsTest: true }) }),
+        'test "reads a junction" is skipped at test/calc.test.ts:4, a line the step added, so it proves nothing',
+      );
+    });
+
+    it('refuses a round that added a test when its run shows a load error: regression test', () => {
+      const report = tap(
+        'ok 1 - multiplies',
+        "# SyntaxError: The requested module '../src/clamp.ts' does not provide an export named 'clamp'",
+        '1..1',
+      );
+      assert.match(
+        why([report], whole, { round: onCode({ addsTest: true }) }),
+        /^the run has a load, compile, import or collection error: SyntaxError/,
+      );
+    });
+
+    it('refuses a round that changed nothing when its run shows a load error: regression test', () => {
+      const report = tap(
+        'ok 1 - multiplies',
+        "# SyntaxError: The requested module '../src/clamp.ts' does not provide an export named 'clamp'",
+        '1..1',
+      );
+      assert.match(
+        why([report], whole, { round: onCode({ diff: [], held: [] }) }),
+        /^the run has a load, compile, import or collection error: SyntaxError/,
+      );
+    });
   });
 });
 

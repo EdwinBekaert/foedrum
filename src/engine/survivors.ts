@@ -16,6 +16,8 @@ export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord
 export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
 
+export type { SurvivorAnswer } from '../schemas/events.ts';
+
 /** The most unjudged mutants of a Brett step the status comment and the merge brief name. */
 const MOST_UNJUDGED = 10;
 

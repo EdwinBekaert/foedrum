@@ -1,6 +1,6 @@
 # 1192d. A recorded commit is fetched by its full sha into no ref
 
-Date: 2026-12-10 · Status: Accepted · Extends [0137](0137-the-push-its-lookup-and-the-worktree-fetch-run-in-the-clone-again.md) (the worktree manager's fetches run in the clone, one at a time; the fetch of a recorded commit is one more)
+Date: 2026-12-10 · Status: Accepted · Extends [0137](0137-the-push-its-lookup-and-the-worktree-fetch-run-in-the-clone-again.md) (the worktree manager's fetches run in the clone, one at a time; the fetch of a recorded commit is one more) · Amended by [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md)
 
 ## Context
 An attempt that starts at a commit the state branch recorded needs that commit in the clone. The clone may lack it: the commit was fetched into another machine's clone, or the ref that held it is gone. The worktree manager's `recreate` throws for a commit it cannot resolve, so a caller cannot tell a commit that is gone from a failure of git.

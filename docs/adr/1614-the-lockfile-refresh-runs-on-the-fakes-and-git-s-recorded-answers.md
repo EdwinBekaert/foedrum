@@ -1,6 +1,6 @@
 # 1614. The lockfile refresh runs on the fakes and git's recorded answers
 
-Date: 2026-12-07 · Status: Accepted · Amends [1583](1583-the-one-step-brew-through-the-attempt-plans-runs-on-the-fakes.md) (the real-claude test that still commits on an attempt's branch, `test/integration/claude-runner-lockfile.test.ts`)
+Date: 2026-12-07 · Status: Accepted · Amends [1583](1583-the-one-step-brew-through-the-attempt-plans-runs-on-the-fakes.md) (the real-claude test that still commits on an attempt's branch, `test/integration/claude-runner-lockfile.test.ts`) · Amended by [1618](1618-the-claude-runner-s-real-claude-tests-run-on-the-fakes.md) and [1644](1644-the-serve-end-to-end-test-runs-on-the-fakes-and-no-test-starts-the-real-gh.md)
 
 ## Context
 `test/integration/claude-runner-lockfile.test.ts` ran the lockfile refresh after a release bump (ADR 0412) through the real brewer runner: the installed `claude` against the fake Messages API, a real clone whose attempt branch held the brewer's bump, and a process runner standing in for npm.

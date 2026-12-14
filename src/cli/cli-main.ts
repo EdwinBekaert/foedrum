@@ -1,12 +1,12 @@
 // `foedrum`'s commands on the real machine, from the checkout `cwd`: the wiring main.ts runs.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
-import { driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
+import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -94,8 +94,8 @@ export const cliFromCheckout = async (
   // counts them.
   const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
   const workRoot = () => workRootOfFiles(configFiles(), homedir());
-  // The cap the running serve read, from the holder file it wrote at its start: `none` for a serve
-  // that read no cap, undefined when none runs.
+  // The cap the running serve runs with, from the holder file it keeps up to date: `none` for a serve
+  // with no cap, undefined when none runs.
   const servedCheckConcurrency = (root: string | undefined): number | 'none' | undefined =>
     root === undefined ? undefined : driverRecordedCap(root, CELLAR_OWNER);
   // The brewers' test runs that hold a check slot in the work root (ADR 1788).
@@ -165,6 +165,14 @@ export const cliFromCheckout = async (
       config: readConfig,
       takesCheckSlot,
       servedCheckConcurrency: () => servedCheckConcurrency(workRoot()),
+      servedConcurrency: () => {
+        const root = workRoot();
+        return root === undefined ? undefined : driverConcurrency(root, CELLAR_OWNER);
+      },
+      configFile: {
+        read: () => readFileSync(join(cwd, 'foedrum.jsonc'), 'utf8'),
+        write: (text) => writeFileSync(join(cwd, 'foedrum.jsonc'), text),
+      },
       testRunsHeld: () => testRuns(workRoot()),
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());

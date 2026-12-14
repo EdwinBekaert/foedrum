@@ -27,15 +27,22 @@ const listOrNone = (items: readonly (string | number)[]): string =>
 /**
  * The lines of what an attempt of `batch` took and handed over, by step and then attempt number. A
  * prove attempt has none: what it hands over proves a rule and teaches no later list (ADR 1192e).
+ * Only the attempts that finished by `until` (ms since the epoch) have one.
  */
-const attemptLines = (batch: Batch): string[] =>
+const attemptLines = (batch: Batch, until: number): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
     // A session resumed after a turn overrun hands over the same line again: it counts once.
     const seen = new Set<string>();
     return [...attempts.values()]
       .sort((a, b) => a.attempt - b.attempt)
       .flatMap((attempt) => {
-        if (attempt.phase !== 'finished' || attempt.proof !== undefined) return [];
+        if (
+          attempt.phase !== 'finished' ||
+          attempt.proof !== undefined ||
+          Date.parse(attempt.finishedAt) > until
+        ) {
+          return [];
+        }
         const place = `${batch.id} ${stepId}#${attempt.attempt}`;
         const { receipt, usage, houseYeast } = attempt;
         const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
@@ -142,11 +149,19 @@ export const lessonFactsOf = (state: State): LessonFacts => {
   };
 };
 
-/** The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds. */
-export const learningsInput = (state: State, rulesAtBase: readonly BaseRule[]): LearningsInput => {
+/**
+ * The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds; the
+ * attempts' lines are those of the attempts that finished by `until` (ms since the epoch), all of
+ * them without it. The signs and lists a person left count as `state` holds them (ADR 1797a).
+ */
+export const learningsInput = (
+  state: State,
+  rulesAtBase: readonly BaseRule[],
+  until = Number.POSITIVE_INFINITY,
+): LearningsInput => {
   const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
   const batches = [...state.batches.values()].flatMap((batch) => [
-    ...attemptLines(batch),
+    ...attemptLines(batch, until),
     ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
   ]);
   const text = [

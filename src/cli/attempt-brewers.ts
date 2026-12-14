@@ -2,7 +2,7 @@
 // was scheduled under, which the batch may have left since, as its plan does.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { attemptRecipeOf, type State } from '../engine/fold.ts';
+import { attemptRecipeOf, brewerRefOf, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { MUTANTS, SURVEY } from '../schemas/out-doc.ts';
@@ -26,10 +26,12 @@ export interface AttemptBrewers {
   guarded(ref: AttemptRef, guard: BrewerFrontmatter['guards'][number]): boolean;
 }
 
-// In its batch's recipe for an attempt that recorded none.
+// In its batch's recipe for an attempt that recorded none; a prove attempt has the brewer of the
+// attempt it proves (ADR 1192g).
 const brewerIn = (state: () => State, brewers: StepBrewers) => (ref: AttemptRef) => {
-  const recipe = attemptRecipeOf(state(), ref);
-  return recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
+  const of = brewerRefOf(state(), ref);
+  const recipe = attemptRecipeOf(state(), of);
+  return recipe === undefined ? undefined : brewers.find(recipe, of.stepId);
 };
 
 /**

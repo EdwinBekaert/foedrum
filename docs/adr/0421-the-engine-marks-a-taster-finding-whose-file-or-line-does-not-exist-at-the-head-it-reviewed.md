@@ -1,6 +1,6 @@
 # 0421. The engine marks a Taster finding whose file or line does not exist at the head it reviewed
 
-Date: 2026-11-17 · Status: Accepted · Amends [0161](0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md) (what the engine reads of a Taster's findings) and [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (a blocking Taster's route input names its findings whose place does not exist)
+Date: 2026-11-17 · Status: Accepted · Amends [0161](0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md) (what the engine reads of a Taster's findings) and [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (a blocking Taster's route input names its findings whose place does not exist) · Amended by [0423](0423-a-later-round-reads-a-blocked-round-s-findings-from-its-event.md)
 
 ## Context
 A Taster's finding names a `file` and a `line` ([ADR 0161](0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md)), and the engine never checked that they exist at the head the Taster reviewed.

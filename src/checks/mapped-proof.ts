@@ -7,12 +7,13 @@ import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine } from '../platform/errors.ts';
+import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
   blocked,
@@ -47,10 +48,14 @@ import {
 import type { TimedRun } from './setup.ts';
 import {
   keptPaths,
+  type Rounds,
   readDiff,
   readFileAt,
   readFilesAt,
+  readRounds,
   sentBackRound,
+  sentFromCellarman,
+  spanOf,
   stepCommits,
   stepTests,
 } from './step-commits.ts';
@@ -144,7 +149,7 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
   );
 
 /** A sent-back round before `roundAddsTest` answers: where its worktree started, and its change. */
-type StartedRound = { from: string } & Omit<SentBackRound, 'addsTest'>;
+type StartedRound = { from: string; rewrites: boolean } & Omit<SentBackRound, 'addsTest'>;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
@@ -367,17 +372,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.push(text.text);
       }
     }
-    const round =
+    const changesKind =
+      sentBack !== undefined &&
+      kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    const started =
       sentBack === undefined
         ? undefined
         : {
             ...sentBack,
             // A kind's run names no test: a round that changed a test file of a kind, even an older
-            // one, is proven by the kind failing, never taken on trust.
+            // one, is proven by the kind failing, never taken on trust, started on code or not.
+            onCode: sentBack.onCode && !changesKind,
             addsTest:
-              kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(
-                ({ files }) => files.length > 0,
-              ) ||
+              changesKind ||
               roundAddsTest(
                 judged,
                 sentBack.diff,
@@ -388,6 +395,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 (path) => areaOf(modules, path, foldCase)?.module,
               ),
           };
+    // A correction of the first round's line is proven by passing only while it adds no test.
+    const round = sentBack?.rewrites === true && started?.addsTest === true ? undefined : started;
     const verdict = judgeMapped({
       reports: judged,
       unreported,
@@ -419,49 +428,85 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines, or a rewind with a note scheduled
-   * it; else undefined.
+   * hand-over sent it back and it kept the first round's lines, or a rewind scheduled it with a
+   * note, or with none when it starts on code; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
     of: string,
     to: string,
-    whole: readonly DiffFile[],
+    rounds: Rounds,
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
     if (base === undefined || cellarman === undefined) return undefined;
-    const round = sentBackRound(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+    const round = sentBackRound(
+      batch,
+      of,
+      (id, scheduledUnder) => cellarman(scheduledUnder, id),
+      true,
+    );
     if (round === undefined) return undefined;
+    // The round starts on code when the round before it ended elsewhere: commits no Gauger round
+    // wrote lie between. A rewind with no note asked for nothing, so only such a round is proven here.
+    const onCode = rounds.slice(-2, -1).some(({ to }) => to !== round.from);
+    if (round.noted === false && !onCode) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
-    // A round a rewind scheduled has no first round: it is asked to rewrite the batch's own tests.
-    if (round.first !== undefined) {
-      const firstChange = await readDiff(git, clone(repo), round.first, { signal });
+    // A round a rewind with a note scheduled is asked to rewrite the batch's own tests. One with no
+    // note asked for nothing, so it may not rewrite the first round's lines either.
+    const [opening] = rounds;
+    const firstRound =
+      round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
+    let rewrites = false;
+    if (firstRound !== undefined) {
+      const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
       if ('error' in firstChange) {
         return blocked(
           'environment',
           `the commits of step ${of} cannot be read: ${firstChange.error}`,
         );
       }
-      if (rewritesFirstRound(changed.files, firstChange.files)) return undefined;
+      rewrites = rewritesFirstRound(changed.files, firstChange.files);
+      // Only a round the Cellarman's findings sent back, on code, may correct a line: its code ran
+      // it (ADR 1798f).
+      const corrects =
+        onCode &&
+        round.first !== undefined &&
+        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+      if (rewrites && !corrects) return undefined;
     }
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);
     }
-    // A file the batch itself added is as much its own to update as one the base holds; an edit
-    // names an old path, so it is not an addition.
-    const files = new Set([...atBase.files, ...addedPaths(whole)]);
+    // A file an earlier round added is as much the batch's own to update as one the base holds; an
+    // edit names an old path, so it is not an addition, and the round's own additions are not earlier.
+    const [first, ...others] = rounds.slice(0, -1);
+    const earlier =
+      first === undefined
+        ? { files: [] }
+        : await readRounds(git, clone(repo), [first, ...others], { signal });
+    if ('error' in earlier) {
+      return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
+    }
+    const files = new Set([...atBase.files, ...addedPaths(earlier.files)]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    return { from: round.from, diff: changed.files, held, redTests: round.redTests };
+    return {
+      from: round.from,
+      diff: changed.files,
+      held,
+      redTests: round.redTests,
+      onCode,
+      rewrites,
+    };
   };
 
   /** A red proof of what step `of` committed. */
@@ -483,23 +528,31 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
       return blocked('environment', needsTestMap(recipe, worktree.repo, kept));
     }
-    const commits = stepCommits(batch, of);
-    if (commits === undefined) {
+    let rounds: Rounds | undefined;
+    try {
+      rounds = await stepCommits(batch, of, isAncestorIn(git, clone(worktree.repo), signal));
+    } catch (error) {
+      return blocked(
+        'environment',
+        `the commits of step ${of} cannot be read: ${messageOf(error)}`,
+      );
+    }
+    if (rounds === undefined) {
       return blocked(
         'divergence',
         `step ${ref.stepId} proves the tests of step ${of}, which has no attempt that succeeded`,
       );
     }
     // In the clone, never by discovery in the worktree, which git would find by its `.git` file.
-    const diff = await readDiff(git, clone(worktree.repo), commits, { signal });
+    const diff = await readRounds(git, clone(worktree.repo), rounds, { signal });
     if ('error' in diff) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${diff.error}`);
     }
     const sentBack = await sentBackOf(
       batch,
       of,
-      commits.to,
-      diff.files,
+      spanOf(rounds).to,
+      rounds,
       maps.base?.commit,
       worktree.repo,
       signal,

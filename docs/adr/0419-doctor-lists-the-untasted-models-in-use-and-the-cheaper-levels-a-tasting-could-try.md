@@ -1,6 +1,6 @@
 # 0419. Doctor lists the untasted models in use and the cheaper levels a tasting could try
 
-Date: 2026-11-17 · Status: Accepted · Amends [0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md) (rack archives a finished group only once its newest attempt's deadline is 30 days old), [0387](0387-serve-opens-a-rack-issue-every-4-weeks.md) (the rack issue names those 30 days) and [0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md) (doctor reads the merged tasted list)
+Date: 2026-11-17 · Status: Accepted · Amends [0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md) (rack archives a finished group only once its newest attempt's deadline is 30 days old), [0387](0387-serve-opens-a-rack-issue-every-4-weeks.md) (the rack issue names those 30 days) and [0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md) (doctor reads the merged tasted list) · Amended by [0438](0438-doctor-reports-the-brewery-files-the-brew-setup-refuses-and-reads-an-older-event-log-as-what-it-is.md) and [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)
 
 ## Context
 `models.jsonc`'s `tasted` list keeps the latest Flight of each brewer, recipe, level and effort ([ADR 0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md)), and nothing read it yet.

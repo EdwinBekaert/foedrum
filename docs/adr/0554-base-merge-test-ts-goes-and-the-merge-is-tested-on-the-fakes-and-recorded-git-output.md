@@ -1,6 +1,6 @@
 # 0554. `base-merge.test.ts` goes, and the merge is tested on the fakes and recorded git output
 
-Date: 2026-12-05 · Status: Accepted · Amends [0164](0164-a-batch-merges-its-base-before-its-last-check.md) (the integration test it names for the three cases and a merge found after a kill) and [0551](0551-nip-test-ts-goes-and-the-demo-is-the-end-to-end-proof.md) (no test starts an external tool, a shell's own tests included, not only one that uses the tool as a stage for the engine)
+Date: 2026-12-05 · Status: Accepted · Amends [0164](0164-a-batch-merges-its-base-before-its-last-check.md) (the integration test it names for the three cases and a merge found after a kill) and [0551](0551-nip-test-ts-goes-and-the-demo-is-the-end-to-end-proof.md) (no test starts an external tool, a shell's own tests included, not only one that uses the tool as a stage for the engine) · Amended by [0556](0556-the-tests-guard-s-real-git-tests-go-and-it-is-tested-on-recorded-git-output.md)
 
 ## Context
 ADR 0164 says `test/integration/base-merge.test.ts` shows the merge of the base before green with real git: a clean merge, a conflict, a base that did not move, and a merge found after a kill.

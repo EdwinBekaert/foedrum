@@ -1,6 +1,6 @@
 # 0908d. The learnings input gives the proposing brewer every batch's handovers, receipts and signs
 
-Date: 2026-12-08 · Status: Accepted · Amends [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (a handover reaches the prompt of a brewer that asks for `learnings`) and [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (the fold keeps the accepted numbers of an answered list)
+Date: 2026-12-08 · Status: Accepted · Amends [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (a handover reaches the prompt of a brewer that asks for `learnings`) and [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (the fold keeps the accepted numbers of an answered list) · Amended by [1189](1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md), [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) and [1751](1751-an-answer-and-a-same-recipe-restart-teach-no-recipe-command-sign.md) · Extended by [0908g](0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md)
 
 ## Context
 The brewer that proposes what the Brewery learns needs what the store holds across batches: what each attempt handed over, what it took, what a person's choices showed about a wrong recipe, and which earlier proposals a person accepted.

@@ -82,9 +82,9 @@ export interface MergedChecksOptions {
   failed: (what: string, error: unknown) => void;
   /**
    * The Brewery's cap on check steps, none without one: a run then waits for a check slot among
-   * the checks of the Brewery.
+   * the checks of the Brewery. Read at every poll, so a getter follows a cap that changes.
    */
-  slots?: CheckSlots;
+  slots?: CheckSlots | undefined;
   /** Whether a driver would start a scheduled check: the checks it would not hold no slot back. */
   starts?: Starts;
 }
@@ -122,7 +122,7 @@ const reasonOf = (why: string): string => {
 };
 
 export const createMergedChecks = (options: MergedChecksOptions): MergedChecks => {
-  const { log, clock, run, failed, slots, starts } = options;
+  const { log, clock, run, failed, starts } = options;
   // The due runs by pull request, in the order they came; each at its newest tip.
   const queue = new Map<string, MergedCheckDue>();
   let running: { due: MergedCheckDue; ended: Promise<void>; stop: AbortController } | undefined;
@@ -265,6 +265,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
           continue;
         }
         // A run that waits for a slot stays queued; the next one may take a free slot before it.
+        const { slots } = options;
         if (slots !== undefined && !takesSlot(due, slots)) continue;
         queue.delete(pullRequest);
         const stop = new AbortController();

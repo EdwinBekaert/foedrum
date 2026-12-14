@@ -1,6 +1,6 @@
 # 0035. The process runner kills a process at an output limit
 
-Date: 2026-10-16 · Status: Accepted
+Date: 2026-10-16 · Status: Accepted · Amended by [1713](1713-ci-s-full-run-gives-its-steps-600-s-and-a-run-alone-starts-only-with-60-s-left.md)
 
 ## Context
 The process runner (`src/platform/processes.ts`, #12) collects everything a child writes: each chunk is appended to `stdout` or `stderr` and to `output`, so it is held twice, with no limit. Before #84 the worktree cleanup ran git through `execFile`, which stopped at `maxBuffer` (1 MiB by default); the runner dropped that bound.

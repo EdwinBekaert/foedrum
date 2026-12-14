@@ -322,6 +322,68 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       assert.equal(brettStarts.length, 1, brettStarts.join(', '));
     });
 
+    it('follows the cap foedrum.jsonc names at every tick: a raised cap starts the next Brett step, a lowered one stops none and holds the next (#1758)', async () => {
+      const {
+        setup,
+        runner: brett,
+        brettStarts,
+      } = withBrett({ 13: 'tasting', 14: 'tasting', 15: 'tasting' }, 1);
+      const stopped: string[] = [];
+      const runner: BrewerRunner = {
+        start: (start) => {
+          const run = brett.start(start);
+          return {
+            ended: run.ended,
+            stop: () => {
+              stopped.push(start.ref.batchId);
+              run.stop();
+            },
+          };
+        },
+        progress: () => undefined,
+      };
+      const file = (cap: number) => config({ checkConcurrency: cap }, { testMap: 'brewery' });
+      let text = file(1);
+      const seen: string[] = [];
+      let step = 0;
+      let at = 0;
+      let ticks = 0;
+      const code = await runServe(
+        setup,
+        shell({
+          runner: () => runner,
+          exec: async () => passing,
+          configText: () => text,
+          wait: async () => {
+            f.calls.push('wait');
+            ticks += 1;
+            // Under a cap of one, the first Brett step runs and no other starts.
+            if (step === 0 && brettStarts.length === 1) {
+              step = 1;
+              at = ticks;
+            }
+            if (step === 1 && ticks === at + 6) {
+              seen.push(`cap 1: ${brettStarts.join(' ')}`);
+              step = 2;
+              text = file(2);
+            }
+            if (step === 2 && brettStarts.length === 2) {
+              step = 3;
+              at = ticks;
+              text = file(1);
+            }
+            if (step === 3 && ticks === at + 6) {
+              seen.push(`cap lowered to 1: ${brettStarts.join(' ')}; stopped ${stopped.length}`);
+              step = 4;
+            }
+            if (step === 4 || ticks > 120) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+      assert.deepStrictEqual(seen, ['cap 1: 13-1', 'cap lowered to 1: 13-1 14-1; stopped 0']);
+    });
+
     /**
      * Batch 13-1 opens its pull request; batch 14-1 is ordered then, and its Brett step runs until
      * serve stops. The base of the pull request moves when Brett has started, so the merged tree of

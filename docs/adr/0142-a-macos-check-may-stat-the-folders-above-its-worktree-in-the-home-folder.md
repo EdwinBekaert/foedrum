@@ -1,6 +1,6 @@
 # 0142. A macOS check may stat the folders above its worktree in the home folder
 
-Date: 2026-10-22 · Status: Accepted · Amends [0076](0076-check-steps-run-in-an-os-sandbox-with-no-network.md) (what a check can still read on macOS)
+Date: 2026-10-22 · Status: Accepted · Amends [0076](0076-check-steps-run-in-an-os-sandbox-with-no-network.md) (what a check can still read on macOS) · Amended by [1499](1499-the-check-sandbox-s-real-sandbox-test-goes-and-its-unit-test-asserts-the-argument-behind-each-property.md) and [1526](1526-the-macos-resolver-s-socket-and-seatbelt-not-listing-a-folder-above-the-worktree-are-macos-s-and-no-test-shows-them.md)
 
 ## Context
 ADR 0076's macOS profile denies `file-read*` in the home folder and allows it again for the worktree and its repository. `file-read*` covers metadata too. node resolves a module's path with `realpathSync`, which calls `lstat` on each folder above the file. So when the worktree is under the home folder, as Foedrum's default work root is, node fails before it runs a test: `EPERM: operation not permitted, lstat '/Users/runner'` (main CI run 39791052897, macOS, #376). Linux is not affected: bwrap mounts an empty home folder and binds the worktree over it, so the folders above the worktree exist in the sandbox.

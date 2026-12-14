@@ -1,6 +1,6 @@
 # 0557. The openPullRequest push's real-git tests go, but the planted-clone ones
 
-Date: 2026-12-05 · Status: Accepted · Amends [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (the push through `openDriver` is shown on fakes, and git's answers to it on recordings, not by `test/integration/pull-request-push.test.ts`) and [0090](0090-the-push-fetches-the-base-in-a-git-directory-of-its-own.md) (no test fetches the base twice at once, or next to what a killed fetch left, with real git)
+Date: 2026-12-05 · Status: Accepted · Amends [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (the push through `openDriver` is shown on fakes, and git's answers to it on recordings, not by `test/integration/pull-request-push.test.ts`) and [0090](0090-the-push-fetches-the-base-in-a-git-directory-of-its-own.md) (no test fetches the base twice at once, or next to what a killed fetch left, with real git) · Amended by [1456](1456-the-attempt-worktree-clone-and-changed-path-real-git-tests-go-and-they-are-tested-on-recorded-git-output.md) and [1629](1629-the-proofs-that-a-brewer-s-planted-git-settings-have-no-effect-run-on-the-options-foedrum-hands-git.md)
 
 ## Context
 Two integration files tested the openPullRequest push with real git, 22 tests in all, 27 cases with their loops:

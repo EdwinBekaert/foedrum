@@ -1,6 +1,6 @@
 # 0075. Only a lower bound reads the wall clock, and doctor's tests run against stub tools
 
-Date: 2026-10-18 · Status: Accepted · Amends [0070](0070-tests-never-hold-the-wall-clock-to-a-limit.md) (its two exceptions) and [0073](0073-github-only-through-gh-s-own-login.md) (the integration tests that run doctor)
+Date: 2026-10-18 · Status: Accepted · Amends [0070](0070-tests-never-hold-the-wall-clock-to-a-limit.md) (its two exceptions) and [0073](0073-github-only-through-gh-s-own-login.md) (the integration tests that run doctor) · Amended by [0406](0406-the-container-level-is-not-built-and-doctor-stops-naming-it.md), [1494](1494-doctor-s-facts-are-tested-on-recorded-tool-answers-through-its-exec.md), [1527](1527-the-driver-lock-s-real-process-tests-go-and-a-worker-thread-holds-the-lock-in-its-unit-test.md) and [1631](1631-the-process-runner-s-tree-kills-job-object-helper-and-executable-lookup-are-tested-on-the-spawner.md)
 
 ## Context
 ADR 0070 let a test read the wall clock in three cases: a lower bound, a bound that is itself the property (the orphans of #92, which end by themselves after 30 s, so the test gave the kill 10 s), and a product's own wait the test covers (the driver lock's 2 s for a lock let go of 200 ms in). An audit on 2026-10-18 found that the last two still fail on a loaded machine (#212): a kill that lands late or a test process that loses the CPU between two readings of the clock fails the 10 s window, and a child that lets go of the lock late fails the 2 s wait, which SQLite's busy wait stretches to about 3 s on Windows.

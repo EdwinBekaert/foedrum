@@ -64,6 +64,7 @@ import {
   BrewersCommand,
   CancelCommand,
   CELLAR_OWNER,
+  ConcurrencyCommand,
   ContinueCommand,
   DoctorCommand,
   DropCommand,
@@ -93,6 +94,7 @@ import type { Event, OpenFinding, OrderRef, Surface } from '../schemas/events.ts
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
+import { setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
@@ -101,7 +103,12 @@ import { formatLensModels, formatLensReport, lensModels, lensReport } from './le
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
-import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import {
+  DEFAULT_LESSON_REPEATS,
+  githubHostname,
+  NAME_THE_BREWERY,
+  storePath,
+} from './serve-config.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import {
@@ -202,6 +209,18 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
     return [`the limits could not be read: ${first}`];
   }
   return limitLines(state, limits);
+};
+
+/**
+ * The `lessonRepeats` foedrum.jsonc gives, or undefined while it cannot be read: a skip or an answer
+ * of a held proof asks its list, and serve marks that list by the same setting.
+ */
+const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
+  try {
+    return config().lessonRepeats ?? DEFAULT_LESSON_REPEATS;
+  } catch {
+    return undefined;
+  }
 };
 
 /** The open-order limit foedrum.jsonc gives, or undefined while it cannot be read. */
@@ -405,14 +424,19 @@ const laneLine = (state: State, batchId: string): string => {
 // refuses the log. Never creates a store.
 const writeBrewery = async (
   command: string,
-  { cwd, openWritableStore, recipes, mark }: CliContext,
+  context: CliContext,
   use: (log: CommandLog, store: EventStore) => Promise<CliResult>,
 ): Promise<CliResult> => {
+  const { cwd, openWritableStore, recipes, mark } = context;
   const path = storePath(cwd);
   const store = openWritableStore(path);
   if (store === undefined) return failed(command, `no event store at ${path}`);
   try {
-    const log = createCommandLog({ store, recipes: recipes() });
+    const log = createCommandLog({
+      store,
+      recipes: recipes(),
+      lessonRepeats: lessonRepeatsOf(context),
+    });
     await reading(mark, () => log.catchUp());
     return await use(log, store);
   } catch (error) {
@@ -934,8 +958,10 @@ export const commands: readonly RegisteredCommand[] = [
             state,
             leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
           });
+          const served = context.servedConcurrency?.();
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
+            served === undefined ? undefined : `serve runs with concurrency ${served}`,
             uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
@@ -1566,6 +1592,26 @@ export const commands: readonly RegisteredCommand[] = [
           'The Brewery is winding down: nothing new starts, the batches that brew go on, and serve stops when none brews\n',
         );
       });
+    },
+  }),
+  define({
+    name: 'concurrency',
+    summary: 'Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc',
+    changesState: false,
+    positionals: ['count'],
+    options: { checks: 'count' },
+    schema: ConcurrencyCommand,
+    handler: async ({ count, checks }, { configFile }) => {
+      if (configFile === undefined) return failed('concurrency', 'foedrum.jsonc cannot be written');
+      const edited = setConcurrency(configFile.read(), {
+        concurrency: count,
+        ...(checks === undefined ? {} : { checkConcurrency: checks }),
+      });
+      if (edited.kind === 'refused') return failed('concurrency', `foedrum.jsonc ${edited.reason}`);
+      configFile.write(edited.text);
+      return done(
+        `foedrum.jsonc: concurrency ${count}${checks === undefined ? '' : `, checkConcurrency ${checks}`}\n`,
+      );
     },
   }),
   define({

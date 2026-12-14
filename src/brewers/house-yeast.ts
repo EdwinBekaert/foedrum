@@ -169,8 +169,13 @@ const byPriority = (a: Rule, b: Rule): number => {
 };
 
 /** A rule as a lens reads it: its heading and body. */
-export const section = ({ rule, body }: Rule): string =>
-  `## ${rule.id} (${rule.kind})\n\n${body}\n`;
+export const section = ({
+  rule,
+  body,
+}: {
+  rule: Pick<HouseYeastRule, 'id' | 'kind'>;
+  body: string;
+}): string => `## ${rule.id} (${rule.kind})\n\n${body}\n`;
 
 // An estimate, about four characters per token, so a budget of this size needs no tokenizer.
 const price = (rule: Rule): number => Math.ceil(section(rule).length / 4);
@@ -319,6 +324,20 @@ export const proposeRule = (
 /** The text of `.foedrum/house-yeast/<id>.md`: JSON frontmatter, then the rule. */
 export const formatRule = (rule: HouseYeastRule, body: string): string =>
   `---\n${JSON.stringify(rule, null, 2)}\n---\n${body.trim()}\n`;
+
+/**
+ * A proposed rule no person accepted yet, as the input a rule file of the repository would be. Its
+ * `id` must be a path segment: it names the file.
+ */
+export const proposalInput = (
+  id: string,
+  kind: HouseYeastRule['kind'],
+  text: string,
+): PromptInput => ({
+  name: 'houseYeast',
+  source: { kind: 'house-yeast', rule: id, path: `.foedrum/house-yeast/${id}.md` },
+  text: section({ rule: { id, kind }, body: text }),
+});
 
 /** The rules one attempt gets: its inputs, and what it records. */
 export interface PickedRules {

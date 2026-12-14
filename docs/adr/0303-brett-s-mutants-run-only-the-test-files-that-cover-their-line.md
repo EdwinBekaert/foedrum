@@ -1,6 +1,6 @@
 # 0303. Brett's mutants run only the test files that cover their line
 
-Date: 2026-11-02 · Status: Accepted · Amends [0054](0054-test-runs-below-normal-priority-and-review-runs-scoped-to-the-question.md) (a mutant's tests come from a coverage map after all), [0171](0171-brett-s-mutants-run-against-their-file-s-direct-tests-first.md) (the two rounds become the fallback of one covered round) and [0040](0040-brett-covers-scripts-and-kills-need-a-failing-test.md) (a verdict reads the baseline's outcomes of the files the mutant ran)
+Date: 2026-11-02 · Status: Accepted · Amends [0054](0054-test-runs-below-normal-priority-and-review-runs-scoped-to-the-question.md) (a mutant's tests come from a coverage map after all), [0171](0171-brett-s-mutants-run-against-their-file-s-direct-tests-first.md) (the two rounds become the fallback of one covered round) and [0040](0040-brett-covers-scripts-and-kills-need-a-failing-test.md) (a verdict reads the baseline's outcomes of the files the mutant ran) · Amended by [0431](0431-brett-s-mutants-on-node-run-only-the-test-files-that-reached-their-line.md)
 
 ## Context
 Stage 4 of /brew-review runs each of Brett's mutants against the test files that import its file directly, and a survivor again against those that import it through one module ([ADR 0171](0171-brett-s-mutants-run-against-their-file-s-direct-tests-first.md)).

@@ -45,6 +45,8 @@ const BREWED = sha('5');
 const KEPT = sha('6');
 /** A tip the Gauger recorded that a rewind dropped, and the clone no longer holds. */
 const DROPPED = sha('9');
+/** A branch the brewer made itself, from a commit the base holds or from a base tip. */
+const OWN = sha('7');
 
 const API = 'test/api.test.mjs';
 const SRC = 'src/api.mjs';
@@ -303,16 +305,16 @@ const implementing = (start: string, attempt = 1): Event[] => [
   eventBuilders['step.scheduled']({ ...ref, attempt, deadlineAt }),
   eventBuilders['step.started']({ at, ...ref, attempt, worktree: worktree('implement', start) }),
 ];
-/** The merge of the base the attempt's own start made, recorded as the driver does. */
-const merged = (base: string, commit: string): Event =>
+/** The merge of the base the attempt `of`'s own start made, recorded as the driver does. */
+const merged = (base: string, commit: string, of: AttemptRef = ref): Event =>
   eventBuilders['effect.applied']({
-    key: effectKey.encode(baseMergeKey(ref)),
+    key: effectKey.encode(baseMergeKey(of)),
     result: { base, merged: commit },
   });
 /** The merge that kept a conflict for the brewer to resolve. */
-const kept = (base: string): Event =>
+const kept = (base: string, of: AttemptRef = ref): Event =>
   eventBuilders['effect.applied']({
-    key: effectKey.encode(baseMergeKey(ref)),
+    key: effectKey.encode(baseMergeKey(of)),
     result: { base, kept: { files: [{ path: SRC, status: 'both modified' }], more: 0 } },
   });
 
@@ -365,7 +367,13 @@ describe('guardTests after a merge of the base that rewrote a line of the Gauger
       ...trunk,
       [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
     };
-    const events = [...ordered, ...gauged(1, START, GAUGED), ...implementing(MERGED_1)];
+    // Green's merge of main's first change, which the ledger recorded as the base's.
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+    ];
     const { end } = await guarded(graph, MERGED_1, events);
     assert.equal(outcome(end), 'succeeded');
   });
@@ -430,6 +438,7 @@ describe('guardTests after a merge of the base that rewrote a line of the Gauger
       eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
       rewound,
       ...implementing(MERGED_1, 2),
+      merged(MAIN_1, MERGED_1, { ...ref, attempt: 2 }),
     ];
     const { end, calls } = await guarded(graph, MERGED_1, events, 2);
     assert.equal(outcome(end), 'succeeded');
@@ -477,8 +486,152 @@ describe('guardTests regression tests after a merge of the base (#1306, ADR 0501
         files: { [API]: [...answers('201', true), ...without(creates, STATUS)], [SRC]: code(0) },
       },
     };
-    const events = [...ordered, ...gauged(1, START, GAUGED), ...implementing(MERGED_1)];
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+    ];
     const { end } = await guarded(graph, BREWED, events);
+    assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
+});
+
+/** Five assertion lines, as `value` makes them: a test file whose rewrite by main takes five lines. */
+const rows = (value: number) =>
+  [1, 2, 3, 4, 5].map((each) => `  assert.equal(res.body.v${each}, ${value});`);
+const wide = (value: number, asynchronous = false) => [
+  `test('answers', ${asynchronous ? 'async ' : ''}() => {`,
+  ...rows(value),
+  '});',
+];
+const wider = ["test('creates', () => {", ...rows(0), '});'];
+
+describe('guardTests passes what a merge of a recorded base tip took, never more (ADR 1798c)', () => {
+  it('passes an attempt after a recorded merge of the base that rewrote five lines of the Gauger, changing no test: regression test', async () => {
+    const graph: Graph = {
+      [START]: { parents: [], files: { [API]: wide(0), [SRC]: code(0) } },
+      [GAUGED]: { parents: [START], files: { [API]: [...wide(0), ...wider], [SRC]: code(0) } },
+      [MAIN_1]: { parents: [START], files: { [API]: wide(1, true), [SRC]: code(0) } },
+      [MERGED_1]: {
+        parents: [GAUGED, MAIN_1],
+        files: { [API]: [...wide(1, true), ...wider], [SRC]: code(0) },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+    ];
+    const { end } = await guarded(graph, MERGED_1, events);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it('passes a merge of a commit that a recorded base tip holds: regression test', async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MAIN_2]: { parents: [MAIN_1], files: { [API]: answers('201', true), [SRC]: code(1) } },
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+    };
+    // The ledger recorded main's second change, which holds the first.
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      kept(MAIN_2),
+    ];
+    const { end } = await guarded(graph, MERGED_1, events);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it("passes a merge of a base tip the ledger recorded for another step of the batch, the Gauger's round: regression test", async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      kept(MAIN_1, { ...ref, stepId: 'gauge' }),
+      ...implementing(MERGED_1),
+    ];
+    const { end } = await guarded(graph, MERGED_1, events);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it("refuses the line a merge of the brewer's own branch took, which no recorded base tip holds", async () => {
+    const graph: Graph = {
+      ...trunk,
+      // The brewer's branch from the batch's start rewrote the older test, as main did.
+      [OWN]: { parents: [START], files: { [API]: answers('201', true), [SRC]: code(0) } },
+      [MERGED_1]: { parents: [GAUGED, OWN], files: mergedOnce },
+    };
+    const events = [...ordered, ...gauged(1, START, GAUGED), ...implementing(MERGED_1)];
+    const { end } = await guarded(graph, MERGED_1, events);
+    assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
+
+  it('refuses the line a merge of a branch the brewer grew from a recorded base tip took', async () => {
+    const graph: Graph = {
+      ...trunk,
+      // Main's first change, then a commit of the brewer's: its branch is no base tip, nor holds none.
+      [OWN]: { parents: [MAIN_1], files: { [API]: answers('201', true), [SRC]: code(1) } },
+      [MERGED_1]: { parents: [GAUGED, OWN], files: { ...mergedOnce, [SRC]: code(1) } },
+    };
+    const events = [...ordered, ...gauged(1, START, GAUGED), ...implementing(GAUGED), kept(MAIN_1)];
+    const { end } = await guarded(graph, MERGED_1, events);
+    assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
+
+  it("excuses what the recorded merge took and refuses what a merge of the brewer's own branch took after it", async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+      // The brewer's branch from the start rewrote the other assertion line the Gauger repeated.
+      [OWN]: {
+        parents: [START],
+        files: {
+          [API]: ["test('answers', () => {", STATUS, '  assert.equal(res.body.ok, true);', '});'],
+          [SRC]: code(0),
+        },
+      },
+      [MERGED_2]: {
+        parents: [MERGED_1, OWN],
+        files: { [API]: [...answersAgain, ...creates], [SRC]: code(0) },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      merged(MAIN_1, MERGED_1),
+    ];
+    const { end } = await guarded(graph, MERGED_2, events);
+    // Main's rewrite of the `200` line is main's; the `ok` line is not.
+    assert.deepEqual(end.ending, droppedOnce(OK));
+  });
+
+  it('refuses the line a merge took when the ledger recorded the base tip for another batch only', async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+    };
+    const elsewhere = { batchId: '99-1', stepId: 'implement', attempt: 1 };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      eventBuilders['batch.ordered']({
+        batchId: '99-1',
+        order: { issue: 99 },
+        routeBy: deadlineAt,
+      }),
+      recipeChosenBy.label({ batchId: '99-1', recipe: 'nip', reason: 'l' }),
+      eventBuilders['step.scheduled']({ ...elsewhere, deadlineAt }),
+      merged(MAIN_1, MERGED_1, elsewhere),
+    ];
+    const { end } = await guarded(graph, MERGED_1, events);
     assert.deepEqual(end.ending, droppedOnce(STATUS));
   });
 });

@@ -37,7 +37,13 @@ import {
   unconcludedMerge,
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
-import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
+import {
+  type AttemptEnd,
+  type AttemptLimits,
+  type BrewerRunner,
+  leavesCode,
+  type RunningAttempt,
+} from './brewer-runner.ts';
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
@@ -58,7 +64,9 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  type Proof,
   pauseOf,
+  proofOf,
   runningAttempt,
   type State,
   stuckOnFailing,
@@ -75,8 +83,11 @@ import {
   afterDriverStop,
   afterLimitStop,
   afterOverrun,
+  commentsReadBefore,
+  commentsReadBy,
   madeBy,
   type Resumption,
+  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -127,7 +138,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -278,6 +289,8 @@ export interface DriverOptions {
   reminderMs?: number;
   /** Default 1 hour. */
   routingMs?: number;
+  /** The Brewery's `lessonRepeats`, which marks a learning list by its proofs when it is asked. */
+  lessonRepeats?: number;
   report?: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, before it starts, for a live line to name. */
   doing?: (what: Doing) => void;
@@ -313,9 +326,22 @@ export interface Driver {
    * the scheduled attempt `ref`: what the check of a merged tree queues by.
    */
   readonly checkSlots: CheckSlots | undefined;
+  /**
+   * Gives the checks the cap `cap` from the next drive, none when undefined: a check that runs is
+   * never stopped for it, and no due check starts while that many or more run.
+   */
+  setCheckConcurrency(cap: number | undefined): void;
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
+  /**
+   * Resolves once every cleanup of an ended batch's worktrees that a drive handed over, running
+   * beside the tick, has settled: none runs or waits then. Never rejects: a cleanup that throws is
+   * said as the batch's cleanup failing, and stays for a later drive. With `leaveRest` it waits
+   * only for the batch under way: the others are left to the next start's repair, which cleans
+   * every ended batch.
+   */
+  cleaning(leaveRest?: boolean): Promise<void>;
   /** Stops the runs it still has and lets its lock go; its batch leases expire on their own. */
   close(): void;
 }
@@ -342,6 +368,17 @@ export const repositoryOf = <R extends { readonly repo: string }>(
     throw new Error(`batch ${batchId} writes in ${repo}, which the Brewery does not list`);
   }
   return found;
+};
+
+/** The commit the source of `proof` started in its worktree at; throws when it ran in none. */
+const sourceStart = (state: State, { source }: Proof): string => {
+  const step = state.batches.get(source.batch)?.steps.get(source.step);
+  const attempt = step?.attempts.get(source.attempt);
+  const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
+  if (ran === undefined) {
+    throw new Error(`${source.step}#${source.attempt} of batch ${source.batch} ran in no worktree`);
+  }
+  return ran.worktree.commit;
 };
 
 /**
@@ -505,6 +542,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
+    lessonRepeats,
     report: reportTo = () => {},
     doing: doingTo = () => {},
     drove = () => {},
@@ -535,7 +573,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const deadlineMs = effects?.deadlineMs ?? Math.floor(leaseMs / 2);
   const lock = options.lock();
   const { owner } = lock;
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs });
+  const log = createCommandLog({ store, recipes, reminderMs, routingMs, lessonRepeats });
   // What the worktree cleanup goes over: each repository's worktrees, and what goes with them.
   const cleaners = [...worktrees.map(({ manager }) => manager), ...alsoCleans];
   const cleanup = createWorktreeCleanup({
@@ -620,16 +658,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
   // its deadline (ADR 0539, ADR 1788).
-  const cap = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
-  const slots: CheckSlots | undefined =
-    cap === undefined
+  const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
+    const made = checkSlots(recipes, cap, openOrders, takesCheckSlot, clock);
+    return made === undefined
       ? undefined
       : {
-          ...cap,
+          ...made,
           get testRuns() {
             return testRunsNow();
           },
         };
+  };
+  let slots = slotsOf(checkConcurrency);
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
@@ -655,13 +695,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       },
     },
     recipes,
-    ...(slots === undefined
-      ? {}
-      : {
-          checkSlots: slots,
-          slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
-          starts,
-        }),
+    // Read at every tick: the cap follows foedrum.jsonc (`setCheckConcurrency`).
+    get checkSlots() {
+      return slots;
+    },
+    slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
+    starts,
     progress: runner,
     clock,
     reminderMs,
@@ -685,8 +724,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
   const ended: { ref: AttemptRef; end: AttemptEnd; rejected?: { error: unknown } }[] = [];
-  // Ended batches whose worktrees drive() cleans next.
+  // Ended batches whose worktrees the cleanup run cleans next: one at a time, beside the tick. A
+  // batch stays here until its cleanup succeeded; a restart finds the rest through the start's
+  // repair, which cleans every ended batch.
   const toClean = new Set<string>();
+  // The batches whose cleanup threw since the drive began, which the run leaves for the next one.
+  const cleanFailed = new Set<string>();
+  let cleaningRun: Promise<void> | undefined;
+  let cleaningNow: string | undefined;
+  // Set by a stop or a close: the run ends after the batch under way.
+  let stopCleaning = false;
   // Ended batches cleaned while an attempt of theirs held a live lease, which kept its worktree:
   // cleaned again once no lease of theirs is alive. A run that ends lets its lease go, but one
   // whose process died with the runner never ends, and its lease only expires (ADR 0061).
@@ -697,6 +744,48 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         .currentLeases(clock())
         .flatMap((lease) => attemptKey.decode(lease.attemptKey)?.batchId ?? []),
     );
+
+  const nextToClean = (): string | undefined =>
+    [...toClean].find((batchId) => !cleanFailed.has(batchId));
+
+  /** Cleans the batches of `toClean` one after another; a failed one stays for the next drive. */
+  const cleanBatches = async (): Promise<void> => {
+    for (;;) {
+      const batchId = nextToClean();
+      if (batchId === undefined) {
+        passDone('cleanup', itsOwn);
+        return;
+      }
+      if (stopCleaning) return;
+      cleaningNow = batchId;
+      // Taken out before the cleanup, so a batch that ends again while it runs is queued again.
+      toClean.delete(batchId);
+      const cleanDone = timing('cleanup', batchId);
+      try {
+        // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
+        // while its git steps run. The drive starts no attempt of the batch under cleanup, so
+        // asking early misses no lease.
+        if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
+        doing({ kind: 'clean', batchId });
+        report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
+      } catch (error) {
+        toClean.add(batchId);
+        cleanFailed.add(batchId);
+        if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'cleanup', error });
+      } finally {
+        cleaningNow = undefined;
+        cleanDone();
+      }
+    }
+  };
+
+  /** Starts the cleanup run unless one is under way: the drive goes on beside it. */
+  const startCleaning = (): void => {
+    if (cleaningRun !== undefined || nextToClean() === undefined) return;
+    cleaningRun = cleanBatches().finally(() => {
+      cleaningRun = undefined;
+    });
+  };
 
   const lose = (batchId: string, holder: BatchLease): void => {
     if (held.delete(batchId)) report({ kind: 'batch_lost', batchId, holder });
@@ -827,6 +916,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const holder = leaseOwner(key);
       if (holder === undefined || holder === owner) tx.releaseLease(key);
     });
+  /** Records the bare start `started` of attempt `ref`, then its `ending`, and lets its lease go. */
+  const endUnrun = (
+    ref: AttemptRef,
+    key: string,
+    started: Extract<RecordedEvent, { type: 'step.started' }>,
+    ending: Ending,
+  ): false => {
+    if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
+    releaseAttempt(key);
+    return false;
+  };
 
   /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
@@ -865,13 +965,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       return true;
     });
     if (!leased) return false;
-    if (inCheckouts(log.state(), ref.batchId)) return startInCheckouts(ref, key, started);
+    // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
+    const proof = proofOf(log.state(), ref);
+    if (proof === undefined && inCheckouts(log.state(), ref.batchId)) {
+      return startInCheckouts(ref, key, started);
+    }
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
     let fallback: string | undefined;
     try {
       const state = log.state();
-      repository = repositoryOf(state, ref.batchId, worktrees);
+      repository = repositoryOf(
+        state,
+        proof === undefined ? ref.batchId : proof.source.batch,
+        worktrees,
+      );
       const batch = state.batches.get(ref.batchId);
       if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
       const { recreate } = repository.manager;
@@ -893,33 +1001,39 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         // A routed fix's merge, kept in that worktree or made again in one recreated without it.
         if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
-        return mergeBase(ref, key, repository, { path, commit: resumed.start });
+        return mergeBase(ref, key, repository, { path, commit: resumed.start }, false);
       }
       fallback = resumed.fallback;
       // A fresh start would run out of the same budget: the retry ends here.
       if (afterOverrun(batch, ref)) {
         const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
         const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        const ending = { kind: 'failed', retryable: false, reason } as const;
-        if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-        releaseAttempt(key);
-        return false;
+        return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
       }
-      // At the commits of the steps before it, or for the step a red proof proves, at its own
-      // latest success, so its new tests come before the code (ADR 0358). The recipe the attempt
-      // was scheduled under decides.
-      const name = attemptRecipeOf(state, ref);
-      const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
-      made = await repository.manager.create(
-        ref,
-        attemptStart(batch, ref.stepId, repository, proven),
-      );
+      // At the commits of the steps before it, or for the step a red proof proves, at the latest
+      // code, a blocked round's tip included (ADR 1798d). The recipe the attempt was scheduled
+      // under decides.
+      if (proof === undefined) {
+        const name = attemptRecipeOf(state, ref);
+        const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
+        made = await repository.manager.create(
+          ref,
+          attemptStart(batch, ref.stepId, repository, proven),
+        );
+      } else {
+        // A prove attempt starts where its source did (ADR 1192g), and ends unrun when no clone or
+        // remote has that commit: the base is no stand-in, since the rules are tried against it.
+        const sha = sourceStart(state, proof);
+        const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
+        if (at.kind === 'gone') {
+          const reason = `the commit its source started at, ${sha}, is in no clone and not on the remote`;
+          return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
+        }
+        made = at.worktree;
+      }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
-      const ending = { kind: 'failed', retryable: true, reason } as const;
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
+      return endUnrun(ref, key, started, { kind: 'failed', retryable: true, reason });
     }
     const worktree = { repo: repository.repo, ...made };
     const session = brews(ref)
@@ -936,7 +1050,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       releaseAttempt(key);
       return false;
     }
-    return mergeBase(ref, key, repository, made);
+    // Only `create` fetched: a prove attempt's `fromCommit` fetches by sha, not the base.
+    return mergeBase(ref, key, repository, made, proof === undefined);
   };
 
   /**
@@ -977,11 +1092,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     key: string,
     started: Extract<RecordedEvent, { type: 'step.started' }>,
   ): Promise<boolean> => {
-    const fail = (ending: Ending): false => {
-      if (recordStart(started)) issue({ kind: 'finish', ...ref, ending });
-      releaseAttempt(key);
-      return false;
-    };
+    const fail = (ending: Ending): false => endUnrun(ref, key, started, ending);
     if (!reads(ref)) {
       const reason = `step ${ref.stepId} writes, and a Brewery order in a Brewery of ${worktrees.length} repositories only plans: label it recipe:mash, or file it in its repository with the intake label`;
       return fail({ kind: 'failed', retryable: false, reason });
@@ -1044,8 +1155,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const mergeBase = async (
     ref: AttemptRef,
     key: string,
-    { merge }: RepositoryWorktrees,
+    { merge, manager, base }: RepositoryWorktrees,
     made: Pick<AttemptWorktree, 'path' | 'commit'>,
+    fetched: boolean,
   ): Promise<boolean> => {
     if (merge === undefined) return true;
     const batch = log.state().batches.get(ref.batchId);
@@ -1061,7 +1173,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     heartbeat();
     try {
       const tree = { path: made.path, start: made.commit };
-      const target = baseMergeTarget(merge, tree, ref.stepId, keep);
+      // The fetch of `create` left the base's tip in the clone: read once, before the ledger looks
+      // at the worktree, and merged as it is, so the push fetches nothing a second time.
+      const tip = fetched ? await manager.baseTip?.(base) : undefined;
+      const own =
+        tip === undefined ? merge : { ...merge, push: { ...merge.push, baseTip: async () => tip } };
+      const target = baseMergeTarget(own, tree, ref.stepId, keep);
       const merging = baseMergeKey(ref);
       const { result } = await withinDeadline(merging, (signal) =>
         applyEffect(ledger, merging, target, signal),
@@ -1127,8 +1244,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * The tip of the branch a brewer's attempt `ref` succeeded on, read before the cleanup removes
-   * the branch, so its step's commits end there once it is gone (ADR 0478): the branch of the
+   * The tip of the branch a brewer's attempt `ref` succeeded or ended blocked on findings on, read
+   * before the cleanup removes the branch, so its step's commits end there once it is gone
+   * (ADR 0478), and the Gauger's round routed back starts there (ADR 1798d): the branch of the
    * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
    * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
    * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
@@ -1138,7 +1256,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     ref: AttemptRef,
     end: AttemptEnd,
   ): Promise<{ end: AttemptEnd; tip?: string }> => {
-    if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return { end };
+    if (!leavesCode(end.ending) || !brews(ref) || worktrees.length === 0) return { end };
     const state = log.state();
     if (inCheckouts(state, ref.batchId)) return { end };
     const { manager } = repositoryOf(state, ref.batchId, worktrees);
@@ -1345,10 +1463,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (orderCheck === undefined || proof === undefined) return false;
     const source = state.batches.get(proof.source.batch);
     if (source?.repo === undefined) return false;
-    const ran = source.steps.get(proof.source.step)?.attempts.get(proof.source.attempt);
-    const heard = ran?.phase === 'finished' ? ran.commentsHeard : undefined;
+    const from = {
+      batchId: source.id,
+      stepId: proof.source.step,
+      attempt: proof.source.attempt,
+    };
     const reads = {
-      heardUpTo: heardUpTo(heard, source.repo, source.issue),
+      heardUpTo: heardUpTo(commentsReadBy(source, from), source.repo, source.issue),
+      heardBefore: commentsReadBefore(source, from),
       approvedUpTo: attempt?.proofApproved?.upTo,
     };
     let changes: Awaited<ReturnType<OrderCheck>>;
@@ -1412,6 +1534,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       slotWaited.delete(batch.id);
     }
     if (untaken.has(batch.id)) return moved;
+    // A cleanup reads its claims once and then acts: a new attempt's branch and folder in its scope
+    // would be removed as stale. The drive after the cleanup starts it.
+    if (batch.id === cleaningNow) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
       if (latest?.phase !== 'scheduled') continue;
@@ -1514,10 +1639,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // A batch that threw is left for the rest of this drive and never counts as moved, so a drive
     // ends, and says it once; the next tick's tries it again.
     const setAside = new Set<string>();
-    const failed = (pass: 'drive' | 'cleanup', batchId: string, error: unknown): void => {
+    const failed = (batchId: string, error: unknown): void => {
       setAside.add(batchId);
-      if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass, error });
+      if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'drive', error });
     };
+    // A cleanup that threw is tried again at the next drive, never twice in one.
+    cleanFailed.clear();
     for (;;) {
       let moved = false;
       // Once per pass: a run that ended in the pass before let its lease go.
@@ -1531,7 +1658,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         try {
           if (await driveBatch(batch, leases, refused)) moved = true;
         } catch (error) {
-          failed('drive', batch.id, error);
+          failed(batch.id, error);
         }
         drove(batch.id, clock().getTime() - began);
       }
@@ -1574,28 +1701,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (cleanedLeased.size > 0) {
         const leased = leasedBatches();
         for (const batchId of [...cleanedLeased]) {
-          if (leased.has(batchId)) continue;
+          // Not while its cleanup runs: the run would end it with its own.
+          if (leased.has(batchId) || batchId === cleaningNow) continue;
           cleanedLeased.delete(batchId);
           toClean.add(batchId);
         }
       }
-      for (const batchId of [...toClean]) {
-        if (setAside.has(batchId)) continue;
-        const cleanDone = timing('cleanup', batchId);
-        try {
-          // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
-          // while its git steps run. An ended batch gets no new lease, so asking early misses none.
-          if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
-          doing({ kind: 'clean', batchId });
-          report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
-          toClean.delete(batchId);
-        } catch (error) {
-          // It stays for the next drive: no later look at the store would clean it.
-          failed('cleanup', batchId, error);
-        } finally {
-          cleanDone();
-        }
-      }
+      startCleaning();
       if (!moved) {
         // A batch the drive no longer reads has not recovered: its line goes unsaid.
         passDone('drive', (batchId) => {
@@ -1605,7 +1717,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
             batch?.lane.kind === 'brewing' && pauseOf(state, batch) === undefined && itsOwn(batchId)
           );
         });
-        passDone('cleanup', itsOwn);
         return;
       }
     }
@@ -1983,10 +2094,20 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     tick,
     applyEffects: () => applyEffects(),
     state: log.state,
-    checkSlots: slots,
+    get checkSlots() {
+      return slots;
+    },
+    setCheckConcurrency: (cap) => {
+      slots = slotsOf(cap);
+    },
     starts,
     progress: (ref) => runner.progress(ref),
+    cleaning: async (leaveRest = false) => {
+      if (leaveRest) stopCleaning = true;
+      while (cleaningRun !== undefined) await cleaningRun;
+    },
     close: () => {
+      stopCleaning = true;
       // Their ends are not recorded: the next start of this owner loses them.
       for (const { run } of runs.values()) {
         try {

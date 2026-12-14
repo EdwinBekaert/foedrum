@@ -486,6 +486,7 @@ const fakeLocks = () => {
         get held() {
           return !taken.released && !life.dead;
         },
+        record: () => {},
         release: () => {
           taken.released = true;
         },
@@ -1042,6 +1043,8 @@ export const openChaosEngine = async (
         // the effects due.
         await driver.drive();
         await driver.applyEffects();
+        // A cleanup runs beside the drive: a kill in it counts for the move that handed it over.
+        if (clone !== undefined) await driver.cleaning();
         if (!life.dead) return { life, driver, running: runner.running };
       } catch (error) {
         if (!(error instanceof EngineKilled)) throw error;
@@ -1101,6 +1104,8 @@ export const openChaosEngine = async (
     const { life, driver } = processOf(owner);
     try {
       await fn(driver);
+      // A cleanup runs beside the drive: a kill in it counts for the move that handed it over.
+      if (clone !== undefined) await driver.cleaning();
     } catch (error) {
       if (!(error instanceof EngineKilled)) throw error;
     }

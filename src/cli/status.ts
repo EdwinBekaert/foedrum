@@ -221,9 +221,9 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
 
-/** What the cap foedrum.jsonc names now, `nextCap`, does: it starts with the next serve. */
+/** What the cap foedrum.jsonc names now, `nextCap`, does: serve takes it at its next tick. */
 const takesEffect = (nextCap: number | 'none'): string =>
-  `${nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${nextCap}`} takes effect at the next serve start`;
+  `${nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${nextCap}`} takes effect at serve's next tick`;
 
 /**
  * What a check that waits for a slot says, and how many hold one; the cap foedrum.jsonc names now

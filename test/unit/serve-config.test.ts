@@ -421,6 +421,16 @@ describe('serveSetup', () => {
     assert.equal((ready(inputs()) as unknown as { lessonRepeats?: number }).lessonRepeats, 2);
   });
 
+  it('takes planning.subOrderLines from foedrum.jsonc, and 1500 when it sets none (#1802)', () => {
+    const sized = (subOrderLines: number) =>
+      ready(
+        inputs({ files: { ...inputs().files, config: config({ planning: { subOrderLines } }) } }),
+      ) as unknown as { subOrderLines?: number };
+    assert.equal(sized(800).subOrderLines, 800);
+    assert.equal(sized(3000).subOrderLines, 3000);
+    assert.equal((ready(inputs()) as unknown as { subOrderLines?: number }).subOrderLines, 1500);
+  });
+
   it('refuses a Brewery without an allow-listed user: nothing could be ordered', () => {
     for (const users of [undefined, []]) {
       const problems = refused(inputs({ files: { ...inputs().files, config: config({ users }) } }));

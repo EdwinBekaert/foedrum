@@ -23,10 +23,12 @@ import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
+import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
+import { githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
@@ -38,6 +40,7 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
+import { type Counts, liveCounts } from './concurrency-config.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import {
   createLiveLines,
@@ -100,6 +103,11 @@ export interface ServeShell {
   /** Waits `ms`, or less once `signal` aborts, for the timers that run beside a tick; absent, none runs. */
   timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
+  /**
+   * The text of the Brewery's foedrum.jsonc as it is now, read again at every tick for the counts
+   * `concurrency` and `checkConcurrency`; absent, serve keeps the counts it started with.
+   */
+  configText?: () => string;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /** The state branch; one without the archive's moves runs no rack action. */
@@ -115,7 +123,10 @@ export interface ServeShell {
   worktrees: (
     repository: ServeRepository,
   ) => Promise<
-    Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'tip' | 'checkout' | 'clean' | 'fetch'>
+    Pick<
+      AttemptWorktrees,
+      'root' | 'create' | 'recreate' | 'fromCommit' | 'tip' | 'checkout' | 'clean' | 'fetch'
+    >
   >;
   /**
    * The pushes of the openPullRequest action, from the clone the repository's
@@ -310,6 +321,7 @@ const baseChecks = (
   shell: ServeShell,
   pushes: readonly PullRequestRepository[],
   merged: MergedChecks | undefined,
+  isDraft: PullRequestDrafts['isDraft'],
 ): BaseCheckRepository[] => {
   const { mergeTree } = shell;
   if (mergeTree === undefined) return [];
@@ -332,6 +344,7 @@ const baseChecks = (
                     wants: (batch: Batch) =>
                       mergedCheckStep(setup.recipes, setup.checks, batch) !== undefined,
                     due: merged.due,
+                    isDraft,
                   },
                 }),
           },
@@ -411,13 +424,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
+  // The counts it starts with, which foedrum.jsonc may change at any tick.
+  const started: Counts = {
+    concurrency: setup.intake.capacity,
+    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+  };
   try {
-    // The cap it runs with goes in the holder file, for `foedrum status`.
-    lock = shell.lock(setup.workRoot, {
-      brewery: setup.brewery,
-      owner: CELLAR_OWNER,
-      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
-    });
+    // The counts it runs with go in the holder file, for `foedrum status`.
+    lock = shell.lock(setup.workRoot, { brewery: setup.brewery, owner: CELLAR_OWNER, ...started });
   } catch (error) {
     say(messageOf(error));
     return 1;
@@ -442,7 +456,15 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let beating: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
   const spent = new Map<string, LoopPart>();
-  const spend = ({ part, batchId, ms }: LoopPart): void => {
+  // The cleanups that ended since they were last said: one ends in a loop or in the pause between
+  // two, so none is part of a loop (ADR 1821).
+  const cleaned: LoopPart[] = [];
+  const spend = (told: LoopPart): void => {
+    if (told.part === 'cleanup') {
+      cleaned.push(told);
+      return;
+    }
+    const { part, batchId, ms } = told;
     const key = JSON.stringify([part, batchId]);
     spent.set(key, {
       part,
@@ -540,11 +562,18 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
             // Under the Brewery's cap on check steps, a run waits for a check slot.
-            ...(driver.checkSlots === undefined
-              ? {}
-              : { slots: driver.checkSlots, starts: driver.starts }),
+            get slots() {
+              return driver.checkSlots;
+            },
+            starts: driver.starts,
           });
-    const bases = baseChecks(setup, shell, pushes, merged);
+    const bases = baseChecks(
+      setup,
+      shell,
+      pushes,
+      merged,
+      githubPullRequestDrafts({ client, reads }).isDraft,
+    );
     // GitHub's rate limit holds requests until then: no pass starts before it.
     let pausedUntil = 0;
     const pausedBy = (error: unknown): void => {
@@ -583,6 +612,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),
+      checkTestStep: (repo) => setup.repositories.find((each) => each.repo === repo)?.ciTestStep,
       reviews: githubReviewReader(reads),
       releases: githubReleaseReader(reads, client),
       // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
@@ -671,10 +701,47 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       run();
       parts.push({ part, ms: clock().getTime() - from });
     };
+    // A cleanup of more than 60 s is a slow loop of its own, said and recorded where it ended.
+    const sayLongCleanups = async (): Promise<void> => {
+      for (const part of cleaned.splice(0)) {
+        const slow = slowLoopOf({ at: clock(), ms: part.ms, parts: [part] });
+        if (slow === undefined) continue;
+        say(slowLoopLine(slow));
+        await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
+      }
+    };
+    // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
+    // driver and the holder file at once.
+    let applied = started;
+    // What the holder file records, apart from `applied`: a write that failed is made again.
+    let recorded = started;
+    let failure: string | undefined;
+    const counts =
+      shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {
       const loopFrom = clock().getTime();
       const parts: LoopPart[] = [];
       spent.clear();
+      for (const line of counts?.refresh() ?? []) say(line);
+      const wanted = counts?.counts() ?? applied;
+      if (wanted.concurrency !== applied.concurrency) intake.setCapacity(wanted.concurrency);
+      if (wanted.checkConcurrency !== applied.checkConcurrency) {
+        driver.setCheckConcurrency(wanted.checkConcurrency);
+      }
+      applied = wanted;
+      if (wanted !== recorded) {
+        // The holder file only tells `foedrum status`: a write that fails stops no run, and is
+        // tried again at the next tick, saying nothing more while it fails the same way.
+        try {
+          lock.record(wanted);
+          recorded = wanted;
+          failure = undefined;
+        } catch (error) {
+          const line = `the holder file could not record the counts: ${messageOf(error)}`;
+          if (line !== failure) say(line);
+          failure = line;
+        }
+      }
       polled('intake poll', parts, poll);
       polled('rack poll', parts, () => {
         if (clock().getTime() >= pausedUntil) racking?.poll();
@@ -708,6 +775,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ...cleanups.splice(0),
       ];
       for (const line of lines) say(line);
+      await sayLongCleanups();
       seen = now;
       // The pause below is no part of the loop.
       parts.push(...spent.values());
@@ -729,6 +797,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       await drawing.pause(intervalMs);
     }
+    // The cleanup under way ends, under the live line that names it; the batches after it are
+    // cleaned by the next start's repair.
+    await driver.cleaning(true);
+    for (const line of cleanups.splice(0)) say(line);
+    await sayLongCleanups();
     // The live line goes before the last line, so the last lines on screen are the lasting ones.
     await drawing.stop();
     // Its deadline bounds the wait; a pass that waits for a tick gets none.
@@ -758,6 +831,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await racking?.settled();
     await merged?.settled();
     await beating;
+    // Also where serve ends on an error: no cleanup runs past the lock.
+    await opened.driver?.cleaning(true);
     // Closing the driver stops its runs and lets the lock go; without one, the lock goes here.
     try {
       closeOpened(opened);

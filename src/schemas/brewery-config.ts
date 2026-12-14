@@ -28,8 +28,9 @@ const holds =
         );
 
 /**
- * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`
- * and `kinds` are not: each is a narrower or extra run beside `test`, which a repository may lack.
+ * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`,
+ * `testMerged` and `kinds` are not: each is a narrower or extra run beside `test`, which a
+ * repository may lack.
  */
 const Checks = z
   .strictObject({
@@ -44,7 +45,7 @@ const Checks = z
     )
       .optional()
       .describe(
-        "The test of the changed code a check step runs in place of test, from {base}; setting it says the pull request's checks run the full test (ADR 0242)",
+        "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out (ADR 1834); setting it says the pull request's checks run the full test (ADR 0242)",
       ),
     testFiles: Command.refine(
       holds('{files}'),
@@ -54,6 +55,9 @@ const Checks = z
       .describe(
         "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
       ),
+    testMerged: Command.optional().describe(
+      "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test (ADR 1818)",
+    ),
     kinds: z
       .record(
         KindName,
@@ -66,6 +70,13 @@ const Checks = z
       .describe(
         "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
       ),
+    ciTestStep: z
+      .string()
+      .refine((name) => name.trim() !== '', 'Must not be empty')
+      .optional()
+      .describe(
+        "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
+      ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {
     message: 'A testChanged needs a test check, which the pull request runs in full',
@@ -74,6 +85,10 @@ const Checks = z
   .refine((checks) => checks.testFiles === undefined || checks.test !== null, {
     message: 'A testFiles needs a test check, whose tests it runs a few files of',
     path: ['testFiles'],
+  })
+  .refine((checks) => checks.testMerged === undefined || checks.test !== null, {
+    message: 'A testMerged needs a test check, whose line it replaces on the merged tree',
+    path: ['testMerged'],
   })
   .describe('The command behind each check recipes name, or null when the repository has none');
 
@@ -177,6 +192,9 @@ const RepositoryAfterRules = RepositorySetup.extend({
   ),
 });
 
+/** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
+export const DEFAULT_SUB_ORDER_LINES = 1500;
+
 /** The longest description of a repository. */
 export const MAX_DESCRIPTION_LENGTH = 200;
 const RepositoryDescription = z
@@ -274,6 +292,18 @@ export const BreweryConfig = z
       .describe(
         'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)',
       ),
+    planning: z
+      .strictObject({
+        subOrderLines: z
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES} (ADR 1802)`,
+          ),
+      })
+      .optional()
+      .describe('How plans are cut into sub-orders'),
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)',
     ),

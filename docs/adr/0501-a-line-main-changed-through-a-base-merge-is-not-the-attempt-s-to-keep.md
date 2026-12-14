@@ -1,6 +1,6 @@
 # 0501. A line main changed through a base merge is not the attempt's to keep
 
-Date: 2026-12-02 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (what a merge brings in, for the lines the Gauger added) and [0458](0458-the-tests-guard-counts-a-line-the-proven-step-moved-once.md) (the copies the tip should hold: less those main took out)
+Date: 2026-12-02 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (what a merge brings in, for the lines the Gauger added) and [0458](0458-the-tests-guard-counts-a-line-the-proven-step-moved-once.md) (the copies the tip should hold: less those main took out) · Amended by [1798c](1798c-a-merge-is-the-base-s-only-at-a-base-tip-the-ledger-recorded.md)
 
 ## Context
 The testsUnchanged guard keeps every test line the Gauger committed in each later Cellarman or Finer attempt (ADR 0274, ADR 0358).

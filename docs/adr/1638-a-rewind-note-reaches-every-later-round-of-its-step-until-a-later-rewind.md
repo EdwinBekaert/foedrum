@@ -1,6 +1,6 @@
 # 1638. A rewind note reaches every later round of its step until a later rewind
 
-Date: 2026-12-07 · Status: Accepted · Amends [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) (the note reaches the rewound step's later rounds, not only the round the rewind scheduled) and [0481](0481-a-rewind-note-passes-a-commit-hash-and-follows-a-resume-of-its-round.md) (its consequence that a later round gets no note)
+Date: 2026-12-07 · Status: Accepted · Amends [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) (the note reaches the rewound step's later rounds, not only the round the rewind scheduled) and [0481](0481-a-rewind-note-passes-a-commit-hash-and-follows-a-resume-of-its-round.md) (its consequence that a later round gets no note) · Amended by [1832](1832-a-person-s-answer-and-rewind-notes-travel-with-the-batch-as-decisions.md)
 
 ## Context
 [ADR 0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) gives a rewind's note to the round the rewind scheduled and to no later round of the step. On Brewery #187 a rewind to polish carried the note "put every test/integration/ file back as on main". Two rounds later a polish round cut the ADR chains from test/integration's comments, which an earlier round had put back as on main. Green ran the slow integration suite under load again, two greens timed out, and the batch went Stuck after about 18 hours. A second rewind with the same note was needed.
