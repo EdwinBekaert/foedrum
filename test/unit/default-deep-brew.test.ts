@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';

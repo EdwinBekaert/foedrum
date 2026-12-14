@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { answersOf } from '../../src/brewers/attempt-plan.ts';
+import { answersOf } from '../../src/brewers/attempt-notes.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';

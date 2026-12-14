@@ -6,7 +6,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { earlierRoundsOf, findingsRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { findingsRouteOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { describeLane } from '../../src/cli/status.ts';
 import { type Context, decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';

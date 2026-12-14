@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { outDocCopyOf } from '../../src/brewers/attempt-plan.ts';
+import { outDocCopyOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeArgs } from '../../src/brewers/claude-command.ts';
 import {

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-plan.ts';
+import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
 import { type Command, type Context, decide, stuckOptions } from '../../src/engine/decide.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { stepReports } from '../../src/engine/pull-request.ts';

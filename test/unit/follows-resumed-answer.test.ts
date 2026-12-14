@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { startsAgainOf } from '../../src/brewers/attempt-plan.ts';
+import { startsAgainOf } from '../../src/brewers/attempt-notes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { question } from '../helpers/fake-brewer-runner.ts';

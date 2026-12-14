@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
+import { rewindNoteOf } from '../../src/brewers/attempt-notes.ts';
 import type { BrewerSource } from '../../src/cli/brewer-report.ts';
 import { commands } from '../../src/cli/commands.ts';
 import type { LensSource } from '../../src/cli/lens-report.ts';

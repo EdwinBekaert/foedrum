@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { settingsFileOf } from '../../src/brewers/attempt-plan.ts';
+import { settingsFileOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import {
   claudeConfigDir,

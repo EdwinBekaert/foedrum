@@ -5,12 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  earlierFindingsInput,
-  earlierRoundsOf,
-  findingsRouteOf,
-  routeOf,
-} from '../../src/brewers/attempt-plan.ts';
+import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { findingsRouteOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import type { Event, HeadCheck } from '../../src/schemas/events.ts';
 import {

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { inputsOf } from '../../src/brewers/attempt-plan.ts';
+import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { eventBuilders } from '../helpers/events.ts';

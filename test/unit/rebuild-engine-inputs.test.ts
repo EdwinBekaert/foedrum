@@ -10,8 +10,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { MAX_CHANGE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { MAX_CHANGE_INPUT_BYTES } from '../../src/brewers/attempt-rounds.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import type { PromptInput } from '../../src/brewers/prompt.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';

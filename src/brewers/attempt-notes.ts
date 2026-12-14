@@ -1,0 +1,167 @@
+// What a person gave the batch, as inputs of an attempt: the answers to its questions, the notes
+// of an answer or a rewind, and the decisions those notes make.
+
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import { type Batch, type Fixing, inFixRound, inRewindRound, sinceRewind } from '../engine/fold.ts';
+import { followsAnswer, followsResumedAnswer } from '../engine/session-resume.ts';
+import { findSecrets } from '../formats/secrets.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
+import type { PromptInput } from './prompt.ts';
+
+/**
+ * What an attempt that starts a new session after an answer is told, before the answers: the
+ * session that asked could not be got back, whether the answered attempt found none or a retry of
+ * it starts fresh, so it starts again from the task tree's commit, without the asking run's commits
+ * and changes; a fresh retry of an answered attempt that did resume it and failed says that
+ * instead; none for an attempt no answer led to, and none for an interactive step, whose session
+ * opens anew with the whole prompt.
+ */
+export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const attempt = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+  if (attempt?.phase === 'scheduled' || attempt?.interactiveSince !== undefined) return undefined;
+  if (!followsAnswer(batch, ref)) return undefined;
+  const why = followsResumedAnswer(batch, ref)
+    ? 'The run that asked the questions answered below was continued, and that attempt failed'
+    : 'The run that asked the questions answered below could not be continued';
+  return {
+    source: { kind: 'starts-again', step: ref.stepId },
+    text: `${why}: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.`,
+  };
+}
+
+/**
+ * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
+ * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
+ * the session that holds the rounds before. None when nobody answered. A round's note follows its
+ * answers. With `before`, only the rounds that answered an attempt earlier than it.
+ */
+export function answersOf(
+  batch: Batch,
+  stepId: string,
+  rounds: 'every' | 'latest' = 'every',
+  before = Infinity,
+): PromptInput | undefined {
+  const inputs = (batch.steps.get(stepId)?.inputs ?? []).filter(({ attempt }) => attempt < before);
+  const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
+    ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
+    ...(note === undefined
+      ? []
+      : [`A person's note with these answers:\n${noteText(note, 'answer note')}`]),
+  ]);
+  if (blocks.length === 0) return undefined;
+  return { name: 'answers', source: { kind: 'answers', step: stepId }, text: blocks.join('\n\n') };
+}
+
+/**
+ * A person's note read line by line for what looks like a secret, a commit hash being none in
+ * them as in a review's: its text with each such line left out, how many lines that was, and
+ * whether a line with words is kept.
+ */
+export function readNote(note: string): { text: string; leftOut: number; hasWords: boolean } {
+  let leftOut = 0;
+  let hasWords = false;
+  const lines = note.split(/\r?\n/).map((line) => {
+    if (findSecrets(line, () => true).length > 0) {
+      leftOut++;
+      return leftOutLine;
+    }
+    hasWords ||= line.trim() !== '';
+    return line;
+  });
+  return { text: lines.join('\n'), leftOut, hasWords };
+}
+
+/** A person's note as prompt text: its lines read as `readNote` does, cut to the route's limit. */
+const noteText = (note: string, what: string): string =>
+  bounded(readNote(note).text, MAX_ROUTE_INPUT_BYTES, what);
+
+/**
+ * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
+ * round the attempt is in, a retry or answer of it included, and so is the attempt a resume
+ * schedules in its place; none for another.
+ */
+export const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
+  return inFixRound(batch, ref.stepId, ref.attempt) ? batch.fixing : undefined;
+};
+
+/**
+ * The note of the fix answer that scheduled the round attempt `ref` is in, else the note of the
+ * latest rewind when `ref` is its attempt or a later one of its step, as one input of its own,
+ * after the route's; none for another step, or when that rewind gave no note. A rewind's note
+ * reaches every later attempt of its step until a later rewind (ADR 1638).
+ */
+export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { stepId, attempt } = ref;
+  const answered = fixedFor(batch, ref)?.note;
+  const rewound = sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
+  const note = answered ?? rewound;
+  if (note === undefined) return undefined;
+  const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
+  return {
+    name: 'rewind',
+    source: { kind: 'rewind', step: stepId, ...(later ? { later: true } : {}) },
+    text: noteText(note, 'rewind note'),
+  };
+}
+
+/**
+ * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
+ * the newest marked, as one input of its own after theirs (ADR 1832). It holds a note the attempt
+ * also reads in another input, so that a newer note never sits apart from the older one it
+ * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
+ */
+export function decisionsOf(batch: Batch): PromptInput | undefined {
+  const decisions = batch.decisions ?? [];
+  const blocks = decisions.map(({ note, with: given }, at) => {
+    const newest = at === decisions.length - 1 ? ', the newest' : '';
+    const how = given === 'answer' ? 'an answer' : 'a rewind';
+    return `Decision ${at + 1}${newest}, given with ${how}:\n${readNote(note).text}`;
+  });
+  if (blocks.length === 0) return undefined;
+  // The newest always stays, cut when it is past the limit alone; room is kept for the count.
+  const room = MAX_ROUTE_INPUT_BYTES - DECISIONS_COUNT_BYTES;
+  let kept = 1;
+  let bytes = Buffer.byteLength(blocks.at(-1) ?? '', 'utf8');
+  for (const block of blocks.slice(0, -1).reverse()) {
+    bytes += Buffer.byteLength(block, 'utf8') + 2;
+    if (bytes > room) break;
+    kept++;
+  }
+  const left = blocks.length - kept;
+  const shown = blocks.slice(left);
+  const text = [
+    ...(left === 0
+      ? []
+      : [
+          `[left out: the ${left} oldest decisions, past the decisions' limit of ${MAX_ROUTE_INPUT_BYTES} bytes]`,
+        ]),
+    ...shown,
+  ].join('\n\n');
+  return {
+    name: 'decisions',
+    source: { kind: 'decisions' },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'decisions'),
+  };
+}
+
+/** The most the line that counts the decisions left out takes, with the break after it. */
+const DECISIONS_COUNT_BYTES = 120;
+
+/**
+ * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
+ * the attempt of the step after the choice, and its retries and answered attempts; none for another
+ * attempt, or when the answer had no note.
+ */
+export function answerNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { note, for: after } = batch.answerNote ?? {};
+  if (note === undefined || after?.stepId !== ref.stepId || after.attempt !== ref.attempt) {
+    return undefined;
+  }
+  return {
+    name: 'answer-note',
+    source: { kind: 'answer-note', step: ref.stepId },
+    text: noteText(note, 'answer note'),
+  };
+}
+
+const leftOutLine = '[left out: a line that looks like a secret]';

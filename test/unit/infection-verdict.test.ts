@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { infectionVerdictOutDoc } from '../../src/schemas/infection-verdict.ts';

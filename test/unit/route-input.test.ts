@@ -7,11 +7,11 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   keptMergeInput,
-  MAX_ROUTE_INPUT_BYTES,
   type PlannedRoute,
   routeInput,
   routeOf,
-} from '../../src/brewers/attempt-plan.ts';
+} from '../../src/brewers/attempt-routes.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
   type Event,
