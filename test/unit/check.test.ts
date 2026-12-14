@@ -484,6 +484,28 @@ describe('runCheck with the test files a change reaches', () => {
     );
   });
 
+  it('says every test file runs with its coverage when --base asks for coverage (review of #1857)', async () => {
+    let written = '';
+    await runCheck({
+      env,
+      execPath,
+      runProcess: async () => green(''),
+      cwd,
+      read: upToDate,
+      write: (text) => {
+        written += text;
+      },
+      affected: async () => ({ kind: 'some', files: manyFiles(1000) }),
+      lcov: true,
+    });
+    assert.ok(
+      written.startsWith(
+        'Every test file runs, with its coverage in lcov.info: the 1000 test files the change reaches make a command line longer than 30000 characters\n',
+      ),
+      written.slice(0, 300),
+    );
+  });
+
   it('says no test file is reached and runs the other steps', async () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
