@@ -11,7 +11,7 @@ const graph = new Map<string, GraphCommit>([
 ]);
 
 describe('commitGraphGit answers merge-base as git does', () => {
-  it('refuses a commit the graph does not hold as a bad revision', async () => {
+  it('refuses a commit the graph does not hold as not a valid commit name', async () => {
     const git = commitGraphGit(graph);
     const missing = sha('c');
     for (const args of [
@@ -21,15 +21,16 @@ describe('commitGraphGit answers merge-base as git does', () => {
       assert.deepEqual(await git('/clone', args), {
         code: 128,
         stdout: '',
-        stderr: `fatal: bad revision '${missing}'\n`,
+        stderr: `fatal: Not a valid commit name ${missing}\n`,
       });
     }
   });
 
-  it('refuses a merge-base asked with one revision', async () => {
+  it('answers a merge-base asked with one revision with its usage and code 129', async () => {
     const result = await commitGraphGit(graph)('/clone', ['merge-base', '--is-ancestor', sha('a')]);
-    assert.equal(result.code, 128);
-    assert.match(result.stderr, /^fatal: bad revision/);
+    assert.equal(result.code, 129);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^usage: git merge-base \[-a \| --all\] <commit> <commit>\.\.\.$/m);
   });
 
   // A regression test: it pins what main already does for commits the graph holds.
