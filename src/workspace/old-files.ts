@@ -53,7 +53,7 @@ export const deleteOldFiles = async (
           done.deleted > deleted &&
           (await files.readdir(path).catch(() => undefined))?.length === 0
         ) {
-          await rmdir(path).catch(() => {});
+          await files.rmdir(path).catch(() => {});
         }
       } else if (
         entry.isFile() &&
