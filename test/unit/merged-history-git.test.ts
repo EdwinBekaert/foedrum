@@ -72,7 +72,7 @@ describe('mergedHistoryGit fails on a commit it does not hold, as git does', () 
   });
 
   // A regression test: it pins what main already does for commits the history holds.
-  it('shows the commits of a range it holds, and answers cat-file -e of a held commit with 0', async () => {
+  it('shows the commits of a range it holds', async () => {
     const { git, reads } = mergedHistoryGit(history);
     const args = ['log', '--format=%x00%H', '--end-of-options', OWN, `^${BASE}`];
     assert.deepEqual(await git('/clone', args, undefined), {
@@ -81,6 +81,11 @@ describe('mergedHistoryGit fails on a commit it does not hold, as git does', () 
       stderr: '',
     });
     assert.deepEqual(reads, [{ kind: 'messages', shown: [OWN] }]);
+  });
+
+  // A regression test: it pins what main already does for commits the history holds.
+  it('answers cat-file -e of a commit it holds with 0', async () => {
+    const { git } = mergedHistoryGit(history);
     assert.equal((await git('/clone', ['cat-file', '-e', OWN], undefined)).code, 0);
   });
 });
