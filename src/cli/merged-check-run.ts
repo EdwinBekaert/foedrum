@@ -7,12 +7,12 @@ import type { CheckTree } from '../checks/check-runner.ts';
 import { passed } from '../checks/gravity.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { CommandLog } from '../engine/command-log.ts';
-import { repositoryOf } from '../engine/driver.ts';
 import {
   type MergedCheckDue,
   type MergedCheckEnd,
   mergedCheckStep,
 } from '../engine/merged-checks.ts';
+import { repositoryOf } from '../engine/repository-of.ts';
 import type { MergedTree } from '../workspace/merge-tree-git.ts';
 import type { ServeRepository, ServeSetup } from './serve-config.ts';
 

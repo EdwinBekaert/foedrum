@@ -26,15 +26,13 @@ import type { Event, OrderRef } from '../schemas/events.ts';
 import { type BaseCheckRepository, checkBases } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
+import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
 import {
-  breweryIssueOf,
   breweryNumberOf,
-  claimOfOrder,
   dueStandingOf,
   mayBeOpenedBy,
   type OpeningClaim,
   openingClaims,
-  orderRefOf,
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';

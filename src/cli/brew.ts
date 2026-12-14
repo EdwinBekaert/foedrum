@@ -7,10 +7,9 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs as leaseMs, releaseBatch, takeOver } from '../engine/batch-leases.ts';
 import { brewedMs } from '../engine/brewed-time.ts';
 import { closeStillDue } from '../engine/brewery-closes.ts';
+import { breweryIssueOf, claimOrderOf } from '../engine/claim-order-of.ts';
 import {
-  breweryIssueOf,
   calledAs,
-  claimOrderOf,
   claimStandingOf,
   latestBatch,
   liveOrderOf,

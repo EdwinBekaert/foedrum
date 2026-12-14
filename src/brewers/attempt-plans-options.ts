@@ -1,0 +1,122 @@
+// What the attempt plans' shell is given (createAttemptPlans, attempt-plans.ts).
+
+import type { RepositoryChecks } from '../checks/gravity.ts';
+import type { ReadTestMapAt } from '../checks/test-map.ts';
+import type { Env } from '../engine/brewer-env.ts';
+import type { Batch, State } from '../engine/fold.ts';
+import type { Approval } from '../engine/order-changes.ts';
+import type { StepBrewers } from '../engine/recipe-files.ts';
+import type { OrderComment, OrderIssue } from '../github/order-text.ts';
+import type { RepositorySetup } from '../schemas/brewery-config.ts';
+import type { Event } from '../schemas/events.ts';
+import type { Agent } from '../schemas/models.ts';
+import type { Command } from '../schemas/primitives.ts';
+import type { Git } from '../workspace/git.ts';
+import type { InputRead } from './attempt-inputs.ts';
+import type { OutDocRead } from './claude-runner.ts';
+import type { RuleSource } from './house-yeast.ts';
+import type { RandomBytes } from './prompt.ts';
+
+export interface AttemptPlansOptions {
+  /** The folded state: the driver's, which has recorded the attempt's start and worktree. */
+  state: () => State;
+  /** The brewers of the recipes' steps (`loadRecipes`). */
+  brewers: StepBrewers;
+  /** The agent every brewer step runs on, read once when serve starts (ADR 1597). */
+  models: Agent;
+  /** The toolchain rules of a repository (`foedrum.jsonc`). */
+  repoTools: (repo: string) => readonly string[];
+  /** A repository's setup (`foedrum.jsonc`), run before every attempt's brewer. */
+  repoSetup?: (repo: string) => RepositorySetup | undefined;
+  /**
+   * A repository's checks (`foedrum.jsonc`): the checks before the end of a brewer that asks for
+   * them run those it has.
+   */
+  repoChecks?: (repo: string) => RepositoryChecks | undefined;
+  /** The step a recipe's red proof proves, whose test files those checks run. */
+  provenStep?: (recipe: string) => string | undefined;
+  /** A repository's test line (`foedrum.jsonc`), for a brewer that asks for it. */
+  repoTestLine?: (repo: string) => Command | null | undefined;
+  /** Whether the isolation level relies on Claude Code's sandbox. */
+  sandbox: boolean;
+  /** The clone a repository's attempt worktrees are added to: the user's, or the managed one. */
+  clone: (repo: string) => string;
+  /**
+   * The Brewery's repositories and the base each attempt starts from (`origin/<base>`): a plan's
+   * paths are checked in each once it is done.
+   */
+  repositories?: readonly { repo: string; base: string; description?: string }[];
+  /**
+   * Records a repository's system map entry at its base commit, read when an attempt that reads the
+   * repositories (its brewer names them, or its lenses review a plan) is planned and the base moved
+   * since the entry recorded. Without it, the map is neither read nor recorded.
+   */
+  recordMap?: (event: Extract<Event, { type: 'system.mapped' }>) => void;
+  /** Says why a repository's map was not read, so none was recorded and the next attempt tries it. */
+  mapUnread?: (repo: string, reason: string) => void;
+  /** A repository's test map at a commit, whose module names the map lists. */
+  testMapAt?: ReadTestMapAt;
+  /**
+   * The test files of `repo` at the commit `base` that a change to the paths `touched` reaches, for
+   * a brewer that asks for them (`from: "older-tests"`).
+   */
+  olderTestsAt?: (
+    repo: string,
+    base: string,
+    touched: readonly string[],
+  ) => Promise<readonly string[]>;
+  /**
+   * Fetches a repository's clone through its worktree manager, when a plan's check finds no ref of
+   * its base there.
+   */
+  fetchBase?: (repo: string) => Promise<void>;
+  /**
+   * How many distinct batches must cite a proposal of a learning list before it reaches a person
+   * (`foedrum.jsonc`); without it, the list offers every proposal.
+   */
+  lessonRepeats?: number;
+  /**
+   * The most changed lines a sub-order holds (`planning.subOrderLines`), for a brewer that asks for
+   * it (`from: "sub-order-lines"`) and for the lenses that review a plan.
+   */
+  subOrderLines?: number;
+  /** The Brewery's work root. */
+  workRoot: string;
+  /** The brewer's minimal base environment and the runner's forced variables. */
+  env: { base: Env; forced: Env };
+  /** Default this process's. */
+  platform?: NodeJS.Platform;
+  /** The text of an order's issue, untrusted. */
+  orderText: (order: Extract<InputRead, { kind: 'order' }>) => Promise<string>;
+  /** The comments on an order's issues that reach its brewers, oldest first, untrusted. */
+  orderComments: (issues: readonly OrderIssue[]) => Promise<readonly OrderComment[]>;
+  /**
+   * When a claimed order's issue was last approved, whose comments then reach its brewers; without
+   * it, none of that issue's comments do.
+   */
+  approval?: (batch: Batch) => Promise<Approval | undefined>;
+  /**
+   * Whether a resumed attempt opens as a person's session, which no prompt reaches: `foedrum resume`
+   * of a running batch's, which reads no comments.
+   */
+  opensResumed?: boolean;
+  /**
+   * Reads the change a Taster that reviews a diff is given, in its worktree; a plan that needs it
+   * fails without it.
+   */
+  git?: Git;
+  /**
+   * The Brewery's house-yeast rule files, read with its files, and where a repository's own rules
+   * are kept (`foedrum.jsonc`): a brewer that asks for house yeast gets those that match its change.
+   */
+  houseYeast?: {
+    files: readonly RuleSource[];
+    keptIn: (repo: string) => 'repo' | 'brewery';
+  };
+  /** Default the file system's: `readOutDocFile` and a recursive `mkdir`. */
+  files?: {
+    read: (file: string, maxBytes: number, root: string) => OutDocRead;
+    makeFolder: (path: string) => void;
+  };
+  random?: RandomBytes;
+}

@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
-import { type AttemptPlansOptions, createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import type { AttemptPlansOptions } from '../../src/brewers/attempt-plans-options.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';

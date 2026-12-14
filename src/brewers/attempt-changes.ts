@@ -1,0 +1,227 @@
+// The change a brewer reads, from git in the clone: a Taster's change and its round's, the
+// earlier rounds' findings, and what a Cellarman that writes the code again left out.
+
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import type { Batch, Step } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
+import { inCurrentRun } from '../engine/task-tree.ts';
+import type { WorktreeRef } from '../schemas/events.ts';
+import {
+  changeInput,
+  commitsOfLog,
+  earlierFindingsInput,
+  earlierRoundsOf,
+  earlierRoundsOfSteps,
+  type LaterRound,
+  type LeftOutCommit,
+  LOG_COMMIT_MARK,
+  leftOutInput,
+  MAX_CHANGE_INPUT_BYTES,
+  type RegressionTests,
+  type Reviewed,
+  roundBefore,
+} from './attempt-rounds.ts';
+import type { createCloneReads } from './clone-reads.ts';
+import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
+import type { PromptInput } from './prompt.ts';
+
+export function createChangeReads({
+  gitIn,
+  remembered,
+  isAncestor,
+  offLine,
+}: ReturnType<typeof createCloneReads>) {
+  /**
+   * The change a Taster that reviews a diff is given: the commits from `since`, the commit its
+   * worktree started at, to `head`, and their diff, read through `gitIn`. A diff past git's output
+   * limit keeps its start, which the input cuts anyway.
+   */
+  const changeFor = async (
+    repo: string,
+    since: string,
+    head: string,
+    regression: readonly RegressionTests[],
+  ): Promise<PromptInput> => {
+    const read = gitIn(repo, `the change since commit ${since} was not read`);
+    const cut = { maxOutputBytes: 2 * MAX_CHANGE_INPUT_BYTES, keepCut: true };
+    const [log, diff] = await remembered(
+      repo,
+      [since, head],
+      'change',
+      async (): Promise<[string, string]> => [
+        // The first parents only: never the commits a merge of the base brought in.
+        await read(
+          ['log', '--no-show-signature', '--first-parent', '--format=%h %s', `${since}..${head}`],
+          cut,
+        ),
+        await read(
+          [
+            '-c',
+            'core.quotePath=false',
+            'diff',
+            '--no-color',
+            '--no-ext-diff',
+            '--no-textconv',
+            since,
+            head,
+          ],
+          cut,
+        ),
+      ],
+    );
+    return changeInput(since, log, diff, regression);
+  };
+
+  /**
+   * For a later round of a lens step that reviews a diff: the change from the commit the round
+   * before reviewed to `worktree`'s, read as the change is, and what the round is told. Never a
+   * range that is not the round's own: none when that commit is not on the line to HEAD, as after a
+   * rewind, or when the base `merged` since would bring what it added.
+   */
+  const roundFor = async (
+    batch: Batch,
+    ref: AttemptRef,
+    worktree: WorktreeRef,
+    merged: string | undefined,
+  ): Promise<{ input?: PromptInput; laterRound?: LaterRound }> => {
+    const before = roundBefore(batch, ref);
+    if (before === undefined) return {};
+    const step = `${ref.stepId}#${before.attempt}`;
+    const unread = (why: string) => ({ laterRound: { kind: 'unread', step, why } as const });
+    if (before.kind === 'unfound') return unread('no commit it reviewed is recorded');
+    const { repo, commit } = before;
+    if (repo.toLowerCase() !== worktree.repo.toLowerCase()) {
+      return unread(`it reviewed ${repo}, not ${worktree.repo}`);
+    }
+    const rewound = await offLine(
+      repo,
+      commit,
+      worktree.commit,
+      `the commit it reviewed, ${commit}, is not on the line to HEAD`,
+    );
+    if (rewound !== undefined) return unread(rewound);
+    const mergedSince =
+      merged === undefined
+        ? undefined
+        : await offLine(repo, merged, commit, `the base was merged in since, at ${merged}`);
+    if (mergedSince !== undefined) return unread(mergedSince);
+    // The change input's text without regression tests, under a name of its own.
+    const change = await changeFor(repo, commit, worktree.commit, []);
+    return {
+      input: { ...change, name: 'roundChange' },
+      laterRound: { kind: 'since', step, commit },
+    };
+  };
+
+  /**
+   * For a later round of a lens step: the earlier rounds' findings with their dispositions, a
+   * blocked round's as its event records them; none for a first round.
+   */
+  const earlierFindingsFor = (batch: Batch, ref: AttemptRef, of: Reviewed) => {
+    const rounds = earlierRoundsOf(batch, ref);
+    return rounds.length === 0 ? undefined : earlierFindingsInput(ref.stepId, rounds, of);
+  };
+
+  /**
+   * For a Cellarman that writes the code again: the commits of its earlier attempts in the batch's
+   * current run that its branch, started at `own.commit`, does not hold, oldest first, with their
+   * log and diff as git prints them; none when it holds the latest one's tip, as it does after a
+   * Gauger round that started at a blocked round's tip (ADR 1798d). Each attempt's own line from
+   * where it started to its tip, never a base merge or what it brought in, read in the clone.
+   */
+  const leftOutFor = async (
+    batch: Batch,
+    step: Step,
+    ref: AttemptRef,
+    own: WorktreeRef,
+  ): Promise<{ commits: LeftOutCommit[]; diffs: string }> => {
+    const log = [
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--no-show-signature',
+      '--first-parent',
+      '--no-merges',
+      '--reverse',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+    ];
+    // Past twice the limit the diffs are cut, which the input gives up for the files alone.
+    const cut = { maxOutputBytes: 2 * MAX_ROUTE_INPUT_BYTES, keepCut: true };
+    const commits: LeftOutCommit[] = [];
+    const diffs: string[] = [];
+    // The attempts of the current run that ended with a tip, in the order they ran; one still
+    // running, or that left none, left no commit.
+    const ended = [...step.attempts.values()].flatMap((earlier) => {
+      const tip = earlier.phase === 'finished' ? earlier.tip : undefined;
+      const ran = ranIn(step, earlier);
+      return tip === undefined ||
+        ran === undefined ||
+        !inCurrentRun(batch, ref.stepId, earlier.attempt)
+        ? []
+        : [{ tip, ran }];
+    });
+    // Code written again follows a Gauger round, which starts the branch off the attempt before
+    // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does,
+    // keeps its own.
+    const held = isAncestor(own.repo);
+    const last = ended.at(-1);
+    if (last === undefined || (await held(last.tip, own.commit))) {
+      return { commits, diffs: '' };
+    }
+    const read = gitIn(
+      own.repo,
+      `the commits left out before ${ref.stepId}#${ref.attempt} were not read`,
+    );
+    for (const earlier of ended) {
+      const { tip, ran } = earlier;
+      // The latest one's tip is known not held.
+      if (earlier !== last && (await held(tip, own.commit))) continue;
+      const range = `${ran.worktree.commit}..${tip}`;
+      for (const { sha, subject, after } of commitsOfLog(
+        await read([...log, `--format=${LOG_COMMIT_MARK}%H %s`, '--name-only', range]),
+      )) {
+        commits.push({ sha, subject, files: after.split('\n').filter((file) => file !== '') });
+      }
+      diffs.push(await read([...log, '--format=commit %H %s', '-p', range], cut));
+    }
+    return { commits, diffs: diffs.join('\n') };
+  };
+
+  /**
+   * The inputs of a Cellarman that writes the code again after a Gauger round: the commits that
+   * round left off its branch, and the findings of every earlier round of the Tasters whose
+   * findings went back to it, in the batch's current run; none when no commit was left out.
+   * `tastersOf` gives the Taster steps a route from a step stands for: a parallel group's route
+   * comes from its first blocked child, so it stands for every Taster of the group, and none for a
+   * step that is no Taster.
+   */
+  const writesAgainInputs = async (
+    batch: Batch,
+    step: Step,
+    ref: AttemptRef,
+    own: WorktreeRef,
+    tastersOf: (stepId: string) => readonly string[],
+  ): Promise<PromptInput[]> => {
+    const left = await leftOutFor(batch, step, ref, own);
+    if (left.commits.length === 0) return [];
+    const tasters = new Set(
+      [...step.attempts.values()].flatMap(({ attempt, route }) =>
+        route?.why === 'findings' && inCurrentRun(batch, ref.stepId, attempt)
+          ? tastersOf(route.from)
+          : [],
+      ),
+    );
+    const rounds = earlierRoundsOfSteps(batch, [...tasters]);
+    // Named for the steps whose rounds they are (a person's review round is of the step it went
+    // back from), not for this step.
+    const named = new Set(rounds.map(({ step: round }) => round.slice(0, round.lastIndexOf('#'))));
+    return [
+      ...(rounds.length === 0 ? [] : [earlierFindingsInput([...named].join(', '), rounds)]),
+      leftOutInput(left.commits, left.diffs, ref.stepId),
+    ];
+  };
+
+  return { changeFor, roundFor, earlierFindingsFor, writesAgainInputs };
+}

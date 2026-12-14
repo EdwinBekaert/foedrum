@@ -6,6 +6,7 @@
 import { planOf } from '../schemas/plan.ts';
 import { type BatchState, batchState } from './batch-state.ts';
 import type { Batch, Release, State, SubOrder } from './fold.ts';
+import { droppedOf } from './order-end-rows.ts';
 import { approvedPlan } from './plan-applied.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { mergedOf, releaseAfterMerge } from './ready-set.ts';
@@ -113,10 +114,6 @@ export const splitMerged = (state: State, batch: Batch): boolean | undefined => 
   );
 };
 
-/** The sub-orders among `rows` a person dropped (ADR 1570). */
-export const droppedOf = (rows: readonly SubOrderRow[]): number[] =>
-  rows.filter(({ state }) => state === 'dropped').map(({ subOrder }) => subOrder);
-
 /**
  * Whether a person dropped every sub-order of the breakdown of `batch`, so nothing of it merged, or
  * only some (ADR 1570); undefined when none was dropped.
@@ -126,26 +123,6 @@ export const splitDropped = (state: State, batch: Batch): 'all' | 'some' | undef
   const dropped = droppedOf(rows).length;
   if (dropped === 0) return undefined;
   return dropped === rows.length ? 'all' : 'some';
-};
-
-/**
- * The end of an order with `rows`, or undefined for one with none. Done needs every pull request
- * merged, or its sub-order dropped (ADR 1570), and no release: a release a sub-order waited for is
- * behind its merge already.
- */
-export const orderEnd = (rows: readonly SubOrderRow[]): OrderEnd | undefined => {
-  if (rows.length === 0) return undefined;
-  const pullRequests = rows.flatMap(({ state, pullRequest }) =>
-    state === 'merged' && pullRequest !== undefined ? [pullRequest] : [],
-  );
-  if (pullRequests.length + droppedOf(rows).length === rows.length)
-    return { kind: 'done', pullRequests };
-  return {
-    kind: 'open',
-    left: rows.flatMap(({ subOrder, left }) =>
-      left === undefined ? [] : [{ subOrder, why: left }],
-    ),
-  };
 };
 
 /**

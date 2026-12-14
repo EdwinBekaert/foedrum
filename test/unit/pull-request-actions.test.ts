@@ -1305,6 +1305,27 @@ describe('pullRequestActions: how the attempt ends', () => {
       reason: 'batch 12-1 writes in acme/web, which the Brewery does not list',
     });
   });
+
+  it('fails for good when a Brewery order names no repository and the Brewery has several', () => {
+    const pushed = fakePush();
+    const actions = pullRequestActions({
+      brewery: 'acme/brewery',
+      repositories: [
+        { repo: 'acme/api', base: 'main', push: pushed.target },
+        { repo: 'acme/web', base: 'main', push: pushed.target },
+      ],
+      host: fakeHost().host,
+      orderTitle: async () => 'Add a --json flag',
+      visibility: () => 'public',
+    });
+    const state = brewing();
+    assert.deepEqual(actions.due(state, action), []);
+    assert.deepEqual(actions.ending(state, action), {
+      kind: 'failed',
+      retryable: false,
+      reason: 'batch 12-1 names no repository, and the Brewery has 2',
+    });
+  });
 });
 
 describe('pullRequestActions: a push that cannot carry the batch (review of #198)', () => {

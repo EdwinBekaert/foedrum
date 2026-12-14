@@ -50,10 +50,10 @@ import {
 } from './admit.ts';
 import type { UsageLimit } from './brewer-runner.ts';
 import { passedOn } from './check-readings.ts';
+import { claimOfOrder } from './claim-order-of.ts';
 import {
   calledAs,
   claimedName,
-  claimOfOrder,
   claimStandingOf,
   latestBatch,
   liveOrderOf,
@@ -108,9 +108,10 @@ import {
   wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
+import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
-import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
+import { unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import {
   answerForms,

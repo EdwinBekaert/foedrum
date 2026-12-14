@@ -3,10 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { claimOfOrder, claimOrderOf } from '../../src/engine/claim-order-of.ts';
 import {
   calledAs,
-  claimOfOrder,
-  claimOrderOf,
   liveOrderOf,
   namedBatchId,
   namedWork,

@@ -6,7 +6,7 @@ import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, latestAttempt, roundRouteOf, type State } from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn } from './ran-in.ts';
 import { survivorsOf } from './survivors.ts';
 
 /** The Brett attempt before a later round: where it tested, and what it found. */
