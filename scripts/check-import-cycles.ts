@@ -21,10 +21,11 @@ export interface Load {
 export type Graph = ReadonlyMap<string, readonly string[]>;
 
 // A static import or export with `from`, up to the quote of its specifier. The clause holds only
-// names, braces, commas and `*`, so it cannot run past the statement's end. `type` followed by
+// names, braces, commas and `*`, and never the next `import` or `export`, so it cannot run from a
+// declaration such as `export interface A {}` into the statement after it. `type` followed by
 // `from` or `,` is a default import named type, which loads.
 const FROM =
-  /(?<![\w$.])(?:import|export)\s+(?<type>type\s+(?!from\b)(?=[\w$*{]))?[\w$\s,{}*]*?\bfrom\s*(?=['"])/g;
+  /(?<![\w$.])(?:import|export)\s+(?<type>type\s+(?!from\b)(?=[\w$*{]))?(?:(?!\b(?:import|export)\b)[\w$\s,{}*])*?\bfrom\s*(?=['"])/g;
 // `import '…'`, which runs the module for its effect.
 const BARE = /(?<![\w$.])import\s*(?=['"])/g;
 
