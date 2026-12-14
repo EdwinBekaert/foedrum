@@ -94,6 +94,15 @@ describe('loadedBy', () => {
     );
   });
 
+  it('leaves out an export type after a declaration with braces, on its own line', () => {
+    assert.deepEqual(
+      loadedBy(
+        "export interface Empty {}\nexport type { A } from './a.ts';\nexport class C {}\nexport { b } from './b.ts';\n",
+      ),
+      [{ specifier: './b.ts', line: 4 }],
+    );
+  });
+
   it('counts a default import that is named type', () => {
     assert.deepEqual(loadedBy("import type from './a.ts';\nimport type, { b } from './b.ts';\n"), [
       { specifier: './a.ts', line: 1 },
