@@ -43,6 +43,27 @@ export const TEST_COMMAND = [
 // Every test file; node --test expands the glob itself.
 export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
+// Windows refuses a command line past 32,767 characters before node starts (spawn ENAMETOOLONG);
+// the limit leaves room for node's own path and quotes, and holds on every platform, so a run
+// behaves the same everywhere (ADR 1856).
+const COMMAND_LINE_LIMIT = 30_000;
+
+/** Whether node's arguments, joined by spaces, fit a command line on every platform. */
+export const fitsCommandLine = (args: readonly string[]): boolean =>
+  args.join(' ').length <= COMMAND_LINE_LIMIT;
+
+/**
+ * The test files a change reaches, or every test file, saying why, when those files after
+ * `command` would not fit a command line: past about 900 files the whole suite costs little more.
+ */
+export const withinCommandLine = (reached: Affected, command: readonly string[]): Affected =>
+  reached.kind === 'some' && !fitsCommandLine([...command, ...reached.files])
+    ? {
+        kind: 'all',
+        why: `the ${reached.files.length} test files the change reaches make a command line longer than ${COMMAND_LINE_LIMIT} characters`,
+      }
+    : reached;
+
 // node's coverage of the files run, as LCOV in lcov.info and without npm test's thresholds, which
 // a part of the suite cannot meet: what a check step's uncovered-line check reads.
 const LCOV = [
@@ -51,9 +72,20 @@ const LCOV = [
   '--test-reporter-destination=lcov.info',
 ];
 
-const testStep = (npmCli: string, tests: TestRun, lcov: boolean): CheckStep[] => {
-  const command = lcov ? [...TEST_COMMAND, ...LCOV] : TEST_COMMAND;
-  const coverage = lcov ? 'with its coverage in lcov.info' : 'without coverage';
+const testCommand = (lcov: boolean): string[] => (lcov ? [...TEST_COMMAND, ...LCOV] : TEST_COMMAND);
+
+/** `tests`, with the test files a change reaches made every test file when they would not fit. */
+const fitTests = (tests: TestRun, lcov: boolean): TestRun =>
+  tests.kind === 'some' ? withinCommandLine(tests, testCommand(lcov)) : tests;
+
+// What a run of the tests does with coverage, in the step's label and the line before it.
+const coverageOf = (lcov: boolean): string =>
+  lcov ? 'with its coverage in lcov.info' : 'without coverage';
+
+const testStep = (npmCli: string, given: TestRun, lcov: boolean): CheckStep[] => {
+  const command = testCommand(lcov);
+  const coverage = coverageOf(lcov);
+  const tests = fitTests(given, lcov);
   switch (tests.kind) {
     case 'coverage':
       return [{ label: 'npm test', args: [npmCli, 'test'] }];
@@ -99,14 +131,14 @@ export const checkSteps = (
 ];
 
 // The line that says which tests run, before the steps' output.
-const testsLine = (tests: TestRun): string => {
+const testsLine = (tests: TestRun, lcov: boolean): string => {
   switch (tests.kind) {
     case 'coverage':
       return '';
     case 'none':
       return 'No tests run here: CI runs them (npm run check -- --all).\n';
     case 'all':
-      return `Every test file runs, without coverage: ${tests.why}\n`;
+      return `Every test file runs, ${coverageOf(lcov)}: ${tests.why}\n`;
     case 'some':
       return tests.files.length === 0
         ? 'No test file reached by the change.\n'
@@ -243,8 +275,8 @@ export const runCheck = async ({
     write('npm_execpath is not set: run this as `npm run check`.\n');
     return 1;
   }
-  const tests: TestRun = noTests ? { kind: 'none' } : await findTests(affected);
-  write(testsLine(tests));
+  const tests: TestRun = noTests ? { kind: 'none' } : fitTests(await findTests(affected), lcov);
+  write(testsLine(tests, lcov));
   const stepTimeoutMs = givenTimeoutMs ?? stepDeadlineMs(env, tests);
   // The runner kills a step's whole tree at the deadline or when the check is stopped. A runner
   // that rejects counts as a failed step, so the other steps are still waited for.

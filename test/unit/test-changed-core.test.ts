@@ -5,9 +5,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { TEST_COMMAND, TEST_GLOB } from '../../scripts/check.ts';
-import { planTestChanged, untestedChangedLines } from '../../scripts/test-changed/core.ts';
+import {
+  planTestChanged,
+  runPlannedTests,
+  untestedChangedLines,
+} from '../../scripts/test-changed/core.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { parseTap } from '../../src/formats/tap.ts';
+import { manyFiles } from '../helpers/many-test-files.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA256 = '0123456789abcdef'.repeat(4);
@@ -116,6 +121,102 @@ describe('planTestChanged for a change that reaches every test file', () => {
     const someArgs = await argsFor(some(...files));
     const allArgs = await argsFor(everything);
     assert.deepEqual(allArgs.slice(0, -1), someArgs.slice(0, -files.length));
+  });
+});
+
+describe('planTestChanged for a change whose files pass the command-line limit (#1856)', () => {
+  it('runs every test file instead, with the options of a run of some files', async () => {
+    const args = await argsFor(some(...manyFiles(1000)));
+    assert.deepEqual(args, await argsFor(everything));
+    assert.ok(args.join(' ').length < 32_767);
+  });
+
+  it('says why every test file runs', async () => {
+    const plan = await planFor(some(...manyFiles(1000)));
+    assert.equal(
+      plan.says,
+      'Every test file runs: the 1000 test files the change reaches make a command line longer than 30000 characters.\n',
+    );
+  });
+
+  it('still runs the files the change reaches when their command line fits', async () => {
+    const files = manyFiles(300);
+    assert.deepEqual((await argsFor(some(...files))).slice(-files.length), files);
+  });
+
+  it("counts node's options in the limit, not only the files (review of #1857)", async () => {
+    // The Brewery test line's options, as the tests above pin them.
+    const options = [
+      ...TEST_COMMAND,
+      '--experimental-test-coverage',
+      '--test-reporter=tap',
+      '--test-reporter-destination=.foedrum/tmp/test-report.tap',
+      '--test-reporter=lcov',
+      '--test-reporter-destination=.foedrum/tmp/coverage.lcov',
+    ];
+    const fileOf = (length: number): string => `test/unit/${'a'.repeat(length - 18)}.test.ts`;
+    const longest = 30_000 - options.join(' ').length - 1;
+    assert.equal((await argsFor(some(fileOf(longest)))).at(-1), fileOf(longest));
+    assert.equal((await argsFor(some(fileOf(longest + 1)))).at(-1), TEST_GLOB);
+  });
+});
+
+describe('planTestChanged says why every test file runs (#1856)', () => {
+  it('names the reason the change reaches them all', async () => {
+    assert.equal((await planFor(everything)).says, 'Every test file runs: package.json changed.\n');
+  });
+
+  it('says nothing more for a run of the files the change reaches', async () => {
+    assert.equal((await planFor(some('test/unit/a.test.ts'))).says, '');
+  });
+});
+
+describe('runPlannedTests (review of #1857)', () => {
+  // What happens, in order, when a plan runs: each write, the slot taken and given back, the run.
+  const runRecorded = async (
+    says: string,
+    run: (args: string[]) => Promise<number>,
+  ): Promise<{ events: string[]; exitCode: number | Error }> => {
+    const events: string[] = [];
+    const exitCode = await runPlannedTests({
+      plan: { kind: 'run', args: ['--test', 'test/unit/a.test.ts'], says },
+      write: (text) => events.push(`write ${text}`),
+      gate: async () => {
+        events.push('slot taken');
+        return () => events.push('slot given back');
+      },
+      run: async (args) => {
+        events.push(`run ${args.join(' ')}`);
+        return run(args);
+      },
+    }).catch((error: Error) => error);
+    return { events, exitCode };
+  };
+
+  it('says why every test file runs before it takes a slot and runs node', async () => {
+    const { events, exitCode } = await runRecorded(
+      'Every test file runs: package.json changed.\n',
+      async () => 0,
+    );
+    assert.deepEqual(events, [
+      'write Every test file runs: package.json changed.\n',
+      'slot taken',
+      'run --test test/unit/a.test.ts',
+      'slot given back',
+    ]);
+    assert.equal(exitCode, 0);
+  });
+
+  it("resolves to the run's exit code", async () => {
+    assert.equal((await runRecorded('', async () => 3)).exitCode, 3);
+  });
+
+  it('gives the slot back when the run throws', async () => {
+    const { events, exitCode } = await runRecorded('', async () => {
+      throw new Error('spawn failed');
+    });
+    assert.equal(events.at(-1), 'slot given back');
+    assert.equal(exitCode instanceof Error ? exitCode.message : exitCode, 'spawn failed');
   });
 });
 
