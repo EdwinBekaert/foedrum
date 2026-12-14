@@ -10,6 +10,7 @@ import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
 import { commentId, type MarkedComment, markedComment } from './claim-effects.ts';
 import { cutForComment } from './comment-revisions.ts';
+import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
@@ -52,7 +53,7 @@ import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
-import { capped, checkOf, code, link, plain, readingText, shortSha } from './status-comment.ts';
+import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
 import { leftOutOf, notCoveredOf, survivorsOf, survivorText, unjudgedTexts } from './survivors.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */

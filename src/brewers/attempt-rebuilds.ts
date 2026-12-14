@@ -3,13 +3,13 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { type Attempt, type Batch, type Proof, type Step, startAt } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import {
   checkoutsOf,
   commentsReadBefore,
   commentsReadBy,
   highestHeard,
-  ranIn,
   startedBy,
 } from '../engine/session-resume.ts';
 import { PathSafeId } from '../schemas/ids.ts';

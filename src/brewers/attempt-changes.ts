@@ -3,7 +3,7 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Batch, Step } from '../engine/fold.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
 import {

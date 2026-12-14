@@ -6,7 +6,8 @@
 import { existsSync } from 'node:fs';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
-import { breweryIssueOf, namedBatchId, namedWork } from '../engine/claim-orders.ts';
+import { breweryIssueOf } from '../engine/claim-order-of.ts';
+import { namedBatchId, namedWork } from '../engine/claim-orders.ts';
 import { emptyState, fold, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { sameRepo } from '../engine/task-tree.ts';

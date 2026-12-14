@@ -6,12 +6,14 @@
 import { LaneLabelName, LaneLabelRevision, RetiredLaneLabel } from '../schemas/lane-label.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { IssueMarks } from './claim-effects.ts';
-import { breweryIssueOf, latestOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { latestOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch } from './fold.ts';
 import { same } from './issue-claims.ts';
-import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
+import { batchRows, type SubOrderRow } from './order-end.ts';
+import { orderEnd } from './order-end-rows.ts';
 import { planApproval } from './plan-applied.ts';
 
 /** The labels of the lanes, in the order a batch moves through them. */

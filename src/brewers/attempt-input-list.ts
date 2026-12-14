@@ -7,7 +7,7 @@ import { stepTests } from '../checks/step-commits.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine, startMergeOf } from '../engine/base-merge.ts';
 import { checksInput } from '../engine/check-readings.ts';
-import { claimOrderOf } from '../engine/claim-orders.ts';
+import { claimOrderOf } from '../engine/claim-order-of.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   attemptRecipeOf,

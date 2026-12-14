@@ -5,7 +5,7 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { State } from '../engine/fold.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';

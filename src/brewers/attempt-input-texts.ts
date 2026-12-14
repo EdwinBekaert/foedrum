@@ -2,7 +2,7 @@
 // copy of an out doc, and the order's body and comments.
 
 import { join } from 'node:path';
-import { claimOrderOf } from '../engine/claim-orders.ts';
+import { claimOrderOf } from '../engine/claim-order-of.ts';
 import type { Batch } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
 import { MAX_INPUT_BYTES } from '../engine/recipe-files.ts';

@@ -30,8 +30,10 @@ import {
   waitingWords,
 } from './batch-state.ts';
 import type { MarkedComment } from './claim-effects.ts';
-import { breweryIssueOf, calledAs } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
+import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import {
   type Batch,
@@ -48,7 +50,8 @@ import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
-import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
+import { batchRows, type SubOrderRow } from './order-end.ts';
+import { orderEnd } from './order-end-rows.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
@@ -125,8 +128,6 @@ export interface StatusComments {
   ): Promise<'edited' | 'gone'>;
 }
 
-/** How long a text a brewer or an issue wrote may be in the comment. */
-export const longest = 200;
 /**
  * How much of such a text is read for secrets (ADR 0088): what can be shown, and room past it for
  * a match that starts there, so a token cut at `longest` is still found whole.
@@ -152,8 +153,6 @@ export const plain = (text: string): string => plainWithin(text, longest);
 
 /** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497). */
 export const person = (login: string | undefined): string => plain(answerer(login));
-
-export const code = (id: string): string => `\`${id}\``;
 
 /**
  * What the status comment and `foedrum stuck` recommend when a findings route ran out of rounds,

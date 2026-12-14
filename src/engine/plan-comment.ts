@@ -13,13 +13,15 @@ import {
 } from '../schemas/plan.ts';
 import type { StatusRevision } from '../schemas/status-comment.ts';
 import { waitingWords } from './batch-state.ts';
-import { breweryIssueOf, calledAs } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { calledAs } from './claim-orders.ts';
 import {
   commentRevisions,
   cutForComment,
   type DueRevision,
   longestComment,
 } from './comment-revisions.ts';
+import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
@@ -27,14 +29,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
-import {
-  code,
-  labelled,
-  person,
-  plain,
-  planNextLine,
-  type StatusComments,
-} from './status-comment.ts';
+import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
 
 /** The start of a plan comment's first line, before its batch; a status comment's never has it. */
 export const PLAN_HEADING = '### Foedrum · plan of batch';

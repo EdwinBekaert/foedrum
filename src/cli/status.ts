@@ -16,7 +16,8 @@ import {
   runningChecks,
   waitsForSlot,
 } from '../engine/check-slots.ts';
-import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
+import { claimOfOrder, claimOrderOf } from '../engine/claim-order-of.ts';
+import { calledAs, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
   type Batch,

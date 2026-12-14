@@ -16,6 +16,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkProposals } from '../engine/learning-list.ts';
 import { lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import {
@@ -25,7 +26,6 @@ import {
   checkoutsOf,
   commentsHeardBy,
   heardKey,
-  ranIn,
 } from '../engine/session-resume.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';

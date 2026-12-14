@@ -6,9 +6,9 @@
 import { MAX_CONFLICTS } from '../schemas/store.ts';
 import type { BaseCheckRepository, MergeTreeResult } from './base-check.ts';
 import type { CommandLog } from './command-log.ts';
-import { repositoryOf } from './driver.ts';
 import type { Batch, State } from './fold.ts';
 import { openOf } from './pull-request.ts';
+import { repositoryOf } from './repository-of.ts';
 import { sameRepo } from './task-tree.ts';
 
 export interface PairCheckOptions {

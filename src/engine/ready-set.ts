@@ -7,7 +7,7 @@
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import type { PlanOrigin } from '../schemas/events.ts';
-import { orderRefOf } from './claim-orders.ts';
+import { orderRefOf } from './claim-order-of.ts';
 import { orderKey, orderOfBatch, type Release, type State } from './fold.ts';
 
 /** A ready sub-order, with the batch it is ordered under: its order's latest. */
