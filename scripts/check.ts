@@ -1,4 +1,4 @@
-// `npm run check`: starts the typecheck, the linter, the tests and the five guards at once, since
+// `npm run check`: starts the typecheck, the linter, the tests and the six guards at once, since
 // one after another they take about twice as long, mostly npm start-ups on Windows; prints each
 // step's output in a fixed order with the failed steps last, and fails when any step fails. The
 // npm scripts run through npm's own CLI (npm_execpath, set by `npm run check`), so package.json
@@ -121,6 +121,7 @@ export const checkSteps = (
   { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
   ...testStep(npmCli, tests, lcov),
   { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
+  { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
   { label: 'node scripts/check-deps.ts --offline', args: ['scripts/check-deps.ts', '--offline'] },
   { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
   {

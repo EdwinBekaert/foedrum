@@ -49,7 +49,7 @@ Those are the files whose relative imports lead to a file changed since the merg
 - A path call whose last quoted parts spell a folder above the changed file (`join(root, 'docs', 'design')`) names that folder whole, and a path that goes on from the file's folder into another file (`docs/design/engine/git.md`) names none.
 - Files whose names would make node's arguments longer than 30,000 characters joined (about 900 of the suite's files) run as every test file instead, with a line that says why, on every platform alike, and `node scripts/test-changed.ts` does the same ([ADR 1856](../../adr/1856-a-test-run-past-the-command-line-limit-runs-every-test-file.md)).
 
-The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards (the dependency guard, the test layers, the ADR numbers, the session rule files and the sentence lines of `docs/design/`, [ADR 1403](../../adr/1403-npm-run-check-refuses-a-line-in-docs-design-with-more-than-one-sentence.md)), no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
+The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards (the dependency guard, the test layers, the ADR numbers, the session rule files, the sentence lines of `docs/design/`, [ADR 1403](../../adr/1403-npm-run-check-refuses-a-line-in-docs-design-with-more-than-one-sentence.md), and the import rings of `src/`, [ADR 1861](../../adr/1861-npm-run-check-refuses-a-ring-of-imports-that-load-code-in-src.md)), no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 CI runs `npm run check -- --all` on every leg: every test file with coverage and its thresholds, the full gate a merge waits for.
 CI reports how long the check took.
 

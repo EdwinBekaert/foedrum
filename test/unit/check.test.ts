@@ -99,12 +99,13 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the five guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the six guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
       { label: 'npm test', args: [npmCli, 'test'] },
       { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
+      { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
       {
         label: 'node scripts/check-deps.ts --offline',
         args: ['scripts/check-deps.ts', '--offline'],
@@ -161,7 +162,7 @@ const testRun = [
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
+      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
         label,
       ),
   );
@@ -287,6 +288,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
@@ -302,6 +304,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
@@ -534,7 +537,7 @@ describe('runCheck with the test files a change reaches', () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
     assert.ok(written.startsWith('No test file reached by the change.\n'), written);
-    assert.equal(calls.length, 7);
+    assert.equal(calls.length, 8);
   });
 
   it('runs every test file without coverage when the change reaches them all, saying why', async () => {
@@ -636,7 +639,7 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [7, 6, 5, 4, 2, 0, 3, 1]);
+    const { written } = await check(allGreen(), [8, 7, 6, 5, 4, 2, 0, 3, 1]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');
