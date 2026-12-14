@@ -1014,8 +1014,12 @@ describe('openBranchPush: secretScan of a conflict round, a merge of the base (A
   });
 
   it("does not report a secret in a commit the merge brings in from the base as the batch's", async () => {
-    const { git } = mergedHistoryGit(round({ theirs: { file: 'theirs.txt', added: leaked } }));
+    const { git, reads } = mergedHistoryGit(
+      round({ theirs: { file: 'theirs.txt', added: leaked } }),
+    );
     assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), []);
+    // The batch's own commits were read, and the base's was not: no empty read hid the secret.
+    assert.deepEqual(reads, [...listing([MERGE, OWN]), { kind: 'patches', shown: [OWN] }]);
   });
 
   it("still finds what the merge's own resolution adds in a round (regression test)", async () => {
