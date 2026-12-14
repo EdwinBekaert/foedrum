@@ -66,18 +66,26 @@ describe('graphGit refuses a revision it does not hold in git words', () => {
     );
   });
 
-  // Each near miss of a piped exclusion of a full sha keeps the plain refusal, never git's bad object.
+  // git answers a full sha it lacks outside a range as a bad object, whether given as an argument
+  // or piped, excluded or not.
   for (const [what, args, stdin] of [
     ['an exclusion given as an argument', ['rev-list', '--count', TIP, `^${MISSING}`], undefined],
     ['a piped commit that is no exclusion', ['rev-list', '--count', '--stdin'], `${MISSING}\n`],
-    ['a piped exclusion of a ref', ['rev-list', '--count', '--stdin'], `${TIP}\n^${GONE}\n`],
   ] as const) {
-    it(`refuses ${what} it does not hold, but not as a bad object`, async () => {
-      const result = await fake()('/clone', args, stdin === undefined ? undefined : { stdin });
-      assert.equal(result.code, 128);
-      assert.doesNotMatch(result.stderr, /bad object/);
+    it(`refuses ${what} it does not hold as a bad object`, async () => {
+      assert.deepEqual(
+        await fake()('/clone', args, stdin === undefined ? undefined : { stdin }),
+        refused(`fatal: bad object ${MISSING}`),
+      );
     });
   }
+
+  it('refuses a piped exclusion of a ref it does not hold, but not as a bad object', async () => {
+    const stdin = `${TIP}\n^${GONE}\n`;
+    const result = await fake()('/clone', ['rev-list', '--count', '--stdin'], { stdin });
+    assert.equal(result.code, 128);
+    assert.doesNotMatch(result.stderr, /bad object/);
+  });
 
   it('refuses merge-base --is-ancestor of a commit it does not hold as no valid commit name', async () => {
     assert.deepEqual(
