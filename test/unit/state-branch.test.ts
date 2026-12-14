@@ -28,6 +28,7 @@ import {
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
+  type Unbuilt,
 } from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -86,7 +87,8 @@ const stops = (fn: () => unknown, message: RegExp): void => {
 };
 
 describe('logPathOf', () => {
-  // Typed as a record so that a new event type fails the typecheck until it is placed.
+  // Typed as a record so that a new event type fails the typecheck until it is placed; the events of
+  // the secret scan of a claimed issue are placed by test/unit/order-secret-events.test.ts.
   // An attempt's digests go with its batch (ADR 1192a); spread in so that the record type-checks
   // before and after the union holds the event.
   const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
@@ -100,7 +102,7 @@ describe('logPathOf', () => {
   const proofApprovedPlaced: { 'proof.approved': [Event, string] } = {
     'proof.approved': [proofApprovedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
-  const placed: Record<Event['type'], [Event, string]> = {
+  const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...attemptReadPlaced,
     ...proofChosenPlaced,
     ...proofApprovedPlaced,

@@ -85,6 +85,10 @@ const SAYS: Readonly<Record<string, string>> = {
   'order_changed:answer continue': 'as it is now',
   'order_changed:answer stop': 'end the batch',
   'order_changed:cancel': 'end the batch',
+  'sanitize:answer continue': 'edited',
+  'sanitize:answer keep': 'no secret',
+  'sanitize:answer stop': 'end the batch',
+  'sanitize:cancel': 'end the batch',
   'push_refused:answer allow': 'let the push of this commit go',
   'push_refused:answer stop': 'end the batch',
   'push_refused:cancel': 'end the batch',
@@ -123,6 +127,13 @@ const commandsOf = (each: StuckCase, called: string): string[] => {
       ];
     case 'order_changed':
       return [`foedrum answer ${n} continue`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
+    case 'sanitize':
+      return [
+        `foedrum answer ${n} continue`,
+        `foedrum answer ${n} keep`,
+        `foedrum answer ${n} stop`,
+        `foedrum cancel ${n}`,
+      ];
     case 'push_refused':
       return [`foedrum answer ${n} allow "..."`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
     default:

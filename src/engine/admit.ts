@@ -214,6 +214,11 @@ function rule(state: State, event: Event): string | undefined {
     // A continue answers the question of a batch whose issue changed.
     case 'order.approved':
       return lanes(state, event, ['stuck']);
+    // The scan records what passed before an attempt starts; a keep answers the stop of a scan.
+    case 'order.checked':
+      return lanes(state, event, ['brewing']);
+    case 'order.kept':
+      return lanes(state, event, ['stuck']);
     // An allow answers the question of a batch whose push was refused.
     case 'push.allowed':
       return lanes(state, event, ['stuck']);

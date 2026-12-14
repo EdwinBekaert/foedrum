@@ -52,6 +52,7 @@ const WAITS: Readonly<Record<StuckCase['name'], string>> = {
   stopped: 'stopped by ann (retry or cancel)',
   order_changed: 'answer a question',
   push_refused: 'answer a question',
+  sanitize: 'answer a question',
 };
 
 /**

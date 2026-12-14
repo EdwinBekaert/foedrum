@@ -49,6 +49,11 @@ export const GitHubIssue = z.object({
   body: z.string().nullable().optional(),
 });
 
+/** A claimed order's issue with its creation time, which its text's last change counts from. */
+export const GitHubOrderIssue = GitHubIssue.extend({
+  created_at: z.iso.datetime({ offset: true }),
+});
+
 /** An issue with its REST id, which a sub-issue or "blocked by" link names it by. */
 export const GitHubIssueWithId = GitHubIssue.extend({ id: z.number().int().positive() });
 

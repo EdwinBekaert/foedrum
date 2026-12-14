@@ -9,6 +9,7 @@ import {
   ORDER_CHANGED_QUESTION,
   PROOF_CHANGED_QUESTION,
 } from '../engine/order-changes.ts';
+import { ORDER_SECRET_QUESTION, secretLines } from '../engine/order-secrets.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
@@ -141,6 +142,14 @@ export const formatStuck = (state: State): string => {
             ? [
                 `  issue: ${issueUrl(batch.repo, batch.issue)}`,
                 `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
+              ]
+            : []),
+          // The issue that holds what looks like a secret, what the scan found there, and the one question.
+          ...(reason.kind === 'sanitize' && batch.repo !== undefined
+            ? [
+                `  issue: ${issueUrl(batch.repo, batch.issue)}`,
+                ...secretLines(reason).map((line) => `    ${line}`),
+                `  1. ${ORDER_SECRET_QUESTION} (continue, keep, stop)`,
               ]
             : []),
           // The source issue that changed since its approval, and the one question.

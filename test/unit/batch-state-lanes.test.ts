@@ -246,6 +246,23 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
       { kind: 'needs_input', stepId: 'plan', questions: [question] },
       { kind: 'answer' },
     ],
+    sanitize: [
+      {
+        kind: 'sanitize',
+        stepId: 'plan',
+        found: [
+          {
+            part: { what: 'issue' },
+            by: 'stranger',
+            at: '2026-11-10T11:00:00Z',
+            line: 2,
+            kind: 'GitHub token',
+          },
+        ],
+        more: 0,
+      },
+      { kind: 'answer' },
+    ],
     order_changed: [
       {
         kind: 'order_changed',

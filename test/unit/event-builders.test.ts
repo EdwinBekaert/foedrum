@@ -14,7 +14,7 @@ const pullRequest = 'https://github.com/acme/web/pull/12';
 // sets a field of its own, one that no default is likely to hold, and adds an optional field where
 // the type has one.
 type OverrideTable = {
-  [Type in Event['type']]: NonNullable<Parameters<EventBuilders[Type]>[0]>;
+  [Type in keyof EventBuilders]: NonNullable<Parameters<EventBuilders[Type]>[0]>;
 };
 // The overrides of attempt.read, spread in so that the table type-checks before and after the
 // `Event` union holds the event (ADR 1192a).

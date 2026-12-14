@@ -1,0 +1,81 @@
+// The secret scan of a claimed issue through the driver wiring `foedrum serve` and `brew` share, on
+// serve's fixture: the gate reads the issue through the shell's GitHub, and asks the repository's clone
+// through the shell's git which 40-character words are commits, so dropping either from the wiring
+// fails a test. No process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { type Opened, wireDriver } from '../../src/cli/driver-wiring.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import { worktreeClonePath } from '../../src/workspace/attempt-worktrees-git.ts';
+import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { githubToken, strayHex } from '../helpers/order-secrets.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+
+describe('wireDriver: the secret scan of a claimed issue', () => {
+  const f = serveFixture();
+
+  /** Orders acme/web#21 with `body`, routed to the one-step recipe, and wires the fixture over it. */
+  const wired = async (body: string, git?: (args: readonly string[]) => string | undefined) => {
+    const api = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/brewery': [{ number: 12, labels: [], author: 'ann', title: 'T', body: 'B' }],
+        'acme/web': [{ number: 21, labels: [], author: 'alice', title: 'Dark theme', body }],
+      },
+    });
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    log.issue({ kind: 'order', batchId: 'web-21', order: { issue: 21, repo: 'acme/web' } }, t0);
+    log.issue(
+      { kind: 'route', batchId: 'web-21', recipe: 'stout', reason: 'label', source: 'label' },
+      t0,
+    );
+    const asked: { cwd: string; stdin: string | undefined }[] = [];
+    const own = f.shell({ fetch: api.fetch }).git;
+    const shell = f.shell({
+      fetch: api.fetch,
+      git: async (cwd, args, options) => {
+        const answer = args.includes('cat-file') ? git?.(args) : undefined;
+        if (answer === undefined) return own(cwd, args, options);
+        asked.push({ cwd, stdin: options?.stdin });
+        return { code: 0, stdout: answer, stderr: '' };
+      },
+    });
+    const opened: Opened = { lock: f.lock };
+    const driver = await wireDriver(f.setup, shell, opened, {
+      takes: () => true,
+      say: () => {},
+      report: () => {},
+    });
+    await driver.driver.tick();
+    return { driver: driver.driver, asked };
+  };
+  const laneOf = (driver: Awaited<ReturnType<typeof wired>>['driver']) =>
+    driver.state().batches.get('web-21')?.lane;
+  const startedOf = () =>
+    f.store
+      .eventsAfter(0)
+      .flatMap(({ event }) => (event.type === 'step.started' ? [event.batchId] : []));
+
+  it("reads the issue through the shell's GitHub and stops the batch on a token in its body", async () => {
+    const { driver } = await wired(`Use ${githubToken()} to log in.`);
+    const lane = laneOf(driver);
+    assert.ok(lane?.kind === 'stuck' && lane.reason.kind === 'sanitize', JSON.stringify(lane));
+    assert.deepStrictEqual(
+      lane.reason.found.map(({ part, by, line, kind }) => ({ part, by, line, kind })),
+      [{ part: { what: 'issue' }, by: 'alice', line: 2, kind: 'GitHub token' }],
+    );
+    assert.ok(!startedOf().includes('web-21'));
+  });
+
+  it("asks the repository's clone through the shell's git whether a 40-character word is a commit", async () => {
+    const { driver, asked } = await wired(`Fixed in ${strayHex}.`, () => `${strayHex} commit\n`);
+    const [repository] = f.setup.repositories;
+    assert.ok(repository !== undefined);
+    const clone = worktreeClonePath(f.setup.workRoot, repository);
+    assert.deepStrictEqual(asked, [{ cwd: clone, stdin: `${strayHex}\n` }]);
+    // The word is a commit of the clone, so it is no key, and the one-step recipe brewed on.
+    assert.notEqual(laneOf(driver)?.kind, 'stuck');
+    assert.ok(startedOf().includes('web-21'));
+  });
+});

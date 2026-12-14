@@ -23,6 +23,7 @@ import {
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
+  type Unbuilt,
 } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
@@ -91,8 +92,10 @@ const proofApproved = proofApprovedEvent({
 });
 const proofApprovedValid = { 'proof.approved': proofApproved };
 
-// Typed as a record so that adding or removing an event type fails the typecheck until this list follows.
-const valid: Record<Event['type'], Event> = {
+// Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
+// the events of the secret scan of a claimed issue are written out by its own tests
+// (test/unit/order-secret-events.test.ts).
+const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
   ...proofChosenValid,
   ...proofApprovedValid,
@@ -1384,8 +1387,9 @@ describe('StuckReason', () => {
       upTo: '2026-11-10T11:30:00Z',
     } as unknown as StuckReason,
   };
-  // Typed as a record so that adding or removing a kind fails the typecheck until this list follows.
-  const reasons: Record<StuckReason['kind'], StuckReason> = {
+  // Typed as a record so that adding or removing a kind fails the typecheck until this list follows;
+  // the secret scan's `sanitize` is written out by its own tests (test/unit/order-secret-events.test.ts).
+  const reasons: Record<Exclude<StuckReason['kind'], 'sanitize'>, StuckReason> = {
     ...proofChangedReasons,
     needs_input: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     blocked: {
