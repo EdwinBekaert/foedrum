@@ -11,12 +11,14 @@ export interface TemporaryFilesIo {
   readdir: (path: string) => Promise<Dirent[]>;
   lstat: (path: string) => Promise<{ mtimeMs: number }>;
   remove: (path: string) => Promise<void>;
+  rmdir: (path: string) => Promise<void>;
 }
 
 export const NODE_FILES: TemporaryFilesIo = {
   readdir: (path) => readdir(path, { withFileTypes: true }),
   lstat,
   remove: rm,
+  rmdir,
 };
 
 /**
