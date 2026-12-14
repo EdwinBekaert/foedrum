@@ -32,11 +32,6 @@ export interface BranchPushOptions {
   /** The clone the attempt worktrees are added to: the user's, or the managed one. */
   clone: string;
   /**
-   * The clone's remote, which the push and its lookup reach, and whose `<remote>/<base>` the base
-   * fetch starts from; default `origin`.
-   */
-  remote?: string;
-  /**
    * The remote as Foedrum names it, which the base fetch reaches; without it, it refuses.
    */
   own?: OwnRemote;
@@ -204,8 +199,11 @@ const changeDiff = (
   ];
 };
 
+/** The clone's remote, which the push and its lookup reach, the one git clones from. */
+const REMOTE = 'origin';
+
 export const openBranchPush = (options: BranchPushOptions): BranchPush => {
-  const { git, clone, remote = 'origin' } = options;
+  const { git, clone } = options;
   const local = inClone(git);
   const names = ownNamesOf(git, clone);
   // No hook of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref
@@ -220,7 +218,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
     fullSha(commit);
     const refspec = `${commit}:refs/heads/${foedrumBranch(branch)}`;
     const args = ['push', '--no-verify', '--no-follow-tags', '--no-recurse-submodules'];
-    const result = await local(clone, [...args, ...lease, remote, refspec], {
+    const result = await local(clone, [...args, ...lease, REMOTE, refspec], {
       ...aborts(signal),
       timeoutMs: TRANSFER_TIMEOUT_MS,
     });
@@ -268,7 +266,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
             '--verify',
             '--quiet',
             '--end-of-options',
-            `refs/remotes/${remote}/${name}^{commit}`,
+            `refs/remotes/${REMOTE}/${name}^{commit}`,
           ],
           aborts(signal),
         );
@@ -289,7 +287,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
     },
     remoteTip: async (branch, signal) => {
       const ref = `refs/heads/${foedrumBranch(branch)}`;
-      const args = ['ls-remote', '--refs', remote, ref];
+      const args = ['ls-remote', '--refs', REMOTE, ref];
       const listed = await gitOutput(local, clone, args, aborts(signal));
       for (const line of listed.split(/\r?\n/)) {
         const [commit, name] = line.split('\t');

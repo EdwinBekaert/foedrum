@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { routeOf } from '../../src/brewers/attempt-plan.ts';
+import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { roundRef, scheduledAttempt, startedAttempt } from '../helpers/commit-round-events.ts';

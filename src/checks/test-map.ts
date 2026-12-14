@@ -37,6 +37,14 @@ export const readTestMap = (text: string): MapRead => {
 /** Where the Brewery keeps the map of `repo`, from its root, for `testMap: "brewery"`. */
 export const breweryMapPath = (repo: string): string => `test-maps/${repo.toLowerCase()}.jsonc`;
 
+/** Why a recipe that proves its tests red cannot brew in `repo`, which has no test map. */
+export const needsTestMap = (recipe: string, repo: string, keptIn: 'repo' | 'brewery'): string => {
+  const needs = `recipe ${recipe} proves its tests red, which needs a test map of ${repo}`;
+  return keptIn === 'brewery'
+    ? `${needs}: the Brewery keeps it and has none, so add ${breweryMapPath(repo)} to the Brewery (ADR 0297)`
+    : `${needs}: commit ${TEST_MAP_PATH} to ${repo}, or add a survey step to the recipe (ADR 0297)`;
+};
+
 export interface TestMapSources {
   git: Git;
   /** The clone of a repository, where git reads its commits. */
@@ -68,6 +76,59 @@ export const refusalCommit = (batch: Batch, ref: AttemptRef, repo: string): stri
     ? own.commit
     : start.commit;
 };
+
+export interface StartRefusalSources {
+  /** The batch of an attempt, or undefined when the state has none. */
+  batch: (batchId: string) => Batch | undefined;
+  /** The step id of a recipe's red proof, or undefined when it has none. */
+  redProof: (recipe: string) => string | undefined;
+  /** The step id of a recipe's survey check, or undefined when it has none. */
+  survey: (recipe: string) => string | undefined;
+  /** Why a recipe skips a step for a batch, or undefined when it runs it. */
+  skip: (recipe: string, batch: Batch, stepId: string) => string | undefined;
+  /** The repository a batch's attempts work in; throws when the batch names none it can find. */
+  repository: (batchId: string) => string;
+  /** Where a repository's map is kept: in it, or in the Brewery. */
+  keptIn: (repo: string) => 'repo' | 'brewery';
+  /** Whether the Brewery has a map of a repository. */
+  breweryHasMap: (repo: string) => boolean;
+  mapAt: ReadTestMapAt;
+}
+
+/**
+ * Why an attempt of a test-first batch may not start, as the step runner's `refuse` takes it: a
+ * batch whose red proof would run needs a test map from the start, or a survey that proposes one,
+ * so no brewer spends tokens on a batch that cannot prove its tests red (ADR 0297).
+ */
+export const startRefusal =
+  (sources: StartRefusalSources) =>
+  (ref: AttemptRef): string | undefined | Promise<string | undefined> => {
+    const batch = sources.batch(ref.batchId);
+    const name = batch?.recipe?.name;
+    if (batch === undefined || name === undefined) return undefined;
+    const proof = sources.redProof(name);
+    if (proof === undefined || sources.skip(name, batch, proof) !== undefined) return undefined;
+    let repo: string;
+    try {
+      repo = sources.repository(ref.batchId);
+    } catch {
+      // The driver fails the attempt with the reason when it makes its worktree.
+      return undefined;
+    }
+    // A survey cannot write the Brewery: its map is there from the start, or never.
+    if (sources.keptIn(repo) === 'brewery') {
+      return sources.breweryHasMap(repo) ? undefined : needsTestMap(name, repo, 'brewery');
+    }
+    // A repository that keeps its test map has its survey propose one.
+    const survey = sources.survey(name);
+    if (survey !== undefined && sources.skip(name, batch, survey) === undefined) return undefined;
+    // A map that cannot be read is the red proof's to name.
+    const at = refusalCommit(batch, ref, repo);
+    if (at === undefined) return undefined;
+    return sources
+      .mapAt(repo, at)
+      .then((read) => (read.kind === 'none' ? needsTestMap(name, repo, 'repo') : undefined));
+  };
 
 /** A map is a few modules' places: far less than this. */
 const MAX_MAP_BYTES = 1024 * 1024;

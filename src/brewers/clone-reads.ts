@@ -1,0 +1,103 @@
+// The attempt plans' git in a repository's clone: its calls, the answers it keeps about a range
+// of full shas, and whether one commit is on the line to another.
+
+import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
+import type { GitOptions } from '../workspace/git.ts';
+import type { AttemptPlansOptions } from './attempt-plans-options.ts';
+import type { RuleSource } from './house-yeast.ts';
+
+/** How many ranges of full shas a driver's plans keep the git answers of. */
+const MAX_KEPT_RANGES = 8;
+
+/** The answers git gave about one range: the change's log and diff, its files, the rules at its start. */
+interface RangeReads {
+  change?: Promise<[string, string]>;
+  files?: Promise<string>;
+  rules?: Promise<RuleSource[]>;
+}
+
+export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clone'>) {
+  /**
+   * git in the clone of `repo`, never by discovery in a worktree, with no hook, external diff or
+   * textconv a brewer could have planted there: its stdout, or an error that starts with `why` and
+   * names the call. With `keepCut`, the start of an output git
+   * was stopped for past its limit.
+   */
+  const gitIn = (repo: string, why: string) => {
+    if (options.git === undefined) throw new Error(`${why}: no git was given`);
+    const git = inClone(options.git);
+    const clone = options.clone(repo);
+    return async (
+      args: readonly string[],
+      { keepCut = false, ...more }: GitOptions & { keepCut?: boolean } = {},
+    ): Promise<string> => {
+      const result = await git(clone, args, more);
+      if (result.code === 0 || (keepCut && result.killed === 'too-much-output')) {
+        return result.stdout;
+      }
+      const [said = ''] = result.stderr.trim().split('\n');
+      throw new Error(`${why}: git ${args.join(' ')} exited with code ${result.code}: ${said}`);
+    };
+  };
+
+  /**
+   * What git answered about a range of full shas, kept so a group's Tasters at one tip read it once:
+   * the answer of a question that names only full shas never changes, so no commit, ref or clone
+   * state can make a kept one stale. The ranges last used stay, up to the bound; a read that failed
+   * is not kept, so the next plan asks again. See docs/design/engine/git-use.md.
+   */
+  const reads = new Map<string, RangeReads>();
+  const remembered = <Q extends keyof RangeReads>(
+    repo: string,
+    shas: readonly string[],
+    question: Q,
+    read: () => Required<RangeReads>[Q],
+  ): Required<RangeReads>[Q] => {
+    // A repository is named in any case, as `sameRepo` reads it; a sha and a name never hold the separator.
+    const key = [repo.toLowerCase(), ...shas].join('\0');
+    const kept: RangeReads = reads.get(key) ?? {};
+    // Last used last, so the ranges the map drops are the first it holds.
+    reads.delete(key);
+    reads.set(key, kept);
+    for (const oldest of reads.keys()) {
+      if (reads.size <= MAX_KEPT_RANGES) break;
+      reads.delete(oldest);
+    }
+    const found = kept[question];
+    if (found !== undefined) return found as Required<RangeReads>[Q];
+    const asked = read();
+    kept[question] = asked;
+    asked.catch(() => delete kept[question]);
+    return asked;
+  };
+
+  /** Whether a commit is on the line to another in the clone of `repo`; throws when git cannot say. */
+  const isAncestor =
+    (repo: string) =>
+    async (commit: string, of: string): Promise<boolean> => {
+      if (options.git === undefined) throw new Error('the base the batch merged: no git');
+      return isAncestorIn(options.git, options.clone(repo))(commit, of);
+    };
+
+  /**
+   * Why commit `ancestor` is not on the line to `head` in the clone of `repo`: `off` when git says
+   * it is not, or that git failed; undefined when it is.
+   */
+  const offLine = async (
+    repo: string,
+    ancestor: string,
+    head: string,
+    off: string,
+  ): Promise<string | undefined> => {
+    if (options.git === undefined) throw new Error('the change since the round before: no git');
+    const answer = await ancestryIn(options.git, options.clone(repo))(ancestor, head);
+    // Exit 1 alone says it is not an ancestor; any other end is git's failure.
+    if (typeof answer === 'boolean') return answer ? undefined : off;
+    const { code, killed } = answer;
+    return killed === undefined
+      ? `git merge-base exited with code ${code}`
+      : `git merge-base was killed (${killed})`;
+  };
+
+  return { gitIn, remembered, isAncestor, offLine };
+}

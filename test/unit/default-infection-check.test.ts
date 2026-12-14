@@ -7,7 +7,9 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { attemptLimits, inputsOf, routeInput, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
+import { routeInput, routeOf } from '../../src/brewers/attempt-routes.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import type { PromptInput } from '../../src/brewers/prompt.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';

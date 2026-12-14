@@ -53,8 +53,6 @@ export interface AttemptWorktreesOptions {
    * managed clone (`source: managed`, from `ensureManagedClone`).
    */
   clone: string;
-  /** The clone's remote the fetch reaches; default `origin`. */
-  remote?: string;
   /**
    * The remote as Foedrum names it: its `root` is where the base fetch makes its git directories,
    * which the cleanup clears of what a stopped call left.
@@ -253,8 +251,11 @@ export const cleanOwnGitDirs = async (
   }
 };
 
+/** The clone's remote the fetch reaches, the one git clones from. */
+const REMOTE = 'origin';
+
 export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptWorktrees => {
-  const { workRoot, repo, clone, own, remote = 'origin', now = Date.now } = options;
+  const { workRoot, repo, clone, own, now = Date.now } = options;
   const git = inClone(options.git);
   const root = join(workRoot, repoFolder(repo), 'attempts');
   const okGit = gitThrough(git);
@@ -314,7 +315,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     return fetched;
   };
   const fetchOnce = (): Promise<string> =>
-    fetchSerially(() => must(git, clone, [...fetchArgs, remote], { timeoutMs: FETCH_TIMEOUT_MS }));
+    fetchSerially(() => must(git, clone, [...fetchArgs, REMOTE], { timeoutMs: FETCH_TIMEOUT_MS }));
   const commitOf = async (revision: string): Promise<string | undefined> => {
     const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`];
     const resolved = await git(clone, args);
@@ -496,7 +497,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
         // answer of its own: the look after it says whether the commit came.
         const byShaArgs = ['fetch', '--quiet', '--no-auto-maintenance', '--no-recurse-submodules'];
         await fetchSerially(() =>
-          git(clone, [...byShaArgs, '--end-of-options', remote, sha], {
+          git(clone, [...byShaArgs, '--end-of-options', REMOTE, sha], {
             timeoutMs: FETCH_TIMEOUT_MS,
           }),
         );

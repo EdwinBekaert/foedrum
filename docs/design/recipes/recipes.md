@@ -123,7 +123,7 @@ Parallel groups and Brett: [tasting](tasting.md).
 With `testFirst` off, Cellarman therefore gets no `tests` in-doc, and "this test is wrong" goes to a human.
 An input from a step the recipe the attempt was scheduled under does not have is left out in the same way, so a recipe of a Cellarman and a pull request, with no Gauger step, brews ([ADR 0305](../../adr/0305-a-step-input-of-a-step-the-recipe-lacks-is-left-out.md), [ADR 0309](../../adr/0309-the-attempt-plans-find-every-brewer-in-the-recipe-its-attempt-was-scheduled-under.md)).
 So a Brewery's own Nip or Deep-brew without the Maltster's `map` step brews as before, and its Gauger, Cellarman and Finer read no code map ([ADR 0395](../../adr/0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md)).
-An input that names a check, an action or a group of the recipe is a mistake in the brewer's file: its attempt fails, saying the step is no brewer's step and has no out doc (`inputsOf`, `src/brewers/attempt-plan.ts`).
+An input that names a check, an action or a group of the recipe is a mistake in the brewer's file: its attempt fails, saying the step is no brewer's step and has no out doc (`inputsOf`, `src/brewers/attempt-inputs.ts`).
 
 **Test-first in bug-fix recipes.** The Microbiologist's reproducing test is the failing test, as in the Infection check: its step has `"id": "triage"`, the red proof uses `"of": "triage"`, the Cellarman reads its out doc as `step:triage`, and no Gauger step is needed ([bug reports](../intake/triage.md)).
 
@@ -131,7 +131,7 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 
 **Code, recipe type:** `RecipeType` in `src/schemas/recipe.ts`; what each step is offered by type in `loadRecipes` (`src/engine/recipe-files.ts`); a plan's sub-orders checked by `planOutDocOf` (`src/schemas/plan.ts`); `recipeType` on `batch.recipe_chosen`, read by status through `attemptRecipeTypeOf` ([ADR 0365](../../adr/0365-a-recipe-has-a-type-mash-or-brew.md))
 
-**Code, recipe guidance:** `RecipeGuidance` in `src/schemas/recipe.ts`, required of every recipe offered as a choice, which `loadRecipes` (`src/engine/recipe-files.ts`) refuses without it; rendered by `recipesInput` in `src/brewers/attempt-plan.ts` ([ADR 0375](../../adr/0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md)); one line written into a recipe's text, comments kept, by `editGuidance` in `src/engine/guidance-edit.ts` ([ADR 1190c](../../adr/1190c-guidance-line-is-spliced-into-the-recipe-text-as-one-string.md))
+**Code, recipe guidance:** `RecipeGuidance` in `src/schemas/recipe.ts`, required of every recipe offered as a choice, which `loadRecipes` (`src/engine/recipe-files.ts`) refuses without it; rendered by `recipesInput` in `src/brewers/attempt-inputs.ts` ([ADR 0375](../../adr/0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md)); one line written into a recipe's text, comments kept, by `editGuidance` in `src/engine/guidance-edit.ts` ([ADR 1190c](../../adr/1190c-guidance-line-is-spliced-into-the-recipe-text-as-one-string.md))
 
 **Code, rack:** `rackActions`, `finishedGroups` and `withRack` in `src/engine/rack.ts`, `EventStore.forget` (`src/engine/sqlite-event-store.ts`), the archive's `shelve`, `drop` and `archivedIds` in `src/engine/state-branch-git.ts`, `defaults/recipes/rack.jsonc` ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md))
 

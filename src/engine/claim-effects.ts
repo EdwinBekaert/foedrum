@@ -4,7 +4,8 @@
 // (`pull_request.ended`), never the code host. Each effect is found by its key before it is
 // applied. The Brewery issue that is the claimed issue's order is opened and closed the same way.
 
-import { cancelReleased, claimOrderOf, refReleased } from './claim-orders.ts';
+import { claimOrderOf } from './claim-order-of.ts';
+import { cancelReleased, refReleased } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';

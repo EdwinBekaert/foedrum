@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
+import { rewindNoteOf } from '../../src/brewers/attempt-notes.ts';
 import { assembleBrewerPrompt, type PromptInput } from '../../src/brewers/prompt.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';

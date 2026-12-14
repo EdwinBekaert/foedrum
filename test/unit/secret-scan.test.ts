@@ -192,7 +192,7 @@ describe('findSecrets: the credential-assignment rule reads values, not prose (i
 });
 
 describe('run', () => {
-  const runWith = (args: string[], files: Record<string, string>, isCommit = noCommits) => {
+  const runWith = async (args: string[], files: Record<string, string>, isCommit = noCommits) => {
     const out: string[] = [];
     const err: string[] = [];
     const read: string[] = [];
@@ -202,34 +202,44 @@ describe('run', () => {
       if (text === undefined) throw new Error(`ENOENT: no such file, open '${file}'`);
       return text;
     };
-    const status = run(args, {
+    const status = await run(args, {
       readFile,
-      isCommit,
+      commits: async (shas) => new Set(shas.filter(isCommit)),
       out: (text) => out.push(text),
       err: (text) => err.push(text),
     });
     return { status, out: out.join(''), err: err.join(''), read };
   };
 
-  it('exits 0 silently for a summary without secrets, reading the named file', () => {
-    const result = runWith(['summary.md'], { 'summary.md': '## Review\n\nAll good.\n' });
+  it('exits 0 silently for a summary without secrets, reading the named file', async () => {
+    const result = await runWith(['summary.md'], { 'summary.md': '## Review\n\nAll good.\n' });
     assert.deepEqual(result, { status: 0, out: '', err: '', read: ['summary.md'] });
   });
 
-  it('exits 0 when the only long hex string is a commit of this repository', () => {
-    const result = runWith(['summary.md'], { 'summary.md': `Base \`${fortyHex}\`\n` }, allCommits);
+  it('exits 0 when the only long hex string is a commit of this repository', async () => {
+    const result = await runWith(
+      ['summary.md'],
+      { 'summary.md': `Base \`${fortyHex}\`\n` },
+      allCommits,
+    );
     assert.equal(result.status, 0);
     assert.equal(result.out, '');
   });
 
-  it('exits 1 for a long hex string that is not a commit of this repository', () => {
-    const result = runWith(['summary.md'], { 'summary.md': `Base \`${fortyHex}\`\n` }, noCommits);
+  it('exits 1 for a long hex string that is not a commit of this repository', async () => {
+    const result = await runWith(
+      ['summary.md'],
+      { 'summary.md': `Base \`${fortyHex}\`\n` },
+      noCommits,
+    );
     assert.equal(result.status, 1);
     assert.match(result.out, /^line 1: long hexadecimal string/);
   });
 
-  it('exits 1 and prints one line per secret, naming its line without the secret', () => {
-    const result = runWith(['summary.md'], { 'summary.md': `fine\n${githubToken}\n${apiKey}\n` });
+  it('exits 1 and prints one line per secret, naming its line without the secret', async () => {
+    const result = await runWith(['summary.md'], {
+      'summary.md': `fine\n${githubToken}\n${apiKey}\n`,
+    });
     assert.equal(result.status, 1);
     assert.deepEqual(result.out.split('\n'), [
       'line 2: GitHub token ghp_… (40 characters)',
@@ -240,15 +250,15 @@ describe('run', () => {
     assert.equal(result.err, '');
   });
 
-  it('exits 2 with usage on stderr when no file is given', () => {
-    const result = runWith([], {});
+  it('exits 2 with usage on stderr when no file is given', async () => {
+    const result = await runWith([], {});
     assert.equal(result.status, 2);
     assert.match(result.err, /^usage: node scripts\/secret-scan\.ts <file>/);
     assert.deepEqual(result.read, []);
   });
 
-  it('exits 2 naming the file when it cannot be read', () => {
-    const result = runWith(['missing.md'], {});
+  it('exits 2 naming the file when it cannot be read', async () => {
+    const result = await runWith(['missing.md'], {});
     assert.equal(result.status, 2);
     assert.match(result.err, /cannot read missing\.md: ENOENT/);
     assert.equal(result.out, '');

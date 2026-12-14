@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
+import { MOST_TOUCHES } from '../../src/schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../../src/schemas/infection-verdict.ts';
 import {
   LEARNING_LIST,
@@ -60,7 +61,6 @@ import {
   MAX_TITLE,
   MAX_TOUCH_PATH,
   MOST_ALTERNATIVES,
-  MOST_TOUCHES,
   PLAN,
   PlanOutDoc,
 } from '../../src/schemas/plan.ts';

@@ -8,12 +8,14 @@
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
-import { breweryIssueOf, latestOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { latestOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
-import { droppedOf, orderEnd, subOrderRows } from './order-end.ts';
+import { subOrderRows } from './order-end.ts';
+import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
 import { plain } from './status-comment.ts';
 

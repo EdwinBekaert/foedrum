@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findingsRouteOf } from '../../src/brewers/attempt-plan.ts';
+import { findingsRouteOf } from '../../src/brewers/attempt-routes.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';

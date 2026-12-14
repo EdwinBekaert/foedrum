@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import {

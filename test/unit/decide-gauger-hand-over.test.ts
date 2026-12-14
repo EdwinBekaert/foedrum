@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { routeOf } from '../../src/brewers/attempt-plan.ts';
+import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { type Batch, fold, roundRouteOf } from '../../src/engine/fold.ts';

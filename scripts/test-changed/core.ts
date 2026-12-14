@@ -8,14 +8,15 @@ import { parseLcov } from '../../src/formats/lcov.ts';
 import { parseDiff } from '../../src/formats/unified-diff.ts';
 import { foldsCase } from '../../src/platform/paths.ts';
 import type { Affected, Reach } from '../affected-tests/core.ts';
-import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
+import { assertFullCommitId, TEST_COMMAND, TEST_GLOB, withinCommandLine } from '../check.ts';
 
 /**
- * Node's arguments for the tests to run; or no tests to run, with the empty passing TAP report
- * and the empty LCOV the shell writes in their place, and the line that says so.
+ * Node's arguments for the tests to run, with the line that says why every test file runs when
+ * they all do (empty otherwise); or no tests to run, with the empty passing TAP report and the
+ * empty LCOV the shell writes in their place, and the line that says so.
  */
 export type TestChangedPlan =
-  | { kind: 'run'; args: string[] }
+  | { kind: 'run'; args: string[]; says: string }
   | { kind: 'empty'; tap: string; lcov: string; says: string };
 
 // Where the Brewery's test map reads the run's report and coverage.
@@ -72,8 +73,15 @@ export const planTestChanged = async (
   const base = baseOf(argv);
   const merged = mergedOf(argv);
   // The test files closest to the change; the pull request's checks run every one.
-  const reached = await affected(base, 'direct', merged);
-  if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
+  // Files past the command-line limit run as every test file (ADR 1856).
+  const reached = withinCommandLine(await affected(base, 'direct', merged), OPTIONS);
+  if (reached.kind === 'all') {
+    return {
+      kind: 'run',
+      args: [...OPTIONS, TEST_GLOB],
+      says: `Every test file runs: ${reached.why}.\n`,
+    };
+  }
   if (reached.files.length === 0) {
     return {
       kind: 'empty',
@@ -82,7 +90,33 @@ export const planTestChanged = async (
       says: 'No test file reached by the change: no tests run.\n',
     };
   }
-  return { kind: 'run', args: [...OPTIONS, ...reached.files] };
+  return { kind: 'run', args: [...OPTIONS, ...reached.files], says: '' };
+};
+
+/**
+ * Runs a plan of tests to run: writes why every test file runs, when it says, then takes a check
+ * slot through `gate`, runs node with the plan's arguments through `run` and gives the slot back,
+ * also when the run throws; resolves to the run's exit code.
+ */
+export const runPlannedTests = async ({
+  plan,
+  write,
+  gate,
+  run,
+}: {
+  plan: Extract<TestChangedPlan, { kind: 'run' }>;
+  write: (text: string) => void;
+  gate: () => Promise<() => void>;
+  run: (args: string[]) => Promise<number>;
+}): Promise<number> => {
+  write(plan.says);
+  // A brewer's session holds a check slot while it runs the tests (ADR 1788).
+  const release = await gate();
+  try {
+    return await run(plan.args);
+  } finally {
+    release();
+  }
 };
 
 /**

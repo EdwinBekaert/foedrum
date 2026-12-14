@@ -622,6 +622,22 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(!text.includes(short(I1)), text);
   });
 
+  it("gives no plan when its earlier attempt's tip is a commit the clone does not hold", async () => {
+    const events: Event[] = [
+      ...CODED,
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      // A tip no commit of the graph is: git cannot say whether the branch holds it.
+      eventBuilders['step.finished'](doneAt('implement', 2, '9')),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
+    ];
+    await assert.rejects(
+      planPrompt(events, 'implement', 3),
+      new RegExp(`git merge-base failed: .*Not a valid commit name ${sha('9')}`),
+    );
+  });
+
   // A regression test: it pins what main already does (no `leftOut` input for any brewer) and passes there.
   it("gives a brewer that is no Cellarman nothing, though its earlier attempt's commit is off its branch", async () => {
     const events: Event[] = [

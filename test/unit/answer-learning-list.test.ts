@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';

@@ -5,25 +5,23 @@
 import assert from 'node:assert/strict';
 import { join, win32 } from 'node:path';
 import { describe, it } from 'node:test';
+import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
+import { answersOf, readNote } from '../../src/brewers/attempt-notes.ts';
+import { planAttempt } from '../../src/brewers/attempt-plan.ts';
+import { retryInputOf, scanRetryOf } from '../../src/brewers/attempt-retries.ts';
+import { changeStart } from '../../src/brewers/attempt-rounds.ts';
 import {
   absoluteReadRule,
-  answersOf,
   attemptLimits,
-  changeStart,
   gitRulesOf,
   goOn,
-  inputsOf,
   modelOf,
   outDocContract,
-  planAttempt,
   promptFileOf,
-  readNote,
-  retryInputOf,
-  scanRetryOf,
   settingsFileOf,
   systemPromptFileOf,
   toolsOf,
-} from '../../src/brewers/attempt-plan.ts';
+} from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';

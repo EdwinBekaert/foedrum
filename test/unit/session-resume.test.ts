@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { afterOverrun, ranIn, resumeOf } from '../../src/engine/session-resume.ts';
+import { ranIn } from '../../src/engine/ran-in.ts';
+import { afterOverrun, resumeOf } from '../../src/engine/session-resume.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';

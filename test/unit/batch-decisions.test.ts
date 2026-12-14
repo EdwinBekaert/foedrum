@@ -8,8 +8,9 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { decisionsOf, MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/attempt-plan.ts';
+import { decisionsOf } from '../../src/brewers/attempt-notes.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';

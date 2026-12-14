@@ -15,7 +15,8 @@ import type {
   SensitiveFiles,
 } from '../schemas/store.ts';
 import { MAX_SENSITIVE } from '../schemas/store.ts';
-import { code, plain, shortSha } from './status-comment.ts';
+import { code } from './comment-text.ts';
+import { plain, shortSha } from './status-comment.ts';
 import { mapName, READERS } from './system-map.ts';
 
 /** A file's text at a commit, or why it could not be read; `undefined` when there is none. */

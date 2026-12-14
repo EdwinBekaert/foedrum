@@ -12,7 +12,7 @@ import {
 } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';

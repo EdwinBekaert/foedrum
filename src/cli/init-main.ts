@@ -33,7 +33,8 @@ import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { type InitAnswers, runInit } from './init.ts';
 import { mainBeside, type ShimPorts } from './init-shim.ts';
-import { type CliResult, printable } from './run.ts';
+import { printable } from './printable.ts';
+import type { CliResult } from './run.ts';
 
 /** How long init's clone, commit and push may each take. */
 const GIT_TIMEOUT_MS = 120_000;

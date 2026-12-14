@@ -10,6 +10,7 @@ import {
   type CheckOptions,
   checkMode,
   checkSteps,
+  fitsCommandLine,
   runCheck,
   stepDeadlineMs,
   TEST_COMMAND,
@@ -17,6 +18,7 @@ import {
 } from '../../scripts/check.ts';
 import type { ReadText } from '../../scripts/deps-sync.ts';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
+import { manyFiles } from '../helpers/many-test-files.ts';
 
 const execPath = '/usr/local/bin/node';
 const npmCli = '/usr/local/lib/node_modules/npm/bin/npm-cli.js';
@@ -97,12 +99,13 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the five guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the six guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
       { label: 'npm test', args: [npmCli, 'test'] },
       { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
+      { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
       {
         label: 'node scripts/check-deps.ts --offline',
         args: ['scripts/check-deps.ts', '--offline'],
@@ -159,7 +162,7 @@ const testRun = [
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
+      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
         label,
       ),
   );
@@ -224,6 +227,60 @@ describe('checkSteps for the test files a change reaches', () => {
     );
   });
 
+  it('runs every test file when the files the change reaches would pass the command-line limit (#1856)', () => {
+    const [step, ...more] = testStepOf(
+      checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }),
+    );
+    assert.deepEqual(more, []);
+    assert.equal(step?.label, 'node --test (every test file, without coverage)');
+    assert.deepEqual(step?.args, [...testRun, 'test/{unit,property,chaos}/**/*.test.ts']);
+    assert.ok((step?.args.join(' ').length ?? Infinity) < 32_767);
+  });
+
+  it('runs every test file with its coverage when the long list asks for coverage (#1856)', () => {
+    assert.deepEqual(
+      testStepOf(checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }, true)),
+      [
+        {
+          label: 'node --test (every test file, with its coverage in lcov.info)',
+          args: [...testRun, ...lcov, 'test/{unit,property,chaos}/**/*.test.ts'],
+        },
+      ],
+    );
+  });
+
+  it('still runs the files the change reaches when their command line fits (#1856)', () => {
+    const files = manyFiles(300);
+    assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'some', files }))[0]?.args, [
+      ...testRun,
+      ...files,
+    ]);
+  });
+
+  // A test file name of `length` characters.
+  const fileOf = (length: number): string => `test/unit/${'a'.repeat(length - 18)}.test.ts`;
+  // The last argument of the test step for one reached file after `command`, at the longest name
+  // that fits after it and one character longer; both names fit 30,000 on their own.
+  const lastArgsAtTheLimit = (command: string[], lcov: boolean): (string | undefined)[] => {
+    const longest = 30_000 - command.join(' ').length - 1;
+    return [longest, longest + 1].map((length) =>
+      testStepOf(checkSteps(npmCli, { kind: 'some', files: [fileOf(length)] }, lcov))[0]?.args.at(
+        -1,
+      ),
+    );
+  };
+
+  it("counts the test command's own arguments in the limit (review of #1857)", () => {
+    const longest = 30_000 - testRun.join(' ').length - 1;
+    assert.deepEqual(lastArgsAtTheLimit(testRun, false), [fileOf(longest), TEST_GLOB]);
+  });
+
+  it('counts the coverage options in the limit when it is asked for coverage (review of #1857)', () => {
+    const command = [...testRun, ...lcov];
+    const longest = 30_000 - command.join(' ').length - 1;
+    assert.deepEqual(lastArgsAtTheLimit(command, true), [fileOf(longest), TEST_GLOB]);
+  });
+
   it('has no test step with --no-tests, and keeps the others', () => {
     assert.deepEqual(
       checkSteps(npmCli, { kind: 'none' }).map(({ label }) => label),
@@ -231,6 +288,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
@@ -246,12 +304,30 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run typecheck',
         'npm run lint',
         'node scripts/check-test-layers.ts',
+        'node scripts/check-import-cycles.ts',
         'node scripts/check-deps.ts --offline',
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
         'node scripts/check-sentence-lines.ts',
       ],
     );
+  });
+});
+
+// Windows refuses a command line past 32,767 characters with ENAMETOOLONG before node starts; the
+// limit leaves room for node's own path and quotes, and is the same on every platform (#1856).
+describe('fitsCommandLine', () => {
+  it('lets arguments of 30000 characters joined through', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(30_000)]), true);
+  });
+
+  it('refuses arguments of 30001 characters joined', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(30_001)]), false);
+  });
+
+  it('counts the space between two arguments', () => {
+    assert.equal(fitsCommandLine(['a'.repeat(14_999), 'b'.repeat(15_000)]), true);
+    assert.equal(fitsCommandLine(['a'.repeat(15_000), 'b'.repeat(15_000)]), false);
   });
 });
 
@@ -417,11 +493,51 @@ describe('runCheck with the test files a change reaches', () => {
     assert.ok(!calls.some((args) => args.includes('test')), 'npm test ran');
   });
 
+  it('says why every test file runs when the files the change reaches pass the command-line limit (#1856)', async () => {
+    const { exitCode, written, calls } = await run(async () => ({
+      kind: 'some',
+      files: manyFiles(1000),
+    }));
+    assert.equal(exitCode, 0);
+    assert.ok(
+      written.startsWith(
+        'Every test file runs, without coverage: the 1000 test files the change reaches make a command line longer than 30000 characters\n',
+      ),
+      written.slice(0, 300),
+    );
+    assert.deepEqual(
+      calls.filter((args) => args[0] === 'scripts/with-checkout-tmp.ts'),
+      [[...testRun, 'test/{unit,property,chaos}/**/*.test.ts']],
+    );
+  });
+
+  it('says every test file runs with its coverage when --base asks for coverage (review of #1857)', async () => {
+    let written = '';
+    await runCheck({
+      env,
+      execPath,
+      runProcess: async () => green(''),
+      cwd,
+      read: upToDate,
+      write: (text) => {
+        written += text;
+      },
+      affected: async () => ({ kind: 'some', files: manyFiles(1000) }),
+      lcov: true,
+    });
+    assert.ok(
+      written.startsWith(
+        'Every test file runs, with its coverage in lcov.info: the 1000 test files the change reaches make a command line longer than 30000 characters\n',
+      ),
+      written.slice(0, 300),
+    );
+  });
+
   it('says no test file is reached and runs the other steps', async () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
     assert.ok(written.startsWith('No test file reached by the change.\n'), written);
-    assert.equal(calls.length, 7);
+    assert.equal(calls.length, 8);
   });
 
   it('runs every test file without coverage when the change reaches them all, saying why', async () => {
@@ -523,7 +639,7 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [7, 6, 5, 4, 2, 0, 3, 1]);
+    const { written } = await check(allGreen(), [8, 7, 6, 5, 4, 2, 0, 3, 1]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');

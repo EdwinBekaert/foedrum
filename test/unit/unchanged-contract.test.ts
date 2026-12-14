@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { outDocContract } from '../../src/brewers/attempt-plan.ts';
+import { outDocContract } from '../../src/brewers/attempt-session.ts';
 
 describe('the out doc contract and a blocker kind of the brewer’s own prompt (#1689)', () => {
   for (const commits of [false, true]) {
