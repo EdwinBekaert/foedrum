@@ -6,7 +6,7 @@
 import type { Event } from '../schemas/events.ts';
 import { isPersons, type PlannedSubOrder } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
-import { breweryIssueOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';

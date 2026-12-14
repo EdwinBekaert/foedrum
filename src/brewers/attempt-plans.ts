@@ -22,7 +22,7 @@ import {
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { checksInput } from '../engine/check-readings.ts';
-import { claimOrderOf } from '../engine/claim-orders.ts';
+import { claimOrderOf } from '../engine/claim-order-of.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   type Attempt,

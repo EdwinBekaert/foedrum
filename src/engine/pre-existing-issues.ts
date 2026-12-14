@@ -8,7 +8,7 @@ import { type Disposition, type KeptFinding, lensFirst, placeOf } from '../schem
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectMarker } from './claim-effects.ts';
-import { breweryIssueOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';

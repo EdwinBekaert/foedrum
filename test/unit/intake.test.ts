@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { claimEffects } from '../../src/engine/claim-effects.ts';
-import { claimOrderOf } from '../../src/engine/claim-orders.ts';
+import { claimOrderOf } from '../../src/engine/claim-order-of.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';

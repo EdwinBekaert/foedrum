@@ -13,7 +13,8 @@ import {
 } from '../schemas/plan.ts';
 import type { StatusRevision } from '../schemas/status-comment.ts';
 import { waitingWords } from './batch-state.ts';
-import { breweryIssueOf, calledAs } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { calledAs } from './claim-orders.ts';
 import {
   commentRevisions,
   cutForComment,

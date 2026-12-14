@@ -30,7 +30,8 @@ import {
   waitingWords,
 } from './batch-state.ts';
 import type { MarkedComment } from './claim-effects.ts';
-import { breweryIssueOf, calledAs } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
 import type { DriverEffects } from './driver.ts';
 import {

@@ -22,7 +22,7 @@ import type { BrewerRunner, RunningAttempt } from '../engine/brewer-runner.ts';
 import { breweryCloseEffects } from '../engine/brewery-closes.ts';
 import { checksRerunEffects } from '../engine/checks-rerun.ts';
 import { claimEffects } from '../engine/claim-effects.ts';
-import { breweryIssueOf } from '../engine/claim-orders.ts';
+import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import {
   type Doing,

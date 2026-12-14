@@ -4,7 +4,8 @@
 import { aliasOf } from '../engine/batch-id.ts';
 import { brewedMs } from '../engine/brewed-time.ts';
 import type { CheckSlots } from '../engine/check-slots.ts';
-import { breweryIssueOf, claimOfOrder, orderName } from '../engine/claim-orders.ts';
+import { breweryIssueOf, claimOfOrder } from '../engine/claim-order-of.ts';
+import { orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
 import { sameRepo } from '../engine/task-tree.ts';

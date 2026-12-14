@@ -6,7 +6,8 @@
 import { LaneLabelName, LaneLabelRevision, RetiredLaneLabel } from '../schemas/lane-label.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { IssueMarks } from './claim-effects.ts';
-import { breweryIssueOf, latestOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { latestOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch } from './fold.ts';

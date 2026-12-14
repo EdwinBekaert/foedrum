@@ -6,7 +6,8 @@
 // routing routes only the issue's next batch (docs/design/intake/routing.md).
 
 import type { BatchEffectKey } from '../schemas/store.ts';
-import { breweryIssueOf, latestOf } from './claim-orders.ts';
+import { breweryIssueOf } from './claim-order-of.ts';
+import { latestOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { same } from './issue-claims.ts';

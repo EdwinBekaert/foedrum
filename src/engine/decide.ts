@@ -50,10 +50,10 @@ import {
 } from './admit.ts';
 import type { UsageLimit } from './brewer-runner.ts';
 import { passedOn } from './check-readings.ts';
+import { claimOfOrder } from './claim-order-of.ts';
 import {
   calledAs,
   claimedName,
-  claimOfOrder,
   claimStandingOf,
   latestBatch,
   liveOrderOf,
