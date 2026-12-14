@@ -85,7 +85,10 @@ describe('the correctness lens names the kinds the review found (order #1748)', 
       /\bwaits for a person\b/i,
       /\bends the run\b/i,
     );
-    assert.doesNotMatch(text, /\bparallel group|\bchooses proposals|\bsrc\/schemas\b/i);
+    assert.doesNotMatch(
+      text,
+      /\bparallel group|\bchooses proposals|\bsrc\/schemas\b|\banswer counted as a command\b/i,
+    );
   });
 
   it('keeps its sections as they are: regression test', () => {
@@ -185,7 +188,7 @@ describe('the test-design lens names the missing test for each kind (order #1748
     ['old stored data and replay', /\breplay|\bold stored|\bstored data/i],
     ['the order of reads, races and locks', /\braces?\b|\blocks?\b/i],
     ['size and growth', /\bgrow|\bcap\b/i],
-    ['text reaching GitHub, a path or a command', /\bwithoutSecrets\b|\bfilters?\b/i],
+    ['text reaching GitHub, a path or a command', /\bfilters?\b/i],
     ['a checkbox or doneWhen left unmet', /\bcheckbox|\bunmet\b|\bdoneWhen\b/i],
     ['a run of several steps that must still end', /\bseveral steps\b/i],
   ] as const) {
