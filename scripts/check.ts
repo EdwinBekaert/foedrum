@@ -78,9 +78,13 @@ const testCommand = (lcov: boolean): string[] => (lcov ? [...TEST_COMMAND, ...LC
 const fitTests = (tests: TestRun, lcov: boolean): TestRun =>
   tests.kind === 'some' ? withinCommandLine(tests, testCommand(lcov)) : tests;
 
+// What a run of the tests does with coverage, in the step's label and the line before it.
+const coverageOf = (lcov: boolean): string =>
+  lcov ? 'with its coverage in lcov.info' : 'without coverage';
+
 const testStep = (npmCli: string, given: TestRun, lcov: boolean): CheckStep[] => {
   const command = testCommand(lcov);
-  const coverage = lcov ? 'with its coverage in lcov.info' : 'without coverage';
+  const coverage = coverageOf(lcov);
   const tests = fitTests(given, lcov);
   switch (tests.kind) {
     case 'coverage':
@@ -127,14 +131,14 @@ export const checkSteps = (
 ];
 
 // The line that says which tests run, before the steps' output.
-const testsLine = (tests: TestRun): string => {
+const testsLine = (tests: TestRun, lcov: boolean): string => {
   switch (tests.kind) {
     case 'coverage':
       return '';
     case 'none':
       return 'No tests run here: CI runs them (npm run check -- --all).\n';
     case 'all':
-      return `Every test file runs, without coverage: ${tests.why}\n`;
+      return `Every test file runs, ${coverageOf(lcov)}: ${tests.why}\n`;
     case 'some':
       return tests.files.length === 0
         ? 'No test file reached by the change.\n'
@@ -272,7 +276,7 @@ export const runCheck = async ({
     return 1;
   }
   const tests: TestRun = noTests ? { kind: 'none' } : fitTests(await findTests(affected), lcov);
-  write(testsLine(tests));
+  write(testsLine(tests, lcov));
   const stepTimeoutMs = givenTimeoutMs ?? stepDeadlineMs(env, tests);
   // The runner kills a step's whole tree at the deadline or when the check is stopped. A runner
   // that rejects counts as a failed step, so the other steps are still waited for.
