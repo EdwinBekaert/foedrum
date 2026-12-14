@@ -7,7 +7,7 @@ import { MAX_CONFLICTS } from '../schemas/store.ts';
 import { mergeResults } from './base-merge.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import type { CommandLog } from './command-log.ts';
-import { type DriverEffects, repositoryOf } from './driver.ts';
+import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts';
@@ -16,6 +16,7 @@ import { openOf } from './pull-request.ts';
 import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-fix.ts';
 import { personsDraft } from './ready-for-review.ts';
 import { type Recipes, skippedByWhen } from './recipes.ts';
+import { repositoryOf } from './repository-of.ts';
 import { checkOf, plain, readingText, roundsText } from './status-comment.ts';
 
 /** What a merge-tree of a pull request's head and its base's tip came to. */
