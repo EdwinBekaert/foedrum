@@ -1,6 +1,7 @@
 # Target-repository issues: a work queue
 
 A team often shares a target repository while every member has a private Brewery, so several Breweries pick issues from one repository ([ADR 0043](../../adr/0043-target-repository-issues-as-a-work-queue-claimed-by-a-ref.md)).
+A bug report is such an issue too: it is claimed, assigned and labelled as any is, and routed to the Infection check by the Innkeeper or by `recipe:infection-check` ([bug reports](triage.md)).
 GitHub refuses to create a ref that exists, so the claim ref decides which Brewery takes an issue (`githubClaimHost`, `src/github/claims.ts`):
 
 ```mermaid

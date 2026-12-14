@@ -86,7 +86,7 @@ describe("a default recipe's guidance (ADR 0375)", () => {
     const offered = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'mash', 'nip'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip'],
     );
     for (const { name, description, guidance } of offered) {
       assert.match(description, /\S/, name);
@@ -117,7 +117,7 @@ describe("the recipes input carries each recipe's guidance (ADR 0375)", () => {
       /^- stout \(brew\): Brews a stout in one step and opens its pull request\.\n {2}Choose when: An order for a stout, poured in one repository\n {2}Not when: An order for a lager\n {2}Best used: With the stout named in the order\n/m,
     );
     // Every recipe offered gets its three lines, nip's among them.
-    assert.equal(text.match(/^ {2}Not when: /gm)?.length, 6, text);
+    assert.equal(text.match(/^ {2}Not when: /gm)?.length, 7, text);
   });
 });
 
@@ -128,6 +128,34 @@ describe("dry-hop in the Innkeeper's recipes (ADR 1510)", () => {
       text,
       /^- dry-hop \(brew\): Moves, rewrites or shares tests, or cleans up comments and docs, without changing what the code does\n {2}Choose when: No test can fail before the change: the order moves, rewrites or shares tests, or cleans up comments or docs, and changes nothing the code does\.\n {2}Not when: The order fixes a bug, adds or changes behaviour, adds a seam to the code, or refactors src\.\n/m,
     );
+  });
+});
+
+describe("infection-check in the Innkeeper's recipes", () => {
+  const guidanceOf = (name: string) => {
+    const loaded = valid(loadRecipes(defaults()));
+    const found = loaded.brewers.find('mash-in', 'innkeep')?.choices?.find((c) => c.name === name);
+    return found?.guidance ?? assert.fail(`${name} has no guidance`);
+  };
+
+  it('is offered for a report that something is wrong that nobody has confirmed, not for a known cause', () => {
+    const { chooseWhen, notWhen } = guidanceOf('infection-check');
+    assert.match(chooseWhen, /report/);
+    assert.match(chooseWhen, /confirm/);
+    assert.match(notWhen, /cause/);
+  });
+
+  it('lists infection-check with its guidance in the recipes input', () => {
+    const text = innkeeperRecipes(valid(loadRecipes(defaults())));
+    assert.match(
+      text,
+      /^- infection-check \(brew\): .+\n {2}Choose when: .+\n {2}Not when: .+\n {2}Best used: .+\n/m,
+    );
+  });
+
+  it('is named by the notWhen of nip and of deep-brew, for such a report', () => {
+    assert.match(guidanceOf('nip').notWhen, /infection-check/);
+    assert.match(guidanceOf('deep-brew').notWhen, /infection-check/);
   });
 });
 

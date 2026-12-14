@@ -15,7 +15,7 @@
 
 Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in a control repository (*the Brewery*); Foedrum runs it through a pipeline you define (*a Recipe*) made of specialised agents (*Brewers*), and delivers a pull request in the target repository — with quality gates, budgets, and a promise: **a batch is never silently stuck.**
 
-> 🚧 **Status: early development.** Milestones M1 (First pour) to M4 (Blind tasting) are done: an issue in a Brewery goes to a pull request end to end through the default recipes (Nip, Mash, Deep-mash and Deep-brew), with `foedrum serve`, `foedrum brew` and the Claude Code plugin, and M4 added measuring brewers and models on the tasting room (the Flight, its reports, and tasting suggestions in `foedrum doctor`). M5 (Strong ales), larger recipes at scale and triage of target-repository issues, is next. Foedrum is not on npm yet. See [M1's "See it"](docs/milestones/m1.md#see-it), and what comes next in [ROADMAP.md](ROADMAP.md).
+> 🚧 **Status: early development.** Milestones M1 (First pour) to M4 (Blind tasting) are done: an issue in a Brewery goes to a pull request end to end through the default recipes (Nip, Mash, Deep-mash and Deep-brew), with `foedrum serve`, `foedrum brew` and the Claude Code plugin, and M4 added measuring brewers and models on the tasting room (the Flight, its reports, and tasting suggestions in `foedrum doctor`). M5 (Strong ales), larger recipes at scale and the Infection check of claimed bug reports, is next. Foedrum is not on npm yet. See [M1's "See it"](docs/milestones/m1.md#see-it), and what comes next in [ROADMAP.md](ROADMAP.md).
 
 ## Requirements
 
