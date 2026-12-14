@@ -156,6 +156,11 @@ describe('the comment of the release of a report closed by its verdict (order #1
     assert.deepStrictEqual(lines.slice(-3), [`- ${evidence[1]}`, '', reopenLine]);
   });
 
+  it('leaves a blank line between the plain words and the evidence heading, so the heading is no part of the sentence', () => {
+    const body = bodyOf({ verdict: 'duplicate', evidence });
+    assert.ok(body.includes(`This looks like a duplicate.\n\nEvidence:\n- ${evidence[0]}`), body);
+  });
+
   // What stays as it is: the evidence is cleaned and cut to its limit already.
 
   it('shows a line of evidence cut at its limit, whole characters only: regression test', () => {

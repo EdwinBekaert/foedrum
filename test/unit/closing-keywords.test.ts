@@ -13,6 +13,10 @@ describe('withoutClosingKeywords', () => {
     assert.equal(withoutClosingKeywords('closes closes #3'), '#3');
   });
 
+  it('removes a keyword glued to its issue reference, which GitHub reads as a closing keyword', () => {
+    assert.equal(withoutClosingKeywords('see closes#5 here'), 'see #5 here');
+  });
+
   it('keeps a keyword that no issue reference follows: regression test', () => {
     assert.equal(withoutClosingKeywords('it closes the loop'), 'it closes the loop');
   });
