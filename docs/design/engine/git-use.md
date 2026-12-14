@@ -15,7 +15,7 @@ Each life of the Cellar starts the state branch with `git ls-remote --exit-code 
 The first batch, `1-1`, is the first two lives: the one killed mid-attempt and the restart that takes it to on tap.
 A git process belongs to a step when its argv or its repository folder names the attempt: `…/attempts/1-1/<step>/<n>`, or the branch `foedrum/1-1/<step>/<n>`.
 Every other process is the driver's: the state branch, an attempt's start and end, a brewer's prompt inputs, the checks, the base merge, the push and the cleanup.
-The trace does not mark a driver's pass; where this page says one pass, the attempts started one after another in one `driveBatch` (`src/engine/driver.ts:1324`), which loops over every due step, or the calls of one effect.
+The trace does not mark a driver's pass; where this page says one pass, the attempts started one after another in one `driveBatch` in `src/engine/driver.ts`, which loops over every due step, or the calls of one effect.
 The counts are of git processes Foedrum and the demo started; the 768 processes git started itself (`receive-pack`, `pack-objects`, `maintenance` and the like) are left out.
 
 Each call site was found by its argv's shape in `src/`.

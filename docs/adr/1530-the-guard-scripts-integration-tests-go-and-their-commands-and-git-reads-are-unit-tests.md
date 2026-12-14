@@ -1,6 +1,6 @@
 # 1530. The guard scripts' integration tests go, and their commands and git reads are unit tests
 
-Date: 2026-12-06 · Status: Accepted · Amends [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (`test/integration/check-test-layers.test.ts` as the test of the guard's command) and [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (`affectedInCheckout` as the reader of the change)
+Date: 2026-12-06 · Status: Accepted · Amends [0086](0086-the-test-layer-guard-refuses-integration-tests-that-can-start-the-real-gh.md) (`test/integration/check-test-layers.test.ts` as the test of the guard's command) and [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (`affectedInCheckout` as the reader of the change) · Amended by [1848](1848-the-secret-scan-looks-its-commits-up-through-the-process-runner.md)
 
 ## Context
 Seven files started the development scripts as node child processes: `check-deps`, `check-adr-numbers`, `check-test-layers`, `secret-scan`, `affected-tests` and `instruction-sizes` in `test/integration/`, and `check-house-yeast-rules`.
