@@ -190,7 +190,7 @@ answer takes, by the stop the batch waits at:
   verdict     foedrum answer <issue> brew [--note "<text>"]
               foedrum answer <issue> close
 
-Every command takes --via <plugin|terminal> but serve: the surface its events record.
+Every command takes --via <plugin|terminal> and --as <name> but serve: the surface its events record, and who typed it for the user.
 
 Copyright (C) 2026 Edwin Bekaert. AGPL-3.0, no warranty.
 Source: https://github.com/EdwinBekaert/foedrum
