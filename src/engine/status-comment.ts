@@ -1711,6 +1711,8 @@ export const renderStatus = (
   login?: string,
   /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
   remedies: readonly Remedy[] = [],
+  /** The proof branch on the code host, whose folder a Lab tech's step links. */
+  _proofUrl?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {

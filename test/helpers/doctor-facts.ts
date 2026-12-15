@@ -25,6 +25,7 @@ const linuxTools: Record<ToolName, ToolRun | undefined> = {
     '/usr/bin/slirp4netns',
     'slirp4netns version 1.2.1\ncommit: 09e31e92fa3d2a1d3ca261adaf7a2c1d3a1b4c5d\nlibslirp: 4.7.0\nSLIRP_CONFIG_VERSION_MAX: 4\nlibseccomp: 2.5.5\n',
   ),
+  'agent-browser': ran('/usr/local/bin/agent-browser', 'agent-browser 0.39.2\n'),
 };
 
 /**
@@ -62,6 +63,10 @@ export const windows: DoctorFacts = {
     socat: undefined,
     pasta: undefined,
     slirp4netns: undefined,
+    'agent-browser': ran(
+      'C:\\Users\\brewer\\AppData\\Roaming\\npm\\agent-browser.cmd',
+      '0.39.2\r\n',
+    ),
   },
   jobObject: { exitCode: 0, output: '' },
   github: loggedIn('github.com', "'C:\\Program Files\\GitHub CLI\\gh.exe'"),

@@ -534,6 +534,11 @@ export const wireDriver = async (
             state,
             store,
             shelf: { shelve, dates, drop },
+            proof: {
+              drop: async () => {
+                throw new Error('not implemented');
+              },
+            },
             issueState: marks.issueState,
             // The Brewery's .foedrum/tmp, beside its store.
             temporary: join(dirname(setup.store), 'tmp'),

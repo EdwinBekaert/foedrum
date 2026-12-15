@@ -43,7 +43,8 @@ export type ToolName =
   | 'bwrap'
   | 'socat'
   | 'pasta'
-  | 'slirp4netns';
+  | 'slirp4netns'
+  | 'agent-browser';
 
 /** A tool found on PATH, and what its version command answered. */
 export interface ToolRun {

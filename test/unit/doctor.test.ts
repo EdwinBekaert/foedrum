@@ -370,6 +370,36 @@ describe('credentialHelpersFor', () => {
   });
 });
 
+describe('diagnose: agent-browser, which the Lab tech needs (ADR 1879)', () => {
+  const aboutIt = (facts: DoctorFacts) =>
+    diagnose(facts).problems.filter(({ what }) => what.includes('agent-browser'));
+
+  it('says an optional problem when agent-browser is not found, with its install on one line', () => {
+    const [problem, ...more] = aboutIt(linux({ 'agent-browser': undefined }));
+    assert.equal(more.length, 0);
+    assert.equal(problem?.required, false);
+    assert.match(problem?.what ?? '', /^agent-browser not found/);
+    assert.match(problem?.fix ?? '', /^install .*agent-browser/);
+    assert.doesNotMatch(problem?.fix ?? '', /\n/);
+  });
+
+  it('says it on Windows and macOS too', () => {
+    const noBrowser = { 'agent-browser': undefined };
+    assert.equal(aboutIt({ ...windows, tools: { ...windows.tools, ...noBrowser } }).length, 1);
+    assert.equal(aboutIt({ ...macos, tools: { ...macos.tools, ...noBrowser } }).length, 1);
+  });
+
+  it('says nothing about agent-browser when it is there', () => {
+    assert.deepEqual(aboutIt(linux()), []);
+  });
+
+  it('stays ok without agent-browser: only a Lab tech step needs it', () => {
+    const facts = linux({ 'agent-browser': undefined });
+    assert.equal(diagnose(facts).ok, true);
+    assert.deepEqual(required(facts), []);
+  });
+});
+
 describe('githubHostOfConfig', () => {
   it("names the host of foedrum.jsonc's githubApi, else github.com", () => {
     const config = (githubApi?: string) =>

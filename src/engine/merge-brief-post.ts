@@ -82,6 +82,8 @@ export interface MergeBriefEffectsOptions {
   redProof?: (recipe: string) => string | undefined;
   /** The GitHub login gh uses, which the brief names for who answered; none says "a person". */
   login?: string;
+  /** The proof branch on the code host, whose files the Lab tech's proof links; none links none. */
+  proofUrl?: string;
 }
 
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */

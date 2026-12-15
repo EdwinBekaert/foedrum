@@ -14,6 +14,7 @@ import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
+import type { ProofShelf } from './proof.ts';
 import type { Recipe, RecipeAction, Recipes } from './recipes.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -42,6 +43,8 @@ export interface RackActionsOptions {
   state(): State;
   store: Pick<EventStore, 'forget'>;
   shelf: ArchiveShelf;
+  /** The Lab tech's proof branch, whose folders go with the archive's. */
+  proof: ProofShelf;
   /** Whether an issue is open, closed or gone, read once per issue in each run. */
   issueState(
     repo: string,

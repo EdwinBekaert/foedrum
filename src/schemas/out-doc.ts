@@ -601,3 +601,39 @@ export const mutantsOf = (output: unknown): readonly MutantEdit[] | undefined =>
   const read = MutantsOutDoc.safeParse(output);
   return read.success && read.data.status === 'done' ? read.data.mutants : undefined;
 };
+
+/** The name of the Lab tech's out doc schema (`output.schema`, ADR 1879): the default Lab tech's. */
+export const LAB_TECH = 'labTech';
+
+/** The most claims a walk-through lists, and the longest claim, note and file path of one. */
+export const MOST_CLAIMS = 20;
+export const MAX_CLAIM = 300;
+export const MAX_PROOF_PATH = 300;
+/** The longest a walk-through's video runs, in seconds. */
+export const MOST_VIDEO_SECONDS = 60;
+
+/** What the Lab tech saw of one claim of the change's description. */
+export interface LabTechClaim {
+  claim: string;
+  verdict: 'seen' | 'not-seen';
+  before?: string;
+  after?: string;
+  note?: string;
+}
+
+/** What a Lab tech reported: model text, untrusted. */
+export interface LabTechReport {
+  mode: 'browser' | 'text';
+  claims: readonly LabTechClaim[];
+  video?: { file: string; seconds: number };
+}
+
+/** The out doc of a brewer whose schema is `labTech`: the contract's, with the walk-through's claims. */
+export const LabTechOutDoc: z.ZodType<ReadOutDoc> = z.custom<ReadOutDoc>(() => {
+  throw new Error('not implemented');
+});
+
+/** The report of an attempt's `output` when a Lab tech wrote it and was done; else undefined. */
+export const labTechOf = (_output: unknown): LabTechReport | undefined => {
+  throw new Error('not implemented');
+};

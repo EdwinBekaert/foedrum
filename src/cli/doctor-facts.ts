@@ -32,6 +32,7 @@ const VERSION_ARGS: Readonly<Record<ToolName, readonly string[]>> = {
   socat: ['-V'],
   pasta: ['--version'],
   slirp4netns: ['--version'],
+  'agent-browser': ['--version'],
 };
 
 // A version command answers at once; one that hangs must not hold doctor up.
@@ -161,7 +162,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     platform: shell.platform,
     kernelRelease: shell.kernelRelease,
     node: shell.node,
-    tools: { npm, git, gh, claude, bwrap, socat, pasta, slirp4netns },
+    tools: { npm, git, gh, claude, bwrap, socat, pasta, slirp4netns, 'agent-browser': undefined },
     github: { host, login, credentials },
     // Found on PATH, never run: starting it would hold the machine awake.
     keepAwake: awakeMechanism({
