@@ -12,7 +12,7 @@ import { TASTING_DAYS } from './tasting-suggestions.ts';
 /** The label of the issue serve opens, which the intake routes to the rack recipe. */
 export const RACK_LABEL = 'recipe:rack';
 
-/** The recipe that learns from the batches, and the label of the issue serve opens for it. */
+/** The recipe that learns from the batches, and the label of its issues, which a schedule opens. */
 const LEARNING_RECIPE = 'repitch';
 export const LEARNING_LABEL = `recipe:${LEARNING_RECIPE}`;
 
