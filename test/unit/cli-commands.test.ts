@@ -1469,17 +1469,7 @@ describe('foedrum: commands that change state', () => {
 
     it('refuses a name that is not one word of the allowed characters, and appends nothing', async () => {
       const before = lastId();
-      const bad = [
-        '',
-        'two words',
-        ' lead',
-        'a/b',
-        'a:b',
-        'a,b',
-        'né',
-        'a\nb',
-        'a b as c',
-      ];
+      const bad = ['', 'two words', ' lead', 'a/b', 'a:b', 'a,b', 'né', 'a\nb', 'a b as c'];
       for (const name of bad) {
         for (const argv of [
           ['cancel', '23', '--as', name],
