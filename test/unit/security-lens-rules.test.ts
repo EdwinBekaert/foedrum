@@ -153,6 +153,35 @@ describe('the security lens asks for the impact in one line (order #1331)', () =
   });
 });
 
+describe('the four-part test leaves out the classes that need no attacker (review of #1884)', () => {
+  const reporting = sectionOf(text, 'Reporting');
+  const scope = lineWith(reporting, /attacker-controlled input/i, /not a finding/i);
+
+  it('says secrets, supply chain, data exposure and text on its way out are findings with no attacker needed', () => {
+    assert.ok(scope, 'no line gives the four-part test');
+    for (const name of ['Secrets', 'Supply chain', 'Data exposure', 'Model or person text']) {
+      assert.ok(scope.includes(`**${name}`), `the line does not name ${name}`);
+    }
+    assert.match(scope, /no attacker needed/i);
+  });
+
+  it('says the second-defence note is the one exception to the four-part test', () => {
+    const line = lineWith(reporting, /second defen[cs]e/i, /\bexception\b/i, /\bminor\b/);
+    assert.ok(line, 'the second-defence line does not say it is the exception and `minor`');
+  });
+
+  it('says the tasting page keeps the same limit on the four-part test', () => {
+    const line = lineWith(
+      tastingDoc.split('\n'),
+      /security/i,
+      /attacker-controlled/i,
+      /no attacker needed/i,
+      /one exception/i,
+    );
+    assert.ok(line, 'no line for the security lens limits the four-part test');
+  });
+});
+
 describe('the tasting page says what the security lens looks for and how it judges (order #1331)', () => {
   const lines = tastingDoc.split('\n');
   const security = lines.find((line) =>

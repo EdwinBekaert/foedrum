@@ -53,9 +53,9 @@ General logic errors and missing deadlines (correctness); portability (cross-pla
 
 Report only what you can tie to specific lines of the change, with a concrete attack or failure: who controls which input, what they send, and what happens.
 
-A finding needs an attacker-controlled input, a path from it to the flaw, no defence on that path and an effect that matters; a case missing any of the four is not a finding (growth with no cap under **Resource exhaustion** is judged by that rule instead).
+Where an attacker sends input (command execution, prompt injection, paths, validation, access control, request forgery, cross-site scripting, deserialization, races, Actions injection, resource exhaustion), a finding needs an attacker-controlled input, a path from it to the flaw, no defence on that path and an effect that matters; a case missing any of the four is not a finding. **Secrets**, **Supply chain**, **Data exposure** and **Model or person text on its way out** are findings when the change does what their paragraph names, with no attacker needed, and growth with no cap is judged by its own rule.
 
-A second defence missing where the first already stops the attack is a hardening note, `minor` and never blocking.
+The one exception to that test: a second defence missing where the first already stops the attack is reported as a hardening note, `minor` and never blocking.
 
 Start each finding's text with its impact in one line: what an attacker gets.
 
