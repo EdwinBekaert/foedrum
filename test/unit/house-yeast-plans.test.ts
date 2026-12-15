@@ -27,7 +27,7 @@ import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
 const loaded = loadRecipes({
   ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
-  brewers: [{ path: 'brewers/scribe.md', text: brewerText('scribe') }],
+  brewers: [{ path: 'brewers/note-taker.md', text: brewerText('note-taker') }],
   recipes: [
     {
       path: 'recipes/amber.jsonc',
@@ -35,7 +35,7 @@ const loaded = loadRecipes({
         'amber',
         [
           brewerStep('implement', 'cellarman'),
-          brewerStep('note', 'scribe'),
+          brewerStep('note', 'note-taker'),
           brewerStep('correctness', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 1 },
