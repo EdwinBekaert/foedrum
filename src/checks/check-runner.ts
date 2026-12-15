@@ -409,8 +409,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
-  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round;
-  // any other end of the step forgets it, so a later round measures the text as it is then.
+  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round.
+  // An attempt that read no result (the comparison failed, the step was cancelled) leaves it for the
+  // retry; any other end forgets it, so a later round measures the text as it is then (ADR 1770).
   const sentBack = new Map<string, MeasuredText>();
 
   /** One attempt of a measuring step: no command of the repository's runs. */
@@ -432,7 +433,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     );
     if (ending.kind === 'failed' && measuring?.kind === 'measured') {
       sentBack.set(batchId, measuring);
-    } else {
+    } else if (measuring !== undefined) {
       sentBack.delete(batchId);
     }
     return { ending };

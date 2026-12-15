@@ -183,7 +183,8 @@ const measuredOf = (
 /**
  * Measures the change: stops on a file that is no text a model reads, skips when no case is
  * steered, and otherwise runs the old and the new text on the steered cases and reports. With
- * `before`, only the cases it missed are measured again, with the new text.
+ * `before`, only the cases it missed are measured again, with the new text, and the cases of a
+ * lens it did not measure with both.
  */
 export const measureText = async (
   { changed, keys, runs, before }: TextMeasureInput,
@@ -197,22 +198,29 @@ export const measureText = async (
       reason: 'the batch changed files that are no text a model reads, so it is no batch of text',
     };
   }
-  if (before !== undefined) {
-    if (before.missed.length === 0) return before;
-    const steered = Object.entries(keys).filter(([name]) => before.cases.includes(name));
-    const again = await compare({ version: 'new', cases: before.missed, runs, blinded: true });
-    const kept = before.records.new.filter(({ setup }) => !before.missed.includes(setup));
-    return measuredOf(steered, { old: before.records.old, new: [...kept, ...again] }, runs);
-  }
   const lenses = new Set(changed.flatMap((file) => LENS_FILE.exec(file)?.slice(1, 2) ?? []));
   const steered = casesOf(keys, lenses);
   if (steered.length === 0) {
     return { kind: 'skipped', reason: 'no cases: the changed text steers no escaped case' };
   }
-  const cases = steered.map(([name]) => name);
-  const old = await compare({ version: 'old', cases, runs, blinded: true });
-  const text = await compare({ version: 'new', cases, runs, blinded: true });
-  return measuredOf(steered, { old, new: text }, runs);
+  // The brewer's round may have edited another lens: the cases of one the first round did not
+  // measure get both versions, and the others the new text only, where the first round missed them.
+  const names = steered.map(([name]) => name);
+  const added = names.filter((name) => !before?.cases.includes(name));
+  const again =
+    before === undefined
+      ? names
+      : names.filter((name) => before.missed.includes(name) || added.includes(name));
+  const old =
+    added.length === 0 ? [] : await compare({ version: 'old', cases: added, runs, blinded: true });
+  const text =
+    again.length === 0 ? [] : await compare({ version: 'new', cases: again, runs, blinded: true });
+  const kept = (before?.records.new ?? []).filter(({ setup }) => !again.includes(setup));
+  return measuredOf(
+    steered,
+    { old: [...(before?.records.old ?? []), ...old], new: [...kept, ...text] },
+    runs,
+  );
 };
 
 export interface TextMeasureDeps {
