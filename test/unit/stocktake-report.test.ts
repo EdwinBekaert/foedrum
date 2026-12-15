@@ -8,7 +8,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type ReportFinding, stocktakeReport } from '../../src/engine/stocktake.ts';
 
-const commit = 'c'.repeat(40);
+// The commit is 40 characters, built at run time; the folder and the file name its first 12, since
+// the Brewery's push reads a full sha as a key, and the comment names it in full.
+const SHORT = '0123456789ab';
+const commit = [SHORT, 'cdef'.repeat(7)].join('');
 const isCommit = (sha: string): boolean => sha === commit;
 const LENSES = ['diff/correctness', 'diff/security'];
 
@@ -156,7 +159,7 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
   it('writes the file for the repository, the commit and the lenses that ran', () => {
     const filed = fileOf([finding()]);
     assert.equal(filed.repo, 'acme/api');
-    assert.equal(filed.commit, commit);
+    assert.equal(filed.commit, SHORT);
     assert.deepEqual(filed.lenses, LENSES);
   });
 });
@@ -164,8 +167,16 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
 describe('stocktakeReport: the folder is named for the repository and the commit (#1888)', () => {
   it('puts the findings file in one folder per repository and commit, for #1881 to find', () => {
     const report = reportOf([finding()]);
-    assert.equal(report.folder, `acme.api-${commit}`);
-    assert.equal(report.findingsPath, `acme.api-${commit}/findings.json`);
+    assert.equal(report.folder, `acme.api-${SHORT}`);
+    assert.equal(report.findingsPath, `acme.api-${SHORT}/findings.json`);
+  });
+
+  it('keeps a full commit sha out of the folder, the path and the file, which the push scan reads as a key', () => {
+    const report = reportOf([finding()]);
+    for (const text of [report.folder, report.findingsPath, report.findingsText]) {
+      assert.ok(!text.includes(commit), text);
+      assert.doesNotMatch(text, /\b[0-9a-f]{32,}\b/i);
+    }
   });
 
   it('gives another repository, or another commit, a folder of its own', () => {

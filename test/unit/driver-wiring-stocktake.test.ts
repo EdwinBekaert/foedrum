@@ -17,13 +17,16 @@ import type { LearningWorktree } from '../../src/engine/learning-pull-requests.t
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { AUDITS_BRANCH } from '../../src/engine/stocktake.ts';
-import { findSecrets } from '../../src/formats/secrets.ts';
+import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeWorktrees, type WorktreeCall } from '../helpers/fake-worktrees.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
-const TIP = '5'.repeat(40);
+// The tip is built at run time; the findings file's folder names its first 12 characters, since the
+// Brewery's push reads a full sha as a key.
+const SHORT_TIP = 'abcdef012345';
+const TIP = [SHORT_TIP, '6789'.repeat(7)].join('');
 const AUDIT_COMMIT = '6'.repeat(40);
 
 const finding = {
@@ -80,25 +83,26 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       progress: () => undefined,
     };
     const written: ChangedFile[] = [];
+    const messages: string[] = [];
     const pushed: string[] = [];
     const worktree: LearningWorktree = {
       open: async (branch) => `/audits/${branch}`,
       write: async (_path, files) => {
         written.push(...files);
       },
-      commit: async () => AUDIT_COMMIT,
+      commit: async (_path, message) => {
+        messages.push(message);
+        return AUDIT_COMMIT;
+      },
     };
     const push = fakeBranchPush({
-      // The Brewery's clone holds no commit of the repository read, so the scan reads the findings
-      // file's sha as a long hexadecimal string, as the real scan does.
+      // The Brewery's clone holds no commit of the repository read, so the scan reads a full sha in
+      // the message, a path or the findings file as a long hexadecimal string, as the real scan does.
       secretScan: async (_from, to) =>
-        written.flatMap(({ path, text }) =>
-          findSecrets(text, () => false).map(({ kind, line }) => ({
-            commit: to,
-            place: path,
-            line,
-            kind,
-          })),
+        auditsScan(
+          to,
+          messages.join('\n'),
+          Object.fromEntries(written.map(({ path, text }) => [path, text])),
         ),
       push: async (commit, branch) => {
         pushed.push(`${commit} ${branch}`);
@@ -146,12 +150,14 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.deepEqual(pushed, [`${AUDIT_COMMIT} ${AUDITS_BRANCH}`]);
     assert.deepEqual(
       written.map(({ path }) => path),
-      [`acme.web-${TIP}/findings.json`],
+      [`acme.web-${SHORT_TIP}/findings.json`],
     );
     const comments = api.comments.get('acme/brewery#12') ?? [];
     const report = comments.filter(({ body }) => body.includes('Stocktake of `acme/web`'));
     assert.equal(report.length, 1, comments.map(({ body }) => body).join('\n---\n'));
     assert.match(report[0]?.body ?? '', /WHAT-wired/);
+    // The comment is not scanned by the push: it names the commit in full.
+    assert.ok((report[0]?.body ?? '').includes(TIP), report[0]?.body);
   });
 
   it('blocks the report step and pushes nothing where the shell gives no clone of the Brewery', async () => {

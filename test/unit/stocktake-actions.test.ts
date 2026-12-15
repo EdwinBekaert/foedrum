@@ -1,5 +1,5 @@
 // The report action of the stocktake recipe (#1888): the findings file is committed to the
-// Brewery's branch `foedrum/audits`, in the folder of the repository and the commit, and pushed, and
+// Brewery's branch `foedrum/audits/stocktake`, in the folder of the repository and the commit, and pushed, and
 // the report is commented on the Brewery issue, each a ledger effect found by its key. Nothing is
 // written to the repository the stocktake read. Through the driver's own loop on a fake worktree,
 // a fake push and a fake code host: no process starts.
@@ -23,9 +23,9 @@ import {
   type StocktakeActionsOptions,
   stocktakeActions,
 } from '../../src/engine/stocktake-actions.ts';
-import { findSecrets } from '../../src/formats/secrets.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -34,10 +34,13 @@ const batchId = '100-1';
 const stepId = 'report';
 const BREWERY = 'acme/brewery';
 const AUDITS = AUDITS_BRANCH;
-const commit = 'c'.repeat(40);
-const folder = `acme.api-${commit}`;
+// The commit the stocktake read is 40 characters; the Brewery's push reads that as a key, so the
+// folder, the file and the commit message name its first 12 (built at run time, a long hex string).
+const SHORT = '0123456789ab';
+const commit = [SHORT, 'cdef'.repeat(7)].join('');
+const folder = `acme.api-${SHORT}`;
 const filePath = `${folder}/findings.json`;
-const OLDER = `acme.web-${'e'.repeat(40)}/findings.json`;
+const OLDER = `acme.web-${'e'.repeat(12)}/findings.json`;
 
 const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   lens: 'diff/correctness',
@@ -107,19 +110,14 @@ const world = (scans = true) => {
   };
 
   /**
-   * Scans the files of the commit as the real scan does: by what looks like a secret in them. The
-   * real scan asks the Brewery's clone, which holds no commit of the repository the stocktake read,
-   * so the commit the findings file names is a long hexadecimal string to it, not a commit.
+   * Scans the commit as the real scan does: its message, the paths it adds and their lines. The
+   * Brewery's clone holds no commit of the repository the stocktake read, so a full sha there is a
+   * long hexadecimal string to it, not a commit.
    */
-  const scan = async (_from: string, to: string) =>
-    Object.entries(commits.get(to)?.files ?? {}).flatMap(([place, text]) =>
-      findSecrets(text, () => false).map(({ kind, line }) => ({
-        commit: to,
-        place,
-        line,
-        kind,
-      })),
-    );
+  const scan = async (_from: string, to: string) => {
+    const made = commits.get(to);
+    return made === undefined ? [] : auditsScan(to, made.message, made.files);
+  };
 
   const push = fakeBranchPush({
     commit: async (revision) => heads.get(revision.replace(/^refs\/heads\//, '')) ?? revision,
@@ -207,7 +205,7 @@ const filedIn = (fakes: World) => {
   const [push] = fakes.pushes;
   const made = fakes.commits.get(push?.commit ?? '') ?? assert.fail('no commit was pushed');
   const text = made.files[filePath] ?? assert.fail(`the commit holds no ${filePath}`);
-  return { made, filed: JSON.parse(text) as { findings: ReportFinding[] } };
+  return { made, filed: JSON.parse(text) as { commit: string; findings: ReportFinding[] } };
 };
 
 describe('the stocktake report action: the findings file (#1888)', () => {
@@ -253,6 +251,19 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     const { message } = filedIn(fakes).made;
     assert.match(message, /\S/);
     assert.doesNotMatch(message, /co-authored-by|generated with/i);
+  });
+
+  it('names the commit it read by its first 12 characters in the commit message, the file and the folder, never in full', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    const { made, filed } = filedIn(fakes);
+    assert.ok(made.message.includes(SHORT), made.message);
+    assert.ok(!made.message.includes(commit), made.message);
+    assert.equal(filed.commit, SHORT);
+    assert.deepEqual(fakes.written, [filePath]);
   });
 
   it('writes the file with no finding too, so the audit of a clean repository is on the branch', async () => {
@@ -307,6 +318,15 @@ describe('the stocktake report action: the comment on the Brewery issue (#1888)'
     assert.equal(comment?.issue, 100);
     assert.match(comment?.body ?? '', /WHAT-kept/);
     assert.doesNotMatch(comment?.body ?? '', /WHAT-refuted/);
+  });
+
+  it('names the commit in full in the comment, which the push does not scan', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    assert.ok((fakes.comments[0]?.body ?? '').includes(commit), fakes.comments[0]?.body);
   });
 
   it('marks the comment with the key of its effect, so a run that was killed finds it', async () => {
