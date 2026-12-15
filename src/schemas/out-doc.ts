@@ -257,7 +257,7 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
 
 /**
  * The names of a Stocktaker's and of its sceptic's out doc schema (`output.schema`): a Stocktaker
- * reads a whole code base, not a change, so it gives no verdict and holds nothing up
+ * reads the code as it stands, not a change, so it gives no verdict and holds nothing up
  * (docs/design/recipes/tasting.md).
  */
 export const STOCKTAKING = 'stocktaking';

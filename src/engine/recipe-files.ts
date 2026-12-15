@@ -50,7 +50,7 @@ interface FilesByKind {
 
 /**
  * The Brewery's recipe files (`recipes/*.jsonc`), brewer files (`brewers/*.md`) and lens files
- * (`lenses/diff/*.md`, `lenses/plan/*.md`, `lenses/code/*.md`), and Foedrum's own defaults, each by its path in
+ * (`lenses/diff/*.md`, `lenses/plan/*.md`), and Foedrum's own defaults, each by its path in
  * `defaults/`.
  */
 export interface BreweryFiles extends FilesByKind {
@@ -70,7 +70,7 @@ export interface RecipeChoice {
 
 /** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
-  /** Its folder and file name: `diff/<name>`, `plan/<name>` or `code/<name>`. */
+  /** Its folder and file name: `diff/<name>` or `plan/<name>`. */
   name: string;
   /** The file it was read from: `lenses/<folder>/<name>.md` or `defaults/lenses/<folder>/<name>.md`. */
   path: string;
@@ -90,7 +90,7 @@ export interface StepBrewer {
   instructions: string;
   /** The lenses its inputs name, by name. */
   lenses?: ReadonlyMap<string, Lens>;
-  /** On a Taster's or Stocktaker's step: the lens it reads through, `diff/<name>`, `plan/<name>` or `code/<name>`. */
+  /** On a Taster's or Stocktaker's step: the lens it reads through, `diff/<name>` or `plan/<name>`. */
   lens?: string;
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
@@ -548,29 +548,26 @@ function runnableStep(
 /** Whether `brewer` is a Taster: it answers with findings and a verdict. */
 const isTaster = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === TASTING;
 
-/** Whether `brewer` is a Stocktaker: it reads a whole code base through a `code/` lens and gives no verdict. */
+/** Whether `brewer` is a Stocktaker: it reads the code as it stands, through a `diff/` lens, and gives no verdict. */
 const isStocktaker = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === STOCKTAKING;
 
 /** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0313). */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
 
-/** The folder of the lenses that read a code base, which only a Stocktaker's step names. */
-const CODE_FOLDER = 'code/';
-
 /**
- * Why the lens of a Stocktaker's `step` cannot load: it names one `code/` lens, which the step gives
+ * Why the lens of a Stocktaker's `step` cannot load: it names one `diff/` lens, which the step gives
  * its brewer as the input `lens`.
  */
 function unstocked(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   const id = stepId(step);
   if (step.lens === undefined) {
     return [
-      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the code/ lens it reads the code through (ADR 0143)`,
+      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the diff/ lens it reads the code through (ADR 0143)`,
     ];
   }
-  if (!step.lens.startsWith(CODE_FOLDER)) {
+  if (!step.lens.startsWith('diff/')) {
     return [
-      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/code/ (ADR 0143)`,
+      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/diff/ (ADR 0143)`,
     ];
   }
   return brewer.inputs.some(({ name }) => name === LENS_INPUT)
@@ -582,7 +579,7 @@ function unstocked(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
 
 /**
  * Why the lens and blocking flag of `step` cannot load with `brewer`: a lens only on a Taster's
- * step, which needs one of diff/ or plan/, or on a Stocktaker's, which needs one of code/; and
+ * step, which needs one of diff/ or plan/, or on a Stocktaker's, which needs one of diff/; and
  * blocking only on a Taster's or on Brett's, whose survivors then block it.
  */
 function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
@@ -619,13 +616,6 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
     return [
       `step "${id}" has the Taster "${brewer.name}" and no "lens": name the lens it reviews through (ADR 0161)`,
     ];
-  }
-  const code = lensesOf(step).filter((lens) => lens.startsWith(CODE_FOLDER));
-  if (code.length > 0) {
-    return code.map(
-      (lens) =>
-        `step "${id}" names the lens "${lens}", which reads a code base, but its brewer "${brewer.name}" is a Taster: a Taster reviews a lens of lenses/diff/ or lenses/plan/ (ADR 0143)`,
-    );
   }
   if (brewer.inputs.some(({ name }) => name === LENS_INPUT)) {
     return [
@@ -1436,12 +1426,17 @@ function listSteps(
 /**
  * Why a lens of a step in `order` is in the wrong folder (ADR 0143): a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
- * same. A `code/` lens reviews neither: whether its step may name it is the brewer's to say.
+ * same. A Stocktaker's step reviews no change or plan, only reads the code through its diff/ lens,
+ * wherever it stands.
  */
-function misfolded(order: readonly Step[], commits: (step: Step) => boolean): string[] {
+function misfolded(
+  order: readonly Step[],
+  commits: (step: Step) => boolean,
+  stocktakes: (step: Step) => boolean,
+): string[] {
   return order.flatMap((step, at) => {
-    if (!('brewer' in step)) return [];
-    const named = lensesOf(step).filter((lens) => !lens.startsWith(CODE_FOLDER));
+    if (!('brewer' in step) || stocktakes(step)) return [];
+    const named = lensesOf(step);
     const committed = order.slice(0, at).find(commits);
     const reviews = committed === undefined ? 'plan' : 'diff';
     const since =
@@ -1720,8 +1715,12 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
         brewerOf(name)?.guards.includes('testMapOnly') === true
       );
     };
+    const stocktakes = (step: Step): boolean => {
+      const name = stepBrewerName(step);
+      return name !== undefined && brewerOf(name)?.output.schema === STOCKTAKING;
+    };
     const refused = [
-      ...misfolded(order, commits),
+      ...misfolded(order, commits, stocktakes),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),

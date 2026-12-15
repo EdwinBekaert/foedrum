@@ -68,7 +68,7 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 | Cellarman | Implementation |
 | Finer | Simplifying the change before the checks and reviews (`finer-fine`); in Dry-hop, polishing: doing an order that keeps what the code does (`finer-polish`, [ADR 1510](adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)) |
 | Taster | Review through its step's lens, or several lenses together |
-| Stocktaker | Takes stock of a whole code base through its step's one `code/` lens and gives findings with no verdict, in a parallel group that needs no `onFindings` ([ADR 0625b](adr/0625b-a-code-lens-folder-and-a-stocktaker-group-with-no-route.md)) |
+| Stocktaker | Takes stock of the code as it stands through its step's one `diff/` lens and gives findings with no verdict, in a parallel group that needs no `onFindings` ([ADR 0625b](adr/0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md)) |
 | Stocktaker's sceptic (`stocktaker-refute`) | Tries to refute each Stocktaker's finding against the code and gives each again, with whether it is refuted and why |
 | Brett | Mutation check |
 | Cooper | Fixing review findings |

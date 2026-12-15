@@ -24,14 +24,14 @@ export const Repo = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
 
 /**
- * A lens by its folder and file name: `diff/<name>` reviews a diff, `plan/<name>` a plan and
- * `code/<name>` a code base, as `lenses/<folder>/<name>.md` holds them.
+ * A lens by its folder and file name: `diff/<name>` reviews a diff and `plan/<name>` a plan, as
+ * `lenses/<folder>/<name>.md` holds them.
  */
 export const LensName = z
   .string()
   .regex(
-    new RegExp(`^(?:diff|plan|code)/${segment.source.slice(1)}`),
-    'Must be diff/<name>, plan/<name> or code/<name>, with a name of 1 to 64 lower-case letters, digits, ".", "_" or "-" that starts and ends with a letter or digit and is not a Windows device name',
+    new RegExp(`^(?:diff|plan)/${segment.source.slice(1)}`),
+    'Must be diff/<name> or plan/<name>, with a name of 1 to 64 lower-case letters, digits, ".", "_" or "-" that starts and ends with a letter or digit and is not a Windows device name',
   );
 
 /**

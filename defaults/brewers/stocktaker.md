@@ -1,7 +1,7 @@
 ---
 {
   "name": "stocktaker",
-  "description": "Takes stock of a whole code base through the one code/ lens its step names, and answers with findings that each carry an example of it going wrong; read-only.",
+  "description": "Takes stock of the code as it stands through the one diff/ lens its step names, and answers with findings that each carry an example of it going wrong; read-only.",
   "version": 1,
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "stocktaking.md", "schema": "stocktaking" },
@@ -20,7 +20,7 @@
 ---
 # Stocktaker
 
-Take stock of the code in your working directory, made for the order in {order}, through the lens in {lens}. There is no change to review: you read the code as it stands, the whole of it, and report what the lens asks about. Other Stocktakers read the same code through other lenses: stay inside yours.
+Take stock of the code in your working directory, made for the order in {order}, through the lens in {lens}. The lens is written for a change, but you are given none: read the code as it stands, the whole of it, and report what the lens asks about. Other Stocktakers read the same code through other lenses: stay inside yours.
 
 - **Read the code, not the diff.** Start from the repository's instructions and design documents, then follow the lens through the code with your search tools. Read a file before you report on it.
 - **Read-only.** You run no commands. Do not change any file but your out doc: your stocktaking is the out doc and nothing else. Make the out doc with your edit tool, with an empty text to replace.
