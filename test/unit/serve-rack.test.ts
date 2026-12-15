@@ -297,6 +297,8 @@ describe('runServe', () => {
       const { opened, rackIssues } = await serve([
         entryIssue(defaultEntry, 3, 60, 'closed'),
         entryIssue(defaultEntry, 5, 28, 'closed'),
+        // A rack issue newer than the learning ones: the rack rule has no cycle under way.
+        rackIssue(4, 1, 'closed'),
       ]);
       assert.equal(opened.length, 1, f.lines.join('\n'));
       assert.deepStrictEqual(rackIssues.find((issue) => issue.number === 6)?.labels, [
@@ -309,6 +311,8 @@ describe('runServe', () => {
       const { reads, opened } = await serve([
         entryIssue(defaultEntry, 3, 60, 'closed'),
         entryIssue(defaultEntry, 5, 28 - 1 / (24 * 60), 'closed'),
+        // A rack issue newer than the learning ones: the rack rule has no cycle under way.
+        rackIssue(4, 1 / 24, 'closed'),
       ]);
       assert.ok(reads > 0, 'serve read the rack issues');
       assert.deepStrictEqual(opened, []);
@@ -316,7 +320,11 @@ describe('runServe', () => {
 
     it('serve opens no repitch issue while the last is open, however old', async () => {
       scheduled(defaultEntry);
-      const { reads, opened } = await serve([entryIssue(defaultEntry, 5, 90, 'open')]);
+      const { reads, opened } = await serve([
+        entryIssue(defaultEntry, 5, 90, 'open'),
+        // A rack issue newer than the learning one: the rack rule has no cycle under way.
+        rackIssue(4, 1, 'closed'),
+      ]);
       assert.ok(reads > 0, 'serve read the rack issues');
       assert.deepStrictEqual(opened, []);
     });
@@ -325,10 +333,14 @@ describe('runServe', () => {
       // Closed 40 days ago, a daily entry has missed 39 times.
       const daily: Schedule = { recipe: 'repitch', every: '1d' };
       scheduled(daily);
-      const { opened } = await serve([entryIssue(daily, 5, 40, 'closed')], {
-        waits: 7,
-        stepMs: 20 * 60_000,
-      });
+      const { opened } = await serve(
+        [
+          entryIssue(daily, 5, 40, 'closed'),
+          // A rack issue newer than the learning one: the rack rule has no cycle under way.
+          rackIssue(4, 1, 'closed'),
+        ],
+        { waits: 7, stepMs: 20 * 60_000 },
+      );
       assert.equal(opened.length, 1, f.lines.join('\n'));
     });
 
