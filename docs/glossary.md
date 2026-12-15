@@ -68,6 +68,8 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 | Cellarman | Implementation |
 | Finer | Simplifying the change before the checks and reviews (`finer-fine`); in Dry-hop, polishing: doing an order that keeps what the code does (`finer-polish`, [ADR 1510](adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)) |
 | Taster | Review through its step's lens, or several lenses together |
+| Stocktaker | Takes stock of the code as it stands through its step's one `diff/` lens and gives findings with no verdict, in a parallel group that needs no `onFindings` ([ADR 0625b](adr/0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md)) |
+| Stocktaker's sceptic (`stocktaker-refute`) | Tries to refute each Stocktaker's finding against the code and gives each again, with whether it is refuted and why |
 | Brett | Mutation check |
 | Cooper | Fixing review findings |
 | Blender | Concludes the merge of a base that moved, with the fewest changed lines, in a step that runs only when a conflict route sends the batch to it ([ADR 1402](adr/1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md)) |

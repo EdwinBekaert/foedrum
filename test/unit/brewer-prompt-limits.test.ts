@@ -51,6 +51,8 @@ import {
   PolishingOutDoc,
   PULL_REQUEST,
   PullRequestOutDoc,
+  RefutationOutDoc,
+  StocktakingOutDoc,
   SURVEY,
   SurveyOutDoc,
   TASTING,
@@ -300,6 +302,19 @@ const brewers: Record<string, Expected> = {
       ['parts', MOST_SANITIZED_PARTS, 'entries'],
       ['reason', MAX_SANITIZED_REASON, 'characters'],
     ],
+    unstated: noDispositions,
+  },
+  // The Stocktaker's findings and the sceptic's refutation of them set no limit beyond the handover's.
+  stocktaker: {
+    name: 'stocktaking',
+    schema: StocktakingOutDoc,
+    stated: handover,
+    unstated: noDispositions,
+  },
+  'stocktaker-refute': {
+    name: 'refutation',
+    schema: RefutationOutDoc,
+    stated: handover,
     unstated: noDispositions,
   },
   taster: {

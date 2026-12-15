@@ -7,7 +7,7 @@ import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
-import { MUTANTS, SURVEY, TASTING } from '../schemas/out-doc.ts';
+import { MUTANTS, STOCKTAKING, SURVEY, TASTING } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readDoc, readJsonc } from '../schemas/read.ts';
@@ -90,7 +90,7 @@ export interface StepBrewer {
   instructions: string;
   /** The lenses its inputs name, by name. */
   lenses?: ReadonlyMap<string, Lens>;
-  /** On a Taster's step: the lens it reviews through, `diff/<name>` or `plan/<name>`. */
+  /** On a Taster's or Stocktaker's step: the lens it reads through, `diff/<name>` or `plan/<name>`. */
   lens?: string;
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
@@ -548,18 +548,45 @@ function runnableStep(
 /** Whether `brewer` is a Taster: it answers with findings and a verdict. */
 const isTaster = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === TASTING;
 
+/** Whether `brewer` is a Stocktaker: it reads the code as it stands, through a `diff/` lens, and gives no verdict. */
+const isStocktaker = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === STOCKTAKING;
+
 /** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0313). */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
 
 /**
+ * Why the lens of a Stocktaker's `step` cannot load: it names one `diff/` lens, which the step gives
+ * its brewer as the input `lens`.
+ */
+function unstocked(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
+  const id = stepId(step);
+  if (step.lens === undefined) {
+    return [
+      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the diff/ lens it reads the code through (ADR 0143)`,
+    ];
+  }
+  if (!step.lens.startsWith('diff/')) {
+    return [
+      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/diff/ (ADR 0143)`,
+    ];
+  }
+  return brewer.inputs.some(({ name }) => name === LENS_INPUT)
+    ? [
+        `step "${id}" gives the Stocktaker "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already (ADR 0161)`,
+      ]
+    : [];
+}
+
+/**
  * Why the lens and blocking flag of `step` cannot load with `brewer`: a lens only on a Taster's
- * step, which needs one, and blocking only there or on Brett's, whose survivors then block it.
+ * step, which needs one of diff/ or plan/, or on a Stocktaker's, which needs one of diff/; and
+ * blocking only on a Taster's or on Brett's, whose survivors then block it.
  */
 function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   const id = stepId(step);
   if (!isTaster(brewer)) {
     return [
-      ...(step.lens === undefined
+      ...(step.lens === undefined || isStocktaker(brewer)
         ? []
         : [
             `step "${id}" has a "lens", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}" (ADR 0161)`,
@@ -582,6 +609,7 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
             `step "${id}" has "everyRound", but its brewer "${brewer.name}" is no Taster: only a Taster's step in a parallel group with "onFindings" runs again every round; take "everyRound" off (ADR 0357)`,
           ]
         : []),
+      ...(isStocktaker(brewer) ? unstocked(step, brewer) : []),
     ];
   }
   if (step.lens === undefined && step.lenses === undefined) {
@@ -1140,7 +1168,7 @@ function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefi
   if (step.chooses !== undefined) {
     return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end (ADR 1752)`;
   }
-  if (!isTaster(brewer)) {
+  if (!isTaster(brewer) && !isStocktaker(brewer)) {
     return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps (ADR 0168)`;
   }
   if (brewer.produces === 'commits') {
@@ -1357,9 +1385,13 @@ function groupRoutes(recipe: RecipeFile): string[] {
 
 /**
  * The steps of `recipe` in a line, a parallel group's children as steps of their own in its place,
- * each group's `when`, and why a group's `when` cannot load.
+ * each group's `when`, and why a group's `when` cannot load. A group needs `onFindings` when a
+ * child is a Taster: a group of Stocktakers has no route, since no one's findings go back.
  */
-function listSteps(recipe: RecipeFile): {
+function listSteps(
+  recipe: RecipeFile,
+  shelf: Shelf,
+): {
   listed: ListedStep[];
   groups: Map<string, string | undefined>;
   problems: string[];
@@ -1372,7 +1404,11 @@ function listSteps(recipe: RecipeFile): {
     if (unfollowed !== undefined) problems.push(unfollowed);
     groups.set(step.id, step.when);
     const { onFindings } = step;
-    if (onFindings === undefined) {
+    const tasters = step.parallel.some((child) => {
+      const found = shelf.brewers.get(child.brewer);
+      return found !== undefined && isTaster(found.brewer);
+    });
+    if (onFindings === undefined && tasters) {
       problems.push(
         `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back (ADR 0354)`,
       );
@@ -1390,11 +1426,16 @@ function listSteps(recipe: RecipeFile): {
 /**
  * Why a lens of a step in `order` is in the wrong folder (ADR 0143): a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
- * same.
+ * same. A Stocktaker's step reviews no change or plan, only reads the code through its diff/ lens,
+ * wherever it stands.
  */
-function misfolded(order: readonly Step[], commits: (step: Step) => boolean): string[] {
+function misfolded(
+  order: readonly Step[],
+  commits: (step: Step) => boolean,
+  stocktakes: (step: Step) => boolean,
+): string[] {
   return order.flatMap((step, at) => {
-    if (!('brewer' in step)) return [];
+    if (!('brewer' in step) || stocktakes(step)) return [];
     const named = lensesOf(step);
     const committed = order.slice(0, at).find(commits);
     const reviews = committed === undefined ? 'plan' : 'diff';
@@ -1631,7 +1672,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     problems,
   )) {
     const routes = groupRoutes(value);
-    const { listed, groups, problems: unlisted } = listSteps(value);
+    const { listed, groups, problems: unlisted } = listSteps(value, shelf);
     const loads = listed.map((entry) =>
       loadStep(entry, entry.index === value.steps.length - 1, shelf),
     );
@@ -1661,10 +1702,14 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       const name = stepBrewerName(step);
       return name !== undefined && brewerOf(name)?.produces === 'commits';
     };
-    const surveys = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return name !== undefined && brewerOf(name)?.output.schema === SURVEY;
-    };
+    const answers =
+      (schema: string) =>
+      (step: Step): boolean => {
+        const name = stepBrewerName(step);
+        return name !== undefined && brewerOf(name)?.output.schema === schema;
+      };
+    const surveys = answers(SURVEY);
+    const stocktakes = answers(STOCKTAKING);
     // A survey whose guard keeps it to the test map commits no code a red proof would prove.
     const mapOnly = (step: Step): boolean => {
       const name = stepBrewerName(step);
@@ -1675,7 +1720,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       );
     };
     const refused = [
-      ...misfolded(order, commits),
+      ...misfolded(order, commits, stocktakes),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
