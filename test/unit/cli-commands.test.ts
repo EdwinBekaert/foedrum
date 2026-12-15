@@ -1382,6 +1382,134 @@ describe('foedrum: commands that change state', () => {
     });
   });
 
+  // `--as` of brew, mash, lauter and takeover names the driver (ADR 1873 leaves it as it is): these
+  // tests use the commands that have no option of that name.
+  describe('--as, who typed the command for the user (ADR 1873)', () => {
+    const consultant = 'foedrum-consultant';
+    const refusal = /^foedrum cancel: --as [^\n]*\n$/;
+
+    it('records by as the user and the name, on the line and in the event', async () => {
+      assert.deepStrictEqual(
+        await run(['cancel', '23', '--as', consultant]),
+        ok(`#23 cancelled: by ada as ${consultant} via terminal\n`),
+      );
+      assert.deepStrictEqual(appended(1), [
+        eventBuilders['batch.cancelled']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '23-1',
+          by: `ada as ${consultant}`,
+          via: 'terminal',
+        }),
+      ]);
+    });
+
+    it('takes --as=<name> beside --via, each changing only its own half', async () => {
+      assert.deepStrictEqual(
+        await run(['cancel', '23', `--as=${consultant}`, '--via', 'plugin']),
+        ok(`#23 cancelled: by ada as ${consultant} via plugin\n`),
+      );
+    });
+
+    it('records the name on an answer, and leaves the answers as they were typed', async () => {
+      const argv = ['answer', '21', '--as', consultant, 'sqlite', 'yes'];
+      assert.equal((await run(argv)).exitCode, 0);
+      const [answered] = appended(3);
+      assert.deepStrictEqual(
+        answered?.type === 'input.received' && [
+          answered.by,
+          answered.via,
+          answered.answers.map(({ answer }) => answer),
+        ],
+        [`ada as ${consultant}`, 'terminal', ['sqlite', 'yes']],
+      );
+    });
+
+    it('hands the composed name to resume, and the command only what it already had', async () => {
+      const calls: unknown[][] = [];
+      const resume: CliContext['resume'] = async (...args) => {
+        calls.push(args);
+        return ok('');
+      };
+      assert.equal((await run(['resume', '21', '--as', consultant], { resume })).exitCode, 0);
+      assert.deepStrictEqual(calls, [
+        [
+          { batch: '21-1', step: undefined },
+          { by: `ada as ${consultant}`, via: 'terminal' },
+        ],
+      ]);
+    });
+
+    it('is taken by a read-only command too', async () => {
+      assert.equal((await run(['stuck', '--as', consultant])).exitCode, 0);
+    });
+
+    it('takes letters of either case, digits, -, _ and .', async () => {
+      assert.deepStrictEqual(
+        await run(['cancel', '23', '--as', 'Night-Shift_2.0']),
+        ok('#23 cancelled: by ada as Night-Shift_2.0 via terminal\n'),
+      );
+    });
+
+    it('takes a name of 40 characters', async () => {
+      const name = 'a'.repeat(40);
+      assert.deepStrictEqual(
+        await run(['cancel', '23', '--as', name]),
+        ok(`#23 cancelled: by ada as ${name} via terminal\n`),
+      );
+    });
+
+    it('refuses a name of 41 characters with one line and exit code 2, and appends nothing', async () => {
+      const before = lastId();
+      const result = await run(['cancel', '23', '--as', 'a'.repeat(41)]);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, refusal);
+      assert.equal(lastId(), before);
+    });
+
+    it('refuses a name that is not one word of the allowed characters, and appends nothing', async () => {
+      const before = lastId();
+      const bad = ['', 'two words', ' lead', 'a/b', 'a:b', 'a,b', 'né', 'a\nb', 'a b as c'];
+      for (const name of bad) {
+        for (const argv of [
+          ['cancel', '23', '--as', name],
+          ['cancel', '23', `--as=${name}`],
+        ]) {
+          const result = await run(argv);
+          assert.equal(result.exitCode, 2, JSON.stringify(argv));
+          assert.equal(result.stdout, '', JSON.stringify(argv));
+          assert.match(result.stderr, refusal, JSON.stringify(argv));
+        }
+      }
+      assert.equal(lastId(), before);
+    });
+
+    it('refuses --as without a value', async () => {
+      const before = lastId();
+      assert.deepStrictEqual(await run(['cancel', '23', '--as']), {
+        exitCode: 2,
+        stdout: '',
+        stderr: 'foedrum cancel: --as needs a value\n',
+      });
+      assert.equal(lastId(), before);
+    });
+
+    it('records by as the user alone without --as', async () => {
+      assert.deepStrictEqual(
+        await run(['cancel', '23']),
+        ok('#23 cancelled: by ada via terminal\n'),
+      );
+      assert.deepStrictEqual(appended(1), [
+        eventBuilders['batch.cancelled']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '23-1',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      ]);
+    });
+  });
+
   describe('answer', () => {
     it('answers the questions in the order they were asked, and resumes the step', async () => {
       assert.deepStrictEqual(

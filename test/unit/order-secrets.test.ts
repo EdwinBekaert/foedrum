@@ -28,9 +28,11 @@ import {
   issueText,
   keptEvent,
   minute,
+  noEdit,
   partKey,
   privateKeyHeader,
   strayHex,
+  unchangedSanitizer,
 } from '../helpers/order-secrets.ts';
 
 const noCommit = () => false;
@@ -250,6 +252,8 @@ describe('createOrderSecretGate: the scan of a batch, with the clone for its com
         asked.push({ repo, words });
         return new Set(known);
       },
+      sanitize: unchangedSanitizer,
+      edit: noEdit,
     });
     return { gate, asked };
   };
@@ -311,6 +315,8 @@ describe('createOrderSecretGate: the scan of a batch, with the clone for its com
         throw new Error('GitHub answered 502 to the events of acme/app#7');
       },
       commits: async () => new Set(),
+      sanitize: unchangedSanitizer,
+      edit: noEdit,
     });
     await assert.rejects(gate(batch, []), /GitHub answered 502/);
   });
@@ -321,6 +327,8 @@ describe('createOrderSecretGate: the scan of a batch, with the clone for its com
       commits: async () => {
         throw new Error('git cat-file failed: not a git repository');
       },
+      sanitize: unchangedSanitizer,
+      edit: noEdit,
     });
     await assert.rejects(gate(batch, []), /git cat-file failed/);
   });

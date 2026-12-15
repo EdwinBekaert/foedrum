@@ -24,6 +24,8 @@ import {
   issuePart,
   issueText,
   minute,
+  noEdit,
+  unchangedSanitizer,
 } from '../helpers/order-secrets.ts';
 import { stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
@@ -40,6 +42,8 @@ describe('createOrderSecretGate: a Brewery order', () => {
         return [issueText('Title\nBody.')];
       },
       commits: async () => new Set(),
+      sanitize: unchangedSanitizer,
+      edit: noEdit,
     });
     await assert.rejects(gate(brewery, []), /batch 12-1 has no target repository/);
     assert.equal(read, 0);

@@ -19,6 +19,7 @@ import { ghOver } from './fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from './fake-github-api.ts';
 import { fakeLock } from './fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from './fake-worktrees.ts';
+import { unchangedSanitizer } from './order-secrets.ts';
 import { workRootSetup } from './serve-brewery.ts';
 import { makeTempDir, type TempDir } from './temp-dir.ts';
 
@@ -127,6 +128,8 @@ export const brewFixture = (): BrewFixture => {
       merge: () => fakeWorktreeMerge(),
       push: () => fakeBranchPush(),
       runner: () => runner,
+      // No brewer runs to sanitize a claimed issue: the sanitizer finds nothing in any part.
+      sanitize: unchangedSanitizer,
       exec: () => Promise.reject(new Error('no check step runs here')),
       setup: () => Promise.reject(new Error('no repository setup runs here')),
       gh: ghOver(f.api.fetch).exec,

@@ -267,8 +267,11 @@ describe('foedrum: the command line', () => {
     assert.equal(help.stderr, '');
     snapshot(t, help.stdout);
     assert.deepEqual(await run(['-h']), help);
-    // The option every command of the registry takes.
-    assert.match(help.stdout, /^Every command takes --via <plugin\|terminal>/m);
+    // The options every command of the registry takes.
+    assert.match(
+      help.stdout,
+      /^Every command takes --via <plugin\|terminal> and --as <name> but serve:/m,
+    );
   });
 
   it('shows in --help the exact form of an answer for each stop, each with --note', async () => {
@@ -451,6 +454,13 @@ describe('foedrum: the command line', () => {
     assertUsageError(
       await run(['serve', '--via', 'plugin']),
       'foedrum serve: unknown option "--via"',
+    );
+  });
+
+  it('refuses --as to foedrum serve, as it refuses --via', async () => {
+    assertUsageError(
+      await run(['serve', '--as', 'foedrum-consultant']),
+      'foedrum serve: unknown option "--as"',
     );
   });
 
@@ -1507,11 +1517,6 @@ describe('foedrum brew (ADR 0123)', () => {
     assertUsageError(
       await run(['brew', '12', '--recipe', 'x']),
       'foedrum brew: unknown option "--recipe"',
-    );
-    // No other command takes --as.
-    assertUsageError(
-      await run(['retry', '12', '--as', 'ann']),
-      'foedrum retry: unknown option "--as"',
     );
   });
 

@@ -21,6 +21,7 @@ import type { BaseFiles } from '../engine/learning-changes.ts';
 import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
+import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
@@ -172,6 +173,11 @@ export interface ServeShell {
     claude: string,
     plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
   ) => BrewerRunner;
+  /**
+   * The sanitizer that runs over the parts of a claimed issue the secret scan passed (ADR 1729);
+   * absent, the sanitizer brewer runs on `runner`.
+   */
+  sanitize?: OrderSanitizer;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */

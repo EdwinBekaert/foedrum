@@ -43,3 +43,18 @@ describe("a command line's note", () => {
     assert.equal(line, '#12 rewound to gauge by ada via terminal: "first second third"');
   });
 });
+
+describe("a command line's by (ADR 1873)", () => {
+  it('shows a by that names who typed the command for the user, with no other change', () => {
+    const lines = commandLines(state, [
+      eventBuilders['batch.rewound']({
+        batchId: '12-1',
+        toStepId: 'green',
+        by: 'edwin as foedrum-consultant',
+      }),
+    ]);
+    assert.deepStrictEqual(lines, [
+      '#12 rewound to green by edwin as foedrum-consultant via terminal',
+    ]);
+  });
+});
