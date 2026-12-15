@@ -77,6 +77,19 @@ describe('nextTime', () => {
       );
     });
 
+    it('reads both digits of the minutes of `at`', () => {
+      const halfPast: Schedule = { recipe: 'stocktake', every: '7d', at: '09:30' };
+      assert.equal(
+        due(halfPast, '2026-12-01T08:05:00.000Z', '2026-12-02T00:00:00.000Z'),
+        '2026-12-08T08:30:00.000Z',
+      );
+      const quarterTo: Schedule = { recipe: 'stocktake', every: '7d', at: '17:45' };
+      assert.equal(
+        due(quarterTo, '2026-12-01T08:05:00.000Z', '2026-12-02T00:00:00.000Z'),
+        '2026-12-08T16:45:00.000Z',
+      );
+    });
+
     it('counts the days in the zone, not in UTC', () => {
       // 2026-12-02 00:30 in Brussels is still 2026-12-01 in UTC.
       assert.equal(

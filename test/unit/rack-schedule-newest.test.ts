@@ -80,4 +80,24 @@ describe('the rack schedule with the newest issue listed first', () => {
     assert.deepStrictEqual(asked, []);
     assert.deepStrictEqual(opened, []);
   });
+
+  it('counts a learning issue opened at the very time of the newest rack issue as a cycle ended', async () => {
+    // Both opened 10 days ago, and the learning batch asked: the rack issue answers that learning
+    // issue, so nothing opens and the batch is not even asked.
+    const { asked, opened } = await poll(
+      [{ state: 'closed', created: before(10 * DAY) }],
+      [learningIssue(5, 10 * DAY)],
+    );
+    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('opens the rack issue when the learning issue is a moment newer than the newest rack issue', async () => {
+    const { asked, opened } = await poll(
+      [{ state: 'closed', created: before(10 * DAY + 1000) }],
+      [learningIssue(5, 10 * DAY)],
+    );
+    assert.deepStrictEqual(asked, [5]);
+    assert.deepStrictEqual(opened, ['rack']);
+  });
 });
