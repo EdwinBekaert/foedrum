@@ -24,7 +24,8 @@ flowchart TD
 
 - **`validate`** is the Microbiologist, read-only, on the latest main in its worktree.
   It ends `done` when the report is right about what the code does.
-  Otherwise it ends with a verdict and its evidence: `not_a_bug` (the code does what its docs say), `fixed_on_main` (the file and line on main that handles it), `duplicate` (of an older order, never a newer one) or `not_reproducible`.
+  Otherwise it ends with a verdict and its evidence: `not_a_bug` (the code does what its docs say), `fixed_on_main` (the file and line on main that handles it), `duplicate` (of an older order, never a newer one, named in the evidence), `fixed_in_pull_request` (an open pull request fixes it, its patch read) or `not_reproducible`.
+  It judges a duplicate and a fix in an open pull request from two lists the engine gives it, the Brewery's other orders of the repository and the repository's open pull requests opened by a login in `users`, never from the repository's other issues; a duplicate across two Breweries is an accepted gap ([ADR 1733](../../adr/1733-a-brewer-reads-the-breweries-other-orders-and-the-open-pull-requests-of-the-orders-repository.md)).
 - **`triage`** is the Microbiologist again, writing the test that fails on the latest main as the report describes and naming the root cause at its file and line; it writes no fix.
   When no test fails it ends blocked with findings that say what it tried, and the batch goes back to `validate` once, which then asks `not_reproducible` with what was tried.
 - **`red`** proves the test fails, `taste-tests` reads it before any code, and `implement`, the Cellarman, makes it pass with the smallest change, never a refactor.
