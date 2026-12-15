@@ -1,5 +1,5 @@
 // What a pull request and a status comment say of a step a person's skip went past (ADR 0345), through
-// the real driver, the default nip and the real pull request and status comment effects on a fake host.
+// the real driver, the default pint and the real pull request and status comment effects on a fake host.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -49,7 +49,7 @@ const tasters = ['acceptance', 'security', 'design-conformance'];
 const others = (rounds: number): Record<string, Behaviour[]> =>
   Object.fromEntries(tasters.map((id) => [id, Array.from({ length: rounds }, () => approve)]));
 
-/** A batch of the default nip on the real driver, with its pull request and its comment on fakes. */
+/** A batch of the default pint on the real driver, with its pull request and its comment on fakes. */
 const brewed = async (scripts: Record<string, Behaviour[]>) => {
   const store = openSqliteEventStore(':memory:');
   const remote: Record<string, string> = {};
@@ -127,7 +127,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
     recipes,
     limits: ({ stepId }) => {
       if (stepId === 'implement') return { outDoc: { file: 'out.md', schema: PullRequestOutDoc } };
-      const step = brewers.find('nip', stepId);
+      const step = brewers.find('pint', stepId);
       if (step?.brewer.output.schema !== 'tasting') return defaultLimits;
       const outDoc = { file: 'out.md', schema: TastingOutDoc };
       return step.blocking === true ? { outDoc, blocking: true } : { outDoc };
@@ -142,7 +142,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
   const log = createCommandLog({ store, recipes });
   log.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, clock());
   log.issue(
-    { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label', source: 'label' },
+    { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
     clock(),
   );
   const settle = async () => {
@@ -885,8 +885,8 @@ describe('what a skip records in the fold', () => {
 });
 
 // A person's answer to the open findings of the stop a findings route that ran out of rounds makes,
-// through the real driver and the default nip, whose Tasters sit in a parallel group.
-describe('a person answers the open findings of a nip batch that ran out of rounds (ADR 0469)', () => {
+// through the real driver and the default pint, whose Tasters sit in a parallel group.
+describe('a person answers the open findings of a pint batch that ran out of rounds (ADR 0469)', () => {
   const last = 'Round four: an Ordered sub-order holds nothing';
   /** A batch whose correctness asked for changes in all four rounds: one finding open. */
   const stopped = async (...fifth: Behaviour[]) => {

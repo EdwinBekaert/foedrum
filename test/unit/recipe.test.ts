@@ -658,16 +658,16 @@ describe('Recipe: onPullRequestFail (ADR 0219)', () => {
     assert.equal(accepted(recipe(steps)), false);
   });
 
-  it("is on Nip's action, back to implement for two rounds, and a conflict to blend for three (#1402)", () => {
-    const nip = readJsonc(
+  it("is on Pint's action, back to implement for two rounds, and a conflict to blend for three (#1402)", () => {
+    const pint = readJsonc(
       readFileSync(
-        join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'nip.jsonc'),
+        join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'pint.jsonc'),
         'utf8',
       ),
       DefaultRecipe,
     );
-    assert.equal(nip.valid, true);
-    const steps = nip.valid ? nip.value.steps : [];
+    assert.equal(pint.valid, true);
+    const steps = pint.valid ? pint.value.steps : [];
     assert.deepEqual(steps.at(-1), {
       action: 'openPullRequest',
       onPullRequestFail: { goto: 'implement', maxRounds: 2 },

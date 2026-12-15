@@ -380,7 +380,7 @@ describe('an unaccepted proposal and later prompts', () => {
           size: { lines: 200, mechanism: 'one handler' },
           doneWhen: 'a test passes',
           touches: [{ path: 'src/api.ts' }],
-          recipe: 'nip',
+          recipe: 'pint',
           why: 'it is the whole order',
           ready: true,
         },

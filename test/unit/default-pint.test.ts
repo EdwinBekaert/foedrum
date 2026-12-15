@@ -1,5 +1,5 @@
-// Nip and the Gauger, Foedrum's default test-first recipe and brewer: a Brewery without files of
-// its own plans Nip's steps from the defaults, and the Gauger's prompt holds the test-design lens's
+// Pint and the Gauger, Foedrum's default test-first recipe and brewer: a Brewery without files of
+// its own plans Pint's steps from the defaults, and the Gauger's prompt holds the test-design lens's
 // checklist, passed in as an input.
 
 import assert from 'node:assert/strict';
@@ -35,6 +35,7 @@ import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fak
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 import { stored } from '../helpers/stored-finding.ts';
 
 // A Brewery with no recipes/, brewers/ or lenses/ of its own: a folder that does not exist has
@@ -79,12 +80,12 @@ const mapped = (batchId: string): Event[] => {
 
 /** The out doc `mapped` leaves in the map step's worktree; no other file is there. */
 const MAP_DOC =
-  '---\n{ "status": "done", "summary": "Mapped", "assumptions": [] }\n---\n## Code\n- src/cli/status.ts:40-72 \u2014 prints each batch\n';
+  '---\n{ "status": "done", "summary": "Mapped", "assumptions": [] }\n---\n## Code\n- src/cli/status.ts:40-72 — prints each batch\n';
 const readMap = (file: string): OutDocRead =>
   file === join('/work', 'map-1', 'map.md') ? { kind: 'text', text: MAP_DOC } : { kind: 'missing' };
 
-/** The events of an order brewed with the default Nip, as the fake runner plays its steps. */
-const brewNipEvents = async (
+/** The events of an order brewed with the default Pint, as the fake runner plays its steps. */
+const brewPintEvents = async (
   scripts: Record<string, readonly Behaviour[]>,
   limits?: (stepId: string) => AttemptLimits,
 ): Promise<Event[]> => {
@@ -102,7 +103,7 @@ const brewNipEvents = async (
       brewing.command({
         kind: 'route',
         batchId: 'b1',
-        recipe: 'nip',
+        recipe: 'pint',
         reason: 'label',
         source: 'label',
       }),
@@ -114,14 +115,14 @@ const brewNipEvents = async (
   }
 };
 
-/** The steps an order brewed with the default Nip started, in order, as the fake runner plays them. */
-const brewNip = async (scripts: Record<string, readonly Behaviour[]>): Promise<string[]> =>
-  (await brewNipEvents(scripts)).flatMap((event) =>
+/** The steps an order brewed with the default Pint started, in order, as the fake runner plays them. */
+const brewPint = async (scripts: Record<string, readonly Behaviour[]>): Promise<string[]> =>
+  (await brewPintEvents(scripts)).flatMap((event) =>
     event.type === 'step.started' ? [event.stepId] : [],
   );
 
 /**
- * An order brewed with the default Nip whose Cellarman finds an older test wrong `blocks` times
+ * An order brewed with the default Pint whose Cellarman finds an older test wrong `blocks` times
  * before it would pass: each block sends the batch back through the Gauger, and the scripts hold
  * a round more than the route may use, so a route that goes on has a behaviour to play.
  */
@@ -129,7 +130,7 @@ const brewCellarmanBlocks = (blocks: number): Promise<Event[]> => {
   const done = behave.succeed();
   const wrong = behave.blocked('findings', 'An older test expects the wrong slug');
   const rounds = (): Behaviour[] => Array.from({ length: blocks + 1 }, () => done);
-  return brewNipEvents({
+  return brewPintEvents({
     survey: [done],
     'survey-check': [done],
     map: [done],
@@ -163,13 +164,13 @@ const FROM_FINER = [
   'open-pull-request',
 ];
 
-describe('the default Nip', () => {
+describe('the default Pint', () => {
   it('a batch with no map has its first step propose one and brews with it', async () => {
     // The recipe's line: survey and its check before the Gauger. That a survey ends without a
     // session, that its check reads the proposed map and that the red proof proves from it are
     // survey.test.ts's, check-runner-survey.test.ts's and serve-test-first.test.ts's.
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -191,12 +192,12 @@ describe('the default Nip', () => {
   });
 
   it("a recipe that is not test-first runs no survey and no Taster of the Gauger's tests", async () => {
-    // Nip with testFirst off, as a Brewery's own copy of it may be.
-    const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8').replace(
-      '"name": "nip",',
-      '"name": "nip", "testFirst": false,',
+    // Pint with testFirst off, as a Brewery's own copy of it may be.
+    const pintText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8').replace(
+      '"name": "pint",',
+      '"name": "pint", "testFirst": false,',
     );
-    const files = { ...noFiles, recipes: [{ path: 'recipes/nip.jsonc', text: nipText }] };
+    const files = { ...noFiles, recipes: [{ path: 'recipes/pint.jsonc', text: pintText }] };
     const store = openSqliteEventStore(':memory:');
     try {
       const done = behave.succeed();
@@ -217,7 +218,7 @@ describe('the default Nip', () => {
         clock: () => new Date('2026-10-21T12:00:00.000Z'),
       });
       assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
-      const route = { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label' } as const;
+      const route = { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label' } as const;
       assert.ok(brewing.command({ ...route, source: 'label' }));
       await brewing.drive();
       const events = [...brewing.events()];
@@ -248,7 +249,7 @@ describe('the default Nip', () => {
 
   it('sends a Cellarman that finds a test wrong back to the Gauger, once (ADR 0017, ADR 0064)', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -341,7 +342,7 @@ describe('the default Nip', () => {
 
   it('sends a Cellarman whose change fails the green checks back to try again, once', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -380,7 +381,7 @@ describe('the default Nip', () => {
 
   it('sends a Cellarman whose change fails the green checks twice back to try again a second time', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -422,7 +423,7 @@ describe('the default Nip', () => {
 
   it('goes no further when the green checks still fail after two rounds back to Cellarman', async () => {
     const done = behave.succeed();
-    const events = await brewNipEvents({
+    const events = await brewPintEvents({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -485,7 +486,7 @@ describe('the default Nip', () => {
           if (stepId === 'implement') {
             const batch = fold(brewing.events()).batches.get('b1');
             assert.ok(batch !== undefined);
-            const outDocOf = (id: string) => brewers.find('nip', id)?.brewer.output.doc;
+            const outDocOf = (id: string) => brewers.find('pint', id)?.brewer.output.doc;
             const route = routeOf(batch, attempt.ref, outDocOf);
             told.push(route === undefined ? undefined : routeInput(route));
           }
@@ -499,7 +500,7 @@ describe('the default Nip', () => {
         brewing.command({
           kind: 'route',
           batchId: 'b1',
-          recipe: 'nip',
+          recipe: 'pint',
           reason: 'label',
           source: 'label',
         }),
@@ -522,7 +523,7 @@ describe('the default Nip', () => {
 
   it('goes no further when the red proof refuses the tests a second time', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -536,7 +537,7 @@ describe('the default Nip', () => {
 
   it('sends a Gauger whose tests the red proof refuses back to write them again, once', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -573,38 +574,36 @@ describe('the default Nip', () => {
   });
 
   it("gives Cellarman the Gauger's out doc and the testsUnchanged guard, and both brewers commit", () => {
-    const { brewers } = valid(loadRecipes(noFiles));
-    const cellarman = brewers.find('nip', 'implement')?.brewer;
-    assert.ok(cellarman !== undefined, 'nip has no implement step');
+    const cellarman = shippedBrewer('cellarman').brewer;
     assert.ok(cellarman.guards.includes('testsUnchanged'), JSON.stringify(cellarman.guards));
     assert.ok(
       cellarman.inputs.some(({ from }) => from === 'step:gauge'),
       JSON.stringify(cellarman.inputs),
     );
-    for (const step of ['gauge', 'implement']) {
-      const brewer = brewers.find('nip', step)?.brewer;
-      assert.equal(brewer?.produces, 'commits', step);
-      assert.ok(brewer.guards.includes('requiresCommits'), step);
+    for (const name of ['gauger', 'cellarman']) {
+      const { brewer } = shippedBrewer(name);
+      assert.equal(brewer.produces, 'commits', name);
+      assert.ok(brewer.guards.includes('requiresCommits'), name);
     }
   });
 
   it('simplifies the change with the Finer after Cellarman and before green, keeping the red proof tests (ADR 0166)', () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
-    const steps = recipes.find('nip')?.steps ?? [];
+    const steps = recipes.find('pint')?.steps ?? [];
     assert.equal(steps.indexOf('fine'), steps.indexOf('implement') + 1, steps.join(', '));
     // The Blender, which runs only when a conflict route sends the batch to it, sits between.
     assert.equal(steps.indexOf('blend'), steps.indexOf('fine') + 1, steps.join(', '));
     assert.equal(steps.indexOf('green'), steps.indexOf('blend') + 1, steps.join(', '));
-    const finer = brewers.find('nip', 'fine')?.brewer;
+    const finer = brewers.find('pint', 'fine')?.brewer;
     assert.equal(finer?.name, 'finer-fine');
     assert.equal(finer.produces, 'commits');
     assert.ok(finer.guards.includes('testsUnchanged'), JSON.stringify(finer.guards));
   });
 
-  it("gives nip's correctness Taster no polish input, nip having no polish step (ADR 1510): regression test", () => {
+  it("gives pint's correctness Taster no polish input, pint having no polish step (ADR 1510): regression test", () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
-    const found = brewers.find('nip', 'correctness') ?? assert.fail('nip has no correctness');
-    const steps = recipes.find('nip')?.steps ?? [];
+    const found = brewers.find('pint', 'correctness') ?? assert.fail('pint has no correctness');
+    const steps = recipes.find('pint')?.steps ?? [];
     const batch = fold([
       eventBuilders['batch.ordered']({
         batchId: '31-1',
@@ -616,7 +615,7 @@ describe('the default Nip', () => {
     const names = inputsOf(
       found.brewer.inputs,
       batch,
-      (id) => brewers.find('nip', id),
+      (id) => brewers.find('pint', id),
       'tasting',
       found.lenses,
       undefined,
@@ -631,18 +630,16 @@ describe('the default Nip', () => {
   });
 
   it("has Cellarman write the pull request's sections, its out doc schema pullRequest (ADR 0167)", () => {
-    const { brewers } = valid(loadRecipes(noFiles));
-    assert.equal(brewers.find('nip', 'implement')?.brewer.output.schema, 'pullRequest');
+    assert.equal(shippedBrewer('cellarman').brewer.output.schema, 'pullRequest');
   });
 
   it('has the Gauger name its new tests and regression tests, its out doc schema gauge (ADR 0170)', () => {
-    const { brewers } = valid(loadRecipes(noFiles));
-    assert.equal(brewers.find('nip', 'gauge')?.brewer.output.schema, 'gauge');
+    assert.equal(shippedBrewer('gauger').brewer.output.schema, 'gauge');
   });
 
-  it("plans Nip's steps from the defaults in a Brewery without its own nip.jsonc and gauger.md", () => {
+  it("plans Pint's steps from the defaults in a Brewery without its own pint.jsonc and gauger.md", () => {
     const loaded = valid(loadRecipes(noFiles));
-    assert.deepEqual(loaded.recipes.find('nip')?.steps, [
+    assert.deepEqual(loaded.recipes.find('pint')?.steps, [
       'survey',
       'survey-check',
       'map',
@@ -659,25 +656,25 @@ describe('the default Nip', () => {
       'design-conformance',
       'open-pull-request',
     ]);
-    assert.equal(loaded.brewers.find('nip', 'gauge')?.brewer.name, 'gauger');
-    assert.equal(loaded.brewers.find('nip', 'implement')?.brewer.name, 'cellarman');
+    assert.equal(loaded.brewers.find('pint', 'gauge')?.brewer.name, 'gauger');
+    assert.equal(loaded.brewers.find('pint', 'implement')?.brewer.name, 'cellarman');
     // After green, four Tasters review side by side, through the correctness, acceptance, security
     // and design conformance lenses, and every finding of each sends the batch back.
-    assert.deepEqual(loaded.recipes.find('nip')?.children('taste'), [
+    assert.deepEqual(loaded.recipes.find('pint')?.children('taste'), [
       'correctness',
       'acceptance',
       'security',
       'design-conformance',
     ]);
     for (const lens of ['correctness', 'acceptance']) {
-      const taste = loaded.brewers.find('nip', lens);
+      const taste = loaded.brewers.find('pint', lens);
       assert.equal(taste?.brewer.name, 'taster', lens);
       assert.deepEqual([...(taste?.lenses?.keys() ?? [])], [`diff/${lens}`]);
       assert.equal(taste?.blocking, true, lens);
     }
-    assert.deepEqual(loaded.checks.redProof('nip'), { id: 'red', of: 'gauge' });
+    assert.deepEqual(loaded.checks.redProof('pint'), { id: 'red', of: 'gauge' });
     for (const path of [
-      'defaults/recipes/nip.jsonc',
+      'defaults/recipes/pint.jsonc',
       'defaults/brewers/gauger.md',
       'defaults/brewers/cellarman.md',
       'defaults/brewers/finer-fine.md',
@@ -690,87 +687,87 @@ describe('the default Nip', () => {
   });
 
   it("routes every Taster's findings back to Cellarman along the taste group's route, three times at most (ADR 0354)", () => {
-    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
+    const pint = valid(loadRecipes(noFiles)).recipes.find('pint');
     for (const taster of ['correctness', 'acceptance', 'security', 'design-conformance']) {
-      assert.equal(nip?.routesTo(taster, 'findings'), 'implement', taster);
-      assert.equal(nip.maxRounds(taster, 'findings'), 3, taster);
+      assert.equal(pint?.routesTo(taster, 'findings'), 'implement', taster);
+      assert.equal(pint.maxRounds(taster, 'findings'), 3, taster);
     }
   });
 
   it('sends a failed green check back to Cellarman along a route of two rounds, one per pass through green', () => {
-    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
-    assert.equal(nip?.routesTo('green', 'failed'), 'implement');
-    assert.equal(nip.maxRounds('green', 'failed'), 2);
+    const pint = valid(loadRecipes(noFiles)).recipes.find('pint');
+    assert.equal(pint?.routesTo('green', 'failed'), 'implement');
+    assert.equal(pint.maxRounds('green', 'failed'), 2);
   });
 
   it("keeps the test-design Taster's two rounds back to the Gauger when the other routes get more: regression test", () => {
-    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
-    assert.equal(nip?.routesTo('taste-tests', 'findings'), 'gauge');
-    assert.equal(nip.maxRounds('taste-tests', 'findings'), 2);
+    const pint = valid(loadRecipes(noFiles)).recipes.find('pint');
+    assert.equal(pint?.routesTo('taste-tests', 'findings'), 'gauge');
+    assert.equal(pint.maxRounds('taste-tests', 'findings'), 2);
   });
 
   it("keeps the pull request's two rounds back to Cellarman when the other routes get more: regression test", () => {
-    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
-    assert.equal(nip?.routesTo('open-pull-request', 'pull_request'), 'implement');
-    assert.equal(nip.maxRounds('open-pull-request', 'pull_request'), 2);
+    const pint = valid(loadRecipes(noFiles)).recipes.find('pint');
+    assert.equal(pint?.routesTo('open-pull-request', 'pull_request'), 'implement');
+    assert.equal(pint.maxRounds('open-pull-request', 'pull_request'), 2);
   });
 
   it('tastes through the security lens beside correctness and acceptance, advisory (ADR 0306)', () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
-    const security = brewers.find('nip', 'security');
+    const security = brewers.find('pint', 'security');
     assert.equal(security?.brewer.name, 'taster');
     assert.deepEqual([...(security.lenses?.keys() ?? [])], ['diff/security']);
     // Its findings go back along the group's route, as every Taster's do.
     assert.equal(security.blocking, true);
-    assert.equal(recipes.find('nip')?.routesTo('security', 'findings'), 'implement');
+    assert.equal(recipes.find('pint')?.routesTo('security', 'findings'), 'implement');
   });
 
-  it('nip tastes through design conformance', () => {
+  it('pint tastes through design conformance', () => {
     const { brewers, defaults, recipes } = valid(loadRecipes(noFiles));
-    const nip = recipes.find('nip');
-    assert.equal(nip?.children('taste')?.at(-1), 'design-conformance');
-    const conformance = brewers.find('nip', 'design-conformance');
+    const pint = recipes.find('pint');
+    assert.equal(pint?.children('taste')?.at(-1), 'design-conformance');
+    const conformance = brewers.find('pint', 'design-conformance');
     assert.equal(conformance?.brewer.name, 'taster');
     assert.deepEqual([...(conformance.lenses?.keys() ?? [])], ['diff/design-conformance']);
     assert.ok(defaults.includes('defaults/lenses/diff/design-conformance.md'), defaults.join(', '));
     // Its findings go back along the group's route, as every Taster's do.
     assert.equal(conformance.blocking, true);
-    assert.equal(nip.routesTo('design-conformance', 'findings'), 'implement');
+    assert.equal(pint.routesTo('design-conformance', 'findings'), 'implement');
   });
 
   it("a Taster reads the Gauger's tests through the test-design lens after the red proof and before Cellarman (ADR 0463)", () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
-    const nip = recipes.find('nip');
-    const steps = nip?.steps ?? [];
+    const pint = recipes.find('pint');
+    const steps = pint?.steps ?? [];
     assert.equal(steps.indexOf('taste-tests'), steps.indexOf('red') + 1, steps.join(', '));
     assert.equal(steps.indexOf('implement'), steps.indexOf('taste-tests') + 1, steps.join(', '));
-    const tests = brewers.find('nip', 'taste-tests');
+    const tests = brewers.find('pint', 'taste-tests');
     assert.equal(tests?.brewer.name, 'taster');
     assert.deepEqual([...(tests?.lenses?.keys() ?? [])], ['diff/test-design']);
     assert.equal(tests?.blocking, true);
     // A step of its own, not a parallel group.
-    assert.equal(nip?.children('taste-tests'), undefined);
+    assert.equal(pint?.children('taste-tests'), undefined);
   });
 
   it("the four Tasters after green are still the taste group's children, none through the test-design lens: regression test", () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
-    const children = recipes.find('nip')?.children('taste') ?? [];
+    const children = recipes.find('pint')?.children('taste') ?? [];
     assert.deepEqual(children, ['correctness', 'acceptance', 'security', 'design-conformance']);
     for (const child of children) {
-      assert.equal(brewers.find('nip', child)?.lenses?.has('diff/test-design'), false, child);
+      assert.equal(brewers.find('pint', child)?.lenses?.has('diff/test-design'), false, child);
     }
   });
 
   it("sends the test-design Taster's findings back to the Gauger, twice at most (ADR 0463)", () => {
-    const nip = valid(loadRecipes(noFiles)).recipes.find('nip') ?? assert.fail('no recipe nip');
-    assert.ok(nip.steps.includes('taste-tests'), nip.steps.join(', '));
-    assert.equal(nip.routesTo('taste-tests', 'findings'), 'gauge');
-    assert.equal(nip.maxRounds('taste-tests', 'findings'), 2);
+    const pint = valid(loadRecipes(noFiles)).recipes.find('pint') ?? assert.fail('no recipe pint');
+    assert.ok(pint.steps.includes('taste-tests'), pint.steps.join(', '));
+    assert.equal(pint.routesTo('taste-tests', 'findings'), 'gauge');
+    assert.equal(pint.maxRounds('taste-tests', 'findings'), 2);
   });
 
   it("has the Gauger write its tests again when the test-design Taster's findings send the batch back, and Cellarman only after it approves (ADR 0463)", async () => {
     const done = behave.succeed();
-    const events = await brewNipEvents({
+    const events = await brewPintEvents({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -816,10 +813,10 @@ describe('the default Nip', () => {
     assert.deepEqual(routes, ['gauge#2 from taste-tests']);
   });
 
-  it('nip goes no further when the test-design Taster still has findings after two rounds back to the Gauger (ADR 0463)', async () => {
+  it('pint goes no further when the test-design Taster still has findings after two rounds back to the Gauger (ADR 0463)', async () => {
     const done = behave.succeed();
     const wrong = behave.blocked('findings', 'The test passes against a stub');
-    const events = await brewNipEvents({
+    const events = await brewPintEvents({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -845,9 +842,9 @@ describe('the default Nip', () => {
     assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
   });
 
-  it("nip's four Tasters start side by side and take one place of the Brewery's concurrency (ADR 0343)", async () => {
+  it("pint's four Tasters start side by side and take one place of the Brewery's concurrency (ADR 0343)", async () => {
     const done = behave.succeed();
-    const events = await brewNipEvents({
+    const events = await brewPintEvents({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -887,17 +884,17 @@ describe('the default Nip', () => {
       routingMs: 3_600_000,
       recipes: valid(loadRecipes(noFiles)).recipes,
     });
-    /** The events of a batch brewed with Nip's three Tasters, up to their first end. */
+    /** The events of a batch brewed with Pint's three Tasters, up to their first end. */
     const inTheGroupOfThree = async (): Promise<Event[]> => {
-      const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8');
-      const threeTasters = nipText.replace(
+      const pintText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8');
+      const threeTasters = pintText.replace(
         /,(\s*\/\/[^\n]*)*\s*\{\s*"id": "design-conformance"[^}]*\}/,
         '',
       );
       const recipes = valid(
-        loadRecipes({ ...noFiles, recipes: [{ path: 'recipes/nip.jsonc', text: threeTasters }] }),
+        loadRecipes({ ...noFiles, recipes: [{ path: 'recipes/pint.jsonc', text: threeTasters }] }),
       ).recipes;
-      assert.deepEqual(recipes.find('nip')?.children('taste'), [
+      assert.deepEqual(recipes.find('pint')?.children('taste'), [
         'correctness',
         'acceptance',
         'security',
@@ -930,7 +927,7 @@ describe('the default Nip', () => {
           clock: () => now,
         });
         assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
-        const route = { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label' } as const;
+        const route = { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label' } as const;
         assert.ok(brewing.command({ ...route, source: 'label' }));
         await brewing.drive();
         const events = [...brewing.events()];
@@ -1106,7 +1103,7 @@ describe('the default Nip', () => {
 
   it('sends a batch whose correctness Taster asks for changes back to Cellarman, then through fine and green again (ADR 0264)', async () => {
     const done = behave.succeed();
-    const started = await brewNip({
+    const started = await brewPint({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -1148,7 +1145,7 @@ describe('the default Nip', () => {
   it('goes no further when the correctness Taster still asks for changes after three rounds (ADR 0192, ADR 0264)', async () => {
     const done = behave.succeed();
     const changes = behave.blocked('findings', 'An Ordered sub-order holds nothing');
-    const events = await brewNipEvents({
+    const events = await brewPintEvents({
       survey: [done],
       'survey-check': [done],
       map: [done],
@@ -1178,7 +1175,7 @@ describe('the default Nip', () => {
     const { brewers } = valid(loadRecipes(noFiles));
     // Each Taster's out doc read with its own schema and route, as the attempt plan reads it.
     const tasted = (stepId: string): AttemptLimits => {
-      const found = brewers.find('nip', stepId);
+      const found = brewers.find('pint', stepId);
       return found?.lens === undefined
         ? defaultLimits
         : attemptLimits(found.brewer, undefined, found.blocking, found.together);
@@ -1212,7 +1209,7 @@ describe('the default Nip', () => {
     };
 
     it('goes on to the pull request, with no round, when design conformance alone approves with only a minor finding (#1414)', async () => {
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done],
@@ -1235,7 +1232,7 @@ describe('the default Nip', () => {
         ...finding('the page still names the old flag'),
         lens: 'diff/design-conformance',
       };
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done],
@@ -1265,7 +1262,7 @@ describe('the default Nip', () => {
     });
 
     it('sends the group back for a Taster that asks for changes, with the findings of one that approved with only minors (#1414, ADR 0354)', async () => {
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done],
@@ -1301,9 +1298,9 @@ describe('the default Nip', () => {
       const route = routeOf(
         batch,
         { batchId: 'b1', stepId: 'implement', attempt: 2 },
-        (id) => brewers.find('nip', id)?.brewer.output.doc,
+        (id) => brewers.find('pint', id)?.brewer.output.doc,
         undefined,
-        (id) => groupOfStep(brewers.find('nip', id)),
+        (id) => groupOfStep(brewers.find('pint', id)),
       );
       assert.ok(route !== undefined);
       assert.deepEqual(route.source, {
@@ -1319,7 +1316,7 @@ describe('the default Nip', () => {
     });
 
     it('goes on to the pull request, with no round, when a Taster approves with only a finding that was there before the change (#1434)', async () => {
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done],
@@ -1338,7 +1335,7 @@ describe('the default Nip', () => {
     });
 
     it('shares three rounds in all among the Tasters that ask for changes, then is Stuck with the last round open: regression test', async () => {
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done, done, done],
@@ -1367,7 +1364,7 @@ describe('the default Nip', () => {
     });
 
     it('names every Taster a skip left with findings open, and not one that approved with a finding from before the change (ADR 0345, #1434)', async () => {
-      const events = await brewNipEvents(
+      const events = await brewPintEvents(
         {
           ...before,
           implement: [done, done, done, done],
@@ -1411,9 +1408,9 @@ describe('the default Nip', () => {
     });
   });
 
-  it("reads the typecheck in Nip's green step, after the build and before lint (#411)", () => {
+  it("reads the typecheck in Pint's green step, after the build and before lint (#411)", () => {
     const loaded = valid(loadRecipes(noFiles));
-    assert.deepEqual(loaded.checks.find('nip', 'green'), [
+    assert.deepEqual(loaded.checks.find('pint', 'green'), [
       'build',
       'typecheck',
       'lint',
@@ -1458,7 +1455,7 @@ describe('the default Nip', () => {
         brewing.command({
           kind: 'route',
           batchId: 'b1',
-          recipe: 'nip',
+          recipe: 'pint',
           reason: 'label',
           source: 'label',
         }),
@@ -1490,11 +1487,10 @@ describe('the default Nip', () => {
 });
 
 describe('the default Cellarman', () => {
-  const cellarman = () => valid(loadRecipes(noFiles)).brewers.find('nip', 'implement');
+  const cellarman = () => shippedBrewer('cellarman');
 
   it("puts a wrong test's findings in blockerKind and the out doc's text, which its frontmatter allows (#470)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [wrongTest = ''] = found.instructions
       .split('\n')
       .filter((line) => /wrong test/i.test(line));
@@ -1504,7 +1500,6 @@ describe('the default Cellarman', () => {
 
   it("gives the default Cellarman its earlier attempts' sections, and asks for them back updated for the whole change (#947)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const earlier = found.brewer.inputs.find(({ from }) => from === 'earlier-sections');
     assert.ok(earlier !== undefined, JSON.stringify(found.brewer.inputs));
     const [section = ''] = found.instructions
@@ -1516,7 +1511,6 @@ describe('the default Cellarman', () => {
 
   it("ends with its questions when a Taster's finding needs a decision it cannot make, and its version is raised (ADR 0354)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [section = ''] = found.instructions
       .split(/\n(?=## )/)
       .filter((part) => part.startsWith("## A Taster's findings"));
@@ -1527,13 +1521,11 @@ describe('the default Cellarman', () => {
 
   it('raises the version of the default Cellarman, whose prompt changed (#947)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.ok(found.brewer.version > 12, String(found.brewer.version));
   });
 
   it("the default Cellarman's prompt tells it to read the Gauger's tests before it writes code", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [upFront = ''] = found.instructions.split(/\n(?=## )/).filter((part) => part.trim());
     assert.match(
       upFront,
@@ -1543,7 +1535,6 @@ describe('the default Cellarman', () => {
 
   it('asks a dismissed and a pre-existing why to name its evidence, and its example shows one (#521, ADR 0204)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const lines = found.instructions.split('\n');
     const evidence = /names the evidence that shows it/;
     for (const disposition of ['dismissed', 'pre-existing']) {
@@ -1563,13 +1554,11 @@ describe('the default Cellarman', () => {
 
   it("the default Cellarman's instructions say it may remove a tracked file with `git rm` (#1181)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.match(found.instructions, /`git rm[^`]*`/);
   });
 
   it("the default Cellarman's instructions say a round that dismisses every finding ends done with no commit (#1181)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [section = ''] = found.instructions
       .split(/\n(?=## )/)
       .filter((part) => part.startsWith("## A Taster's findings"));
@@ -1579,25 +1568,21 @@ describe('the default Cellarman', () => {
 
   it('raises the version of the default Cellarman, whose prompt changed again (#1181)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.ok(found.brewer.version > 19, String(found.brewer.version));
   });
 
   it('raises the version of the default Cellarman, whose prompt changed a third time (#1265)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.ok(found.brewer.version > 22, String(found.brewer.version));
   });
 
   it('raises the version of the default Cellarman, whose prompt changed again for reviews and failing checks (#1177)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.ok(found.brewer.version > 26, String(found.brewer.version));
   });
 
   it('asks the default Cellarman to give each remark of a review its disposition, and a failing check its own (#1177, ADR 0432)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const lines = found.instructions.split('\n');
     const [judged = ''] = lines.filter((each) => each.startsWith('- `"not-this-changes"`'));
     assert.match(judged, /names the evidence that shows it/);
@@ -1608,7 +1593,6 @@ describe('the default Cellarman', () => {
 
   it('the default Cellarman never runs the whole test suite: only the test files of its changed lines and the testChanged input, the check step runs the rest (#1265)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [rule = ''] = found.instructions
       .split('\n')
       .filter((line) => /never run the whole test suite/i.test(line));
@@ -1621,7 +1605,6 @@ describe('the default Cellarman', () => {
 
   it('the default Cellarman never writes a value that looks like a key or token as a literal, tests included, and builds it at run time (#1265)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const [rule = ''] = found.instructions
       .split('\n')
       .filter((line) => /looks like a key or token/.test(line));
@@ -1633,7 +1616,6 @@ describe('the default Cellarman', () => {
 
   it('the default Cellarman still formats, lints and typechecks what it changed before it commits: regression test (#1265)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.match(
       found.instructions,
       /formatter on the files you changed, then its lint and typecheck/,
@@ -1675,7 +1657,7 @@ describe('the default Cellarman', () => {
       const told: (PromptInput | undefined)[] = [];
       // The out docs the brewers wrote, by their path in the attempt's worktree.
       const written = new Map<string, string>();
-      const outDocOf = (id: string) => brewers.find('nip', id)?.brewer.output.doc;
+      const outDocOf = (id: string) => brewers.find('pint', id)?.brewer.output.doc;
       const clock = () => new Date('2026-10-21T12:00:00.000Z');
       const events = () => store.eventsAfter(0).map(({ event }) => event);
       const driver = await openDriver({
@@ -1709,7 +1691,7 @@ describe('the default Cellarman', () => {
         recipes,
         // Implement's out doc read with the Cellarman's own schema, as the attempt plan reads it.
         limits: ({ stepId }) => {
-          const found = stepId === 'implement' ? brewers.find('nip', stepId) : undefined;
+          const found = stepId === 'implement' ? brewers.find('pint', stepId) : undefined;
           return found === undefined ? defaultLimits : attemptLimits(found.brewer);
         },
         clock,
@@ -1720,7 +1702,7 @@ describe('the default Cellarman', () => {
       try {
         const intake = createCommandLog({ store, recipes });
         intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, clock());
-        const route = { kind: 'route', batchId: 'b1', recipe: 'nip', reason: 'label' } as const;
+        const route = { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label' } as const;
         intake.issue({ ...route, source: 'label' }, clock());
         await driver.drive();
       } finally {
@@ -1747,11 +1729,10 @@ describe('the default Cellarman', () => {
 });
 
 describe('the default Gauger', () => {
-  const gauger = () => valid(loadRecipes(noFiles)).brewers.find('nip', 'gauge');
+  const gauger = () => shippedBrewer('gauger');
 
   it('says up front that stubs throw "not implemented" and that the red proof reads the test map, not test names', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     // The first section: everything before the second heading.
     const [upFront = ''] = found.instructions.split(/\n(?=## )/).filter((part) => part.trim());
     assert.match(upFront, /throw[^\n]*not implemented/i);
@@ -1763,13 +1744,11 @@ describe('the default Gauger', () => {
 
   it('raises the version of the default Gauger, whose prompt changed (#1265)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     assert.ok(found.brewer.version > 19, String(found.brewer.version));
   });
 
   it('runs only the test files it wrote or changed, never the whole test suite (#1265)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('5. '));
     assert.match(step, /only the test files you wrote or changed/);
     assert.match(step, /never run the whole test suite/i);
@@ -1777,7 +1756,6 @@ describe('the default Gauger', () => {
 
   it('never writes a value that looks like a key or token as a literal, tests included, and builds it at run time (#1265)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const [rule = ''] = found.instructions
       .split('\n')
       .filter((line) => /looks like a key or token/.test(line));
@@ -1789,7 +1767,6 @@ describe('the default Gauger', () => {
 
   it('still formats, lints and typechecks the files it wrote before it runs its tests: regression test (#1265)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     assert.match(
       found.instructions,
       /formatter on the files you wrote, then its lint and typecheck/,
@@ -1798,20 +1775,17 @@ describe('the default Gauger', () => {
 
   it('asks for the older test files the change reaches as the input olderTests (#1612)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const input = found.brewer.inputs.find(({ name }) => name === 'olderTests');
     assert.equal(input?.from, 'older-tests');
   });
 
   it('raises the version of the default Gauger, whose prompt and inputs changed (#1612)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     assert.ok(found.brewer.version > 22, String(found.brewer.version));
   });
 
   it('reads the files of {olderTests} in their order, and says in its out doc why a listed file stays as it is (#1612, #1749)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
     assert.match(step, /\{olderTests\}/);
     assert.match(step, /read the listed files in their order/);
@@ -1821,7 +1795,6 @@ describe('the default Gauger', () => {
 
   it('tells the Gauger to Grep beyond the files {olderTests} lists, since the list is capped (#1749)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
     assert.match(
       step,
@@ -1831,20 +1804,17 @@ describe('the default Gauger', () => {
 
   it('tells the Gauger what to do when {olderTests} says the list could not be built (#1749)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
     assert.match(step, /could not be built/);
   });
 
   it('raises the version of the default Gauger again, whose step 3 changed for the ranked list (#1749)', () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     assert.ok(found.brewer.version > 25, String(found.brewer.version));
   });
 
   it("holds the test-design lens's checklist in its prompt, as an input, not a copy", async () => {
     const found = gauger();
-    assert.ok(found !== undefined, 'nip has no gauge step');
     assert.ok(found.lenses?.has('diff/test-design'), 'the gauger names no lens diff/test-design');
     const lens = readFileSync(join(FOEDRUM_DEFAULTS, 'lenses', 'diff', 'test-design.md'), 'utf8');
     // Not repeated in the brewer file: the brewer and the Taster read the one checklist.
@@ -1861,7 +1831,7 @@ describe('the default Gauger', () => {
         order: { issue: 12 },
         routeBy: '2026-10-21T13:00:00.000Z',
       }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'label' }),
       ...mapped('12-1'),
       eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' }),
       eventBuilders['step.started']({
@@ -1896,7 +1866,8 @@ describe('the default Gauger', () => {
         read: readMap,
         makeFolder: () => {},
       },
-      random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+      // Sixteen bytes, written as a repeated run so no hexadecimal literal of key length stands here.
+      random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
     });
     const { prompt } = await plans.plan({
       ref,
@@ -1940,43 +1911,41 @@ describe("the decision record of the default brewers' test rules (#1265)", () =>
 });
 
 describe('the committing default brewers and git restore (#1269)', () => {
-  const brewerOf = (step: string) => valid(loadRecipes(noFiles)).brewers.find('nip', step);
+  const brewerOf = (name: string) => shippedBrewer(name);
 
   /** The sentence that tells a brewer to put a damaged file back, and what never to drop with it. */
   const restoreRule = (instructions: string): string =>
     instructions.split('\n').find((line) => line.includes('`git restore <path>`')) ?? '';
 
-  const assertTellsRestore = (step: string) => {
-    const found = brewerOf(step);
-    assert.ok(found !== undefined, `nip has no ${step} step`);
-    const rule = restoreRule(found.instructions);
+  const assertTellsRestore = (name: string) => {
+    const rule = restoreRule(brewerOf(name).instructions);
     assert.match(rule, /file you did not mean to change/);
     assert.match(rule, /put it back with `git restore <path>`/);
     assert.match(rule, /never use it to drop the red step's tests or an older test/i);
   };
 
   it('tells the Gauger to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
-    assertTellsRestore('gauge');
+    assertTellsRestore('gauger');
   });
 
   it('tells the Cellarman to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
-    assertTellsRestore('implement');
+    assertTellsRestore('cellarman');
   });
 
   it('tells the Finer to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
-    assertTellsRestore('fine');
+    assertTellsRestore('finer-fine');
   });
 
   it('raises the version of the default Gauger, whose prompt changed for git restore (#1269)', () => {
-    assert.ok((brewerOf('gauge')?.brewer.version ?? 0) > 20);
+    assert.ok(brewerOf('gauger').brewer.version > 20);
   });
 
   it('raises the version of the default Cellarman, whose prompt changed for git restore (#1269)', () => {
-    assert.ok((brewerOf('implement')?.brewer.version ?? 0) > 23);
+    assert.ok(brewerOf('cellarman').brewer.version > 23);
   });
 
   it('raises the version of the default Finer, whose prompt changed for git restore (#1269)', () => {
-    assert.ok((brewerOf('fine')?.brewer.version ?? 0) > 9);
+    assert.ok(brewerOf('finer-fine').brewer.version > 9);
   });
 });
 
@@ -2006,7 +1975,7 @@ describe('the decision record of git restore for a committing brewer (#1269)', (
 });
 
 describe('the committing default brewers and the message of a commit (#1298)', () => {
-  const brewerOf = (step: string) => valid(loadRecipes(noFiles)).brewers.find('nip', step);
+  const brewerOf = (name: string) => shippedBrewer(name);
 
   /** The line that tells a brewer how to write a commit message: with `-m`, never from a file. */
   const messageRule = (instructions: string): string =>
@@ -2014,24 +1983,22 @@ describe('the committing default brewers and the message of a commit (#1298)', (
       .split('\n')
       .find((line) => line.includes('`-m`') && /commit message/i.test(line)) ?? '';
 
-  for (const [step, name, before] of [
-    ['survey', 'Maltster', 7],
-    ['gauge', 'Gauger', 21],
-    ['implement', 'Cellarman', 25],
-    ['fine', 'Finer', 10],
+  for (const [brewer, name, before] of [
+    ['maltster-survey', 'Maltster', 7],
+    ['gauger', 'Gauger', 21],
+    ['cellarman', 'Cellarman', 25],
+    ['finer-fine', 'Finer', 10],
   ] as const) {
     it(`tells the ${name} to write a commit message with -m`, () => {
-      const found = brewerOf(step);
-      assert.ok(found !== undefined, `nip has no ${step} step`);
       assert.notEqual(
-        messageRule(found.instructions),
+        messageRule(brewerOf(brewer).instructions),
         '',
         'no line names the commit message and -m',
       );
     });
 
     it(`raises the version of the default ${name}, whose prompt changed for the commit message (#1298)`, () => {
-      assert.ok((brewerOf(step)?.brewer.version ?? 0) > before);
+      assert.ok(brewerOf(brewer).brewer.version > before);
     });
   }
 
@@ -2061,11 +2028,10 @@ describe('the committing default brewers and the message of a commit (#1298)', (
 });
 
 describe("an older test a conflict round resolves in the default Cellarman's rules (#1267)", () => {
-  const cellarman = () => valid(loadRecipes(noFiles)).brewers.find('nip', 'implement');
+  const cellarman = () => shippedBrewer('cellarman');
 
   it("says nothing of a conflict in the older tests' rule: the Blender resolves it (#1402)", () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     const rule = found.instructions
       .split('\n')
       .find((line) => line.startsWith('- **Keep the older tests.**'));
@@ -2077,7 +2043,6 @@ describe("an older test a conflict round resolves in the default Cellarman's rul
 
   it('raises the version of the default Cellarman, whose prompt changed a fourth time (#1267)', () => {
     const found = cellarman();
-    assert.ok(found !== undefined, 'nip has no implement step');
     assert.ok(found.brewer.version > 24, String(found.brewer.version));
   });
 
@@ -2113,7 +2078,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
         size: { lines: 120, mechanism: 'one flag on one command' },
         doneWhen: 'status --json prints every batch as one JSON array',
         touches: [{ path: 'src/cli/status.ts' }, { path: 'test/unit/status.test.ts' }],
-        recipe: 'nip',
+        recipe: 'pint',
         why: 'a test pins the output',
         ready: true,
       },
@@ -2166,7 +2131,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
             }
           : {}),
       }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'label' }),
       // The Cellarman's batch skipped the Gauger, so its prompt holds no tests input.
       ...(stepId === 'implement'
         ? [
@@ -2226,7 +2191,8 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
       // The Taster's change: one commit, no diff to show.
       git: async () => ({ code: 0, stdout: '', stderr: '' }),
       files: { read: readMap, makeFolder: () => {} },
-      random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+      // Sixteen bytes, written as a repeated run so no hexadecimal literal of key length stands here.
+      random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
     });
     const ref = { batchId: '12-1', stepId, attempt: 1 };
     const { prompt } = await plans.plan({
@@ -2309,7 +2275,7 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
         parentBatchId: '1-1',
         routeBy,
       }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'label' }),
       ...mapped('12-1'),
       eventBuilders['step.scheduled']({ ...ref, deadlineAt: routeBy }),
       eventBuilders['step.started']({
@@ -2341,7 +2307,8 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
       orderComments: async () => [],
       git: async () => ({ code: 0, stdout: '', stderr: '' }),
       files: { read: readMap, makeFolder: () => {} },
-      random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+      // Sixteen bytes, written as a repeated run so no hexadecimal literal of key length stands here.
+      random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
     });
     const ref = { batchId: '12-1', stepId, attempt: 1 };
     const { prompt } = await plans.plan({
@@ -2364,14 +2331,13 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
   });
 
   it('gives the Cellarman the release input, and says to bump to it', () => {
-    const found = brewers().find('nip', 'implement');
-    assert.ok(found);
+    const found = shippedBrewer('cellarman');
     assert.ok(found.brewer.inputs.some(({ from }) => from === 'release'));
     assert.match(found.instructions, /\{release\}[^\n]*dependency/);
   });
 });
 
-describe("the default Nip's round back to the Cellarman carries every Taster's finding (#938, ADR 0349)", () => {
+describe("the default Pint's round back to the Cellarman carries every Taster's finding (#938, ADR 0349)", () => {
   const blockingFinding = {
     file: 'src/wait.ts',
     line: 12,
@@ -2406,7 +2372,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
   ];
 
   /**
-   * Nip brewed with correctness asking for changes and acceptance advising one finding in the
+   * Pint brewed with correctness asking for changes and acceptance advising one finding in the
    * first round, every Taster approving in the second, and what each attempt of `watched` saw.
    */
   const brewed = async (
@@ -2451,7 +2417,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
         }),
         recipes,
         limits: (stepId) => {
-          const found = brewers.find('nip', stepId);
+          const found = brewers.find('pint', stepId);
           return found?.lens === undefined
             ? defaultLimits
             : attemptLimits(found.brewer, undefined, found.blocking, found.together);
@@ -2463,7 +2429,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
         brewing.command({
           kind: 'route',
           batchId: 'b1',
-          recipe: 'nip',
+          recipe: 'pint',
           reason: 'label',
           source: 'label',
         }),
@@ -2477,8 +2443,8 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
 
   it("gives the Cellarman's second attempt correctness's findings and acceptance's advisory one, and the next round of each its disposition", async () => {
     const { brewers } = valid(loadRecipes(noFiles));
-    const outDocOf = (id: string) => brewers.find('nip', id)?.brewer.output.doc;
-    const groupOf = (id: string) => groupOfStep(brewers.find('nip', id));
+    const outDocOf = (id: string) => brewers.find('pint', id)?.brewer.output.doc;
+    const groupOf = (id: string) => groupOfStep(brewers.find('pint', id));
     let told: PromptInput | undefined;
     const earlier = new Map<string, string>();
     const disposed = new Map<string, readonly unknown[]>();

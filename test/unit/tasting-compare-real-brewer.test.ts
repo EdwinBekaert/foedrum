@@ -875,7 +875,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       doneWhen: `the ${id} test passes`,
       touches: [{ path: 'src/engine/driver.ts' }],
       dependencies: [],
-      recipe: 'nip',
+      recipe: 'pint',
       why: 'a small change with a test first',
       ready: true,
     });
