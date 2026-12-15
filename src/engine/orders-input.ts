@@ -5,6 +5,7 @@
 import { bounded } from '../brewers/input-text.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
+import { same } from './issue-claims.ts';
 import { pullRequestsOf } from './open-pull-requests-input.ts';
 import { checkedPartsOf, type OrderPartText, unchecked } from './order-secrets.ts';
 
@@ -14,13 +15,13 @@ export interface OrdersInput {
 }
 
 /** The most of an order's body its entry holds, in UTF-8 bytes. */
-export const MAX_ORDER_BODY_BYTES = 1024;
+const MAX_ORDER_BODY_BYTES = 1024;
 
 /** The most the whole list holds, in UTF-8 bytes. */
-export const MAX_ORDERS_BYTES = 64 * 1024;
+const MAX_ORDERS_BYTES = 64 * 1024;
 
 /** How long an ended order stays in the list, in days. */
-export const ORDER_ENDED_DAYS = 30;
+const ORDER_ENDED_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -39,7 +40,7 @@ export const ordersListed = (state: State, batch: Batch, now: number): readonly 
   // A later batch of an order replaces the one before it and keeps its place.
   const latest = new Map<number, Batch>();
   for (const other of state.batches.values()) {
-    if (other.repo?.toLowerCase() === repo.toLowerCase() && other.issue !== batch.issue) {
+    if (other.repo !== undefined && same(other.repo, repo) && other.issue !== batch.issue) {
       latest.set(other.issue, other);
     }
   }

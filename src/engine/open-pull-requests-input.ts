@@ -28,13 +28,13 @@ export interface OpenPullRequestsInput {
 }
 
 /** The most of a pull request's body its entry holds, in UTF-8 bytes. */
-export const MAX_PULL_REQUEST_BODY_BYTES = 1024;
+const MAX_PULL_REQUEST_BODY_BYTES = 1024;
 
 /** The most of a pull request's paths and patches its entry holds, in UTF-8 bytes. */
-export const MAX_PULL_REQUEST_PATCH_BYTES = 4 * 1024;
+const MAX_PULL_REQUEST_PATCH_BYTES = 4 * 1024;
 
 /** The most the whole list holds, in UTF-8 bytes. */
-export const MAX_OPEN_PULL_REQUESTS_BYTES = 64 * 1024;
+const MAX_OPEN_PULL_REQUESTS_BYTES = 64 * 1024;
 
 /** The pull requests `batch` is on tap with or its ledger opened, each once. */
 export const pullRequestsOf = (state: State, batch: Batch): string[] => {
