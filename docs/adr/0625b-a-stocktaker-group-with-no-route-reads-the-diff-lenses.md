@@ -20,7 +20,7 @@ The questions a `diff/` lens asks (what is unsafe, what is dead) are the ones a 
 ## Consequences
 - A group of Tasters still needs `onFindings`, with the same line (ADR 0354). A group with a Taster and a Stocktaker is refused for the Taster, once.
 - The default `stocktaker-refute` names no `step:<id>` input yet, since the step ids are the recipe's: the sub-order that adds the recipe that runs the Stocktakers will add one input per Stocktaker step to that file, as a default brewer names `step:map`. Until then it is given none, and its prompt tells it to give no findings.
-- A Stocktaker's `diff/` lens is written for a change; its brewer's prompt tells it the lens is given with no change and to read the code as it stands.
+- A Stocktaker's `diff/` lens is written for a change; its brewer's prompt tells it the lens is given with no change and to read the code as it stands. Where the lens speaks of the change, the Stocktaker reads the code as it stands, and it skips a check that only makes sense for a change (what it adds, removes or leaves out of its order).
 - The two loader lines for a parallel group's child still say a group runs Tasters' lens steps, and call a Stocktaker that commits "the Taster", since tests pin their text; rewording them is a later change that also updates those tests.
 
 ## Alternatives considered
