@@ -1,0 +1,66 @@
+// Stocktake: a person's order to take stock of one repository as it stands. A Brewery issue labelled
+// recipe:stocktake names the repository on its first line and, optionally, the lenses to run on a
+// line `lenses: <name>, <name>`. The Stocktakers read the repository at one commit, the sceptic tries
+// to refute each finding, and the engine reports what stands. No branch, no pull request, nothing
+// changed in the repository. A lens step's id is its lens's name, which is how the order's choice
+// leaves a lens out. docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "stocktake",
+  "type": "brew",
+  "description": "Takes stock of one repository as it stands, through the lenses the order names or all of them, and reports the findings that survive a sceptic",
+  "steps": [
+    // No findings route: nobody's findings go back, since no step fixes what a stocktaking finds.
+    {
+      "id": "stocktaking",
+      "parallel": [
+        {
+          "id": "correctness",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/correctness"
+        },
+        {
+          "id": "security",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security"
+        },
+        {
+          "id": "design-conformance",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/design-conformance"
+        },
+        {
+          "id": "test-design",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/test-design"
+        },
+        {
+          "id": "necessity",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/necessity"
+        },
+        {
+          "id": "cross-platform",
+          "brewer": "stocktaker",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/cross-platform"
+        }
+      ]
+    },
+    { "id": "refute", "brewer": "stocktaker-refute", "model": "standard", "effort": "larger" },
+    // The engine commits the findings file to the Brewery's foedrum/audits and comments the report on
+    // the Brewery issue; no brewer, no model.
+    { "id": "report", "action": "writeReport" }
+  ]
+}

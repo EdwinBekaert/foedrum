@@ -94,7 +94,14 @@ import {
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
-import type { StocktakeSource } from './stocktake.ts';
+import { readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
+import {
+  recordedKey,
+  recordedStocktake,
+  STOCKTAKE_RECIPE,
+  StocktakeRecorded,
+  stepOfLens,
+} from './stocktake-record.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
@@ -142,7 +149,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
+    Partial<Pick<AttemptWorktrees, 'fetch' | 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -518,6 +525,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessions = false,
     alsoCleans = [],
     effects,
+    stocktake,
     orderCheck,
     orderSecrets,
     actions,
@@ -996,7 +1004,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // At the commits of the steps before it, or for the step a red proof proves, at the latest
       // code, a blocked round's tip included (ADR 1798d). The recipe the attempt was scheduled
       // under decides.
-      if (proof === undefined) {
+      // A prove attempt starts where its source did (ADR 1192g), and a stocktake's where its batch
+      // recorded (ADR 1888): each ends unrun when no clone or remote has that commit, since the
+      // base is no stand-in.
+      const sha =
+        proof === undefined
+          ? recordedStocktake(state, ref.batchId)?.commit
+          : sourceStart(state, proof);
+      if (sha === undefined) {
         const name = attemptRecipeOf(state, ref);
         const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
         made = await repository.manager.create(
@@ -1004,12 +1019,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           attemptStart(batch, ref.stepId, repository, proven),
         );
       } else {
-        // A prove attempt starts where its source did (ADR 1192g), and ends unrun when no clone or
-        // remote has that commit: the base is no stand-in, since the rules are tried against it.
-        const sha = sourceStart(state, proof);
         const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
         if (at.kind === 'gone') {
-          const reason = `the commit its source started at, ${sha}, is in no clone and not on the remote`;
+          const reason = `the commit it starts at, ${sha}, is in no clone and not on the remote`;
           return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
         }
         made = at.worktree;
@@ -1382,6 +1394,72 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * What a stocktake batch's first attempt records (ADR 1888): the repository its order names, the
+   * tip of that repository's base and the lenses it runs, so every attempt reads one commit; or
+   * the one line that stops the batch. Never reads the order again once recorded.
+   */
+  const stockOf = async (
+    ref: AttemptRef,
+    source: StocktakeSource,
+  ): Promise<StocktakeRecorded | { reason: string }> => {
+    const recorded = recordedStocktake(log.state(), ref.batchId);
+    if (recorded !== undefined) return recorded;
+    const order = readStocktakeOrder(
+      await source.orderText(ref.batchId),
+      worktrees.map(({ repo }) => repo),
+    );
+    if (order.kind === 'refused') return { reason: order.reason };
+    const tips = await Promise.all(
+      worktrees
+        .filter(({ repo }) => repo === order.repo)
+        .map(async ({ manager, base }) => {
+          await manager.fetch?.();
+          return manager.baseTip?.(base);
+        }),
+    );
+    const stock = StocktakeRecorded.parse({
+      repo: order.repo,
+      commit: tips[0],
+      lenses: order.lenses,
+    });
+    ledger.record(recordedKey(ref.batchId), stock);
+    return stock;
+  };
+
+  /**
+   * Whether the attempt `ref` of a stocktake batch ended before it started: its order cannot be
+   * taken, which fails it for good with one line, or its lens is one the order leaves out, which
+   * skips it. A batch of another recipe is none.
+   */
+  const stocktakeEnds = async (ref: AttemptRef, key: string): Promise<boolean> => {
+    const name = attemptRecipeOf(log.state(), ref);
+    if (name !== STOCKTAKE_RECIPE) return false;
+    if (stocktake === undefined) {
+      throw new Error(
+        `the driver has no source for the order of the stocktake batch ${ref.batchId}`,
+      );
+    }
+    const stock = await stockOf(ref, stocktake);
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    if ('reason' in stock) {
+      endUnrun(ref, key, bare, { kind: 'failed', retryable: false, reason: stock.reason });
+      return true;
+    }
+    const lens = recipes.find(name)?.group(ref.stepId) !== undefined;
+    if (!lens || stock.lenses.map(stepOfLens).includes(ref.stepId)) return false;
+    const { batchId, stepId } = ref;
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when: 'lenses' } });
+    const output = {
+      status: 'done',
+      summary: 'the order leaves this lens out',
+      assumptions: [],
+      findings: [],
+    };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1637,6 +1715,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         // Stuck now: the rest of its steps wait for the answer, and read nothing more.
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         refused.add(key);
+        continue;
+      }
+      // A stocktake's order is read at its first attempt, and a lens it leaves out never runs.
+      if (await stocktakeEnds(ref, key)) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }
       // A person runs an interactive step's session, in a driver that opens one.

@@ -15,6 +15,7 @@ import { effectKey } from './effect-key.ts';
 import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
 import type { Recipe, RecipeAction, Recipes } from './recipes.ts';
+import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
 /** The archive on the state branch, as rack moves batches into it and deletes its old folders. */
@@ -279,6 +280,22 @@ export const withLearning = (
     (key) => (LEARNING_EFFECT.test(effectKey.decode(key).effect) ? learning.target : others.target),
   );
 };
+
+/**
+ * The writeReport action beside `others`: an attempt of a writeReport step goes to `stocktake`, with
+ * the effects it called for, and every other attempt and effect to `others`.
+ */
+export const withStocktake = (
+  recipes: Recipes,
+  stocktake: DriverActions,
+  others: DriverActions,
+): DriverActions =>
+  routed(
+    (state, ref) =>
+      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeReport' ? stocktake : others,
+    (key) =>
+      STOCKTAKE_EFFECT.test(effectKey.decode(key).effect) ? stocktake.target : others.target,
+  );
 
 /**
  * The openPullRequest action and rack's together, for the driver: each attempt goes to the one its

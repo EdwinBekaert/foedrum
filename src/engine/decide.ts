@@ -217,12 +217,16 @@ export type Ending =
       conflict?: { tip: string };
     };
 
-/** Events the engine records as they happen; they decide nothing about a batch's lane. */
+/**
+ * Events the engine records as they happen; they decide nothing about a batch's lane, `step.skipped`
+ * included, which the driver records for a batch that is brewing already.
+ */
 export type RecordedEvent = Extract<
   Event,
   {
     type:
       | 'step.started'
+      | 'step.skipped'
       | 'order.decomposed'
       | 'order.checked'
       | 'bottle.opened'

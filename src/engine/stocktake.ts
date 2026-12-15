@@ -2,6 +2,28 @@
 // orders, and the report of what the Stocktakers found and the sceptic left standing. Pure.
 
 import type { IsCommit } from '../formats/secrets.ts';
+import { Repo } from '../schemas/ids.ts';
+import { RefutationOutDoc, StocktakingOutDoc } from '../schemas/out-doc.ts';
+import type { z } from '../schemas/zod.ts';
+import type { AttemptRef } from './attempt-key.ts';
+import { type Batch, latestAttempt, type State } from './fold.ts';
+import { withoutSecrets } from './out-doc-text.ts';
+import { plainWithin } from './plain-within.ts';
+import { recordedStocktake, stepOfLens } from './stocktake-record.ts';
+import { sameRepo } from './task-tree.ts';
+
+/** The Brewery's branch the findings files are committed to. */
+export const AUDITS_BRANCH = 'foedrum/audits';
+
+/** The lenses of the stocktake recipe, by the name a `lenses:` line gives them, in the recipe's order. */
+const LENSES = [
+  'correctness',
+  'security',
+  'design-conformance',
+  'test-design',
+  'necessity',
+  'cross-platform',
+] as const;
 
 /** What a `recipe:stocktake` issue's body orders, or the one line that stops the batch. */
 export type StocktakeOrder =
@@ -14,15 +36,51 @@ export type StocktakeOrder =
     }
   | { kind: 'refused'; reason: string };
 
+const LENSES_LINE = /^lenses[ \t]*:(.*)$/i;
+
+/** The longest text of the order that a reason shows. */
+const LONGEST_SHOWN = 100;
+
 /**
  * The repository the first line of `body` names, as `owner/name`, which must be one of
- * `repositories`, and the lenses its `lenses:` line names; every lens of the recipe with none.
+ * `repositories`, and the lenses its `lenses:` line names; every lens of the recipe with none. The
+ * body is text anyone who may open an issue wrote, so a reason shows none of it but a repository
+ * name or a lens name, on one line.
  */
 export const readStocktakeOrder = (
-  _body: string,
-  _repositories: readonly string[],
+  body: string,
+  repositories: readonly string[],
 ): StocktakeOrder => {
-  throw new Error('not implemented');
+  const [first = '', ...rest] = body.replace(/^\u{FEFF}/u, '').split(/\r\n|[\r\n]/);
+  const named = first.trim();
+  if (!Repo.safeParse(named).success) {
+    return {
+      kind: 'refused',
+      reason: 'the first line of the order must name one repository of the Brewery as owner/name',
+    };
+  }
+  const repo = repositories.find((each) => sameRepo(each, named));
+  if (repo === undefined) {
+    const reason = `the Brewery does not list the repository ${named.slice(0, LONGEST_SHOWN)}`;
+    return { kind: 'refused', reason };
+  }
+  const line = rest
+    .map((text) => LENSES_LINE.exec(text.trim())?.[1])
+    .find((names) => names !== undefined);
+  if (line === undefined) {
+    return { kind: 'order', repo, lenses: LENSES.map((name) => `diff/${name}`) };
+  }
+  const chosen = line.split(',').map((name) => name.trim().toLowerCase());
+  const unknown = chosen.find((name) => !LENSES.some((lens) => lens === name));
+  if (unknown !== undefined) {
+    const reason = `the stocktake has no lens ${plainWithin(unknown, LONGEST_SHOWN)}`;
+    return { kind: 'refused', reason };
+  }
+  return {
+    kind: 'order',
+    repo,
+    lenses: LENSES.filter((lens) => chosen.includes(lens)).map((name) => `diff/${name}`),
+  };
 };
 
 /** Where a driver reads a stocktake batch's order text from. */
@@ -50,17 +108,41 @@ export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'reason'>;
 /** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
 export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
 
+/** What a finding repeats of itself: the text its answer is matched by. */
+const repeated = ({ file, line, severity, what, example, confidence }: StockFinding): string =>
+  JSON.stringify([file, line, severity, what, example, confidence]);
+
 /**
  * What the sceptic answered to each Stocktaker's findings, as the report's findings: each of the
  * Stocktakers' findings once, in their order, with the lens of its Stocktaker and the answer the
  * sceptic gave it. The sceptic's out doc names no lens, so an answer is matched to the finding it
- * repeats, in order, one answer to one finding.
+ * repeats, in order, one answer to one finding. The sceptic is a model: a finding it left out or
+ * changed stays, not refuted, and one it made up is dropped.
  */
 export const answeredFindings = (
-  _stocktakers: readonly { lens: string; findings: readonly StockFinding[] }[],
-  _answers: readonly AnsweredFinding[],
+  stocktakers: readonly { lens: string; findings: readonly StockFinding[] }[],
+  answers: readonly AnsweredFinding[],
 ): ReportFinding[] => {
-  throw new Error('not implemented');
+  const waiting = new Map<string, AnsweredFinding[]>();
+  for (const answer of answers) {
+    const key = repeated(answer);
+    waiting.set(key, [...(waiting.get(key) ?? []), answer]);
+  }
+  const taken = new Map<string, number>();
+  return stocktakers.flatMap(({ lens, findings }) =>
+    findings.map((finding): ReportFinding => {
+      const key = repeated(finding);
+      const at = taken.get(key) ?? 0;
+      taken.set(key, at + 1);
+      const answer = waiting.get(key)?.[at];
+      return {
+        ...finding,
+        lens,
+        refuted: answer?.refuted ?? false,
+        reason: answer?.reason ?? 'the sceptic gave no answer to this finding',
+      };
+    }),
+  );
 };
 
 export interface StocktakeReportInput {
@@ -83,9 +165,75 @@ export interface StocktakeReport {
   findingsText: string;
 }
 
-/** The report of a stocktake: kept findings ranked worst first, and every finding in the file. */
-export const stocktakeReport = (_input: StocktakeReportInput): StocktakeReport => {
-  throw new Error('not implemented');
+/** What GitHub takes of a comment, in characters. */
+const COMMENT_LIMIT = 65_536;
+
+/** What the action adds to the comment after the report: the marker of its effect key. */
+const MARKER_ROOM = 256;
+
+/** What the line that names the findings left out takes. */
+const FOOTER_ROOM = 512;
+
+/** The longest text of one field of a finding that the comment shows. */
+const FIELD_LIMIT = 600;
+
+const SEVERITIES = ['blocker', 'major', 'minor'];
+
+/** One kept finding as a line of the comment; a field that looks like a secret is a fixed line. */
+const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): string => {
+  const { lens, file, line, severity, what, example, confidence } = finding;
+  const shown = (text: string): string =>
+    plainWithin(withoutSecrets(text, '', isCommit), FIELD_LIMIT);
+  const who = `${shown(stepOfLens(lens))}, confidence ${confidence}`;
+  return `${number}. **${severity}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}`;
+};
+
+/**
+ * The report of a stocktake: the kept findings ranked worst first, a blocker before a major before a
+ * minor and the surest first among those of a severity, for the comment on the Brewery issue; and
+ * every finding, kept and refuted, in the findings file, in the folder of the repository and the
+ * commit. The findings are a model's text: the comment shows each as one line of plain text, with a
+ * fixed line for a field that looks like a secret, and never more than GitHub takes, the rest being
+ * in the file.
+ */
+export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport => {
+  const { repo, commit, lenses, findings, isCommit } = input;
+  const folder = `${repo.replace('/', '.')}-${commit}`;
+  const findingsPath = `${folder}/findings.json`;
+  const kept = findings
+    .filter(({ refuted }) => !refuted)
+    .sort(
+      (a, b) =>
+        SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
+        b.confidence - a.confidence,
+    );
+  const refuted = findings.length - kept.length;
+  const says =
+    findings.length === 0
+      ? 'No findings were made: no Stocktaker gave one.'
+      : kept.length === 0
+        ? `No findings stand: the sceptic refuted all ${refuted}.`
+        : `Findings that stand, worst first: ${kept.length}, and ${refuted} the sceptic refuted.`;
+  const head = [
+    `## Stocktake of \`${repo}\``,
+    `Commit \`${commit}\`, through ${lenses.map((lens) => `\`${stepOfLens(lens)}\``).join(', ')}.`,
+    `${says} Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`,
+  ].join('\n\n');
+  const room = COMMENT_LIMIT - MARKER_ROOM - FOOTER_ROOM;
+  let comment = head;
+  let shown = 0;
+  for (const finding of kept) {
+    const entry = entryOf(finding, shown + 1, isCommit);
+    if (comment.length + entry.length + 2 > room) break;
+    comment += `${shown === 0 ? '\n\n' : '\n'}${entry}`;
+    shown++;
+  }
+  const more = kept.length - shown;
+  if (more > 0) {
+    comment += `\n\n${more} more findings, the less severe, are in \`${findingsPath}\`.`;
+  }
+  const findingsText = `${JSON.stringify({ repo, commit, lenses, findings }, null, 2)}\n`;
+  return { comment, folder, findingsPath, findingsText };
 };
 
 /** What the report action writes, as the batch recorded it. */
@@ -97,3 +245,44 @@ export interface StocktakePlan {
   lenses: readonly string[];
   findings: readonly ReportFinding[];
 }
+
+/** The id of the sceptic's step. */
+const REFUTE_STEP = 'refute';
+
+/** The out doc of `stepId` that succeeded last, as `schema` reads it, or why there is none. */
+const outDocOf = <T>(batch: Batch, stepId: string, schema: z.ZodType<T>, who: string): T => {
+  const step = batch.steps.get(stepId);
+  const latest = step === undefined ? undefined : latestAttempt(step);
+  const read =
+    latest?.phase === 'finished' && latest.outcome.kind === 'succeeded'
+      ? schema.safeParse(latest.outcome.output)
+      : undefined;
+  if (read?.success !== true) throw new Error(`${who} has no out doc`);
+  return read.data;
+};
+
+/**
+ * What the report says of the stocktake of `ref`'s batch: the findings of each Stocktaker that
+ * ran, as the sceptic answered them. Throws, naming the step, when one of them has no out doc.
+ */
+export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
+  const batch = state.batches.get(ref.batchId);
+  const recorded = recordedStocktake(state, ref.batchId);
+  if (batch === undefined || recorded === undefined) {
+    throw new Error(`the batch ${ref.batchId} recorded no stocktake`);
+  }
+  const stocktakers = recorded.lenses.map((lens) => ({
+    lens,
+    findings: outDocOf(batch, stepOfLens(lens), StocktakingOutDoc, `the Stocktaker of ${lens}`)
+      .findings,
+  }));
+  const { findings } = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
+  const { repo, commit, lenses } = recorded;
+  return {
+    issue: batch.issue,
+    repo,
+    commit,
+    lenses,
+    findings: answeredFindings(stocktakers, findings),
+  };
+};

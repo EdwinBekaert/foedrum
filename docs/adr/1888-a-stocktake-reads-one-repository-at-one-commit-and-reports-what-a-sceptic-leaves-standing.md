@@ -1,0 +1,33 @@
+# 1888. A stocktake reads one repository at one commit and reports what a sceptic leaves standing
+
+Date: 2026-12-15 · Status: Accepted · Amends [0625b](0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md) (its consequence that the sceptic names no `step:<id>` input yet)
+
+## Context
+A Stocktaker and its sceptic ([0625b](0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md)) read the code as it stands and refute what they find, but no recipe runs them: nothing names a repository or a commit, and no report is written.
+A Brewery issue has one repository only when it is claimed or a sub-order; a stocktake is neither, and a Brewery of several repositories gives a read-only attempt of such an order a checkout of every one.
+The attempts of a group start one after another and each took the base as it stood at its own start, so a group could read different commits.
+The report is for a person, and for the audit that reads what earlier stocktakes found: the Brewery is private, so it is a comment on the Brewery issue and a file on a branch of the Brewery.
+
+## Decision
+- **A recipe, `stocktake`, started by a label.** A Brewery issue labelled `recipe:stocktake` runs one parallel group of six Stocktakers, one per `diff/` lens (correctness, security, design-conformance, test-design, necessity, cross-platform) on the `standard` level at `larger` effort, then the sceptic, then the `writeReport` action. The group has no findings route. No step commits, so there is no branch, no pull request and nothing changed in the repository. A lens step's id is its lens's name.
+- **Never offered.** A recipe with a Stocktaker among its brewers is never offered to the Innkeeper or the Brewmaster, as a recipe with no brewer is not: a person labels the issue.
+- **The order is the issue's body.** Its first line names one repository the Brewery lists, as `owner/name`, read without regard to case, after a byte order mark and with CRLF; a later line `lenses: <name>, <name>` names the lenses to run, in any case, each once, in the recipe's order, and every lens runs with no such line. A first line that is no `owner/name`, a repository the Brewery does not list and a lens the recipe has no step for fail the first attempt for good with one line that holds nothing of the body but the name it checks, cut to 100 characters. `lenses: design-conformance` is a check of the documents against the code, in any repository and language.
+- **One commit.** The driver reads the order at the batch's first attempt and records, as one ledger effect of the batch (`[batchId, "stocktake"]`), the repository as the Brewery lists it, the tip of its base after a fetch and the lenses. Every later attempt reads that repository at that commit, a retry after the base moved included, through `fromCommit`, as a prove attempt reads the commit its source started at; the commit no clone or remote holds fails the attempt for good. The recorded repository is the batch's own repository (`ownRepoOf`), so a stocktake in a Brewery of several repositories reads one worktree and not a checkout of each.
+- **A lens the order leaves out is skipped.** The driver records `step.skipped` for each lens step the order does not name and ends its attempt succeeded with no finding, without starting a run; the group goes on once every child ended. The sceptic's `step:<id>` input of a skipped step is left out already.
+- **The sceptic names one input per lens step.** `stocktaker-refute` has the inputs `correctness`, `security`, `designConformance`, `testDesign`, `necessity` and `crossPlatform`, each `step:<lens step id>`, each untrusted.
+- **The report is two effects of the `report` step's attempt**, each found by its key before it is applied: the findings file is committed to the Brewery's branch `foedrum/audits`, in the folder `<owner>.<name>-<commit>/` as `findings.json` (the repository, the commit, the lenses that ran, and every finding with its lens, whether it is refuted and its reason), after the secret scan of the commit and never by force, and the report is commented on the Brewery issue. The effects are `stocktake.commit`, `stocktake.push` and `stocktake.comment`; the comment follows a push that went. A push the scan refuses or the remote rejects ends the batch blocked on its environment with nothing commented. A stocktake with no finding writes the file too and says so.
+- **What the report says.** The sceptic's answers are matched to the Stocktakers' findings by the six fields they repeat, one answer to one finding, in the Stocktakers' order. A finding the sceptic left out or changed is kept, not refuted, with a reason that says nobody answered it; one it made up is dropped. The comment lists the findings that stand, a blocker before a major before a minor and the surest first among those of a severity, one line each as plain text, a field that looks like a secret replaced by a fixed line, cut before GitHub's limit for a comment with a count and the file that holds the rest. A refuted finding is in the file only.
+- **Where the effects run.** The report action runs where the shell gives the Brewery's clone, as `writeLearnings` does; where it gives none, an attempt of the `report` step is blocked on its environment.
+
+## Consequences
+- The `refute` step's inputs are fixed to the six lens step ids in `stocktaker-refute.md`, so a Brewery's own stocktake recipe that names other step ids gives the sceptic no Stocktaker's out doc.
+- The folder name joins the owner and the name with a dot, so `a.b/c` and `a/b.c` share one: the commit in the name makes a clash unlikely.
+- Two stocktakes of one commit write the same folder; the later commit replaces the file with the later findings.
+- A stocktake batch goes on tap with no pull request, so rack archives it and closes its issue as any batch that ended with none.
+
+## Alternatives considered
+- **An effect of the intake that names the repository when the issue is read.** The intake never reads an order's text, and the text can change before the first attempt; reading it at the first attempt records what that attempt read.
+- **A recipe per chosen set of lenses.** Every combination would need its own file; a skipped step is the group's own way of leaving a child out.
+- **A `when` on each lens step.** A parallel group's child takes none ([0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md)), and a `when` reads a recipe setting, not an order's text.
+- **A checkout of every repository for the group.** Six steps would each read all of them to read one; the order names one.
+- **The findings file in the repository, or an issue in it.** A stocktake changes nothing there, and its findings are for the Brewery's people until they decide otherwise.

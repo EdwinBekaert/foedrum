@@ -512,13 +512,14 @@ function holds(when: string, settings: Settings): boolean {
   return (String(value) === compare.value) === (compare.op === '==');
 }
 
-/** The actions the engine runs: the openPullRequest action, rack's and writeLearnings. */
+/** The actions the engine runs: the openPullRequest action, rack's, writeLearnings and writeReport. */
 const RUN_ACTIONS: ReadonlySet<string> = new Set([
   'openPullRequest',
   'archive',
   'deleteArchives',
   'deleteTemporary',
   'writeLearnings',
+  'writeReport',
 ]);
 /** Rack's actions that delete what is older than their `olderThan`. */
 const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary']);
@@ -1771,8 +1772,15 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, is a person's to start, never a model's choice.
-    if ((stepBrewers.get(choice.name)?.size ?? 0) === 0) continue;
+    // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
+    // start, never a model's choice.
+    const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];
+    if (
+      brewing.length === 0 ||
+      brewing.some(({ brewer }) => brewer.output.schema === STOCKTAKING)
+    ) {
+      continue;
+    }
     // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
     else choices.push({ ...choice, guidance });
