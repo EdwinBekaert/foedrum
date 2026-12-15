@@ -278,7 +278,8 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
 
 /**
  * Where a Lab tech works in its worktree: its files and the base's worktree, `LAB_BASE`. Worktree
- * cleanup keeps a worktree with an untracked file, so the folder goes once its files are written.
+ * cleanup keeps a worktree with an untracked file, so the folder goes when the attempt ends, however
+ * it ends (`withLabFolderCleared`).
  */
 export const LAB_FOLDER = '.lab-tech';
 export const LAB_BASE = 'base';
@@ -383,6 +384,33 @@ export const withProof = (
     },
   };
 };
+
+export interface LabFolderOptions {
+  /** Whether an attempt is a Lab tech's. */
+  needs: (attempt: AttemptStart) => boolean;
+  /** Removes the Lab tech's folder from the attempt's worktree. */
+  clear: (ref: AttemptRef) => Promise<void>;
+}
+
+/**
+ * `runner`, except that a Lab tech's attempt, whatever its ending, clears its folder once it ended.
+ * A folder that cannot be cleared leaves the ending as it was: cleanup then keeps the worktree.
+ */
+export const withLabFolderCleared = (
+  runner: BrewerRunner,
+  { needs, clear }: LabFolderOptions,
+): BrewerRunner => ({
+  progress: (ref) => runner.progress(ref),
+  start: (attempt) => {
+    const run = runner.start(attempt);
+    if (!needs(attempt)) return run;
+    const ended = run.ended.then(async (end) => {
+      await clear(attempt.ref).catch(() => {});
+      return end;
+    });
+    return { ended, stop: () => run.stop() };
+  },
+});
 
 export interface AgentBrowserOptions {
   /** Whether an attempt is a Lab tech's. */

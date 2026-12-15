@@ -1,6 +1,7 @@
 // What a driver on the real machine needs of the Lab tech's proof branch (ADR 1879): its address for
 // the comments, the shelf rack deletes from, and the runner that stops a Lab tech's step without
-// agent-browser and writes the files of one that ran. The branch's worktree is `<workRoot>/proof`.
+// agent-browser, writes the files of one that ran and clears its folder however it ended. The
+// branch's worktree is `<workRoot>/proof`.
 
 import { join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
@@ -13,6 +14,7 @@ import {
   type ProofShelf,
   proofShelf,
   withAgentBrowser,
+  withLabFolderCleared,
   withProof,
   writeProof,
 } from '../engine/proof.ts';
@@ -40,7 +42,7 @@ export const proofBranchUrl = (hostname: string, brewery: string): string =>
 export interface ProofWiring {
   /** Rack's deletes from the proof branch. */
   shelf: ProofShelf;
-  /** `runner`, with a Lab tech's step stopped without agent-browser and its files written. */
+  /** `runner`, with a Lab tech's step stopped without agent-browser, its files written and cleared. */
   runner: (runner: BrewerRunner) => BrewerRunner;
 }
 
@@ -61,22 +63,19 @@ export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
       ...branch,
       batchesOf: (dates) => archivedOn(stateWorktree, dates),
     }),
-    runner: (runner) =>
-      withAgentBrowser(
-        withProof(runner, {
-          folder,
-          write: async (ref, files) => {
-            const written = await writeProof({
-              ...branch,
-              batchId: ref.batchId,
-              stepId: ref.stepId,
-              files,
-            });
-            await clearLabFolder(git, clone, folder(ref));
-            return written;
-          },
-        }),
-        { needs: ({ ref }: AttemptStart) => labTech(ref), resolve },
-      ),
+    runner: (runner) => {
+      const needs = ({ ref }: AttemptStart): boolean => labTech(ref);
+      return withAgentBrowser(
+        withLabFolderCleared(
+          withProof(runner, {
+            folder,
+            write: (ref, files) =>
+              writeProof({ ...branch, batchId: ref.batchId, stepId: ref.stepId, files }),
+          }),
+          { needs, clear: async (ref) => clearLabFolder(git, clone, folder(ref)) },
+        ),
+        { needs, resolve },
+      );
+    },
   };
 };
