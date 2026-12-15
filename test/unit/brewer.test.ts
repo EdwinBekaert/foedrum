@@ -124,19 +124,27 @@ describe('BrewerFrontmatter', () => {
     }
   });
 
-  it('accepts an input from a lens of lenses/code/, which a Stocktaker reads (ADR 0143)', () => {
-    for (const from of ['lens:code/dead-code', 'lens:code/security']) {
-      assert.equal(accepted({ ...taster, inputs: [{ name: 'focus', from }] }), true, from);
+  it('refuses an input from a lens of lenses/code/, since a Stocktaker reads the diff/ lenses (ADR 0143)', () => {
+    for (const lens of ['code/dead-code', 'code/security']) {
+      const inputs = [{ name: 'focus', from: `lens:${lens}` }];
+      assert.deepEqual(issuesOf({ ...taster, inputs }), [
+        { path: 'inputs.0.from', code: 'custom' },
+      ]);
+      const diffLens = [{ name: 'focus', from: `lens:diff/${lens.slice('code/'.length)}` }];
+      assert.equal(accepted({ ...taster, inputs: diffLens }), true, lens);
     }
   });
 
-  it('names the code/ folder when it refuses an input from a lens of no folder (ADR 0143)', () => {
+  it('names diff/ and plan/ and no third folder when it refuses an input from a lens of no folder (ADR 0143)', () => {
     const read = BrewerFrontmatter.safeParse({
       ...taster,
       inputs: [{ name: 'x', from: 'lens:src/security' }],
     });
     assert.equal(read.success, false);
-    assert.match(read.error?.issues[0]?.message ?? '', /code\/<name>/);
+    const message = read.error?.issues[0]?.message ?? '';
+    assert.match(message, /diff\/<name>/);
+    assert.match(message, /plan\/<name>/);
+    assert.doesNotMatch(message, /code\/<name>/);
   });
 
   it('accepts an input from the plan entry a sub-order was ordered from (ADR 0290)', () => {

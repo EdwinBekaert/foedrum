@@ -2,7 +2,7 @@
 // .foedrum/tmp/tests. What the files mean is in recipe-files.test.ts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
@@ -187,49 +187,33 @@ describe('readBreweryFiles', () => {
     });
   });
 
-  it('reads the lenses of lenses/diff/, lenses/plan/ and lenses/code/, and those directly in lenses/, which do not load (ADR 0143)', () => {
+  it('reads the lenses of lenses/diff/ and lenses/plan/, and those directly in lenses/, which do not load, and no lenses/code/ (ADR 0143)', () => {
     write('lenses/stray.md', 'stray');
     write('lenses/diff/security.md', 'diff security');
     write('lenses/plan/coverage.md', 'plan coverage');
     write('lenses/plan/security.md', 'plan security');
-    write('lenses/code/style.md', 'code style');
-    write('lenses/code/security.md', 'code security');
-    // Not lens files: another folder, one folder further down, another extension.
+    // Not lens files: another folder, a third lens folder, one folder further down, another extension.
     write('lenses/src/style.md', 'style');
+    write('lenses/code/style.md', 'code style');
     write('lenses/diff/old/security.md', 'old');
-    write('lenses/code/old/security.md', 'old');
     write('lenses/plan/notes.txt', 'notes');
-    write('lenses/code/notes.txt', 'notes');
     assert.deepEqual(readBreweryFiles(brewery.path).lenses, [
       { path: 'lenses/stray.md', text: 'stray' },
       { path: 'lenses/diff/security.md', text: 'diff security' },
       { path: 'lenses/plan/coverage.md', text: 'plan coverage' },
       { path: 'lenses/plan/security.md', text: 'plan security' },
-      { path: 'lenses/code/security.md', text: 'code security' },
-      { path: 'lenses/code/style.md', text: 'code style' },
     ]);
   });
 
-  it("reads the defaults' lenses/code/ by its path in defaults/, beside diff/ and plan/", () => {
+  it("reads the defaults' lenses of diff/ and plan/ by their paths in defaults/, and no code/ one", () => {
     write('foedrum/defaults/lenses/diff/correctness.md', 'correctness');
+    write('foedrum/defaults/lenses/plan/coverage.md', 'coverage');
     write('foedrum/defaults/lenses/code/dead-code.md', 'dead code');
-    write('foedrum/defaults/lenses/code/old/dead-code.md', 'one folder down');
     const defaults = join(brewery.path, 'foedrum', 'defaults');
     assert.deepEqual(readBreweryFiles(brewery.path, defaults).defaults?.lenses, [
       { path: 'defaults/lenses/diff/correctness.md', text: 'correctness' },
-      { path: 'defaults/lenses/code/dead-code.md', text: 'dead code' },
+      { path: 'defaults/lenses/plan/coverage.md', text: 'coverage' },
     ]);
-  });
-
-  it('lists a code/ lens folder it cannot read by its path, and still reads the others (ADR 0143)', () => {
-    write('lenses/code', 'a file where the folder should be');
-    write('lenses/diff/security.md', 'diff security');
-    const lenses = readBreweryFiles(brewery.path).lenses ?? [];
-    assert.deepEqual(lenses[0], { path: 'lenses/diff/security.md', text: 'diff security' });
-    const unread = lenses.find(({ path }) => path === 'lenses/code');
-    assert.ok(unread !== undefined && 'unreadable' in unread, JSON.stringify(lenses));
-    assert.match(unread.unreadable, /ENOTDIR/);
-    assert.equal(lenses.length, 2);
   });
 
   it('reads the lenses of lenses/diff/ and lenses/plan/ as before when there is no lenses/code/: regression test', () => {
@@ -305,31 +289,6 @@ describe('readBreweryFiles', () => {
         'testability',
       ].map((name) => `defaults/lenses/plan/${name}.md`),
     );
-  });
-
-  it("loads each lens in Foedrum's defaults/lenses/code/ by its path, however many there are (ADR 0143)", () => {
-    const folder = join(import.meta.dirname, '..', '..', 'defaults', 'lenses', 'code');
-    let onDisk: string[] = [];
-    try {
-      onDisk = readdirSync(folder).filter((name) => name.endsWith('.md'));
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    }
-    const loaded = (readBreweryFiles(brewery.path).defaults?.lenses ?? []).filter(({ path }) =>
-      path.startsWith('defaults/lenses/code/'),
-    );
-    assert.deepEqual(
-      loaded.map(({ path }) => path).sort(),
-      onDisk.map((name) => `defaults/lenses/code/${name}`).sort(),
-    );
-    for (const lens of loaded) {
-      assert.ok('text' in lens, `${lens.path} did not load`);
-      const own = readFileSync(
-        join(folder, lens.path.slice('defaults/lenses/code/'.length)),
-        'utf8',
-      );
-      assert.equal(lens.text, own);
-    }
   });
 
   it('reads the defaults of the install, not of the working directory (ADR 0098)', () => {

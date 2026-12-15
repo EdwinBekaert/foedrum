@@ -127,7 +127,7 @@ describe('step kinds', () => {
     brewer: [
       brewerStep(undefined, 'cellarman'),
       brewerStep('review', 'taster', { lens: 'diff/security' }),
-      brewerStep('stocktake', 'stocktaker', { lens: 'code/security' }),
+      brewerStep('stocktake', 'stocktaker', { lens: 'diff/security' }),
     ],
     check: [
       checkStep('green', ['typecheck', 'lint', 'test']),

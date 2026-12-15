@@ -45,7 +45,7 @@ describe('PathSafeId', () => {
   });
 });
 
-describe('LensName: a lens by its folder, diff/, plan/ or code/ (ADR 0143)', () => {
+describe('LensName: a lens by its folder, diff/ or plan/ (ADR 0143)', () => {
   const named = (folder: string) => [
     `${folder}/security`,
     `${folder}/test-design`,
@@ -54,53 +54,70 @@ describe('LensName: a lens by its folder, diff/, plan/ or code/ (ADR 0143)', () 
     `${folder}/${'x'.repeat(64)}`,
   ];
 
-  for (const lens of named('code')) {
-    it(`accepts the code/ lens ${lens.length > 24 ? `with a name of ${lens.length - 5} characters` : lens}`, () => {
-      assert.equal(LensName.parse(lens), lens);
-    });
-  }
-
-  // The name of a code/ lens follows the rule of a diff/ or plan/ one. Each of these is refused
-  // before the folder is added too: the controls beside the acceptance above.
-  const invalid: [string, unknown][] = [
-    ['no name after code/', 'code/'],
-    ['the folder alone', 'code'],
-    ['an upper-case letter in the name', 'code/Security'],
-    ['a leading dot in the name', 'code/.security'],
-    ['a trailing dash in the name', 'code/security-'],
-    ['a name of 65 characters', `code/${'x'.repeat(65)}`],
-    ['a Windows device name', 'code/nul'],
-    ['a device name with an extension', 'code/con.txt'],
-    ['a second folder level', 'code/deep/security'],
-    ['a backslash for the slash', 'code\\security'],
-    ['a newline after the name', 'code/security\n'],
-    ['a parent folder', 'code/..'],
-    ['an upper-case folder', 'Code/security'],
-    ['a code/ folder further down', 'diff/code/security'],
-    ['a code- folder that only starts like it', 'codes/security'],
-    ['a code/ lens with a space', 'code/my lens'],
+  // A Stocktaker reads through a diff/ lens: no third folder takes a lens, whatever its name.
+  const code: [string, unknown][] = [
+    ['a code/ lens', 'code/security'],
+    ['a code/ lens named test-design', 'code/test-design'],
+    ['a one-letter code/ lens', 'code/a'],
+    ['a code/ lens with a dot and an underscore', 'code/step.2_x'],
+    ['a code/ lens with a name of 64 characters', `code/${'x'.repeat(64)}`],
   ];
-  for (const [what, value] of invalid) {
+  for (const [what, value] of code) {
     it(`rejects ${what}: regression test`, () => {
       assert.equal(LensName.safeParse(value).success, false);
     });
   }
 
-  it('names the code/ folder in the message of a lens in no folder', () => {
+  // The name of a lens follows one rule in both folders: each of these is refused in both, the
+  // controls beside the accepted names below.
+  const invalid: [string, string][] = [
+    ['no name after the folder', ''],
+    ['an upper-case letter in the name', 'Security'],
+    ['a leading dot in the name', '.security'],
+    ['a trailing dash in the name', 'security-'],
+    ['a name of 65 characters', 'x'.repeat(65)],
+    ['a Windows device name', 'nul'],
+    ['a device name with an extension', 'con.txt'],
+    ['a second folder level', 'deep/security'],
+    ['a newline after the name', 'security\n'],
+    ['a parent folder', '..'],
+    ['a space in the name', 'my lens'],
+  ];
+  for (const [what, name] of invalid) {
+    for (const folder of ['diff', 'plan']) {
+      it(`rejects ${what} in a ${folder}/ lens: regression test`, () => {
+        assert.equal(LensName.safeParse(`${folder}/${name}`).success, false);
+      });
+    }
+  }
+
+  it('names diff/ and plan/ and no third folder in the message of a lens in no folder', () => {
     const read = LensName.safeParse('src/security');
     assert.equal(read.success, false);
-    assert.match(read.error?.issues[0]?.message ?? '', /code\/<name>/);
+    const message = read.error?.issues[0]?.message ?? '';
+    assert.match(message, /diff\/<name>/);
+    assert.match(message, /plan\/<name>/);
+    assert.doesNotMatch(message, /code\/<name>/);
   });
 
-  // Regression tests: what the two folders took before the code/ folder stays.
   it('still accepts a diff/ and a plan/ lens: regression test', () => {
     for (const lens of [...named('diff'), ...named('plan')]) {
       assert.equal(LensName.parse(lens), lens);
     }
   });
 
-  it('still rejects a folder that is none of diff/, plan/ or code/: regression test', () => {
-    for (const lens of ['src/security', 'lenses/security', 'security', 'diff/', 'plan/']) {
+  it('still rejects a folder that is none of diff/ or plan/: regression test', () => {
+    for (const lens of [
+      'src/security',
+      'lenses/security',
+      'security',
+      'diff/',
+      'plan/',
+      'Code/security',
+      'codes/security',
+      'diff/code/security',
+      'code\\security',
+    ]) {
       assert.equal(LensName.safeParse(lens).success, false, lens);
     }
   });
