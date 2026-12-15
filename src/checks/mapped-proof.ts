@@ -275,11 +275,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       signal,
     }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal },
   ): Promise<string[]> => {
+    if (scratch === undefined) return [];
+    const { tree, testRun } = scratch;
     const { repo, commit } = worktree;
     const killing = new Set<string>();
     for (const { file, line, original, replacement } of survivors) {
-      if (original === undefined || replacement === undefined || scratch === undefined) continue;
-      const { tree, testRun } = scratch;
+      if (original === undefined || replacement === undefined) continue;
       const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
       const edit = lineEdit({ file, line, original, replacement });
       const run = await runInTree(where, Date.parse(deadlineAt), edit, testFiles);
