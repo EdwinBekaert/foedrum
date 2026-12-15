@@ -643,7 +643,7 @@ const LabTechClaim = z
       });
     }
   });
-export type LabTechClaim = z.infer<typeof LabTechClaim>;
+type LabTechClaim = z.infer<typeof LabTechClaim>;
 
 /** What a Lab tech reported: model text, untrusted. */
 export interface LabTechReport {
