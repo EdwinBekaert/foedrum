@@ -30,6 +30,8 @@ export const AGENT_BROWSER_INSTALL =
 const REMOTE = 'origin';
 const REF = `refs/heads/${PROOF_BRANCH}`;
 const PUSH_TIMEOUT_MS = 120_000;
+// What `git ls-remote --exit-code` ends with when the remote has no such ref.
+const NO_SUCH_REF = 2;
 // A screenshot and a video are binary: only the text of a walk-through's commands is read for secrets.
 const BINARY = /\.(?:png|jpe?g|gif|webp|webm|mp4)$/i;
 
@@ -148,8 +150,15 @@ const open = async (
   if (existsSync(join(worktree, '.git'))) return true;
   const has = async (): Promise<boolean> =>
     (await git(clone, ['rev-parse', '--verify', '-q', REF])).code === 0;
-  // A fetch that fails (the remote has no proof branch yet) leaves the branch to be made.
-  if (!(await has())) await git(clone, ['fetch', '--no-tags', REMOTE, `${REF}:${REF}`]);
+  if (!(await has())) {
+    const fetched = await git(clone, ['fetch', '--no-tags', REMOTE, `${REF}:${REF}`]);
+    // A write whose fetch fails leaves the branch to be made: its push is refused if the remote has
+    // one. A delete is final for the archive, so only a remote that says it has no such ref means none.
+    if (fetched.code !== 0 && !create) {
+      const listed = await git(clone, ['ls-remote', '--exit-code', REMOTE, REF]);
+      if (listed.code !== NO_SUCH_REF) throw new Error(`git fetch failed: ${gitFailure(fetched)}`);
+    }
+  }
   const found = await has();
   if (!found && !create) return false;
   const add = [
@@ -174,21 +183,23 @@ const must = async (git: Git, cwd: string, args: string[]): Promise<void> => {
 /**
  * Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. A
  * push the remote refuses (its branch moved on) is tried once more from the remote's branch, with
- * `change` run again. With `create` unset, a Brewery that has no proof branch is left as it is.
+ * `change` run again. A `change` that answers false changed nothing: nothing is committed or pushed.
+ * With `create` unset, a Brewery that has no proof branch is left as it is.
  */
 const changeBranch = (
   branch: ProofBranch,
   message: string,
-  change: () => Promise<void>,
+  change: () => Promise<boolean>,
   create: boolean,
 ): Promise<void> => {
   const git = quietly(branch.git);
   const { worktree } = branch;
-  const save = async (): Promise<void> => {
-    await change();
+  const save = async (): Promise<boolean> => {
+    if (!(await change())) return false;
     await must(git, worktree, ['add', '-A', '--', '.']);
     // Empty when a step is written again with the same files; the push still tells where it stands.
     await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
+    return true;
   };
   const push = () =>
     git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
@@ -196,13 +207,13 @@ const changeBranch = (
     });
   const next = queue.then(async () => {
     if (!(await open(git, branch, create))) return;
-    await save();
+    if (!(await save())) return;
     let pushed = await push();
     if (pushed.code !== 0) {
       const fetched = await git(worktree, ['fetch', '--no-tags', REMOTE, REF]);
       if (fetched.code === 0) {
         await must(git, worktree, ['reset', '--hard', 'FETCH_HEAD']);
-        await save();
+        if (!(await save())) return;
         pushed = await push();
       }
     }
@@ -252,6 +263,7 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
           await mkdir(dirname(path), { recursive: true });
           await writeFile(path, bytes);
         }
+        return true;
       },
       true,
     );
@@ -281,7 +293,9 @@ export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
       options,
       `Delete the proof of ${folders.length} batches`,
       async () => {
-        for (const folder of folders) await removeTree(join(options.worktree, folder));
+        const held = folders.filter((folder) => existsSync(join(options.worktree, folder)));
+        for (const folder of held) await removeTree(join(options.worktree, folder));
+        return held.length > 0;
       },
       false,
     );

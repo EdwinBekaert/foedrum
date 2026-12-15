@@ -216,8 +216,11 @@ describe('what rack deletes from the proof branch (ADR 1879)', () => {
   });
 
   it('throws git’s reason when the push fails, so rack keeps the archive', async () => {
-    const answer: Answer = (_cwd, args) =>
-      args[0] === 'push' ? failed('! [rejected] HEAD -> foedrum/proof\n') : undefined;
+    // The fetch fails too, so the catch-up does not run: it would find the folder gone with nothing to push.
+    const answer: Answer = (_cwd, args) => {
+      if (args[0] === 'fetch') return failed('');
+      return args[0] === 'push' ? failed('! [rejected] HEAD -> foedrum/proof\n') : undefined;
+    };
     const { ofShelf } = shelf(['web-7'], answer);
     await assert.rejects(ofShelf.drop(['2026-05-14']), /rejected/);
   });
@@ -556,9 +559,11 @@ describe('the proof wiring of a driver (ADR 1879)', () => {
   it('shelves the proof of the batches its archive dates hold, found in the state worktree', async () => {
     const stateWorktree = folderOf();
     mkdirSync(join(stateWorktree, 'archive', '2026-05-14', 'web-7'), { recursive: true });
+    const workRoot = folderOf();
+    mkdirSync(join(workRoot, 'proof', 'web-7'), { recursive: true });
     const fake = fakeGit();
     const wiring = proofWiring({
-      workRoot: folderOf(),
+      workRoot,
       clone: folderOf(),
       stateWorktree,
       git: fake.git,
