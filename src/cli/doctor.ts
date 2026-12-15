@@ -71,6 +71,11 @@ export interface DoctorFacts {
    * absent when it cannot be read.
    */
   resolvConf?: string | undefined;
+  /**
+   * On Linux, systemd-resolved's /run/systemd/resolve/resolv.conf, which lists its upstream
+   * servers; absent when it cannot be read.
+   */
+  systemdResolvConf?: string | undefined;
   /** The text of foedrum.jsonc in the working directory; absent when there is none. */
   config?: string | undefined;
   /** Why foedrum.jsonc could not be read, when it is there and could not be. */
@@ -299,6 +304,7 @@ const stackOf = ({ tools, resolvConf }: DoctorFacts) =>
   setupStack(
     { pasta: tools.pasta !== undefined, slirp4netns: tools.slirp4netns !== undefined },
     resolvConf,
+    undefined,
   );
 
 /**
@@ -317,7 +323,7 @@ const stackLine = (facts: DoctorFacts): ToolLine => {
 /** Which stack a Linux setup's network comes from, and whether it is isolated. */
 const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
   if (facts.platform !== 'linux') return undefined;
-  const gap = pastaResolverGap(facts.resolvConf);
+  const gap = pastaResolverGap(facts.resolvConf, undefined);
   const stack = stackOf(facts);
   switch (stack) {
     case undefined:

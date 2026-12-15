@@ -311,6 +311,11 @@ export interface SandboxedChecksOptions {
    * the setup's resolver; default read from the file.
    */
   readResolvConf?: () => string | undefined;
+  /**
+   * systemd-resolved's /run/systemd/resolve/resolv.conf, which lists its upstream servers, or
+   * undefined when it cannot be read; default read from the file.
+   */
+  readSystemdResolvConf?: () => string | undefined;
 }
 
 /** The user-mode network stacks a Linux setup's namespace gets the network from. */
@@ -335,7 +340,10 @@ export const readResolvConfFile = (path = RESOLV_CONF): string | undefined => {
  * since pasta runs with `-4`, and a loopback one, such as systemd-resolved's stub, gave it none.
  * `resolvConf` is undefined when the file cannot be read.
  */
-export const pastaResolverGap = (resolvConf: string | undefined): string | undefined => {
+export const pastaResolverGap = (
+  resolvConf: string | undefined,
+  _systemdConf: string | undefined,
+): string | undefined => {
   if (resolvConf === undefined) return `${RESOLV_CONF} cannot be read`;
   const text = resolvConf.startsWith(BOM) ? resolvConf.slice(BOM.length) : resolvConf;
   const first = /^nameserver[ \t]+(\S+)/m.exec(text)?.[1];
@@ -349,6 +357,19 @@ export const pastaResolverGap = (resolvConf: string | undefined): string | undef
 };
 
 /**
+ * The upstream server pasta must forward the setup's resolver to, through `--dns-host`, or
+ * undefined when it needs none: when every nameserver of /etc/resolv.conf is a loopback address
+ * (systemd-resolved's stub) and systemd-resolved's own file names an IPv4 server off the loopback,
+ * the first of them.
+ */
+export const pastaUpstream = (
+  _resolvConf: string | undefined,
+  _systemdConf: string | undefined,
+): string | undefined => {
+  throw new Error('not implemented');
+};
+
+/**
  * The stack a setup's namespace gets the network from: pasta, which isolates itself,
  * where its resolver works; else slirp4netns; else pasta with its resolver gap; undefined with
  * neither.
@@ -356,8 +377,9 @@ export const pastaResolverGap = (resolvConf: string | undefined): string | undef
 export const setupStack = (
   found: Readonly<Record<NetworkStackTool, boolean>>,
   resolvConf: string | undefined,
+  _systemdConf: string | undefined,
 ): NetworkStackTool | undefined => {
-  if (found.pasta && pastaResolverGap(resolvConf) === undefined) return 'pasta';
+  if (found.pasta && pastaResolverGap(resolvConf, undefined) === undefined) return 'pasta';
   if (found.slirp4netns) return 'slirp4netns';
   return found.pasta ? 'pasta' : undefined;
 };
@@ -637,6 +659,7 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       const tool = setupStack(
         { pasta: found.pasta !== undefined, slirp4netns: found.slirp4netns !== undefined },
         found.pasta === undefined ? undefined : readResolvConf(),
+        undefined,
       );
       const path = tool === undefined ? undefined : found[tool];
       if (tool === undefined || path === undefined) {

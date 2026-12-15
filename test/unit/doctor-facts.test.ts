@@ -171,6 +171,33 @@ describe('gatherDoctorFacts', () => {
     assert.equal((await gatherDoctorFacts({ ...shell, readFile })).resolvConf, undefined);
   });
 
+  // The upstream servers pasta forwards to behind the stub.
+  it("reads systemd-resolved's /run/systemd/resolve/resolv.conf on Linux, and nothing for it elsewhere", async () => {
+    const { shell } = fakeShell();
+    const read: string[] = [];
+    const readFile = (path: string) => {
+      read.push(path);
+      return path === '/run/systemd/resolve/resolv.conf' ? 'nameserver 192.168.1.1\n' : undefined;
+    };
+    const facts = await gatherDoctorFacts({ ...shell, readFile });
+    assert.equal(facts.systemdResolvConf, 'nameserver 192.168.1.1\n');
+    read.length = 0;
+    const mac = await gatherDoctorFacts({ ...shell, platform: 'darwin', readFile });
+    assert.equal(mac.systemdResolvConf, undefined);
+    assert.ok(!read.includes('/run/systemd/resolve/resolv.conf'));
+  });
+
+  it("keeps an unreadable /etc/resolv.conf from hiding systemd-resolved's file", async () => {
+    const { shell } = fakeShell();
+    const readFile = (path: string) => {
+      if (path === '/etc/resolv.conf') throw new Error('EACCES: permission denied');
+      return path === '/run/systemd/resolve/resolv.conf' ? 'nameserver 192.168.1.1\n' : undefined;
+    };
+    const facts = await gatherDoctorFacts({ ...shell, readFile });
+    assert.equal(facts.resolvConf, undefined);
+    assert.equal(facts.systemdResolvConf, 'nameserver 192.168.1.1\n');
+  });
+
   // Brewers run only in a Job Object on Windows, so doctor tries one: node, doing
   // nothing, held in a job by the runner.
   it('on Windows, holds node in a Job Object and records how it answered', async () => {
