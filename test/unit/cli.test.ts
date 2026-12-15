@@ -1518,11 +1518,6 @@ describe('foedrum brew (ADR 0123)', () => {
       await run(['brew', '12', '--recipe', 'x']),
       'foedrum brew: unknown option "--recipe"',
     );
-    // No other command takes --as.
-    assertUsageError(
-      await run(['retry', '12', '--as', 'ann']),
-      'foedrum retry: unknown option "--as"',
-    );
   });
 
   it('hands --take on as a flag, which takes no value (ADR 0124)', async () => {

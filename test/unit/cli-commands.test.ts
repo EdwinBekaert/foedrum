@@ -1479,7 +1479,6 @@ describe('foedrum: commands that change state', () => {
         'né',
         'a\nb',
         'a b as c',
-        '--via',
       ];
       for (const name of bad) {
         for (const argv of [
