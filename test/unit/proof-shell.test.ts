@@ -340,6 +340,17 @@ describe('the files of a Lab tech’s report are written before its step ends (A
     assert.deepEqual(written, []);
   });
 
+  it('reads a file of exactly the size limit and writes it', async () => {
+    const exact = new Uint8Array(MAX_PROOF_FILE_BYTES);
+    const { ending, written } = await run(output, {
+      files: { 'b.png': png, 'a.png': png, 'walkthrough.webm': exact },
+    });
+    assert.equal(ending.kind, 'succeeded');
+    assert.equal(written.length, 1);
+    const video = written[0]?.find(({ file }) => file === 'walkthrough.webm');
+    assert.equal(video?.bytes.byteLength, MAX_PROOF_FILE_BYTES);
+  });
+
   it('refuses a file that leads out of the worktree through a link, without writing', async () => {
     const outside = folderOf();
     writeFileSync(join(outside, 'secret.png'), png);
