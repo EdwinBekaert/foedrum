@@ -682,8 +682,15 @@ export const LabTechOutDoc = outDocFrontmatter({
 /** The report of an attempt's `output` when a Lab tech wrote it and was done; else undefined. */
 export const labTechOf = (output: unknown): LabTechReport | undefined => {
   const read = LabTechOutDoc.safeParse(output);
-  if (!read.success || read.data.status !== 'done') return undefined;
+  // A done doc that lacks a mode or claims never parses, so the two last tests only narrow the type.
+  if (
+    !read.success ||
+    read.data.status !== 'done' ||
+    read.data.mode === undefined ||
+    read.data.claims === undefined
+  ) {
+    return undefined;
+  }
   const { mode, claims, video } = read.data;
-  if (mode === undefined || claims === undefined) return undefined;
   return { mode, claims, ...(video === undefined ? {} : { video }) };
 };
