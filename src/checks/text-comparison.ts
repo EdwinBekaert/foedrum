@@ -191,13 +191,10 @@ const keysOf = ({ folders, read }: TextFiles, checkout: string): Record<string, 
 /** How many runs of each case a version gets. */
 const TEXT_RUNS = 3;
 
-interface TextMeasureWiring {
-  exec: ExecProcess;
-  git: Git;
-  checkout: string;
-  nameOf: (version: TextVersion) => string;
-  files: TextFiles;
-}
+type TextMeasureWiring = Pick<
+  TextComparisonOptions,
+  'exec' | 'git' | 'checkout' | 'nameOf' | 'files'
+>;
 
 /**
  * One attempt of a measuring step in `worktree`, for the check runner: the changed files from git,
