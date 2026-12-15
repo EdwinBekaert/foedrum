@@ -1702,10 +1702,14 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       const name = stepBrewerName(step);
       return name !== undefined && brewerOf(name)?.produces === 'commits';
     };
-    const surveys = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return name !== undefined && brewerOf(name)?.output.schema === SURVEY;
-    };
+    const answers =
+      (schema: string) =>
+      (step: Step): boolean => {
+        const name = stepBrewerName(step);
+        return name !== undefined && brewerOf(name)?.output.schema === schema;
+      };
+    const surveys = answers(SURVEY);
+    const stocktakes = answers(STOCKTAKING);
     // A survey whose guard keeps it to the test map commits no code a red proof would prove.
     const mapOnly = (step: Step): boolean => {
       const name = stepBrewerName(step);
@@ -1714,10 +1718,6 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
         name !== undefined &&
         brewerOf(name)?.guards.includes('testMapOnly') === true
       );
-    };
-    const stocktakes = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return name !== undefined && brewerOf(name)?.output.schema === STOCKTAKING;
     };
     const refused = [
       ...misfolded(order, commits, stocktakes),
