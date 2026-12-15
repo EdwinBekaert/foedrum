@@ -8,7 +8,6 @@ import type { Batch } from '../engine/fold.ts';
 import { survivorText } from '../engine/survivors.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import type { CommitTree } from '../workspace/merge-tree-git.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
@@ -16,6 +15,7 @@ import type { GravityReading, MutantRecord, WorktreeRef } from '../schemas/event
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
+import type { CommitTree } from '../workspace/merge-tree-git.ts';
 import type { CheckRunnerOptions, TestRun, TreeIn } from './check-runner.ts';
 import {
   blocked,
