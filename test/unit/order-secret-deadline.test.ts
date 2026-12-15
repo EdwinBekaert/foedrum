@@ -1,6 +1,6 @@
 // The gate before an attempt of a claimed order runs the sanitizer and edits GitHub while the drive
-// waits for it, so the driver holds it to an effect's deadline, below the lease (ADR 0044, ADR 1729).
-// An in-memory store, a runner that starts nothing and a fake gate that waits for its signal.
+// waits for it, so the driver renews its leases while the gate runs and aborts the gate when it
+// cannot (ADR 0044, ADR 1729). An in-memory store, a runner that starts nothing and a fake gate.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -46,7 +46,53 @@ describe('the time the drive waits for the gate of a claimed order', () => {
     store.close();
   });
 
-  it('ends when an effect may no longer take, which leaves no attempt started and the next tick scanning again', async () => {
+  const idle: BrewerRunner = {
+    start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
+    progress: () => undefined,
+  };
+
+  // A lease of 20 ms renews every 10 ms, an effect's deadline, while a gate runs.
+  const open = async (
+    orderSecrets: OrderSecretGate,
+    options: { store?: EventStore; clock?: () => Date; runner?: BrewerRunner } = {},
+  ): Promise<Driver> =>
+    openDriver({
+      store: options.store ?? store,
+      runner: options.runner ?? idle,
+      recipes,
+      clock: options.clock ?? (() => t0),
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+      limits: () => defaultLimits,
+      orderSecrets,
+      leaseMs: 20,
+    });
+
+  const aborted = (signal: AbortSignal | undefined): Promise<void> =>
+    new Promise((resolve) => {
+      if (signal === undefined) throw new Error('the gate was given no signal');
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+
+  it('renews the leases it holds as often as an effect may take while the gate runs, longer than the lease', async () => {
+    let now = t0.getTime();
+    const renewed: number[] = [];
+    const gate: OrderSecretGate = async (batch) => {
+      now += 1000;
+      for (let tries = 0; tries < 1000 && renewed.length === 0; tries++) {
+        const lease = store.batchLeases(new Date(now)).find((each) => each.batchId === batch.id);
+        if (lease?.expiresAt.getTime() === now + 20) renewed.push(now);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      return { kind: 'clear', checked: [] };
+    };
+    driver = await open(gate, { clock: () => new Date(now) });
+    await driver.tick();
+    assert.deepStrictEqual(renewed, [t0.getTime() + 1000]);
+  });
+
+  it('aborts the gate when another driver took the batch meanwhile, which leaves no attempt started', async () => {
     const started: AttemptRef[] = [];
     const runner: BrewerRunner = {
       start: ({ ref }) => {
@@ -55,34 +101,49 @@ describe('the time the drive waits for the gate of a claimed order', () => {
       },
       progress: () => undefined,
     };
-    const signals: AbortSignal[] = [];
-    const gate: OrderSecretGate = async (_batch, _checked, signal) => {
-      if (signal === undefined) throw new Error('the gate was given no signal');
-      signals.push(signal);
-      await new Promise<void>((resolve) => {
-        signal.addEventListener('abort', () => resolve(), { once: true });
+    const reasons: unknown[] = [];
+    const gate: OrderSecretGate = async (batch, _checked, signal) => {
+      store.withTransaction((tx) => {
+        tx.putBatchLease({
+          batchId: batch.id,
+          owner: 'other',
+          expiresAt: new Date(t0.getTime() + 3_600_000),
+        });
       });
-      throw new Error('the gate ended at its deadline');
+      await aborted(signal);
+      reasons.push(signal?.reason);
+      throw new Error('the gate was aborted');
     };
-    // A lease of 2 ms gives an effect a deadline of 1 ms.
-    driver = await openDriver({
-      store,
-      runner,
-      recipes,
-      clock: () => t0,
-      lock: () => fakeLock('cellar'),
-      takes: () => true,
-      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
-      limits: () => defaultLimits,
-      orderSecrets: gate,
-      leaseMs: 2,
-    });
+    driver = await open(gate, { runner });
     await driver.tick();
-    assert.equal(signals.length, 1);
-    assert.ok(signals[0]?.aborted);
+    assert.equal(reasons.length, 1);
+    assert.ok(reasons[0] instanceof Error);
+    assert.equal(reasons[0].name, 'AbortError');
     assert.deepStrictEqual(started, []);
+    assert.deepStrictEqual(driver.held(), []);
+  });
+
+  it('aborts the gate with the error when the leases cannot be renewed', async () => {
+    const failure = new Error('the store is gone');
+    let failing = false;
+    const flaky: EventStore = {
+      ...store,
+      withTransaction: (work) => {
+        if (failing) throw failure;
+        return store.withTransaction(work);
+      },
+    };
+    const reasons: unknown[] = [];
+    const gate: OrderSecretGate = async (_batch, _checked, signal) => {
+      failing = true;
+      await aborted(signal);
+      failing = false;
+      reasons.push(signal?.reason);
+      throw new Error('the gate was aborted');
+    };
+    driver = await open(gate, { store: flaky });
     await driver.tick();
-    assert.equal(signals.length, 2);
+    assert.deepStrictEqual(reasons, [failure]);
   });
 
   it('renews the leases of the batches it holds just before the gate starts, as before every effect', async () => {

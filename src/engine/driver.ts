@@ -1445,14 +1445,24 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     let scan: Awaited<ReturnType<OrderSecretGate>>;
     // The parts that need no edit: they pass at the stop whatever GitHub does with the others.
     let passed: CheckedPart[] = [];
-    // The drive waits for the gate, so it is held to an effect's deadline, below the lease the
-    // heartbeat renews first (ADR 0044).
+    // The sanitizer may run for minutes, longer than a lease: the leases are renewed as often as an
+    // effect's deadline while the gate runs, and the gate is aborted when they cannot be renewed
+    // or this driver lost the batch (ADR 0044, ADR 1729).
+    const gating = new AbortController();
     heartbeat();
+    const beating = setInterval(() => {
+      try {
+        heartbeat();
+      } catch (error) {
+        gating.abort(error);
+      }
+      if (!held.has(batch.id)) gating.abort();
+    }, deadlineMs);
     try {
       scan = await orderSecrets(
         batch,
         checkedPartsOf(log.state(), repo, issue),
-        AbortSignal.timeout(deadlineMs),
+        gating.signal,
         // The stop first, with what the text was: a driver that ends before the edits are done
         // still shows it, and `continue` then checks the edited parts again.
         (cleaned, more, unedited) => {
@@ -1465,6 +1475,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       );
     } catch (error) {
       throw new Error(`the order could not be scanned for secrets: ${messageOf(error)}`);
+    } finally {
+      clearInterval(beating);
     }
     if (scan.kind === 'found') {
       issueHolding(batch.id, { kind: 'sanitize', ...ref, found: scan.found, more: scan.more });
