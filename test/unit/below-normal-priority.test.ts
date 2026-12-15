@@ -35,6 +35,10 @@ describe('lowerPriority', () => {
     assert.deepEqual(lowered({ CI: 'true' }, PRIORITY_NORMAL), []);
   });
 
+  it('leaves the priority alone in a check Foedrum runs', () => {
+    assert.deepEqual(lowered({ FOEDRUM_CHECK: '1' }, PRIORITY_NORMAL), []);
+  });
+
   it('never raises a priority that is already lower', () => {
     assert.deepEqual(lowered({}, PRIORITY_LOW), []);
     assert.deepEqual(lowered({}, PRIORITY_BELOW_NORMAL), []);
