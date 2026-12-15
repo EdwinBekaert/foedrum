@@ -1445,11 +1445,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     let scan: Awaited<ReturnType<OrderSecretGate>>;
     // The parts that need no edit: they pass at the stop whatever GitHub does with the others.
     let passed: CheckedPart[] = [];
+    // The drive waits for the gate, so it is held to an effect's deadline, below the lease the
+    // heartbeat renews first (ADR 0044).
+    heartbeat();
     try {
       scan = await orderSecrets(
         batch,
         checkedPartsOf(log.state(), repo, issue),
-        undefined,
+        AbortSignal.timeout(deadlineMs),
         // The stop first, with what the text was: a driver that ends before the edits are done
         // still shows it, and `continue` then checks the edited parts again.
         (cleaned, more, unedited) => {

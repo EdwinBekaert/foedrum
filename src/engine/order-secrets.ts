@@ -280,13 +280,27 @@ export type OrderSecretGate = (
   planned?: OrderCleaning,
 ) => Promise<OrderSecretScan>;
 
+/** `text` with LF line ends: a comment typed in GitHub's editor has CRLF, the sanitizer writes LF. */
+const lf = (text: string): string => text.replaceAll('\r\n', '\n');
+
+/** Whether `after` is `before` with spans removed and nothing added, which is all the sanitizer may do. */
+const onlyRemoves = (before: string, after: string): boolean => {
+  let at = 0;
+  for (const char of after) {
+    const found = before.indexOf(char, at);
+    if (found < 0) return false;
+    at = found + char.length;
+  }
+  return true;
+};
+
 /** The part of `text` that changed: its lines between the first and the last that differ, `before` and `after`. */
 export const changedLines = (
   before: string,
   after: string,
 ): { before: string[]; after: string[] } => {
-  const was = before.split('\n');
-  const is = after.split('\n');
+  const was = lf(before).split('\n');
+  const is = lf(after).split('\n');
   let start = 0;
   while (start < was.length && start < is.length && was[start] === is[start]) start++;
   let end = 0;
@@ -388,8 +402,12 @@ export const createOrderSecretGate =
       const [answer, ...more] = answers.filter(({ part }) => partKey(part) === key);
       if (answer === undefined) throw new Error(`the sanitizer left ${key} out of its answer`);
       if (more.length > 0) throw new Error(`the sanitizer answered ${key} twice`);
-      if (answer.unchanged || answer.text === each.text) return [];
+      if (answer.unchanged || lf(answer.text) === lf(each.text)) return [];
       if (answer.reason.trim() === '') throw new Error(`the sanitizer gave no reason for ${key}`);
+      // Its text is model output on a stranger's words: it may only have removed some of them.
+      if (!onlyRemoves(each.text, answer.text)) {
+        throw new Error(`the sanitizer's text for ${key} holds text the part did not`);
+      }
       // Nothing it wrote may reach GitHub with what looks like a secret in it.
       if (findSecrets(answer.text, isCommit).length > 0) {
         throw new Error(`the sanitizer's text for ${key} looks like it holds a secret`);

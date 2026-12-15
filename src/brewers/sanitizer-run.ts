@@ -4,13 +4,14 @@
 // next run waits a minute, so a brewer that keeps failing is not started on every tick.
 
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { attemptKey } from '../engine/attempt-key.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { ShelvedBrewer } from '../engine/recipe-files.ts';
+import { removeTree } from '../platform/remove.ts';
 import type { OrderPart } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
@@ -23,19 +24,20 @@ import type { PromptInput } from './prompt.ts';
 /** How long after a failed run the sanitizer is not run again. */
 export const COOLDOWN_MS = 60_000;
 
+/** The most characters of parts one run is given: GitHub allows 65,536 in each, and many may come. */
+export const MOST_SANITIZED_CHARACTERS = 300_000;
+
 /** The folders a run makes and removes. */
 export interface SanitizerFiles {
   makeFolder: (path: string) => void;
-  removeFolder: (path: string) => void;
+  removeFolder: (path: string) => unknown;
 }
 
 const realFiles: SanitizerFiles = {
   makeFolder: (path) => {
     mkdirSync(path, { recursive: true });
   },
-  removeFolder: (path) => {
-    rmSync(path, { recursive: true, force: true });
-  },
+  removeFolder: removeTree,
 };
 
 export interface SanitizerRunOptions {
@@ -88,6 +90,12 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
       if (found === undefined) throw new Error(`no plan for the sanitizer run ${ref.batchId}`);
       return found;
     });
+    const characters = parts.reduce((sum, { text }) => sum + text.length, 0);
+    if (characters > MOST_SANITIZED_CHARACTERS) {
+      throw new Error(
+        `the order's text is ${characters} characters, more than the ${MOST_SANITIZED_CHARACTERS} the sanitizer reads in one run`,
+      );
+    }
     const id = newId();
     const ref = { batchId: `sanitizer-${id}`, stepId: 'sanitizer', attempt: 1 };
     const key = attemptKey.encode(ref);
@@ -139,7 +147,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
       });
     } finally {
       planned.delete(key);
-      files.removeFolder(folder);
+      await files.removeFolder(folder);
     }
   };
 
