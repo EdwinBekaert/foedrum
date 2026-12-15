@@ -5,6 +5,7 @@
 
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findSecrets } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -126,41 +127,86 @@ export type ProofWritten =
 // One change of the proof branch at a time in this process: a second waits for the first's push.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Opens the proof worktree, on the remote's branch when it has one, else on a new one; once. */
-const open = async ({ git, clone, worktree }: ProofBranch): Promise<void> => {
-  if (existsSync(join(worktree, '.git'))) return;
+// The proof worktree is the engine's own, in a clone the person also works in: no hook of the clone
+// runs there and no auto gc outlives a write, as on the state branch (ADR 0024).
+const QUIET = { 'core.hooksPath': devNull, 'gc.auto': '0', 'maintenance.auto': 'false' };
+
+const quietly =
+  (git: Git): Git =>
+  (cwd, args, options) =>
+    git(cwd, args, { ...options, config: { ...options?.config, ...QUIET } });
+
+/**
+ * Opens the proof worktree, on the remote's branch when it has one, else on a new one when `create`
+ * is set; once. Answers whether the branch exists, so a caller that makes none can stop.
+ */
+const open = async (
+  git: Git,
+  { clone, worktree }: ProofBranch,
+  create: boolean,
+): Promise<boolean> => {
+  if (existsSync(join(worktree, '.git'))) return true;
   const has = async (): Promise<boolean> =>
     (await git(clone, ['rev-parse', '--verify', '-q', REF])).code === 0;
   // A fetch that fails (the remote has no proof branch yet) leaves the branch to be made.
   if (!(await has())) await git(clone, ['fetch', '--no-tags', REMOTE, `${REF}:${REF}`]);
-  const add = (await has()) ? [worktree, PROOF_BRANCH] : ['--orphan', '-b', PROOF_BRANCH, worktree];
-  await must(git, clone, ['worktree', 'add', ...add]);
+  const found = await has();
+  if (!found && !create) return false;
+  const add = [
+    'worktree',
+    'add',
+    ...(found ? [worktree, PROOF_BRANCH] : ['--orphan', '-b', PROOF_BRANCH, worktree]),
+  ];
+  // A folder or a registration that a crash left makes every add fail: clear both, add once more.
+  if ((await git(clone, add)).code !== 0) {
+    await git(clone, ['worktree', 'prune']);
+    await removeTree(worktree);
+    await must(git, clone, add);
+  }
+  return true;
 };
 
-const must = async (git: Git, cwd: string, args: string[], timeoutMs?: number): Promise<void> => {
-  const result = await git(cwd, args, timeoutMs === undefined ? {} : { timeoutMs });
+const must = async (git: Git, cwd: string, args: string[]): Promise<void> => {
+  const result = await git(cwd, args);
   if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${gitFailure(result)}`);
 };
 
-/** Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. */
+/**
+ * Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. A
+ * push the remote refuses (its branch moved on) is tried once more from the remote's branch, with
+ * `change` run again. With `create` unset, a Brewery that has no proof branch is left as it is.
+ */
 const changeBranch = (
   branch: ProofBranch,
   message: string,
   change: () => Promise<void>,
+  create: boolean,
 ): Promise<void> => {
-  const { git, worktree } = branch;
-  const next = queue.then(async () => {
-    await open(branch);
+  const git = quietly(branch.git);
+  const { worktree } = branch;
+  const save = async (): Promise<void> => {
     await change();
     await must(git, worktree, ['add', '-A', '--', '.']);
     // Empty when a step is written again with the same files; the push still tells where it stands.
     await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
-    await must(
-      git,
-      worktree,
-      ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`],
-      PUSH_TIMEOUT_MS,
-    );
+  };
+  const push = () =>
+    git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
+      timeoutMs: PUSH_TIMEOUT_MS,
+    });
+  const next = queue.then(async () => {
+    if (!(await open(git, branch, create))) return;
+    await save();
+    let pushed = await push();
+    if (pushed.code !== 0) {
+      const fetched = await git(worktree, ['fetch', '--no-tags', REMOTE, REF]);
+      if (fetched.code === 0) {
+        await must(git, worktree, ['reset', '--hard', 'FETCH_HEAD']);
+        await save();
+        pushed = await push();
+      }
+    }
+    if (pushed.code !== 0) throw new Error(`git push failed: ${gitFailure(pushed)}`);
   });
   queue = next.catch(() => undefined);
   return next;
@@ -195,15 +241,20 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
   if (refused !== undefined) return { kind: 'refused', reason: refused };
   const folder = stepFolder(batchId, stepId);
   try {
-    await changeBranch(options, `Proof of batch ${batchId}, step ${stepId}`, async () => {
-      // The step's folder is replaced whole: a file of an earlier write never stays beside the new.
-      await removeTree(join(worktree, ...folder.split('/')));
-      for (const { file, bytes } of files) {
-        const path = join(worktree, ...folder.split('/'), ...file.split('/'));
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, bytes);
-      }
-    });
+    await changeBranch(
+      options,
+      `Proof of batch ${batchId}, step ${stepId}`,
+      async () => {
+        // The step's folder is replaced whole: a file of an earlier write never stays beside the new.
+        await removeTree(join(worktree, ...folder.split('/')));
+        for (const { file, bytes } of files) {
+          const path = join(worktree, ...folder.split('/'), ...file.split('/'));
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, bytes);
+        }
+      },
+      true,
+    );
   } catch (error) {
     return { kind: 'failed', reason: messageOf(error) };
   }
@@ -226,9 +277,14 @@ export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
   drop: async (dates) => {
     const folders = options.batchesOf(dates).map(proofFolder);
     if (folders.length === 0) return;
-    await changeBranch(options, `Delete the proof of ${folders.length} batches`, async () => {
-      for (const folder of folders) await removeTree(join(options.worktree, folder));
-    });
+    await changeBranch(
+      options,
+      `Delete the proof of ${folders.length} batches`,
+      async () => {
+        for (const folder of folders) await removeTree(join(options.worktree, folder));
+      },
+      false,
+    );
   },
 });
 
