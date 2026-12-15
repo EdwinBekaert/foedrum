@@ -821,6 +821,21 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.deepEqual(calls[1]?.args, PASTA_ARGS);
   });
 
+  // No reader is injected here, so the one that reads the host's own file runs: a plain
+  // /etc/resolv.conf needs no upstream, so the answer is the same on any host.
+  it("starts pasta with no --dns-host for a plain /etc/resolv.conf where the default reader of systemd-resolved's file runs (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const { readSystemdResolvConf: _injected, ...withDefault } = options(exec, {
+      platform: 'linux',
+      network: true,
+      findStackTool: stackTools('pasta', 'slirp4netns'),
+      readResolvConf: () => 'nameserver 192.168.1.1\n',
+    });
+    await sandboxedChecks(withDefault)(line, [], call);
+    assert.equal(calls[1]?.file, '/usr/bin/pasta');
+    assert.deepEqual(calls[1]?.args, PASTA_ARGS);
+  });
+
   it('does not start without slirp4netns or pasta, and says so', async () => {
     const { calls, exec } = fakeSetup();
     const result = await linuxSetup(exec, { findStackTool: stackTools() })(line, [], call);
