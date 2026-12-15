@@ -47,7 +47,7 @@ import {
   waitingOrders,
 } from '../engine/limits.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
-import { ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
+import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
@@ -781,7 +781,9 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane.reason.kind === 'order_changed') return [ORDER_CHANGED_QUESTION];
   if (lane.reason.kind === 'proof_changed') return [PROOF_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
-  if (lane.reason.kind === 'sanitize') return [ORDER_SECRET_QUESTION];
+  if (lane.reason.kind === 'sanitize') {
+    return [lane.reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION];
+  }
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 

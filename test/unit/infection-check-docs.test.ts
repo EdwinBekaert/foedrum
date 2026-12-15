@@ -33,12 +33,12 @@ describe('the design pages of the infection check', () => {
     assert.doesNotMatch(text, /never fixes, assigns, labels or closes/);
   });
 
-  it('says the Innkeeper routes it, recipe:infection-check forces it, the secret stop of issue #1727 runs first, and the sanitize of issue #1729 is future work', () => {
+  it("says the Innkeeper routes it, recipe:infection-check forces it, the secret stop of issue #1727 runs first, and the sanitizer of issue #1729 cleans a stranger's text, no longer future work", () => {
     const text = triage();
     assert.match(text, /Innkeeper/);
     assert.ok(text.includes('recipe:infection-check'), text);
     assert.match(text, /sanitiz/i);
-    assert.match(text, /future work/i);
+    assert.doesNotMatch(text, /future work/i);
     assert.ok(text.includes('#1727'), text);
     assert.ok(text.includes('#1729'), text);
     assert.doesNotMatch(text, /tasting-room/);

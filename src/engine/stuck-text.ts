@@ -49,6 +49,8 @@ export const answerForms = {
   recipe: '"<recipe>"',
   // The answers to a stop on a secret take no note: no brewer reads them.
   sanitize: ['continue', 'keep', 'stop'],
+  // So do those to a stop on text Foedrum cleaned (ADR 1729): there is no secret to keep.
+  cleaned: ['continue', 'stop'],
   // A close takes no note: it ends the batch, and no brewer is left to read it.
   verdict: [BREW, 'close'],
 };
@@ -89,7 +91,7 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
     case 'push_refused':
       return ['allow "..."', 'stop'];
     case 'sanitize':
-      return answerForms.sanitize;
+      return reason.cleaning === undefined ? answerForms.sanitize : answerForms.cleaned;
     case 'needs_input':
       if (reason.choosesRecipe === true) return [answerForms.recipe];
       if (reason.choosesVerdict === true) return answerForms.verdict;
@@ -197,15 +199,21 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
 };
 
+/** What the person decides at a stop on text Foedrum cleaned, or could not edit (ADR 1729). */
+const DECIDES_CLEANED =
+  'whether the issue as it is now, with the text aimed at an AI agent out of it, is the one to brew, or the batch ends';
+
 /** What the person decides at a verdict's stop. */
 const DECIDES_VERDICT =
   'whether to close the report with its verdict, or brew it anyway, or the batch goes another way';
 
 /** What the person decides at a stop of `reason`. */
-export const decidesWhat = (reason: StuckReason): string =>
-  reason.kind === 'needs_input' && reason.choosesVerdict === true
-    ? DECIDES_VERDICT
+export const decidesWhat = (reason: StuckReason): string => {
+  if (reason.kind === 'needs_input' && reason.choosesVerdict === true) return DECIDES_VERDICT;
+  return reason.kind === 'sanitize' && reason.cleaning !== undefined
+    ? DECIDES_CLEANED
     : DECIDES[reason.kind];
+};
 
 /** One option of a stop: the command a person types, and what it does. */
 interface StuckLine {
@@ -244,17 +252,25 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
             ),
           ];
     case 'sanitize':
-      return [
-        answer(
-          'continue',
-          'brew the order once the secret is edited out; the issue is scanned again',
-        ),
-        answer(
-          'keep',
-          'judge that what the scan found is no secret, edit nothing, and brew the order',
-        ),
-        answer('stop', 'end the batch'),
-      ];
+      return reason.cleaning === undefined
+        ? [
+            answer(
+              'continue',
+              'brew the order once the secret is edited out; the issue is scanned again',
+            ),
+            answer(
+              'keep',
+              'judge that what the scan found is no secret, edit nothing, and brew the order',
+            ),
+            answer('stop', 'end the batch'),
+          ]
+        : [
+            answer(
+              'continue',
+              'brew the order with the issue as it is now; where GitHub refused an edit, the issue is checked again first',
+            ),
+            answer('stop', 'end the batch'),
+          ];
     case 'order_changed':
       return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
     case 'proof_changed':

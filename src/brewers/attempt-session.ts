@@ -37,6 +37,7 @@ import {
 import { PLAN, planOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
+import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
@@ -91,7 +92,9 @@ export function attemptLimits(
                             ? StocktakingOutDoc
                             : name === REFUTATION
                               ? RefutationOutDoc
-                              : OutDocFrontmatter;
+                              : name === SANITIZED
+                                ? SanitizedOutDoc
+                                : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

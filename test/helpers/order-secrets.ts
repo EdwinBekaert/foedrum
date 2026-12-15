@@ -2,8 +2,17 @@
 // run time so that no literal of this file is one, the parts of an issue, and the events of the scan,
 // which no builder of test/helpers/events.ts builds.
 
-import type { OrderPartText } from '../../src/engine/order-secrets.ts';
+import type { OrderEdit, OrderPartText, OrderSanitizer } from '../../src/engine/order-secrets.ts';
 import type { CheckedPart, Event, OrderPart, OrderSecret } from '../../src/schemas/events.ts';
+
+/** A sanitizer that finds nothing aimed at an AI agent in any part. */
+export const unchangedSanitizer: OrderSanitizer = async (parts) =>
+  parts.map(({ part }) => ({ part, unchanged: true }));
+
+/** An edit for a test that expects none: it fails the test that asks for one. */
+export const noEdit: OrderEdit = async (_batch, part) => {
+  throw new Error(`no edit of ${JSON.stringify(part)} was expected`);
+};
 
 /** A GitHub token, the kind `findSecrets` calls 'GitHub token'. */
 export const githubToken = (): string => ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4'].join('_');

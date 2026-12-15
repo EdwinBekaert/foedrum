@@ -68,6 +68,12 @@ import {
 } from '../../src/schemas/plan.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../../src/schemas/recipe-choice.ts';
+import {
+  MAX_SANITIZED_REASON,
+  MOST_SANITIZED_PARTS,
+  SANITIZED,
+  SanitizedOutDoc,
+} from '../../src/schemas/sanitized.ts';
 import { z } from '../../src/schemas/zod.ts';
 
 /** A limit of a field: its most, and what it counts. */
@@ -285,6 +291,17 @@ const brewers: Record<string, Expected> = {
     name: INFECTION_VERDICT,
     schema: infectionVerdictOutDoc(),
     stated: [...handover, ['evidence', 10, 'lines'], ['evidence', 300, 'characters']],
+    unstated: noDispositions,
+  },
+  // One answer per part of a claimed issue; the cleaned text of a part has no cap of its own.
+  sanitizer: {
+    name: SANITIZED,
+    schema: SanitizedOutDoc,
+    stated: [
+      ...handover,
+      ['parts', MOST_SANITIZED_PARTS, 'entries'],
+      ['reason', MAX_SANITIZED_REASON, 'characters'],
+    ],
     unstated: noDispositions,
   },
   // The Stocktaker's findings and the sceptic's refutation of them set no limit beyond the handover's.
