@@ -231,6 +231,13 @@ const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stde
 const VIA: readonly Surface[] = ['plugin', 'terminal'];
 
 /**
+ * The name `--as` may give, of who typed the command for the user (ADR 1873): one word, so the `by`
+ * it extends stays one line. brew, mash, lauter and takeover declare an `as` of their own, the
+ * driver's, which this leaves as it is.
+ */
+const TYPIST = /^[A-Za-z0-9._-]{1,40}$/;
+
+/**
  * `foedrum serve`, the Cellar: a program that runs until Ctrl+C, not a command of the
  * command layer that a comment or the plugin could issue, so it is not in the registry.
  */
@@ -286,7 +293,7 @@ const usage = (): CliResult => {
     'answer takes, by the stop the batch waits at:',
     ...answers,
     '',
-    `Every command takes --via <${VIA.join('|')}> but serve: the surface its events record.`,
+    `Every command takes --via <${VIA.join('|')}> and --as <name> but serve: the surface its events record, and who typed it for the user.`,
     '',
     ...NOTICE,
   ];
@@ -333,12 +340,14 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   const known = Object.keys(command?.options ?? {});
   const repeated = command?.repeated ?? [];
   const flags = command?.flags ?? [];
+  const typesFor = command !== undefined && !known.includes('as');
   // Not strict, so an unknown option is a token this can name instead of parseArgs' message.
   const { tokens } = parseArgs({
     args: rest,
     options: {
       help: { type: 'boolean', short: 'h' },
       ...(command === undefined ? {} : { via: { type: 'string' } as const }),
+      ...(typesFor ? { as: { type: 'string' } as const } : {}),
       ...Object.fromEntries(known.map((option) => [option, { type: 'string' } as const])),
       ...Object.fromEntries(flags.map((flag) => [flag, { type: 'boolean' } as const])),
     },
@@ -350,7 +359,19 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   if (options.some((option) => option.name === 'help')) return usage();
   const optionValues: Record<string, string | string[] | true> = {};
   let surface = context.surface;
+  let user = context.user;
   for (const option of options) {
+    if (typesFor && option.name === 'as') {
+      const name = option.value;
+      if (name === undefined) return usageError(`${prefix}: --as needs a value`);
+      if (!TYPIST.test(name)) {
+        return usageError(
+          `${prefix}: --as takes one word of letters, digits, -, _ and ., at most 40 characters, not ${JSON.stringify(name)}`,
+        );
+      }
+      user = () => `${context.user()} as ${name}`;
+      continue;
+    }
     if (command !== undefined && option.name === 'via') {
       if (option.value === undefined) return usageError(`${prefix}: --via needs a value`);
       const via = VIA.find((candidate) => candidate === option.value);
@@ -419,7 +440,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   });
   Object.assign(input, optionValues);
   try {
-    const result = await command.run({ command: name, ...input }, { ...context, surface });
+    const result = await command.run({ command: name, ...input }, { ...context, surface, user });
     return 'invalid' in result ? invalid(prefix, input, result.invalid) : result;
   } catch (error) {
     // A store that cannot be read, for example: one line, escaped like every other output.
