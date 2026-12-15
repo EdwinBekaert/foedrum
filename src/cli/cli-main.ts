@@ -76,6 +76,7 @@ export const cliFromCheckout = async (
     local: readText('.foedrum', 'local.jsonc'),
   });
   const now = () => new Date();
+  const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
   const wait = (ms: number, signal: AbortSignal) =>
     sleep(ms, undefined, { signal }).catch(() => {});
   const markTerminal = options?.mark ?? { stream: process.stderr, env: process.env };
@@ -125,7 +126,7 @@ export const cliFromCheckout = async (
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
       surface: 'terminal',
       now,
-      zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      zone,
       version: foedrumVersion,
       // Through the engine's git, in each repository's clone as serve finds it.
       readKeptBranches: (state, unpushed) => {
@@ -212,8 +213,7 @@ export const cliFromCheckout = async (
           cwd,
         });
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return scheduleLines(config.schedules ?? [], issues, now(), zone);
+        return scheduleLines(config.schedules ?? [], issues, now(), zone());
       },
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),

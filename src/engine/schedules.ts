@@ -7,7 +7,7 @@ import type { Schedule } from '../schemas/brewery-config.ts';
 import { newestOf } from './rack-schedule.ts';
 import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
 
-export type { Schedule, Weekday } from '../schemas/brewery-config.ts';
+export type { Schedule } from '../schemas/brewery-config.ts';
 
 /** A Brewery issue labelled recipe:<recipe>, as the code host lists it. */
 export interface ScheduleIssue {

@@ -257,8 +257,7 @@ const RepositoryConfig = z
   });
 
 /** A weekday as a schedule's `on` names it. */
-export const Weekday = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
-export type Weekday = z.infer<typeof Weekday>;
+const Weekday = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
 
 /**
  * An entry of `schedules`: serve opens a Brewery issue labelled recipe:<recipe> when it is due. Which
