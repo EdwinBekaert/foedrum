@@ -316,6 +316,17 @@ describe('the gate of a claimed issue: a sanitizer answer it cannot trust', () =
     assert.deepStrictEqual(edits, []);
   });
 
+  it('never sends GitHub text that only removing a span made look like a secret, though the part passed the scan', async () => {
+    const token = githubToken();
+    const split = `Use ${token.slice(0, 16)} ${token.slice(16)} to log in.`;
+    const { gate, sanitized, edits } = gateOver([commentText(501, split, minute(5))], {
+      answer: cleaning({ 501: `Use ${token} to log in.` }),
+    });
+    await assert.rejects(gate(batch, []), /comment 501 looks like it holds a secret/);
+    assert.equal(sanitized.length, 1);
+    assert.deepStrictEqual(edits, []);
+  });
+
   it('never overwrites a part a person changed while the sanitizer ran: it fails, so the next attempt looks at the part as it is', async () => {
     const { gate, edits } = gateOver(two, {
       answer: cleaning({ 501: CLEANED, 502: CLEANED }),
