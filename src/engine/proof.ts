@@ -257,9 +257,10 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
       `Proof of batch ${batchId}, step ${stepId}`,
       async () => {
         // The step's folder is replaced whole: a file of an earlier write never stays beside the new.
-        await removeTree(join(worktree, ...folder.split('/')));
+        const inWorktree = join(worktree, ...folder.split('/'));
+        await removeTree(inWorktree);
         for (const { file, bytes } of files) {
-          const path = join(worktree, ...folder.split('/'), ...file.split('/'));
+          const path = join(inWorktree, ...file.split('/'));
           await mkdir(dirname(path), { recursive: true });
           await writeFile(path, bytes);
         }
