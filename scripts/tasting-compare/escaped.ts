@@ -4,7 +4,7 @@
 
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { foundIn, type Key } from '../../src/checks/escaped-defects.ts';
+import { foundIn, type Key, ofRun } from '../../src/checks/escaped-defects.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
 
@@ -36,17 +36,14 @@ export const historyLinesOf = ({ date, commit, setup, keys, records }: HistoryIn
   const defects = Object.values(keys).reduce((sum, key) => sum + key.defects.length, 0);
   const numbers = [...new Set(records.map(({ run }) => run))].sort((a, b) => a - b);
   return numbers.map((run) => {
-    // A failed run's retry is its second record: the later one is the run.
-    const ofRun = new Map(
-      records.filter((record) => record.run === run).map((record) => [record.setup, record]),
-    );
-    const attempts = [...ofRun.values()].flatMap((record) => record.attempts);
+    const inRun = ofRun(records, run);
+    const attempts = [...inRun.values()].flatMap((record) => record.attempts);
     const found = Object.entries(keys).reduce(
-      (sum, [name, key]) => sum + foundIn(ofRun.get(name)?.attempts ?? [], key).length,
+      (sum, [name, key]) => sum + foundIn(inRun.get(name)?.attempts ?? [], key).length,
       0,
     );
     const model = [...new Set(attempts.flatMap(({ models = [] }) => models))].join(', ');
-    const wallMs = [...ofRun.values()].reduce((sum, record) => sum + record.wallMs, 0);
+    const wallMs = [...inRun.values()].reduce((sum, record) => sum + record.wallMs, 0);
     return JSON.stringify({
       date,
       commit,

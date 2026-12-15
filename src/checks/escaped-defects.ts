@@ -31,6 +31,13 @@ export const onDefect = ({ file, line }: Placed, defect: Defect): boolean =>
   sameFile(file, defect.file) &&
   defect.lines.some(([from, to]) => from <= line && line <= to);
 
+/** The records of run `run`, by case: a failed run's retry is its second record, which is the run. */
+export const ofRun = <T extends { setup: string; run: number }>(
+  records: readonly T[],
+  run: number,
+): Map<string, T> =>
+  new Map(records.filter((record) => record.run === run).map((record) => [record.setup, record]));
+
 /** The ids of the defects of `key` that a finding of `attempts` is on, whatever lens it names. */
 export const foundIn = (attempts: readonly { findings: readonly Placed[] }[], key: Key): string[] =>
   key.defects

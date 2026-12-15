@@ -1134,14 +1134,14 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
   return { line };
 }
 
-/** A check step's line and checks. */
-function checkLine(step: CheckStep): StepLoad {
+/** The line of a check step of either kind, or why its deadline is too long. */
+function checkStepLine(step: CheckStep | MeasureStep): LineStep | string {
   const id = stepId(step);
   const deadline = step.deadline ?? CHECK_DEADLINE;
   const long = tooLong(id, deadline);
-  if (long !== undefined) return [long];
+  if (long !== undefined) return long;
   const { onFail } = step;
-  const line: LineStep = {
+  return {
     id,
     when: step.when,
     deadline,
@@ -1149,9 +1149,19 @@ function checkLine(step: CheckStep): StepLoad {
     round: readingRound,
     mayRetry: checkMayRetry,
     route: onFail === undefined ? undefined : { why: 'failed', perPass: true, ...onFail },
+    isCheck: true,
+  };
+}
+
+/** A check step's line and checks. */
+function checkLine(step: CheckStep): StepLoad {
+  const base = checkStepLine(step);
+  if (typeof base === 'string') return [base];
+  const { onFail } = step;
+  const line: LineStep = {
+    ...base,
     // Per pass, as the failed checks' rounds are.
     ...(step.expect === 'pass' ? conflictOf(step.onConflict, 'failed', true) : {}),
-    isCheck: true,
     ...(step.expect === 'fail' ? { proves: step.of } : { passes: true as const }),
   };
   const checks = Array.isArray(step.check) ? step.check : [step.check];
@@ -1167,21 +1177,8 @@ function checkLine(step: CheckStep): StepLoad {
  * passing check that merges the base, since the files it reads are the batch's own.
  */
 function measureLine(step: MeasureStep): StepLoad {
-  const id = stepId(step);
-  const deadline = step.deadline ?? CHECK_DEADLINE;
-  const long = tooLong(id, deadline);
-  if (long !== undefined) return [long];
-  const { onFail } = step;
-  const line: LineStep = {
-    id,
-    when: step.when,
-    deadline,
-    stall: undefined,
-    round: readingRound,
-    mayRetry: checkMayRetry,
-    route: onFail === undefined ? undefined : { why: 'failed', perPass: true, ...onFail },
-    isCheck: true,
-  };
+  const line = checkStepLine(step);
+  if (typeof line === 'string') return [line];
   return { line, check: { checks: [], measures: true } };
 }
 

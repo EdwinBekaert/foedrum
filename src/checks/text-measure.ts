@@ -8,7 +8,7 @@ import { posix } from 'node:path';
 import type { Ending } from '../engine/decide.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { Usage } from '../schemas/events.ts';
-import { foundIn, type Key } from './escaped-defects.ts';
+import { foundIn, type Key, ofRun } from './escaped-defects.ts';
 
 /** Which text a case is measured with: the file as the base has it, or as the batch changed it. */
 export type TextVersion = 'old' | 'new';
@@ -105,10 +105,6 @@ type Steered = readonly (readonly [name: string, key: Key])[];
 /** The cases with a defect of a lens in `lenses`. */
 const casesOf = (keys: TextMeasureInput['keys'], lenses: ReadonlySet<string>): Steered =>
   Object.entries(keys).filter(([, key]) => key.defects.some(({ lens }) => lenses.has(lens)));
-
-/** The records of `run`, one per case: a failed run's retry is its second record, which is the run. */
-const ofRun = (records: readonly TextRun[], run: number) =>
-  new Map(records.filter((record) => record.run === run).map((record) => [record.setup, record]));
 
 /** What one version found in its runs of `steered`. */
 const foundPerRun = (records: readonly TextRun[], steered: Steered, runs: number): FoundPerRun => {
