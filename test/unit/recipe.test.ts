@@ -127,6 +127,7 @@ describe('step kinds', () => {
     brewer: [
       brewerStep(undefined, 'cellarman'),
       brewerStep('review', 'taster', { lens: 'diff/security' }),
+      brewerStep('stocktake', 'stocktaker', { lens: 'code/security' }),
     ],
     check: [
       checkStep('green', ['typecheck', 'lint', 'test']),
@@ -173,11 +174,11 @@ describe('step kinds', () => {
     ['a lens without its folder (ADR 0143)', brewerStep(undefined, 'taster', { lens: 'security' })],
     [
       'a lens of another folder (ADR 0143)',
-      brewerStep(undefined, 'taster', { lens: 'code/security' }),
+      brewerStep(undefined, 'taster', { lens: 'src/security' }),
     ],
     [
       'a lens with text before its folder (ADR 0143)',
-      brewerStep(undefined, 'taster', { lens: 'code/diff/security' }),
+      brewerStep(undefined, 'taster', { lens: 'src/diff/security' }),
     ],
     [
       'a lens named like a Windows device (ADR 0143)',

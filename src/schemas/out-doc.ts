@@ -255,6 +255,26 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
     }
   });
 
+/**
+ * Stub: the out doc of a Stocktaker, which answers with findings of file, line, severity, what,
+ * example and confidence, and no verdict.
+ */
+export const StocktakingOutDoc: z.ZodType<Record<string, unknown>> = z.custom<
+  Record<string, unknown>
+>(() => {
+  throw new Error('not implemented');
+});
+
+/**
+ * Stub: the out doc of the sceptic that refutes a Stocktaker's findings: each finding with whether
+ * it is refuted, and why.
+ */
+export const RefutationOutDoc: z.ZodType<Record<string, unknown>> = z.custom<
+  Record<string, unknown>
+>(() => {
+  throw new Error('not implemented');
+});
+
 /** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
   finding: KeptFinding,

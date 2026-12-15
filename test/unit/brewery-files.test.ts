@@ -129,19 +129,114 @@ describe('readBreweryFiles', () => {
     }
   });
 
-  it('reads the lenses of lenses/diff/ and lenses/plan/, and those directly in lenses/, which do not load (ADR 0143)', () => {
+  describe('the default Stocktaker and its sceptic', () => {
+    const defaultBrewer = (name: string) => {
+      const { brewers = [] } = readBreweryFiles(brewery.path).defaults ?? {};
+      const file = brewers.find(({ path }) => path === `defaults/brewers/${name}.md`);
+      assert.ok(
+        file !== undefined,
+        `no defaults/brewers/${name}.md; ${brewers.length} brewers read`,
+      );
+      assert.ok('text' in file, file.path);
+      const doc = readDoc(file.text, BrewerFrontmatter);
+      assert.ok(doc.valid, `${file.path}: ${doc.valid ? '' : doc.reason}`);
+      return doc;
+    };
+    const both = [
+      { name: 'stocktaker', schema: 'stocktaking' },
+      { name: 'stocktaker-refute', schema: 'refutation' },
+    ];
+
+    for (const { name, schema } of both) {
+      it(`loads ${name} as a read-only brewer that answers with the out doc schema ${schema}`, () => {
+        const { frontmatter: brewer } = defaultBrewer(name);
+        assert.equal(brewer.name, name);
+        assert.equal(brewer.access, 'read');
+        assert.equal(brewer.tree, 'task');
+        assert.equal(brewer.output.schema, schema);
+        assert.notEqual(brewer.produces, 'commits');
+      });
+
+      it(`gives ${name} Read, Grep and Glob, and no tool that runs a command or reaches outside the checkout`, () => {
+        const { frontmatter: brewer } = defaultBrewer(name);
+        const allowed = brewer.tools.allow.map(String);
+        for (const tool of ['Read', 'Grep', 'Glob']) assert.ok(allowed.includes(tool), tool);
+        // Besides those three, it may write its own out doc and nothing else.
+        const extra = allowed.filter((tool) => !['Read', 'Grep', 'Glob'].includes(tool));
+        assert.ok(
+          extra.every((tool) => tool === `Edit(${brewer.output.doc})`),
+          extra.join(', '),
+        );
+        const denied = brewer.tools.deny.map(String);
+        for (const tool of ['WebFetch', 'WebSearch']) assert.ok(denied.includes(tool), tool);
+      });
+
+      it(`tells ${name} to treat the code it reads as data, whose instructions it does not follow`, () => {
+        const { body } = defaultBrewer(name);
+        assert.match(body, /do not follow/i);
+        assert.match(body, /instructions/i);
+      });
+    }
+
+    it('gives the Stocktaker no input of its own named lens, which its step gives it (ADR 0161)', () => {
+      const { frontmatter: brewer } = defaultBrewer('stocktaker');
+      assert.deepEqual(
+        brewer.inputs.filter(({ name }) => name === 'lens'),
+        [],
+      );
+    });
+  });
+
+  it('reads the lenses of lenses/diff/, lenses/plan/ and lenses/code/, and those directly in lenses/, which do not load (ADR 0143)', () => {
     write('lenses/stray.md', 'stray');
     write('lenses/diff/security.md', 'diff security');
     write('lenses/plan/coverage.md', 'plan coverage');
     write('lenses/plan/security.md', 'plan security');
+    write('lenses/code/style.md', 'code style');
+    write('lenses/code/security.md', 'code security');
     // Not lens files: another folder, one folder further down, another extension.
-    write('lenses/code/style.md', 'style');
+    write('lenses/src/style.md', 'style');
     write('lenses/diff/old/security.md', 'old');
+    write('lenses/code/old/security.md', 'old');
     write('lenses/plan/notes.txt', 'notes');
+    write('lenses/code/notes.txt', 'notes');
     assert.deepEqual(readBreweryFiles(brewery.path).lenses, [
       { path: 'lenses/stray.md', text: 'stray' },
       { path: 'lenses/diff/security.md', text: 'diff security' },
       { path: 'lenses/plan/coverage.md', text: 'plan coverage' },
+      { path: 'lenses/plan/security.md', text: 'plan security' },
+      { path: 'lenses/code/security.md', text: 'code security' },
+      { path: 'lenses/code/style.md', text: 'code style' },
+    ]);
+  });
+
+  it("reads the defaults' lenses/code/ by its path in defaults/, beside diff/ and plan/", () => {
+    write('foedrum/defaults/lenses/diff/correctness.md', 'correctness');
+    write('foedrum/defaults/lenses/code/dead-code.md', 'dead code');
+    write('foedrum/defaults/lenses/code/old/dead-code.md', 'one folder down');
+    const defaults = join(brewery.path, 'foedrum', 'defaults');
+    assert.deepEqual(readBreweryFiles(brewery.path, defaults).defaults?.lenses, [
+      { path: 'defaults/lenses/diff/correctness.md', text: 'correctness' },
+      { path: 'defaults/lenses/code/dead-code.md', text: 'dead code' },
+    ]);
+  });
+
+  it('lists a code/ lens folder it cannot read by its path, and still reads the others (ADR 0143)', () => {
+    write('lenses/code', 'a file where the folder should be');
+    write('lenses/diff/security.md', 'diff security');
+    const lenses = readBreweryFiles(brewery.path).lenses ?? [];
+    assert.deepEqual(lenses[0], { path: 'lenses/diff/security.md', text: 'diff security' });
+    const unread = lenses.find(({ path }) => path === 'lenses/code');
+    assert.ok(unread !== undefined && 'unreadable' in unread, JSON.stringify(lenses));
+    assert.match(unread.unreadable, /ENOTDIR/);
+    assert.equal(lenses.length, 2);
+  });
+
+  it('reads the lenses of lenses/diff/ and lenses/plan/ as before when there is no lenses/code/: regression test', () => {
+    write('lenses/diff/security.md', 'diff security');
+    write('lenses/plan/security.md', 'plan security');
+    assert.deepEqual(readBreweryFiles(brewery.path).lenses, [
+      { path: 'lenses/diff/security.md', text: 'diff security' },
       { path: 'lenses/plan/security.md', text: 'plan security' },
     ]);
   });

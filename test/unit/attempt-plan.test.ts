@@ -364,6 +364,76 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
   });
 });
 
+describe("attemptLimits: a Stocktaker's findings and the sceptic's refutation", () => {
+  const stocktaker = brewer({
+    name: 'stocktaker',
+    output: { doc: 'stock.md', schema: 'stocktaking' },
+  });
+  const sceptic = brewer({ name: 'sceptic', output: { doc: 'refute.md', schema: 'refutation' } });
+  const finding = {
+    file: 'src/wait.ts',
+    line: 13,
+    severity: 'blocker',
+    what: 'The poll has no deadline',
+    example: 'A server that never answers holds the batch for ever',
+    confidence: 0.9,
+  };
+  const ended = (limits: ReturnType<typeof attemptLimits>, doc: Record<string, unknown>) =>
+    settleAttempt(
+      {
+        exit: { kind: 'exited', code: 0 },
+        outDoc: outDoc({ status: 'done', summary: 'Stocktook', ...doc }),
+        denials: 0,
+        deniedTools: [],
+        turns: 3,
+      },
+      limits,
+    );
+
+  it("reads a Stocktaker's findings, and a blocker among them holds nothing up", () => {
+    assert.deepEqual(ended(attemptLimits(stocktaker), { findings: [finding] }), {
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'Stocktook',
+        assumptions: [],
+        findings: [finding],
+      },
+    });
+  });
+
+  it("fails a Stocktaker's out doc with a finding that has no example, naming the out doc", () => {
+    const { example: _, ...without } = finding;
+    const ending = ended(attemptLimits(stocktaker), { findings: [without] });
+    assert.equal(ending.kind, 'failed');
+    const reason = ending.kind === 'failed' ? ending.reason : '';
+    assert.match(reason, /the out doc stock\.md is invalid/);
+    assert.match(reason, /findings\[0\]\.example/);
+  });
+
+  it("fails a Stocktaker's out doc with a Taster's verdict, which only a Taster gives", () => {
+    const ending = ended(attemptLimits(stocktaker), { verdict: 'changes', findings: [finding] });
+    assert.equal(ending.kind, 'failed');
+    assert.match(ending.kind === 'failed' ? ending.reason : '', /Unrecognized key: "verdict"/);
+  });
+
+  it("reads the sceptic's refutation of each finding, with refuted and reason", () => {
+    const refuted = { ...finding, refuted: true, reason: 'The caller sets a deadline' };
+    assert.deepEqual(ended(attemptLimits(sceptic), { findings: [refuted] }), {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Stocktook', assumptions: [], findings: [refuted] },
+    });
+  });
+
+  it("fails the sceptic's out doc with a finding that is not refuted either way", () => {
+    const ending = ended(attemptLimits(sceptic), { findings: [finding] });
+    assert.equal(ending.kind, 'failed');
+    const reason = ending.kind === 'failed' ? ending.reason : '';
+    assert.match(reason, /the out doc refute\.md is invalid/);
+    assert.match(reason, /findings\[0\]\.refuted/);
+  });
+});
+
 describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
   const taster = brewer({ name: 'taster', output: { doc: 'taste.md', schema: 'tasting' } });
   const finding = {

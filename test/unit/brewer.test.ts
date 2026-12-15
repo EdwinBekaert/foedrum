@@ -124,6 +124,21 @@ describe('BrewerFrontmatter', () => {
     }
   });
 
+  it('accepts an input from a lens of lenses/code/, which a Stocktaker reads (ADR 0143)', () => {
+    for (const from of ['lens:code/dead-code', 'lens:code/security']) {
+      assert.equal(accepted({ ...taster, inputs: [{ name: 'focus', from }] }), true, from);
+    }
+  });
+
+  it('names the code/ folder when it refuses an input from a lens of no folder (ADR 0143)', () => {
+    const read = BrewerFrontmatter.safeParse({
+      ...taster,
+      inputs: [{ name: 'x', from: 'lens:src/security' }],
+    });
+    assert.equal(read.success, false);
+    assert.match(read.error?.issues[0]?.message ?? '', /code\/<name>/);
+  });
+
   it('accepts an input from the plan entry a sub-order was ordered from (ADR 0290)', () => {
     const inputs = [{ name: 'planEntry', from: 'plan-entry' }];
     assert.equal(accepted({ ...taster, inputs }), true);
@@ -255,7 +270,7 @@ describe('BrewerFrontmatter', () => {
     ],
     [
       'an input from a lens of another folder (ADR 0143)',
-      { ...taster, inputs: [{ name: 'x', from: 'lens:code/security' }] },
+      { ...taster, inputs: [{ name: 'x', from: 'lens:src/security' }] },
     ],
     [
       'a trusted order, which is always untrusted',
