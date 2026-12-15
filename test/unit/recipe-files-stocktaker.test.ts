@@ -13,7 +13,7 @@ import { brewerStep } from '../helpers/recipe-steps.ts';
 
 describe("loadRecipes: a Stocktaker's step names one code/ lens", () => {
   const stocktaking = { output: { doc: 'stock.md', schema: 'stocktaking' } };
-  const lenses = ['code/security', 'diff/security'].map((name) => ({
+  const lenses = ['code/security', 'code/dead-code', 'diff/security'].map((name) => ({
     path: `defaults/lenses/${name}.md`,
     text: `Look for ${name}.`,
   }));
@@ -62,6 +62,14 @@ describe("loadRecipes: a Stocktaker's step names one code/ lens", () => {
   it('refuses a diff/ lens, though the lens file exists and a step before it commits', () => {
     assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, { lens: 'diff/security' }))), [
       'recipes/amber.jsonc: step "stock" names the lens "diff/security" for the Stocktaker "stocktaker", which reads through a lens of lenses/code/ (ADR 0143)',
+    ]);
+  });
+
+  it('refuses several lenses together, which only a Taster reads', () => {
+    const several = { lenses: ['code/security', 'code/dead-code'] };
+    assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, several))), [
+      'recipes/amber.jsonc: step "stock" has "lenses", but its brewer "stocktaker" is no Taster: a lens step\'s brewer answers with the out doc schema "tasting" (ADR 0161, ADR 0220)',
+      'recipes/amber.jsonc: step "stock" has the Stocktaker "stocktaker" and no "lens": name the code/ lens it reads the code through (ADR 0143)',
     ]);
   });
 
