@@ -75,6 +75,14 @@ describe('githubOrderEdit', () => {
     assert.deepStrictEqual(requests[0]?.body, { title: 'Title', body: '\nBody.' });
   });
 
+  it('splits a part that starts with a line break into an empty title and the rest as the body', async () => {
+    const { edit, requests } = editWith([
+      { status: 200, body: { ...issue, number: 21, updated_at: editedAt } },
+    ]);
+    await edit(batch, issuePart, '\nBody only.');
+    assert.deepStrictEqual(requests[0]?.body, { title: '', body: 'Body only.' });
+  });
+
   it('edits a part that is only a title with an empty body', async () => {
     const { edit, requests } = editWith([
       { status: 200, body: { ...issue, number: 21, updated_at: editedAt } },
