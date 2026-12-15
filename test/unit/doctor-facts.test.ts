@@ -18,6 +18,7 @@ const onPath: Record<string, string> = {
   claude: '/home/brewer/.local/bin/claude',
   socat: '/usr/bin/socat',
   slirp4netns: '/usr/bin/slirp4netns',
+  'agent-browser': '/usr/local/bin/agent-browser',
 };
 
 const answers: Record<string, ExecResult> = {
@@ -46,6 +47,12 @@ const answers: Record<string, ExecResult> = {
     stdout: 'slirp4netns version 1.2.1\n',
     stderr: '',
     output: 'slirp4netns version 1.2.1\n',
+  },
+  '/usr/local/bin/agent-browser': {
+    exitCode: 0,
+    stdout: 'agent-browser 0.39.2\n',
+    stderr: '',
+    output: 'agent-browser 0.39.2\n',
   },
   // git config exits 1 when no setting matches.
   '/usr/bin/git config --null --get-regexp ^credential\\.': {
@@ -110,6 +117,7 @@ describe('gatherDoctorFacts', () => {
         // socat has no --version.
         ['/usr/bin/socat', ['-V']],
         ['/usr/bin/slirp4netns', ['--version']],
+        ['/usr/local/bin/agent-browser', ['--version']],
       ].sort(),
     );
   });
@@ -143,7 +151,23 @@ describe('gatherDoctorFacts', () => {
         exitCode: 0,
         output: 'slirp4netns version 1.2.1\n',
       },
+      'agent-browser': {
+        path: '/usr/local/bin/agent-browser',
+        exitCode: 0,
+        output: 'agent-browser 0.39.2\n',
+      },
     });
+  });
+
+  it('records agent-browser as undefined when it is not on PATH, and never runs it', async () => {
+    const { calls, shell } = fakeShell();
+    const without: DoctorShell = {
+      ...shell,
+      resolve: (name) => (name === 'agent-browser' ? undefined : shell.resolve(name)),
+    };
+    const facts = await gatherDoctorFacts(without);
+    assert.equal(facts.tools['agent-browser'], undefined);
+    assert.ok(!calls.some(({ file }) => file.includes('agent-browser')));
   });
 
   // Whether pasta can forward a setup's resolver.
@@ -169,6 +193,160 @@ describe('gatherDoctorFacts', () => {
       return undefined;
     };
     assert.equal((await gatherDoctorFacts({ ...shell, readFile })).resolvConf, undefined);
+  });
+
+  // The upstream servers pasta forwards to behind the stub.
+  it("reads systemd-resolved's /run/systemd/resolve/resolv.conf on Linux, and nothing for it elsewhere", async () => {
+    const { shell } = fakeShell();
+    const read: string[] = [];
+    const readFile = (path: string) => {
+      read.push(path);
+      return path === '/run/systemd/resolve/resolv.conf' ? 'nameserver 192.168.1.1\n' : undefined;
+    };
+    const facts = await gatherDoctorFacts({ ...shell, readFile });
+    assert.equal(facts.systemdResolvConf, 'nameserver 192.168.1.1\n');
+    read.length = 0;
+    const mac = await gatherDoctorFacts({ ...shell, platform: 'darwin', readFile });
+    assert.equal(mac.systemdResolvConf, undefined);
+    assert.ok(!read.includes('/run/systemd/resolve/resolv.conf'));
+  });
+
+  it("keeps an unreadable /etc/resolv.conf from hiding systemd-resolved's file", async () => {
+    const { shell } = fakeShell();
+    const readFile = (path: string) => {
+      if (path === '/etc/resolv.conf') throw new Error('EACCES: permission denied');
+      return path === '/run/systemd/resolve/resolv.conf' ? 'nameserver 192.168.1.1\n' : undefined;
+    };
+    const facts = await gatherDoctorFacts({ ...shell, readFile });
+    assert.equal(facts.resolvConf, undefined);
+    assert.equal(facts.systemdResolvConf, 'nameserver 192.168.1.1\n');
+  });
+
+  // pasta takes the upstream server through --dns-host only from its snapshot of 2024-10-30: doctor
+  // asks pasta's own help, where behind the stub an upstream server would be used.
+  describe('whether pasta takes --dns-host', () => {
+    const stubText = 'nameserver 127.0.0.53\noptions edns0 trust-ad\n';
+    const PASTA_VERSION: ExecResult = {
+      exitCode: 0,
+      stdout: 'pasta 2024_11_07.b3b3a8c\n',
+      stderr: '',
+      output: 'pasta 2024_11_07.b3b3a8c\n',
+    };
+    const WITH_DNS_HOST = [
+      'Usage: pasta [OPTION]... [COMMAND] [ARGS]...',
+      '  --dns-forward ADDR\tForward DNS queries sent to ADDR',
+      '  --dns-host ADDR\tHost nameserver to direct queries to',
+      '  --dns-search LIST\tSearch domains to announce',
+      '',
+    ].join('\n');
+    // The same help from before the option: its neighbours there, never itself.
+    const WITHOUT_DNS_HOST = WITH_DNS_HOST.split('\n')
+      .filter((text) => !text.includes('--dns-host'))
+      .join('\n');
+    const helped = (stdout: string, more: Partial<ExecResult> = {}): ExecResult => ({
+      exitCode: 0,
+      stdout,
+      stderr: '',
+      output: stdout,
+      ...more,
+    });
+    const pastaShell = (help: ExecResult) =>
+      fakeShell({
+        onPath: { pasta: '/usr/bin/pasta' },
+        answers: { '/usr/bin/pasta --version': PASTA_VERSION, '/usr/bin/pasta --help': help },
+      });
+    const reads =
+      (resolv: string | undefined, systemd: string | undefined) =>
+      (path: string): string | undefined =>
+        path === '/etc/resolv.conf'
+          ? resolv
+          : path === '/run/systemd/resolve/resolv.conf'
+            ? systemd
+            : undefined;
+    const helpCalls = <T extends { args: readonly string[] }>(calls: readonly T[]) =>
+      calls.filter(({ args }) => args.includes('--help'));
+
+    it("asks pasta's own help once, in the working directory with a deadline, behind the stub where systemd-resolved's file names an upstream server", async () => {
+      const { calls, shell } = pastaShell(helped(WITH_DNS_HOST));
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      await gatherDoctorFacts({ ...shell, readFile });
+      const asked = helpCalls(calls);
+      assert.equal(asked.length, 1);
+      assert.deepEqual(asked[0]?.args, ['--help']);
+      assert.equal(asked[0]?.options.cwd, '/work/brewery');
+      assert.equal(asked[0]?.options.timeoutMs, 10_000);
+    });
+
+    it("records that pasta takes --dns-host when its help names the option, and doctor names the setup's upstream server", async () => {
+      const { shell } = pastaShell(helped(WITH_DNS_HOST));
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      const facts = await gatherDoctorFacts({ ...shell, readFile });
+      assert.equal(facts.pastaDnsHost, true);
+      assert.match(
+        diagnose(facts).setupNetwork ?? '',
+        /^Setup network: pasta, isolated \(.*; names looked up through systemd-resolved's upstream 192\.168\.1\.1\)$/,
+      );
+    });
+
+    it('records that pasta takes --dns-host when its help is printed on stderr, as older pasta prints it', async () => {
+      const { shell } = pastaShell(
+        helped('', { stderr: WITH_DNS_HOST, output: WITH_DNS_HOST, exitCode: 1 }),
+      );
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      assert.equal((await gatherDoctorFacts({ ...shell, readFile })).pastaDnsHost, true);
+    });
+
+    it("records that pasta does not take --dns-host when its help names only the options beside it, and doctor passes over pasta's upstream", async () => {
+      const { shell } = pastaShell(helped(WITHOUT_DNS_HOST));
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      const facts = await gatherDoctorFacts({ ...shell, readFile });
+      assert.equal(facts.pastaDnsHost, false);
+      assert.match(
+        diagnose(facts).setupNetwork ?? '',
+        /^Setup network: slirp4netns, not isolated: .*; pasta is here, but \/etc\/resolv\.conf's first nameserver 127\.0\.0\.53 is a loopback address/,
+      );
+    });
+
+    it('records that pasta does not take --dns-host when its help was killed at the deadline', async () => {
+      const killed = helped('', { exitCode: null, killed: 'timed-out' });
+      const { shell } = pastaShell(killed);
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      assert.equal((await gatherDoctorFacts({ ...shell, readFile })).pastaDnsHost, false);
+    });
+
+    // Behind no stub pasta needs no upstream server, so doctor asks it nothing.
+    it('asks pasta no help for a plain /etc/resolv.conf, whatever systemd-resolved lists (regression test)', async () => {
+      const { calls, shell } = pastaShell(helped(WITH_DNS_HOST));
+      const readFile = reads('nameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n');
+      await gatherDoctorFacts({ ...shell, readFile });
+      assert.deepEqual(helpCalls(calls), []);
+    });
+
+    it("asks pasta no help behind the stub when systemd-resolved's file names only loopback servers (regression test)", async () => {
+      const { calls, shell } = pastaShell(helped(WITH_DNS_HOST));
+      await gatherDoctorFacts({ ...shell, readFile: reads(stubText, 'nameserver 127.0.0.1\n') });
+      assert.deepEqual(helpCalls(calls), []);
+    });
+
+    it("asks pasta no help behind the stub when systemd-resolved's file cannot be read (regression test)", async () => {
+      const { calls, shell } = pastaShell(helped(WITH_DNS_HOST));
+      await gatherDoctorFacts({ ...shell, readFile: reads(stubText, undefined) });
+      assert.deepEqual(helpCalls(calls), []);
+    });
+
+    it('asks no help where pasta is not on PATH, though the files name an upstream server (regression test)', async () => {
+      const { calls, shell } = fakeShell();
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      await gatherDoctorFacts({ ...shell, readFile });
+      assert.deepEqual(helpCalls(calls), []);
+    });
+
+    it('asks pasta no help off Linux, where no resolver file is read (regression test)', async () => {
+      const { calls, shell } = pastaShell(helped(WITH_DNS_HOST));
+      const readFile = reads(stubText, 'nameserver 192.168.1.1\n');
+      await gatherDoctorFacts({ ...shell, platform: 'darwin', readFile });
+      assert.deepEqual(helpCalls(calls), []);
+    });
   });
 
   // Brewers run only in a Job Object on Windows, so doctor tries one: node, doing
@@ -363,11 +541,12 @@ describe('gatherDoctorFacts: the Brewery config', () => {
         return config;
       },
     });
-    // And on Linux the host's resolver's file, for pasta, and the Brewery's models.jsonc, for its
-    // tasted list.
+    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, and the Brewery's
+    // models.jsonc, for its tasted list.
     assert.deepEqual(read, [
       join('/work/brewery', 'foedrum.jsonc'),
       '/etc/resolv.conf',
+      '/run/systemd/resolve/resolv.conf',
       join('/work/brewery', 'models.jsonc'),
     ]);
     assert.equal(facts.config, config);
@@ -629,10 +808,14 @@ describe('gatherDoctorFacts on what the real tools answered', () => {
       { name: 'socat', version: '1.7.4.4', path: '/usr/local/bin/socat' },
       { name: 'slirp4netns', version: undefined, path: undefined },
     ]);
-    // gh is logged in and git's helper for the host is gh's: only the network stack is missing.
+    // gh is logged in and git's helper for the host is gh's: only agent-browser, which no
+    // recorded answer covers, and the network stack are missing, and neither is required.
     assert.deepEqual(
       diagnosis.problems.map(({ required, what }) => ({ required, what })),
-      [{ required: false, what: 'slirp4netns or pasta (passt) not found' }],
+      [
+        { required: false, what: 'agent-browser not found' },
+        { required: false, what: 'slirp4netns or pasta (passt) not found' },
+      ],
     );
     assert.equal(diagnosis.ok, true);
   });
