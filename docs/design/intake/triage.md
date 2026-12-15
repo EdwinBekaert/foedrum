@@ -5,7 +5,7 @@ The Innkeeper routes it like any claimed order, and a `recipe:infection-check` l
 Nip's and Deep-brew's guidance send a report nobody has confirmed to it, and the Infection check's own says it is not for a change whose cause is known.
 The report's text is written by someone else: the brewers read it as untrusted input.
 A claimed issue's text is checked before any step reads it: one that looks like it holds a secret stops first, Stuck `sanitize` (#1727, [ADR 1727](../../adr/1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), described in [target issues](target-issues.md)).
-Sanitizing a stranger's text before any step reads it is future work: when #1729 merges, that text is cleaned first.
+What is left is cleaned next (#1729, [ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md)): the sanitizer brewer takes the text aimed at an AI agent out of every part, whoever wrote it, Foedrum edits the part on GitHub, and the batch stops to show the lines before and after.
 
 One batch does it all, in the recipe `infection-check` (`defaults/recipes/infection-check.jsonc`):
 

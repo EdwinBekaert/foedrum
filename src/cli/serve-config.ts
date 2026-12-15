@@ -16,6 +16,7 @@ import {
   defaultRecipeProblem,
   invalidRecipes,
   loadRecipes,
+  type ShelvedBrewer,
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
@@ -164,6 +165,11 @@ export interface ServeSetup {
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
   brewers: StepBrewers;
+  /**
+   * The sanitizer brewer that cleans the text of a claimed issue (ADR 1729): the Brewery's own file
+   * or Foedrum's default, which no recipe names; absent when the Brewery's files hold none.
+   */
+  sanitizer?: Pick<ShelvedBrewer, 'brewer' | 'instructions'>;
   /** The Brewery's house-yeast rule files, for the brewers that ask for them. */
   houseYeast?: readonly BreweryFile[];
   /** The checks of the recipes' check steps. */
@@ -543,6 +549,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   }
   const { brewery } = config;
   const workRoot = workRootOf(local, home, brewery);
+  const sanitizer = loaded.catalog.brewers.find(({ name }) => name === 'sanitizer');
   return {
     kind: 'ready',
     setup: {
@@ -556,6 +563,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       recipes: loaded.recipes,
       defaultRecipe: config.defaultRecipe ?? MASH_IN,
       brewers: loaded.brewers,
+      ...(sanitizer === undefined ? {} : { sanitizer }),
       ...(files.houseYeast === undefined ? {} : { houseYeast: files.houseYeast }),
       checks: loaded.checks,
       intake: {

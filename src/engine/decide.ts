@@ -8,6 +8,7 @@ import {
   type AttemptReads,
   type BaselineRecord,
   type ClaudeReport,
+  type Cleaning,
   type CoverageListing,
   type Event,
   type FailingPass,
@@ -90,7 +91,7 @@ import {
   type OrderChanges,
   PROOF_CHANGED_QUESTION,
 } from './order-changes.ts';
-import { ORDER_SECRET_QUESTION } from './order-secrets.ts';
+import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {
@@ -351,6 +352,8 @@ export type EngineCommand =
       attempt: number;
       found: OrderSecret[];
       more: number;
+      /** Instead of a finding: the sanitizer changed text aimed at an AI agent (ADR 1729). */
+      cleaning?: Cleaning;
     }
   /**
    * A driver first takes the batch with an attempt scheduled and not started: that attempt's
@@ -1946,13 +1949,28 @@ function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_cha
 }
 
 /**
- * Parks the scheduled attempt of a claimed order whose issue holds what looks like a secret, before
- * it starts, with the question to the engineer.
+ * Parks the scheduled attempt of a claimed order whose issue holds what looks like a secret, or text
+ * the sanitizer changed, before it starts, with the question to the engineer. A stop on cleaned
+ * text is written before Foedrum's edits and again once they are done (ADR 1729): the second
+ * replaces the first, on the same attempt.
  */
 function sanitize(draft: Draft, command: Extract<Command, { kind: 'sanitize' }>): void {
-  const { batchId, stepId, found, more } = command;
-  requireUnreadAttempt(draft, 'sanitize', command);
-  stick(draft, batchId, { kind: 'sanitize', stepId, found: [...found], more });
+  const { batchId, stepId, found, more, cleaning } = command;
+  const { lane } = draft.batch(batchId);
+  const replaces =
+    cleaning !== undefined &&
+    lane.kind === 'stuck' &&
+    lane.reason.kind === 'sanitize' &&
+    lane.reason.cleaning !== undefined &&
+    lane.reason.stepId === stepId;
+  if (!replaces) requireUnreadAttempt(draft, 'sanitize', command);
+  stick(draft, batchId, {
+    kind: 'sanitize',
+    stepId,
+    found: [...found],
+    more,
+    ...(cleaning === undefined ? {} : { cleaning }),
+  });
 }
 
 /**
@@ -2059,7 +2077,8 @@ function continueOrStop(
  * The engineer's answers to a batch whose issue holds what looks like a secret are continue, keep
  * or stop. `continue` schedules the step's attempt as it was scheduled, and the scan runs again
  * before it; `keep` records the parts it showed as checked as they stood, then does the same;
- * `stop` ends the batch as a cancel does.
+ * `stop` ends the batch as a cancel does. At a stop on text Foedrum cleaned (ADR 1729) there is no
+ * `keep`, and `continue` records the parts that passed, as Foedrum's edit left them.
  */
 function continueKeepOrStop(
   draft: Draft,
@@ -2067,13 +2086,19 @@ function continueKeepOrStop(
   reason: Extract<StuckReason, { kind: 'sanitize' }>,
 ): void {
   const [only, ...rest] = answers;
-  if (only?.q !== ORDER_SECRET_QUESTION || rest.length > 0) {
-    throw new Refusal(`batch ${batchId} asks one question: ${ORDER_SECRET_QUESTION}`);
+  const question = reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION;
+  if (only?.q !== question || rest.length > 0) {
+    throw new Refusal(`batch ${batchId} asks one question: ${question}`);
   }
-  switch (only.answer) {
-    case 'continue':
+  // `keep` judges a finding to be no secret: there is none at a stop on cleaned text.
+  const word = reason.cleaning !== undefined && only.answer === 'keep' ? undefined : only.answer;
+  switch (word) {
+    case 'continue': {
       resumeAsScheduled(draft, { batchId, by, via }, reason.stepId);
+      const checked = reason.cleaning?.checked ?? [];
+      if (checked.length > 0) draft.push({ type: 'order.checked', batchId, parts: checked });
       return;
+    }
     case 'keep': {
       const shown = new Map(
         reason.found.map(({ part, at }) => [JSON.stringify(part), { part, at }]),

@@ -437,6 +437,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const fields = (body ?? {}) as {
       assignees?: string[];
       labels?: string[];
+      title?: string;
       body?: string;
       state?: 'open' | 'closed';
     };
@@ -444,7 +445,15 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (method === 'GET' && what === 'events') return paged(url, historyOf(repo, found));
     if (method === 'PATCH' && what === '') {
       if (fields.state !== undefined) found.state = fields.state;
-      return json(200, asIssue(repo, found));
+      if (fields.title === undefined && fields.body === undefined) {
+        return json(200, asIssue(repo, found));
+      }
+      // A new title or body is an edit by the token's login, now, as GitHub lists it.
+      if (fields.title !== undefined) found.title = fields.title;
+      if (fields.body !== undefined) found.body = fields.body;
+      const at = clock().toISOString();
+      found.edited = [...(found.edited ?? []), { by: login, at }];
+      return json(200, { ...asIssue(repo, found), updated_at: at });
     }
     if (method === 'POST' && what === 'assignees') {
       found.assignees = [...(found.assignees ?? []), ...(fields.assignees ?? [])];
@@ -472,8 +481,11 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       .flatMap(([, list]) => list)
       .find((comment) => comment.id === id);
     if (found === undefined) return notFound();
-    if (method === 'PATCH') found.body = (body as { body?: string }).body ?? '';
-    else if (method !== 'GET') return notFound();
+    if (method === 'PATCH') {
+      found.body = (body as { body?: string }).body ?? '';
+      // An edited comment changes now, as on GitHub.
+      found.updated = clock().toISOString();
+    } else if (method !== 'GET') return notFound();
     return json(200, asComment(found));
   };
 

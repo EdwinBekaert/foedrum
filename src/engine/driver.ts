@@ -9,6 +9,7 @@ import { dirname } from 'node:path';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import {
+  type CheckedPart,
   type CheckoutRef,
   ClaudeReport,
   type FailingPass,
@@ -74,7 +75,7 @@ import {
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import { heardUpTo, type OrderCheck } from './order-changes.ts';
-import { checkedPartsOf, type OrderSecretGate } from './order-secrets.ts';
+import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
@@ -284,9 +285,9 @@ export interface DriverOptions {
    */
   orderCheck?: OrderCheck;
   /**
-   * The secret scan of a claimed order's issue, run before each attempt that reads it starts, after
-   * `orderCheck`: what it finds stops the batch on `sanitize`, and what passes is recorded; without
-   * it, nothing is scanned.
+   * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
+   * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
+   * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
    */
   orderSecrets?: OrderSecretGate;
   /** Runs the start's write of the expired leases, which serve retries while the store is busy; default once. */
@@ -1433,20 +1434,60 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /**
    * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: the
    * scan of the parts of its issue not yet checked at their last change found what looks like a
-   * secret, so it goes Stuck on `sanitize`; what passes is recorded. A scan that fails throws, as
-   * the order check does, so no attempt is spent and the scan runs again at the next tick.
+   * secret, or the sanitizer changed text aimed at an AI agent and Foedrum edited it (or GitHub
+   * refused), so it goes Stuck on `sanitize`; what passes is recorded, as `continue` records what
+   * Foedrum edited (ADR 1729). A scan that fails throws, as the order check does, so no attempt is
+   * spent and the scan runs again at the next tick.
    */
   const secretInOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
     const { repo, issue } = batch;
     if (orderSecrets === undefined || repo === undefined || !readsIssue(batch, ref)) return false;
     let scan: Awaited<ReturnType<OrderSecretGate>>;
+    // The parts that need no edit: they pass at the stop whatever GitHub does with the others.
+    let passed: CheckedPart[] = [];
+    // The sanitizer may run for minutes, longer than a lease: the leases are renewed as often as an
+    // effect's deadline while the gate runs, and the gate is aborted when they cannot be renewed
+    // or this driver lost the batch (ADR 0044, ADR 1729).
+    const gating = new AbortController();
+    heartbeat();
+    const beating = setInterval(() => {
+      try {
+        heartbeat();
+      } catch (error) {
+        gating.abort(error);
+      }
+      if (!held.has(batch.id)) gating.abort();
+    }, deadlineMs);
     try {
-      scan = await orderSecrets(batch, checkedPartsOf(log.state(), repo, issue));
+      scan = await orderSecrets(
+        batch,
+        checkedPartsOf(log.state(), repo, issue),
+        gating.signal,
+        // The stop first, with what the text was: a driver that ends before the edits are done
+        // still shows it, and `continue` then checks the edited parts again.
+        (cleaned, more, unedited) => {
+          passed = unedited;
+          const cleaning = { parts: cleaned.map(cleanedShown), more, checked: unedited };
+          if (!issueHolding(batch.id, { kind: 'sanitize', ...ref, found: [], more: 0, cleaning })) {
+            throw new Error('the stop on the text about to be edited could not be recorded');
+          }
+        },
+      );
     } catch (error) {
       throw new Error(`the order could not be scanned for secrets: ${messageOf(error)}`);
+    } finally {
+      clearInterval(beating);
     }
     if (scan.kind === 'found') {
       issueHolding(batch.id, { kind: 'sanitize', ...ref, found: scan.found, more: scan.more });
+      return true;
+    }
+    if (scan.kind === 'cleaned' || scan.kind === 'refused') {
+      const cleaning =
+        scan.kind === 'cleaned'
+          ? { parts: scan.cleaned.map(cleanedShown), more: scan.more, checked: scan.checked }
+          : { parts: scan.refused.map(cleanedShown), more: scan.more, checked: passed };
+      issueHolding(batch.id, { kind: 'sanitize', ...ref, found: [], more: 0, cleaning });
       return true;
     }
     if (scan.checked.length > 0) {

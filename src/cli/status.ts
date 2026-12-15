@@ -31,7 +31,7 @@ import {
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { batchRows } from '../engine/order-end.ts';
-import { SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
+import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
@@ -140,7 +140,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
     case 'sanitize':
-      return `the issue holds what looks like a secret at ${reason.stepId}: ${repo ?? ''}#${issue}: ${secretLines(reason).join('; ')}. ${SECRET_TO_DO}`;
+      return reason.cleaning === undefined
+        ? `the issue holds what looks like a secret at ${reason.stepId}: ${repo ?? ''}#${issue}: ${secretLines(reason).join('; ')}. ${SECRET_TO_DO}`
+        : `the issue held text aimed at an AI agent at ${reason.stepId}: ${repo ?? ''}#${issue}: ${cleanedWhat(reason.cleaning)}`;
     case 'proof_changed':
       return `the proof ${reason.stepId} #${reason.attempt} is held: ${reason.repo}#${reason.issue} changed after its approval: ${changesText(reason)}`;
     // What the scan found, never the text.
