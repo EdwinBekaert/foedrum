@@ -115,18 +115,22 @@ export function createInputsFor(
   const listsFor = async (batch: Batch, inputs: BrewerFrontmatter['inputs']) => {
     const { orderParts, openPullRequests, users } = options;
     const asks = (from: string) => inputs.some((input) => input.from === from);
+    // The state as it stands before any read: a check recorded after an issue was read never
+    // vouches for the text read, which may be older than what it checked.
+    const folded = state();
+    const at = now();
     let orders: OrdersInput | undefined;
     if (asks('orders') && orderParts !== undefined) {
       const issues = new Map<string, OrderPartText>();
-      for (const order of ordersListed(state(), batch, now())) {
+      for (const order of ordersListed(folded, batch, at)) {
         const issue = (await orderParts(order)).find(({ part }) => part.what === 'issue');
         if (issue !== undefined) issues.set(order.id, issue);
       }
-      orders = ordersInput(state(), batch, now(), ({ id }) => issues.get(id));
+      orders = ordersInput(folded, batch, at, ({ id }) => issues.get(id));
     }
     let pulls: OpenPullRequestsInput | undefined;
     if (asks('open-pull-requests') && openPullRequests !== undefined && batch.repo !== undefined) {
-      pulls = openPullRequestsInput(state(), batch, await openPullRequests(batch.repo), users);
+      pulls = openPullRequestsInput(folded, batch, await openPullRequests(batch.repo), users);
     }
     return { orders, pulls };
   };
