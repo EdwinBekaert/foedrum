@@ -11,6 +11,7 @@ import {
   borrowedStores,
   insideFolders,
   type NetworkStackTool,
+  namesDnsHost,
   pastaResolverGap,
   pastaUpstream,
   readResolvConfFile,
@@ -1523,6 +1524,37 @@ describe('pastaUpstream', () => {
 
   it("names none for a plain /etc/resolv.conf, which pasta forwards to itself, whatever systemd-resolved's file says", () => {
     assert.equal(pastaUpstream('nameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n'), undefined);
+  });
+});
+
+// pasta's help names the option on a line of its own; a longer option that starts alike is not it.
+describe('namesDnsHost', () => {
+  const printing = (output: string): ExecResult => ({
+    exitCode: 0,
+    stdout: output,
+    stderr: '',
+    output,
+  });
+
+  it('is true when the help names the option before its argument', () => {
+    assert.equal(namesDnsHost(printing('  --dns-host ADDR\tHost nameserver\n')), true);
+  });
+
+  it('is true when the option ends the help', () => {
+    assert.equal(namesDnsHost(printing('  --dns-forward ADDR\n  --dns-host')), true);
+  });
+
+  it('is false when the help names only a longer option that goes on with a letter', () => {
+    assert.equal(namesDnsHost(printing('  --dns-hosts LIST\tHost nameservers\n')), false);
+  });
+
+  it('is false when the help names only a longer option that goes on with a hyphen', () => {
+    assert.equal(namesDnsHost(printing('  --dns-host-file PATH\tFile of nameservers\n')), false);
+  });
+
+  it('is true when the help names the option beside a longer one that starts alike', () => {
+    const both = '  --dns-hosts LIST\tHost nameservers\n  --dns-host ADDR\tHost nameserver\n';
+    assert.equal(namesDnsHost(printing(both)), true);
   });
 });
 
