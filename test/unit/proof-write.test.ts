@@ -173,6 +173,18 @@ describe('writing the proof of a step to the proof branch (ADR 1879)', () => {
     assert.deepEqual(pushes(fake.calls), []);
   });
 
+  it('refuses a file whose name looks like a secret, binary or not, without quoting it', async () => {
+    for (const file of [`out/${token}-after.txt`, `shots/${token}.png`]) {
+      const { fake, result } = write([png, { file, bytes: allBytes }]);
+      const written = await result;
+      assert.equal(written.kind, 'refused', file);
+      assert.match(JSON.stringify(written), /file name/, file);
+      assert.doesNotMatch(JSON.stringify(written), /ghp|A1b2/, file);
+      assert.equal(existsSync(join(worktree, 'web-7')), false, file);
+      assert.deepEqual(pushes(fake.calls), [], file);
+    }
+  });
+
   it('takes a screenshot and a video as they are: binary files are not read as text', async () => {
     const withToken = (file: string): ProofFile => ({
       file,

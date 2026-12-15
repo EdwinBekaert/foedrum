@@ -229,6 +229,8 @@ const refusalOf = (
   batchId: string,
   stepId: string,
 ): string | undefined => {
+  // A name reaches the branch and the brief's links: the model chose it, so it is scanned too.
+  if (findSecrets(file, () => false).length > 0) return 'A file name looks like it holds a secret';
   try {
     proofPath(batchId, stepId, file);
   } catch (error) {
@@ -272,6 +274,21 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
     return { kind: 'failed', reason: messageOf(error) };
   }
   return { kind: 'pushed', paths: files.map(({ file }) => proofPath(batchId, stepId, file)) };
+};
+
+/**
+ * Where a Lab tech works in its worktree: its files and the base's worktree, `LAB_BASE`. Worktree
+ * cleanup keeps a worktree with an untracked file, so the folder goes once its files are written.
+ */
+export const LAB_FOLDER = '.lab-tech';
+export const LAB_BASE = 'base';
+
+/** Removes the Lab tech's folder from `worktree`, after git has dropped the base's worktree record. */
+export const clearLabFolder = async (git: Git, clone: string, worktree: string): Promise<void> => {
+  const lab = join(worktree, LAB_FOLDER);
+  // No base worktree when the walk-through never added one: git then says so, and the folder goes.
+  await git(clone, ['worktree', 'remove', '--force', join(lab, LAB_BASE)]);
+  await removeTree(lab);
 };
 
 /** The proof branch as rack deletes from it. */

@@ -8,6 +8,7 @@ import { startedWorktreePath } from '../engine/base-merge.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import {
+  clearLabFolder,
   PROOF_BRANCH,
   type ProofShelf,
   proofShelf,
@@ -64,8 +65,16 @@ export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
       withAgentBrowser(
         withProof(runner, {
           folder,
-          write: (ref, files) =>
-            writeProof({ ...branch, batchId: ref.batchId, stepId: ref.stepId, files }),
+          write: async (ref, files) => {
+            const written = await writeProof({
+              ...branch,
+              batchId: ref.batchId,
+              stepId: ref.stepId,
+              files,
+            });
+            await clearLabFolder(git, clone, folder(ref));
+            return written;
+          },
         }),
         { needs: ({ ref }: AttemptStart) => labTech(ref), resolve },
       ),

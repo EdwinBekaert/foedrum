@@ -12,6 +12,8 @@ import { proofBranchUrl, proofWiring } from '../../src/cli/proof-wiring.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
+  LAB_BASE,
+  LAB_FOLDER,
   MAX_PROOF_FILE_BYTES,
   type ProofFile,
   type ProofWritten,
@@ -536,6 +538,36 @@ describe('the proof wiring of a driver (ADR 1879)', () => {
     const { ending } = await wiring.runner(inner).start(labTech).ended;
     assert.equal(ending.kind, 'succeeded');
     assert.equal(callsOf(fake.calls, 'push').length, 1);
+  });
+
+  it('removes the Lab tech’s folder and the base worktree in it once its files are written', async () => {
+    const path = folderOf();
+    const base = join(path, LAB_FOLDER, LAB_BASE);
+    mkdirSync(join(base, 'node_modules'), { recursive: true });
+    mkdirSync(join(path, LAB_FOLDER, 'shots'), { recursive: true });
+    writeFileSync(join(path, LAB_FOLDER, 'shots', 'a.png'), png);
+    writeFileSync(join(path, 'lab-tech.md'), 'the out doc');
+    const { wiring, fake } = wired(path, () => '/bin/agent-browser');
+    const inner = fakeBrewerRunner({
+      verify: [
+        behave.succeedWith({
+          mode: 'text',
+          claims: [
+            { claim: 'It prints json', verdict: 'seen', after: `${LAB_FOLDER}/shots/a.png` },
+          ],
+        }),
+      ],
+    });
+    const { ending } = await wiring.runner(inner).start(labTech).ended;
+    assert.equal(ending.kind, 'succeeded');
+    assert.deepEqual(
+      callsOf(fake.calls, 'worktree')
+        .map((args) => args.join(' '))
+        .filter((call) => call.startsWith('worktree remove')),
+      [`worktree remove --force ${base}`],
+    );
+    assert.equal(existsSync(join(path, LAB_FOLDER)), false);
+    assert.equal(existsSync(join(path, 'lab-tech.md')), true);
   });
 
   it('fails a Lab tech’s attempt that is not started in the state, since its files cannot be found', async () => {
