@@ -61,7 +61,7 @@ The table below is rebuilt when a milestone closes (`node scripts/adr-index.ts`)
 | [0051](0051-chaos-runs-on-the-real-driver-with-two-drivers-and-a-terminal.md) | Chaos runs on the real driver, with two drivers and a terminal on one store (amends 0033 and 0044) | Accepted, amended by 0055, 0061, 0124, 0134, 0186 and 0523 |
 | [0052](0052-github-reads-rate-limit-pauses-and-the-polling-interval.md) | GitHub reads: conditional requests, rate-limit pauses and the polling interval (amends 0008 and 0050) | Accepted, amended by 0068, 0072, 0073, 0333, 0336 and 0382 |
 | [0053](0053-recipe-files-reach-the-engine-brewer-steps-in-a-line-first.md) | Recipe files reach the engine: brewer steps in a line first, and all or nothing (amends 0025) | Accepted, amended by 0059, 0064, 0069, 0071, 0084, 0098, 0161, 0168, 0194, 0202, 0206, 0217, 0222, 0253, 0289, 0302, 0321, 0324, 0325 and 0383 |
-| [0054](0054-test-runs-below-normal-priority-and-review-runs-scoped-to-the-question.md) | Test runs below normal priority, and review runs scoped to their question (amends 0034, 0036 and 0040) | Accepted, amended by 0089, 0134, 0150, 0171, 0249, 0303, 1460 and 1470 |
+| [0054](0054-test-runs-below-normal-priority-and-review-runs-scoped-to-the-question.md) | Test runs below normal priority, and review runs scoped to their question (amends 0034, 0036 and 0040) | Accepted, amended by 0089, 0134, 0150, 0171, 0249, 0303, 1460, 1470 and 1890 |
 | [0055](0055-a-step-waits-for-the-lease-of-its-abandoned-attempt.md) | A step waits for the lease of its abandoned attempt (amends 0044 and 0051) | Accepted, amended by 0124, 0126, 0186, 0202, 0206 and 0435 |
 | [0056](0056-the-gate-pre-filter-reads-the-command.md) | The local gate's pre-filter reads the command, not the whole hook input (amends 0045) | Accepted, amended by 0060, 0065, 0102, 0138 and 0252 |
 | [0057](0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md) | Real-claude tests are opt-in, and proofs of claude leave the suite (amends 0046, 0047 and 0049) | Accepted, amended by 0062, 0093, 0121, 0399, 1595, 1618 and 1669 |
@@ -393,7 +393,7 @@ The table below is rebuilt when a milestone closes (`node scripts/adr-index.ts`)
 | [0410](0410-the-tasting-room-holds-all-benchmark-material-a-folder-per-kind.md) | The tasting room holds all benchmark material, a folder per kind (amends 0173, 0197, 0224, 0323, 0332, 0352 and 0404) | Accepted |
 | [0411](0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md) | A Flight report calls equal passes the same and counts a run that measured nothing as not passed (amends 0404 and 0409) | Accepted, amended by 0416, 0425 and 0445 |
 | [0412](0412-foedrum-refreshes-and-commits-the-npm-lockfile-a-release-bump-leaves-behind.md) | Foedrum refreshes and commits the npm lockfile a release bump leaves behind (amends 0163, 0187 and 0291) | Accepted, amended by 0415 |
-| [0413](0413-brett-s-scratch-tree-runs-start-below-normal-priority.md) | Brett's scratch-tree runs start below normal priority (amends 0039 and 0313) | Accepted, amended by 1486 and 1814 |
+| [0413](0413-brett-s-scratch-tree-runs-start-below-normal-priority.md) | Brett's scratch-tree runs start below normal priority (amends 0039 and 0313) | Accepted, amended by 1486, 1814 and 1890 |
 | [0414](0414-attempt-settings-name-no-login-places-the-agent-s-sandbox-hides-the-person-s-logins.md) | Attempt settings name no login places: the agent's sandbox hides the person's logins (amends 0082, 0087, 0160 and 0162) | Accepted, amended by 1494 and 1597 |
 | [0415](0415-a-release-bump-also-refreshes-a-cargo-lock-and-a-nuget-packages-lock-json.md) | A release bump also refreshes a Cargo.lock and a NuGet packages.lock.json (amends 0412) | Accepted |
 | [0416](0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md) | models.jsonc keeps a tasted list: the latest Flight of each brewer, recipe, level and effort (amends 0153, 0397, 0409 and 0411) | Accepted, amended by 0419, 0425 and 1597 |
@@ -665,7 +665,7 @@ The table below is rebuilt when a milestone closes (`node scripts/adr-index.ts`)
 | [1806](1806-the-touches-limit-leaves-the-decision-records-folder-out-of-the-overlap.md) | The touches limit leaves the decision records folder out of the overlap (amends 0257) | Accepted |
 | [1808](1808-a-mutant-its-own-test-files-do-not-catch-survives-with-no-run-of-the-whole-check.md) | A mutant its own test files do not catch survives, with no run of the whole check (amends 0489 and 1759) | Accepted |
 | [1810](1810-a-survivor-finding-is-answered-by-naming-the-test-file-that-catches-the-mutant.md) | A survivor finding is answered by naming the test file that catches the mutant (amends 0319 and 0435) | Accepted |
-| [1814](1814-a-scratch-tree-s-setup-runs-at-normal-priority.md) | A scratch tree's setup runs at normal priority (amends 0413) | Accepted |
+| [1814](1814-a-scratch-tree-s-setup-runs-at-normal-priority.md) | A scratch tree's setup runs at normal priority (amends 0413) | Accepted, amended by 1890 |
 | [1816](1816-a-brett-attempt-s-line-names-the-engine-s-test-runs-and-the-unmutated-runs-are-recorded.md) | A Brett attempt's line names the engine's test runs, and its unmutated runs are recorded (amends 0313 and 0436) | Accepted |
 | [1818](1818-a-merged-tree-check-runs-no-coverage-and-a-draft-pull-request-waits-for-ready-before-its-whole-suite-run.md) | A merged-tree check runs no coverage, and a draft pull request waits for ready before its whole-suite run (amends 0203, 0242 and 0350) | Accepted |
 | [1819](1819-a-changed-file-that-tests-read-by-path-reaches-only-the-test-files-that-name-it.md) | A changed file that tests read by path reaches only the test files that name it (amends 0241 and 0525) | Accepted, amended by 1828 |
@@ -679,6 +679,7 @@ The table below is rebuilt when a milestone closes (`node scripts/adr-index.ts`)
 | [1848](1848-the-secret-scan-looks-its-commits-up-through-the-process-runner.md) | The secret scan looks its commits up through the process runner (amends 1530) | Accepted |
 | [1856](1856-a-test-run-past-the-command-line-limit-runs-every-test-file.md) | A test run past the command-line limit runs every test file (amends 0241 and 0540) | Accepted |
 | [1861](1861-npm-run-check-refuses-a-ring-of-imports-that-load-code-in-src.md) | `npm run check` refuses a ring of imports that load code in `src/` (amends 0241 and 0249) | Accepted |
+| [1890](1890-no-process-foedrum-starts-lowers-its-priority.md) | No process Foedrum starts lowers its priority (amends 0054, 0413 and 1814) | Accepted |
 
 ## Template
 

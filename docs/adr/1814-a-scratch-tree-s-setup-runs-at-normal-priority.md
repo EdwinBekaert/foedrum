@@ -1,6 +1,6 @@
 # 1814. A scratch tree's setup runs at normal priority
 
-Date: 2026-12-12 · Status: Accepted · Amends [0413](0413-brett-s-scratch-tree-runs-start-below-normal-priority.md) (which runs of a scratch tree start below normal)
+Date: 2026-12-12 · Status: Accepted · Amends [0413](0413-brett-s-scratch-tree-runs-start-below-normal-priority.md) (which runs of a scratch tree start below normal) · Amended by [1890](1890-no-process-foedrum-starts-lowers-its-priority.md)
 
 ## Context
 A scratch tree's test run (Brett's mutants) ran the repository's setup and its test line below normal priority (ADR 0413), so a Brewery's other brewers and a person's terminal keep their share.

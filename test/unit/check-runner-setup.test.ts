@@ -337,32 +337,17 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     assert.deepStrictEqual(calls, ['setup npm ci']);
   });
 
-  it("runs a check step's setup and checks at normal priority (ADR 0413, regression test)", async () => {
-    const { setup, checked, started } = run();
-    await started.ended;
-    assert.deepEqual(
-      [...setup, ...checked].map(({ file, options }) => [file, options.belowNormal]),
-      [
-        ['npm ci', undefined],
-        ['npm test', undefined],
-      ],
-    );
-  });
-
-  it("runs a scratch tree's setup at normal priority and its test check below normal (ADR 1814)", async () => {
+  it("starts a scratch tree's setup and test check with a check step's options, no priority change (ADR 1890)", async () => {
     const { runner, setup, checked, started } = run();
     await started.ended;
+    const asked = () =>
+      [...setup, ...checked].map(({ file, options }) => [file, Object.keys(options).sort()]);
+    const step = asked();
     setup.length = 0;
     checked.length = 0;
     const tree = { repo: 'acme/api', path: worktree };
     const end = await runner.testRun(tree, [], deadlineAt, new AbortController().signal);
     assert.equal(end.kind, 'ran');
-    assert.deepEqual(
-      [...setup, ...checked].map(({ file, options }) => [file, options.belowNormal]),
-      [
-        ['npm ci', undefined],
-        ['npm test', true],
-      ],
-    );
+    assert.deepEqual(asked(), step);
   });
 });
