@@ -37,7 +37,7 @@ const worktree = (stepId: string, commit: string) => ({
 });
 const ordered: Event[] = [
   eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
-  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'l' }),
 ];
 const gauged: Event[] = [
   eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt }),
@@ -376,7 +376,7 @@ describe('guardTests (ADR 0078)', () => {
       (await polish.runner.start({ ref, limits: defaultLimits }).ended).ending.kind,
       'succeeded',
     );
-    const cellarman = setup({ protects: protectsFor('nip', 'implement'), tip: removed });
+    const cellarman = setup({ protects: protectsFor('pint', 'implement'), tip: removed });
     assert.equal(
       (await cellarman.runner.start({ ref, limits: defaultLimits }).ended).ending.kind,
       'failed',

@@ -103,7 +103,7 @@ const assertExhausted = (events: readonly Event[], stepId: string, attempts: num
 describe('a lens step counts its attempts since its latest review (ADR 0324)', () => {
   it('a diff lens step that reviewed in an earlier round may fail once in a later round and retry', async () => {
     const steps = started(
-      await brew('nip', {
+      await brew('pint', {
         ...nipUpToTasting(2),
         correctness: [asksChanges, fails, approves],
         acceptance: [approves, approves],
@@ -115,8 +115,8 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
     assert.equal(steps.at(-1), 'open-pull-request', steps.join(', '));
   });
 
-  it("an advisory Nip Taster's one failure in round 2 does not leave the batch Stuck", async () => {
-    const events = await brew('nip', {
+  it("an advisory Pint Taster's one failure in round 2 does not leave the batch Stuck", async () => {
+    const events = await brew('pint', {
       ...nipUpToTasting(2),
       correctness: [asksChanges, approves],
       // Findings in round 1, so acceptance runs again in round 2.
@@ -131,7 +131,7 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
   });
 
   it('a diff lens step that fails twice in a later round goes Stuck', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nipUpToTasting(2),
       correctness: [asksChanges, approves],
       // Findings in round 1, so acceptance runs again in round 2.
@@ -145,7 +145,7 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
   });
 
   it('a diff lens step that fails twice in its first round goes Stuck: regression test', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nipUpToTasting(1),
       correctness: [approves],
       acceptance: [fails, fails, approves],

@@ -10,7 +10,7 @@ describe('isAudited', () => {
       '.claude/skills/brew-review/lenses/simplify.md',
       '.claude/agents/brett.md',
       'defaults/lenses/security.md',
-      'defaults/recipes/nip.jsonc',
+      'defaults/recipes/pint.jsonc',
     ]) {
       assert.equal(isAudited(path), true, path);
     }

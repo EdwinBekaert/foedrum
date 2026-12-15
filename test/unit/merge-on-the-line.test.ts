@@ -105,7 +105,7 @@ const events: Event[] = [
     order: { issue: 12 },
     routeBy: '2026-10-18T14:00:00.000Z',
   }),
-  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'l', source: 'label' }),
   ...started('map', gaugeStart),
   eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',

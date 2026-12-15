@@ -227,7 +227,7 @@ const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
- * `nip` for `recipes/nip.jsonc` and `diff/security` for `lenses/diff/security.md`.
+ * `pint` for `recipes/pint.jsonc` and `diff/security` for `lenses/diff/security.md`.
  */
 const keyOf = (path: string): string =>
   path
