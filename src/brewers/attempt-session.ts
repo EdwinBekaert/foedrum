@@ -17,6 +17,8 @@ import {
   FiningOutDoc,
   GAUGE,
   GaugeOutDoc,
+  LAB_TECH,
+  LabTechOutDoc,
   MUTANTS,
   MutantsOutDoc,
   OutDocFrontmatter,
@@ -83,7 +85,9 @@ export function attemptLimits(
                         ? SurveyOutDoc
                         : name === MUTANTS
                           ? MutantsOutDoc
-                          : OutDocFrontmatter;
+                          : name === LAB_TECH
+                            ? LabTechOutDoc
+                            : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

@@ -4,7 +4,7 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import { lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
+import { labTechOf, lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
@@ -39,6 +39,7 @@ import {
 } from './merge-brief.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { proofLines } from './proof.ts';
 import {
   answerer,
   findingText,
@@ -522,6 +523,7 @@ const briefRest = (
   recipes: Recipes,
   redProof: (recipe: string) => string | undefined,
   login: string | undefined,
+  proofUrl: string | undefined,
 ): string => {
   const isCommit: IsCommit = knownCommits(state, batch.id);
   // Only what can be shown is read, on one line: then no secret, no keyword or mention, no markup.
@@ -566,6 +568,23 @@ const briefRest = (
     ...survivorLines(steps, told),
     ...unreportedLines(steps, told),
   ];
+  // A claim the engine left out is its own fixed mark, shown as it is; any other text is `told`.
+  const toldClaim = (text: string, stepId: string): string => {
+    const shown = text.replace(/\s+/g, ' ').trim().slice(0, scanned);
+    const kept = withoutSecrets(shown, stepId, isCommit);
+    return kept === shown ? told(text, stepId) : kept;
+  };
+  // A Lab tech's report, once its files are on the proof branch: its claims and where to see them.
+  const proofs =
+    proofUrl === undefined
+      ? []
+      : steps.ids.flatMap((stepId) => {
+          const report = labTechOf(succeededOutput(steps.batch, stepId)?.output);
+          const where = { proofUrl, batchId: batch.id, stepId };
+          return report === undefined
+            ? []
+            : [proofLines(report, where, (text) => toldClaim(text, stepId))];
+        });
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
     [
@@ -585,6 +604,7 @@ const briefRest = (
       tastedLine(steps, ready),
       ...surveyLines(onHead, told),
     ],
+    ...proofs,
     ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
     ['**Risk left**', ...(risks.length === 0 ? ['None recorded.'] : risks)],
   ];
@@ -685,7 +705,7 @@ interface DueHide {
  * outdated before the next brief is posted: found when its comment is hidden or gone.
  */
 export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffects => {
-  const { host, recipes, redProof = () => undefined, login } = options;
+  const { host, recipes, redProof = () => undefined, login, proofUrl } = options;
   // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
   // applies a key.
   const briefs = new Map<string, DueBrief>();
@@ -738,7 +758,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       const where = whereOf(ready.pullRequest);
       if (where === undefined) return outdated;
       const key = briefKey(batchId, latestBrief(state, batchId).next);
-      const rest = briefRest(state, batch, ready, recipes, redProof, login);
+      const rest = briefRest(state, batch, ready, recipes, redProof, login, proofUrl);
       briefs.set(effectKey.encode(key), { ...where, rest, ready });
       return [...outdated, key];
     },

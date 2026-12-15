@@ -144,10 +144,23 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ),
     run('git', ['config', '--null', '--get-regexp', '^credential\\.']),
   ]);
-  const [jobObject, npm, git, gh, claude, bwrap, socat, pasta, slirp4netns] = await Promise.all([
-    shell.platform === 'win32' ? holdInJob() : undefined,
-    ...(['npm', 'git', 'gh', 'claude', 'bwrap', 'socat', 'pasta', 'slirp4netns'] as const).map(ask),
-  ]);
+  const [jobObject, npm, git, gh, claude, bwrap, socat, pasta, slirp4netns, agentBrowser] =
+    await Promise.all([
+      shell.platform === 'win32' ? holdInJob() : undefined,
+      ...(
+        [
+          'npm',
+          'git',
+          'gh',
+          'claude',
+          'bwrap',
+          'socat',
+          'pasta',
+          'slirp4netns',
+          'agent-browser',
+        ] as const
+      ).map(ask),
+    ]);
   const [login, credentials] = await asking;
   const systemMap = await shell.systemMap?.();
   const restrictsUserns = shell.restrictsUserns?.();
@@ -162,7 +175,17 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     platform: shell.platform,
     kernelRelease: shell.kernelRelease,
     node: shell.node,
-    tools: { npm, git, gh, claude, bwrap, socat, pasta, slirp4netns, 'agent-browser': undefined },
+    tools: {
+      npm,
+      git,
+      gh,
+      claude,
+      bwrap,
+      socat,
+      pasta,
+      slirp4netns,
+      'agent-browser': agentBrowser,
+    },
     github: { host, login, credentials },
     // Found on PATH, never run: starting it would hold the machine awake.
     keepAwake: awakeMechanism({

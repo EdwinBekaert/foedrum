@@ -85,11 +85,13 @@ import { githubReviewThreads } from '../github/review-threads.ts';
 import { githubStatusComments } from '../github/status-comments.ts';
 import { githubSubIssues } from '../github/sub-issues.ts';
 import { messageOf } from '../platform/errors.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
+import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
 import type { ServeSetup } from './serve-config.ts';
 
@@ -350,12 +352,15 @@ export const wireDriver = async (
   const comments = githubStatusComments({ client, reads, login });
   // Where both comments link a plan's out doc, on the Brewery's state branch.
   const stateBranchUrl = `https://${setup.github.hostname}/${setup.brewery}/blob/${STATE_BRANCH}`;
+  // Where both comments link a Lab tech's proof, on the Brewery's proof branch.
+  const proofUrl = proofBranchUrl(setup.github.hostname, setup.brewery);
   const status = statusEffects({
     brewery: setup.brewery,
     comments,
     recipes: setup.recipes,
     clock,
     stateBranchUrl,
+    proofUrl,
     login,
     // The plan comment, on the batch's Brewery issue, which the status comment links.
     planComment: (state, batchId) => {
@@ -398,6 +403,7 @@ export const wireDriver = async (
     recipes: setup.recipes,
     redProof: (recipe) => setup.checks.redProof(recipe)?.id,
     login,
+    proofUrl,
   });
   // What a review round did with each remark, replied on the pull request.
   const replies = reviewReplyEffects({
@@ -534,11 +540,7 @@ export const wireDriver = async (
             state,
             store,
             shelf: { shelve, dates, drop },
-            proof: {
-              drop: async () => {
-                throw new Error('not implemented');
-              },
-            },
+            proof: proof.shelf,
             issueState: marks.issueState,
             // The Brewery's .foedrum/tmp, beside its store.
             temporary: join(dirname(setup.store), 'tmp'),
@@ -632,6 +634,17 @@ export const wireDriver = async (
   const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
   const attempts = attemptBrewers({ state, brewers: setup.brewers });
+  // The Lab tech's proof: rack's shelf, and the runner that stops a step without agent-browser and
+  // writes the files of one that ran.
+  const proof = proofWiring({
+    workRoot: setup.workRoot,
+    clone: dirname(dirname(setup.store)),
+    stateWorktree: setup.stateWorktree,
+    git: shell.git,
+    state,
+    labTech: attempts.labTechs,
+    resolve: resolveExecutable,
+  });
   // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
   // change the test map only.
   const surveying = surveyed({
@@ -707,7 +720,7 @@ export const wireDriver = async (
     return recipe !== undefined && setup.checks.find(recipe, stepId) !== undefined;
   };
   const runner = stepRunner({
-    brewer,
+    brewer: proof.runner(brewer),
     check: checks,
     isCheck,
     refuse: startRefusal({

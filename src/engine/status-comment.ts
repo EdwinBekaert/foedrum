@@ -14,7 +14,7 @@ import {
   type StuckReason,
   type WaitCondition,
 } from '../schemas/events.ts';
-import { finingOf, gaugeOf, OutDocAssumptions, tastingOf } from '../schemas/out-doc.ts';
+import { finingOf, gaugeOf, labTechOf, OutDocAssumptions, tastingOf } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { MergeBrief } from '../schemas/status-comment.ts';
@@ -59,6 +59,7 @@ import { plainWithin } from './plain-within.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
+import { proofStepLink } from './proof.ts';
 import {
   answerer,
   changeText,
@@ -73,7 +74,7 @@ import {
   testFirstOffText,
 } from './pull-request.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
-import { engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
+import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
@@ -1126,12 +1127,25 @@ const outDocLabelled = (
   );
 };
 
+/**
+ * A Lab tech's proof on its step's line: how many claims it listed and how many it did not see, as
+ * a link to the step's folder on the proof branch. Never a claim's words: the merge brief lists them.
+ */
+const proofText = (batch: Batch, stepId: string, output: unknown, proofUrl: string): string => {
+  const report = labTechOf(output);
+  if (report === undefined) return '';
+  const notSeen = report.claims.filter(({ verdict }) => verdict === 'not-seen').length;
+  const shown = `${counted(report.claims.length, 'claim')}${notSeen === 0 ? '' : `, ${notSeen} not seen`}`;
+  return `, proof: ${labelled(shown, proofStepLink({ proofUrl, batchId: batch.id, stepId }))}`;
+};
+
 const stepLine = (
   batch: Batch,
   stepId: string,
   told: Told,
   stateBranchUrl: string | undefined,
   login: string | undefined,
+  proofUrl: string | undefined,
 ): string => {
   const id = code(stepId);
   if (batch.skipped?.has(stepId) === true) {
@@ -1163,9 +1177,13 @@ const stepLine = (
       // A Taster's approval its group did not run again after a round back.
       const round = keptRound(batch, stepId);
       const ran = round === undefined ? id : `${id}, from round ${round}`;
-      return stateBranchUrl === undefined || !OutDocAssumptions.safeParse(outcome.output).success
-        ? `- ✅ ${ran}: done`
-        : `- ✅ ${ran}: done, its report: ${outDocLabelled(batch, stepId, { attempt: n, output: outcome.output }, stateBranchUrl, true)}`;
+      const done =
+        stateBranchUrl === undefined || !OutDocAssumptions.safeParse(outcome.output).success
+          ? `- ✅ ${ran}: done`
+          : `- ✅ ${ran}: done, its report: ${outDocLabelled(batch, stepId, { attempt: n, output: outcome.output }, stateBranchUrl, true)}`;
+      return proofUrl === undefined
+        ? done
+        : `${done}${proofText(batch, stepId, outcome.output, proofUrl)}`;
     }
     case 'failed': {
       const failed = `- ❌ ${id}: attempt ${n} failed: ${told(plainReason(outcome.reason), stepId)}`;
@@ -1712,7 +1730,7 @@ export const renderStatus = (
   /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
   remedies: readonly Remedy[] = [],
   /** The proof branch on the code host, whose folder a Lab tech's step links. */
-  _proofUrl?: string,
+  proofUrl?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1746,7 +1764,7 @@ export const renderStatus = (
       recipeText(batch.recipe),
       ...pathLines(batch, told, login),
       ...stepIds.flatMap((stepId) => [
-        stepLine(batch, stepId, told, stateBranchUrl, login),
+        stepLine(batch, stepId, told, stateBranchUrl, login, proofUrl),
         ...nextStepLines(batch, stepId),
         ...allowedLines(batch, stepId, told, login),
         ...coverageLines(batch, stepId, told),
@@ -1867,6 +1885,7 @@ const statusDue = (
   stateBranchUrl?: string,
   planComment?: string,
   login?: string,
+  proofUrl?: string,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1896,6 +1915,7 @@ const statusDue = (
     filedIssues(state, batchId),
     login,
     remediesFor(state, batch),
+    proofUrl,
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -1912,6 +1932,8 @@ export interface StatusEffectsOptions {
   clock: () => Date;
   /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state`. */
   stateBranchUrl?: string;
+  /** The proof branch on the code host, `https://<host>/<brewery>/blob/foedrum/proof`; none links none. */
+  proofUrl?: string;
   /** The address of the plan comment of a batch's order, once it has one. */
   planComment?: (state: State, batchId: string) => string | undefined;
   /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person". */
@@ -1936,7 +1958,8 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
  * and one that shows it ended or Stuck, which are due at once (ADR 0330).
  */
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
-  const { brewery, comments, recipes, clock, stateBranchUrl, planComment, login } = options;
+  const { brewery, comments, recipes, clock, stateBranchUrl, proofUrl, planComment, login } =
+    options;
   // When this driver last applied or found a revision of each batch.
   const lastAt = new Map<string, number>();
   const status = revisions.effects(brewery, comments, (due) =>
@@ -1963,6 +1986,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             stateBranchUrl,
             planComment?.(state, batchId),
             login,
+            proofUrl,
           );
     byBatch.set(batchId, due);
     return due;

@@ -150,7 +150,7 @@ export const finishedGroups = (state: State, now: Date): Batch[][] => {
 
 /** Rack's actions, for the driver: one effect per attempt, which does the step's work. */
 export const rackActions = (options: RackActionsOptions): DriverActions => {
-  const { brewery, recipes, state, store, shelf, issueState, temporary, clock } = options;
+  const { brewery, recipes, state, store, shelf, proof, issueState, temporary, clock } = options;
   const { files = NODE_FILES } = options;
 
   const olderThanOf = (ref: AttemptRef): number => {
@@ -211,7 +211,12 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
     const old = (await shelf.dates())
       .filter((date) => Date.parse(`${date}T00:00:00Z`) + DAY_MS <= until)
       .sort();
-    if (old.length > 0) await shelf.drop(old);
+    if (old.length > 0) {
+      // The proof first: its batches are found in the archive folders, and a crash between the two
+      // leaves both for the next run.
+      await proof.drop(old);
+      await shelf.drop(old);
+    }
     return old;
   };
 

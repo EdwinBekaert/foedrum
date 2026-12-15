@@ -1,16 +1,36 @@
 // The Lab tech's proof: the screenshots, the video and the recorded commands of a walk-through,
 // committed to the Brewery's `foedrum/proof` branch, one folder per batch, and linked from the merge
-// brief and the status comment. Never on `main`. Git runs only through the injected `Git`.
+// brief and the status comment. Never on `main`. Git runs only through the injected `Git`
+// (docs/adr/1879-the-lab-tech-proves-a-change-with-screenshots-and-video-on-a-proof-branch.md).
 
-import type { LabTechReport } from '../schemas/out-doc.ts';
-import type { Git } from '../workspace/git.ts';
-import type { AttemptStart, BrewerRunner } from './brewer-runner.ts';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { findSecrets } from '../formats/secrets.ts';
+import { messageOf } from '../platform/errors.ts';
+import { pathInside } from '../platform/paths.ts';
+import { removeTree } from '../platform/remove.ts';
+import { PathSafeId } from '../schemas/ids.ts';
+import { insideProofFolder, type LabTechReport, labTechOf } from '../schemas/out-doc.ts';
+import { type Git, gitFailure } from '../workspace/git.ts';
+import type { AttemptRef } from './attempt-key.ts';
+import type { AttemptEnd, AttemptStart, BrewerRunner } from './brewer-runner.ts';
 
 /** The branch the proof is committed to, beside `main` and the state branch. */
 export const PROOF_BRANCH = 'foedrum/proof';
 
 /** The most bytes one proof file holds; a bigger one is refused, never cut. */
 export const MAX_PROOF_FILE_BYTES = 10 * 1024 * 1024;
+
+/** What doctor and a Lab tech's stopped step tell a person to do about a missing agent-browser. */
+export const AGENT_BROWSER_INSTALL =
+  'install agent-browser with `npm install -g agent-browser`, then run `agent-browser install`';
+
+const REMOTE = 'origin';
+const REF = `refs/heads/${PROOF_BRANCH}`;
+const PUSH_TIMEOUT_MS = 120_000;
+// A screenshot and a video are binary: only the text of a walk-through's commands is read for secrets.
+const BINARY = /\.(?:png|jpe?g|gif|webp|webm|mp4)$/i;
 
 /** Where a batch's proof is: the proof branch's address on the code host, the batch and the step. */
 export interface ProofWhere {
@@ -19,19 +39,31 @@ export interface ProofWhere {
   stepId: string;
 }
 
-/** The folder of `batchId` on the proof branch. */
-export const proofFolder = (_batchId: string): string => {
-  throw new Error('not implemented');
+const folderName = (id: string, what: string): string => {
+  if (!PathSafeId.safeParse(id).success) throw new Error(`The ${what} "${id}" is no folder name`);
+  return id;
 };
+
+/** The folder of `batchId` on the proof branch. */
+export const proofFolder = (batchId: string): string => folderName(batchId, 'batch');
+
+const stepFolder = (batchId: string, stepId: string): string =>
+  `${proofFolder(batchId)}/${folderName(stepId, 'step')}`;
 
 /** The place on the proof branch of `file`, a path the out doc names, of the step `stepId` of `batchId`. */
-export const proofPath = (_batchId: string, _stepId: string, _file: string): string => {
-  throw new Error('not implemented');
+export const proofPath = (batchId: string, stepId: string, file: string): string => {
+  if (!insideProofFolder(file)) throw new Error(`The file "${file}" is outside the step's folder`);
+  return `${stepFolder(batchId, stepId)}/${file}`;
 };
 
+/** The address on the code host of the folder of the step `where` names. */
+export const proofStepLink = ({ proofUrl, batchId, stepId }: ProofWhere): string =>
+  `${proofUrl}/${stepFolder(batchId, stepId)}`;
+
 /** The address on the code host of `file` of the step `where` names. */
-export const proofLink = (_where: ProofWhere, _file: string): string => {
-  throw new Error('not implemented');
+export const proofLink = (where: ProofWhere, file: string): string => {
+  const path = proofPath(where.batchId, where.stepId, file);
+  return `${where.proofUrl}/${path.split('/').map(encodeURIComponent).join('/')}`;
 };
 
 /**
@@ -39,11 +71,27 @@ export const proofLink = (_where: ProofWhere, _file: string): string => {
  * the video, and one line on who can open the files. Every text the model wrote goes through `told`.
  */
 export const proofLines = (
-  _report: LabTechReport,
-  _where: ProofWhere,
-  _told: (text: string) => string,
+  report: LabTechReport,
+  where: ProofWhere,
+  told: (text: string) => string,
 ): string[] => {
-  throw new Error('not implemented');
+  const link = (file: string): string => `<${proofLink(where, file)}>`;
+  return [
+    '**Proof from the Lab tech’s walk-through**',
+    ...report.claims.map(({ claim, verdict, before, after, note }) => {
+      const shown = [
+        ...(note === undefined ? [] : [told(note)]),
+        ...(before === undefined ? [] : [`before ${link(before)}`]),
+        ...(after === undefined ? [] : [`after ${link(after)}`]),
+      ];
+      const label = verdict === 'seen' ? 'seen' : 'not seen';
+      return `- ${label}: ${told(claim)}${shown.length === 0 ? '' : ` (${shown.join(', ')})`}`;
+    }),
+    ...(report.video === undefined
+      ? []
+      : [`- Video, ${report.video.seconds} seconds: ${link(report.video.file)}`]),
+    'Only people with access to the Brewery can open these links; a reader without access sees the links, not the files.',
+  ];
 };
 
 /** A file of the proof as the out doc names it, with what the brewer wrote. */
@@ -52,12 +100,16 @@ export interface ProofFile {
   bytes: Uint8Array;
 }
 
-export interface WriteProofOptions {
+/** The Brewery clone and the proof branch's own worktree, where git runs. */
+interface ProofBranch {
   git: Git;
   /** The Brewery clone. */
   clone: string;
   /** The proof branch's own worktree. */
   worktree: string;
+}
+
+export interface WriteProofOptions extends ProofBranch {
   batchId: string;
   stepId: string;
   files: readonly ProofFile[];
@@ -71,9 +123,91 @@ export type ProofWritten =
   /** Written, not pushed (no network, a remote hook). */
   | { kind: 'failed'; reason: string };
 
+// One change of the proof branch at a time in this process: a second waits for the first's push.
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Opens the proof worktree, on the remote's branch when it has one, else on a new one; once. */
+const open = async ({ git, clone, worktree }: ProofBranch): Promise<void> => {
+  if (existsSync(join(worktree, '.git'))) return;
+  const has = async (): Promise<boolean> =>
+    (await git(clone, ['rev-parse', '--verify', '-q', REF])).code === 0;
+  // A fetch that fails (the remote has no proof branch yet) leaves the branch to be made.
+  if (!(await has())) await git(clone, ['fetch', '--no-tags', REMOTE, `${REF}:${REF}`]);
+  const add = (await has()) ? [worktree, PROOF_BRANCH] : ['--orphan', '-b', PROOF_BRANCH, worktree];
+  await must(git, clone, ['worktree', 'add', ...add]);
+};
+
+const must = async (git: Git, cwd: string, args: string[], timeoutMs?: number): Promise<void> => {
+  const result = await git(cwd, args, timeoutMs === undefined ? {} : { timeoutMs });
+  if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${gitFailure(result)}`);
+};
+
+/** Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. */
+const changeBranch = (
+  branch: ProofBranch,
+  message: string,
+  change: () => Promise<void>,
+): Promise<void> => {
+  const { git, worktree } = branch;
+  const next = queue.then(async () => {
+    await open(branch);
+    await change();
+    await must(git, worktree, ['add', '-A', '--', '.']);
+    // Empty when a step is written again with the same files; the push still tells where it stands.
+    await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
+    await must(
+      git,
+      worktree,
+      ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`],
+      PUSH_TIMEOUT_MS,
+    );
+  });
+  queue = next.catch(() => undefined);
+  return next;
+};
+
+/** Why `file` may not be written, or undefined: the proof is model text on its way to a branch. */
+const refusalOf = (
+  { file, bytes }: ProofFile,
+  batchId: string,
+  stepId: string,
+): string | undefined => {
+  try {
+    proofPath(batchId, stepId, file);
+  } catch (error) {
+    return messageOf(error);
+  }
+  if (bytes.byteLength > MAX_PROOF_FILE_BYTES) {
+    return `The file "${file}" is over ${MAX_PROOF_FILE_BYTES} bytes`;
+  }
+  if (!BINARY.test(file) && findSecrets(new TextDecoder().decode(bytes), () => false).length > 0) {
+    return `The file "${file}" looks like it holds a secret`;
+  }
+  return undefined;
+};
+
 /** Commits `files` as the proof of the step `stepId` of `batchId` and pushes only the proof branch. */
-export const writeProof = async (_options: WriteProofOptions): Promise<ProofWritten> => {
-  throw new Error('not implemented');
+export const writeProof = async (options: WriteProofOptions): Promise<ProofWritten> => {
+  const { batchId, stepId, files, worktree } = options;
+  const refused = files
+    .map((file) => refusalOf(file, batchId, stepId))
+    .find((why) => why !== undefined);
+  if (refused !== undefined) return { kind: 'refused', reason: refused };
+  const folder = stepFolder(batchId, stepId);
+  try {
+    await changeBranch(options, `Proof of batch ${batchId}, step ${stepId}`, async () => {
+      // The step's folder is replaced whole: a file of an earlier write never stays beside the new.
+      await removeTree(join(worktree, ...folder.split('/')));
+      for (const { file, bytes } of files) {
+        const path = join(worktree, ...folder.split('/'), ...file.split('/'));
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, bytes);
+      }
+    });
+  } catch (error) {
+    return { kind: 'failed', reason: messageOf(error) };
+  }
+  return { kind: 'pushed', paths: files.map(({ file }) => proofPath(batchId, stepId, file)) };
 };
 
 /** The proof branch as rack deletes from it. */
@@ -81,6 +215,86 @@ export interface ProofShelf {
   /** Deletes the proof folders of the batches that the folders `archive/<date>/` of `dates` hold. */
   drop(dates: readonly string[]): Promise<void>;
 }
+
+export interface ProofShelfOptions extends ProofBranch {
+  /** The batch ids the archive's folders of `dates` hold, by folder name only. */
+  batchesOf: (dates: readonly string[]) => readonly string[];
+}
+
+/** The proof branch's shelf: a drop that throws leaves the archive for the next run. */
+export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
+  drop: async (dates) => {
+    const folders = options.batchesOf(dates).map(proofFolder);
+    if (folders.length === 0) return;
+    await changeBranch(options, `Delete the proof of ${folders.length} batches`, async () => {
+      for (const folder of folders) await removeTree(join(options.worktree, folder));
+    });
+  },
+});
+
+/**
+ * The files a Lab tech's report names, read from `folder`, the attempt's worktree: each by its real
+ * path, which must stay inside the folder, since a link there could lead to any file of the machine.
+ */
+const readFiles = async (folder: string, report: LabTechReport): Promise<ProofFile[]> => {
+  const names = new Set(
+    [...report.claims.flatMap(({ before, after }) => [before, after]), report.video?.file].filter(
+      (file): file is string => file !== undefined,
+    ),
+  );
+  const root = await realpath(folder);
+  return Promise.all(
+    [...names].map(async (file) => {
+      const real = await realpath(join(folder, ...file.split('/')));
+      if (pathInside(root, real) === undefined) {
+        throw new Error(`The file "${file}" leads outside the walk-through's folder`);
+      }
+      if ((await stat(real)).size > MAX_PROOF_FILE_BYTES) {
+        throw new Error(`The file "${file}" is over ${MAX_PROOF_FILE_BYTES} bytes`);
+      }
+      return { file, bytes: await readFile(real) };
+    }),
+  );
+};
+
+export interface WithProofOptions {
+  /** The worktree of the attempt, where its brewer wrote the files its out doc names. */
+  folder: (ref: AttemptRef) => string;
+  write: (ref: AttemptRef, files: readonly ProofFile[]) => Promise<ProofWritten>;
+}
+
+/**
+ * `runner`, except that a Lab tech's report that succeeded ends only once the files it names are
+ * on the proof branch: an attempt whose files cannot be written fails, retryably, with why.
+ */
+export const withProof = (
+  runner: BrewerRunner,
+  { folder, write }: WithProofOptions,
+): BrewerRunner => {
+  const proved = async ({ ref }: AttemptStart, end: AttemptEnd): Promise<AttemptEnd> => {
+    const report = end.ending.kind === 'succeeded' ? labTechOf(end.ending.output) : undefined;
+    if (report === undefined) return end;
+    let why: string | undefined;
+    try {
+      const written = await write(ref, await readFiles(folder(ref), report));
+      why = written.kind === 'pushed' ? undefined : written.reason;
+    } catch (error) {
+      why = messageOf(error);
+    }
+    if (why === undefined) return end;
+    return {
+      ...end,
+      ending: { kind: 'failed', retryable: true, reason: `the proof was not written: ${why}` },
+    };
+  };
+  return {
+    progress: (ref) => runner.progress(ref),
+    start: (attempt) => {
+      const run = runner.start(attempt);
+      return { ended: run.ended.then((end) => proved(attempt, end)), stop: () => run.stop() };
+    },
+  };
+};
 
 export interface AgentBrowserOptions {
   /** Whether an attempt is a Lab tech's. */
@@ -94,8 +308,16 @@ export interface AgentBrowserOptions {
  * brewer: it ends at once, failed, with one line naming the install.
  */
 export const withAgentBrowser = (
-  _runner: BrewerRunner,
-  _options: AgentBrowserOptions,
-): BrewerRunner => {
-  throw new Error('not implemented');
-};
+  runner: BrewerRunner,
+  { needs, resolve }: AgentBrowserOptions,
+): BrewerRunner => ({
+  progress: (ref) => runner.progress(ref),
+  start: (attempt) => {
+    if (!needs(attempt) || resolve('agent-browser') !== undefined) return runner.start(attempt);
+    const reason = `agent-browser was not found on PATH: ${AGENT_BROWSER_INSTALL}`;
+    return {
+      ended: Promise.resolve({ ending: { kind: 'failed', retryable: false, reason } }),
+      stop: () => {},
+    };
+  },
+});
