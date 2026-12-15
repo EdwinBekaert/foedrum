@@ -302,6 +302,56 @@ describe('textMeasureOf', () => {
     );
   });
 
+  it('measures only the cases the first measuring missed, with the new text, when it is given that measuring', async () => {
+    const records = (found: boolean) =>
+      [1, 2, 3]
+        .map((n) =>
+          JSON.stringify(run('case-a', n, found ? [{ ...ROUTE, file: 'src/a.ts', line: 2 }] : [])),
+        )
+        .join('\n');
+    const keyOf = { [join(caseFolder, 'case-a', 'key.json')]: key };
+    const { git } = gitOf({ diff: `${CORRECTNESS}\0`, lsTree: '' });
+    const first = await measureOver({
+      git,
+      files: filesOf(
+        { ...keyOf, [recordsOf('old-7')]: records(false), [recordsOf('new-7')]: records(false) },
+        ['case-a'],
+      ).files,
+    })(tree, undefined, signal, BASE);
+    assert.ok(first.measuring?.kind === 'measured', JSON.stringify(first.measuring));
+    assert.deepEqual(first.measuring.missed, ['case-a']);
+
+    const { exec, calls } = execOf();
+    const second = await measureOver({
+      git,
+      exec,
+      files: filesOf({ ...keyOf, [recordsOf('new-7')]: records(true) }, ['case-a']).files,
+    })(tree, first.measuring, signal, BASE);
+    assert.ok(second.ending.kind === 'succeeded', JSON.stringify(second.ending));
+    assert.deepEqual(
+      calls.map(({ args }) => args[args.indexOf('--folder') + 1]),
+      ['new-7'],
+    );
+    assert.match(second.measurement ?? '', /^old: found 0, 0, 0 of 1 defects/m);
+    assert.match(second.measurement ?? '', /^new: found 1, 1, 1 of 1 defects/m);
+  });
+
+  it('ends failed, to be tried again, with what git said, when it cannot list the changed files', async () => {
+    const { exec, calls } = execOf();
+    const end = await measureOver({ exec, git: gitOf({ fail: 'diff' }).git })(
+      tree,
+      undefined,
+      signal,
+      BASE,
+    );
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: 'git diff failed: fatal: diff failed',
+    });
+    assert.deepEqual(calls, []);
+  });
+
   it('ends failed, to be tried again, when the batch has no start, with no script run', async () => {
     const { exec, calls } = execOf();
     const end = await measureOver({ exec })(tree, undefined, signal, undefined);
