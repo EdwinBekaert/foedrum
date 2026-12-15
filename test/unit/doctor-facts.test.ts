@@ -653,10 +653,14 @@ describe('gatherDoctorFacts on what the real tools answered', () => {
       { name: 'socat', version: '1.7.4.4', path: '/usr/local/bin/socat' },
       { name: 'slirp4netns', version: undefined, path: undefined },
     ]);
-    // gh is logged in and git's helper for the host is gh's: only the network stack is missing.
+    // gh is logged in and git's helper for the host is gh's: only agent-browser, which no
+    // recorded answer covers, and the network stack are missing, and neither is required.
     assert.deepEqual(
       diagnosis.problems.map(({ required, what }) => ({ required, what })),
-      [{ required: false, what: 'slirp4netns or pasta (passt) not found' }],
+      [
+        { required: false, what: 'agent-browser not found' },
+        { required: false, what: 'slirp4netns or pasta (passt) not found' },
+      ],
     );
     assert.equal(diagnosis.ok, true);
   });
