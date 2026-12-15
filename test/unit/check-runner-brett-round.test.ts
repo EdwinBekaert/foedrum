@@ -59,6 +59,24 @@ const killedMultiply: MutantRecord = {
   verdict: { kind: 'killed', by: 'adds two numbers' },
   durationMs: 0,
 };
+/** A survivor recorded with the line it replaced but not the line it became. */
+const survivedWithoutReplacement: MutantRecord = {
+  file: 'src/add.mjs',
+  line: 1,
+  description: 'add subtracts',
+  original: 'export const add = (a, b) => a + b;',
+  verdict: { kind: 'survived' },
+  durationMs: 0,
+};
+/** A survivor recorded with the line it became but not the line it replaced. */
+const survivedWithoutOriginal: MutantRecord = {
+  file: 'src/add.mjs',
+  line: 1,
+  description: 'add subtracts',
+  replacement: 'export const add = (a, b) => a - b;',
+  verdict: { kind: 'survived' },
+  durationMs: 0,
+};
 /** A survivor an older event recorded, which carries no edit. */
 const survivedWithoutEdit: MutantRecord = {
   file: 'src/add.mjs',
@@ -255,9 +273,15 @@ const setup = ({
   const trees = new Map<string, string>();
   const scratch: CommitTree = async (commit, use, options = {}) => {
     const path = `/scratch/${trees.size + 1}`;
-    const content = options.edit === undefined ? code : options.edit.rewrite(code);
-    trees.set(path, content);
-    opened.push({ commit, file: options.edit?.file, content });
+    let content = code;
+    try {
+      if (options.edit !== undefined) content = options.edit.rewrite(code);
+    } finally {
+      // Recorded even when the edit cannot be applied, so a tree opened for a survivor that has no
+      // usable edit shows.
+      trees.set(path, content);
+      opened.push({ commit, file: options.edit?.file, content });
+    }
     return use(path);
   };
   const tapIn = (folder: string): string => {
@@ -387,6 +411,43 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     assert.equal(opened.length, 0);
   });
 
+  it('stops when the only survivor was recorded with its original line but no replacement', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ mutants: [survivedWithoutReplacement], opened });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /no new test fails on a surviving mutant/);
+    assert.equal(opened.length, 0);
+  });
+
+  it('stops when the only survivor was recorded with its replacement but no original line', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ mutants: [survivedWithoutOriginal], opened });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /no new test fails on a surviving mutant/);
+    assert.equal(opened.length, 0);
+  });
+
+  it('stops when only an older test fails on the survivor, and a new test passes there', async () => {
+    const end = await setup({
+      failsOn: (content) => (content.includes('a - b') ? ['adds two numbers'] : []),
+    });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /no new test fails on a surviving mutant/);
+  });
+
+  it('names only the new test as showing the behaviour missing when an older test fails on the survivor too', async () => {
+    const end = await setup({
+      failsOn: (content) =>
+        content.includes('a - b') ? ['adds two numbers', 'adds negatives'] : [],
+    });
+    const verdict = verdictOf(end);
+    assert.deepEqual(verdict.shownBy, ['adds negatives']);
+    assert.deepEqual(verdict.killsNoMutant ?? [], []);
+  });
+
   it('stops, naming the survivors, when no scratch tree can be made', async () => {
     const end = await setup({
       tree: () => async () => {
@@ -402,6 +463,8 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
   it("refuses a round whose new test fails on the round's own code, not only on a mutant", async () => {
     const end = await setup({ failsOnCode: ['adds negatives'] });
     assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
   });
 
   it('proves a round that only updated an older test as before, and opens no scratch tree: regression test', async () => {
