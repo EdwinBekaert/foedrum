@@ -1415,7 +1415,7 @@ function listSteps(
     groups.set(step.id, step.when);
     const { onFindings } = step;
     const tasters = step.parallel.some((child) => {
-      const found = 'brewer' in child ? shelf.brewers.get(child.brewer) : undefined;
+      const found = shelf.brewers.get(child.brewer);
       return found !== undefined && isTaster(found.brewer);
     });
     if (onFindings === undefined && tasters) {
