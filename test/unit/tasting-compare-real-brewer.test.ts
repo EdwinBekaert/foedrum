@@ -1170,12 +1170,12 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       assert.throws(() => brewerSettingsOf({ real: true, map: true }), /--map.*--brewer/);
     });
 
-    it('a run with --map has a real map step before the scripted Gauger, as nip runs it, and Cellarman reads its map', () => {
+    it('a run with --map has a real map step before the scripted Gauger, as pint runs it, and Cellarman reads its map', () => {
       assert.deepEqual(stepIds(MAP_RUN), ['map', 'gauge', 'implement', 'green', 'openPullRequest']);
       const line = commandLine(MAP_RUN, 'map');
-      const nip = commandLine(MAP_RUN, 'map', 'nip');
-      assert.equal(optionValue(line, '--model'), optionValue(nip, '--model'));
-      assert.equal(optionValue(line, '--effort'), optionValue(nip, '--effort'));
+      const pint = commandLine(MAP_RUN, 'map', 'pint');
+      assert.equal(optionValue(line, '--model'), optionValue(pint, '--model'));
+      assert.equal(optionValue(line, '--effort'), optionValue(pint, '--effort'));
       withBrewery(MAP_RUN, (ready) => {
         assert.ok(ready.kind !== 'refused', JSON.stringify(ready));
         const step = ready.setup.brewers.find(REAL_BREWER_RECIPE, 'map');
