@@ -100,8 +100,7 @@ try {
   $started = [byte[]]::new(24)
   # The caller's environment block, never the helper's, which Windows PowerShell has changed.
   $block = [Text.Encoding]::Unicode.GetBytes($environment)
-  # $flags: CREATE_SUSPENDED (0x4) | CREATE_UNICODE_ENVIRONMENT (0x400), and
-  # BELOW_NORMAL_PRIORITY_CLASS (0x4000) when asked; handles inherited.
+  # $flags: CREATE_SUSPENDED (0x4) | CREATE_UNICODE_ENVIRONMENT (0x400); handles inherited.
   $ok = $k::CreateProcessW($file, [Text.StringBuilder]::new($line), [IntPtr]::Zero, [IntPtr]::Zero, $true, [int]$flags, $block, $cwd, $startup, $started); $e = $marshal::GetLastWin32Error()
   if (-not $ok) { Fail (Why 'CreateProcess' $e) }
   $process = & $read $started 0
