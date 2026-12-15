@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
+import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
 import type { DenylistState } from '../platform/denylist.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -110,6 +111,15 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch {
     // Left undefined: pastaResolverGap says the file cannot be read.
   }
+  // Behind systemd-resolved's stub, its own file names the upstream server pasta forwards to.
+  let systemdResolvConf: string | undefined;
+  try {
+    if (shell.platform === 'linux') {
+      systemdResolvConf = shell.readFile?.('/run/systemd/resolve/resolv.conf');
+    }
+  } catch {
+    // Left undefined: pastaUpstream names none.
+  }
   // The Brewery's models.jsonc, for its tasted list: unread, doctor says why.
   let models: string | undefined;
   let modelsUnreadable: string | undefined;
@@ -162,6 +172,11 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       ).map(ask),
     ]);
   const [login, credentials] = await asking;
+  // Behind the stub pasta is given the upstream server only if its own help names the option.
+  const pastaDnsHost =
+    pasta !== undefined && pastaUpstream(resolvConf, systemdResolvConf) !== undefined
+      ? namesDnsHost(await exec(pasta.path, ['--help'], { cwd, timeoutMs: VERSION_TIMEOUT_MS }))
+      : undefined;
   const systemMap = await shell.systemMap?.();
   const restrictsUserns = shell.restrictsUserns?.();
   // What every brewer of this terminal is given; doctor.ts cleans it.
@@ -197,6 +212,8 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(jobObject === undefined ? {} : { jobObject }),
     ...(restrictsUserns === undefined ? {} : { restrictsUserns }),
     ...(resolvConf === undefined ? {} : { resolvConf }),
+    ...(systemdResolvConf === undefined ? {} : { systemdResolvConf }),
+    ...(pastaDnsHost === undefined ? {} : { pastaDnsHost }),
     ...(config === undefined ? {} : { config }),
     ...(configUnreadable === undefined ? {} : { configUnreadable }),
     ...(shell.readBrewery === undefined ? {} : { brewery: shell.readBrewery() }),

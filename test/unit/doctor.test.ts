@@ -1816,13 +1816,17 @@ describe("diagnose: the setup's network stack", () => {
     );
   });
 
-  it('names slirp4netns, not isolated, and why pasta was passed over', () => {
+  // The line that passes pasta over: the stack, why, and the fix that keeps the setup isolated.
+  const passedOver =
+    "Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400); pasta is here, but /etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address";
+  const fix = 'sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf';
+
+  it('names slirp4netns, not isolated, and why pasta was passed over, with the link that keeps the setup isolated named after it', () => {
     const diagnosis = diagnose({ ...linux({ pasta }), resolvConf: stub });
     assert.equal(diagnosis.tools.at(-1)?.name, 'slirp4netns');
-    assert.equal(
-      diagnosis.setupNetwork,
-      "Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400); pasta is here, but /etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
-    );
+    const line = diagnosis.setupNetwork ?? '';
+    assert.ok(line.startsWith(passedOver), line);
+    assert.ok(line.indexOf(fix) > line.indexOf('pasta is here, but'), line);
   });
 
   it('names slirp4netns, not isolated, where pasta is not there', () => {
@@ -1832,12 +1836,170 @@ describe("diagnose: the setup's network stack", () => {
     );
   });
 
-  it('names pasta with its resolver gap where slirp4netns is not there', () => {
-    const diagnosis = diagnose({ ...linux({ pasta, slirp4netns: undefined }), resolvConf: stub });
-    assert.equal(
-      diagnosis.setupNetwork,
-      "Setup network: pasta, isolated, but /etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address: a setup cannot look names up; install slirp4netns (ADR 0218, ADR 0400)",
+  // Where neither file names a usable server: the fix that keeps the setup isolated comes first,
+  // slirp4netns after it as the fallback that is not.
+  const gapLine =
+    /^Setup network: pasta, isolated, but \/etc\/resolv\.conf's first nameserver 127\.0\.0\.53 is a loopback address: a setup cannot look names up; /;
+
+  it("names pasta with its resolver gap where slirp4netns is not there, and the link to systemd-resolved's file first, slirp4netns after it as the fallback that is not isolated", () => {
+    const only = linux({ pasta, slirp4netns: undefined });
+    const line = diagnose({ ...only, resolvConf: stub }).setupNetwork ?? '';
+    assert.match(line, gapLine);
+    const fixAt = line.indexOf(fix);
+    const slirpAt = line.indexOf('slirp4netns');
+    assert.notEqual(fixAt, -1);
+    assert.notEqual(slirpAt, -1);
+    assert.ok(fixAt < slirpAt, line);
+    assert.match(line.slice(slirpAt), /not isolated/);
+  });
+
+  it("names the same advice when systemd-resolved's file names only loopback servers", () => {
+    const only = linux({ pasta, slirp4netns: undefined });
+    const facts = { ...only, resolvConf: stub, systemdResolvConf: 'nameserver 127.0.0.1\n' };
+    const line = diagnose(facts).setupNetwork ?? '';
+    assert.match(line, gapLine);
+    assert.ok(line.includes(fix), line);
+    assert.ok(line.indexOf(fix) < line.indexOf('slirp4netns'), line);
+  });
+
+  it("names pasta, isolated, with systemd-resolved's upstream server behind the stub, also beside slirp4netns", () => {
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: stub,
+      systemdResolvConf: lan,
+      pastaDnsHost: true,
+    };
+    const diagnosis = diagnose(facts);
+    assert.equal(diagnosis.tools.at(-1)?.name, 'pasta');
+    assert.match(
+      diagnosis.setupNetwork ?? '',
+      /^Setup network: pasta, isolated \(.*; names looked up through systemd-resolved's upstream 192\.168\.1\.1\)$/,
     );
+  });
+
+  it('names pasta, isolated, with the upstream server where slirp4netns is not there, and no gap or advice', () => {
+    const only = linux({ pasta, slirp4netns: undefined });
+    const facts = { ...only, resolvConf: stub, systemdResolvConf: lan, pastaDnsHost: true };
+    const line = diagnose(facts).setupNetwork ?? '';
+    assert.match(
+      line,
+      /^Setup network: pasta, isolated \(.*; names looked up through systemd-resolved's upstream 192\.168\.1\.1\)$/,
+    );
+    assert.doesNotMatch(line, /cannot look names up|ln -sf|install slirp4netns/);
+  });
+
+  it("names the first upstream server off the loopback that systemd-resolved's file lists", () => {
+    const text = 'nameserver 127.0.0.1\nnameserver 10.1.1.1\nnameserver 192.168.1.1\n';
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: stub,
+      systemdResolvConf: text,
+      pastaDnsHost: true,
+    };
+    assert.match(diagnose(facts).setupNetwork ?? '', /upstream 10\.1\.1\.1\)$/);
+  });
+
+  it("names slirp4netns, not isolated, as before when systemd-resolved's file names only loopback servers (regression test)", () => {
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: stub,
+      systemdResolvConf: 'nameserver 127.0.0.1\n',
+      pastaDnsHost: true,
+    };
+    const diagnosis = diagnose(facts);
+    assert.equal(diagnosis.tools.at(-1)?.name, 'slirp4netns');
+    assert.ok(diagnosis.setupNetwork?.startsWith(passedOver), diagnosis.setupNetwork);
+  });
+
+  it("names the link that keeps the setup isolated before the fallback when systemd-resolved's file names only loopback servers", () => {
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: stub,
+      systemdResolvConf: 'nameserver 127.0.0.1\n',
+      pastaDnsHost: true,
+    };
+    const line = diagnose(facts).setupNetwork ?? '';
+    assert.ok(line.indexOf(fix) > line.indexOf('pasta is here, but'), line);
+  });
+
+  // pasta takes the option only from its snapshot of 2024-10-30: a setup started with it on an
+  // older pasta would stop, so the stack is chosen as where no upstream server is named.
+  it("names slirp4netns, not isolated, with the link named, where pasta does not take --dns-host, though systemd-resolved's file names an upstream server", () => {
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: stub,
+      systemdResolvConf: lan,
+      pastaDnsHost: false,
+    };
+    const diagnosis = diagnose(facts);
+    assert.equal(diagnosis.tools.at(-1)?.name, 'slirp4netns');
+    const line = diagnosis.setupNetwork ?? '';
+    assert.ok(line.startsWith(passedOver), line);
+    assert.ok(line.indexOf(fix) > line.indexOf('pasta is here, but'), line);
+    assert.doesNotMatch(line, /names looked up through/);
+  });
+
+  it("names pasta with its resolver gap and the link first where pasta does not take --dns-host and slirp4netns is not there, though systemd-resolved's file names an upstream server", () => {
+    const only = linux({ pasta, slirp4netns: undefined });
+    const facts = { ...only, resolvConf: stub, systemdResolvConf: lan, pastaDnsHost: false };
+    const line = diagnose(facts).setupNetwork ?? '';
+    assert.match(line, gapLine);
+    assert.ok(line.indexOf(fix) < line.indexOf('slirp4netns'), line);
+    assert.doesNotMatch(line, /names looked up through/);
+  });
+
+  it("names slirp4netns, not isolated, where doctor did not ask pasta about --dns-host, though systemd-resolved's file names an upstream server", () => {
+    const facts = { ...linux({ pasta }), resolvConf: stub, systemdResolvConf: lan };
+    const diagnosis = diagnose(facts);
+    assert.equal(diagnosis.tools.at(-1)?.name, 'slirp4netns');
+    assert.ok(diagnosis.setupNetwork?.startsWith(passedOver), diagnosis.setupNetwork);
+  });
+
+  it("names a plain /etc/resolv.conf's pasta as before, whatever systemd-resolved's file says (regression test)", () => {
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: lan,
+      systemdResolvConf: 'nameserver 10.1.1.1\n',
+    };
+    assert.equal(
+      diagnose(facts).setupNetwork,
+      'Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400)',
+    );
+  });
+
+  it("names slirp4netns as before when a file names a loopback server first and another after it, whatever systemd-resolved's file says (regression test)", () => {
+    const mixed = 'nameserver 127.0.0.53\nnameserver 192.168.1.1\n';
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: mixed,
+      systemdResolvConf: 'nameserver 10.1.1.1\n',
+    };
+    assert.match(
+      diagnose(facts).setupNetwork ?? '',
+      /^Setup network: slirp4netns, not isolated: .*; pasta is here, but \/etc\/resolv\.conf's first nameserver 127\.0\.0\.53 is a loopback address/,
+    );
+  });
+
+  // Linking systemd-resolved's file replaces such a file too, so the advice is the same.
+  it('names the link that keeps the setup isolated where a file names a loopback server first and another after it', () => {
+    const mixed = 'nameserver 127.0.0.53\nnameserver 192.168.1.1\n';
+    const facts = {
+      ...linux({ pasta }),
+      resolvConf: mixed,
+      systemdResolvConf: 'nameserver 10.1.1.1\n',
+    };
+    const line = diagnose(facts).setupNetwork ?? '';
+    assert.ok(line.indexOf(fix) > line.indexOf('pasta is here, but'), line);
+  });
+
+  it("names no upstream server off Linux, where systemd-resolved's file is not read (regression test)", () => {
+    const mac = {
+      ...macos,
+      tools: { ...macos.tools, pasta },
+      resolvConf: stub,
+      systemdResolvConf: lan,
+    };
+    assert.equal(diagnose(mac).setupNetwork, undefined);
   });
 
   it('says nothing of a setup network with neither stack', () => {
