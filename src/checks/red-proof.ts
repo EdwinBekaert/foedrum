@@ -224,11 +224,15 @@ export function judgeMapped(
       );
     });
   const kills = run.round?.kills;
-  const broken = failing.find(({ name }) => kills?.added.includes(name));
-  if (broken !== undefined) {
-    return refused(
-      `new test "${cut(broken.name)}" fails on the round's own code: each new test of a round the mutant step sent back passes on it and fails on a survivor`,
-    );
+  if (kills !== undefined) {
+    const newer = failing.find(({ name }) => kills.added.includes(name));
+    const [first] = failing;
+    const broken = newer ?? first;
+    if (broken !== undefined) {
+      return refused(
+        `${newer === undefined ? 'test' : 'new test'} "${cut(broken.name)}" fails on the round's own code: each test of a round the mutant step sent back passes on it, and a new one fails on a survivor`,
+      );
+    }
   }
   if (kills?.killing.length === 0) {
     return refused(`no new test fails on a surviving mutant: ${kills.survivors.join('; ')}`);

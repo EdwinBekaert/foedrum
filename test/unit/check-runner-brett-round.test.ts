@@ -155,6 +155,17 @@ const rewordedOlder = [
   '',
 ].join('\n');
 
+/** A round that tightened an assertion the first round added, in the file the first round added. */
+const rewordedFirstRound = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -2 +2 @@',
+  '-  assert.equal(add(1, 2), 3);',
+  "+  assert.equal(add(1, 2), 3, 'sums');",
+  '',
+].join('\n');
+
 const wholeDiff = [
   'diff --git a/test/add.test.mjs b/test/add.test.mjs',
   '--- /dev/null',
@@ -240,8 +251,13 @@ const setup = ({
   failsOn = (content: string): string[] => (content.includes('a - b') ? ['adds negatives'] : []),
   tree = undefined as ((repo: string) => CommitTree) | undefined,
   opened = [] as Opened[],
+  /** Whether the first round's test file declares its test at the round's start, as it does. */
+  declaresFirstTest = false,
 } = {}): Promise<AttemptEnd> => {
   const reading: Git = (_cwd, args) => {
+    if (declaresFirstTest && args.includes(`${roundStart}:test/add.test.mjs`)) {
+      return Promise.resolve(answer("test('adds two numbers', () => {});\n"));
+    }
     if (args[0] === 'cat-file' && args.some((arg) => arg.endsWith(':src/add.mjs'))) {
       return Promise.resolve(answer(code));
     }
@@ -465,6 +481,33 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     assert.equal(end.ending.kind, 'failed');
     if (end.ending.kind !== 'failed') return;
     assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
+  });
+
+  it("names an older test that fails on the round's own code, with no survivor run", async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ failsOnCode: ['adds two numbers'], opened });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /: test "adds two numbers" fails on the round's own code/);
+    assert.doesNotMatch(end.ending.reason, /no new test fails on a surviving mutant/);
+    assert.equal(opened.length, 0);
+  });
+
+  it("proves a round that also tightens a line of the first round's tests when its new test kills a survivor", async () => {
+    const end = await setup({ roundDiff: rewordedFirstRound + addedTests('adds negatives') });
+    assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
+  });
+
+  it("refuses a round that tightens a line of the first round's tests and adds no test, as a round no survivor sent", async () => {
+    const opened: Opened[] = [];
+    const end = await setup({
+      roundDiff: rewordedFirstRound,
+      added: [],
+      declaresFirstTest: true,
+      opened,
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+    assert.equal(opened.length, 0);
   });
 
   it('proves a round that only updated an older test as before, and opens no scratch tree: regression test', async () => {

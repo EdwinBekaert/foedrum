@@ -159,10 +159,12 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
  * A sent-back round before its tests are judged: where its worktree started, its change, and the
  * survivors a mutant step's findings route sent it back for.
  */
-type StartedRound = { from: string; rewrites: boolean; survivors: readonly MutantRecord[] } & Omit<
-  SentBackRound,
-  'addsTest' | 'kills'
->;
+type StartedRound = {
+  from: string;
+  rewrites: boolean;
+  corrects: boolean;
+  survivors: readonly MutantRecord[];
+} & Omit<SentBackRound, 'addsTest' | 'kills'>;
 
 /** The most survivors a refusal names. */
 const MOST_NAMED_SURVIVORS = 5;
@@ -467,8 +469,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             addsTest: changesKind || added.length > 0,
             ...(kills === undefined ? {} : { kills }),
           };
-    // A correction of the first round's line is proven by passing only while it adds no test.
-    const round = sentBack?.rewrites === true && started?.addsTest === true ? undefined : started;
+    // A correction of the first round's line is proven by passing only while it adds no test; a
+    // rewrite no Cellarman's code ran is proven by a kill alone.
+    const round =
+      sentBack?.rewrites === true &&
+      (started?.addsTest === true ? kills === undefined : !sentBack.corrects)
+        ? undefined
+        : started;
     const verdict = judgeMapped({
       reports: judged,
       unreported,
@@ -542,7 +549,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
+    const survivors = survivorsSentBack(batch, of);
     let rewrites = false;
+    let corrects = false;
     if (firstRound !== undefined) {
       const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
       if ('error' in firstChange) {
@@ -554,11 +563,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites = rewritesFirstRound(changed.files, firstChange.files);
       // Only a round the Cellarman's findings sent back, on code, may correct a line: its code ran
       // it (ADR 1798f).
-      const corrects =
+      corrects =
         onCode &&
         round.first !== undefined &&
         sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
-      if (rewrites && !corrects) return undefined;
+      // A round sent for survivors is judged by its kills, which a rewrite does not waive.
+      if (rewrites && !corrects && survivors.length === 0) return undefined;
     }
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
@@ -586,7 +596,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       redTests: round.redTests,
       onCode,
       rewrites,
-      survivors: survivorsSentBack(batch, of),
+      corrects,
+      survivors,
     };
   };
 
