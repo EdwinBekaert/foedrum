@@ -171,7 +171,7 @@ const TASTERS = [
   { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
   { id: 'security', brewer: 'taster', lens: 'diff/security' },
 ] as const;
-/** The `lens` setup's Tasters, `nip`'s four; a test holds them to `defaults/recipes/nip.jsonc`. */
+/** The `lens` setup's Tasters, `nip`'s four; a test holds them to `defaults/recipes/pint.jsonc`. */
 const LENS_TASTERS = [
   ...TASTERS,
   { id: 'design-conformance', brewer: 'taster', lens: 'diff/design-conformance' },
@@ -183,7 +183,7 @@ const TOGETHER = {
   lenses: TASTERS.map(({ lens }) => lens),
 } as const;
 /**
- * The `nip` setup's Tasters: `defaults/recipes/nip.jsonc`'s taste group as it ships, efforts and
+ * The `nip` setup's Tasters: `defaults/recipes/pint.jsonc`'s taste group as it ships, efforts and
  * all; a test holds them to that file.
  */
 const SHIPPED_NIP_TASTERS = [

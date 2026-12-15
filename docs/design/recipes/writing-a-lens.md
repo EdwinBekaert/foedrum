@@ -42,7 +42,7 @@ A lens does nothing until something names it, in one of three places:
 
 1. Run `foedrum doctor`. Its `Defaults in use:` line lists `defaults/lenses/diff/necessity.md`, the default lens to start from.
 2. Copy that file to your Brewery as `lenses/diff/<your-name>.md`, under a name no default has, and change what it looks for: its title, its opening paragraph and its "Look for" section first.
-3. A Brewery recipe replaces the default recipe of its name whole ([recipes](recipes.md)). So copy the recipe you brew with, such as [`defaults/recipes/nip.jsonc`](../../../defaults/recipes/nip.jsonc), to `recipes/nip.jsonc` in your Brewery, and add a Taster step to its `taste` group:
+3. A Brewery recipe replaces the default recipe of its name whole ([recipes](recipes.md)). So copy the recipe you brew with, such as [`defaults/recipes/pint.jsonc`](../../../defaults/recipes/pint.jsonc), to `recipes/pint.jsonc` in your Brewery, and add a Taster step to its `taste` group:
 
 ```jsonc
 {
