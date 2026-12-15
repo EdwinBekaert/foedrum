@@ -297,7 +297,7 @@ describe('the open-pull-requests input of an attempt', () => {
     );
   });
 
-  it("never lists the batch's own pull request", async () => {
+  it("leaves the batch's own pull request out of its prompt", async () => {
     const own = eventBuilders['batch.on_tap']({
       batchId: 'web-7',
       pullRequests: ['https://github.com/acme/web/pull/12'],

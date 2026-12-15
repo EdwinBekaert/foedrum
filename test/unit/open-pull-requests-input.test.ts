@@ -48,7 +48,7 @@ const textOf = (
 };
 
 describe('openPullRequestsInput: which pull requests the list holds', () => {
-  it('is none for a batch that is no claimed order', () => {
+  it('gives a batch that is no claimed order no list', () => {
     const list = [...events, ...breweryOrder('5-1', 5)];
     const input = openPullRequestsInput(stateOf(list), batchOf(list, '5-1'), [pull(1)], users);
     assert.equal(input, undefined);
