@@ -1,5 +1,5 @@
-// Nip from `defaults/` through `foedrum serve`'s runServe on the fakes (docs/design/testing/unit.md).
-// It holds what only a run of Nip itself shows and the demo, whose recipe is its own, does not: the
+// Pint from `defaults/` through `foedrum serve`'s runServe on the fakes (docs/design/testing/unit.md).
+// It holds what only a run of Pint itself shows and the demo, whose recipe is its own, does not: the
 // route input of the Cellarman's second attempt with the failed check's own TAP line, the acceptance
 // Taster's checklist and lens, the bottle branch's commits, and the pull request's one-line body.
 
@@ -79,8 +79,8 @@ interface Run {
   pushed: string[][];
 }
 
-/** serve's runServe on Nip's order until its batch is on tap, or Stuck, and one tick more. */
-const brewNip = async (workRoot: string): Promise<Run> => {
+/** serve's runServe on Pint's order until its batch is on tap, or Stuck, and one tick more. */
+const brewPint = async (workRoot: string): Promise<Run> => {
   const files = nipBreweryFiles({ brewery: BREWERY, target: TARGET, user: USER });
   const clone = join(workRoot, 'web');
   const inputs = serveInputs();
@@ -91,7 +91,7 @@ const brewNip = async (workRoot: string): Promise<Run> => {
         config: files['foedrum.jsonc'] ?? '',
         local: JSON.stringify({ workRoot, clones: { [TARGET]: clone } }),
         models: files['models.jsonc'] ?? '',
-        // No recipe or brewer of the Brewery's own: Nip and its brewers come from `defaults/`.
+        // No recipe or brewer of the Brewery's own: Pint and its brewers come from `defaults/`.
         brewery: readBreweryFiles(join(workRoot, 'no-brewery')),
       },
     }),
@@ -251,20 +251,20 @@ const brewNip = async (workRoot: string): Promise<Run> => {
   }
 };
 
-describe('Nip through runServe on the fakes', () => {
+describe('Pint through runServe on the fakes', () => {
   let dir: TempDir;
   /** The one run every test reads. */
   let run: Run;
   before(async () => {
-    dir = makeTempDir('nip-serve-run');
-    run = await brewNip(dir.path);
+    dir = makeTempDir('pint-serve-run');
+    run = await brewPint(dir.path);
   });
   after(() => removeTree(dir.path));
 
   const promptOf = (stepId: string, attempt: number) =>
     run.prompts.get(attemptKey.encode({ batchId: BATCH, stepId, attempt })) ?? '';
 
-  it("brews the labelled issue into one pull request through Nip's steps, a red proof and a failed check", () => {
+  it("brews the labelled issue into one pull request through Pint's steps, a red proof and a failed check", () => {
     const dump = `${run.output}\n${JSON.stringify(run.events, null, 1)}`;
     const lane = fold(run.events).batches.get(BATCH)?.lane;
     const [pull] = run.api.pulls;
@@ -276,7 +276,7 @@ describe('Nip through runServe on the fakes', () => {
       },
       dump,
     );
-    // Nip's four Tasters run side by side, so any may finish first: compared in the recipe's order.
+    // Pint's four Tasters run side by side, so any may finish first: compared in the recipe's order.
     const tasters = ['correctness', 'acceptance', 'security', 'design-conformance'];
     const outcomes = run.events.flatMap((event) =>
       event.type === 'step.finished' && event.batchId === BATCH
@@ -373,7 +373,7 @@ describe('Nip through runServe on the fakes', () => {
     assert.equal(run.api.pulls.length, 1, JSON.stringify(run.api.pulls));
     assert.equal(pull?.base, 'main');
     assert.equal(pull?.title, NIP_ORDER.title);
-    assert.match(pull?.body ?? '', /^Brewed by Foedrum with the recipe nip: \d+ attempts\b.*\.$/m);
+    assert.match(pull?.body ?? '', /^Brewed by Foedrum with the recipe pint: \d+ attempts\b.*\.$/m);
     assert.doesNotMatch(pull?.body ?? '', /verdict:|\| Attempt/);
   });
 });

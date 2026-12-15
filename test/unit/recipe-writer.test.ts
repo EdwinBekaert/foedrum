@@ -18,8 +18,8 @@ const writerOf = (recipe: string): string | undefined => {
 };
 
 describe('writingBrewerOf: the default recipes (#1531)', () => {
-  it('names the Cellarman in nip, whose implement step writes the pull request', () => {
-    assert.equal(writerOf('nip'), 'Cellarman');
+  it('names the Cellarman in pint, whose implement step writes the pull request', () => {
+    assert.equal(writerOf('pint'), 'Cellarman');
   });
 
   it('names the Cellarman in deep-brew, though a Finer fines its change after him', () => {

@@ -175,17 +175,17 @@ const assertExhausted = (events: readonly Event[], stepId: string, attempts: num
 
 describe('a brewer step counts its attempts since its latest that delivered (ADR 0325)', () => {
   it('Cellarman sent back by a route retries once after one failure in its next round', async () => {
-    const events = await brew('nip', { ...nipSentBack(), implement: [done, fails, done] });
+    const events = await brew('pint', { ...nipSentBack(), implement: [done, fails, done] });
     assertRetried(events, 'implement', 3, 'open-pull-request');
   });
 
   it('the Finer retries once after one failure in a later round', async () => {
-    const events = await brew('nip', { ...nipSentBack(), fine: [done, fails, done] });
+    const events = await brew('pint', { ...nipSentBack(), fine: [done, fails, done] });
     assertRetried(events, 'fine', 3, 'open-pull-request');
   });
 
   it("the Gauger sent back by Cellarman's findings retries once after one failure", async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nip(1),
       gauge: [done, fails, done],
       red: [done, done],
@@ -206,7 +206,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   });
 
   it("a stuck line says the attempts of this round, within the brewer's limit", async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nipSentBack(),
       // Findings in round 1, so acceptance runs again in round 2.
       acceptance: [asksChanges, fails, fails, approves],
@@ -215,14 +215,14 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   });
 
   it('a brewer step that fails twice in its first round goes Stuck: regression test', async () => {
-    const events = await brew('nip', { ...nip(1), implement: [fails, fails, done] });
+    const events = await brew('pint', { ...nip(1), implement: [fails, fails, done] });
     assert.equal(times(events, 'implement'), 2, started(events).join(', '));
     assertExhausted(events, 'implement', 2);
     assert.ok(!started(events).includes('fine'), started(events).join(', '));
   });
 
   it('a step that failed once in its first round and then delivered reads as today: regression test', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nip(1),
       implement: [fails, done],
       correctness: [approves],
@@ -231,14 +231,14 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   });
 
   it('a step failing every time in a later round goes Stuck within that round', async () => {
-    const events = await brew('nip', { ...nipSentBack(), implement: [done, fails, fails, done] });
+    const events = await brew('pint', { ...nipSentBack(), implement: [done, fails, fails, done] });
     assert.equal(times(events, 'implement'), 3, started(events).join(', '));
     assertExhausted(events, 'implement', 2);
   });
 
   it("a person's retry gives a step that ran out one more, and no more", async () => {
     const events = await brew(
-      'nip',
+      'pint',
       { ...nipSentBack(), implement: [done, fails, fails, fails, done] },
       1,
     );
@@ -248,7 +248,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   });
 
   it('a route that runs out of its maxRounds still leaves the batch Stuck', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nip(4),
       correctness: [asksChanges, asksChanges, asksChanges, asksChanges, approves],
     });
@@ -283,7 +283,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
 
   it('a block on the environment closes no round, so a retry of it counts it: regression test', async () => {
     const events = await brew(
-      'nip',
+      'pint',
       {
         ...nip(1),
         implement: [behave.blocked('environment', 'No checkout'), fails, done],
@@ -295,13 +295,13 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   });
 
   it("the openPullRequest action's stuck number is the attempts of its round: regression test", () => {
-    const recipe = loaded.recipes.find('nip') ?? assert.fail('no recipe nip');
+    const recipe = loaded.recipes.find('pint') ?? assert.fail('no recipe pint');
     const open = 'open-pull-request';
     assert.equal(recipe.roundAttempts(batchWith(open, [ok, failed, failed, failed]), open), 3);
   });
 
   it("a check's stuck number holds its empty reads and the failed reading that ended them: regression test", () => {
-    const recipe = loaded.recipes.find('nip') ?? assert.fail('no recipe nip');
+    const recipe = loaded.recipes.find('pint') ?? assert.fail('no recipe pint');
     const readFailed: StepOutcome = { kind: 'failed', retryable: false, reason: 'exit code 1' };
     const ended = batchWith('green', [ok, failed, failed, readFailed]);
     assert.equal(recipe.roundAttempts(ended, 'green'), 3);
@@ -310,7 +310,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
 
 describe('a check step counts its empty reads since its latest reading (ADR 0325)', () => {
   it('a check step counts its empty reads since its latest reading', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nip(3),
       green: [fails, fails, done, fails, done],
       correctness: [asksChanges, approves],
@@ -322,7 +322,7 @@ describe('a check step counts its empty reads since its latest reading (ADR 0325
   });
 
   it('a third empty read in one round still spends a round of its route: regression test', async () => {
-    const events = await brew('nip', {
+    const events = await brew('pint', {
       ...nip(2),
       green: [fails, fails, fails, done],
       correctness: [approves],

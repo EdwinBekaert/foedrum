@@ -299,9 +299,9 @@ describe('the default recipes that plan (ADR 0321)', () => {
     const loaded = defaults();
     assert.deepStrictEqual(
       loaded.brewers.find('mash', 'sizing')?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'split-batch'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'pint', 'split-batch'],
     );
-    assert.equal(loaded.brewers.find('nip', 'correctness')?.choices, undefined);
+    assert.equal(loaded.brewers.find('pint', 'correctness')?.choices, undefined);
   });
 
   it('gives a step of several plan lenses together the recipes too: regression test', () => {
@@ -322,27 +322,27 @@ describe('the default recipes that plan (ADR 0321)', () => {
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const names = loaded.brewers.find('kettle', 'read')?.choices?.map(({ name }) => name);
-    assert.ok(names?.includes('nip'), JSON.stringify(names));
+    assert.ok(names?.includes('pint'), JSON.stringify(names));
   });
 
-  it('Nip and its diff lenses load as they did: regression test', () => {
+  it('Pint and its diff lenses load as they did: regression test', () => {
     const loaded = defaults();
-    assert.deepStrictEqual(loaded.recipes.find('nip')?.children('taste'), [
+    assert.deepStrictEqual(loaded.recipes.find('pint')?.children('taste'), [
       'correctness',
       'acceptance',
       'security',
       'design-conformance',
     ]);
-    const security = loaded.brewers.find('nip', 'security');
+    const security = loaded.brewers.find('pint', 'security');
     assert.equal(security?.lens, 'diff/security');
     assert.equal(security?.lenses?.get('diff/security')?.path, 'defaults/lenses/diff/security.md');
     assert.equal(security?.brewer.model, 'standard');
-    assert.equal(loaded.brewers.find('nip', 'correctness')?.blocking, true);
+    assert.equal(loaded.brewers.find('pint', 'correctness')?.blocking, true);
   });
 });
 
 /** A sub-order, as the Brewmaster's plan names it. */
-const subOrder = (id: string, recipe = 'nip') => ({
+const subOrder = (id: string, recipe = 'pint') => ({
   id,
   title: `The ${id}`,
   repo: 'acme/web',
@@ -575,7 +575,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const recipes = (key: string) =>
       /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get(key) ?? '')?.[1] ?? '';
     for (const key of ['coverage#1', 'sizing#1', 'naive-reader#1']) {
-      assert.match(recipes(key), /^- nip \(brew\): /m, key);
+      assert.match(recipes(key), /^- pint \(brew\): /m, key);
       assert.doesNotMatch(recipes(key), /^- deep-mash /m, key);
     }
   });
@@ -834,7 +834,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const offered = defaults().brewers.find('deep-mash', 'recipe-fit')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'split-batch'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'pint', 'split-batch'],
     );
     for (const { name, guidance } of offered) {
       assert.ok(guidance !== undefined, `${name} has no guidance`);

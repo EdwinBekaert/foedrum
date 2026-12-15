@@ -56,7 +56,7 @@ describe('the measureText check in a recipe', () => {
     assert.equal(loaded.checks.measures?.('split-batch', 'measure'), true);
     assert.deepEqual(loaded.checks.find('split-batch', 'measure'), []);
     // The checks of other steps measure nothing: a named check, a brewer step and no step at all.
-    assert.equal(loaded.checks.measures?.('nip', 'green'), false);
+    assert.equal(loaded.checks.measures?.('pint', 'green'), false);
     assert.equal(loaded.checks.measures?.('split-batch', 'write'), false);
     assert.equal(loaded.checks.measures?.('split-batch', 'nowhere'), false);
   });
@@ -64,11 +64,11 @@ describe('the measureText check in a recipe', () => {
   it('gives the step an hour, and merges no base before it, as only a passing check does', () => {
     assert.ok(loaded.valid);
     const split = loaded.recipes.find('split-batch');
-    const nip = loaded.recipes.find('nip');
+    const pint = loaded.recipes.find('pint');
     assert.equal(split?.deadlineMs('measure'), 60 * 60_000);
     assert.equal(split?.mergesBase('measure'), false);
     // The same question of a passing check that ends a recipe before its pull request is yes.
-    assert.equal(nip?.mergesBase('green'), true);
+    assert.equal(pint?.mergesBase('green'), true);
   });
 });
 
@@ -302,7 +302,7 @@ describe('the report of a measuring step in the pull request', () => {
 describe('measuring text, beside the cases', () => {
   it('measures a change to a recipe, which carries guidance a model reads, as text', async () => {
     const { ending, measuring: result } = await measureEnd(IMPROVED, [
-      'defaults/recipes/nip.jsonc',
+      'defaults/recipes/pint.jsonc',
     ]);
     assert.equal(ending.kind, 'succeeded');
     assert.equal(result?.kind, 'skipped');

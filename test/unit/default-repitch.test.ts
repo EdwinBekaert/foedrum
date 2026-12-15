@@ -127,7 +127,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     const { cropper } = stepsOf();
     assert.deepEqual(
       cropper.choices?.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip', 'split-batch'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'pint', 'split-batch'],
     );
   });
 
@@ -246,7 +246,7 @@ describe("a handover line that tries to steer the cropper's prompt (ADR 0908g)",
     const ref = { batchId, stepId: 'gauge', attempt: 1 };
     return [
       eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
-      recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
+      recipeChosenBy.label({ batchId, recipe: 'pint', reason: 'label' }),
       eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
       eventBuilders['step.started']({ ...ref, at }),
       eventBuilders['step.finished']({ ...ref, at, handover: lines }),

@@ -13,7 +13,7 @@
         { "path": "src/cli.mjs" },
         { "path": "test/pantry.test.mjs" }
       ],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -24,7 +24,7 @@
       "size": { "lines": 40, "mechanism": "a check of each item in load" },
       "doneWhen": "test/store.test.mjs shows load throwing an error that names an item dated 'soon'",
       "touches": [{ "path": "src/store.mjs" }, { "path": "test/store.test.mjs", "new": true }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -40,7 +40,7 @@
         { "path": "test/pantry.test.mjs" }
       ],
       "dependencies": [{ "on": "remind", "kind": "code" }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -59,7 +59,7 @@
         { "path": "test/notify.test.mjs", "new": true }
       ],
       "dependencies": [{ "on": "remind", "kind": "code" }, { "on": "past-date", "kind": "code" }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -75,8 +75,8 @@
         { "path": "test/stats.test.mjs", "new": true }
       ],
       "dependencies": [{ "on": "notify", "kind": "code" }],
-      "recipe": "nip",
-      "why": "code with tests, which nip builds test-first",
+      "recipe": "pint",
+      "why": "code with tests, which pint builds test-first",
       "ready": true
     },
     {
@@ -91,7 +91,7 @@
         { "path": "test/pantry.test.mjs" }
       ],
       "dependencies": [{ "on": "stats", "kind": "code" }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -119,7 +119,7 @@
       "doneWhen": "test/store.test.mjs shows save over an existing file leaving its old text in <file>.bak",
       "touches": [{ "path": "src/store.mjs" }, { "path": "test/store.test.mjs", "new": true }],
       "dependencies": [{ "on": "validate", "kind": "code" }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },
@@ -131,7 +131,7 @@
       "doneWhen": "test/store.test.mjs shows a save whose write fails leaving the pantry file's text as it was",
       "touches": [{ "path": "src/store.mjs" }, { "path": "test/store.test.mjs", "new": true }],
       "dependencies": [{ "on": "validate", "kind": "code" }],
-      "recipe": "nip",
+      "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
     },

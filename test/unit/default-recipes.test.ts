@@ -53,7 +53,7 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip', 'split-batch'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'pint', 'split-batch'],
     );
   });
 
@@ -97,7 +97,7 @@ describe("mash's Brewmaster and the Brewery's recipes (ADR 0234, ADR 0232)", () 
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'split-batch'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'pint', 'split-batch'],
     );
   });
 });
@@ -248,12 +248,12 @@ describe("the default recipes' Tasters, every finding routed (ADR 0354)", () => 
     });
   }
 
-  it("nip's correctness runs again after every round back, its other Tasters only on findings (ADR 0357)", () => {
+  it("pint's correctness runs again after every round back, its other Tasters only on findings (ADR 0357)", () => {
     assert.ok(loaded.valid);
-    const nip = loaded.recipes.find('nip');
-    const children = nip?.children('taste') ?? [];
+    const pint = loaded.recipes.find('pint');
+    const children = pint?.children('taste') ?? [];
     assert.deepEqual(
-      children.filter((child) => nip?.everyRound(child)),
+      children.filter((child) => pint?.everyRound(child)),
       ['correctness'],
     );
   });

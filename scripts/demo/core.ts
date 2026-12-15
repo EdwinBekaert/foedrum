@@ -57,12 +57,12 @@ const LENS_STEPS = [
 ] as const;
 
 /**
- * The recipe: Nip's steps from `defaults/recipes/nip.jsonc`, with its taste group swapped for the
+ * The recipe: Pint's steps from `defaults/recipes/pint.jsonc`, with its taste group swapped for the
  * demo's own four lens steps, whose findings go back to implement once. After the group, an
  * advisory Brett step mutates the change, since a parallel group runs only Tasters.
  */
 export const recipeText = (): string =>
-  `// Nip's steps, tasted through four lenses side by side (ADR 0168), their findings sent back once (ADR 0354), then mutated by Brett (ADR 0319).\n${JSON.stringify(
+  `// Pint's steps, tasted through four lenses side by side (ADR 0168), their findings sent back once (ADR 0354), then mutated by Brett (ADR 0319).\n${JSON.stringify(
     {
       name: RECIPE,
       type: 'brew',
@@ -130,7 +130,7 @@ export const recipeText = (): string =>
         {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],
-          // As Nip's green.
+          // As Pint's green.
           deadline: '60m',
           onFail: { goto: 'implement', maxRounds: 2 },
           onConflict: { goto: 'blend', maxRounds: 3 },

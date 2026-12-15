@@ -11,7 +11,7 @@ export const flightStep = (tokens: number, seconds: number) => ({
   durationMs: seconds * 1000,
 });
 
-/** Run `run` of `setup`, which passed its hidden tests, on nip as it ships unless `flight` says. */
+/** Run `run` of `setup`, which passed its hidden tests, on pint as it ships unless `flight` says. */
 export const flightRecord = (
   setup: string,
   run: number,
@@ -23,7 +23,7 @@ export const flightRecord = (
   wallMs: 60_000,
   attempts: [],
   flight: {
-    recipe: 'nip',
+    recipe: 'pint',
     head: 'a'.repeat(40),
     headFrom: 'pull request',
     hidden: 'passed',

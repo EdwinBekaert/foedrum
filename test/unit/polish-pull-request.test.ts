@@ -3,16 +3,14 @@
 // events folded, no process (ADR 0021).
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { earlierSectionsInput } from '../../src/engine/earlier-sections.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { FiningOutDoc, PolishingOutDoc } from '../../src/schemas/out-doc.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 const deadlineAt = '2026-12-06T13:00:00.000Z';
 const closes = { repo: 'acme/brewery', issue: 30 };
@@ -204,9 +202,7 @@ describe("the polish's earlier sections on a round back (#1564)", () => {
   });
 
   it('is an input of the default polish, as of the Cellarman', () => {
-    const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const polish = loaded.brewers.find('dry-hop', 'polish')?.brewer;
+    const polish = shippedBrewer('finer-polish').brewer;
     assert.ok(
       polish?.inputs.some(
         ({ name, from }) => name === 'earlierSections' && from === 'earlier-sections',
@@ -217,14 +213,8 @@ describe("the polish's earlier sections on a round back (#1564)", () => {
 });
 
 describe("the default polish's prompt asks for the pull request's sections (#1564)", () => {
-  const instructions = () => {
-    const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-    assert.ok(loaded.valid);
-    return loaded.brewers.find('dry-hop', 'polish')?.instructions ?? assert.fail('no polish');
-  };
-
   it('names howItWorks with a Mermaid picture when the change has a shape, seeIt and beforeAfter', () => {
-    const text = instructions();
+    const text = shippedBrewer('finer-polish').instructions;
     assert.match(text, /`howItWorks`/);
     assert.match(text, /Mermaid/);
     assert.match(text, /integration .*unit/);

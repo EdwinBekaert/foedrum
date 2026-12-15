@@ -38,7 +38,7 @@ const head: Event[] = [
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
   }),
-  recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'a small change' }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'a small change' }),
 ];
 
 /** The Cellarman, the Finer and green, then the four Tasters of which only acceptance found something. */
@@ -61,13 +61,13 @@ const tasted: Event[] = [
   startedAttempt('implement', 2, FIRST),
 ];
 
-describe('the nip recipe says whether a step is a check (ADR 0514)', () => {
-  const nip = loaded.recipes.find('nip');
+describe('the pint recipe says whether a step is a check (ADR 0514)', () => {
+  const pint = loaded.recipes.find('pint');
 
   it('says a check step is one, and a brewer step or a parallel group is not', () => {
-    assert.equal(nip?.check('green'), true);
-    assert.equal(nip?.check('fine'), false);
-    assert.equal(nip?.check('taste'), false);
+    assert.equal(pint?.check('green'), true);
+    assert.equal(pint?.check('fine'), false);
+    assert.equal(pint?.check('taste'), false);
   });
 });
 

@@ -9,7 +9,7 @@
   "description": "Changes text a model reads, measures the old and the new text on the escaped cases, and opens the pull request of the improved files with the measurement",
   "guidance": {
     "chooseWhen": "The whole change is text a model reads (a lens, a brewer file, recipe guidance, a house-yeast rule, a skill or rule under .claude/) or a model level in models.jsonc, written as: change file X from this into that, evaluate it and make it better.",
-    "notWhen": "The order has code in it, whatever its size, or a test, a script or a package file: a batch of this recipe that changes anything but that text stops before its pull request. Choose nip or deep-brew.",
+    "notWhen": "The order has code in it, whatever its size, or a test, a script or a package file: a batch of this recipe that changes anything but that text stops before its pull request. Choose pint or deep-brew.",
     "bestUsed": "With the file and what to change in it. A change to a lens is measured on the escaped cases of tasting-room/escaped that its defects belong to; a brewer file, skill or rule has no cases, so it is read by the prompt audit and a Taster only."
   },
   "testFirst": false,

@@ -32,7 +32,7 @@ import {
 } from '../../scripts/tasting-compare/core.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
-import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event, Receipt, StuckReason } from '../../src/schemas/events.ts';
@@ -42,6 +42,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { finding as found, kept as recordedFindings } from '../helpers/lens-events.ts';
 import { scriptedOutDoc } from '../helpers/nip-fixture.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 import { stored as withoutConfidence } from '../helpers/stored-finding.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -476,14 +477,11 @@ describe('recordOf', () => {
   });
 
   it("ends the scripted Cellarman's and Brewmaster's next turn blocked with the summary a record reads: regression test", () => {
-    const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    for (const [recipe, step] of [
-      ['nip', 'implement'],
-      ['mash', 'plan'],
+    for (const [name, step] of [
+      ['cellarman', 'implement'],
+      ['brewmaster', 'plan'],
     ] as const) {
-      const found = loaded.brewers.find(recipe, step);
-      assert.ok(found !== undefined, step);
+      const found = shippedBrewer(name);
       const ending = settleAttempt(
         {
           exit: { kind: 'exited', code: 0 },
