@@ -396,7 +396,7 @@ export const createOrderSecretGate =
         `the sanitizer answered for ${partKey(unasked.part)}, which it was not given`,
       );
     }
-    const changed = pending.flatMap((each) => {
+    const changed = pending.flatMap((each): CleanedPart[] => {
       const key = partKey(each.part);
       const [answer, ...more] = answers.filter(({ part }) => partKey(part) === key);
       if (answer === undefined) throw new Error(`the sanitizer left ${key} out of its answer`);
@@ -414,15 +414,12 @@ export const createOrderSecretGate =
       const { part, by, at, text } = each;
       return [
         {
-          was: each,
-          cleaned: {
-            part,
-            ...(by === undefined ? {} : { by }),
-            at,
-            before: text,
-            after: answer.text,
-            reason: answer.reason,
-          },
+          part,
+          ...(by === undefined ? {} : { by }),
+          at,
+          before: text,
+          after: answer.text,
+          reason: answer.reason,
         },
       ];
     });
@@ -430,21 +427,21 @@ export const createOrderSecretGate =
     if (changed.length === 0) return scan;
     // A person may have changed a part while the sanitizer ran: that text is theirs to be looked at.
     const now = await parts(batch, signal);
-    for (const { was } of changed) {
-      const current = now.find((each) => partKey(each.part) === partKey(was.part));
-      if (current?.text !== was.text || current.at !== was.at) {
-        throw new Error(`${partKey(was.part)} changed while the sanitizer ran`);
+    for (const { part, at, before } of changed) {
+      const current = now.find((each) => partKey(each.part) === partKey(part));
+      if (current?.text !== before || current.at !== at) {
+        throw new Error(`${partKey(part)} changed while the sanitizer ran`);
       }
     }
-    const shown = changed.slice(0, MOST_ORDER_SECRETS).map(({ cleaned }) => cleaned);
+    const shown = changed.slice(0, MOST_ORDER_SECRETS);
     const passed = scan.checked.filter(
-      ({ part }) => !changed.some(({ was }) => partKey(was.part) === partKey(part)),
+      ({ part }) => !changed.some((each) => partKey(each.part) === partKey(part)),
     );
     planned?.(shown, changed.length - shown.length, passed);
     // Every part is edited, so what GitHub refused is shown whole, whatever it did with the others.
     const done: CleanedPart[] = [];
     const refused: RefusedPart[] = [];
-    for (const { cleaned } of changed) {
+    for (const cleaned of changed) {
       const result = await edit(batch, cleaned.part, cleaned.after, signal);
       if (result.kind === 'edited') done.push({ ...cleaned, at: result.at });
       else refused.push({ ...cleaned, refusal: result.refusal });
