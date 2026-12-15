@@ -24,6 +24,7 @@ import {
   stocktakeActions,
 } from '../../src/engine/stocktake-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { ScanFinding } from '../../src/schemas/store.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -69,8 +70,11 @@ interface MadeCommit {
   message: string;
 }
 
-/** What happened in the fakes; the secret scan reads the commit's files unless `scans` is false. */
-const world = (scans = true) => {
+/**
+ * What happened in the fakes. The secret scan reads the commit's files as the real scan does; with
+ * `scans` false it finds nothing, and with a list it answers that list whatever the commit holds.
+ */
+const world = (scans: boolean | readonly ScanFinding[] = true) => {
   const log: string[] = [];
   const commits = new Map<string, MadeCommit>();
   const heads = new Map<string, string>();
@@ -133,6 +137,7 @@ const world = (scans = true) => {
     },
     secretScan: async (from, to) => {
       log.push('scan');
+      if (typeof scans === 'object') return [...scans];
       return scans ? scan(from, to) : [];
     },
   });
@@ -285,22 +290,38 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     assert.ok(fakes.log.indexOf('scan') < fakes.log.indexOf('push'), fakes.log.join(' | '));
   });
 
-  it('pushes nothing and ends blocked on the environment when the file holds what looks like a secret', async () => {
+  it('pushes nothing, comments nothing and ends blocked on the environment when the scan finds something in the commit', async () => {
+    // The text a model wrote is filtered before the file is written, so the scan's answer is
+    // faked: what the scan finds in a commit the engine wrote is not what this test is about.
+    const found: ScanFinding = { commit, place: filePath, kind: 'long hexadecimal string' };
+    const fakes = world([found]);
+    const { ending } = await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    assert.deepEqual(fakes.pushes, []);
+    assert.deepEqual(fakes.comments, []);
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    assert.match(ending.kind === 'blocked' ? ending.summary : '', /secret/);
+    assert.match(ending.kind === 'blocked' ? ending.summary : '', /long hexadecimal string/);
+  });
+
+  it('pushes the file and comments when a finding quotes a key, with a fixed line where the key stood', async () => {
     const fakes = world();
     const looksSecret = ['ghp', 'B'.repeat(36)].join('_');
-    const leaky = finding({ example: `the header carries ${looksSecret}` });
+    const leaky = finding({ what: 'WHAT-leaky', example: `the header carries ${looksSecret}` });
     const { ending } = await drive(
       actionsFor(fakes, () => planOf([leaky])),
       ordered(),
     );
-    assert.deepEqual(fakes.pushes, []);
-    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
-    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
-    assert.match(ending.kind === 'blocked' ? ending.summary : '', /secret/);
-    assert.ok(
-      !JSON.stringify(ending).includes(looksSecret),
-      'the secret reached the ending the status shows',
-    );
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.equal(fakes.pushes.length, 1);
+    assert.equal(fakes.comments.length, 1);
+    const { made, filed } = filedIn(fakes);
+    assert.ok(!made.files[filePath]?.includes(looksSecret), 'the key reached the findings file');
+    assert.match(filed.findings[0]?.example ?? '', /left out/);
+    assert.equal(filed.findings[0]?.what, 'WHAT-leaky');
   });
 });
 
