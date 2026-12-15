@@ -23,7 +23,7 @@ import {
   type TastingSuggestions,
   tastingSuggestions,
 } from '../engine/tasting-suggestions.ts';
-import { pastaResolverGap, setupStack } from '../platform/check-sandbox.ts';
+import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
@@ -300,11 +300,11 @@ const toolLine = (name: ToolName, run: ToolRun | undefined): ToolLine => ({
 });
 
 /** The stack a Linux setup's namespace gets the network from, as a setup chooses it. */
-const stackOf = ({ tools, resolvConf }: DoctorFacts) =>
+const stackOf = ({ tools, resolvConf, systemdResolvConf }: DoctorFacts) =>
   setupStack(
     { pasta: tools.pasta !== undefined, slirp4netns: tools.slirp4netns !== undefined },
     resolvConf,
-    undefined,
+    systemdResolvConf,
   );
 
 /**
@@ -323,15 +323,19 @@ const stackLine = (facts: DoctorFacts): ToolLine => {
 /** Which stack a Linux setup's network comes from, and whether it is isolated. */
 const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
   if (facts.platform !== 'linux') return undefined;
-  const gap = pastaResolverGap(facts.resolvConf, undefined);
+  const gap = pastaResolverGap(facts.resolvConf, facts.systemdResolvConf);
+  const upstream = pastaUpstream(facts.resolvConf, facts.systemdResolvConf);
   const stack = stackOf(facts);
   switch (stack) {
     case undefined:
       return undefined;
     case 'pasta':
-      return gap === undefined
+      if (gap !== undefined) {
+        return `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; where systemd-resolved runs, link its file with sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf, which keeps the setup isolated, or else install slirp4netns, which is not isolated (ADR 0218, ADR 0400, ADR 1889)`;
+      }
+      return upstream === undefined
         ? 'Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400)'
-        : `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; install slirp4netns (ADR 0218, ADR 0400)`;
+        : `Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400; names looked up through systemd-resolved's upstream ${upstream})`;
     case 'slirp4netns': {
       const passedOver = facts.tools.pasta === undefined ? '' : `; pasta is here, but ${gap}`;
       return `Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400)${passedOver}`;

@@ -109,6 +109,15 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch {
     // Left undefined: pastaResolverGap says the file cannot be read.
   }
+  // Behind systemd-resolved's stub, its own file names the upstream server pasta forwards to.
+  let systemdResolvConf: string | undefined;
+  try {
+    if (shell.platform === 'linux') {
+      systemdResolvConf = shell.readFile?.('/run/systemd/resolve/resolv.conf');
+    }
+  } catch {
+    // Left undefined: pastaUpstream names none.
+  }
   // The Brewery's models.jsonc, for its tasted list: unread, doctor says why.
   let models: string | undefined;
   let modelsUnreadable: string | undefined;
@@ -173,6 +182,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(jobObject === undefined ? {} : { jobObject }),
     ...(restrictsUserns === undefined ? {} : { restrictsUserns }),
     ...(resolvConf === undefined ? {} : { resolvConf }),
+    ...(systemdResolvConf === undefined ? {} : { systemdResolvConf }),
     ...(config === undefined ? {} : { config }),
     ...(configUnreadable === undefined ? {} : { configUnreadable }),
     ...(shell.readBrewery === undefined ? {} : { brewery: shell.readBrewery() }),
