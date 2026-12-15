@@ -2,8 +2,9 @@
 // through GitHub's conditional reads, Foedrum's edit through its PATCH, and a fake sanitizer brewer that
 // removes the line aimed at an AI agent. A planted comment is found, edited and shown at the stop; the
 // side paths are a refused edit, serve stopped between the edit and the stop, and a comment added after
-// the continue. The times are set so the order's approval covers every part and Foedrum's own edit. No
-// network, no process.
+// the continue. The times are set so the order's approval covers every part and Foedrum's own edit,
+// except where a test says Foedrum edits after the approval, as in a real run, with the order check
+// wired. No network, no process.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -13,6 +14,7 @@ import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { createOrderCheck, ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import {
   createOrderSecretGate,
   ORDER_CLEANED_QUESTION,
@@ -23,6 +25,7 @@ import {
 } from '../../src/engine/order-secrets.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
+import { githubOrderActivity } from '../../src/github/order-activity.ts';
 import { githubOrderEdit } from '../../src/github/order-edit.ts';
 import { githubOrderParts } from '../../src/github/order-parts.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
@@ -36,6 +39,7 @@ import { commentPart, githubToken, partKey } from '../helpers/order-secrets.ts';
 
 const ORDERED_AT = '2026-11-10T12:00:00.000Z';
 const EDITED_AT = '2026-11-10T11:00:00.000Z';
+const EDITED_AFTER_ORDER_AT = '2026-11-10T13:00:00.000Z';
 const t0 = new Date(ORDERED_AT);
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
 const batchId = 'web-21';
@@ -71,6 +75,8 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
   let asked: (readonly SanitizeInput[])[];
   let crashAfterEdit: boolean;
   let refuseEdits: boolean;
+  // The time GitHub gives Foedrum's own edit.
+  let editedAt: string;
   const drivers: Driver[] = [];
 
   beforeEach(() => {
@@ -79,9 +85,10 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
     asked = [];
     crashAfterEdit = false;
     refuseEdits = false;
+    editedAt = EDITED_AT;
     api = fakeGitHubApi({
       login: 'ann',
-      clock: () => new Date(EDITED_AT),
+      clock: () => new Date(editedAt),
       issues: {
         'acme/web': [
           {
@@ -140,7 +147,8 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
     });
   };
 
-  const open = async () => {
+  const approvers = { users: ['maintainer'], login: 'ann', filterOf: () => undefined };
+  const open = async ({ checkOrder = false }: { checkOrder?: boolean } = {}) => {
     const client = createGitHubClient({ exec: ghOver(api.fetch).exec });
     const reads = createGitHubReads(client);
     const edited = githubOrderEdit(client);
@@ -163,19 +171,23 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
+      ...(checkOrder
+        ? {
+            orderCheck: createOrderCheck({
+              activity: githubOrderActivity(reads, client),
+              ...approvers,
+            }),
+          }
+        : {}),
       orderSecrets: createOrderSecretGate({
-        parts: githubOrderParts(reads, client, {
-          users: ['maintainer'],
-          login: 'ann',
-          filterOf: () => undefined,
-        }),
+        parts: githubOrderParts(reads, client, approvers),
         commits: async () => new Set(),
         sanitize,
         edit,
       }),
     });
     drivers.push(driver);
-    return { driver, started };
+    return { driver, started, parts: githubOrderParts(reads, client, approvers) };
   };
 
   const lane = (driver: Driver) => driver.state().batches.get(batchId)?.lane;
@@ -367,6 +379,81 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
       assert.deepStrictEqual(started, []);
       assert.equal(commentBody(502), CLEANED);
       assert.ok(JSON.stringify(stuckReason(driver)).includes('502'));
+    });
+  });
+
+  describe("when Foedrum's edit comes after the order's approval, with the order check wired", () => {
+    // The sequence of a real run: the cleaned stop, its continue, the order check asking about the
+    // edit Foedrum made itself, and its continue.
+    const cleanedAndContinued = async () => {
+      editedAt = EDITED_AFTER_ORDER_AT;
+      const opened = await open({ checkOrder: true });
+      await opened.driver.tick();
+      assert.equal(stuckReason(opened.driver).kind, 'sanitize');
+      assert.equal(commentBody(501), CLEANED);
+      assert.equal(answer('continue'), 'accepted');
+      await opened.driver.tick();
+      return opened;
+    };
+
+    it('asks the order check about the edited comment once the cleaned stop is continued, and starts no attempt before', async () => {
+      const { driver, started } = await cleanedAndContinued();
+      assert.deepStrictEqual(started, []);
+      const reason = stuckReason(driver);
+      assert.equal(reason.kind, 'order_changed');
+      const shown = JSON.stringify(reason);
+      assert.ok(shown.includes('501'), shown);
+      assert.ok(shown.includes('mallory'), shown);
+      assert.ok(shown.includes(EDITED_AFTER_ORDER_AT), shown);
+    });
+
+    it('starts the attempt once that is continued, and asks no more about the edit', async () => {
+      const { driver, started } = await cleanedAndContinued();
+      assert.equal(answer('continue', ORDER_CHANGED_QUESTION), 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(
+        started.map(({ stepId }) => stepId),
+        ['plan'],
+      );
+      assert.equal(lane(driver)?.kind === 'stuck', false);
+      assert.equal(asked.length, 1);
+      assert.deepStrictEqual(patches(), ['PATCH /repos/acme/web/issues/comments/501']);
+    });
+
+    it('gives the brewers the edited comment, as the sanitizer cleaned it, once that is continued', async () => {
+      const { driver, parts } = await cleanedAndContinued();
+      assert.equal(answer('continue', ORDER_CHANGED_QUESTION), 'accepted');
+      await driver.tick();
+      const batch = driver.state().batches.get(batchId);
+      assert.ok(batch !== undefined);
+      const read = await parts(batch);
+      assert.deepStrictEqual(
+        read.map(({ part, by, at, text }) => ({ part, by, at, text })),
+        [
+          {
+            part: { what: 'issue' },
+            by: 'alice',
+            at: '2026-11-10T09:00:00.000Z',
+            text: `Dark theme\n${BODY}`,
+          },
+          { part: commentPart(501), by: 'mallory', at: EDITED_AFTER_ORDER_AT, text: CLEANED },
+        ],
+      );
+      assert.ok(
+        recorded().some(
+          ({ part, at }) => partKey({ part }) === 'comment 501' && at === EDITED_AFTER_ORDER_AT,
+        ),
+        JSON.stringify(recorded()),
+      );
+    });
+
+    it('stops the batch when the engineer stops at the order check, and edits nothing more', async () => {
+      const { driver, started } = await cleanedAndContinued();
+      assert.equal(answer('stop', ORDER_CHANGED_QUESTION), 'accepted');
+      await driver.tick();
+      assert.deepStrictEqual(started, []);
+      assert.equal(lane(driver)?.kind, 'cancelled');
+      assert.deepStrictEqual(patches(), ['PATCH /repos/acme/web/issues/comments/501']);
     });
   });
 
