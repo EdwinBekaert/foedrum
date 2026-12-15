@@ -34,9 +34,9 @@ const learningIssue = (number: number, state: 'open' | 'closed', ageMs: number):
 });
 
 const intro =
-  'Foedrum opens this issue every 4 weeks. Once you give your go, the rack recipe cleans up the Brewery:';
+  'Foedrum opens this issue once a learning issue has asked its list, or is closed or 28 days old. Once you give your go, the rack recipe cleans up the Brewery:';
 const outro =
-  "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this cleanup, close the issue: the next one opens 4 weeks after this one was opened.";
+  "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this cleanup, close the issue: the next one opens after the next learning issue.";
 
 // The Brewery's rack steps: each action the issue names, a gate and a brewer step it does not.
 const rack = fakeRecipe({
