@@ -1325,6 +1325,26 @@ describe('pastaUpstream', () => {
     );
   });
 
+  it('skips a server that is a name or not a whole IPv4 address, since pasta forwards to an address', () => {
+    assert.equal(
+      pastaUpstream(
+        stub,
+        'nameserver resolver.lan\nnameserver 999.1.1.1\nnameserver 192.168.1\nnameserver 10.1.1.1\n',
+      ),
+      '10.1.1.1',
+    );
+  });
+
+  it('takes the first address past the whole of 127.0.0.0/8 as off the loopback', () => {
+    assert.equal(
+      pastaUpstream(
+        stub,
+        'nameserver 127.255.255.255\nnameserver 128.0.0.1\nnameserver 10.1.1.1\n',
+      ),
+      '128.0.0.1',
+    );
+  });
+
   it('reads a file with a byte order mark, CRLF and a tab', () => {
     const bom = String.fromCodePoint(0xfeff);
     assert.equal(pastaUpstream(stub, `${bom}nameserver\t192.168.1.1\r\n`), '192.168.1.1');
