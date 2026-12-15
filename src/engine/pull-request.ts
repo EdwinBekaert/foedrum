@@ -338,6 +338,8 @@ export interface StepReport {
   dismissed?: readonly Dismissed[];
   /** A Brett step's mutants with the engine's verdicts, its survivors listed. */
   mutants?: readonly MutantRecord[];
+  /** A text measuring's report: the defects found per version, lowest and highest run. */
+  measurement?: string;
   /** What a person's skip went past of this step, and its findings when they blocked it. */
   past?: { line: string; findings: readonly KeptFinding[]; more: number; open: boolean };
   /** The findings a person ignored in their answer to this step's findings stop, and who. */

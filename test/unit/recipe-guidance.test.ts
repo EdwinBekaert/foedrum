@@ -86,7 +86,7 @@ describe("a default recipe's guidance (ADR 0375)", () => {
     const offered = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip', 'split-batch'],
     );
     for (const { name, description, guidance } of offered) {
       assert.match(description, /\S/, name);

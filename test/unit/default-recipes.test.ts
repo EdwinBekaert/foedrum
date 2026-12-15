@@ -53,7 +53,7 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip', 'split-batch'],
     );
   });
 
@@ -97,8 +97,91 @@ describe("mash's Brewmaster and the Brewery's recipes (ADR 0234, ADR 0232)", () 
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'nip'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'split-batch'],
     );
+  });
+});
+
+describe('split-batch (#1770)', () => {
+  const loaded = loadRecipes(readBreweryFiles(join(root, '..', 'no-brewery')));
+  const recipe = () => {
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    return loaded.recipes.find('split-batch') ?? assert.fail('no recipe split-batch');
+  };
+
+  it('is a default recipe of type brew', () => {
+    assert.ok(readdirSync(join(root, 'recipes')).includes('split-batch.jsonc'));
+    assert.equal(recipe().type, 'brew');
+  });
+
+  it('writes the change, measures it, audits it, tastes the diff, then opens the pull request', () => {
+    const split = recipe();
+    assert.deepEqual(split.steps, ['write', 'measure', 'audit', 'taste', 'open-pull-request']);
+    assert.equal(split.firstStep, 'write');
+    assert.equal(split.action('open-pull-request'), 'openPullRequest');
+    assert.ok(loaded.valid && loaded.brewers.find('split-batch', 'write') !== undefined);
+  });
+
+  it('measures in a check step, not a brewer step', () => {
+    const split = recipe();
+    assert.equal(split.check('measure'), true);
+    assert.ok(loaded.valid && loaded.brewers.find('split-batch', 'measure') === undefined);
+  });
+
+  it('sends the cases the new text still misses back to the brewer once', () => {
+    const split = recipe();
+    assert.equal(split.routesTo('measure', 'failed'), 'write');
+    assert.equal(split.maxRounds('measure', 'failed'), 1);
+  });
+
+  it("sends the prompt audit's findings to the brewer", () => {
+    const split = recipe();
+    assert.ok(loaded.valid && loaded.brewers.find('split-batch', 'audit') !== undefined);
+    assert.equal(split.routesTo('audit', 'findings'), 'write');
+    assert.equal(split.maxRounds('audit', 'findings'), 1);
+  });
+
+  it('tastes the diff with a Taster', () => {
+    recipe();
+    assert.ok(loaded.valid);
+    assert.equal(loaded.brewers.find('split-batch', 'taste')?.brewer.name, 'taster');
+  });
+
+  it('is offered with guidance that keeps it to an order of text a model reads, not of code', () => {
+    recipe();
+    assert.ok(loaded.valid);
+    const offered = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
+    const guidance = offered.find(({ name }) => name === 'split-batch')?.guidance;
+    assert.ok(guidance !== undefined, 'split-batch is not offered with guidance');
+    assert.match(guidance.chooseWhen, /text a model reads/);
+    assert.match(guidance.chooseWhen, /model level/);
+    assert.match(guidance.notWhen, /code/);
+  });
+});
+
+describe('split-batch in the docs and the decision record (#1770)', () => {
+  const docs = join(root, '..', 'docs');
+  const read = (...path: string[]) => readFileSync(join(docs, ...path), 'utf8');
+
+  it('is in the default recipes page, with what it measures', () => {
+    const text = read('design', 'recipes', 'defaults.md');
+    assert.match(text, /split-batch/);
+  });
+
+  it('is in the evaluation page, which no longer says no recipe step starts the escaped run', () => {
+    const text = read('design', 'evaluation.md');
+    assert.match(text, /split-batch/);
+    assert.doesNotMatch(text, /no CI job, recipe step or package script starts it/);
+  });
+
+  it('has a new ADR 1770 that amends ADR 0057 and names the recipe', () => {
+    const name = readdirSync(join(docs, 'adr')).find((file) => file.startsWith('1770-'));
+    assert.ok(name !== undefined, 'no docs/adr/1770-*.md');
+    const text = read('adr', name);
+    assert.match(text, /^# 1770\. /m);
+    const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
+    assert.match(status, /Amends[^·]*\(0057-/);
+    assert.match(text, /split-batch/);
   });
 });
 
