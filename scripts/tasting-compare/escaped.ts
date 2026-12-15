@@ -4,15 +4,11 @@
 
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { foundIn, type Key } from '../../src/checks/escaped-defects.ts';
 import { z } from '../../src/schemas/zod.ts';
-import {
-  type Key,
-  onDefect,
-  type RunRecord,
-  scoreAttempts,
-  type TasterAttempt,
-  tokensOf,
-} from './core.ts';
+import { type RunRecord, tokensOf } from './core.ts';
+
+export { foundIn };
 
 const CaseFile = z.strictObject({ start: z.string().min(1), head: z.string().min(1) });
 
@@ -21,10 +17,6 @@ export type EscapedCase = z.infer<typeof CaseFile>;
 
 /** The case of `case.json`'s text; throws when it is not one. */
 export const readCase = (text: string): EscapedCase => CaseFile.parse(JSON.parse(text));
-
-/** The ids of the defects of `key` that a finding of `attempts` is on, whatever lens it names. */
-export const foundIn = (attempts: readonly TasterAttempt[], key: Key): string[] =>
-  scoreAttempts(attempts, key.defects, onDefect).found.map(({ defect }) => defect);
 
 /** What a history line is made of: the runs of every case, each scored against its case's key. */
 export interface HistoryInput {

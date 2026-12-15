@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Defect, type Key, onDefect } from '../../src/checks/escaped-defects.ts';
 import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
@@ -224,17 +225,8 @@ export const seededBreweryFiles = (
   ...(taster === undefined ? {} : modelsFileOf(taster.model)),
 });
 
-/** One planted defect: its lens, its file, the line ranges it is in, and what it is. */
-export interface Defect {
-  id: string;
-  lens: string;
-  file: string;
-  lines: readonly (readonly [number, number])[];
-  what: string;
-}
-export interface Key {
-  defects: readonly Defect[];
-}
+export type { Defect, Key };
+export { onDefect };
 
 const Line = z.int().positive();
 const KeyFile = z.strictObject({
@@ -569,18 +561,6 @@ export interface RunScore {
   found: { defect: string; ownLens: boolean }[];
   others: OtherFinding[];
 }
-
-/** Whether a Taster's `file` names `file`: as it is, with `./` or backslashes, or as a longer path. */
-const sameFile = (given: string, file: string): boolean => {
-  const path = given.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
-  return path === file || path.endsWith(`/${file}`);
-};
-
-export const onDefect = ({ file, line }: RecordedFinding, defect: Defect): boolean =>
-  file !== undefined &&
-  line !== undefined &&
-  sameFile(file, defect.file) &&
-  defect.lines.some(([from, to]) => from <= line && line <= to);
 
 /** The defects of `lenses` in `key`. */
 const defectsOf = (key: Key, lenses: readonly string[]): Defect[] =>
