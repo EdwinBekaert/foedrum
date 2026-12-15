@@ -781,15 +781,10 @@ describe('runServe', () => {
         checks.map(({ file, args, options }) => [file, args, options.cwd, options.shell]),
         [['npm test', [], worktreeOf(1), true]],
       );
-      // The brewers' minimal environment, the check's flag and nothing else: no GitHub token under
-      // any name, no npm lifecycle scripts, and git with no push credential.
+      // The brewers' minimal environment and nothing else: no GitHub token under any name, no npm
+      // lifecycle scripts, and git with no push credential.
       const env = checks[0]?.options.env ?? {};
-      assert.deepStrictEqual(env, {
-        PATH: '/usr/bin',
-        HOME: home,
-        ...brewerForcedEnv(),
-        FOEDRUM_CHECK: '1',
-      });
+      assert.deepStrictEqual(env, { PATH: '/usr/bin', HOME: home, ...brewerForcedEnv() });
       const finished = events.filter(
         (event) => event.type === 'step.finished' && event.stepId === 'green',
       );

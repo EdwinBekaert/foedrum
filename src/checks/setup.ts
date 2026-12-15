@@ -34,21 +34,14 @@ const forClaude = (key: string): boolean =>
 
 /**
  * The environment of a check or a setup: nothing a brewer does not get, and not claude's login
- * either; by key, so a forced PATH replaces Path on Windows. FOEDRUM_CHECK tells a test command it
- * runs for Foedrum, so it keeps the brewers' normal priority instead of lowering itself for a
- * person's desktop.
+ * either; by key, so a forced PATH replaces Path on Windows.
  */
 export function checksEnv(env: { base: Env; forced: Env }, platform: NodeJS.Platform): Env {
   const key = envNameKey(platform);
   const base = Object.fromEntries(
     Object.entries(env.base).filter(([name]) => !forClaude(key(name))),
   );
-  return buildBrewerEnv({
-    base,
-    brewer: {},
-    forced: { ...env.forced, FOEDRUM_CHECK: '1' },
-    platform,
-  });
+  return buildBrewerEnv({ base, brewer: {}, forced: env.forced, platform });
 }
 
 /** Where and how long one command line runs. */

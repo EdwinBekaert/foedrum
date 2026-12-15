@@ -122,11 +122,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     assert.deepEqual(calls, ['setup npm ci', 'check npm test']);
     const options = setup[0]?.options;
     assert.equal(options?.cwd, worktree);
-    assert.deepEqual(options?.env, {
-      PATH: '/usr/bin',
-      npm_config_ignore_scripts: 'true',
-      FOEDRUM_CHECK: '1',
-    });
+    assert.deepEqual(options?.env, { PATH: '/usr/bin', npm_config_ignore_scripts: 'true' });
     assert.equal(options?.shell, true);
     assert.equal(options?.jobObject, true);
     // Its own timeout, sooner than ten seconds before the step's deadline.

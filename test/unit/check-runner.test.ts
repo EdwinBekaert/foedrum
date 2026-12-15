@@ -139,11 +139,7 @@ describe('createCheckRunner', () => {
     );
     for (const { options } of calls) {
       assert.equal(options.cwd, worktree);
-      assert.deepEqual(options.env, {
-        PATH: '/usr/bin',
-        npm_config_ignore_scripts: 'true',
-        FOEDRUM_CHECK: '1',
-      });
+      assert.deepEqual(options.env, { PATH: '/usr/bin', npm_config_ignore_scripts: 'true' });
       assert.equal(options.shell, true);
       // On Windows the whole tree goes with a kill, also what a test runner left.
       assert.equal(options.jobObject, true);
@@ -509,15 +505,7 @@ describe('createCheckRunner', () => {
       PATH: 'C:\\forced',
       SystemRoot: 'C:\\Windows',
       npm_config_ignore_scripts: 'true',
-      FOEDRUM_CHECK: '1',
     });
-  });
-
-  it('tells each check it runs for Foedrum, so its test command keeps normal priority (ADR 1890)', async () => {
-    const { calls, runner } = setup({ checks: ['lint', 'test'] });
-    await runner.start({ ref, limits }).ended;
-    assert.equal(calls.length, 2);
-    for (const { options } of calls) assert.equal(options.env?.FOEDRUM_CHECK, '1');
   });
 
   it('says in each reading of a command that ran on native Windows that it ran unsandboxed (ADR 0076)', async () => {
@@ -568,7 +556,6 @@ describe('createCheckRunner', () => {
     assert.deepEqual(calls[0]?.options.env, {
       PATH: '/usr/bin',
       npm_config_ignore_scripts: 'true',
-      FOEDRUM_CHECK: '1',
     });
   });
 
@@ -581,7 +568,7 @@ describe('createCheckRunner', () => {
       },
     });
     await runner.start({ ref, limits }).ended;
-    assert.deepEqual(calls[0]?.options.env, { Path: 'C:\\bin', FOEDRUM_CHECK: '1' });
+    assert.deepEqual(calls[0]?.options.env, { Path: 'C:\\bin' });
   });
 
   it('gives each check only what the checks before it left of the deadline', async () => {
