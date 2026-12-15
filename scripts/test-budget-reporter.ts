@@ -91,7 +91,7 @@ export interface BudgetOptions {
   ci?: boolean;
 }
 
-// Whether npm test runs in CI: CI set and not empty, as scripts/below-normal-priority.ts reads it.
+// Whether npm test runs in CI: CI set and not empty.
 export const runsInCi = (env: NodeJS.ProcessEnv): boolean => env.CI !== undefined && env.CI !== '';
 
 // One file's run alone gets a minute: a unit file within the budget takes a few seconds.

@@ -75,4 +75,4 @@ Every pull request but one of plain documentation goes through a review skill th
 
 Browser testing *in target repositories* is a recipe concern, not a Foedrum test:
 - a gravity reading can run the repository's own end-to-end suite (`"check": ["test", "npx playwright test"]`);
-- a verification brewer (Lab tech) can use a browser tool to exercise a UI change and attach screenshots to the pull request (M6).
+- a verification brewer (Lab tech) can use a browser tool to exercise a UI change and attach screenshots to the pull request (M5).

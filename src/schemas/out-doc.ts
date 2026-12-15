@@ -255,6 +255,39 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
     }
   });
 
+/**
+ * The names of a Stocktaker's and of its sceptic's out doc schema (`output.schema`): a Stocktaker
+ * reads the code as it stands, not a change, so it gives no verdict and holds nothing up
+ * (docs/design/recipes/tasting.md).
+ */
+export const STOCKTAKING = 'stocktaking';
+export const REFUTATION = 'refutation';
+
+/** One finding of a Stocktaker: where, how bad, what is wrong, an example of it going wrong, and how sure. */
+const StocktakingFinding = z.strictObject({
+  file: OneLine,
+  line: z.int().positive(),
+  severity: z.enum(['blocker', 'major', 'minor']),
+  what: NonEmpty,
+  example: NonEmpty,
+  confidence: z.number().min(0).max(1),
+});
+
+/** A Stocktaker's out doc: the contract's, with its findings and no verdict. */
+export const StocktakingOutDoc = outDocFrontmatter({
+  findings: z.array(StocktakingFinding).default([]),
+});
+
+/**
+ * The out doc of the sceptic that tries to refute a Stocktaker's findings: each finding as the
+ * Stocktaker wrote it, with whether it is refuted and why.
+ */
+export const RefutationOutDoc = outDocFrontmatter({
+  findings: z
+    .array(StocktakingFinding.extend({ refuted: z.boolean(), reason: NonEmpty }))
+    .default([]),
+});
+
 /** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
   finding: KeptFinding,
@@ -612,4 +645,97 @@ export const measurementOf = (output: unknown): string | undefined => {
 export const mutantsOf = (output: unknown): readonly MutantEdit[] | undefined => {
   const read = MutantsOutDoc.safeParse(output);
   return read.success && read.data.status === 'done' ? read.data.mutants : undefined;
+};
+
+/** The name of the Lab tech's out doc schema (`output.schema`, ADR 1879): the default Lab tech's. */
+export const LAB_TECH = 'labTech';
+
+/** The most claims a walk-through lists, and the longest claim, note and file path of one. */
+export const MOST_CLAIMS = 20;
+export const MAX_CLAIM = 300;
+export const MAX_PROOF_PATH = 300;
+/** The longest a walk-through's video runs, in seconds. */
+export const MOST_VIDEO_SECONDS = 60;
+
+/**
+ * Whether `file`, a path the Lab tech names, stays inside its walk-through's folder: relative, with
+ * no `.` or `..` part, no backslash, no drive and no control character. A path is model text that
+ * reaches the proof branch.
+ */
+export const insideProofFolder = (file: string): boolean =>
+  !/^[A-Za-z]:|[\\\p{Cc}]/u.test(file) &&
+  file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
+const ProofPath = lineOf(MAX_PROOF_PATH).refine(insideProofFolder, {
+  message: "Must stay inside the walk-through's folder: no parent, no absolute or drive path",
+});
+
+/** What the Lab tech saw of one claim of the change's description. */
+const LabTechClaim = z
+  .strictObject({
+    claim: lineOf(MAX_CLAIM),
+    verdict: z.enum(['seen', 'not-seen']),
+    before: ProofPath.optional(),
+    after: ProofPath.optional(),
+    note: lineOf(MAX_CLAIM).optional(),
+  })
+  .superRefine((claim, ctx) => {
+    if (claim.verdict === 'seen' && claim.after === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A claim that is seen shows the head: it names its after file',
+        path: ['after'],
+      });
+    }
+  });
+type LabTechClaim = z.infer<typeof LabTechClaim>;
+
+/** What a Lab tech reported: model text, untrusted. */
+export interface LabTechReport {
+  mode: 'browser' | 'text';
+  claims: readonly LabTechClaim[];
+  video?: { file: string; seconds: number };
+}
+
+/**
+ * The out doc of a brewer whose schema is `labTech`: the contract's, with how the walk-through ran,
+ * its claims and, for a browser, one video. A done one has a mode and at least one claim.
+ */
+export const LabTechOutDoc = outDocFrontmatter({
+  mode: z.enum(['browser', 'text']).exactOptional(),
+  claims: z.array(LabTechClaim).max(MOST_CLAIMS).exactOptional(),
+  video: z
+    .strictObject({ file: ProofPath, seconds: z.number().gt(0).max(MOST_VIDEO_SECONDS) })
+    .exactOptional(),
+}).superRefine((doc, ctx) => {
+  if (doc.status !== 'done') return;
+  if (doc.mode === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'A done Lab tech says its mode', path: ['mode'] });
+  }
+  if (doc.claims === undefined || doc.claims.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'A done Lab tech lists a claim', path: ['claims'] });
+  }
+  if (doc.mode === 'text' && doc.video !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Only a browser walk-through has a video',
+      path: ['video'],
+    });
+  }
+});
+
+/** The report of an attempt's `output` when a Lab tech wrote it and was done; else undefined. */
+export const labTechOf = (output: unknown): LabTechReport | undefined => {
+  const read = LabTechOutDoc.safeParse(output);
+  // A done doc that lacks a mode or claims never parses, so the two last tests only narrow the type.
+  if (
+    !read.success ||
+    read.data.status !== 'done' ||
+    read.data.mode === undefined ||
+    read.data.claims === undefined
+  ) {
+    return undefined;
+  }
+  const { mode, claims, video } = read.data;
+  return { mode, claims, ...(video === undefined ? {} : { video }) };
 };

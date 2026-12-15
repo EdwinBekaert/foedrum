@@ -2976,3 +2976,216 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
     ]);
   });
 });
+
+describe('loadRecipes: a group of Stocktakers reads through diff/ lenses and has no route (ADR 0143)', () => {
+  const stocktaker = brewer('stocktaker', { output: { doc: 'stock.md', schema: 'stocktaking' } });
+  const sceptic = brewer('sceptic', {
+    output: { doc: 'refute.md', schema: 'refutation' },
+    inputs: [
+      { name: 'security', from: 'step:security' },
+      { name: 'necessity', from: 'step:necessity' },
+    ],
+  });
+  const taster = brewer('taster', { output: { doc: 'taste.md', schema: 'tasting' } });
+  const committer = brewer('cellarman', {
+    access: 'write',
+    git: { commit: true },
+    produces: 'commits',
+  });
+  const lenses = ['necessity', 'security'].map((name) => ({
+    path: `defaults/lenses/diff/${name}.md`,
+    text: `Look for ${name}.`,
+  }));
+  const security = brewerStep('security', 'stocktaker', { lens: 'diff/security' });
+  const necessity = brewerStep('necessity', 'stocktaker', { lens: 'diff/necessity' });
+  const group = (fields = {}) => ({
+    id: 'stocktaking',
+    parallel: [security, necessity],
+    ...fields,
+  });
+  const refute = brewerStep('refute', 'sceptic');
+  const scribe = brewer('scribe');
+  const brewers = [committer, stocktaker, sceptic, taster, scribe];
+  const amber = (steps: readonly unknown[], files: Partial<BreweryFiles> = {}): BreweryFiles => ({
+    recipes: [recipe('amber', steps, { testFirst: false })],
+    brewers,
+    defaults: { lenses },
+    ...files,
+  });
+  // A recipe whose step commits ends in its pull request.
+  const opening = (steps: readonly unknown[], files: Partial<BreweryFiles> = {}): BreweryFiles =>
+    amber([], { recipes: [opened('amber', steps, { testFirst: false })], ...files });
+  const toCellarman = { goto: 'cellarman', maxRounds: 1 };
+  const valid = (files: BreweryFiles) => {
+    const result = loadRecipes(files);
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    return result;
+  };
+  const found = (files: BreweryFiles) => {
+    const result = valid(files);
+    const recipeOf = result.recipes.find('amber');
+    assert.ok(recipeOf !== undefined);
+    return { result, recipeOf };
+  };
+
+  it('loads a group of Stocktakers with no onFindings, its children standing in its place', () => {
+    const { recipeOf } = found(amber([group(), refute]));
+    assert.deepEqual(recipeOf.steps, ['security', 'necessity', 'refute']);
+    assert.deepEqual(recipeOf.children('stocktaking'), ['security', 'necessity']);
+    assert.equal(recipeOf.group('necessity'), 'stocktaking');
+  });
+
+  it("gives a Stocktaker's findings no route: nothing goes back, and no step blocks on them", () => {
+    const { result, recipeOf } = found(amber([group(), refute]));
+    for (const id of ['security', 'necessity']) {
+      assert.equal(recipeOf.routesTo(id, 'findings'), undefined, id);
+      assert.equal(recipeOf.loopBack(batch({}), id, 'findings'), undefined, id);
+      assert.notEqual(result.brewers.find('amber', id)?.blocking, true, id);
+    }
+  });
+
+  it('ends the run: the sceptic follows the group, and the recipe is done after the sceptic', () => {
+    const { recipeOf } = found(amber([group(), refute]));
+    assert.deepEqual(recipeOf.after(batch({}), 'stocktaking'), { kind: 'step', stepId: 'refute' });
+    assert.deepEqual(recipeOf.after(batch({ security: 1, necessity: 1, refute: 1 }), 'refute'), {
+      kind: 'done',
+      pullRequests: [],
+    });
+  });
+
+  it('ends the run when the group is the last step, with nothing to follow it', () => {
+    const { recipeOf } = found(amber([group()]));
+    assert.deepEqual(recipeOf.after(batch({}), 'stocktaking'), { kind: 'done', pullRequests: [] });
+  });
+
+  it('gives each Stocktaker its diff/ lens as the input lens, with its text and path', () => {
+    const { result } = found(amber([group(), refute]));
+    const step = result.brewers.find('amber', 'security');
+    assert.deepEqual(step?.brewer.inputs, [
+      { name: 'lens', from: 'lens:diff/security', trusted: false },
+    ]);
+    assert.equal(step?.lens, 'diff/security');
+    assert.deepEqual(step?.lenses?.get('diff/security'), {
+      name: 'diff/security',
+      path: 'defaults/lenses/diff/security.md',
+      text: 'Look for security.',
+    });
+    assert.deepEqual(
+      [...(result.brewers.find('amber', 'necessity')?.lenses?.keys() ?? [])],
+      ['diff/necessity'],
+    );
+    // Both lenses are in use, so doctor does not report them as unused.
+    assert.ok(result.catalog.named.lenses.has('diff/security'));
+    assert.ok(result.catalog.named.lenses.has('diff/necessity'));
+  });
+
+  it("reads a Stocktaker's lens from the Brewery's lenses/diff/ before the default of the same name", () => {
+    const own = { path: 'lenses/diff/security.md', text: 'Our security.' };
+    const { result } = found(amber([group(), refute], { lenses: [own] }));
+    assert.deepEqual(result.brewers.find('amber', 'security')?.lenses?.get('diff/security'), {
+      name: 'diff/security',
+      path: 'lenses/diff/security.md',
+      text: 'Our security.',
+    });
+    // The other default stays, and the one the Brewery replaced is not reported as one in use.
+    assert.deepEqual(result.valid && result.defaults, ['defaults/lenses/diff/necessity.md']);
+  });
+
+  it('replaces only the default of the same folder: a plan/ lens of the name keeps its default', () => {
+    const own = { path: 'lenses/diff/security.md', text: 'Our security.' };
+    const result = valid({
+      ...amber([group(), refute], { lenses: [own] }),
+      defaults: {
+        lenses: [...lenses, { path: 'defaults/lenses/plan/security.md', text: 'The plan.' }],
+      },
+    });
+    assert.deepEqual(result.defaults, [
+      'defaults/lenses/diff/necessity.md',
+      'defaults/lenses/plan/security.md',
+    ]);
+  });
+
+  it("loads a Stocktaker's step on its own with no onFindings", () => {
+    const { result, recipeOf } = found(amber([security, refute]));
+    assert.equal(recipeOf.routesTo('security', 'findings'), undefined);
+    assert.equal(result.brewers.find('amber', 'security')?.lens, 'diff/security');
+  });
+
+  it('loads a group of Stocktakers after a step that commits, with the diff/ lenses of a change', () => {
+    const { recipeOf } = found(opening([brewerStep(undefined, 'cellarman'), group(), refute]));
+    assert.deepEqual(recipeOf.steps, [
+      'cellarman',
+      'security',
+      'necessity',
+      'refute',
+      'open-pull-request',
+    ]);
+  });
+
+  it('loads a group of Stocktakers where no step before it commits, though diff/ lenses review a diff', () => {
+    const { recipeOf } = found(amber([brewerStep(undefined, 'scribe'), group(), refute]));
+    assert.deepEqual(recipeOf.steps, ['scribe', 'security', 'necessity', 'refute']);
+  });
+
+  it('refuses a Taster where no step before it commits and its lens is a diff/ one, which a Stocktaker loads with', () => {
+    const tasting = brewerStep('taste', 'taster', { lens: 'diff/security' });
+    const problems = problemsOf(amber([brewerStep(undefined, 'scribe'), tasting]));
+    assert.ok(
+      problems.includes(
+        'recipes/amber.jsonc: step "taste" reviews a plan, since no step before it commits, and names the lens "diff/security", which reviews a diff: name a lens of lenses/plan/ (ADR 0143)',
+      ),
+      problems.join('\n'),
+    );
+  });
+
+  it('refuses a diff/ lens that neither the Brewery nor the defaults have, naming the lens', () => {
+    const ghost = brewerStep('ghost', 'stocktaker', { lens: 'diff/ghost' });
+    assert.deepEqual(problemsOf(amber([group({ parallel: [security, ghost] }), refute])), [
+      'recipes/amber.jsonc: step "ghost" names the lens "diff/ghost", which neither the Brewery\'s lenses/ nor Foedrum\'s defaults have (ADR 0161)',
+    ]);
+  });
+
+  it('refuses a group of Stocktakers and a Taster with no onFindings, for the Taster, once', () => {
+    const tasting = brewerStep('taste', 'taster', { lens: 'diff/security' });
+    const files = opening([
+      brewerStep(undefined, 'cellarman'),
+      group({ parallel: [security, tasting] }),
+    ]);
+    assert.deepEqual(problemsOf(files), [
+      'recipes/amber.jsonc: step "stocktaking" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back (ADR 0354)',
+    ]);
+  });
+
+  it('refuses a child of a group that is neither a Taster nor a Stocktaker', () => {
+    const files = amber([group({ parallel: [security, brewerStep('notes', 'scribe')] })]);
+    assert.deepEqual(problemsOf(files), [
+      'recipes/amber.jsonc: step "notes" in the parallel group "stocktaking" has the brewer "scribe", which is no Taster: a parallel group runs Tasters\' lens steps (ADR 0168)',
+    ]);
+  });
+
+  it('refuses a Stocktaker that is interactive, as any child of a group', () => {
+    const asking = { ...necessity, interactive: true, prompt: 'Talk it through.' };
+    const problems = problemsOf(amber([group({ parallel: [security, asking] }), refute]));
+    assert.ok(
+      problems.some((line) =>
+        line.startsWith(
+          'recipes/amber.jsonc: step "necessity" in the parallel group "stocktaking" is interactive',
+        ),
+      ),
+      problems.join('\n'),
+    );
+  });
+
+  // Regression tests: what the Taster's steps and groups do stays as it is.
+  it("still loads a Taster's group with a diff/ lens and onFindings, and gives its children the route: regression test", () => {
+    const tasting = brewerStep('taste', 'taster', { lens: 'diff/security' });
+    const { result, recipeOf } = found(
+      opening([
+        brewerStep(undefined, 'cellarman'),
+        { id: 'tasting', parallel: [tasting], onFindings: toCellarman },
+      ]),
+    );
+    assert.equal(recipeOf.routesTo('taste', 'findings'), 'cellarman');
+    assert.equal(result.brewers.find('amber', 'taste')?.blocking, true);
+  });
+});

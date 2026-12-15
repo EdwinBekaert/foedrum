@@ -111,11 +111,17 @@ const foldersIn = (folder: string): string[] => {
  */
 export const archivedIds = (worktree: string): Set<string> =>
   new Set([
-    ...foldersIn(join(worktree, 'archive'))
-      .filter(isArchiveDate)
-      .flatMap((date) => foldersIn(join(worktree, 'archive', date))),
+    ...archivedOn(worktree, foldersIn(join(worktree, 'archive'))),
     ...foldersIn(join(worktree, 'batches')),
   ]);
+
+/**
+ * The batch ids the archive folders `archive/<date>/` of `dates` hold in the state worktree
+ * `worktree`, by their names only: the batches whose proof goes with those folders.
+ */
+export const archivedOn = (worktree: string, dates: readonly string[]): string[] =>
+  dates.filter(isArchiveDate).flatMap((date) => foldersIn(join(worktree, 'archive', date)));
+
 /** The ref of the signing check's test commit; deleted again right away. */
 const PROBE_REF = 'refs/foedrum/signing-check';
 // Taken by every ref's delete, the signing check's at each start included.

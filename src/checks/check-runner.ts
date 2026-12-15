@@ -224,7 +224,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     worktree: TreeIn,
     deadlineAt: string,
     signal: AbortSignal,
-    belowNormal = false,
   ): Promise<TimedRun> =>
     runLine(exec, check.command, {
       cwd: worktree.path,
@@ -232,7 +231,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       deadlineAt,
       now: clock,
       signal,
-      belowNormal,
     });
 
   /**
@@ -243,11 +241,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     worktree: TreeIn,
     deadlineAt: string,
     signal: AbortSignal,
-    belowNormal = false,
   ): Promise<GravityReading[]> | undefined => {
     const found = options.setup?.of(worktree.repo);
     if (options.setup === undefined || found === undefined) return undefined;
-    const run = { cwd: worktree.path, env, deadlineAt, now: clock, signal, belowNormal };
+    const run = { cwd: worktree.path, env, deadlineAt, now: clock, signal };
     return runSetup(options.setup.exec, setupRunOf(found, platform), run).then((read) => [read]);
   };
 
@@ -305,7 +302,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   /**
    * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
    * place of the test, `merged` the base its tip holds, and its `kinds` right after it; a scratch
-   * tree's run is `belowNormal` and may run its own `testLine`; a `mergedTree` run takes the
+   * tree's run may run its own `testLine`; a `mergedTree` run takes the
    * repository's `testMerged` when it has one, since nothing reads the coverage of that run
    * (ADR 1818).
    */
@@ -317,14 +314,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     {
       base,
       merged,
-      belowNormal = false,
       mergedTree = false,
       testLine: ownLine,
       kinds = [],
     }: {
       readonly base?: string | undefined;
       readonly merged?: string | undefined;
-      readonly belowNormal?: boolean;
       readonly mergedTree?: boolean;
       readonly testLine?: string | undefined;
       readonly kinds?: readonly KindRun[];
@@ -354,9 +349,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       ];
     });
     const preparing = planned.some((check) => check.kind === 'run')
-      ? // Setup at normal priority: below normal, npm ci's many small writes starve behind the other
-        // runs, 178 s against 6 s (ADR 1814). Only the scratch tree's test line yields.
-        prepare(worktree, deadlineAt, signal)
+      ? prepare(worktree, deadlineAt, signal)
       : undefined;
     const before = preparing === undefined ? [] : await preparing;
     if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
@@ -366,7 +359,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         readings.push({ result: 'skipped', check: check.check });
         continue;
       }
-      const ran = await runCheck(check, worktree, deadlineAt, signal, belowNormal);
+      const ran = await runCheck(check, worktree, deadlineAt, signal);
       const reading = readingIn(check, ran);
       readings.push(reading);
       if (!passed(reading)) break;
@@ -375,7 +368,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   };
 
   /**
-   * The test check in a scratch tree, below normal priority. Every report path is cleared first, so
+   * The test check in a scratch tree. Every report path is cleared first, so
    * a report the commit holds never stands for the run's; a TRX report is left unread, since
    * Foedrum has no TRX reader.
    */
@@ -395,7 +388,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       testFiles === undefined || files === undefined
         ? undefined
         : testFilesLine(testFiles, platform, files);
-    const end = await checksOf(['test'], tree, deadlineAt, signal, { belowNormal: true, testLine });
+    const end = await checksOf(['test'], tree, deadlineAt, signal, { testLine });
     const readings = end.readings ?? [];
     const reading = readings.find((each) => each.check === 'test');
     if (reading === undefined) {
