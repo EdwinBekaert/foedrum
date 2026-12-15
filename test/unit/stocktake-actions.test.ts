@@ -102,10 +102,19 @@ const world = (scans = true) => {
     },
   };
 
-  /** Scans the files of the commit as the real scan does: by what looks like a secret in them. */
+  /**
+   * Scans the files of the commit as the real scan does: by what looks like a secret in them. The
+   * real scan asks the clone, which holds the commit the findings file names, so that word is a
+   * commit here and not a long hexadecimal string.
+   */
   const scan = async (_from: string, to: string) =>
     Object.entries(commits.get(to)?.files ?? {}).flatMap(([place, text]) =>
-      findSecrets(text, () => false).map(({ kind, line }) => ({ commit: to, place, line, kind })),
+      findSecrets(text, (word) => word === commit).map(({ kind, line }) => ({
+        commit: to,
+        place,
+        line,
+        kind,
+      })),
     );
 
   const push = fakeBranchPush({
