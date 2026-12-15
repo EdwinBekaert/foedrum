@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type ReportFinding, stocktakeReport } from '../../src/engine/stocktake.ts';
+import { auditsScan } from '../helpers/fake-audits-scan.ts';
 
 // The commit is 40 characters, built at run time; the folder and the file name its first 12, since
 // the Brewery's push reads a full sha as a key, and the comment names it in full.
@@ -246,6 +247,48 @@ describe('stocktakeReport: the comment is model text on its way to GitHub (#1888
     assert.match(comment, /first line/);
     assert.match(comment, /A heading the finding forged/);
     assert.doesNotMatch(comment, /^## A heading the finding forged/m);
+  });
+});
+
+describe('stocktakeReport: the findings file is model text the push scan reads (#1888)', () => {
+  const key = ['ghp', 'C'.repeat(36)].join('_');
+  // A 40-character hash a finding cites: the Brewery's clone holds no such commit, so the scan reads a key.
+  const cited = 'a1'.repeat(20);
+
+  it('leaves out of the file each field of a finding that looks like a secret, and keeps the rest of the finding', () => {
+    const [filed] = fileOf([
+      finding({
+        file: `test/${key}.ts`,
+        what: `the header carries ${key}`,
+        example: `sha ${cited} is hard-coded`,
+        reason: `the log prints ${key}`,
+      }),
+    ]).findings;
+    const left = '[left out: a text that looks like a secret]';
+    assert.deepEqual(
+      [filed?.file, filed?.what, filed?.example, filed?.reason],
+      [left, left, left, left],
+    );
+    assert.equal(filed?.line, 13);
+    assert.equal(filed?.severity, 'major');
+    assert.equal(filed?.lens, 'diff/correctness');
+  });
+
+  it('gives a file the push scan finds nothing in, though the findings quote a key and a hash', () => {
+    const report = reportOf([
+      finding({ what: `the header carries ${key}` }),
+      finding({ example: `sha ${cited} is hard-coded` }),
+      finding({ what: 'a clean finding', refuted: true }),
+    ]);
+    const found = auditsScan('f'.repeat(40), 'Add the stocktake', {
+      [report.findingsPath]: report.findingsText,
+    });
+    assert.deepEqual(found, []);
+  });
+
+  it('keeps a finding that looks like no secret as the Stocktaker wrote it', () => {
+    const [filed] = fileOf([finding({ what: 'a wait with no deadline in src/a/b.ts' })]).findings;
+    assert.equal(filed?.what, 'a wait with no deadline in src/a/b.ts');
   });
 });
 

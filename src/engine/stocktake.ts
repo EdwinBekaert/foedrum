@@ -198,6 +198,23 @@ const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): st
 };
 
 /**
+ * A finding as the findings file holds it: each text a model wrote is a fixed line when it looks
+ * like a secret, since the push's scan of the commit reads it, and knows no commit of the
+ * repository the stocktake read.
+ */
+const filed = (finding: ReportFinding): ReportFinding => {
+  const clean = (text: string): string => withoutSecrets(text, '', () => false);
+  const { file, what, example, reason } = finding;
+  return {
+    ...finding,
+    file: clean(file),
+    what: clean(what),
+    example: clean(example),
+    reason: clean(reason),
+  };
+};
+
+/**
  * The report of a stocktake: the kept findings ranked worst first, a blocker before a major before a
  * minor and the surest first among those of a severity, for the comment on the Brewery issue; and
  * every finding, kept and refuted, in the findings file, in the folder of the repository and the
@@ -242,7 +259,8 @@ export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport =>
   if (more > 0) {
     comment += `\n\n${more} more findings, the less severe, are in \`${findingsPath}\`.`;
   }
-  const findingsText = `${JSON.stringify({ repo, commit: short, lenses, findings }, null, 2)}\n`;
+  const body = { repo, commit: short, lenses, findings: findings.map(filed) };
+  const findingsText = `${JSON.stringify(body, null, 2)}\n`;
   return { comment, folder, findingsPath, findingsText };
 };
 
