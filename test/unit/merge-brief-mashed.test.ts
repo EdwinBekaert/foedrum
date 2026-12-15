@@ -101,7 +101,7 @@ const { recipes } = loaded;
 
 const which: Question = {
   q: 'Which recipe brews #7? Suggested: porter: one small change',
-  options: ['porter', 'nip'],
+  options: ['porter', 'pint'],
   recommended: 'porter',
   whyBlocking: 'The recipe decides what runs next',
 };
@@ -783,8 +783,8 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     ]);
   });
 
-  it("finds the merged-check step of a batch mashed to nip, in nip's own steps: regression test", () => {
-    mashed('nip');
+  it("finds the merged-check step of a batch mashed to pint, in pint's own steps: regression test", () => {
+    mashed('pint');
     const found = log.state().batches.get(batchId);
     assert.ok(found);
     assert.equal(mergedCheckStep(recipes, loaded.checks, found)?.stepId, 'green');

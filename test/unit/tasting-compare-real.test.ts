@@ -844,11 +844,11 @@ describe('tasting-compare --real', () => {
         return text;
       };
 
-      it("the lens setup's Tasters are the lenses of the default nip recipe (ADR 0343)", () => {
-        const nip = readFileSync(join(root, 'defaults', 'recipes', 'nip.jsonc'), 'utf8');
+      it("the lens setup's Tasters are the lenses of the default pint recipe (ADR 0343)", () => {
+        const pint = readFileSync(join(root, 'defaults', 'recipes', 'pint.jsonc'), 'utf8');
         const named = (steps: ReturnType<typeof tasteOf>) =>
           steps.map((step) => ({ id: step.id, brewer: step.brewer, lens: step.lens }));
-        assert.deepEqual(named(tasteOf(lensRecipe())), named(tasteOf(nip)));
+        assert.deepEqual(named(tasteOf(lensRecipe())), named(tasteOf(pint)));
       });
 
       it("the lens setup's Tasters are real-nip's and design conformance", () => {
@@ -1647,7 +1647,7 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.equal(realRecipeOf('867-nip'), 'real-nip-shipped');
       const recipe = Recipe.parse(parseJsonc(files['recipes/real-nip-shipped.jsonc'] ?? ''));
       const { onFindings, ...taste } = stepOf(recipe, 'taste') as Record<string, unknown>;
-      const { onFindings: _, ...shipped } = stepOf(defaultRecipe('nip'), 'taste') as Record<
+      const { onFindings: _, ...shipped } = stepOf(defaultRecipe('pint'), 'taste') as Record<
         string,
         unknown
       >;
@@ -1677,7 +1677,7 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.equal(realRecipeOf('867-apart7'), 'real-nip-apart7');
       const recipe = Recipe.parse(parseJsonc(files['recipes/real-nip-apart7.jsonc'] ?? ''));
       const taste = stepOf(recipe, 'taste');
-      const shipped = stepOf(defaultRecipe('nip'), 'taste');
+      const shipped = stepOf(defaultRecipe('pint'), 'taste');
       assert.ok('parallel' in taste && 'parallel' in shipped);
       assert.deepEqual(taste.parallel, [
         ...shipped.parallel,

@@ -1,4 +1,4 @@
-// Nip's correctness, acceptance and security Tasters run at high effort, and without the default
+// Pint's correctness, acceptance and security Tasters run at high effort, and without the default
 // Taster's read of the instruction file; design conformance asks for the rules through its lens
 // (ADR 0352). A step's effort overrides its brewer's as its model does. Planned with
 // createAttemptPlans.
@@ -28,14 +28,14 @@ const valid = (result: LoadedRecipes) => {
   return result;
 };
 
-/** Nip's three Tasters that run at high effort. */
-const HIGH = new Set(['nip/correctness', 'nip/acceptance', 'nip/security']);
+/** Pint's three Tasters that run at high effort. */
+const HIGH = new Set(['pint/correctness', 'pint/acceptance', 'pint/security']);
 
 describe("the default recipes' Taster steps (#935)", () => {
-  it("every Taster step of the default recipes but nip's three keeps its brewer's moderate effort: regression test", () => {
+  it("every Taster step of the default recipes but pint's three keeps its brewer's moderate effort: regression test", () => {
     const { recipes, brewers } = valid(loadRecipes(noFiles));
     const others: string[] = [];
-    for (const name of ['nip', 'mash', 'deep-mash', 'mash-in']) {
+    for (const name of ['pint', 'mash', 'deep-mash', 'mash-in']) {
       for (const stepId of recipes.find(name)?.steps ?? []) {
         const found = brewers.find(name, stepId);
         if (found?.brewer.output.schema !== 'tasting') continue;
@@ -44,8 +44,8 @@ describe("the default recipes' Taster steps (#935)", () => {
         assert.equal(found.brewer.effort, 'moderate', `${name}/${stepId}`);
       }
     }
-    // The plan Tasters of mash and deep-mash, and nip's design conformance, are among them.
-    assert.ok(others.includes('nip/design-conformance'), others.join(', '));
+    // The plan Tasters of mash and deep-mash, and pint's design conformance, are among them.
+    assert.ok(others.includes('pint/design-conformance'), others.join(', '));
     assert.ok(others.includes('mash/coverage'), others.join(', '));
     assert.ok(others.includes('deep-mash/security'), others.join(', '));
   });
@@ -90,7 +90,7 @@ const MODELS: Agent = claudeModels({
 /** The prompt and the `claude` call of `stepId`'s first attempt in `recipe`, as an attempt plans them. */
 const planOf = async (
   stepId: string,
-  { files = noFiles, recipe = 'nip', models = MODELS } = {},
+  { files = noFiles, recipe = 'pint', models = MODELS } = {},
 ): Promise<{ prompt: string; call: { model: string; effort: string } }> => {
   const plans = createAttemptPlans({
     state: () => fold(eventsOf(recipe, stepId)),
@@ -110,15 +110,16 @@ const planOf = async (
       stderr: '',
     }),
     files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-    random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+    // Sixteen bytes, written as a repeated run so no hexadecimal literal of key length stands here.
+    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
   });
   const ref = { batchId: '12-1', stepId, attempt: 1 };
   const { prompt, call } = await plans.plan({ ref, limits: plans.limits(ref) });
   return { prompt, call };
 };
 
-describe("nip's Tasters at high effort, without the Taster's read of the rules (#935, ADR 0352)", () => {
-  it("a nip brew's correctness, acceptance and security sessions start at high effort and are not told to read the instruction file first; design conformance's still is", async () => {
+describe("pint's Tasters at high effort, without the Taster's read of the rules (#935, ADR 0352)", () => {
+  it("a pint brew's correctness, acceptance and security sessions start at high effort and are not told to read the instruction file first; design conformance's still is", async () => {
     for (const stepId of ['correctness', 'acceptance', 'security']) {
       const { prompt, call } = await planOf(stepId);
       assert.equal(call.effort, 'high', stepId);

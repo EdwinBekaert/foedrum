@@ -27,7 +27,7 @@ describe('the Flight scripts refuse what parseArgs refuses in one line (#1161)',
   });
 
   it('refuses an option it does not have with the text parseArgs gives', () => {
-    const args = ['--recipe', 'nip', '--speed', 'fast'];
+    const args = ['--recipe', 'pint', '--speed', 'fast'];
     assert.deepEqual(flightArgsOf(args), {
       kind: 'refused',
       message: thrownBy(args, FLIGHT_OPTIONS),
@@ -41,7 +41,7 @@ describe('the Flight scripts refuse what parseArgs refuses in one line (#1161)',
   });
 
   it('refuses a value given to a flag with the text parseArgs gives, not as a missing value', () => {
-    const args = ['--recipe', 'nip', '--dry-run=yes'];
+    const args = ['--recipe', 'pint', '--dry-run=yes'];
     const read = flightArgsOf(args);
     assert.deepEqual(read, { kind: 'refused', message: thrownBy(args, FLIGHT_OPTIONS) });
     assert.doesNotMatch(read.kind === 'refused' ? read.message : '', /needs a value/);

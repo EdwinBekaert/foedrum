@@ -86,7 +86,7 @@ describe("a default recipe's guidance (ADR 0375)", () => {
     const offered = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'nip'],
+      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'pint'],
     );
     for (const { name, description, guidance } of offered) {
       assert.match(description, /\S/, name);
@@ -98,13 +98,35 @@ describe("a default recipe's guidance (ADR 0375)", () => {
     }
   });
 
-  it("nip's guidance says it is not for a change that can reach a lot, however small", () => {
+  it("pint's guidance says it is not for a change that can reach a lot, however small", () => {
     const loaded = valid(loadRecipes(defaults()));
-    const nip = loaded.brewers.find('mash-in', 'innkeep')?.choices?.find((c) => c.name === 'nip');
-    const notWhen = nip?.guidance?.notWhen ?? assert.fail('nip has no guidance');
+    const pint = loaded.brewers.find('mash-in', 'innkeep')?.choices?.find((c) => c.name === 'pint');
+    const notWhen = pint?.guidance?.notWhen ?? assert.fail('pint has no guidance');
     assert.match(notWhen, /can reach a lot/);
     assert.match(notWhen, /however small/);
     assert.match(notWhen, /deep-brew/);
+  });
+
+  it("deep-brew's guidance names pint, the recipe it is compared with, and no recipe nip (ADR 0366)", () => {
+    const loaded = valid(loadRecipes(defaults()));
+    const choices = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
+    const deep = choices.find((c) => c.name === 'deep-brew')?.guidance;
+    assert.ok(deep !== undefined, 'deep-brew has no guidance');
+    assert.match(deep.notWhen, /\bpint\b/);
+    assert.match(deep.bestUsed, /\bpint\b/);
+    assert.doesNotMatch(`${deep.chooseWhen} ${deep.notWhen} ${deep.bestUsed}`, /\bnip\b/i);
+  });
+
+  it("infection-check's guidance sends an order that is not a report to pint or deep-brew, never to nip (ADR 0366)", () => {
+    const loaded = valid(loadRecipes(defaults()));
+    const choices = loaded.brewers.find('mash-in', 'innkeep')?.choices ?? [];
+    const guidance = choices.find((c) => c.name === 'infection-check')?.guidance;
+    assert.ok(guidance !== undefined, 'infection-check has no guidance');
+    assert.match(guidance.notWhen, /\bpint\b/);
+    assert.doesNotMatch(
+      `${guidance.chooseWhen} ${guidance.notWhen} ${guidance.bestUsed}`,
+      /\bnip\b/i,
+    );
   });
 });
 
@@ -116,7 +138,7 @@ describe("the recipes input carries each recipe's guidance (ADR 0375)", () => {
       text,
       /^- stout \(brew\): Brews a stout in one step and opens its pull request\.\n {2}Choose when: An order for a stout, poured in one repository\n {2}Not when: An order for a lager\n {2}Best used: With the stout named in the order\n/m,
     );
-    // Every recipe offered gets its three lines, nip's among them.
+    // Every recipe offered gets its three lines, pint's among them.
     assert.equal(text.match(/^ {2}Not when: /gm)?.length, 7, text);
   });
 });
@@ -153,8 +175,8 @@ describe("infection-check in the Innkeeper's recipes", () => {
     );
   });
 
-  it('is named by the notWhen of nip and of deep-brew, for such a report', () => {
-    assert.match(guidanceOf('nip').notWhen, /infection-check/);
+  it('is named by the notWhen of pint and of deep-brew, for such a report', () => {
+    assert.match(guidanceOf('pint').notWhen, /infection-check/);
     assert.match(guidanceOf('deep-brew').notWhen, /infection-check/);
   });
 });

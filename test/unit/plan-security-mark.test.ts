@@ -16,6 +16,7 @@ import { OutDocFrontmatter, readOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc, planOf } from '../../src/schemas/plan.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 const at = '2026-11-05T10:00:00.000Z';
 const securityMark = "the issue's title reaches the file path the writer saves to";
@@ -28,7 +29,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   doneWhen: 'the writer saves the page',
   touches: [{ path: 'src/writer.ts' }],
   dependencies: [],
-  recipe: 'nip',
+  recipe: 'pint',
   why: 'a test pins it',
   ready: true,
   ...more,
@@ -77,13 +78,10 @@ const brewers = () => {
   return loaded.brewers;
 };
 
-const instructionsOf = (stepId: string, recipe = 'nip'): string => {
-  const found = brewers().find(recipe, stepId);
-  assert.ok(found);
-  return found.instructions;
-};
+/** The instructions of the shipped brewer `name`, read from its file and not through a recipe's step. */
+const instructionsOf = (name: string): string => shippedBrewer(name).instructions;
 
-/** The prompt of step `stepId` of batch 12-1, Nip's, a sub-order of `plan`'s entry `writer`. */
+/** The prompt of step `stepId` of batch 12-1, Pint's, a sub-order of `plan`'s entry `writer`. */
 const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
   const ref = { batchId: '12-1', stepId, attempt: 1 };
   const path = join('/work', `${stepId}-1`);
@@ -96,7 +94,7 @@ const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
       parentBatchId: '7-1',
       plan: origin,
     }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'label' }),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
     eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
@@ -143,7 +141,7 @@ describe('a sub-order without a security mark (ADR 0322)', () => {
       '',
       '- Builds in acme/api: one writer, about 120 lines',
       '- Done when: the writer saves the page',
-      '- Recipe `nip`: a test pins it',
+      '- Recipe `pint`: a test pins it',
     ];
     const touches = [
       '',
@@ -212,7 +210,7 @@ describe("a sub-order's security mark (ADR 0322)", () => {
       const shown = /\n- Done when: (.*)\n/.exec(text)?.[1];
       assert.ok(shown);
       assert.ok(!shown.includes('@team'));
-      assert.ok(text.includes(`\n- Recipe \`nip\`: a test pins it\n- Security: ${shown}\n`), text);
+      assert.ok(text.includes(`\n- Recipe \`pint\`: a test pins it\n- Security: ${shown}\n`), text);
     }
   });
 
@@ -243,15 +241,18 @@ describe("a sub-order's security mark (ADR 0322)", () => {
   });
 
   it("the Gauger's prompt says to pin the mark in a test", () => {
-    assert.match(instructionsOf('gauge'), /`Security` line[^\n]*pin what the mark names in a test/);
+    assert.match(
+      instructionsOf('gauger'),
+      /`Security` line[^\n]*pin what the mark names in a test/,
+    );
   });
 
   it("the Cellarman's prompt says to hold what the mark names in its code", () => {
-    assert.match(instructionsOf('implement'), /`Security` line[^\n]*hold what the mark names/);
+    assert.match(instructionsOf('cellarman'), /`Security` line[^\n]*hold what the mark names/);
   });
 
   it("the Brewmaster's prompt marks a sub-order by the plan lens's list", () => {
-    const bullet = /^- \*\*A security mark\.\*\*.*$/m.exec(instructionsOf('plan', 'mash'))?.[0];
+    const bullet = /^- \*\*A security mark\.\*\*.*$/m.exec(instructionsOf('brewmaster'))?.[0];
     assert.ok(bullet);
     for (const item of ['command', 'model', 'file path', 'token', 'dependency', '`securityMark`']) {
       assert.ok(bullet.includes(item), item);

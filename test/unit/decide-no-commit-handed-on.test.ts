@@ -1,7 +1,7 @@
 // The step after a code round that committed nothing, when a Gauger's round came between it and the
 // Taster whose findings sent it: the Cellarman's worktree starts at the commit
 // the Gauger made, so a tip equal to its start is not the tree the Taster read. Played through
-// `decide` on the default nip recipe.
+// `decide` on the default pint recipe.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -39,7 +39,7 @@ const head: Event[] = [
     order: { issue: 100 },
     routeBy: '2026-12-31T00:00:00.000Z',
   }),
-  recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'a small change' }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'a small change' }),
 ];
 
 /** The Cellarman, the Finer and green, then the four Tasters of which only acceptance found something. */
