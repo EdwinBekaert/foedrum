@@ -4,113 +4,24 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Key, RunRecord } from '../../scripts/tasting-compare/core.ts';
 import {
   type MeasuredText,
   measureText,
   type TextComparison,
-  type TextComparisonCall,
-  type TextVersion,
 } from '../../scripts/tasting-compare/text.ts';
-
-/** The keys of three cases: two of the correctness lens's, one of the acceptance lens's. */
-const STALE: Key = {
-  defects: [
-    {
-      id: 'stale-fix-list',
-      lens: 'diff/correctness',
-      file: 'src/engine/route.ts',
-      lines: [[10, 12]],
-      what: 'a skipped route step leaves a stale fix list',
-    },
-    {
-      id: 'listed-twice',
-      lens: 'diff/correctness',
-      file: 'src/engine/brief.ts',
-      lines: [[5, 9]],
-      what: 'an ignored finding is listed twice',
-    },
-  ],
-};
-const REFUSAL: Key = {
-  defects: [
-    {
-      id: 'wrong-refusal',
-      lens: 'diff/acceptance',
-      file: 'src/cli/answer.ts',
-      lines: [[40, 44]],
-      what: 'the wrong refusal',
-    },
-  ],
-};
-const KEYS = { 'stale-list': STALE, 'answer-refusal': REFUSAL };
-
-const CORRECTNESS = 'defaults/lenses/diff/correctness.md';
-const ACCEPTANCE = 'defaults/lenses/diff/acceptance.md';
-
-const finding = (file: string, line: number) => ({
-  file,
-  line,
-  severity: 'major' as const,
-  why: `a finding at ${file}:${line}`,
-  introduced: true,
-  confidence: 0.9,
-});
-/** One finding on each of the defects of the keys above. */
-const ROUTE = finding('src/engine/route.ts', 11);
-const BRIEF = finding('src/engine/brief.ts', 6);
-const ANSWER = finding('src/cli/answer.ts', 41);
-
-type Places = ReturnType<typeof finding>[];
-/** What each version's Tasters found, per case and run (run 1 first). */
-type Script = Record<TextVersion, Record<string, Places[]>>;
-
-const run = (setup: string, number: number, findings: Places): RunRecord<string> => ({
-  setup,
-  run: number,
-  ended: 'on_tap',
-  wallMs: 60_000,
-  attempts: [
-    {
-      stepId: 'taste',
-      lenses: ['diff/correctness', 'diff/acceptance'],
-      failure: undefined,
-      findings,
-      usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 1000, cacheWriteTokens: 300 },
-      turns: 5,
-      durationMs: 30_000,
-      models: ['claude-opus-5-5'],
-    },
-  ],
-});
-
-/** A tasting comparison that plays `script` and keeps the calls it got. */
-const fake = (script: Script) => {
-  const calls: TextComparisonCall[] = [];
-  const compare: TextComparison = async (call) => {
-    calls.push(call);
-    return call.cases.flatMap((name) =>
-      Array.from({ length: call.runs }, (_, n) =>
-        run(name, n + 1, script[call.version][name]?.[n] ?? []),
-      ),
-    );
-  };
-  return { compare, calls };
-};
-
-const NEVER: Script = { old: {}, new: {} };
-
-/**
- * The old text finds 1, 1 and 0 defects in its three runs; the new finds 2, 1 and 2, and never the
- * defect of answer-refusal.
- */
-const IMPROVED: Script = {
-  old: { 'stale-list': [[ROUTE], [ROUTE], []], 'answer-refusal': [[], [], []] },
-  new: {
-    'stale-list': [[ROUTE, BRIEF], [ROUTE], [ROUTE, BRIEF]],
-    'answer-refusal': [[], [], []],
-  },
-};
+import {
+  ACCEPTANCE,
+  ANSWER,
+  BRIEF,
+  CORRECTNESS,
+  fake,
+  IMPROVED,
+  KEYS,
+  NEVER,
+  ROUTE,
+  run,
+  type Script,
+} from '../helpers/text-comparison.ts';
 
 const input = (changed: readonly string[], more: { before?: MeasuredText } = {}) => ({
   changed,
