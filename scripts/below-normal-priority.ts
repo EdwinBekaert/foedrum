@@ -15,8 +15,8 @@ export interface PriorityOptions {
 
 const { PRIORITY_BELOW_NORMAL } = constants.priority;
 
-// Outside CI and a Foedrum check, sets below normal unless the process already runs at that or lower (a higher
-// number); raising it would need privileges. A refusal leaves the priority as it was: a test run
+// Outside CI and a Foedrum check, sets below normal unless the process already runs at that or
+// lower (a higher number); raising it would need privileges. A refusal leaves the priority as it was: a test run
 // at normal priority is slower for the desktop, not wrong.
 export const lowerPriority = ({ env, getPriority, setPriority }: PriorityOptions): void => {
   if (env.CI !== undefined && env.CI !== '') return;
