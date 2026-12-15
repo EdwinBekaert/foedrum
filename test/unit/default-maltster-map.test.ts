@@ -103,7 +103,7 @@ const pintSteps = (more: Record<string, readonly Behaviour[]> = {}) => ({
   ...more,
 });
 
-describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395)', () => {
+describe('the default Pint and Deep-brew map the code before the Gauger (ADR 0395)', () => {
   it('pint runs the map step after the survey check and before the Gauger', async () => {
     const started = await brew('pint', pintSteps());
     assert.deepEqual(started.slice(0, 4), ['survey', 'survey-check', 'map', 'gauge']);
@@ -126,13 +126,17 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
     assert.deepEqual(started.slice(0, 2), ['map', 'implement']);
   });
 
-  it("pint's map step runs the Maltster's map brewer, read-only on the task tree", () => {
+  it("pint's map step runs the Maltster's map brewer on the light model", () => {
     const found = loaded().brewers.find('pint', 'map') ?? assert.fail('pint has no map step');
     assert.equal(found.brewer.name, 'maltster-map');
-    assert.equal(found.brewer.access, 'read');
     assert.equal(found.brewer.model, 'light');
-    assert.equal(found.brewer.output.doc, 'map.md');
-    assert.equal(found.brewer.produces, 'report');
+  });
+
+  it("the Maltster's map brewer is read-only on the task tree and writes map.md as a report", () => {
+    const { brewer } = shippedBrewer('maltster-map');
+    assert.equal(brewer.access, 'read');
+    assert.equal(brewer.output.doc, 'map.md');
+    assert.equal(brewer.produces, 'report');
   });
 
   it("accepts a map out doc that holds only the contract's fields, its map in the body", () => {
@@ -146,7 +150,7 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
     assert.equal(schema.safeParse({ summary: 'Mapped greet', assumptions: [] }).success, false);
   });
 
-  it("deep-brew's map step runs the same Maltster's map brewer as nip's", () => {
+  it("deep-brew's map step runs the same Maltster's map brewer as pint's", () => {
     const found = loaded().brewers.find('deep-brew', 'map') ?? assert.fail('no map step');
     assert.equal(found.brewer.name, 'maltster-map');
     assert.equal(found.brewer.access, 'read');
