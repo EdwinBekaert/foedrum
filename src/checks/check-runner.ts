@@ -409,14 +409,17 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
-  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round.
-  // An attempt that read no result (the comparison failed, the step was cancelled) leaves it for the
-  // retry; any other end forgets it, so a later round measures the text as it is then (ADR 1770).
-  const sentBack = new Map<string, MeasuredText>();
+  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round,
+  // with the first attempt of the run it was made in. An attempt that read no result (the comparison
+  // failed, the step was cancelled) leaves it for the retry; any other end forgets it, and so does
+  // the first attempt of a later run (a rewind or a recipe choice), so that run measures the text as
+  // it is then (ADR 1770).
+  const sentBack = new Map<string, { measuring: MeasuredText; runStart: number }>();
 
   /** One attempt of a measuring step: no command of the repository's runs. */
   const measure = async (
-    batchId: string,
+    batch: Batch,
+    stepId: string,
     worktree: TreeIn,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
@@ -426,15 +429,17 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         'this Foedrum has no tasting comparison wired to measure text a model reads with',
       );
     }
+    const runStart = batch.runStarts?.[stepId] ?? 1;
+    const kept = sentBack.get(batch.id);
     const { ending, measuring } = await options.textMeasure(
       worktree,
-      sentBack.get(batchId),
+      kept?.runStart === runStart ? kept.measuring : undefined,
       signal,
     );
     if (ending.kind === 'failed' && measuring?.kind === 'measured') {
-      sentBack.set(batchId, measuring);
-    } else if (measuring !== undefined) {
-      sentBack.delete(batchId);
+      sentBack.set(batch.id, { measuring, runStart });
+    } else if (measuring !== undefined || kept?.runStart !== runStart) {
+      sentBack.delete(batch.id);
     }
     return { ending };
   };
@@ -454,7 +459,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const refs = checks.find(recipe, stepId);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
-    if (checks.measures?.(recipe, stepId) === true) return measure(batchId, worktree, signal);
+    if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
     // found the map fresh, or kept by the Brewery.
