@@ -14,6 +14,7 @@ import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
+import type { ProofShelf } from './proof.ts';
 import type { Recipe, RecipeAction, Recipes } from './recipes.ts';
 import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
@@ -43,6 +44,8 @@ export interface RackActionsOptions {
   state(): State;
   store: Pick<EventStore, 'forget'>;
   shelf: ArchiveShelf;
+  /** The Lab tech's proof branch, whose folders go with the archive's. */
+  proof: ProofShelf;
   /** Whether an issue is open, closed or gone, read once per issue in each run. */
   issueState(
     repo: string,
@@ -148,7 +151,7 @@ export const finishedGroups = (state: State, now: Date): Batch[][] => {
 
 /** Rack's actions, for the driver: one effect per attempt, which does the step's work. */
 export const rackActions = (options: RackActionsOptions): DriverActions => {
-  const { brewery, recipes, state, store, shelf, issueState, temporary, clock } = options;
+  const { brewery, recipes, state, store, shelf, proof, issueState, temporary, clock } = options;
   const { files = NODE_FILES } = options;
 
   const olderThanOf = (ref: AttemptRef): number => {
@@ -209,7 +212,12 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
     const old = (await shelf.dates())
       .filter((date) => Date.parse(`${date}T00:00:00Z`) + DAY_MS <= until)
       .sort();
-    if (old.length > 0) await shelf.drop(old);
+    if (old.length > 0) {
+      // The proof first: its batches are found in the archive folders, and a crash between the two
+      // leaves both for the next run.
+      await proof.drop(old);
+      await shelf.drop(old);
+    }
     return old;
   };
 

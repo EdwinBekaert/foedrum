@@ -111,6 +111,9 @@ const throughSh = (line: string) => ['/bin/sh', '-c', line];
 /** Where Linux keeps the resolver's address list, often a link into /run. */
 const RESOLV_CONF = '/etc/resolv.conf';
 
+/** Where systemd-resolved lists its real upstream servers, behind the stub /etc/resolv.conf names. */
+const SYSTEMD_RESOLV_CONF = '/run/systemd/resolve/resolv.conf';
+
 /**
  * The descriptors a setup's bwrap gets: it writes its child's pid to the first, its
  * child waits for a byte on the second, and it reads the resolver's file from the third.
@@ -311,6 +314,11 @@ export interface SandboxedChecksOptions {
    * the setup's resolver; default read from the file.
    */
   readResolvConf?: () => string | undefined;
+  /**
+   * systemd-resolved's /run/systemd/resolve/resolv.conf, which lists its upstream servers, or
+   * undefined when it cannot be read; default read from the file.
+   */
+  readSystemdResolvConf?: () => string | undefined;
 }
 
 /** The user-mode network stacks a Linux setup's namespace gets the network from. */
@@ -329,21 +337,60 @@ export const readResolvConfFile = (path = RESOLV_CONF): string | undefined => {
   }
 };
 
+/** The addresses of a resolver file's `nameserver` lines, in order. */
+const nameserversOf = (text: string): string[] =>
+  Array.from(
+    (text.startsWith(BOM) ? text.slice(BOM.length) : text).matchAll(/^nameserver[ \t]+(\S+)/gm),
+    ([, address = '']) => address,
+  );
+
+const isLoopbackV4 = (address: string): boolean => isIPv4(address) && address.startsWith('127.');
+
+/**
+ * The upstream server pasta must forward the setup's resolver to, through `--dns-host`, or
+ * undefined when it needs none: when every nameserver of /etc/resolv.conf is a loopback address
+ * (systemd-resolved's stub), which pasta cannot forward to, the first IPv4 server off the loopback
+ * that systemd-resolved's own file lists (ADR 1889).
+ */
+export const pastaUpstream = (
+  resolvConf: string | undefined,
+  systemdConf: string | undefined,
+): string | undefined => {
+  if (resolvConf === undefined || systemdConf === undefined) return undefined;
+  const hosts = nameserversOf(resolvConf);
+  if (hosts.length === 0 || !hosts.every(isLoopbackV4)) return undefined;
+  return nameserversOf(systemdConf).find((address) => isIPv4(address) && !isLoopbackV4(address));
+};
+
+/** How long pasta has to print its help. */
+const PASTA_HELP_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether what `pasta --help` printed (on stdout, or on stderr as older pasta does) names
+ * `--dns-host`: pasta takes it only from its snapshot of 2024-10-30, and an older one stops at the
+ * unknown option.
+ */
+export const namesDnsHost = (help: ExecResult): boolean => /--dns-host(?![\w-])/.test(help.output);
+
 /**
  * Why pasta has no resolver to forward a setup's 10.0.2.3 to, or undefined when it has one: it
  * forwards to the first nameserver of the host's /etc/resolv.conf, which must be an IPv4 address
- * since pasta runs with `-4`, and a loopback one, such as systemd-resolved's stub, gave it none.
- * `resolvConf` is undefined when the file cannot be read.
+ * since pasta runs with `-4`, and a loopback one, such as systemd-resolved's stub, gave it none
+ * unless `pastaUpstream` names one. `resolvConf` and `systemdConf` are undefined when their file
+ * cannot be read.
  */
-export const pastaResolverGap = (resolvConf: string | undefined): string | undefined => {
+export const pastaResolverGap = (
+  resolvConf: string | undefined,
+  systemdConf: string | undefined,
+): string | undefined => {
+  if (pastaUpstream(resolvConf, systemdConf) !== undefined) return undefined;
   if (resolvConf === undefined) return `${RESOLV_CONF} cannot be read`;
-  const text = resolvConf.startsWith(BOM) ? resolvConf.slice(BOM.length) : resolvConf;
-  const first = /^nameserver[ \t]+(\S+)/m.exec(text)?.[1];
+  const first = nameserversOf(resolvConf)[0];
   if (first === undefined) return `${RESOLV_CONF} names no nameserver`;
   if (!isIPv4(first)) {
     return `${RESOLV_CONF}'s first nameserver ${first} is not an IPv4 address`;
   }
-  return first.startsWith('127.')
+  return isLoopbackV4(first)
     ? `${RESOLV_CONF}'s first nameserver ${first} is a loopback address`
     : undefined;
 };
@@ -356,8 +403,9 @@ export const pastaResolverGap = (resolvConf: string | undefined): string | undef
 export const setupStack = (
   found: Readonly<Record<NetworkStackTool, boolean>>,
   resolvConf: string | undefined,
+  systemdConf: string | undefined,
 ): NetworkStackTool | undefined => {
-  if (found.pasta && pastaResolverGap(resolvConf) === undefined) return 'pasta';
+  if (found.pasta && pastaResolverGap(resolvConf, systemdConf) === undefined) return 'pasta';
   if (found.slirp4netns) return 'slirp4netns';
   return found.pasta ? 'pasta' : undefined;
 };
@@ -402,8 +450,15 @@ const lostLoopbackRace = (result: ExecResult): boolean =>
 /** What bwrap said, without the ADR `unstarted` added. */
 const bwrapSaid = (result: ExecResult): string => result.stderr.replace(/ \(ADR \d{4}\)\n$/, '');
 
+/** A network stack to start: its name, its path and, for pasta, the upstream server it forwards to. */
+interface SetupStack {
+  tool: NetworkStackTool;
+  path: string;
+  upstream?: string | undefined;
+}
+
 /** The arguments that attach a stack to the namespace of `pid`, closed to the host. */
-const stackArgs = (tool: NetworkStackTool, pid: number): string[] => {
+const stackArgs = ({ tool, upstream }: SetupStack, pid: number): string[] => {
   switch (tool) {
     case 'pasta':
       // No gateway mapped to the host's loopback, and no port forwarded either way.
@@ -412,6 +467,7 @@ const stackArgs = (tool: NetworkStackTool, pid: number): string[] => {
         ...['-a', NAMESPACE_ADDRESS, '-n', '24', '-g', NAMESPACE_GATEWAY, '--no-map-gw'],
         ...['-t', 'none', '-u', 'none', '-T', 'none', '-U', 'none'],
         ...['--dns-forward', NAMESPACE_DNS],
+        ...(upstream === undefined ? [] : ['--dns-host', upstream]),
         String(pid),
       ];
     case 'slirp4netns':
@@ -476,11 +532,11 @@ const stackFailure = (tool: NetworkStackTool, result: ExecResult): string => {
  */
 const startStack = (
   exec: ExecProcess,
-  stack: { tool: NetworkStackTool; path: string },
+  stack: SetupStack,
   pid: number,
   call: ExecOptions,
 ): { up: Promise<ExecResult | undefined>; ended: Promise<ExecResult> } => {
-  const args = stackArgs(stack.tool, pid);
+  const args = stackArgs(stack, pid);
   const options: ExecOptions = {
     cwd: call.cwd,
     env: call.env,
@@ -515,7 +571,7 @@ const NO_PID = 'bwrap gave no child pid on its --info-fd';
 const inOwnNamespace = async (
   exec: ExecProcess,
   bwrap: string,
-  stack: { tool: NetworkStackTool; path: string },
+  stack: SetupStack,
   args: string[],
   call: ExecOptions,
 ): Promise<ExecResult> => {
@@ -596,6 +652,8 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
   const findStackTool =
     options.findStackTool ?? ((tool: NetworkStackTool) => resolveExecutable(tool, { platform }));
   const readResolvConf = options.readResolvConf ?? readResolvConfFile;
+  const readSystemdResolvConf =
+    options.readSystemdResolvConf ?? (() => readResolvConfFile(SYSTEMD_RESOLV_CONF));
   const now = options.now ?? Date.now;
   const hasSandboxExec =
     options.hasSandboxExec ?? (() => resolveExecutable(SANDBOX_EXEC, { platform }) !== undefined);
@@ -634,10 +692,22 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
         );
       }
       const found = { pasta: findStackTool('pasta'), slirp4netns: findStackTool('slirp4netns') };
+      const resolvConf = found.pasta === undefined ? undefined : readResolvConf();
+      let systemdConf = found.pasta === undefined ? undefined : readSystemdResolvConf();
+      if (found.pasta !== undefined && pastaUpstream(resolvConf, systemdConf) !== undefined) {
+        const help = await exec(found.pasta, ['--help'], {
+          cwd: call.cwd,
+          timeoutMs: PASTA_HELP_TIMEOUT_MS,
+        });
+        // An older pasta cannot take the upstream: as where none is named.
+        if (!namesDnsHost(help)) systemdConf = undefined;
+      }
       const tool = setupStack(
         { pasta: found.pasta !== undefined, slirp4netns: found.slirp4netns !== undefined },
-        found.pasta === undefined ? undefined : readResolvConf(),
+        resolvConf,
+        systemdConf,
       );
+      const upstream = pastaUpstream(resolvConf, systemdConf);
       const path = tool === undefined ? undefined : found[tool];
       if (tool === undefined || path === undefined) {
         return unstarted(
@@ -648,7 +718,7 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       const resolver = resolverIn(realPath);
       const args = bwrapArgs(paths, file, { network, resolver });
       const run = (timeoutMs = call.timeoutMs) =>
-        inOwnNamespace(exec, bwrap, { tool, path }, args, { ...call, timeoutMs });
+        inOwnNamespace(exec, bwrap, { tool, path, upstream }, args, { ...call, timeoutMs });
       const started = now();
       const first = await run();
       if (!lostLoopbackRace(first)) return first;

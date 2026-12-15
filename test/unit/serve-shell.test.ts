@@ -119,6 +119,9 @@ describe('serveShell', () => {
           findBwrap: () => '/usr/bin/bwrap',
           // The setup's user-mode network stack, never looked up on this machine.
           findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+          // Never the host's resolver files: behind a stub, pasta would be asked its help first.
+          readResolvConf: () => 'nameserver 192.168.1.1\n',
+          readSystemdResolvConf: () => undefined,
           realPath: (path: string) => path,
           gitDirOf: () => repository,
           borrowedOf: () => [store],
@@ -151,6 +154,9 @@ describe('serveShell', () => {
       platform: 'linux' as const,
       findBwrap: () => '/usr/bin/bwrap',
       findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+      // Never the host's resolver files: behind a stub, pasta would be asked its help first.
+      readResolvConf: () => 'nameserver 192.168.1.1\n',
+      readSystemdResolvConf: () => undefined,
       realPath: (path: string) => path,
       gitDirOf: () => undefined,
       home: '/home/brewer',
@@ -187,6 +193,9 @@ describe('serveShell', () => {
       platform: 'linux' as const,
       findBwrap: () => '/usr/bin/bwrap',
       findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+      // Never the host's resolver files: behind a stub, pasta would be asked its help first.
+      readResolvConf: () => 'nameserver 192.168.1.1\n',
+      readSystemdResolvConf: () => undefined,
       realPath: (path: string) => path,
       gitDirOf: () => undefined,
       home: '/home/brewer',

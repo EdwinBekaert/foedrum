@@ -37,6 +37,7 @@ const others = {
   brett: 60,
   cropper: 60,
   innkeeper: 30,
+  'lab-tech': 60,
   'maltster-map': 60,
   'maltster-survey': 60,
   'microbiologist-validate': 60,
