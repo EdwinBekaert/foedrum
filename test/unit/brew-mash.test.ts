@@ -336,7 +336,7 @@ describe('runBrew', () => {
     });
 
     const refusals: [string, Parameters<typeof mashSetup>[0], string][] = [
-      ['without mash-in', { only: 'stout', keep: 'nip' }, 'the Brewery has no recipe mash-in'],
+      ['without mash-in', { only: 'stout', keep: 'pint' }, 'the Brewery has no recipe mash-in'],
       [
         'with no recipe to offer',
         { only: 'none' },

@@ -25,7 +25,7 @@ const tasterPrompt = (recipe: string): string => {
   );
 };
 
-const RECIPES = ['deep-brew', 'nip'] as const;
+const RECIPES = ['deep-brew', 'pint'] as const;
 
 // A failed `assert.match` prints the whole text it searched. A prompt holds the lens's own words,
 // among them "a missing file, import or compile error", which the red proof would take for a load

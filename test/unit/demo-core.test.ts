@@ -156,14 +156,14 @@ describe('the demo Brewery', () => {
     assert.ok((gauger?.maxAttempts ?? 1) >= 2, JSON.stringify(gauger));
   });
 
-  it("holds a recipe of Nip's steps with its taste step a parallel group of four lens steps (ADR 0168, ADR 0343)", () => {
+  it("holds a recipe of Pint's steps with its taste step a parallel group of four lens steps (ADR 0168, ADR 0343)", () => {
     const { files } = demo();
     const recipe = parseJsonc(files['recipes/nip-parallel.jsonc'] ?? '{}') as {
       name?: string;
       steps?: unknown[];
     };
-    const nip = parseJsonc(
-      readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8'),
+    const pint = parseJsonc(
+      readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8'),
     ) as {
       steps: { id?: string }[];
     };
@@ -180,7 +180,7 @@ describe('the demo Brewery', () => {
     const mutants = brewerStep('mutants', 'brett', { model: 'standard', effort: 'moderate' });
     assert.deepStrictEqual(
       recipe.steps,
-      nip.steps.flatMap((step) => (step.id === 'taste' ? [group, mutants] : [step])),
+      pint.steps.flatMap((step) => (step.id === 'taste' ? [group, mutants] : [step])),
     );
   });
 
@@ -193,8 +193,8 @@ describe('the demo Brewery', () => {
     for (const child of children) {
       assert.equal(ready.setup.brewers.find('nip-parallel', child)?.brewer.name, 'taster', child);
     }
-    // Nip in Foedrum's defaults keeps its own group of four lenses.
-    assert.deepStrictEqual(ready.setup.recipes.find('nip')?.children('taste'), [
+    // Pint in Foedrum's defaults keeps its own group of four lenses.
+    assert.deepStrictEqual(ready.setup.recipes.find('pint')?.children('taste'), [
       'correctness',
       'acceptance',
       'security',

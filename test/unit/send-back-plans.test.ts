@@ -71,7 +71,7 @@ const orderedIn = (parentBatchId?: string): Event[] => [
     routeBy: '2026-10-18T14:00:00.000Z',
     ...(parentBatchId === undefined ? {} : { parentBatchId }),
   }),
-  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'l' }),
   // The Maltster's map, which the Gauger, Cellarman and the Finer read.
   ...started('map', gaugeStart),
   eventBuilders['step.finished']({

@@ -1,6 +1,6 @@
 // A sub-order the approved plan marks `"testFirst": false` (ADR 0371): its batch skips its recipe's
 // test-first steps, with the plan's reason; one without the field, and an order that is no
-// sub-order, run their recipe's own. Nip's steps come from Foedrum's defaults. Nothing reaches a
+// sub-order, run their recipe's own. Pint's steps come from Foedrum's defaults. Nothing reaches a
 // model or GitHub.
 
 import assert from 'node:assert/strict';
@@ -27,7 +27,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   doneWhen: 'the help text reads as the order asks',
   touches: [{ path: 'src/help.ts' }],
   dependencies: [],
-  recipe: 'nip',
+  recipe: 'pint',
   why: 'a small change in one repository',
   ready: true,
   ...more,
@@ -110,11 +110,11 @@ const context = (): Context => {
   };
 };
 
-/** What routing batch 12-1 to Nip records after `events`: each event's type and step. */
+/** What routing batch 12-1 to Pint records after `events`: each event's type and step. */
 const routed = (events: Event[]) => {
   const decision = decide(
     fold(events),
-    { kind: 'route', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+    { kind: 'route', batchId: '12-1', recipe: 'pint', reason: 'label', source: 'label' },
     context(),
   );
   assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
@@ -266,7 +266,7 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
   it('the plan comment and the plan entry say its batch skips the test-first steps', () => {
     const plan = done(subOrder('help', { testFirst: false, testFirstOff: reason }));
     const line =
-      "- Recipe `nip`: a small change in one repository; test-first off, so its batch skips its recipe's test-first steps: it only rewords the help text";
+      "- Recipe `pint`: a small change in one repository; test-first off, so its batch skips its recipe's test-first steps: it only rewords the help text";
     const report = planOf(plan);
     assert.ok(report);
     const rendered = renderPlan('7-1', 'plan', report);

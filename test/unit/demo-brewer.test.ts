@@ -411,6 +411,21 @@ describe('the demo brewers', () => {
     );
   });
 
+  it("name the shipped recipe pint in each sub-order of the Brewmaster's plan, in the plan and in its corrected one", () => {
+    const rounds = DEMO_SCRIPT.plan ?? [];
+    assert.equal(rounds.length, 2);
+    for (const round of rounds) {
+      const doc = round.doc as { subOrders?: { id?: string; recipe?: string }[] };
+      assert.deepStrictEqual(
+        doc.subOrders?.map((entry) => [entry.id, entry.recipe]),
+        [
+          ['languages', 'pint'],
+          ['readme', 'pint'],
+        ],
+      );
+    }
+  });
+
   it('fail the attempt, not the tick, when git cannot commit, and do not crash', async () => {
     const { runner, log } = brewers('crash', {}, 128);
     const { ending } = await runner.start(start).ended;

@@ -1,4 +1,4 @@
-// The default Blender and its step in Nip and Deep-brew: one job, to conclude the merge in
+// The default Blender and its step in Pint and Deep-brew: one job, to conclude the merge in
 // progress with the fewest changed lines (ADR 1402).
 
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import type { Batch } from '../../src/engine/fold.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 // A Brewery with no files of its own: only Foedrum's defaults load.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -34,7 +35,7 @@ describe('the default Blender (#1402)', () => {
     return found;
   };
 
-  for (const recipe of ['nip', 'deep-brew']) {
+  for (const recipe of ['pint', 'deep-brew']) {
     it(`is the brewer of ${recipe}'s blend step, on the strong model`, () => {
       const { brewer } = blender(recipe);
       assert.equal(brewer.name, 'blender');
@@ -43,7 +44,7 @@ describe('the default Blender (#1402)', () => {
   }
 
   it('writes commits in the task tree, and its attempt is checked for the older tests as the Cellarman does', () => {
-    const { brewer } = blender('nip');
+    const { brewer } = shippedBrewer('blender');
     assert.equal(brewer.produces, 'commits');
     assert.equal(brewer.access, 'write');
     assert.equal(brewer.tree, 'task');
@@ -54,7 +55,7 @@ describe('the default Blender (#1402)', () => {
   });
 
   it('gets the order and the route input, and no map, plan entry, tests, release, house rules or test-changed input', () => {
-    const { brewer } = blender('nip');
+    const { brewer } = shippedBrewer('blender');
     assert.deepEqual(
       brewer.inputs.map(({ name }) => name),
       ['order'],
@@ -63,7 +64,7 @@ describe('the default Blender (#1402)', () => {
   });
 
   it('says its one job: conclude the merge in progress, git add and git commit, never abort it', () => {
-    const { instructions } = blender('nip');
+    const { instructions } = shippedBrewer('blender');
     assert.match(instructions, /\{order\}/);
     assert.match(instructions, /fewest/i);
     assert.match(instructions, /git add/);
@@ -72,21 +73,21 @@ describe('the default Blender (#1402)', () => {
   });
 
   it('keeps both sides of each conflicting hunk, and writes no refactor, new code or new test', () => {
-    const { instructions } = blender('nip');
+    const { instructions } = shippedBrewer('blender');
     assert.match(instructions, /both sides/i);
     assert.match(instructions, /refactor/i);
     assert.match(instructions, /new test/i);
   });
 
   it("ends blocked with findings, naming the hunk and why, when a hunk cannot be combined without rewriting the batch's logic", () => {
-    const { instructions } = blender('nip');
+    const { instructions } = shippedBrewer('blender');
     assert.match(instructions, /"blockerKind": "findings"/);
     assert.match(instructions, /hunk/i);
     assert.match(instructions, /rewrit/i);
   });
 
   it('resolves a conflicting test file in the merge commit, which the tests guard does not read (ADR 0485)', () => {
-    const { instructions } = blender('nip');
+    const { instructions } = shippedBrewer('blender');
     assert.match(instructions, /test file/i);
     assert.match(instructions, /merge commit/i);
   });
@@ -106,7 +107,7 @@ describe('the Blender step of Nip and deep-brew (#1402)', () => {
     return found;
   };
 
-  for (const name of ['nip', 'deep-brew']) {
+  for (const name of ['pint', 'deep-brew']) {
     it(`${name} has the blend step right before green, passed over in the normal order`, () => {
       const steps = recipe(name).steps;
       assert.equal(steps.indexOf('green'), steps.indexOf('blend') + 1, steps.join(', '));
@@ -139,11 +140,7 @@ describe('the Blender step of Nip and deep-brew (#1402)', () => {
 });
 
 describe('the default Cellarman after the Blender takes the merge over (#1402)', () => {
-  const cellarman = () => {
-    const found = valid(loadRecipes(noFiles)).brewers.find('nip', 'implement');
-    assert.ok(found !== undefined, 'nip has no implement step');
-    return found;
-  };
+  const cellarman = () => shippedBrewer('cellarman');
 
   it('has no instruction about a conflict or a merge in its prompt', () => {
     const { instructions } = cellarman();
