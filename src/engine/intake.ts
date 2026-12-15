@@ -473,6 +473,7 @@ export const recordEndsOf = async (
     tracker: Pick<TargetTracker, 'pullRequest'>;
     record: (event: PullRequestEnded) => void;
     failed: (what: string, error: unknown) => void;
+    clock: () => Date;
   },
   signal: AbortSignal,
 ): Promise<void> => {
@@ -487,7 +488,8 @@ export const recordEndsOf = async (
     }
     // A pass given up at its deadline records nothing more.
     if (state === 'open' || signal.aborted) continue;
-    ends.record({ type: 'pull_request.ended', batchId: batch.id, pullRequest, state });
+    const at = ends.clock().toISOString();
+    ends.record({ type: 'pull_request.ended', batchId: batch.id, pullRequest, state, at });
   }
 };
 
@@ -540,6 +542,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       tracker,
       record: (event: PullRequestEnded) => issue({ kind: 'record', event }),
       failed: (what: string, error: unknown) => report({ kind: 'failed', what, error }),
+      clock,
     };
     for (const batch of log.state().batches.values()) {
       await recordEndsOf(batch, endable(batch), ends, signal);

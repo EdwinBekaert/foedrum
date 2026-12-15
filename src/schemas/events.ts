@@ -1356,12 +1356,13 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
-  // A pull request of the batch was merged or closed, as the intake saw it; recorded once.
+  // A pull request of the batch was merged or closed, as the intake saw it, at `at`; recorded once.
   z.strictObject({
     type: z.literal('pull_request.ended'),
     batchId: BatchId,
     pullRequest: PullRequestUrl,
     state: z.enum(['merged', 'closed']),
+    at: Timestamp,
   }),
   // How an open pull request of the batch merges with its base's tip, as the intake's merge-tree
   // saw it once the tip moved: the files it conflicts in, none when clean.

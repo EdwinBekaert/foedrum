@@ -18,9 +18,16 @@ import {
 } from '../engine/fold.ts';
 import { learningsInput } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
+import {
+  type OpenPullRequestsInput,
+  openPullRequestsInput,
+} from '../engine/open-pull-requests-input.ts';
+import type { OrderPartText } from '../engine/order-secrets.ts';
+import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import { FINING, MUTANTS, POLISHING, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
@@ -70,6 +77,10 @@ export function createInputsFor(
     | 'olderTestsAt'
     | 'subOrderLines'
     | 'houseYeast'
+    | 'orderParts'
+    | 'openPullRequests'
+    | 'users'
+    | 'now'
   >,
   {
     platform,
@@ -94,7 +105,31 @@ export function createInputsFor(
     ReturnType<typeof createHouseYeastReads> &
     Pick<ReturnType<typeof createCloneReads>, 'isAncestor'>,
 ) {
-  const { state, brewers } = options;
+  const { state, brewers, now = Date.now } = options;
+
+  /**
+   * The Brewery's other orders and the open pull requests of the batch's repository, read from
+   * GitHub for a brewer that asks for them: a rebuild reads neither, and a read that fails fails the
+   * plan.
+   */
+  const listsFor = async (batch: Batch, inputs: BrewerFrontmatter['inputs']) => {
+    const { orderParts, openPullRequests, users } = options;
+    const asks = (from: string) => inputs.some((input) => input.from === from);
+    let orders: OrdersInput | undefined;
+    if (asks('orders') && orderParts !== undefined) {
+      const issues = new Map<string, OrderPartText>();
+      for (const order of ordersListed(state(), batch, now())) {
+        const issue = (await orderParts(order)).find(({ part }) => part.what === 'issue');
+        if (issue !== undefined) issues.set(order.id, issue);
+      }
+      orders = ordersInput(state(), batch, now(), ({ id }) => issues.get(id));
+    }
+    let pulls: OpenPullRequestsInput | undefined;
+    if (asks('open-pull-requests') && openPullRequests !== undefined && batch.repo !== undefined) {
+      pulls = openPullRequestsInput(state(), batch, await openPullRequests(batch.repo), users);
+    }
+    return { orders, pulls };
+  };
 
   /**
    * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
@@ -211,6 +246,7 @@ export function createInputsFor(
     // fresh retry of it too.
     const routedStep = batch.steps.get(ref.stepId);
     const routed = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
+    const lists = rebuilding === undefined ? await listsFor(batch, found.brewer.inputs) : undefined;
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -234,6 +270,8 @@ export function createInputsFor(
         ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
         : undefined,
       options.subOrderLines,
+      lists?.orders,
+      lists?.pulls,
     );
     // A step's lenses together share one folder.
     const diffLens = stepLenses[0]?.startsWith('diff/') === true;

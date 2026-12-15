@@ -237,6 +237,25 @@ export const GitHubOpenedPullRequest = z.object({
   }),
 });
 
+/** One item of `GET /repos/{owner}/{repo}/pulls?state=open`, as far as the `open-pull-requests` input reads it. */
+export const GitHubListedPullRequest = z.object({
+  number: z.int().positive(),
+  html_url: z.string(),
+  title: z.string(),
+  /** null for a pull request with no description. */
+  body: z.string().nullable(),
+  created_at: z.string(),
+  /** null for an account that was deleted since. */
+  user: Account.nullable(),
+  head: z.object({ ref: z.string() }),
+});
+
+/** One item of `GET /repos/{owner}/{repo}/pulls/{n}/files`; `patch` is absent for a binary or a very large file. */
+export const GitHubPullRequestFile = z.object({
+  filename: z.string(),
+  patch: z.string().optional(),
+});
+
 /** GitHub's 422 answer with the errors it found in a request, each with its message. */
 export const GitHubValidationErrors = z.object({
   errors: z.array(z.object({ message: z.string() })),
