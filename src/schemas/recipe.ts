@@ -59,7 +59,7 @@ const BrewerStep = z
     brewer: PathSafeId,
     when,
     lens: LensName.optional().describe(
-      'Taster only (out doc schema tasting), and required there unless lenses names several: the lens that sets the review focus, diff/<name> or plan/<name> (ADR 0143, ADR 0161)',
+      'Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, code/<name> for a Stocktaker (ADR 0143, ADR 0161)',
     ),
     lenses: z
       .array(LensName)

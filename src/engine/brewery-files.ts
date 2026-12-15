@@ -47,8 +47,8 @@ function readFolder(root: string, folder: string, extension: string, prefix = ''
 }
 
 /**
- * The lens files of `lenses/diff/` and `lenses/plan/`, and those directly in `lenses/`, which the
- * load refuses for their place. A `lenses/` that cannot be read is listed alone.
+ * The lens files of `lenses/diff/`, `lenses/plan/` and `lenses/code/`, and those directly in
+ * `lenses/`, which the load refuses for their place. A `lenses/` that cannot be read is listed alone.
  */
 function readLenses(root: string, prefix = ''): BreweryFile[] {
   const stray = readFolder(root, 'lenses', '.md', prefix);
@@ -57,6 +57,7 @@ function readLenses(root: string, prefix = ''): BreweryFile[] {
     ...stray,
     ...readFolder(root, 'lenses/diff', '.md', prefix),
     ...readFolder(root, 'lenses/plan', '.md', prefix),
+    ...readFolder(root, 'lenses/code', '.md', prefix),
   ];
 }
 

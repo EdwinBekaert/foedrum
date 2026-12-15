@@ -125,9 +125,9 @@
               "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "lens": {
-              "description": "Taster only (out doc schema tasting), and required there unless lenses names several: the lens that sets the review focus, diff/<name> or plan/<name> (ADR 0143, ADR 0161)",
+              "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, code/<name> for a Stocktaker (ADR 0143, ADR 0161)",
               "type": "string",
-              "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+              "pattern": "^(?:diff|plan|code)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
             },
             "lenses": {
               "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens (ADR 0220)",
@@ -135,7 +135,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                "pattern": "^(?:diff|plan|code)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
               }
             },
             "blocking": {
@@ -566,9 +566,9 @@
                     "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
                   },
                   "lens": {
-                    "description": "Taster only (out doc schema tasting), and required there unless lenses names several: the lens that sets the review focus, diff/<name> or plan/<name> (ADR 0143, ADR 0161)",
+                    "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, code/<name> for a Stocktaker (ADR 0143, ADR 0161)",
                     "type": "string",
-                    "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                    "pattern": "^(?:diff|plan|code)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                   },
                   "lenses": {
                     "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens (ADR 0220)",
@@ -576,7 +576,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                      "pattern": "^(?:diff|plan|code)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                     }
                   },
                   "blocking": {

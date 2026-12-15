@@ -7,7 +7,7 @@ import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
-import { MUTANTS, SURVEY, TASTING } from '../schemas/out-doc.ts';
+import { MUTANTS, STOCKTAKING, SURVEY, TASTING } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readDoc, readJsonc } from '../schemas/read.ts';
@@ -50,7 +50,7 @@ interface FilesByKind {
 
 /**
  * The Brewery's recipe files (`recipes/*.jsonc`), brewer files (`brewers/*.md`) and lens files
- * (`lenses/diff/*.md`, `lenses/plan/*.md`), and Foedrum's own defaults, each by its path in
+ * (`lenses/diff/*.md`, `lenses/plan/*.md`, `lenses/code/*.md`), and Foedrum's own defaults, each by its path in
  * `defaults/`.
  */
 export interface BreweryFiles extends FilesByKind {
@@ -70,7 +70,7 @@ export interface RecipeChoice {
 
 /** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
-  /** Its folder and file name: `diff/<name>` or `plan/<name>`. */
+  /** Its folder and file name: `diff/<name>`, `plan/<name>` or `code/<name>`. */
   name: string;
   /** The file it was read from: `lenses/<folder>/<name>.md` or `defaults/lenses/<folder>/<name>.md`. */
   path: string;
@@ -90,7 +90,7 @@ export interface StepBrewer {
   instructions: string;
   /** The lenses its inputs name, by name. */
   lenses?: ReadonlyMap<string, Lens>;
-  /** On a Taster's step: the lens it reviews through, `diff/<name>` or `plan/<name>`. */
+  /** On a Taster's or Stocktaker's step: the lens it reads through, `diff/<name>`, `plan/<name>` or `code/<name>`. */
   lens?: string;
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
@@ -548,18 +548,48 @@ function runnableStep(
 /** Whether `brewer` is a Taster: it answers with findings and a verdict. */
 const isTaster = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === TASTING;
 
+/** Whether `brewer` is a Stocktaker: it reads a whole code base through a `code/` lens and gives no verdict. */
+const isStocktaker = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === STOCKTAKING;
+
 /** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0313). */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
 
+/** The folder of the lenses that read a code base, which only a Stocktaker's step names. */
+const CODE_FOLDER = 'code/';
+
+/**
+ * Why the lens of a Stocktaker's `step` cannot load: it names one `code/` lens, which the step gives
+ * its brewer as the input `lens`.
+ */
+function unstocked(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
+  const id = stepId(step);
+  if (step.lens === undefined) {
+    return [
+      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the code/ lens it reads the code through (ADR 0143)`,
+    ];
+  }
+  if (!step.lens.startsWith(CODE_FOLDER)) {
+    return [
+      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/code/ (ADR 0143)`,
+    ];
+  }
+  return brewer.inputs.some(({ name }) => name === LENS_INPUT)
+    ? [
+        `step "${id}" gives the Stocktaker "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already (ADR 0161)`,
+      ]
+    : [];
+}
+
 /**
  * Why the lens and blocking flag of `step` cannot load with `brewer`: a lens only on a Taster's
- * step, which needs one, and blocking only there or on Brett's, whose survivors then block it.
+ * step, which needs one of diff/ or plan/, or on a Stocktaker's, which needs one of code/; and
+ * blocking only on a Taster's or on Brett's, whose survivors then block it.
  */
 function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   const id = stepId(step);
   if (!isTaster(brewer)) {
     return [
-      ...(step.lens === undefined
+      ...(step.lens === undefined || isStocktaker(brewer)
         ? []
         : [
             `step "${id}" has a "lens", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}" (ADR 0161)`,
@@ -582,12 +612,20 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
             `step "${id}" has "everyRound", but its brewer "${brewer.name}" is no Taster: only a Taster's step in a parallel group with "onFindings" runs again every round; take "everyRound" off (ADR 0357)`,
           ]
         : []),
+      ...(isStocktaker(brewer) ? unstocked(step, brewer) : []),
     ];
   }
   if (step.lens === undefined && step.lenses === undefined) {
     return [
       `step "${id}" has the Taster "${brewer.name}" and no "lens": name the lens it reviews through (ADR 0161)`,
     ];
+  }
+  const code = lensesOf(step).filter((lens) => lens.startsWith(CODE_FOLDER));
+  if (code.length > 0) {
+    return code.map(
+      (lens) =>
+        `step "${id}" names the lens "${lens}", which reads a code base, but its brewer "${brewer.name}" is a Taster: a Taster reviews a lens of lenses/diff/ or lenses/plan/ (ADR 0143)`,
+    );
   }
   if (brewer.inputs.some(({ name }) => name === LENS_INPUT)) {
     return [
@@ -1140,7 +1178,7 @@ function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefi
   if (step.chooses !== undefined) {
     return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end (ADR 1752)`;
   }
-  if (!isTaster(brewer)) {
+  if (!isTaster(brewer) && !isStocktaker(brewer)) {
     return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps (ADR 0168)`;
   }
   if (brewer.produces === 'commits') {
@@ -1357,9 +1395,13 @@ function groupRoutes(recipe: RecipeFile): string[] {
 
 /**
  * The steps of `recipe` in a line, a parallel group's children as steps of their own in its place,
- * each group's `when`, and why a group's `when` cannot load.
+ * each group's `when`, and why a group's `when` cannot load. A group needs `onFindings` when a
+ * child is a Taster: a group of Stocktakers has no route, since no one's findings go back.
  */
-function listSteps(recipe: RecipeFile): {
+function listSteps(
+  recipe: RecipeFile,
+  shelf: Shelf,
+): {
   listed: ListedStep[];
   groups: Map<string, string | undefined>;
   problems: string[];
@@ -1372,7 +1414,11 @@ function listSteps(recipe: RecipeFile): {
     if (unfollowed !== undefined) problems.push(unfollowed);
     groups.set(step.id, step.when);
     const { onFindings } = step;
-    if (onFindings === undefined) {
+    const tasters = step.parallel.some((child) => {
+      const found = 'brewer' in child ? shelf.brewers.get(child.brewer) : undefined;
+      return found !== undefined && isTaster(found.brewer);
+    });
+    if (onFindings === undefined && tasters) {
       problems.push(
         `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back (ADR 0354)`,
       );
@@ -1390,12 +1436,12 @@ function listSteps(recipe: RecipeFile): {
 /**
  * Why a lens of a step in `order` is in the wrong folder (ADR 0143): a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
- * same.
+ * same. A `code/` lens reviews neither: whether its step may name it is the brewer's to say.
  */
 function misfolded(order: readonly Step[], commits: (step: Step) => boolean): string[] {
   return order.flatMap((step, at) => {
     if (!('brewer' in step)) return [];
-    const named = lensesOf(step);
+    const named = lensesOf(step).filter((lens) => !lens.startsWith(CODE_FOLDER));
     const committed = order.slice(0, at).find(commits);
     const reviews = committed === undefined ? 'plan' : 'diff';
     const since =
@@ -1631,7 +1677,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     problems,
   )) {
     const routes = groupRoutes(value);
-    const { listed, groups, problems: unlisted } = listSteps(value);
+    const { listed, groups, problems: unlisted } = listSteps(value, shelf);
     const loads = listed.map((entry) =>
       loadStep(entry, entry.index === value.steps.length - 1, shelf),
     );
