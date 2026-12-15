@@ -646,6 +646,7 @@ export const wireDriver = async (
     clone,
     env: setup.brewerEnv,
     clock,
+    ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
   });
   // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
   // under its attempt's owner (ADR 1788).

@@ -21,11 +21,10 @@ const measures: StepChecks = {
   measures: () => true,
 };
 
-/** The events of batch 12-1 with attempt `attempt` of its measuring step started. */
-const measuring = (attempt: number): Event[] => {
+/** Attempt `attempt` of the measuring step of batch 12-1 scheduled and started on `commit`. */
+const started = (attempt: number, commit = 'a'.repeat(40)): Event[] => {
   const ref = { batchId: '12-1', stepId: 'measure', attempt };
   return [
-    ...orderedBatch,
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-18T12:30:00.000Z' }),
     eventBuilders['step.started']({
       ...ref,
@@ -33,15 +32,18 @@ const measuring = (attempt: number): Event[] => {
         repo: 'acme/app',
         path: join('/work', 'acme.app', 'attempts', '12-1', 'measure', String(attempt)),
         branch: `foedrum/12-1/measure/${attempt}`,
-        commit: 'a'.repeat(40),
+        commit,
       },
     }),
   ];
 };
 
+/** The events of batch 12-1 with attempt `attempt` of its measuring step started. */
+const measuring = (attempt: number): Event[] => [...orderedBatch, ...started(attempt)];
+
 /** The state with attempt `attempt` started, in the run that began at attempt `runStart`. */
-const stateOf = (attempt: number, runStart: number | undefined) => {
-  const state = fold(measuring(attempt));
+const stateOf = (attempt: number, runStart: number | undefined, events = measuring(attempt)) => {
+  const state = fold(events);
   const batch = state.batches.get('12-1');
   assert.ok(batch !== undefined);
   const runStarts = runStart === undefined ? {} : { runStarts: { measure: runStart } };
@@ -93,5 +95,31 @@ describe('createCheckRunner: the first measuring of a measuring step', () => {
     state = stateOf(3, 3);
     await attempt(3);
     assert.deepEqual(befores, [undefined, first, undefined]);
+  });
+
+  it("gives the attempt the commit the batch started from, which is the first attempt's, not its own", async () => {
+    const bases: (string | undefined)[] = [];
+    const runner = createCheckRunner({
+      // Attempt 1 started on commit a, and attempt 2 on commit c, a commit its branch moved to.
+      state: () => stateOf(2, undefined, [...measuring(1), ...started(2, 'c'.repeat(40))]),
+      checks: measures,
+      repositoryChecks: () => undefined,
+      testReport: () => undefined,
+      exec: () => Promise.reject(new Error('no command runs')),
+      git: () => Promise.resolve({ code: 0, stdout: '', stderr: '' }),
+      clone: () => join('/work', 'acme.app', 'clone.git'),
+      env: { base: {}, forced: {} },
+      clock: () => new Date('2026-10-18T12:00:00.000Z'),
+      platform: 'linux',
+      textMeasure: async (_worktree, _before, _signal, base) => {
+        bases.push(base);
+        return { ending: { kind: 'succeeded', output: null } };
+      },
+    });
+    await runner.start({
+      ref: { batchId: '12-1', stepId: 'measure', attempt: 2 },
+      limits: { outDoc: { file: 'out.md', schema: undefined as never } },
+    }).ended;
+    assert.deepEqual(bases, ['a'.repeat(40)]);
   });
 });

@@ -2,9 +2,10 @@
 // how a run's Tasters are scored against its key, and the history line a run adds. Nothing here
 // starts a process. The set: docs/design/evaluation.md.
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { foundIn, type Key, ofRun } from '../../src/checks/escaped-defects.ts';
+import { errorCode } from '../../src/platform/errors.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
 
@@ -18,7 +19,30 @@ export type EscapedCase = z.infer<typeof CaseFile>;
 /** The case of `case.json`'s text; throws when it is not one. */
 export const readCase = (text: string): EscapedCase => CaseFile.parse(JSON.parse(text));
 
-/** What a history line is made of: the runs of every case, each scored against its case's key. */
+/** The names in `folder`; none when it is not there, and any other failure is thrown. */
+const namesIn = (folder: string): string[] => {
+  try {
+    return readdirSync(folder);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return [];
+    throw error;
+  }
+};
+
+/**
+ * The lens files of `folder` (`diff/<name>.md` and `plan/<name>.md`) as a scratch Brewery holds them,
+ * by path: `lenses/diff/<name>.md`, which replace the lens Foedrum ships under that name.
+ */
+export const lensFilesIn = (folder: string): Record<string, string> =>
+  Object.fromEntries(
+    ['diff', 'plan'].flatMap((kind) =>
+      namesIn(join(folder, kind))
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => [`lenses/${kind}/${name}`, readFileSync(join(folder, kind, name), 'utf8')]),
+    ),
+  );
+
+/** What a history line is made of:the runs of every case, each scored against its case's key. */
 export interface HistoryInput {
   /** The day of the run, as the history writes it. */
   date: string;

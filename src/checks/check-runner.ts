@@ -112,6 +112,8 @@ export interface CheckRunnerOptions {
     worktree: TreeIn,
     before: MeasuredText | undefined,
     signal: AbortSignal,
+    /** The commit the batch's change starts from, which the old text is read at; none when it has none. */
+    base: string | undefined,
   ) => Promise<TextMeasureEnd>;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
@@ -192,6 +194,9 @@ export type TestRunEnd =
       files?: readonly string[];
     }
   | { kind: 'unrun'; why: string };
+
+/** One attempt of a measuring step: what `textMeasureOf` makes for the machine. */
+export type TextMeasure = NonNullable<CheckRunnerOptions['textMeasure']>;
 
 /** The check runner, the checks of a tree it runs a check step's through, and a tree's tests. */
 export type CheckRunner = BrewerRunner & { checkTree: CheckTree; testRun: TestRun };
@@ -420,7 +425,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   const measure = async (
     batch: Batch,
     stepId: string,
-    worktree: TreeIn,
+    worktree: WorktreeRef,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
     if (options.textMeasure === undefined) {
@@ -435,6 +440,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       worktree,
       kept?.runStart === runStart ? kept.measuring : undefined,
       signal,
+      await baseOf(batch, worktree),
     );
     if (ending.kind === 'failed' && measuring?.kind === 'measured') {
       sentBack.set(batch.id, { measuring, runStart });

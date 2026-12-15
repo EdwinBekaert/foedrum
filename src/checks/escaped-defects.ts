@@ -3,6 +3,7 @@
 // docs/design/evaluation.md.
 
 import type { KeptFinding } from '../schemas/out-doc.ts';
+import { z } from '../schemas/zod.ts';
 
 /** One planted defect: its lens, its file, the line ranges it is in, and what it is. */
 export interface Defect {
@@ -15,6 +16,30 @@ export interface Defect {
 export interface Key {
   defects: readonly Defect[];
 }
+
+const Line = z.int().positive();
+const KeyFile = z.strictObject({
+  defects: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1),
+        lens: z.string().min(1),
+        file: z.string().min(1),
+        lines: z
+          .array(
+            z
+              .tuple([Line, Line])
+              .refine(([from, to]) => from <= to, 'A range must not end before it starts'),
+          )
+          .min(1),
+        what: z.string().min(1),
+      }),
+    )
+    .min(1),
+});
+
+/** The key of `key.json`'s text; throws when it is not one. */
+export const readKey = (text: string): Key => KeyFile.parse(JSON.parse(text));
 
 /** Whether a Taster's `file` names `file`: as it is, with `./` or backslashes, or as a longer path. */
 const sameFile = (given: string, file: string): boolean => {

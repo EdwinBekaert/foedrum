@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Defect, type Key, onDefect } from '../../src/checks/escaped-defects.ts';
+import { type Defect, type Key, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
 import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
@@ -225,31 +225,7 @@ export const seededBreweryFiles = (
   ...(taster === undefined ? {} : modelsFileOf(taster.model)),
 });
 
-export type { Key };
-
-const Line = z.int().positive();
-const KeyFile = z.strictObject({
-  defects: z
-    .array(
-      z.strictObject({
-        id: z.string().min(1),
-        lens: z.string().min(1),
-        file: z.string().min(1),
-        lines: z
-          .array(
-            z
-              .tuple([Line, Line])
-              .refine(([from, to]) => from <= to, 'A range must not end before it starts'),
-          )
-          .min(1),
-        what: z.string().min(1),
-      }),
-    )
-    .min(1),
-});
-
-/** The key of `key.json`'s text; throws when it is not one. */
-export const readKey = (text: string): Key => KeyFile.parse(JSON.parse(text));
+export { type Key, readKey };
 
 /** The lines a patch adds, by the new file's path and its line number there. */
 export const addedLines = (patch: string): Map<string, Set<number>> => {

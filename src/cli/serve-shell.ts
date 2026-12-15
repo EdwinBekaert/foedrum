@@ -2,10 +2,12 @@
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
 // claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
+import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
@@ -61,6 +63,11 @@ export interface ServeShellOptions {
    * checkout Foedrum's own code runs from (`codeCheckout`), never the Brewery's folder.
    */
   checkout?: () => string | undefined;
+  /**
+   * The process runner the tasting comparison's script runs through, which needs the machine's
+   * claude login and so is no sandbox; default `execProcess`.
+   */
+  comparison?: ExecProcess;
 }
 
 /** Where a process listens for signals: `process` itself. */
@@ -101,8 +108,10 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     keepAwake: awake,
     command = 'serve',
     checkout = () => codeCheckout(),
+    comparison = execProcess,
   } = options;
   const { workRoot } = setup;
+  const code = checkout();
   // A check reads the clone's objects only through a worktree of Foedrum's own git directories,
   // which Foedrum alone writes.
   const sandbox = {
@@ -211,6 +220,19 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     setup: setupExec,
     gh: execProcess,
     git,
+    // The script of the checkout runs on the machine's own claude login, so its process is no
+    // sandboxed check (ADR 1770).
+    ...(code === undefined
+      ? {}
+      : {
+          textMeasure: textMeasureOf({
+            exec: comparison,
+            git,
+            checkout: code,
+            nameOf: (version) => `${version}-${randomUUID().slice(0, 8)}`,
+            files: nodeFiles,
+          }),
+        }),
     // The helper watches Foedrum's process, so a killed Foedrum lets the hold go.
     ...(awake === undefined
       ? {}
