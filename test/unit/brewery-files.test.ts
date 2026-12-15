@@ -2,7 +2,7 @@
 // .foedrum/tmp/tests. What the files mean is in recipe-files.test.ts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
@@ -278,30 +278,58 @@ describe('readBreweryFiles', () => {
   });
 
   it("has the seven default lenses in Foedrum's defaults/lenses/diff/ and seven in defaults/lenses/plan/ (ADR 0022, ADR 0143, ADR 0173, ADR 0197, ADR 0312, ADR 0321)", () => {
-    const lenses = readBreweryFiles(brewery.path).defaults?.lenses ?? [];
+    const paths = (readBreweryFiles(brewery.path).defaults?.lenses ?? []).map(({ path }) => path);
+    const inFolder = (folder: string): string[] =>
+      paths.filter((path) => path.startsWith(`defaults/lenses/${folder}/`));
     assert.deepEqual(
-      lenses.map(({ path }) => path),
+      inFolder('diff'),
       [
-        ...[
-          'acceptance',
-          'correctness',
-          'cross-platform',
-          'design-conformance',
-          'necessity',
-          'security',
-          'test-design',
-        ].map((name) => `defaults/lenses/diff/${name}.md`),
-        ...[
-          'coverage',
-          'naive-reader',
-          'order-and-overlap',
-          'recipe-fit',
-          'security',
-          'sizing',
-          'testability',
-        ].map((name) => `defaults/lenses/plan/${name}.md`),
-      ],
+        'acceptance',
+        'correctness',
+        'cross-platform',
+        'design-conformance',
+        'necessity',
+        'security',
+        'test-design',
+      ].map((name) => `defaults/lenses/diff/${name}.md`),
     );
+    assert.deepEqual(
+      inFolder('plan'),
+      [
+        'coverage',
+        'naive-reader',
+        'order-and-overlap',
+        'recipe-fit',
+        'security',
+        'sizing',
+        'testability',
+      ].map((name) => `defaults/lenses/plan/${name}.md`),
+    );
+  });
+
+  it("loads each lens in Foedrum's defaults/lenses/code/ by its path, however many there are (ADR 0143)", () => {
+    const folder = join(import.meta.dirname, '..', '..', 'defaults', 'lenses', 'code');
+    let onDisk: string[] = [];
+    try {
+      onDisk = readdirSync(folder).filter((name) => name.endsWith('.md'));
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    }
+    const loaded = (readBreweryFiles(brewery.path).defaults?.lenses ?? []).filter(({ path }) =>
+      path.startsWith('defaults/lenses/code/'),
+    );
+    assert.deepEqual(
+      loaded.map(({ path }) => path).sort(),
+      onDisk.map((name) => `defaults/lenses/code/${name}`).sort(),
+    );
+    for (const lens of loaded) {
+      assert.ok('text' in lens, `${lens.path} did not load`);
+      const own = readFileSync(
+        join(folder, lens.path.slice('defaults/lenses/code/'.length)),
+        'utf8',
+      );
+      assert.equal(lens.text, own);
+    }
   });
 
   it('reads the defaults of the install, not of the working directory (ADR 0098)', () => {
