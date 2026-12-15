@@ -2212,7 +2212,7 @@ const withoutItsFailingMark = (state: State, batchId: string): State =>
     ? updateBatch(state, batchId, ({ failing: _, ...batch }) => batch)
     : state;
 
-function batchOf(state: State, batchId: string): Batch {
+export function batchOf(state: State, batchId: string): Batch {
   const batch = state.batches.get(batchId);
   if (batch === undefined) throw reject(`batch ${batchId} was never ordered`);
   return batch;

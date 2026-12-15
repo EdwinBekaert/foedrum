@@ -36,7 +36,7 @@ import {
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
-import { attemptRecipeOf, type State, type Taught } from '../engine/fold.ts';
+import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
@@ -838,11 +838,7 @@ export const wireDriver = async (
     effects,
     // What reads the order of a stocktake batch: the body of its Brewery issue.
     stocktake: {
-      orderText: async (batchId) => {
-        const batch = state().batches.get(batchId);
-        if (batch === undefined) throw new Error(`no batch ${batchId}`);
-        return orderText({ issue: batch.issue });
-      },
+      orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
     },
     actions: withStocktake(
       setup.recipes,
