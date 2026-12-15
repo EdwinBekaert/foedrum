@@ -1,23 +1,13 @@
-// The schedules of foedrum.jsonc: each entry opens a Brewery issue labelled recipe:<recipe> when it
-// is due. Serve keeps no date: the issues it opened are its own record, found by the next read.
+// The schedules of foedrum.jsonc (ADR 1893): each entry opens a Brewery issue labelled
+// recipe:<recipe> when it is due. Serve keeps no date: the issues it opened are its own record, found
+// by the next read, so a crash after an open opens no second, and a time missed while serve was
+// stopped opens one issue, since the next time counts from the last issue's opening.
 
-/** A weekday as an entry's `on` names it. */
-export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+import type { Schedule } from '../schemas/brewery-config.ts';
+import { newestOf } from './rack-schedule.ts';
+import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
 
-/** An entry of foedrum.jsonc's `schedules`. */
-export interface Schedule {
-  /** The recipe whose issue it opens. */
-  recipe: string;
-  /** A whole number of days: `7d`. */
-  every: string;
-  on?: Weekday;
-  /** A local time, `HH:MM`. */
-  at?: string;
-  /** The target repository, `owner/name`, written on the first line of the issue. */
-  repository?: string;
-  /** The text of the issue after that line. */
-  body?: string;
-}
+export type { Schedule, Weekday } from '../schemas/brewery-config.ts';
 
 /** A Brewery issue labelled recipe:<recipe>, as the code host lists it. */
 export interface ScheduleIssue {
@@ -36,38 +26,109 @@ export interface ScheduleIssues {
   open(label: string, title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
 
-/** The title and the text of the issue an entry opens. */
-export const scheduleText = (_schedule: Schedule): { title: string; body: string } => {
-  throw new Error('not implemented');
+/** How long between serve's reads of the issues. */
+const READ_EVERY_MS = 3_600_000;
+
+const DAY_MS = 86_400_000;
+
+/** `Date.getUTCDay`'s order. */
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+const labelOf = (schedule: Schedule): string => `recipe:${schedule.recipe}`;
+
+/**
+ * The title and the text of the issue an entry opens. The title names the recipe and the repository,
+ * so the issues of one entry are found among those of its label; the text carries the repository on
+ * its first line and the entry's body after it.
+ */
+export const scheduleText = (schedule: Schedule): { title: string; body: string } => {
+  const { recipe, repository, body = '' } = schedule;
+  return {
+    title:
+      repository === undefined ? `Scheduled ${recipe}` : `Scheduled ${recipe} in ${repository}`,
+    body: repository === undefined ? body : body === '' ? repository : `${repository}\n${body}`,
+  };
 };
 
 /**
  * When the entry is next due, given when its last issue was opened (none: it was never opened) and
- * `now`, with `at` read as a wall-clock time in the IANA time zone `zone`.
+ * `now`, with `at` read as a wall-clock time in the IANA time zone `zone`. An entry never opened is
+ * due at once; otherwise the days count from the last issue's day in the zone, and `on` moves them
+ * forward to that weekday, so an issue the hourly read opened late does not drift the schedule.
  */
 export const nextTime = (
-  _schedule: Schedule,
-  _last: Date | undefined,
-  _now: Date,
-  _zone: string,
+  schedule: Schedule,
+  last: Date | undefined,
+  now: Date,
+  zone: string,
 ): Date => {
-  throw new Error('not implemented');
+  if (last === undefined) return now;
+  const days = Number.parseInt(schedule.every, 10);
+  const { on, at } = schedule;
+  if (on === undefined && at === undefined) return new Date(last.getTime() + days * DAY_MS);
+  // The wall clock of the last issue's day, at midnight, as a UTC time.
+  const wall = wallClock(last.getTime(), zone);
+  let day = wall - (wall % DAY_MS) + days * DAY_MS;
+  if (on !== undefined) {
+    day += ((WEEKDAYS.indexOf(on) - new Date(day).getUTCDay() + 7) % 7) * DAY_MS;
+  }
+  const minutes = at === undefined ? 0 : Number(at.slice(0, 2)) * 60 + Number(at.slice(3));
+  return new Date(fromWallClock(day + minutes * 60_000, zone));
 };
 
 /** The line `foedrum status` shows for an entry whose next time is `next`. */
-export const scheduleLine = (_schedule: Schedule, _next: Date): string => {
-  throw new Error('not implemented');
+export const scheduleLine = (schedule: Schedule, next: Date): string => {
+  const { recipe, every, on, at, repository } = schedule;
+  const entry = [
+    `schedule ${recipe}`,
+    repository === undefined ? '' : ` in ${repository}`,
+    ` every ${every}`,
+    on === undefined ? '' : ` on ${on}`,
+    at === undefined ? '' : ` at ${at}`,
+  ].join('');
+  return `${entry}: next ${utcMinute(next.toISOString())}`;
 };
+
+/** The newest issue of each entry, in their order: the label of each is read once. */
+const lastIssues = async (
+  schedules: readonly Schedule[],
+  issues: Pick<ScheduleIssues, 'list'>,
+  signal?: AbortSignal,
+): Promise<(ScheduleIssue | undefined)[]> => {
+  const listed = new Map<string, readonly ScheduleIssue[]>();
+  const lasts: (ScheduleIssue | undefined)[] = [];
+  for (const schedule of schedules) {
+    const label = labelOf(schedule);
+    let all = listed.get(label);
+    if (all === undefined) {
+      all = await issues.list(label, signal);
+      listed.set(label, all);
+    }
+    const { title } = scheduleText(schedule);
+    lasts.push(newestOf(all.filter((issue) => issue.title === title)));
+  }
+  return lasts;
+};
+
+const dueAt = (
+  schedule: Schedule,
+  last: ScheduleIssue | undefined,
+  now: Date,
+  zone: string,
+): Date => nextTime(schedule, last === undefined ? undefined : new Date(last.created), now, zone);
 
 /** One line for each entry, in their order: reads the issues of each label once. */
 export const scheduleLines = async (
-  _schedules: readonly Schedule[],
-  _issues: Pick<ScheduleIssues, 'list'>,
-  _now: Date,
-  _zone: string,
-  _signal?: AbortSignal,
+  schedules: readonly Schedule[],
+  issues: Pick<ScheduleIssues, 'list'>,
+  now: Date,
+  zone: string,
+  signal?: AbortSignal,
 ): Promise<string[]> => {
-  throw new Error('not implemented');
+  const lasts = await lastIssues(schedules, issues, signal);
+  return schedules.map((schedule, index) =>
+    scheduleLine(schedule, dueAt(schedule, lasts[index], now, zone)),
+  );
 };
 
 export interface SchedulesOptions {
@@ -91,6 +152,39 @@ export interface Schedules {
   settled(): Promise<void>;
 }
 
-export const createSchedules = (_options: SchedulesOptions): Schedules => {
-  throw new Error('not implemented');
+export const createSchedules = (options: SchedulesOptions): Schedules => {
+  const { schedules, issues, clock, zone, signal } = options;
+  let underway: Promise<void> | undefined;
+  let next = Number.NEGATIVE_INFINITY;
+  const check = async (): Promise<void> => {
+    const lasts = await lastIssues(schedules, issues, signal);
+    const now = clock();
+    for (const [index, schedule] of schedules.entries()) {
+      const last = lasts[index];
+      // An open issue holds the entry off, however long ago its time passed.
+      if (last?.state === 'open' || dueAt(schedule, last, now, zone).getTime() > now.getTime()) {
+        continue;
+      }
+      const { title, body } = scheduleText(schedule);
+      options.opened(schedule, await issues.open(labelOf(schedule), title, body, signal));
+    }
+  };
+  return {
+    poll: () => {
+      const at = clock().getTime();
+      if (underway !== undefined || at < next) return;
+      next = at + READ_EVERY_MS;
+      underway = check()
+        // A read or an open the stop ended is no failure.
+        .catch((error: unknown) => {
+          if (!signal.aborted) options.failed(error);
+        })
+        .finally(() => {
+          underway = undefined;
+        });
+    },
+    settled: async () => {
+      await underway;
+    },
+  };
 };

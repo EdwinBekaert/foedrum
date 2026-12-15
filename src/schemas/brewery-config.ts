@@ -256,6 +256,38 @@ const RepositoryConfig = z
     path: ['testReport'],
   });
 
+/** A weekday as a schedule's `on` names it. */
+export const Weekday = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+export type Weekday = z.infer<typeof Weekday>;
+
+/**
+ * An entry of `schedules`: serve opens a Brewery issue labelled recipe:<recipe> when it is due. Which
+ * recipes and repositories exist is the Brewery's, checked where serve's setup is read.
+ */
+export const Schedule = z.strictObject({
+  recipe: PathSafeId.describe('The recipe whose issue serve opens, labelled recipe:<recipe>'),
+  every: z
+    .string()
+    .regex(/^[1-9]\d{0,3}d$/, 'Must be a whole number of days from "1d" to "9999d"')
+    .describe('How many days after the last issue was opened the next one is due: "7d"'),
+  on: Weekday.optional().describe('The weekday the next issue waits for, in the machine time zone'),
+  at: z
+    .string()
+    .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Must be HH:MM on a 24-hour clock')
+    .optional()
+    .describe("The local time of day the next issue waits for, in the machine's time zone"),
+  repository: Repo.optional().describe(
+    "The target repository, one of the Brewery's, written on the first line of the issue",
+  ),
+  body: z
+    .string()
+    .optional()
+    .describe(
+      'The text of the issue after the repository line, such as "lenses: design-conformance"',
+    ),
+});
+export type Schedule = z.infer<typeof Schedule>;
+
 export const BreweryConfig = z
   .strictObject({
     $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
@@ -339,6 +371,12 @@ export const BreweryConfig = z
     defaultRecipe: PathSafeId.optional().describe(
       'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in (ADR 0370)',
     ),
+    schedules: z
+      .array(Schedule)
+      .optional()
+      .describe(
+        'The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d (ADR 1893)',
+      ),
     repositories: z
       .record(Repo, RepositoryConfig)
       .describe('The target repositories, by owner/name'),
