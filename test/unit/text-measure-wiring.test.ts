@@ -219,12 +219,12 @@ describe('createCheckRunner: a measuring step', () => {
     assert.equal(seen[1]?.before, first);
   });
 
-  it('forgets the first measuring once the step ended any other way, and keeps it per batch', async () => {
+  it('forgets the first measuring once an attempt read a result, and keeps it per batch', async () => {
     const first = await missing();
     const answers: TextMeasureEnd[] = [
       { ending: { kind: 'failed', retryable: false, reason: 'misses' }, measuring: first },
       { ending: { kind: 'succeeded', output: null }, measuring: first },
-      { ending: { kind: 'failed', retryable: true, reason: 'the comparison failed' } },
+      { ending: { kind: 'succeeded', output: null }, measuring: first },
     ];
     const befores: (MeasuredText | undefined)[] = [];
     let events = measuring('12-1', 1);
@@ -242,10 +242,31 @@ describe('createCheckRunner: a measuring step', () => {
     await attemptOf('12-1', 1);
     // Another batch's first attempt does not read what batch 12-1 sent back.
     await attemptOf('13-1', 1);
-    // Batch 12-1's second attempt reads it, and succeeds, which forgets it.
+    // Batch 12-1's second attempt reads it, and succeeds with a measuring, which forgets it.
     await attemptOf('12-1', 2);
     await attemptOf('12-1', 3);
     assert.deepEqual(befores, [undefined, undefined, first, undefined]);
+  });
+
+  it('keeps the first measuring through an attempt that read no result', async () => {
+    const first = await missing();
+    const answers: TextMeasureEnd[] = [
+      { ending: { kind: 'failed', retryable: false, reason: 'misses' }, measuring: first },
+      { ending: { kind: 'failed', retryable: true, reason: 'the comparison failed' } },
+    ];
+    const befores: (MeasuredText | undefined)[] = [];
+    let events = measuring('12-1', 1);
+    const { attempt } = runnerOf(() => fold(events), {
+      textMeasure: async (_worktree, before) => {
+        befores.push(before);
+        return answers[befores.length - 1] ?? { ending: { kind: 'succeeded', output: null } };
+      },
+    });
+    for (const n of [1, 2, 3]) {
+      events = measuring('12-1', n);
+      await attempt('12-1', n);
+    }
+    assert.deepEqual(befores, [undefined, first, first]);
   });
 });
 
