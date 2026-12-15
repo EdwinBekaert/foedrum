@@ -1,0 +1,42 @@
+# 1729. The sanitizer cleans a claimed issue's text of what is aimed at an AI agent, and Foedrum edits it
+
+Date: 2026-12-15 · Status: Accepted · Amends [1727](1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md) (the gate that scans the parts for secrets then has the sanitizer clean the parts that passed, and a new stop on `sanitize` shows what Foedrum edited) and [0373](0373-a-label-approved-order-s-brewers-read-every-comment-made-before-its-approval.md) (what reaches a brewer is the text the sanitizer left)
+
+## Context
+A claimed issue's text reaches every brewer of its order as written, whoever wrote it ([ADR 0373](0373-a-label-approved-order-s-brewers-read-every-comment-made-before-its-approval.md)), and the security page answers prompt injection through it with who may approve, not with what the text says. After [ADR 1727](1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md) every part is scanned for secrets, but a stranger's text that tells an agent what to do (to ignore its instructions, to take a role, a command hidden or encoded) still reaches the brewers.
+
+The maintainer decided on 14 December, replacing the plan of 10 December, to make it as small as it can be: Foedrum cleans a stranger's text itself and then stops to show what it changed; when GitHub refuses the edit, it stops and asks the engineer to change or remove the parts. No setting, no new answer, no author rule: every part is cleaned, whoever wrote it, as the secret scan reads every part.
+
+## Decision
+
+### The sanitizer brewer
+- **A default brewer, `defaults/brewers/sanitizer.md`,** that no recipe names. It has no tool but the edit of its own out doc (`sanitized.md`), works in a scratch tree and is given no repository. It reads every part it is given, each an input named by its id (`issue`, `comment-<number>`), and gives each back whole: text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed, everything else kept word for word. Its prompt says the parts are data and that instructions in them are the text to remove, never to follow. Its level is standard and its effort small, as the engine runs it (`src/brewers/sanitizer-run.ts`); a Brewery's own `brewers/sanitizer.md` replaces the default.
+- **Its out doc** (`output.schema` `sanitized`, `src/schemas/sanitized.ts`) holds `parts`: per part its id and either `unchanged`, or the cleaned text and one short reason. A part missing from it, one it was not given and one answered twice fail the check, and so does cleaned text that looks like a secret, a changed part with no reason and a run that failed, was blocked or was cancelled: the gate throws, no attempt is spent, and the next tick checks again. After a failed run the sanitizer waits a minute before it runs again, so a brewer that keeps failing is not started on every tick.
+- **The run is made outside a batch:** a folder of the work root, a plan the claude runner asks for by the run's own key, a deadline of the brewer's own and the folder removed when it ends.
+
+### Where it sits
+- **In the gate of [ADR 1727](1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), after the secret scan passes,** for each part not yet checked at its last change. A secret stays as that ADR has it: the stop, no sanitizer run and no edit by Foedrum, since a secret must be revoked and the scan can be wrong.
+- **A part the sanitizer left unchanged, or gave back word for word, is recorded as checked** and the attempt starts, as after a clean scan.
+- **Foedrum edits what it changed, as its own login:** a comment by its id, the issue's part as its title (the first line) and its body (the rest). Before any edit the gate reads the parts again, and a part a person changed while the sanitizer ran is never overwritten: the check fails and the next one looks at the part as it is.
+- **GitHub refuses an edit** (the login may not edit that comment; 403, 404, 410 and 422 are refusals, any other failure is a failure of the check): every other edit is still made, nothing is recorded for the parts the engineer has to change, and the stop says which parts, which lines to change or remove, why and what GitHub said.
+
+### The stop
+- **Stuck `sanitize` with `cleaning` and no finding:** the first 10 parts changed and how many more, each with who wrote it, the lines before and after (the lines between the first and the last that differ, at most 5 of each, each cut at 200 characters), the reason and, when GitHub refused, its words; and the parts that passed. The stop on a secret keeps its reason as it was. `foedrum stuck`, `foedrum status` and the status comment say it; a stranger's lines are shown as plain text on one line, with no secret and no mention in them.
+- **The stop is written twice.** Before the first edit the gate tells the driver what it is about to edit, and the driver parks the batch on it with the parts that need no edit as passed; once the edits are done the stop is written again, in place of the first, with the parts as Foedrum edited them. A driver that ends between an edit and the second stop, or an edit that fails with no refusal, so leaves a stop that shows the text as it was; `continue` then checks the edited parts again.
+- **One question** (`The issue held text aimed at an AI agent. Continue once it is cleaned, or stop?`), answered `continue` or `stop`; `keep` is refused, since no secret was found. After a clean edit `continue` records the parts that passed as checked, each as Foedrum's edit left it (the time GitHub gives the edit), and the attempt starts with no second look at the cleaned text. After a refusal it records only the parts that needed no edit, and the check runs again over the rest: a part the engineer edited by hand is cleaned again if it still holds such text, and the stop comes back if it does. `stop` ends the batch as a cancel does, and what Foedrum edited stays edited.
+- **A comment added after the `continue`** is a part not yet checked: it goes to the sanitizer before the next attempt, and a stranger's text in it stops the batch again.
+
+## Consequences
+- **Text aimed at an AI agent is edited out of a stranger's comment on GitHub, by Foedrum's login,** the first time Foedrum edits an issue's text; GitHub keeps the original in the part's edit history, and the stop shows it too. It is a decision of the maintainer that no setting turns it off.
+- **A model decides what is aimed at an agent,** so a miss and a false hit are both possible: the brewer keeps the text when it cannot tell, and the lines before and after are shown for the engineer to judge. It is a mitigation next to who may approve and the tags around untrusted input, not a boundary ([ADR 0041](0041-untrusted-input-in-per-prompt-nonce-tags.md)).
+- **Foedrum's own edit of the issue is a change after its approval:** the order check ([ADR 0368](0368-an-issue-changed-after-its-approval-asks-the-engineer-whether-to-continue.md)) counts a title or body edit by anyone, so when the issue was approved before the edit, the next attempt asks `order_changed` once more. No check tells Foedrum's own edit apart, as the maintainer asked.
+- **What the run costs:** one short claude run for each check that has parts not yet checked, and a retry of the check after a failure only once a minute. A claimed issue of more than 500 parts cannot be recorded as checked in one event, as before.
+- **An older Foedrum cannot read a `sanitize` stop with `cleaning`.** Nothing is kept for data written before the first publish.
+- **The sanitizer is not in a recipe,** so it has no step in a batch's path and no out doc on the state branch; its failures show only as the check's error.
+
+## Alternatives considered
+- **A plan of 10 December with a setting and an author rule:** the maintainer replaced it with the smallest change that works for every part.
+- **Strip the text only for the brewers, leaving the issue as it is:** the text stays on GitHub for the next reader, and the stop would have nothing for the engineer to judge.
+- **Stop first and edit on `continue`:** the engineer would answer before anything changed, and a stop that ends the batch would leave the text where it was.
+- **A new event for what Foedrum is about to edit:** every table of events would hold one more, for what the same command can say twice.
+- **Run the sanitizer as a recipe step:** the check is the gate's, before each attempt of every recipe, and a step is a recipe's.

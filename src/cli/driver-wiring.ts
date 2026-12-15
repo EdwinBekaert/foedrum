@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
+import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
@@ -47,7 +48,7 @@ import {
 } from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
-import { createOrderSecretGate } from '../engine/order-secrets.ts';
+import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
@@ -213,6 +214,32 @@ export const learningPlan = (
     planned.set(key, changes);
     return changes;
   };
+};
+
+/**
+ * The sanitizer that runs the Brewery's sanitizer brewer on the shell's brewer runner (ADR 1729); a
+ * Brewery whose files hold no such brewer fails the check of each claimed issue, naming it.
+ */
+export const sanitizerOf = (
+  setup: ServeSetup,
+  shell: Pick<ServeShell, 'runner' | 'clock'>,
+): OrderSanitizer => {
+  const { sanitizer } = setup;
+  if (sanitizer === undefined) {
+    return async () => {
+      throw new Error('the Brewery has no sanitizer brewer: its files and the defaults hold none');
+    };
+  }
+  return brewerSanitizer({
+    brewer: sanitizer,
+    models: setup.models,
+    sandbox: setup.sandbox,
+    env: setup.brewerEnv,
+    workRoot: setup.workRoot,
+    claude: setup.claude,
+    runner: shell.runner,
+    clock: shell.clock,
+  });
 };
 
 /** What the wiring has opened so far, for the caller to close however far it got. */
@@ -793,11 +820,7 @@ export const wireDriver = async (
       parts: githubOrderParts(reads, client, { login, ...approvers }),
       commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
       // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
-      sanitize:
-        shell.sanitize ??
-        (async () => {
-          throw new Error('not implemented');
-        }),
+      sanitize: shell.sanitize ?? sanitizerOf(setup, shell),
       edit: githubOrderEdit(client),
     }),
     report,

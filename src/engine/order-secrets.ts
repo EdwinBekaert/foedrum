@@ -1,18 +1,26 @@
-// The secret scan of a claimed issue (ADR 1727): the text its brewers read, its title with
-// its body by its opener and each comment by its author, is scanned with no model before any
-// attempt that reads it starts. A part is scanned once per change, recorded per target issue; what
-// looks like a secret stops the batch on `sanitize`, showing who wrote it, the line and the kind,
-// never the text.
+// The scan of a claimed issue before its brewers read it: the text they read, its title with its
+// body by its opener and each comment by its author, is scanned with no model (ADR 1727) and then
+// cleaned by the sanitizer brewer (ADR 1729). A part is checked once per change, recorded per
+// target issue; what looks like a secret stops the batch on `sanitize`, showing who wrote it, the
+// line and the kind, never the text. A part the sanitizer changed is edited on GitHub by Foedrum,
+// and the stop shows the lines before and after.
 
 import { commitCandidates } from '../formats/commit-scan.ts';
 import { findSecrets, type IsCommit } from '../formats/secrets.ts';
 import {
   type CheckedPart,
+  type CleanedShown,
+  type Cleaning,
+  MAX_CLEANED_LINE,
+  MAX_CLEANED_REASON,
+  MAX_CLEANED_REFUSAL,
+  MOST_CLEANED_LINES,
   MOST_ORDER_SECRETS,
   type OrderPart,
   type OrderSecret,
   type StuckReason,
 } from '../schemas/events.ts';
+import { withinLimit } from '../schemas/out-doc.ts';
 import { isMarkedComment } from './claim-effects.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -249,29 +257,192 @@ export interface OrderSecretGateOptions {
 }
 
 /**
+ * Told by the gate before it edits anything: the first parts it is about to edit, as they stand
+ * now, how many more, and the parts that need no edit, so a driver can keep them before the edits
+ * start.
+ */
+export type OrderCleaning = (
+  cleaned: readonly CleanedPart[],
+  more: number,
+  passed: CheckedPart[],
+) => void;
+
+/**
  * The gate the driver runs before each attempt of a claimed order that reads its issue: reads the
- * parts, and scans each one not yet in `checked`.
+ * parts, scans each one not yet in `checked` for secrets, and has the sanitizer clean what passed;
+ * a part it changed is edited on GitHub, after `planned` is told (ADR 1729).
  */
 export type OrderSecretGate = (
   batch: Batch,
   checked: readonly CheckedPart[],
   signal?: AbortSignal,
+  planned?: OrderCleaning,
 ) => Promise<OrderSecretScan>;
 
+/** The part of `text` that changed: its lines between the first and the last that differ, `before` and `after`. */
+export const changedLines = (
+  before: string,
+  after: string,
+): { before: string[]; after: string[] } => {
+  const was = before.split('\n');
+  const is = after.split('\n');
+  let start = 0;
+  while (start < was.length && start < is.length && was[start] === is[start]) start++;
+  let end = 0;
+  while (
+    end < was.length - start &&
+    end < is.length - start &&
+    was[was.length - 1 - end] === is[is.length - 1 - end]
+  ) {
+    end++;
+  }
+  return { before: was.slice(start, was.length - end), after: is.slice(start, is.length - end) };
+};
+
+/** `lines` within what a stop shows: the first ones, the last of them saying how many more there are. */
+const shownLines = (lines: readonly string[]): string[] =>
+  lines.length <= MOST_CLEANED_LINES
+    ? lines.map((line) => withinLimit(line, MAX_CLEANED_LINE, 'cleaned'))
+    : [
+        ...lines
+          .slice(0, MOST_CLEANED_LINES - 1)
+          .map((line) => withinLimit(line, MAX_CLEANED_LINE, 'cleaned')),
+        `[and ${lines.length - MOST_CLEANED_LINES + 1} more lines]`,
+      ];
+
+/** A part Foedrum cleaned or could not edit, as a stop shows it: the lines that changed, never more. */
+export const cleanedShown = ({
+  part,
+  by,
+  before,
+  after,
+  reason,
+  refusal,
+}: CleanedPart & { refusal?: string }): CleanedShown => {
+  const lines = changedLines(before, after);
+  return {
+    part,
+    ...(by === undefined ? {} : { by }),
+    before: shownLines(lines.before),
+    after: shownLines(lines.after),
+    reason: onLine(reason, MAX_CLEANED_REASON, 'reason'),
+    ...(refusal === undefined ? {} : { refusal: onLine(refusal, MAX_CLEANED_REFUSAL, 'refusal') }),
+  };
+};
+
+/** `text` on one line, within `max` characters. */
+const onLine = (text: string, max: number, field: string): string =>
+  withinLimit(text.replace(/\s+/g, ' ').trim(), max, field);
+
+/** What a stop on cleaned text says of the edit: Foedrum made it, or GitHub refused and the lines are the engineer's to change. */
+export const cleanedWhat = ({ parts }: Pick<Cleaning, 'parts'>): string =>
+  parts.some(({ refusal }) => refusal !== undefined)
+    ? 'GitHub refused Foedrum the edit, so the lines marked - are yours to change or remove by hand'
+    : 'Foedrum edited it, the lines marked - out and the lines marked + in';
+
+/**
+ * What a stop on cleaned text shows, a line each: the part, who wrote it, why it changed and what
+ * GitHub said when it refused the edit, then its lines before (`-`) and after (`+`), and how many
+ * parts more changed; `shown` writes a text a person or a model wrote as the surface shows it.
+ */
+export const cleaningLines = (
+  { parts, more }: Pick<Cleaning, 'parts' | 'more'>,
+  shown: (text: string) => string,
+  who: (login: string) => string = shown,
+): string[] => [
+  ...parts.flatMap(({ part, by, before, after, reason, refusal }) => [
+    `${part.what === 'issue' ? 'the issue' : `comment ${part.comment}`} by ${by === undefined ? 'a deleted account' : who(by)}: ${shown(reason)}${refusal === undefined ? '' : `; GitHub refused the edit: ${shown(refusal)}`}`,
+    ...before.map((line) => `- ${shown(line)}`),
+    ...after.map((line) => `+ ${shown(line)}`),
+  ]),
+  ...(more > 0 ? [`and ${more} more`] : []),
+];
+
 export const createOrderSecretGate =
-  ({ parts, commits }: OrderSecretGateOptions): OrderSecretGate =>
-  async (batch, checked, signal) => {
+  ({ parts, commits, sanitize, edit }: OrderSecretGateOptions): OrderSecretGate =>
+  async (batch, checked, signal, planned) => {
     const { repo } = batch;
     if (repo === undefined) throw new Error(`batch ${batch.id} has no target repository to scan`);
     const read = await parts(batch, signal);
-    const words = commitCandidates(
-      unchecked(read, checked)
-        .map(({ text }) => text)
-        .join('\n'),
-    );
+    const pending = unchecked(read, checked);
+    const words = commitCandidates(pending.map(({ text }) => text).join('\n'));
     const known = words.length === 0 ? new Set<string>() : await commits(repo, words, signal);
-    const scan = scanOrderParts(read, checked, (sha) => known.has(sha.toLowerCase()));
-    // The sanitizer runs over the parts the secret scan passed (ADR 1729).
-    if (scan.kind === 'clear' && scan.checked.length > 0) throw new Error('not implemented');
-    return scan;
+    const isCommit = (sha: string) => known.has(sha.toLowerCase());
+    const scan = scanOrderParts(read, checked, isCommit);
+    if (scan.kind !== 'clear' || pending.length === 0) return scan;
+    const answers = await sanitize(
+      pending.map(({ part, by, text }) => ({ part, ...(by === undefined ? {} : { by }), text })),
+      signal,
+    );
+    const unasked = answers.find(
+      ({ part }) => !pending.some((each) => partKey(each.part) === partKey(part)),
+    );
+    if (unasked !== undefined) {
+      throw new Error(
+        `the sanitizer answered for ${partKey(unasked.part)}, which it was not given`,
+      );
+    }
+    const changed = pending.flatMap((each) => {
+      const key = partKey(each.part);
+      const [answer, ...more] = answers.filter(({ part }) => partKey(part) === key);
+      if (answer === undefined) throw new Error(`the sanitizer left ${key} out of its answer`);
+      if (more.length > 0) throw new Error(`the sanitizer answered ${key} twice`);
+      if (answer.unchanged || answer.text === each.text) return [];
+      if (answer.reason.trim() === '') throw new Error(`the sanitizer gave no reason for ${key}`);
+      // Nothing it wrote may reach GitHub with what looks like a secret in it.
+      if (findSecrets(answer.text, isCommit).length > 0) {
+        throw new Error(`the sanitizer's text for ${key} looks like it holds a secret`);
+      }
+      const { part, by, at, text } = each;
+      return [
+        {
+          was: each,
+          cleaned: {
+            part,
+            ...(by === undefined ? {} : { by }),
+            at,
+            before: text,
+            after: answer.text,
+            reason: answer.reason,
+          },
+        },
+      ];
+    });
+    if (changed.length === 0) {
+      return { kind: 'clear', checked: pending.map(({ part, at }) => ({ part, at })) };
+    }
+    // A person may have changed a part while the sanitizer ran: that text is theirs to be looked at.
+    const now = await parts(batch, signal);
+    for (const { was } of changed) {
+      const current = now.find((each) => partKey(each.part) === partKey(was.part));
+      if (current?.text !== was.text || current.at !== was.at) {
+        throw new Error(`${partKey(was.part)} changed while the sanitizer ran`);
+      }
+    }
+    const shown = changed.slice(0, MOST_ORDER_SECRETS).map(({ cleaned }) => cleaned);
+    const passed = pending
+      .filter(({ part }) => !changed.some(({ was }) => partKey(was.part) === partKey(part)))
+      .map(({ part, at }) => ({ part, at }));
+    planned?.(shown, changed.length - shown.length, passed);
+    // Every part is edited, so what GitHub refused is shown whole, whatever it did with the others.
+    const done: CleanedPart[] = [];
+    const refused: RefusedPart[] = [];
+    for (const { cleaned } of changed) {
+      const result = await edit(batch, cleaned.part, cleaned.after, signal);
+      if (result.kind === 'edited') done.push({ ...cleaned, at: result.at });
+      else refused.push({ ...cleaned, refusal: result.refusal });
+    }
+    if (refused.length > 0) {
+      const first = refused.slice(0, MOST_ORDER_SECRETS);
+      return { kind: 'refused', refused: first, more: refused.length - first.length };
+    }
+    return {
+      kind: 'cleaned',
+      cleaned: done.slice(0, MOST_ORDER_SECRETS),
+      more: done.length - shown.length,
+      checked: pending.map(({ part, at }) => ({
+        part,
+        at: done.find((each) => partKey(each.part) === partKey(part))?.at ?? at,
+      })),
+    };
   };
