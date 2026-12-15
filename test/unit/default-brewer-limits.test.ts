@@ -45,6 +45,9 @@ const others = {
   taster: 150,
 } as const;
 
+// The Stocktaker and its sceptic read a whole repository, so each has at least a Taster's far backstop.
+const stocktaking = ['stocktaker', 'stocktaker-refute'];
+
 const brewer = (name: string) => {
   const found = defaults.get(name);
   assert.ok(found !== undefined, `defaults/brewers/${name}.md is missing`);
@@ -53,8 +56,18 @@ const brewer = (name: string) => {
 
 describe('the default brewers (ADR 0457)', () => {
   it('holds the brewers this test judges, and no other', () => {
-    assert.deepEqual([...defaults.keys()].sort(), [...writers, ...Object.keys(others)].sort());
+    assert.deepEqual(
+      [...defaults.keys()].sort(),
+      [...writers, ...Object.keys(others), ...stocktaking].sort(),
+    );
   });
+
+  for (const name of stocktaking) {
+    it(`gives ${name}, which reads a whole repository, a far backstop of at least 300 turns`, () => {
+      const { maxTurns } = brewer(name);
+      assert.ok(maxTurns !== undefined && maxTurns >= 300, `maxTurns is ${maxTurns}`);
+    });
+  }
 
   for (const name of writers) {
     it(`gives ${name}, which writes, a far backstop of 300 turns`, () => {

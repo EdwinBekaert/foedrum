@@ -9,7 +9,6 @@ import { parseArgs } from 'node:util';
 import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
 import type { Affected } from './affected-tests/core.ts';
 import type { ChangeOptions } from './affected-tests.ts';
-import { lowerOwnPriority } from './below-normal-priority.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
 import { CI_STEP_DEADLINE_MS, runsInCi } from './test-budget-reporter.ts';
@@ -187,8 +186,6 @@ export interface CheckOptions {
   noTests?: boolean;
   /** Writes the coverage of the test files run to lcov.info, without thresholds. */
   lcov?: boolean;
-  /** Lowers this process's priority before the steps start, which inherit it. */
-  lowerPriority?: () => void;
 }
 
 // Each step's deadline: well under the local gate's 600 s, so a step that hangs fails here, named
@@ -258,12 +255,10 @@ export const runCheck = async ({
   write,
   stepTimeoutMs: givenTimeoutMs,
   signal,
-  lowerPriority,
   affected,
   noTests = false,
   lcov = false,
 }: CheckOptions): Promise<number> => {
-  lowerPriority?.();
   // A worktree without node_modules of its own would run every step against the packages of the
   // checkout above it: say so in the gate's line before starting anything.
   const stale = await outOfDate(cwd, read);
@@ -347,7 +342,6 @@ if (import.meta.main) {
     cwd,
     write: (text) => process.stdout.write(text),
     signal: stopOnSignals(),
-    lowerPriority: () => lowerOwnPriority(process.env),
     ...checkMode(process.argv.slice(2), checkTestsIn(cwd)),
   });
 }

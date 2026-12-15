@@ -1,6 +1,6 @@
 # 0413. Brett's scratch-tree runs start below normal priority
 
-Date: 2026-11-17 · Status: Accepted · Amends [0313](0313-the-engine-runs-brett-s-mutants-in-scratch-trees-against-a-fresh-baseline.md) (its runs no longer start at normal priority) and [0039](0039-windows-job-objects-through-a-powershell-helper.md) (the helper may create its program below normal) · Amended by [1486](1486-the-test-preloads-and-wrappers-are-tested-in-process-without-a-node-child.md) and [1814](1814-a-scratch-tree-s-setup-runs-at-normal-priority.md)
+Date: 2026-11-17 · Status: Accepted · Amends [0313](0313-the-engine-runs-brett-s-mutants-in-scratch-trees-against-a-fresh-baseline.md) (its runs no longer start at normal priority) and [0039](0039-windows-job-objects-through-a-powershell-helper.md) (the helper may create its program below normal) · Amended by [1486](1486-the-test-preloads-and-wrappers-are-tested-in-process-without-a-node-child.md), [1814](1814-a-scratch-tree-s-setup-runs-at-normal-priority.md) and [1890](1890-no-process-foedrum-starts-lowers-its-priority.md)
 
 ## Context
 [ADR 0313](0313-the-engine-runs-brett-s-mutants-in-scratch-trees-against-a-fresh-baseline.md) has the engine run a Brett step's baseline and each valid mutant's `test` check in scratch trees of their own: up to six full test runs, each with the repository's setup, on the machine where the Brewery's other brewers and sessions run.

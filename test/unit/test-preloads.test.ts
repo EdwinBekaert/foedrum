@@ -1,21 +1,17 @@
-// What the two test preloads set in the process that loads them, through testProcessPreload and
-// priorityPreload with node's functions faked: the priority, the compile cache, the process starts
-// and the CPU time report.
+// What npm test's preload sets in the process that loads it, through testProcessPreload with
+// node's functions faked: the compile cache, the process starts and the CPU time report.
 
 import assert from 'node:assert/strict';
-import { constants } from 'node:os';
 import { describe, it } from 'node:test';
 import { COMPILE_CACHE } from '../../scripts/compile-cache.ts';
 import { PROCESS_STARTS } from '../../scripts/refuse-process-starts.ts';
-import { priorityPreload, testProcessPreload } from '../../scripts/test-preloads.ts';
+import { testProcessPreload } from '../../scripts/test-preloads.ts';
 
-const { PRIORITY_BELOW_NORMAL, PRIORITY_NORMAL } = constants.priority;
 const IN_TEST_PROCESS = { NODE_TEST_CONTEXT: 'child-v8' };
 const COVERAGE = { NODE_V8_COVERAGE: 'coverage' };
 
-// A process at normal priority, with node's functions faked; records what the preload set.
+// A process with node's functions faked; records what the preload set.
 const fakeProcess = (env: NodeJS.ProcessEnv) => {
-  const priorities: number[] = [];
   const caches: string[] = [];
   const hooks: ((context: { diagnostic: (message: string) => void }) => void)[] = [];
   const childProcess: Record<string, unknown> = Object.fromEntries(
@@ -24,8 +20,6 @@ const fakeProcess = (env: NodeJS.ProcessEnv) => {
   let synced = 0;
   const options = {
     env,
-    getPriority: () => PRIORITY_NORMAL,
-    setPriority: (value: number) => priorities.push(value),
     enableCompileCache: (directory: string) => caches.push(directory),
     childProcess,
     syncBuiltinESMExports: () => {
@@ -34,37 +28,19 @@ const fakeProcess = (env: NodeJS.ProcessEnv) => {
     after: (hook: (typeof hooks)[number]) => hooks.push(hook),
     cpuUsage: () => ({ user: 1500, system: 500 }),
   };
-  return { options, priorities, caches, hooks, childProcess, synced: () => synced };
+  return { options, caches, hooks, childProcess, synced: () => synced };
 };
 
-describe('priorityPreload', () => {
-  it('lowers the process below normal and turns the compile cache on, outside CI and without coverage', () => {
-    const { options, priorities, caches } = fakeProcess({});
-    priorityPreload(options);
-    assert.deepEqual(priorities, [PRIORITY_BELOW_NORMAL]);
-    assert.deepEqual(caches, [COMPILE_CACHE]);
-  });
-
-  it('leaves the priority alone in CI and the cache off with coverage', () => {
-    const { options, priorities, caches } = fakeProcess({ CI: 'true', ...COVERAGE });
-    priorityPreload(options);
-    assert.deepEqual(priorities, []);
-    assert.deepEqual(caches, []);
-  });
-});
-
 describe('testProcessPreload', () => {
-  it('lowers the process and turns the compile cache on as priorityPreload does', () => {
-    const { options, priorities, caches } = fakeProcess({});
+  it('turns the compile cache on without coverage', () => {
+    const { options, caches } = fakeProcess({});
     testProcessPreload(options);
-    assert.deepEqual(priorities, [PRIORITY_BELOW_NORMAL]);
     assert.deepEqual(caches, [COMPILE_CACHE]);
   });
 
-  it('leaves them in CI and with coverage', () => {
-    const { options, priorities, caches } = fakeProcess({ CI: 'true', ...COVERAGE });
+  it('leaves the cache off with coverage', () => {
+    const { options, caches } = fakeProcess(COVERAGE);
     testProcessPreload(options);
-    assert.deepEqual(priorities, []);
     assert.deepEqual(caches, []);
   });
 

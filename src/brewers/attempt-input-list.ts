@@ -23,7 +23,14 @@ import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import { FINING, MUTANTS, POLISHING, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
+import {
+  FINING,
+  MUTANTS,
+  POLISHING,
+  PULL_REQUEST,
+  STOCKTAKING,
+  TASTING,
+} from '../schemas/out-doc.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
@@ -235,8 +242,10 @@ export function createInputsFor(
         : undefined,
       options.subOrderLines,
     );
-    // A step's lenses together share one folder.
-    const diffLens = stepLenses[0]?.startsWith('diff/') === true;
+    // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
+    // its diff/ lens, so it gets no change (ADR 0625b).
+    const diffLens =
+      stepLenses[0]?.startsWith('diff/') === true && found.brewer.output.schema !== STOCKTAKING;
     const inputs: PromptInput[] = [];
     let mapDoc: string | undefined;
     for (const input of [

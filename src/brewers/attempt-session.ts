@@ -26,6 +26,10 @@ import {
   PolishingOutDoc,
   PULL_REQUEST,
   PullRequestOutDoc,
+  REFUTATION,
+  RefutationOutDoc,
+  STOCKTAKING,
+  StocktakingOutDoc,
   SURVEY,
   SurveyOutDoc,
   TASTING,
@@ -88,9 +92,13 @@ export function attemptLimits(
                           ? MutantsOutDoc
                           : name === LAB_TECH
                             ? LabTechOutDoc
-                            : name === SANITIZED
-                              ? SanitizedOutDoc
-                              : OutDocFrontmatter;
+                            : name === STOCKTAKING
+                              ? StocktakingOutDoc
+                              : name === REFUTATION
+                                ? RefutationOutDoc
+                                : name === SANITIZED
+                                  ? SanitizedOutDoc
+                                  : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
