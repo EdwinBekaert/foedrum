@@ -54,7 +54,10 @@ describe('the security lens names the attack classes an agent tool checklist lef
 
   it('keeps the classes it had: regression test', () => {
     for (const heading of ['Command execution.', 'Paths.', 'Secrets.', 'Validation.']) {
-      assert.ok(lookFor.some((line) => line.startsWith(`**${heading}**`)), heading);
+      assert.ok(
+        lookFor.some((line) => line.startsWith(`**${heading}**`)),
+        heading,
+      );
     }
   });
 });
@@ -184,7 +187,10 @@ describe('the tasting page says what the security lens looks for and how it judg
       /\bonly when\b/i,
       /\bacts? on\b/i,
     );
-    assert.ok(line, 'no line for the security lens says prompt injection counts only when acted on');
+    assert.ok(
+      line,
+      'no line for the security lens says prompt injection counts only when acted on',
+    );
   });
 
   it('still says security looks for the filter for secrets and growth with no cap: regression test', () => {
