@@ -276,16 +276,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   const startOf = (batch: Batch, worktree: WorktreeRef): string | undefined =>
     batch.starts?.[worktree.repo.toLowerCase()]?.commit;
 
-  const { proveRed } = createMappedProof({
-    ...options,
-    platform,
-    reports,
-    testReportsOf,
-    readingIn,
-    runCheck,
-    prepare,
-  });
-
   /**
    * The checks `refs` of the merged tree of an open pull request in `worktree`, the repository's
    * setup first.
@@ -404,6 +394,17 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     }
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
+
+  const { proveRed } = createMappedProof({
+    ...options,
+    platform,
+    reports,
+    testReportsOf,
+    readingIn,
+    runCheck,
+    prepare,
+    ...(options.tree === undefined ? {} : { scratch: { tree: options.tree, testRun } }),
+  });
 
   const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
     const { batchId, stepId, attempt } = ref;

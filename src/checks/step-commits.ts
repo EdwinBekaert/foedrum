@@ -10,9 +10,11 @@ import {
   roundStartOf,
   type Step,
 } from '../engine/fold.ts';
+import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
+import type { MutantRecord } from '../schemas/events.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
 
@@ -248,6 +250,20 @@ const startOf = (step: Step, attempt: number): string | undefined => {
 export function stepTests(batch: Batch, stepId: string): GaugeReport | undefined {
   const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(succeeded);
   return done === undefined ? undefined : gaugeOf(done.outcome.output);
+}
+
+/**
+ * The survivors of the mutant step whose findings route sent back the round step `stepId`'s latest
+ * success ends; none for a round any other route sent.
+ */
+export function survivorsSentBack(batch: Batch, stepId: string): readonly MutantRecord[] {
+  const wins = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].filter(succeeded);
+  return wins
+    .slice(-1)
+    .flatMap(
+      ({ attempt }) =>
+        survivorRoundOf(batch, { batchId: batch.id, stepId, attempt })?.survivors ?? [],
+    );
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */

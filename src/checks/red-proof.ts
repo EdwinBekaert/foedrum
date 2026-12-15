@@ -70,6 +70,19 @@ export interface SentBackRound {
   onCode: boolean;
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
+  /** Set for a round a mutant step's findings route sent back that added tests: how they fared. */
+  kills?: RoundKills;
+}
+
+/**
+ * The tests such a round added, and which of them failed on a survivor the round was sent for: each
+ * passes on the round's code, so a failing one is what shows it killed a mutant.
+ */
+export interface RoundKills {
+  added: readonly string[];
+  killing: readonly string[];
+  /** The survivors as a reason names them. */
+  survivors: readonly string[];
 }
 
 /** What a red proof in a repository with a test map judges. */
@@ -147,11 +160,14 @@ const inModuleOf =
 /**
  * Whether `run` proves the step red, reading no test's name; the first check that fails names why.
  * The base is green, so a failing test is the step's doing. A sent-back round that only updated
- * older tests, and added none, needs no failing test.
+ * older tests, and added none, needs no failing test; one a mutant step sent back that added tests
+ * needs a new test to kill a survivor instead of failing on the code.
  */
 export function judgeMapped(
   run: MappedRun,
-): { proven: true; shownBy?: readonly string[] } | { proven: false; why: string } {
+):
+  | { proven: true; shownBy?: readonly string[]; killsNoMutant?: readonly string[] }
+  | { proven: false; why: string } {
   const { reports, unreported, diff, modules, root, realRoot, foldCase, namedHint } = run;
   const roots = realRoot === undefined ? [root] : [root, realRoot];
   const refused = (why: string) => ({ proven: false as const, why });
@@ -207,7 +223,17 @@ export function judgeMapped(
         path !== undefined && (addsOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)
       );
     });
-  if (failing.length === 0 && !updatesOlderTests) {
+  const kills = run.round?.kills;
+  const broken = failing.find(({ name }) => kills?.added.includes(name));
+  if (broken !== undefined) {
+    return refused(
+      `new test "${cut(broken.name)}" fails on the round's own code: each new test of a round the mutant step sent back passes on it and fails on a survivor`,
+    );
+  }
+  if (kills?.killing.length === 0) {
+    return refused(`no new test fails on a surviving mutant: ${kills.survivors.join('; ')}`);
+  }
+  if (failing.length === 0 && !updatesOlderTests && kills === undefined) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));
   }
   // By file: the report places a test at its declaration, which a row added to a table leaves as
@@ -237,6 +263,14 @@ export function judgeMapped(
     moduleOf,
   );
   if (skipped !== undefined) return refused(skipped);
+  if (kills !== undefined) {
+    const killsNoMutant = kills.added.filter((name) => !kills.killing.includes(name));
+    return {
+      proven: true,
+      shownBy: kills.killing,
+      ...(killsNoMutant.length === 0 ? {} : { killsNoMutant }),
+    };
+  }
   return failing.length === 0 && run.round !== undefined
     ? { proven: true, shownBy: run.round.redTests }
     : { proven: true };
@@ -375,14 +409,14 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   );
 
 /**
- * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
- * name a removed line of that file quotes is an older test whose declaration the round edited. A
- * test placed at no line is an older one when a file of `atStart`, the files the round changed and
- * the test files of the step's change that the round did not add, as they were at the round's
- * start, declares its name once for each such test of the run: a name built at run time by
+ * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A test in an added
+ * line whose name a removed line of that file quotes is an older test whose declaration the round
+ * edited. A test placed at no line is an older one when a file of `atStart`, the files the round
+ * changed and the test files of the step's change that the round did not add, as they were at the
+ * round's start, declares its name once for each such test of the run: a name built at run time by
  * anything but a template literal is never quoted, so it counts as added.
  */
-export function roundAddsTest(
+export function testsAddedBy(
   reports: readonly MappedReport[],
   diff: readonly DiffFile[],
   root: string,
@@ -390,24 +424,30 @@ export function roundAddsTest(
   atStart: readonly string[],
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
-): boolean {
+): string[] {
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
-  const declaredLess = [...reported].some(
-    ([name, count]) => count > atStart.reduce((sum, text) => sum + declarations(text, name), 0),
+  const undeclared = [...reported].flatMap(([name, count]) =>
+    count > atStart.reduce((sum, text) => sum + declarations(text, name), 0) ? [name] : [],
   );
-  if (declaredLess) return true;
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],
     ),
   );
-  return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
-    ({ name, path }) =>
-      !removedIn
-        .get(path)
-        ?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote))),
+  const placed = testsInAddedLines(
+    reports,
+    addedLinesOf(diff),
+    root,
+    foldCase,
+    realRoot,
+    moduleOf,
+  ).flatMap(({ name, path }) =>
+    removedIn.get(path)?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote)))
+      ? []
+      : [name],
   );
+  return [...new Set([...undeclared, ...placed])];
 }
 
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */

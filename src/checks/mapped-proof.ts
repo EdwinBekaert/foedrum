@@ -5,16 +5,18 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
+import { survivorText } from '../engine/survivors.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
+import type { CommitTree } from '../workspace/merge-tree-git.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
-import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
+import type { GravityReading, MutantRecord, WorktreeRef } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
-import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
+import type { CheckRunnerOptions, TestRun, TreeIn } from './check-runner.ts';
 import {
   blocked,
   commandLine,
@@ -36,12 +38,14 @@ import {
   type ModuleReports,
   type ReportFiles,
 } from './module-reports.ts';
+import { lineEdit, runInTree } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
   type MappedReport,
-  roundAddsTest,
+  type RoundKills,
   type SentBackRound,
+  testsAddedBy,
   unplacedNames,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
@@ -57,6 +61,7 @@ import {
   spanOf,
   stepCommits,
   stepTests,
+  survivorsSentBack,
 } from './step-commits.ts';
 import { type KindRun, namedTestFiles, planKinds } from './test-kinds.ts';
 import {
@@ -95,6 +100,8 @@ export interface MappedProofOptions
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
+  /** Where a survivor's edit is applied and the test check run; without it no survivor is run. */
+  scratch?: { tree: (repo: string) => CommitTree; testRun: TestRun };
   /** What one run of `check` read on this platform. */
   readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) => GravityReading;
   /** Runs one check in the worktree through the checks' process runner, its sandbox. */
@@ -148,11 +155,21 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
     oldPath === undefined && newPath !== undefined ? [newPath] : [],
   );
 
-/** A sent-back round before `roundAddsTest` answers: where its worktree started, and its change. */
-type StartedRound = { from: string; rewrites: boolean } & Omit<SentBackRound, 'addsTest'>;
+/**
+ * A sent-back round before its tests are judged: where its worktree started, its change, and the
+ * survivors a mutant step's findings route sent it back for.
+ */
+type StartedRound = { from: string; rewrites: boolean; survivors: readonly MutantRecord[] } & Omit<
+  SentBackRound,
+  'addsTest' | 'kills'
+>;
+
+/** The most survivors a refusal names. */
+const MOST_NAMED_SURVIVORS = 5;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
-  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
+  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare, scratch } =
+    options;
 
   /**
    * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
@@ -243,6 +260,39 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
+   * The names among `added` that fail when a survivor's edit is applied in a scratch tree of the
+   * worktree's commit, over all `survivors`. A survivor recorded with no edit, a scratch tree that
+   * cannot be made or a run that did not finish kills nothing.
+   */
+  const killedSurvivors = async (
+    survivors: readonly MutantRecord[],
+    added: readonly string[],
+    worktree: WorktreeRef,
+    modules: readonly EffectiveModule[],
+    {
+      deadlineAt,
+      testFiles,
+      signal,
+    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal },
+  ): Promise<string[]> => {
+    const { repo, commit } = worktree;
+    const killing = new Set<string>();
+    for (const { file, line, original, replacement } of survivors) {
+      if (original === undefined || replacement === undefined || scratch === undefined) continue;
+      const { tree, testRun } = scratch;
+      const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+      const edit = lineEdit({ file, line, original, replacement });
+      const run = await runInTree(where, Date.parse(deadlineAt), edit, testFiles);
+      if (run.kind !== 'ran') continue;
+      for (const { tests } of run.reports) {
+        for (const { name, result } of tests)
+          if (result === 'failed' && added.includes(name)) killing.add(name);
+      }
+    }
+    return [...killing];
+  };
+
+  /**
    * The run of a red proof and its verdict. `only` names the modules a files-only run named test
    * files of, the only ones whose reports it reads; with no `check`, only a kind's tests changed.
    */
@@ -259,6 +309,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
     sentBack: StartedRound | undefined,
+    testFiles: readonly string[],
   ): Promise<AttemptEnd> => {
     const find = options.testMap?.reports ?? reportPaths;
     const patterns = modules.flatMap(({ module }) => [
@@ -375,6 +426,35 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const changesKind =
       sentBack !== undefined &&
       kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    const added =
+      sentBack === undefined
+        ? []
+        : testsAddedBy(
+            judged,
+            sentBack.diff,
+            worktree.path,
+            foldCase,
+            atStart,
+            realRoot === worktree.path ? undefined : realRoot,
+            (path) => areaOf(modules, path, foldCase)?.module,
+          );
+    const survivors = sentBack?.survivors ?? [];
+    // Each new test of a round sent back for survivors passes on the round's code, so a failing test
+    // leaves nothing to run the survivors for: the verdict refuses the round.
+    const kills: RoundKills | undefined =
+      added.length === 0 || survivors.length === 0
+        ? undefined
+        : {
+            added,
+            killing: judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
+              ? []
+              : await killedSurvivors(survivors, added, worktree, modules, {
+                  deadlineAt,
+                  testFiles,
+                  signal,
+                }),
+            survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
+          };
     const started =
       sentBack === undefined
         ? undefined
@@ -383,17 +463,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             // A kind's run names no test: a round that changed a test file of a kind, even an older
             // one, is proven by the kind failing, never taken on trust, started on code or not.
             onCode: sentBack.onCode && !changesKind,
-            addsTest:
-              changesKind ||
-              roundAddsTest(
-                judged,
-                sentBack.diff,
-                worktree.path,
-                foldCase,
-                atStart,
-                realRoot === worktree.path ? undefined : realRoot,
-                (path) => areaOf(modules, path, foldCase)?.module,
-              ),
+            addsTest: changesKind || added.length > 0,
+            ...(kills === undefined ? {} : { kills }),
           };
     // A correction of the first round's line is proven by passing only while it adds no test.
     const round = sentBack?.rewrites === true && started?.addsTest === true ? undefined : started;
@@ -417,8 +488,16 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       each === reading ? withFailing(reading, read) : each,
     );
     if (!verdict.proven) return { ...failed(verdict.why), readings: readingsNamed };
-    // A round proven by passing names the red tests that show the behaviour missing.
-    const output = verdict.shownBy === undefined ? null : { shownBy: [...verdict.shownBy] };
+    // A round proven by passing or by killing names the tests that show the behaviour missing.
+    const output =
+      verdict.shownBy === undefined
+        ? null
+        : {
+            shownBy: [...verdict.shownBy],
+            ...(verdict.killsNoMutant === undefined
+              ? {}
+              : { killsNoMutant: [...verdict.killsNoMutant] }),
+          };
     return {
       ending: { kind: 'succeeded', output },
       readings: readingsNamed,
@@ -506,6 +585,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       redTests: round.redTests,
       onCode,
       rewrites,
+      survivors: survivorsSentBack(batch, of),
     };
   };
 
@@ -620,6 +700,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       diff.files,
       named,
       sentBack,
+      files,
     );
   };
 
