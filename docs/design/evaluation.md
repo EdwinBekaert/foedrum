@@ -34,7 +34,7 @@ flowchart LR
 
 ## What runs today
 
-Every comparison is a script or a skill run by hand from a checkout.
+Every comparison is a script or a skill run by hand from a checkout, but the measuring of a change to text a model reads, which the recipe `split-batch` runs as a step (below).
 A real run needs `claude`'s login and spends tokens, which no test may ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)).
 Each brews with `foedrum brew`'s own run in a scratch Brewery on the fake code host.
 On a terminal each run it brews shows brew's live line, and the comparison's own lines print above it ([ADR 0424](../adr/0424-the-tasting-compare-harness-shows-the-live-line-of-the-runs-it-brews.md)).
@@ -132,7 +132,14 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   A dry run adds its lines to a file under `.foedrum/tmp/tasting-compare/` instead, so the history holds only runs that spent tokens.
   Its records are kept per commit of the lenses and the Taster's prompt, under `.foedrum/tmp/tasting-compare/escaped/<commit>/`, so a changed lens is tasted again; it refuses to run while a lens or the prompt has a change not committed.
   A case is added as `escaped/README.md` says.
-  Only a person or a session that changes a lens or the Taster's prompt runs it, and its pull request shows the score before and after, with the reason when it drops: no CI job, recipe step or package script starts it ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md)).
+  A person or a session that changes a lens or the Taster's prompt runs it, and its pull request shows the score before and after, with the reason when it drops; no CI job or package script starts it, and the one recipe step that measures on these cases is `split-batch`'s, below, which writes no line of the history ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md), [ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
+- **A change to text a model reads:** does the new text of a lens do better than the old on the cases it steers?
+
+  An order whose whole change is such text (a lens, a brewer file, recipe guidance, a house-yeast rule, a skill or rule under `.claude/`, a model level) is brewed with the recipe `split-batch`, whose `measure` check step runs the comparison on the escaped cases that have a defect of a lens the change edits: 3 runs of the old text and of the new, the findings scored without the version they come from.
+  A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again.
+  The pull request shows each version's defects found per run, the lowest and the highest, the tokens, and plainly when the new text is not better.
+  Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.
+  A batch whose change touches anything but that text ends at `measure` before its pull request ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 - **`/brew-tasting`:** how does that Taster setup score against #879's key?
 
   ```
@@ -224,11 +231,14 @@ An event log in an older format is named by its schema version: the next `foedru
 - **Real batches as samples:** a batch that went Stuck is to be exported into the tasting room as an order; the defects fixed by hand after the review are the `escaped/` cases, added by hand.
 - **Metrics per recipe, brewer and model:** hidden-test pass rate, first-attempt gravity pass rate, retries, Stuck rate, tokens, duration, diff size and planted-defect recall; today each comparison prints its own table, `foedrum lenses` splits each lens by model, and the seeded comparison shows which lens found each planted defect ([lens cost](lens-cost.md)).
 - Planted bugs for Infection check and pull requests with planted defects for Guest tasting.
-- The same Flight gating a change to Foedrum's own default brewers and recipes, as the lens samples do by hand today.
+- The same Flight gating a change to Foedrum's own default brewers and recipes, as the lens samples do by hand today; `split-batch` measures a text change on the escaped cases, not on the Flight.
+- **The comparison behind `split-batch`'s `measure` step:** the step takes the comparison as a function, and `serveShell` gives none, so a batch of that recipe stops at `measure` on its environment. A text version of `--escaped`, which puts the old or the new text in the scratch Brewery's files and returns its records, is to be given to it ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 
 **Code, tasting skill:** `.claude/skills/brew-tasting/`, `scripts/tasting-score.ts` over `scripts/tasting-compare/score.ts` ([ADR 0403](../adr/0403-a-skill-tastes-the-settings-a-person-names-and-a-script-unblinds-a-blind-scorer-s-marks.md))
 
 **Code, tasting room:** `tasting-room/` (`orders/` for the Flight, `seeded/`, `real/` and `escaped/` for `scripts/tasting-compare.ts`, whose escaped mode's decisions are in `scripts/tasting-compare/escaped.ts`, `lenses/` for the planted lens samples), `scripts/flight-orders.ts` (`ORDERS`) ([ADR 0404](../adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md), [ADR 0410](../adr/0410-the-tasting-room-holds-all-benchmark-material-a-folder-per-kind.md))
+
+**Code, measuring a text change:** `src/checks/text-measure.ts` (`measureText`, `runTextMeasure`), the key of a case and the rule for a finding on a defect in `src/checks/escaped-defects.ts`, re-exported for the comparison's tests by `scripts/tasting-compare/text.ts`; the recipe is `defaults/recipes/split-batch.jsonc` ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md))
 
 **Code, flight:** `scripts/flight.ts` (by hand) and its decisions in `scripts/flight/core.ts`; brews `tasting-room/orders/` through the comparison's harness (`scripts/tasting-compare/harness.ts`) and runs the hidden tests over each head ([ADR 0409](../adr/0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md)); `scripts/flight-report.ts` compares two Flights order by order, its decisions in `scripts/flight/report.ts` ([ADR 0411](../adr/0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md)); for a real Flight with a swapped brewer the report adds that brewer's `tasted` entry to `defaults/models.jsonc`, or replaces the one of its brewer, recipe, level and effort, writes `pull-request.md` beside `report.md` and prints the pull request's title and description; it commits, pushes and opens nothing ([ADR 0416](../adr/0416-models-jsonc-keeps-a-tasted-list-the-latest-flight-of-each-brewer-recipe-level-and-effort.md))
 

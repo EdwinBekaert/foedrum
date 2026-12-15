@@ -18,7 +18,9 @@ import {
   gaugeOf,
   type KeptFinding,
   lensFirst,
+  MeasurementOutDoc,
   MutantsOutDoc,
+  measurementOf,
   missingNote,
   OutDocFrontmatter,
   PolishingOutDoc,
@@ -492,6 +494,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
       .or(PolishingOutDoc)
       .or(GaugeOutDoc)
       .or(MutantsOutDoc)
+      .or(MeasurementOutDoc)
       .safeParse(output);
     if (!doc.success) return none;
     const { summary, assumptions } = doc.data;
@@ -508,6 +511,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const gauge = gaugeOf(output);
     const toFile = keptDispositions(step, 'pre-existing');
     const dismissed = keptDispositions(step, 'dismissed');
+    const measurement = measurementOf(output);
     return [
       {
         stepId: step.id,
@@ -523,6 +527,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         ...(toFile.length === 0 ? {} : { toFile }),
         ...(dismissed.length === 0 ? {} : { dismissed }),
         ...(mutants.length === 0 || leftOpen ? {} : { mutants }),
+        ...(measurement === undefined ? {} : { measurement }),
         ...(one === undefined ? {} : { past: pastOf(one) }),
       },
     ];
@@ -1092,6 +1097,22 @@ const removedChecks = (
   ].join('\n\n');
 };
 
+/** The most a body shows of a measurement report, which its room for the rest is kept clear of. */
+const MAX_SHOWN_MEASUREMENT = 4_000;
+
+/** What a measuring step reported, a line each: secrets left out, then nothing GitHub would act on. */
+const measurementSection = (stepId: string, report: string, isCommit: IsCommit): string => {
+  const safe = withoutSecrets(report, stepId, isCommit);
+  const cut = safe.length > MAX_SHOWN_MEASUREMENT;
+  const lines = safe
+    .slice(0, MAX_SHOWN_MEASUREMENT)
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .map((line) => `- ${unlinked(line)}`);
+  return ['## Measurement', lines.join('\n'), ...(cut ? [CUT] : [])].join('\n\n');
+};
+
 /** The line of a body without how it works, naming the brewer that writes it when it is known. */
 const noHow = (writer: string | undefined): string =>
   writer === undefined ? 'No How it works.' : `No How it works: the ${writer} wrote none.`;
@@ -1147,6 +1168,7 @@ export const pullRequestText = ({
   const oneLine = title.replace(/\s+/g, ' ').trim();
   const written = reports.findLast(({ sections }) => sections !== undefined);
   const polish = reports.findLast(({ removed }) => removed !== undefined);
+  const measured = reports.findLast(({ measurement }) => measurement !== undefined);
   const head = [
     // First, so a revision of it later finds and replaces it whole.
     ...(siblings === undefined ? [] : [siblings]),
@@ -1156,6 +1178,9 @@ export const pullRequestText = ({
     ...(polish?.removed === undefined
       ? []
       : [removedChecks(polish.stepId, polish.removed, isCommit)]),
+    ...(measured?.measurement === undefined
+      ? []
+      : [measurementSection(measured.stepId, measured.measurement, isCommit)]),
     '## How this was brewed',
     // One line: the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,

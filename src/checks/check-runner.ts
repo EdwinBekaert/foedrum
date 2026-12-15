@@ -67,6 +67,7 @@ import {
   type touchedPaths,
   unclearable,
 } from './test-map.ts';
+import type { MeasuredText, TextMeasureEnd } from './text-measure.ts';
 import { createUncoveredCheck } from './uncovered-check.ts';
 
 export type { RepositorySetup };
@@ -102,6 +103,16 @@ export interface CheckRunnerOptions {
   clock: () => Date;
   /** Default this process's. */
   platform?: NodeJS.Platform;
+  /**
+   * One attempt of a measuring step in a worktree (`runTextMeasure` with the real files and
+   * comparison); `before` is the measuring the attempt before it sent back to the brewer. Without
+   * it, such a step is blocked on the environment (ADR 1770).
+   */
+  textMeasure?: (
+    worktree: TreeIn,
+    before: MeasuredText | undefined,
+    signal: AbortSignal,
+  ) => Promise<TextMeasureEnd>;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
     at: ReadTestMapAt;
@@ -405,6 +416,35 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
+  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round;
+  // any other end of the step forgets it, so a later round measures the text as it is then.
+  const sentBack = new Map<string, MeasuredText>();
+
+  /** One attempt of a measuring step: no command of the repository's runs. */
+  const measure = async (
+    batchId: string,
+    worktree: TreeIn,
+    signal: AbortSignal,
+  ): Promise<AttemptEnd> => {
+    if (options.textMeasure === undefined) {
+      return blocked(
+        'environment',
+        'this Foedrum has no tasting comparison wired to measure text a model reads with',
+      );
+    }
+    const { ending, measuring } = await options.textMeasure(
+      worktree,
+      sentBack.get(batchId),
+      signal,
+    );
+    if (ending.kind === 'failed' && measuring?.kind === 'measured') {
+      sentBack.set(batchId, measuring);
+    } else {
+      sentBack.delete(batchId);
+    }
+    return { ending };
+  };
+
   const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
     const { batchId, stepId, attempt } = ref;
     const batch = state().batches.get(batchId);
@@ -420,6 +460,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const refs = checks.find(recipe, stepId);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
+    if (checks.measures?.(recipe, stepId) === true) return measure(batchId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
     // found the map fresh, or kept by the Brewery.

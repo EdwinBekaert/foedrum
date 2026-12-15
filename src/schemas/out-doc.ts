@@ -596,6 +596,18 @@ export const MutantsOutDoc = outDocFrontmatter({
   mutants: z.array(MutantEdit).max(MOST_MUTANTS).default([]),
 });
 
+/**
+ * What a measuring check step succeeds with: the contract's, with the report of the measuring the
+ * pull request shows (ADR 1770).
+ */
+export const MeasurementOutDoc = outDocFrontmatter({ measurement: NonEmpty });
+
+/** The measurement report of an attempt's `output` when a measuring step wrote it; else undefined. */
+export const measurementOf = (output: unknown): string | undefined => {
+  const read = MeasurementOutDoc.safeParse(output);
+  return read.success && read.data.status === 'done' ? read.data.measurement : undefined;
+};
+
 /** The mutants of an attempt's `output` when Brett wrote it and was done; else undefined. */
 export const mutantsOf = (output: unknown): readonly MutantEdit[] | undefined => {
   const read = MutantsOutDoc.safeParse(output);

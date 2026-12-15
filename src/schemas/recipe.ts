@@ -159,6 +159,21 @@ const CheckStep = z.strictObject({
   deadline: Duration.optional(),
 });
 
+/** The check that measures a change to text a model reads, in place of a repository's commands. */
+export const MEASURE_TEXT = 'measureText';
+
+/**
+ * Measures the batch's change to text a model reads with the tasting comparison, or ends the batch
+ * when it changed more than text (ADR 1770).
+ */
+const MeasureStep = z.strictObject({
+  id: StepId,
+  check: z.literal(MEASURE_TEXT),
+  when,
+  onFail: Route.optional(),
+  deadline: Duration.optional(),
+});
+
 /** A red proof reads the structured test report, so it only runs the `test` check. */
 const RedProofStep = z.strictObject({
   id: StepId,
@@ -253,6 +268,7 @@ export const Step = z
     [
       BrewerStep,
       CheckStep,
+      MeasureStep,
       RedProofStep,
       ParallelStep,
       LoopStep,
