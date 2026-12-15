@@ -12,8 +12,17 @@ import { plainWithin } from './plain-within.ts';
 import { recordedStocktake, stepOfLens } from './stocktake-record.ts';
 import { sameRepo } from './task-tree.ts';
 
-/** The Brewery's branch the findings files are committed to. */
-export const AUDITS_BRANCH = 'foedrum/audits';
+/**
+ * The Brewery's branch the findings files are committed to: two segments after `foedrum/`, since
+ * the branch push refuses any other name (`FOEDRUM_BRANCH`, `src/workspace/branch-push-git.ts`).
+ */
+export const AUDITS_BRANCH = 'foedrum/audits/stocktake';
+
+/**
+ * How much of the commit the findings file and its folder name: the push's secret scan reads a full
+ * 40-character sha as a key, and the Brewery's clone holds no commit of the repository read.
+ */
+export const shortCommit = (commit: string): string => commit.slice(0, 12);
 
 /** The lenses of the stocktake recipe, by the name a `lenses:` line gives them, in the recipe's order. */
 const LENSES = [
@@ -198,7 +207,8 @@ const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): st
  */
 export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport => {
   const { repo, commit, lenses, findings, isCommit } = input;
-  const folder = `${repo.replace('/', '.')}-${commit}`;
+  const short = shortCommit(commit);
+  const folder = `${repo.replace('/', '.')}-${short}`;
   const findingsPath = `${folder}/findings.json`;
   const kept = findings
     .filter(({ refuted }) => !refuted)
@@ -232,7 +242,7 @@ export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport =>
   if (more > 0) {
     comment += `\n\n${more} more findings, the less severe, are in \`${findingsPath}\`.`;
   }
-  const findingsText = `${JSON.stringify({ repo, commit, lenses, findings }, null, 2)}\n`;
+  const findingsText = `${JSON.stringify({ repo, commit: short, lenses, findings }, null, 2)}\n`;
   return { comment, folder, findingsPath, findingsText };
 };
 

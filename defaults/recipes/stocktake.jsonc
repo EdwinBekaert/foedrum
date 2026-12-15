@@ -59,7 +59,7 @@
       ]
     },
     { "id": "refute", "brewer": "stocktaker-refute", "model": "standard", "effort": "larger" },
-    // The engine commits the findings file to the Brewery's foedrum/audits and comments the report on
+    // The engine commits the findings file to the Brewery's foedrum/audits/stocktake and comments the report on
     // the Brewery issue; no brewer, no model.
     { "id": "report", "action": "writeReport" }
   ]

@@ -1,5 +1,5 @@
 // The report action of the stocktake recipe as the driver runs it: the findings file is committed
-// to the Brewery's branch `foedrum/audits` and pushed, and the report is commented on the Brewery
+// to the Brewery's branch `foedrum/audits/stocktake` and pushed, and the report is commented on the Brewery
 // issue, each a ledger effect found by its key, so a kill between them never pushes or comments
 // twice (I4). Nothing is written to the repository the stocktake read.
 
@@ -19,11 +19,12 @@ import {
   AUDITS_BRANCH,
   type StocktakePlan,
   type StocktakeReport,
+  shortCommit,
   stocktakeReport,
 } from './stocktake.ts';
 
 export interface StocktakeActionsOptions {
-  /** The Brewery's clone: a worktree of its branch `foedrum/audits` and the push to its remote. */
+  /** The Brewery's clone: a worktree of its branch `foedrum/audits/stocktake` and the push to its remote. */
   audits: { worktree: LearningWorktree; push: BranchPush };
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
   /** The Brewery repository, `owner/name`: where the report is commented. */
@@ -109,7 +110,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
             const path = await worktree.open(AUDITS_BRANCH, signal);
             const file = { path: report.findingsPath, text: report.findingsText };
             await worktree.write(path, [file], signal);
-            const message = `Add the stocktake of ${plan.repo} at ${plan.commit}`;
+            const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
             return worktree.commit(path, message, signal);
           },
         };

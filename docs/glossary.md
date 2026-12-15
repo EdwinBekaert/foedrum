@@ -96,5 +96,5 @@ Choose a recipe by what the work is and what it can reach, not by its size ([ADR
 | Infection check | A bug report nobody has confirmed: validate it, prove it with a failing test, fix it with the smallest change in the same batch |
 | Guest tasting | Review someone else's pull request |
 | Repitch | What the Brewery keeps of what its batches learned: a recipe whose cropper proposes rules and guidance changes, and merging, combining or retiring house-yeast rules, which a person accepts by number |
-| Stocktake | Taking stock of one repository at one commit through the lenses its order names, and reporting what the sceptic leaves standing: a comment on the Brewery issue, and a findings file on the Brewery's branch `foedrum/audits` ([ADR 1888](adr/1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md)) |
+| Stocktake | Taking stock of one repository at one commit through the lenses its order names, and reporting what the sceptic leaves standing: a comment on the Brewery issue, and a findings file on the Brewery's branch `foedrum/audits/stocktake` ([ADR 1888](adr/1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md)) |
 | Refresh | Dependency upgrades |
