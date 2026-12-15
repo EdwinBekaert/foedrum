@@ -117,7 +117,7 @@ describe("the recipes input carries each recipe's guidance (ADR 0375)", () => {
       /^- stout \(brew\): Brews a stout in one step and opens its pull request\.\n {2}Choose when: An order for a stout, poured in one repository\n {2}Not when: An order for a lager\n {2}Best used: With the stout named in the order\n/m,
     );
     // Every recipe offered gets its three lines, nip's among them.
-    assert.equal(text.match(/^ {2}Not when: /gm)?.length, 7, text);
+    assert.equal(text.match(/^ {2}Not when: /gm)?.length, 8, text);
   });
 });
 
