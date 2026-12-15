@@ -29,20 +29,18 @@ export const githubOrderEdit =
       path: string,
       request: object,
       what: string,
-      updatedAt: (body: unknown) => string,
+      edited: z.ZodType<{ updated_at: string }>,
     ): Promise<OrderEditResult> => {
       const answer = await client.rest('PATCH', path, request, signal);
       if (REFUSALS.has(answer.status)) {
         return { kind: 'refused', refusal: refused(answer.status, answer.body, what).message };
       }
       if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-      return { kind: 'edited', at: updatedAt(answer.body) };
+      return { kind: 'edited', at: checked(edited, answer.body, what).updated_at };
     };
     if (part.what === 'comment') {
       const what = `editing the comment ${part.comment} of ${repo}`;
-      return patch(`${where}/comments/${part.comment}`, { body: text }, what, (body) => {
-        return checked(EditedComment, body, what).updated_at;
-      });
+      return patch(`${where}/comments/${part.comment}`, { body: text }, what, EditedComment);
     }
     // The part is the title, a line break and the body: the title has no line break.
     const lineBreak = text.indexOf('\n');
@@ -51,7 +49,5 @@ export const githubOrderEdit =
         ? { title: text, body: '' }
         : { title: text.slice(0, lineBreak), body: text.slice(lineBreak + 1) };
     const what = `editing the issue ${repo}#${issue}`;
-    return patch(`${where}/${issue}`, request, what, (body) => {
-      return checked(EditedIssue, body, what).updated_at;
-    });
+    return patch(`${where}/${issue}`, request, what, EditedIssue);
   };

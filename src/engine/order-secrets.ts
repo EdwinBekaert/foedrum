@@ -426,9 +426,8 @@ export const createOrderSecretGate =
         },
       ];
     });
-    if (changed.length === 0) {
-      return { kind: 'clear', checked: pending.map(({ part, at }) => ({ part, at })) };
-    }
+    // `scan` is clear: each pending part as it stood is what passed.
+    if (changed.length === 0) return scan;
     // A person may have changed a part while the sanitizer ran: that text is theirs to be looked at.
     const now = await parts(batch, signal);
     for (const { was } of changed) {
@@ -438,9 +437,9 @@ export const createOrderSecretGate =
       }
     }
     const shown = changed.slice(0, MOST_ORDER_SECRETS).map(({ cleaned }) => cleaned);
-    const passed = pending
-      .filter(({ part }) => !changed.some(({ was }) => partKey(was.part) === partKey(part)))
-      .map(({ part, at }) => ({ part, at }));
+    const passed = scan.checked.filter(
+      ({ part }) => !changed.some(({ was }) => partKey(was.part) === partKey(part)),
+    );
     planned?.(shown, changed.length - shown.length, passed);
     // Every part is edited, so what GitHub refused is shown whole, whatever it did with the others.
     const done: CleanedPart[] = [];
@@ -458,7 +457,7 @@ export const createOrderSecretGate =
       kind: 'cleaned',
       cleaned: done.slice(0, MOST_ORDER_SECRETS),
       more: done.length - shown.length,
-      checked: pending.map(({ part, at }) => ({
+      checked: scan.checked.map(({ part, at }) => ({
         part,
         at: done.find((each) => partKey(each.part) === partKey(part))?.at ?? at,
       })),
