@@ -315,15 +315,14 @@ export const changedLines = (
 };
 
 /** `lines` within what a stop shows: the first ones, the last of them saying how many more there are. */
-const shownLines = (lines: readonly string[]): string[] =>
-  lines.length <= MOST_CLEANED_LINES
-    ? lines.map((line) => withinLimit(line, MAX_CLEANED_LINE, 'cleaned'))
-    : [
-        ...lines
-          .slice(0, MOST_CLEANED_LINES - 1)
-          .map((line) => withinLimit(line, MAX_CLEANED_LINE, 'cleaned')),
-        `[and ${lines.length - MOST_CLEANED_LINES + 1} more lines]`,
-      ];
+const shownLines = (lines: readonly string[]): string[] => {
+  const over = lines.length > MOST_CLEANED_LINES;
+  const first = over ? lines.slice(0, MOST_CLEANED_LINES - 1) : lines;
+  return [
+    ...first.map((line) => withinLimit(line, MAX_CLEANED_LINE, 'cleaned')),
+    ...(over ? [`[and ${lines.length - first.length} more lines]`] : []),
+  ];
+};
 
 /** A part Foedrum cleaned or could not edit, as a stop shows it: the lines that changed, never more. */
 export const cleanedShown = ({
