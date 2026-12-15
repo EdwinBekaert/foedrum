@@ -882,6 +882,12 @@ describe('BreweryConfig: sensitive paths (ADR 0201)', () => {
 
 describe('BreweryConfig: schedules (#1893)', () => {
   const schedules = (...entries: unknown[]) => config({}, { schedules: entries });
+  // The paths of the issues a refused value raises, so a refusal is checked on its own field.
+  const refusedAt = (value: unknown): string[] => {
+    const result = BreweryConfig.safeParse(value);
+    assert.equal(result.success, false);
+    return result.success ? [] : [...new Set(result.error.issues.map((i) => i.path.join('.')))];
+  };
 
   it('accepts the default entry, and keeps it as written', () => {
     const entry = { recipe: 'repitch', every: '28d' };
@@ -921,7 +927,11 @@ describe('BreweryConfig: schedules (#1893)', () => {
     // The same entry with a good `every` is accepted: a refusal here is the value's.
     assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
     for (const every of ['12h', '30m', '90s', '0d', '1.5d', '-1d', '7', 'weekly', '', 7]) {
-      assert.equal(accepted(schedules({ recipe: 'repitch', every })), false, String(every));
+      assert.deepEqual(
+        refusedAt(schedules({ recipe: 'repitch', every })),
+        ['schedules.0.every'],
+        String(every),
+      );
     }
   });
 
@@ -930,7 +940,11 @@ describe('BreweryConfig: schedules (#1893)', () => {
       assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', on })), true, on);
     }
     for (const on of ['funday', 'Mon', 'monday', '', 1]) {
-      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', on })), false, String(on));
+      assert.deepEqual(
+        refusedAt(schedules({ recipe: 'repitch', every: '7d', on })),
+        ['schedules.0.on'],
+        String(on),
+      );
     }
   });
 
@@ -939,7 +953,11 @@ describe('BreweryConfig: schedules (#1893)', () => {
       assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', at })), true, at);
     }
     for (const at of ['9:30', '24:00', '09:60', '09:30:00', '9am', '0930', '', 9]) {
-      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', at })), false, String(at));
+      assert.deepEqual(
+        refusedAt(schedules({ recipe: 'repitch', every: '7d', at })),
+        ['schedules.0.at'],
+        String(at),
+      );
     }
   });
 
@@ -949,9 +967,9 @@ describe('BreweryConfig: schedules (#1893)', () => {
       true,
     );
     for (const repository of ['web', 'acme/web/extra', '', 1]) {
-      assert.equal(
-        accepted(schedules({ recipe: 'repitch', every: '7d', repository })),
-        false,
+      assert.deepEqual(
+        refusedAt(schedules({ recipe: 'repitch', every: '7d', repository })),
+        ['schedules.0.repository'],
         String(repository),
       );
     }
@@ -959,21 +977,31 @@ describe('BreweryConfig: schedules (#1893)', () => {
 
   it('accepts a body of text, and refuses one that is not text', () => {
     assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', body: 'a\nb' })), true);
-    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', body: 1 })), false);
+    assert.deepEqual(refusedAt(schedules({ recipe: 'repitch', every: '7d', body: 1 })), [
+      'schedules.0.body',
+    ]);
   });
 
   it('refuses an entry without a recipe or without `every`, and one with a field it does not know', () => {
     assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
-    assert.equal(accepted(schedules({ every: '7d' })), false);
-    assert.equal(accepted(schedules({ recipe: 'repitch' })), false);
-    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', weekly: true })), false);
-    assert.equal(accepted(schedules({ recipe: 7, every: '7d' })), false);
+    assert.deepEqual(refusedAt(schedules({ every: '7d' })), ['schedules.0.recipe']);
+    assert.deepEqual(refusedAt(schedules({ recipe: 'repitch' })), ['schedules.0.every']);
+    assert.deepEqual(refusedAt(schedules({ recipe: 'repitch', every: '7d', weekly: true })), [
+      'schedules.0',
+    ]);
+    assert.deepEqual(refusedAt(schedules({ recipe: 7, every: '7d' })), ['schedules.0.recipe']);
+    // The second entry is the broken one: the path names its place in the list.
+    assert.deepEqual(refusedAt(schedules({ recipe: 'repitch', every: '7d' }, { recipe: 'rack' })), [
+      'schedules.1.every',
+    ]);
   });
 
   it('refuses a `schedules` that is not a list', () => {
     assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
-    assert.equal(accepted(config({}, { schedules: { recipe: 'repitch', every: '7d' } })), false);
-    assert.equal(accepted(config({}, { schedules: 'repitch' })), false);
+    assert.deepEqual(refusedAt(config({}, { schedules: { recipe: 'repitch', every: '7d' } })), [
+      'schedules',
+    ]);
+    assert.deepEqual(refusedAt(config({}, { schedules: 'repitch' })), ['schedules']);
   });
 });
 
