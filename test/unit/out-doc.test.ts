@@ -11,7 +11,9 @@ import {
   OutDocFrontmatter,
   outDocFrontmatter,
   PullRequestOutDoc,
+  RefutationOutDoc,
   readOutDoc,
+  StocktakingOutDoc,
   TastingOutDoc,
   tastingOf,
   tastingOutDocOf,
@@ -585,5 +587,213 @@ describe("the engine's mark of a finding's missing place (ADR 0421)", () => {
     );
     const { missing: _, ...unmarked } = marked;
     assert.equal(schema.safeParse({ ...changes, findings: [unmarked] }).success, true);
+  });
+});
+
+describe("a Stocktaker's out doc: findings of file, line, severity, what, example and confidence", () => {
+  const finding = {
+    file: 'src/wait.ts',
+    line: 13,
+    severity: 'major',
+    what: 'The poll has no deadline',
+    example: 'A server that never answers holds the batch for ever',
+    confidence: 0.8,
+  };
+  const done = { status: 'done', summary: 'Stocktook the poll code' };
+  const issuesOf = (doc: unknown) => {
+    const read = StocktakingOutDoc.safeParse(doc);
+    assert.equal(read.success, false, 'the out doc should be refused');
+    return read.error?.issues.map(({ path }) => path);
+  };
+
+  it('takes a done doc with its findings, as written', () => {
+    const second = { ...finding, file: 'src/poll.ts', line: 2, severity: 'minor', confidence: 0 };
+    const doc = { ...done, assumptions: [], findings: [finding, second] };
+    assert.deepEqual(StocktakingOutDoc.parse(doc), doc);
+  });
+
+  it('takes a done doc with no finding: a code base may have none to report', () => {
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [] }).success, true);
+  });
+
+  it('takes the blocked and failed ends of the contract, with no findings', () => {
+    const blocked = { status: 'blocked', summary: 'No checkout', blockerKind: 'environment' };
+    assert.equal(StocktakingOutDoc.safeParse({ ...blocked, findings: [] }).success, true);
+    assert.equal(
+      StocktakingOutDoc.safeParse({ status: 'failed', summary: 'Gave up', findings: [] }).success,
+      true,
+    );
+  });
+
+  for (const field of ['file', 'line', 'severity', 'what', 'example', 'confidence']) {
+    it(`refuses a finding without its ${field}, at its path`, () => {
+      const { [field]: _, ...without } = finding as Record<string, unknown>;
+      assert.deepEqual(issuesOf({ ...done, findings: [finding, without] }), [
+        ['findings', 1, field],
+      ]);
+    });
+  }
+
+  it('refuses a finding with an empty what or example', () => {
+    assert.deepEqual(issuesOf({ ...done, findings: [{ ...finding, what: '' }] }), [
+      ['findings', 0, 'what'],
+    ]);
+    assert.deepEqual(issuesOf({ ...done, findings: [{ ...finding, example: '' }] }), [
+      ['findings', 0, 'example'],
+    ]);
+  });
+
+  it('refuses a severity other than blocker, major and minor, and takes each of the three', () => {
+    assert.deepEqual(issuesOf({ ...done, findings: [{ ...finding, severity: 'critical' }] }), [
+      ['findings', 0, 'severity'],
+    ]);
+    for (const severity of ['blocker', 'major', 'minor']) {
+      const read = StocktakingOutDoc.safeParse({ ...done, findings: [{ ...finding, severity }] });
+      assert.equal(read.success, true, severity);
+    }
+  });
+
+  it('takes a confidence from 0 to 1 and refuses one outside it', () => {
+    for (const confidence of [0, 0.5, 1]) {
+      const read = StocktakingOutDoc.safeParse({ ...done, findings: [{ ...finding, confidence }] });
+      assert.equal(read.success, true, String(confidence));
+    }
+    for (const confidence of [-0.1, 1.01, '0.5']) {
+      assert.deepEqual(issuesOf({ ...done, findings: [{ ...finding, confidence }] }), [
+        ['findings', 0, 'confidence'],
+      ]);
+    }
+  });
+
+  it('takes a line that is a positive whole number and refuses 0, a fraction and a text', () => {
+    assert.equal(
+      StocktakingOutDoc.safeParse({ ...done, findings: [{ ...finding, line: 1 }] }).success,
+      true,
+    );
+    for (const line of [0, -3, 1.5, '13']) {
+      assert.deepEqual(issuesOf({ ...done, findings: [{ ...finding, line }] }), [
+        ['findings', 0, 'line'],
+      ]);
+    }
+  });
+
+  it('refuses a file that is more than one line, which would break the line of a finding', () => {
+    assert.deepEqual(
+      issuesOf({ ...done, findings: [{ ...finding, file: 'src/a.ts\nsrc/b.ts' }] }),
+      [['findings', 0, 'file']],
+    );
+  });
+
+  it("refuses a Taster's finding: a why and introduced are not a Stocktaker's, and no what or example is left out", () => {
+    const { what: _what, example: _example, ...bare } = finding;
+    const tasters = { ...bare, why: 'The poll has no deadline', introduced: true };
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [tasters] }).success, false);
+    // A Taster's keys beside a Stocktaker's finding are refused too, as a strict finding.
+    const mixed = { ...finding, introduced: true };
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [mixed] }).success, false);
+  });
+
+  it('has no verdict: a Stocktaker holds nothing up, so a verdict is refused', () => {
+    assert.equal(
+      StocktakingOutDoc.safeParse({ ...done, verdict: 'approve', findings: [finding] }).success,
+      false,
+    );
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [finding] }).success, true);
+  });
+
+  it('takes a blocker finding with no verdict to agree with: nothing is held up by it', () => {
+    const blocker = { ...finding, severity: 'blocker' };
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [blocker] }).success, true);
+  });
+
+  it('is read from an out doc file, with its handover left out of the schema', () => {
+    const text = outDoc({ ...done, findings: [finding], handover: ['The poll is in wait.ts'] });
+    const read = readOutDoc(text, StocktakingOutDoc);
+    assert.ok(read.valid, read.valid ? '' : read.reason);
+    assert.deepEqual(read.frontmatter.findings, [finding]);
+  });
+
+  // Regression tests: the Taster's out doc is not the Stocktaker's, and stays as it is.
+  it("leaves a Taster's out doc as it is: findings with a why and introduced, and no what or example: regression test", () => {
+    const tasters = {
+      file: 'src/wait.ts',
+      line: 13,
+      severity: 'minor',
+      why: 'The poll has no deadline',
+      introduced: true,
+      confidence: 0.9,
+    };
+    const approved = { status: 'done', summary: 'Tasted', verdict: 'approve' };
+    assert.equal(TastingOutDoc.safeParse({ ...approved, findings: [tasters] }).success, true);
+    assert.equal(
+      TastingOutDoc.safeParse({ ...approved, findings: [{ ...finding, introduced: true }] })
+        .success,
+      false,
+    );
+  });
+});
+
+describe("the sceptic's out doc: each finding of a Stocktaker with refuted and reason", () => {
+  const finding = {
+    file: 'src/wait.ts',
+    line: 13,
+    severity: 'major',
+    what: 'The poll has no deadline',
+    example: 'A server that never answers holds the batch for ever',
+    confidence: 0.8,
+  };
+  const refuting = { ...finding, refuted: true, reason: 'The caller sets a deadline at line 40' };
+  const standing = { ...finding, refuted: false, reason: 'No caller sets a deadline' };
+  const done = { status: 'done', summary: 'Tried to refute two findings' };
+  const issuesOf = (doc: unknown) => {
+    const read = RefutationOutDoc.safeParse(doc);
+    assert.equal(read.success, false, 'the out doc should be refused');
+    return read.error?.issues.map(({ path }) => path);
+  };
+
+  it('takes each finding with whether it is refuted and why, as written', () => {
+    const doc = { ...done, assumptions: [], findings: [refuting, standing] };
+    assert.deepEqual(RefutationOutDoc.parse(doc), doc);
+  });
+
+  it('takes a done doc with no finding', () => {
+    assert.equal(RefutationOutDoc.safeParse({ ...done, findings: [] }).success, true);
+  });
+
+  for (const field of ['refuted', 'reason']) {
+    it(`refuses a finding without its ${field}, at its path`, () => {
+      const { [field]: _, ...without } = standing as Record<string, unknown>;
+      assert.deepEqual(issuesOf({ ...done, findings: [refuting, without] }), [
+        ['findings', 1, field],
+      ]);
+    });
+  }
+
+  it('refuses a refuted that is no boolean, and an empty reason', () => {
+    assert.deepEqual(issuesOf({ ...done, findings: [{ ...standing, refuted: 'yes' }] }), [
+      ['findings', 0, 'refuted'],
+    ]);
+    assert.deepEqual(issuesOf({ ...done, findings: [{ ...standing, reason: '' }] }), [
+      ['findings', 0, 'reason'],
+    ]);
+  });
+
+  it("keeps the Stocktaker's finding whole: a finding without its place or its example is refused", () => {
+    for (const field of ['file', 'line', 'severity', 'what', 'example', 'confidence']) {
+      const { [field]: _, ...without } = standing as Record<string, unknown>;
+      assert.deepEqual(issuesOf({ ...done, findings: [without] }), [['findings', 0, field]]);
+    }
+  });
+
+  it('refuses a finding with a key of its own, so the sceptic adds nothing beside refuted and reason', () => {
+    assert.equal(
+      RefutationOutDoc.safeParse({ ...done, findings: [{ ...standing, verdict: 'keep' }] }).success,
+      false,
+    );
+  });
+
+  it("is not a Stocktaker's out doc: a finding with no refuted and no reason is refused", () => {
+    assert.equal(RefutationOutDoc.safeParse({ ...done, findings: [finding] }).success, false);
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [standing] }).success, false);
   });
 });

@@ -255,6 +255,39 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
     }
   });
 
+/**
+ * The names of a Stocktaker's and of its sceptic's out doc schema (`output.schema`): a Stocktaker
+ * reads the code as it stands, not a change, so it gives no verdict and holds nothing up
+ * (docs/design/recipes/tasting.md).
+ */
+export const STOCKTAKING = 'stocktaking';
+export const REFUTATION = 'refutation';
+
+/** One finding of a Stocktaker: where, how bad, what is wrong, an example of it going wrong, and how sure. */
+const StocktakingFinding = z.strictObject({
+  file: OneLine,
+  line: z.int().positive(),
+  severity: z.enum(['blocker', 'major', 'minor']),
+  what: NonEmpty,
+  example: NonEmpty,
+  confidence: z.number().min(0).max(1),
+});
+
+/** A Stocktaker's out doc: the contract's, with its findings and no verdict. */
+export const StocktakingOutDoc = outDocFrontmatter({
+  findings: z.array(StocktakingFinding).default([]),
+});
+
+/**
+ * The out doc of the sceptic that tries to refute a Stocktaker's findings: each finding as the
+ * Stocktaker wrote it, with whether it is refuted and why.
+ */
+export const RefutationOutDoc = outDocFrontmatter({
+  findings: z
+    .array(StocktakingFinding.extend({ refuted: z.boolean(), reason: NonEmpty }))
+    .default([]),
+});
+
 /** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
   finding: KeptFinding,
