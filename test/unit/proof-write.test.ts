@@ -229,9 +229,13 @@ describe('writing the proof of a step to the proof branch (ADR 1879)', () => {
   });
 
   it('ends with its result when git cannot start, and does not hang', async () => {
-    const answer: Answer = () => ({ code: null, stdout: '', stderr: 'git did not finish in time' });
+    const answer: Answer = () => ({ code: null, stdout: '', stderr: 'fatal: no git here' });
     const { result } = write([png], answer);
     const written = await result;
-    assert.notEqual(written.kind, 'pushed');
+    assert.equal(written.kind, 'failed');
+    assert.ok(
+      written.kind === 'failed' && written.reason.includes('no git here'),
+      JSON.stringify(written),
+    );
   });
 });

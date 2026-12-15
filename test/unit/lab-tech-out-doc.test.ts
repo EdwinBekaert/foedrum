@@ -149,7 +149,7 @@ describe('the Lab tech out doc (ADR 1879)', () => {
 
     it('that is seen shows the head: it needs its after file, and its before file is optional', () => {
       assert.ok(accepted(doc({ claims: [claim({ before: undefined })] })));
-      assert.equal(accepted(doc({ claims: [claim({ after: undefined })] })), false);
+      refusedAt(doc({ claims: [claim({ after: undefined })] }), 'claims.0.after');
     });
 
     it('that is not seen may name no file at all', () => {
