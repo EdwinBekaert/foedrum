@@ -225,8 +225,7 @@ export const seededBreweryFiles = (
   ...(taster === undefined ? {} : modelsFileOf(taster.model)),
 });
 
-export type { Defect, Key };
-export { onDefect };
+export type { Key };
 
 const Line = z.int().positive();
 const KeyFile = z.strictObject({
