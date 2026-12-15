@@ -1,9 +1,8 @@
-// The learning and rack issues every 4 weeks (ADR 0387), through the schedule alone: it reads the
-// rack and the learning issues at its first poll and then at most once an hour. At the 4-weekly
-// time, when none is open and the oldest batch, or the newest rack issue, is 28 days old, it opens a
-// learning issue; once the newest learning issue's batch has asked its list, it opens the rack
-// issue. With no rack issue open, the rack issue also comes when the newest learning issue is closed
-// or 28 days old, asked or not: skipping the learning never skips the cleanup. The clock is a
+// The rack issue (ADR 0387), through the schedule alone: it reads the rack and the learning issues at
+// its first poll and then at most once an hour. Once the newest learning issue's batch has asked its
+// list, it opens the rack issue. With no rack issue open, the rack issue also comes when the newest
+// learning issue is closed or 28 days old, asked or not: skipping the learning never skips the
+// cleanup. It opens no learning issue: the schedules of foedrum.jsonc do (#1893). The clock is a
 // variable the test moves, the code host a fake: no timer, no network.
 
 import assert from 'node:assert/strict';
@@ -105,6 +104,12 @@ const setup = (
       return 42;
     },
   };
+  // What the built-in 4-weekly timer read: the schedule of foedrum.jsonc opens the learning issue
+  // now (#1893), so the rack schedule ignores these, and the tests below show it does.
+  const retired = {
+    oldest: () => (options.oldest === undefined ? undefined : before(options.oldest)),
+    openedLearning: (issue: number) => openedLearning.push(issue),
+  };
   const schedule = createRackSchedule({
     issues,
     learning,
@@ -112,13 +117,12 @@ const setup = (
       askedAbout.push(issue);
       return options.asked?.includes(issue) ?? false;
     },
-    oldest: () => (options.oldest === undefined ? undefined : before(options.oldest)),
     rack: options.rack ?? rack,
     clock: () => now,
     signal: controller.signal,
     opened: (issue) => opened.push(issue),
-    openedLearning: (issue) => openedLearning.push(issue),
     failed: (error) => failed.push(error),
+    ...retired,
   });
   /** One poll, and the wait for its read. */
   const poll = async () => {
@@ -143,15 +147,13 @@ const setup = (
 };
 
 describe('createRackSchedule', () => {
-  describe('when it opens a learning issue', () => {
-    it('opens the first one when the oldest batch is 28 days old', async () => {
+  describe('it opens no learning issue: the schedules of foedrum.jsonc do', () => {
+    it('opens none when the oldest batch is 28 days old', async () => {
       const fixture = setup([], { oldest: 28 * DAY });
       await fixture.poll();
-      assert.deepStrictEqual(
-        fixture.opens.map(({ kind }) => kind),
-        ['learning'],
-      );
-      assert.deepStrictEqual(fixture.openedLearning, [42]);
+      assert.equal(fixture.lists.length, 1);
+      assert.deepStrictEqual(fixture.opens, []);
+      assert.deepStrictEqual(fixture.openedLearning, []);
       assert.deepStrictEqual(fixture.opened, []);
       assert.deepStrictEqual(fixture.failed, []);
     });
@@ -171,14 +173,12 @@ describe('createRackSchedule', () => {
       assert.deepStrictEqual(fixture.opened, []);
     });
 
-    it('opens one when every rack issue is closed and the newest is 28 days old', async () => {
+    it('opens none when every rack issue is closed and the newest is 28 days old', async () => {
       const fixture = setup([rackIssue('closed', 60 * DAY), rackIssue('closed', 28 * DAY)]);
       await fixture.poll();
-      assert.deepStrictEqual(
-        fixture.opens.map(({ kind }) => kind),
-        ['learning'],
-      );
-      assert.deepStrictEqual(fixture.openedLearning, [42]);
+      assert.equal(fixture.lists.length, 1);
+      assert.deepStrictEqual(fixture.opens, []);
+      assert.deepStrictEqual(fixture.openedLearning, []);
       assert.deepStrictEqual(fixture.opened, []);
     });
 
@@ -196,7 +196,7 @@ describe('createRackSchedule', () => {
     });
 
     it('stops its reads and its open with its signal', async () => {
-      const fixture = setup([], { oldest: 30 * DAY });
+      const fixture = setup([], asking);
       await fixture.poll();
       assert.deepStrictEqual(fixture.lists, [fixture.controller.signal]);
       assert.deepStrictEqual(fixture.learningLists, [fixture.controller.signal]);
@@ -321,18 +321,6 @@ describe('createRackSchedule', () => {
       assert.equal(fixture.learningLists.length, 1);
       assert.deepStrictEqual(fixture.opens, []);
       assert.deepStrictEqual(fixture.opened, []);
-    });
-  });
-
-  describe('the learning issue it opens', () => {
-    it('is titled for the learning and tells a person to approve it', async () => {
-      const fixture = setup([], { oldest: 30 * DAY });
-      await fixture.poll();
-      const [made] = fixture.opens;
-      assert.equal(made?.kind, 'learning');
-      assert.match(made?.title ?? '', /learn/i);
-      assert.notEqual(made?.title, 'Rack: clean up the Brewery');
-      assert.match(made?.body ?? '', /foedrum approve <n>/);
     });
   });
 
@@ -475,7 +463,7 @@ describe('createRackSchedule', () => {
 
     it('says so when the open is refused, and opens no second one before the next read', async () => {
       const error = new Error('GitHub answered 403');
-      const fixture = setup([], { oldest: 30 * DAY, openError: error });
+      const fixture = setup([], { ...asking, openError: error });
       await fixture.poll();
       assert.deepStrictEqual(fixture.failed, [error]);
       assert.deepStrictEqual(fixture.opened, []);

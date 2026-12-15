@@ -307,6 +307,48 @@ describe('serveSetup', () => {
     ]);
   });
 
+  describe('the schedules of foedrum.jsonc (#1893)', () => {
+    const withSchedules = (...schedules: unknown[]) =>
+      inputs({ files: { ...inputs().files, config: config({ schedules }) } });
+    const good = { recipe: 'stout', every: '7d', repository: 'acme/web' };
+
+    it("serves a Brewery whose schedules name the Brewery's recipes and repositories", () => {
+      ready(withSchedules(good, { recipe: 'porter', every: '28d' }));
+    });
+
+    it('refuses an entry whose recipe the Brewery does not have, with one line that names it', () => {
+      ready(withSchedules(good));
+      const problems = refused(withSchedules(good, { recipe: 'nap', every: '7d' }));
+      assert.equal(problems.length, 1, problems.join('\n'));
+      assert.match(problems[0] ?? '', /^foedrum\.jsonc: .*schedule/);
+      assert.match(problems[0] ?? '', /\bnap\b/);
+      assert.equal((problems[0] ?? '').includes('\n'), false);
+    });
+
+    it("refuses an entry whose repository is not one of the Brewery's, with one line that names it", () => {
+      ready(withSchedules(good));
+      const problems = refused(
+        withSchedules(good, { recipe: 'stout', every: '7d', repository: 'acme/other' }),
+      );
+      assert.equal(problems.length, 1, problems.join('\n'));
+      assert.match(problems[0] ?? '', /^foedrum\.jsonc: .*schedule/);
+      assert.match(problems[0] ?? '', /acme\/other/);
+      assert.equal((problems[0] ?? '').includes('\n'), false);
+    });
+
+    it('gives one line for each entry that is refused', () => {
+      ready(withSchedules(good));
+      const problems = refused(
+        withSchedules({ recipe: 'nap', every: '7d' }, good, {
+          recipe: 'stout',
+          every: '7d',
+          repository: 'acme/other',
+        }),
+      );
+      assert.equal(problems.length, 2, problems.join('\n'));
+    });
+  });
+
   it('refuses a brewer whose model level models.jsonc does not have', () => {
     assert.deepStrictEqual(
       refused(inputs({ files: { ...inputs().files, models: models('strong') } })),

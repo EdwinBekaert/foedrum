@@ -880,6 +880,103 @@ describe('BreweryConfig: sensitive paths (ADR 0201)', () => {
   });
 });
 
+describe('BreweryConfig: schedules (#1893)', () => {
+  const schedules = (...entries: unknown[]) => config({}, { schedules: entries });
+
+  it('accepts the default entry, and keeps it as written', () => {
+    const entry = { recipe: 'repitch', every: '28d' };
+    assert.deepEqual((BreweryConfig.parse(schedules(entry)) as { schedules?: unknown }).schedules, [
+      entry,
+    ]);
+  });
+
+  it('accepts an entry with every field, and several entries, and none', () => {
+    const full = {
+      recipe: 'stocktake',
+      every: '7d',
+      on: 'mon',
+      at: '09:00',
+      repository: 'acme/web',
+      body: 'lenses: design-conformance',
+    };
+    assert.equal(accepted(schedules(full)), true);
+    assert.deepEqual(
+      (
+        BreweryConfig.parse(schedules(full, { recipe: 'repitch', every: '28d' })) as {
+          schedules?: unknown[];
+        }
+      ).schedules?.length,
+      2,
+    );
+    assert.equal(accepted(schedules()), true);
+  });
+
+  it('accepts any whole number of days', () => {
+    for (const every of ['1d', '7d', '28d', '365d']) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every })), true, every);
+    }
+  });
+
+  it('refuses an `every` that is not a whole number of days', () => {
+    // The same entry with a good `every` is accepted: a refusal here is the value's.
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
+    for (const every of ['12h', '30m', '90s', '0d', '1.5d', '-1d', '7', 'weekly', '', 7]) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every })), false, String(every));
+    }
+  });
+
+  it('accepts each weekday as three lowercase letters, and refuses another `on`', () => {
+    for (const on of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', on })), true, on);
+    }
+    for (const on of ['funday', 'Mon', 'monday', '', 1]) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', on })), false, String(on));
+    }
+  });
+
+  it('accepts `at` as HH:MM on a 24-hour clock, and refuses another', () => {
+    for (const at of ['00:00', '09:30', '12:00', '23:59']) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', at })), true, at);
+    }
+    for (const at of ['9:30', '24:00', '09:60', '09:30:00', '9am', '0930', '', 9]) {
+      assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', at })), false, String(at));
+    }
+  });
+
+  it('accepts a repository as owner/name, and refuses another', () => {
+    assert.equal(
+      accepted(schedules({ recipe: 'repitch', every: '7d', repository: 'acme/web' })),
+      true,
+    );
+    for (const repository of ['web', 'acme/web/extra', '', 1]) {
+      assert.equal(
+        accepted(schedules({ recipe: 'repitch', every: '7d', repository })),
+        false,
+        String(repository),
+      );
+    }
+  });
+
+  it('accepts a body of text, and refuses one that is not text', () => {
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', body: 'a\nb' })), true);
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', body: 1 })), false);
+  });
+
+  it('refuses an entry without a recipe or without `every`, and one with a field it does not know', () => {
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
+    assert.equal(accepted(schedules({ every: '7d' })), false);
+    assert.equal(accepted(schedules({ recipe: 'repitch' })), false);
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d', weekly: true })), false);
+    assert.equal(accepted(schedules({ recipe: 7, every: '7d' })), false);
+  });
+
+  it('refuses a `schedules` that is not a list', () => {
+    assert.equal(accepted(schedules({ recipe: 'repitch', every: '7d' })), true);
+    assert.equal(accepted(config({}, { schedules: { recipe: 'repitch', every: '7d' } })), false);
+    assert.equal(accepted(config({}, { schedules: 'repitch' })), false);
+  });
+});
+
 describe("BreweryConfig: a repository's description (ADR 0317)", () => {
   it('accepts one line of at most 200 characters, and refuses a line break, an empty one or a longer one (regression test)', () => {
     assert.equal(accepted(config({ description: 'the greet library' })), true);

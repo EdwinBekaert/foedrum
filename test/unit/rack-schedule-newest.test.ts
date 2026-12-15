@@ -41,15 +41,16 @@ const poll = async (racks: readonly RackIssue[], learnings: readonly LearningIss
       asked.push(issue);
       return issue === 5;
     },
-    oldest: () => undefined,
     rack: fakeRecipe({ steps: ['archive'], actions: { archive: 'archive' } }),
     clock: () => t0,
     signal: new AbortController().signal,
     opened: () => {},
-    openedLearning: () => {},
     failed: (error) => {
       throw error;
     },
+    // What the built-in 4-weekly timer read: the schedules of foedrum.jsonc open the learning issue
+    // now (#1893), so the rack schedule ignores them.
+    ...{ oldest: () => undefined, openedLearning: () => {} },
   });
   schedule.poll();
   await schedule.settled();
