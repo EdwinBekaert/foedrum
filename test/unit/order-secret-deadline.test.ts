@@ -84,4 +84,60 @@ describe('the time the drive waits for the gate of a claimed order', () => {
     await driver.tick();
     assert.equal(signals.length, 2);
   });
+
+  it('renews the leases of the batches it holds just before the gate starts, as before every effect', async () => {
+    const other = {
+      kind: 'order',
+      batchId: 'app-8',
+      order: { issue: 8, repo: 'acme/app' },
+    } as const;
+    assert.equal(log.issue(other, t0).kind, 'accepted');
+    const route = {
+      kind: 'route',
+      batchId: 'app-8',
+      recipe: 'pint',
+      reason: 'label',
+      source: 'label',
+    } as const;
+    assert.equal(log.issue(route, t0).kind, 'accepted');
+    const runner: BrewerRunner = {
+      start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
+      progress: () => undefined,
+    };
+    // The gate of app-7, which the driver starts first, lets a second pass and fails, so nothing
+    // renews the lease of app-7 after it; the gate of app-8 then reads that lease, which the driver
+    // renewed last before that gate started.
+    let now = t0.getTime();
+    const clock = (): Date => new Date(now);
+    const leaseMs = 60_000;
+    const seen: { expiresAt: Date | undefined; at: number }[] = [];
+    const gate: OrderSecretGate = async (batch) => {
+      if (batch.id === 'app-7') {
+        now += 1000;
+        throw new Error('the scan failed');
+      }
+      if (batch.id === 'app-8') {
+        const lease = store.batchLeases(t0).find(({ batchId }) => batchId === 'app-7');
+        seen.push({ expiresAt: lease?.expiresAt, at: now });
+      }
+      return { kind: 'clear', checked: [] };
+    };
+    driver = await openDriver({
+      store,
+      runner,
+      recipes,
+      clock,
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+      limits: () => defaultLimits,
+      orderSecrets: gate,
+      leaseMs,
+    });
+    await driver.tick();
+    assert.equal(seen.length, 1);
+    assert.ok(seen[0] !== undefined);
+    assert.ok(seen[0].at > t0.getTime());
+    assert.equal(seen[0].expiresAt?.getTime(), seen[0].at + leaseMs);
+  });
 });

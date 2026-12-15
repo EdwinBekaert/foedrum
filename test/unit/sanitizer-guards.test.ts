@@ -83,6 +83,18 @@ describe('the sanitizer may only remove text of the part it was given', () => {
     const { gate } = gateAnswering('a\nb', 'a\naa');
     await assert.rejects(gate, /holds text the part did not/);
   });
+
+  it('fails the check, and edits nothing, when the cleaned text doubles a character right after itself', async () => {
+    const { gate, edits } = gateAnswering('ab', 'aab');
+    await assert.rejects(gate, /holds text the part did not/);
+    assert.deepStrictEqual(edits, []);
+  });
+
+  it('fails the check when the cleaned text doubles a character that takes two code units', async () => {
+    const { gate, edits } = gateAnswering('x\u{1F600}y', 'x\u{1F600}\u{1F600}y');
+    await assert.rejects(gate, /holds text the part did not/);
+    assert.deepStrictEqual(edits, []);
+  });
 });
 
 describe('a part with CRLF line ends', () => {
