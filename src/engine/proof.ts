@@ -284,11 +284,17 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
 export const LAB_FOLDER = '.lab-tech';
 export const LAB_BASE = 'base';
 
-/** Removes the Lab tech's folder from `worktree`, after git has dropped the base's worktree record. */
-export const clearLabFolder = async (git: Git, clone: string, worktree: string): Promise<void> => {
+/**
+ * Removes the Lab tech's folder from `worktree`, after git has dropped the base's worktree record.
+ * Git runs in `worktree`: the record belongs to the repository that worktree was added from.
+ */
+export const clearLabFolder = async (git: Git, worktree: string): Promise<void> => {
   const lab = join(worktree, LAB_FOLDER);
-  // No base worktree when the walk-through never added one: git then says so, and the folder goes.
-  await git(clone, ['worktree', 'remove', '--force', join(lab, LAB_BASE)]);
+  const base = join(lab, LAB_BASE);
+  if (existsSync(base)) {
+    const removed = await git(worktree, ['worktree', 'remove', '--force', base]);
+    if (removed.code !== 0) throw new Error(`git worktree remove failed: ${gitFailure(removed)}`);
+  }
   await removeTree(lab);
 };
 

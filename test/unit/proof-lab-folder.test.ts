@@ -8,9 +8,14 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { proofWiring } from '../../src/cli/proof-wiring.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { LAB_BASE, LAB_FOLDER, withLabFolderCleared } from '../../src/engine/proof.ts';
+import {
+  clearLabFolder,
+  LAB_BASE,
+  LAB_FOLDER,
+  withLabFolderCleared,
+} from '../../src/engine/proof.ts';
 import { LabTechOutDoc } from '../../src/schemas/out-doc.ts';
-import { fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { failed, fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
@@ -155,6 +160,38 @@ describe('the driver’s proof wiring clears a Lab tech’s folder on every endi
     assert.deepEqual(removed, [`worktree remove --force ${base}`]);
     assert.equal(existsSync(join(path, LAB_FOLDER)), false);
     assert.equal(existsSync(join(path, 'lab-tech.md')), true);
+  });
+
+  it('removes the base worktree from the attempt’s worktree, where git holds its record', async () => {
+    const path = folderOf();
+    labFolderIn(path);
+    const fake = fakeGit();
+    await clearLabFolder(fake.git, path);
+    const removes = fake.calls.filter(([, name, sub]) => name === 'worktree' && sub === 'remove');
+    assert.deepEqual(
+      removes.map(([cwd]) => cwd),
+      [path],
+    );
+  });
+
+  it('keeps the folder and reports it when git cannot remove the base worktree', async () => {
+    const path = folderOf();
+    labFolderIn(path);
+    await assert.rejects(
+      clearLabFolder(fakeGit(() => failed('fatal: is not a working tree\n')).git, path),
+      /is not a working tree/,
+    );
+    assert.equal(existsSync(join(path, LAB_FOLDER)), true);
+  });
+
+  it('asks git nothing when the walk-through added no base worktree', async () => {
+    const path = folderOf();
+    mkdirSync(join(path, LAB_FOLDER), { recursive: true });
+    writeFileSync(join(path, LAB_FOLDER, 'walkthrough.webm'), 'video');
+    const fake = fakeGit();
+    await clearLabFolder(fake.git, path);
+    assert.deepEqual(fake.calls, []);
+    assert.equal(existsSync(join(path, LAB_FOLDER)), false);
   });
 
   it('removes the folder after a step that fails', async () => {

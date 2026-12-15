@@ -72,7 +72,7 @@ export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
             write: (ref, files) =>
               writeProof({ ...branch, batchId: ref.batchId, stepId: ref.stepId, files }),
           }),
-          { needs, clear: async (ref) => clearLabFolder(git, clone, folder(ref)) },
+          { needs, clear: async (ref) => clearLabFolder(git, folder(ref)) },
         ),
         { needs, resolve },
       );
