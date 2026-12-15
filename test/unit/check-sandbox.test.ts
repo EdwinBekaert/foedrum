@@ -1362,6 +1362,12 @@ describe('pastaUpstream', () => {
     );
   });
 
+  it("names none for a /etc/resolv.conf with no nameserver, whatever systemd-resolved's file says", () => {
+    const systemd = 'nameserver 192.168.1.1\n';
+    assert.equal(pastaUpstream('', systemd), undefined);
+    assert.equal(pastaUpstream('# nameserver 127.0.0.53\nsearch lan\n', systemd), undefined);
+  });
+
   it("names none for a plain /etc/resolv.conf, which pasta forwards to itself, whatever systemd-resolved's file says", () => {
     assert.equal(pastaUpstream('nameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n'), undefined);
   });
