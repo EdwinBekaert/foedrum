@@ -53,8 +53,10 @@ export const STOCKTAKE_EFFECT = /^stocktake\./;
 
 const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `stocktake.${stage}` });
 
+const notDue = (key: string): Error => new Error(`No stocktake effect ${key} is due`);
+
 const noEffect = async (key: string): Promise<never> => {
-  throw new Error(`No stocktake effect ${key} is due`);
+  throw notDue(key);
 };
 
 /**
@@ -95,7 +97,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
   const effects = new Map<string, Effect>();
   const effectOf = (key: string): Effect => {
     const effect = effects.get(key);
-    if (effect === undefined) throw new Error(`No stocktake effect ${key} is due`);
+    if (effect === undefined) throw notDue(key);
     return effect;
   };
 
