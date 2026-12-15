@@ -1,5 +1,5 @@
 // The Nip fixture: a tiny target repository with one source file and one `node --test` test, a
-// Brewery that brews with Nip from `defaults/`, the order that routes to it, and the scripted
+// Brewery that brews with Pint from `defaults/`, the order that routes to it, and the scripted
 // brewers that play it in serve's runner seam. Each attempt commits in its own worktree and leaves
 // its out doc there, as a brewer would, so the red proof, the guards, the checks and the route
 // input read what a real run gives them; no model is asked. `npm run demo`, the tasting
@@ -16,7 +16,7 @@ import type { Git, GitOptions } from '../../src/workspace/git.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { behave, fakeBrewerRunner, outDoc } from './fake-brewer-runner.ts';
 
-/** The order: an issue of the Brewery, labelled for Nip. */
+/** The order: an issue of the Brewery, labelled for Pint. */
 export const NIP_ORDER = {
   number: 1,
   title: 'Greet a visitor who gives no name',
@@ -29,7 +29,7 @@ export const NIP_ORDER = {
     '- [ ] a test pins it down',
     '',
   ].join('\n'),
-  labels: ['recipe:nip'],
+  labels: ['recipe:pint'],
 };
 
 /** Where the test line writes its TAP report beside stdout's, which the test map names. */

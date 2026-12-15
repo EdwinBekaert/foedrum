@@ -1,4 +1,4 @@
-// The Maltster's map: Nip and Deep-brew run a read-only `map` step, on the `light`
+// The Maltster's map: Pint and Deep-brew run a read-only `map` step, on the `light`
 // level, before the Gauger, and the Gauger, Cellarman and the Finer read its out doc as an input.
 // The Maltster's survey, maltster-survey, is unchanged beside it but for its name. The fake brewer
 // runner plays every step.
@@ -23,6 +23,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 // A Brewery with no recipes/, brewers/ or lenses/ of its own: only Foedrum's defaults load.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -84,7 +85,7 @@ const brew = async (
 
 const done = behave.succeed();
 const approves = behave.succeedWith({ verdict: 'approve', findings: [] });
-const nipSteps = (more: Record<string, readonly Behaviour[]> = {}) => ({
+const pintSteps = (more: Record<string, readonly Behaviour[]> = {}) => ({
   survey: [done],
   'survey-check': [done],
   map: [done],
@@ -102,9 +103,9 @@ const nipSteps = (more: Record<string, readonly Behaviour[]> = {}) => ({
   ...more,
 });
 
-describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395)', () => {
-  it('nip runs the map step after the survey check and before the Gauger', async () => {
-    const started = await brew('nip', nipSteps());
+describe('the default Pint and Deep-brew map the code before the Gauger (ADR 0395)', () => {
+  it('pint runs the map step after the survey check and before the Gauger', async () => {
+    const started = await brew('pint', pintSteps());
     assert.deepEqual(started.slice(0, 4), ['survey', 'survey-check', 'map', 'gauge']);
     assert.equal(started.at(-1), 'open-pull-request');
   });
@@ -114,40 +115,42 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
     assert.deepEqual(steps.slice(0, 4), ['survey', 'survey-check', 'map', 'gauge']);
   });
 
-  it('nip with test-first off still maps the code, before Cellarman', async () => {
-    // Nip with testFirst off, as a Brewery's own copy of it may be.
-    const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8').replace(
-      '"name": "nip",',
-      '"name": "nip", "testFirst": false,',
+  it('pint with test-first off still maps the code, before Cellarman', async () => {
+    // Pint with testFirst off, as a Brewery's own copy of it may be.
+    const pintText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8').replace(
+      '"name": "pint",',
+      '"name": "pint", "testFirst": false,',
     );
-    const files = { ...noFiles, recipes: [{ path: 'recipes/nip.jsonc', text: nipText }] };
-    const started = await brew('nip', nipSteps(), files);
+    const files = { ...noFiles, recipes: [{ path: 'recipes/pint.jsonc', text: pintText }] };
+    const started = await brew('pint', pintSteps(), files);
     assert.deepEqual(started.slice(0, 2), ['map', 'implement']);
   });
 
-  it("nip's map step runs the Maltster's map brewer, read-only on the task tree", () => {
-    const found = loaded().brewers.find('nip', 'map') ?? assert.fail('nip has no map step');
+  it("pint's map step runs the Maltster's map brewer on the light model", () => {
+    const found = loaded().brewers.find('pint', 'map') ?? assert.fail('pint has no map step');
     assert.equal(found.brewer.name, 'maltster-map');
-    assert.equal(found.brewer.access, 'read');
     assert.equal(found.brewer.model, 'light');
-    assert.equal(found.brewer.output.doc, 'map.md');
-    assert.equal(found.brewer.produces, 'report');
+  });
+
+  it("the Maltster's map brewer is read-only on the task tree and writes map.md as a report", () => {
+    const { brewer } = shippedBrewer('maltster-map');
+    assert.equal(brewer.access, 'read');
+    assert.equal(brewer.output.doc, 'map.md');
+    assert.equal(brewer.produces, 'report');
   });
 
   it("accepts a map out doc that holds only the contract's fields, its map in the body", () => {
-    const found = loaded().brewers.find('nip', 'map') ?? assert.fail('nip has no map step');
-    const { schema } = attemptLimits(found.brewer).outDoc;
+    const { schema } = attemptLimits(shippedBrewer('maltster-map').brewer).outDoc;
     const read = schema.safeParse({ status: 'done', summary: 'Mapped greet', assumptions: [] });
     assert.ok(read.success, JSON.stringify(read.error));
   });
 
   it("refuses a map out doc without the contract's status", () => {
-    const found = loaded().brewers.find('nip', 'map') ?? assert.fail('nip has no map step');
-    const { schema } = attemptLimits(found.brewer).outDoc;
+    const { schema } = attemptLimits(shippedBrewer('maltster-map').brewer).outDoc;
     assert.equal(schema.safeParse({ summary: 'Mapped greet', assumptions: [] }).success, false);
   });
 
-  it("deep-brew's map step runs the same Maltster's map brewer as nip's", () => {
+  it("deep-brew's map step runs the same Maltster's map brewer as pint's", () => {
     const found = loaded().brewers.find('deep-brew', 'map') ?? assert.fail('no map step');
     assert.equal(found.brewer.name, 'maltster-map');
     assert.equal(found.brewer.access, 'read');
@@ -169,8 +172,8 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
       ],
     });
     const started = await brew(
-      'nip',
-      nipSteps({
+      'pint',
+      pintSteps({
         implement: [done, done],
         fine: [done, done],
         green: [done, done],
@@ -214,7 +217,7 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
 
   it("runs the Maltster's survey as maltster-survey, its fields as they were", () => {
     const { brewers, recipes } = loaded();
-    for (const recipe of ['nip', 'deep-brew']) {
+    for (const recipe of ['pint', 'deep-brew']) {
       const survey = brewers.find(recipe, 'survey') ?? assert.fail(`${recipe} has no survey`);
       assert.equal(survey.brewer.name, 'maltster-survey', recipe);
       assert.equal(survey.brewer.model, 'standard', recipe);
@@ -231,7 +234,7 @@ const mapRoot = join('/work', 'map-1');
 const MAP_BODY = '## Code\n- src/cli/status.ts:40-72 — prints each batch, which --json replaces\n';
 const MAP_DOC = `---\n{ "status": "done", "summary": "Mapped", "assumptions": [] }\n---\n${MAP_BODY}`;
 
-/** Batch 12-1 on Nip, its map step finished when `mapped`, and attempt 1 of `stepId` started. */
+/** Batch 12-1 on Pint, its map step finished when `mapped`, and attempt 1 of `stepId` started. */
 const eventsOf = (stepId: string, mapped: boolean): Event[] => {
   const started = (step: string, path: string): Event[] => {
     const ref = { batchId: '12-1', stepId: step, attempt: 1 };
@@ -256,7 +259,7 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
       order: { issue: 12 },
       routeBy: '2026-11-14T13:00:00.000Z',
     }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'pint', reason: 'l' }),
     ...(mapped
       ? [
           ...started('map', mapRoot),
@@ -381,17 +384,17 @@ describe("the map step's attempt and the brewers that read its map (ADR 0395)", 
   }
 
   it('gives the Gauger no map input in a recipe without a map step: regression test', async () => {
-    // A Brewery's own Nip without the map step.
-    const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8');
-    const withoutStep = nipText.replace(
+    // A Brewery's own Pint without the map step.
+    const pintText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8');
+    const withoutStep = pintText.replace(
       '{ "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },',
       '',
     );
     const { brewers } = loaded({
       ...noFiles,
-      recipes: [{ path: 'recipes/nip.jsonc', text: withoutStep }],
+      recipes: [{ path: 'recipes/pint.jsonc', text: withoutStep }],
     });
-    assert.equal(brewers.has('nip', 'map'), false);
+    assert.equal(brewers.has('pint', 'map'), false);
     const { prompt } = await planOf('gauge', { brewers });
     assert.match(prompt, /name="order">\nAdd a --json flag to status\.\n/);
     assert.doesNotMatch(prompt, /name="map"/);

@@ -126,7 +126,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   node scripts/tasting-compare.ts --escaped --dry-run
   ```
 
-  It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `nip`'s Tasters as they ship, from the commit its change started from ([ADR 0672](../adr/0672-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
+  It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `pint`'s Tasters as they ship, from the commit its change started from ([ADR 0672](../adr/0672-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
   A finding is on a defect when its file is the defect's and its line is in one of the defect's ranges, whatever lens it names: the Tasters are scored by what they found of all the defects, not lens by lens.
   A run adds one line per run of the set to `tasting-room/escaped/history.jsonl`: the date, the last commit that changed a lens or the Taster's prompt, the model, the setup, the defects found of all, tokens and wall time.
   A dry run adds its lines to a file under `.foedrum/tmp/tasting-compare/` instead, so the history holds only runs that spent tokens.
@@ -167,9 +167,9 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 - **A Flight:** how many orders does a recipe as it ships, or with one brewer moved, solve?
 
   ```
-  node scripts/flight.ts --recipe nip
-  node scripts/flight.ts --recipe nip --brewer cellarman --model claude-opus-5-5 --effort larger
-  node scripts/flight.ts --recipe nip --dry-run
+  node scripts/flight.ts --recipe pint
+  node scripts/flight.ts --recipe pint --brewer cellarman --model claude-opus-5-5 --effort larger
+  node scripts/flight.ts --recipe pint --dry-run
   ```
 
   It brews every order of `orders/` 3 times with a default recipe as it ships, or with only that brewer's steps moved ([ADR 0409](../adr/0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md)).
@@ -182,7 +182,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 - **A Flight report:** did the candidate Flight do better than the baseline, order by order, or is it too close to call?
 
   ```
-  node scripts/flight-report.ts --baseline .foedrum/tmp/flight/nip --candidate .foedrum/tmp/flight/nip-cellarman-claude-opus-5-5-larger
+  node scripts/flight-report.ts --baseline .foedrum/tmp/flight/pint --candidate .foedrum/tmp/flight/pint-cellarman-claude-opus-5-5-larger
   ```
 
   It reads both folders' `results.jsonl`, writes the report as `report.md` in the candidate's folder, and prints it, unless it writes a tasted entry (below) ([ADR 0411](../adr/0411-a-flight-report-calls-equal-passes-the-same-and-counts-a-run-that-measured-nothing-as-not-passed.md)).

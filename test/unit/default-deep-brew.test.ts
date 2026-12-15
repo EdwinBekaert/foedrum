@@ -1,4 +1,4 @@
-// Deep-brew, the build stage of the full recipe: Nip's steps from the survey to the pull
+// Deep-brew, the build stage of the full recipe: Pint's steps from the survey to the pull
 // request, a blocking Brett step whose survivors go back to the Gauger, and one Taster on the
 // strong level through all seven diff lenses together. No test can show a Taster finds anything:
 // these pin the recipe's shape, and walk a survivor round through the driver.
@@ -21,6 +21,7 @@ import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 // A Brewery with no files of its own: only Foedrum's defaults load.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -84,10 +85,10 @@ const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
 const FROM_FINER = ['fine', 'green', 'mutants', 'taste', 'open-pull-request'];
 
 describe('the default deep-brew', () => {
-  it("deep-brew loads with type brew and nip's steps from survey to the pull request", () => {
+  it("deep-brew loads with type brew and pint's steps from survey to the pull request", () => {
     const { brewers, checks } = loaded();
     const deep = found('deep-brew');
-    const nip = found('nip');
+    const pint = found('pint');
     assert.equal(deep.type, 'brew');
     assert.deepEqual(deep.steps, [
       'survey',
@@ -104,11 +105,11 @@ describe('the default deep-brew', () => {
       'taste',
       'open-pull-request',
     ]);
-    // Every step but the final tasting and Brett's is Nip's: its brewer, its checks and its routes,
+    // Every step but the final tasting and Brett's is Pint's: its brewer, its checks and its routes,
     // the test-design Taster of the Gauger's tests among them.
-    assert.ok(nip.steps.includes('taste-tests'), nip.steps.join(', '));
-    const tasting = new Set(['taste', ...(nip.children('taste') ?? [])]);
-    const shared = nip.steps.filter((id) => !tasting.has(id));
+    assert.ok(pint.steps.includes('taste-tests'), pint.steps.join(', '));
+    const tasting = new Set(['taste', ...(pint.children('taste') ?? [])]);
+    const shared = pint.steps.filter((id) => !tasting.has(id));
     assert.deepEqual(
       deep.steps.filter((id) => id !== 'mutants' && id !== 'taste'),
       shared,
@@ -122,9 +123,9 @@ describe('the default deep-brew', () => {
       routes: WHYS.map((why) => [why, of.routesTo(id, why), of.maxRounds(id, why)]),
     });
     for (const id of shared) {
-      assert.deepEqual(shape('deep-brew', deep, id), shape('nip', nip, id), id);
+      assert.deepEqual(shape('deep-brew', deep, id), shape('pint', pint, id), id);
     }
-    assert.deepEqual(checks.redProof('deep-brew'), checks.redProof('nip'));
+    assert.deepEqual(checks.redProof('deep-brew'), checks.redProof('pint'));
   });
 
   it('deep-brew tastes through all seven diff lenses in one Taster step on the strong level', () => {
@@ -656,7 +657,7 @@ describe('the default deep-brew', () => {
 
 describe("the default Gauger on a Brett step's route (ADR 0366)", () => {
   it('adds a test per surviving mutant that fails for the missing behaviour and would catch it', () => {
-    const gauge = loaded().brewers.find('nip', 'gauge') ?? assert.fail('no gauge step');
+    const gauge = shippedBrewer('gauger');
     const sentences = gauge.instructions.split(/(?<=\.)\s+/);
     const survivors = sentences.filter((sentence) => /surviv/i.test(sentence));
     assert.ok(
@@ -674,7 +675,7 @@ describe("the default Gauger on a Brett step's route (ADR 0366)", () => {
 
 describe("the default Gauger on a test-design Taster's route (ADR 0463)", () => {
   it('says the findings in {route} of a Taster are about its own tests, which it changes', () => {
-    const gauge = loaded().brewers.find('nip', 'gauge') ?? assert.fail('no gauge step');
+    const gauge = shippedBrewer('gauger');
     const sentences = gauge.instructions.split(/(?<=\.)\s+/);
     const tasters = sentences.filter((sentence) => /Taster/.test(sentence));
     assert.ok(

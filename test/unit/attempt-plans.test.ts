@@ -3221,7 +3221,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         size: { lines: 200, mechanism: 'one handler' },
         doneWhen: 'a test passes',
         touches: [{ path: 'src/api.ts' }],
-        recipe: 'nip',
+        recipe: 'pint',
         why: `planned by plan#${attempt}`,
         ready: true,
       },

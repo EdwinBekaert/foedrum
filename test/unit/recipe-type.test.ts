@@ -68,10 +68,10 @@ describe('a recipe file and its type (ADR 0365)', () => {
     assert.match(problems.join('\n'), /^recipes\/stout\.jsonc: .*Must be "mash".*or "brew"/m);
   });
 
-  it('loads the default recipes with mash-in, mash and deep-mash as mash and nip as brew', () => {
+  it('loads the default recipes with mash-in, mash and deep-mash as mash and pint as brew', () => {
     const { recipes } = valid(loadRecipes(defaults()));
     const typeOf = (name: string) => recipes.find(name)?.type;
-    assert.deepEqual(['mash-in', 'mash', 'deep-mash', 'nip'].map(typeOf), [
+    assert.deepEqual(['mash-in', 'mash', 'deep-mash', 'pint'].map(typeOf), [
       'mash',
       'mash',
       'mash',
@@ -93,7 +93,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'dry-hop brew',
       'infection-check brew',
       'mash mash',
-      'nip brew',
+      'pint brew',
     ]);
   });
 
@@ -101,12 +101,12 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     const loaded = valid(loadRecipes({ ...defaults(), recipes: [wort] }));
     const names = (recipe: string, step: string) =>
       loaded.brewers.find(recipe, step)?.choices?.map(({ name }) => name);
-    assert.deepEqual(names('wort', 'plan'), ['deep-brew', 'dry-hop', 'infection-check', 'nip']);
+    assert.deepEqual(names('wort', 'plan'), ['deep-brew', 'dry-hop', 'infection-check', 'pint']);
     assert.deepEqual(names('deep-mash', 'recipe-fit'), [
       'deep-brew',
       'dry-hop',
       'infection-check',
-      'nip',
+      'pint',
     ]);
   });
 
@@ -124,7 +124,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     assert.ok(!step?.brewer.inputs.some(({ from }) => from === 'recipes'));
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'nip'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'pint'],
     );
   });
 });
@@ -169,11 +169,11 @@ describe("a plan's sub-orders run with recipes of type brew (ADR 0365)", () => {
     assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
     assert.match(
       ending.reason,
-      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, infection-check, nip: not wort[\s\S]*subOrders\[0\]\.recipe/,
+      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, infection-check, pint: not wort[\s\S]*subOrders\[0\]\.recipe/,
     );
   });
 
   it('takes a sub-order that names a recipe of type brew (regression test)', () => {
-    assert.equal(planned('wort', 'nip').kind, 'succeeded');
+    assert.equal(planned('wort', 'pint').kind, 'succeeded');
   });
 });
