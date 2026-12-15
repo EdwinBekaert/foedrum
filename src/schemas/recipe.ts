@@ -59,7 +59,7 @@ const BrewerStep = z
     brewer: PathSafeId,
     when,
     lens: LensName.optional().describe(
-      'Taster only (out doc schema tasting), and required there unless lenses names several: the lens that sets the review focus, diff/<name> or plan/<name> (ADR 0143, ADR 0161)',
+      'Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker (ADR 0143, ADR 0161)',
     ),
     lenses: z
       .array(LensName)
@@ -248,6 +248,14 @@ const unchosen = (input: unknown): boolean =>
   'chosenBy' in input &&
   !('interactive' in input && input.interactive === true);
 
+/** Whether `input` is a brewer step whose `lens`, or one of its `lenses`, is no `diff/` or `plan/` name. */
+function unfolderedLens(input: unknown): boolean {
+  if (typeof input !== 'object' || input === null || !('brewer' in input)) return false;
+  const lens = 'lens' in input ? [input.lens] : [];
+  const lenses = 'lenses' in input && Array.isArray(input.lenses) ? input.lenses : [];
+  return [...lens, ...lenses].some((name) => !LensName.safeParse(name).success);
+}
+
 export const Step = z
   .xor(
     [
@@ -266,7 +274,10 @@ export const Step = z
         if (retiredSession(issue.input)) {
           return 'The session step is gone: write a brewer step with "interactive": true and a "prompt" (ADR 0222)';
         }
-        return unchosen(issue.input) ? CHOSEN_INTERACTIVE : undefined;
+        if (unchosen(issue.input)) return CHOSEN_INTERACTIVE;
+        return unfolderedLens(issue.input)
+          ? 'A "lens", and each of "lenses", must be diff/<name> or plan/<name> (ADR 0143)'
+          : undefined;
       },
     },
   )
