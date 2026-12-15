@@ -55,12 +55,70 @@ export interface OrderPartText {
   text: string;
 }
 
+/** The one question a batch whose issue held text aimed at an AI agent asks (ADR 1729). */
+export const ORDER_CLEANED_QUESTION =
+  'The issue held text aimed at an AI agent. Continue once it is cleaned, or stop?';
+
+/** A part of a claimed issue as the sanitizer brewer is given it. */
+export interface SanitizeInput {
+  part: OrderPart;
+  /** Its author's login; absent for a deleted account. */
+  by?: string;
+  text: string;
+}
+
+/** What the sanitizer brewer says of one part: unchanged, or the whole part cleaned, with why. */
+export type Sanitized =
+  | { part: OrderPart; unchanged: true }
+  | { part: OrderPart; unchanged: false; text: string; reason: string };
+
+/** Runs the sanitizer brewer over `parts`: one answer per part, in any order. */
+export type OrderSanitizer = (
+  parts: readonly SanitizeInput[],
+  signal?: AbortSignal,
+) => Promise<Sanitized[]>;
+
+/** What editing a part on GitHub came to: done, at the time GitHub gives the part now, or refused. */
+export type OrderEditResult = { kind: 'edited'; at: string } | { kind: 'refused'; refusal: string };
+
+/** Edits `part` of `batch`'s claimed issue on GitHub to `text` (the issue's part: title, line break, body). */
+export type OrderEdit = (
+  batch: Batch,
+  part: OrderPart,
+  text: string,
+  signal?: AbortSignal,
+) => Promise<OrderEditResult>;
+
+/** A part Foedrum cleaned and edited on GitHub: who wrote it, its text before and after, and why. */
+export interface CleanedPart {
+  part: OrderPart;
+  /** Its author's login; absent for a deleted account. */
+  by?: string;
+  /** When it last changed, which Foedrum's edit made it. */
+  at: string;
+  before: string;
+  after: string;
+  reason: string;
+}
+
+/** A part GitHub refused to edit: what the engineer changes or removes by hand, and what GitHub said. */
+export interface RefusedPart extends CleanedPart {
+  refusal: string;
+}
+
 /** What the scan of the parts not yet checked found. */
 export type OrderSecretScan =
   /** Nothing: `checked` are the parts that passed now, each as it stood; empty when none was new. */
   | { kind: 'clear'; checked: CheckedPart[] }
   /** The first findings of the unchecked parts, in order, and how many more there were. */
-  | { kind: 'found'; found: OrderSecret[]; more: number };
+  | { kind: 'found'; found: OrderSecret[]; more: number }
+  /**
+   * The sanitizer changed parts and Foedrum edited them all: the first of them, how many more, and
+   * every part that passed, each as it stands after the edit.
+   */
+  | { kind: 'cleaned'; cleaned: CleanedPart[]; more: number; checked: CheckedPart[] }
+  /** GitHub refused to edit some parts: the first of them and how many more; nothing is recorded. */
+  | { kind: 'refused'; refused: RefusedPart[]; more: number };
 
 const partKey = (part: OrderPart): string =>
   part.what === 'issue' ? 'issue' : `comment ${part.comment}`;
@@ -184,6 +242,10 @@ export interface OrderSecretGateOptions {
     words: readonly string[],
     signal?: AbortSignal,
   ) => Promise<ReadonlySet<string>>;
+  /** Runs the sanitizer brewer over the parts the secret scan passed (ADR 1729). */
+  sanitize: OrderSanitizer;
+  /** Edits a part the sanitizer changed on GitHub. */
+  edit: OrderEdit;
 }
 
 /**
@@ -208,5 +270,8 @@ export const createOrderSecretGate =
         .join('\n'),
     );
     const known = words.length === 0 ? new Set<string>() : await commits(repo, words, signal);
-    return scanOrderParts(read, checked, (sha) => known.has(sha.toLowerCase()));
+    const scan = scanOrderParts(read, checked, (sha) => known.has(sha.toLowerCase()));
+    // The sanitizer runs over the parts the secret scan passed (ADR 1729).
+    if (scan.kind === 'clear' && scan.checked.length > 0) throw new Error('not implemented');
+    return scan;
   };

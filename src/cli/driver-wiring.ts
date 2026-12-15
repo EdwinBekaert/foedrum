@@ -76,6 +76,7 @@ import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
 import { githubIssueMarks } from '../github/marks.ts';
 import { githubOrderActivity, githubOrderApproval } from '../github/order-activity.ts';
+import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
 import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
 import { githubPullRequestDrafts, githubPullRequests } from '../github/pull-requests.ts';
@@ -791,6 +792,13 @@ export const wireDriver = async (
     orderSecrets: createOrderSecretGate({
       parts: githubOrderParts(reads, client, { login, ...approvers }),
       commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
+      // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
+      sanitize:
+        shell.sanitize ??
+        (async () => {
+          throw new Error('not implemented');
+        }),
+      edit: githubOrderEdit(client),
     }),
     report,
     ...(doing === undefined ? {} : { doing }),

@@ -1449,6 +1449,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       issueHolding(batch.id, { kind: 'sanitize', ...ref, found: scan.found, more: scan.more });
       return true;
     }
+    // Foedrum's own edit of a part (ADR 1729) stops the batch too.
+    if (scan.kind !== 'clear') throw new Error('not implemented');
     if (scan.checked.length > 0) {
       const event = { type: 'order.checked', batchId: batch.id, parts: scan.checked } as const;
       issueHolding(batch.id, { kind: 'record', event });
