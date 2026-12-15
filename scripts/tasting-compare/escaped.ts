@@ -42,7 +42,7 @@ export const lensFilesIn = (folder: string): Record<string, string> =>
     ),
   );
 
-/** What a history line is made of:the runs of every case, each scored against its case's key. */
+/** What a history line is made of: the runs of every case, each scored against its case's key. */
 export interface HistoryInput {
   /** The day of the run, as the history writes it. */
   date: string;

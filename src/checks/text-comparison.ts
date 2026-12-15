@@ -189,9 +189,9 @@ const keysOf = ({ folders, read }: TextFiles, checkout: string): Record<string, 
 };
 
 /** How many runs of each case a version gets. */
-export const TEXT_RUNS = 3;
+const TEXT_RUNS = 3;
 
-export interface TextMeasureWiring {
+interface TextMeasureWiring {
   exec: ExecProcess;
   git: Git;
   checkout: string;
