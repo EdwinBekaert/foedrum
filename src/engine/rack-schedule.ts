@@ -149,11 +149,11 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
     }
   });
   const body = [
-    'Foedrum opens this issue every 4 weeks. Once you give your go, the rack recipe cleans up the Brewery:',
+    'Foedrum opens this issue once a learning issue has asked its list, or is closed or 28 days old. Once you give your go, the rack recipe cleans up the Brewery:',
     '',
     ...does,
     '',
-    "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this cleanup, close the issue: the next one opens 4 weeks after this one was opened.",
+    "Nothing runs until you run `foedrum approve <n>` with this issue's number. To skip this cleanup, close the issue: the next one opens after the next learning issue.",
   ].join('\n');
   return { title: 'Rack: clean up the Brewery', body };
 };
