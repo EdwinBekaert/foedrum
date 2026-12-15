@@ -424,7 +424,19 @@ export const breweryFileProblems = (
     );
   }
   if (config !== undefined) {
+    // The first entry of each recipe and repository: an entry's issues are found by their title,
+    // which names both, so a second entry would open beside the first and hold it off.
+    const first = new Map<string, number>();
     for (const [index, { recipe, repository }] of (config.schedules ?? []).entries()) {
+      const key = `${recipe}\n${repository?.toLowerCase() ?? ''}`;
+      const earlier = first.get(key);
+      if (earlier === undefined) {
+        first.set(key, index);
+      } else {
+        problems.push(
+          `foedrum.jsonc: schedules[${index}] names the same recipe and repository as schedules[${earlier}]; list a recipe once for each repository`,
+        );
+      }
       if (loaded.valid && loaded.recipes.find(recipe) === undefined) {
         problems.push(
           `foedrum.jsonc: schedules[${index}] names the recipe "${recipe}", which the Brewery does not have`,

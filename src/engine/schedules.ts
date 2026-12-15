@@ -50,6 +50,17 @@ export const scheduleText = (schedule: Schedule): { title: string; body: string 
   };
 };
 
+/** `zone`, or UTC when ICU rejects it: it reports Etc/Unknown when it cannot tell the machine's zone. */
+const readableZone = (zone: string): string => {
+  try {
+    wallClock(0, zone);
+    return zone;
+  } catch {
+    // Only a zone the formatter rejects throws here, with a RangeError.
+    return 'UTC';
+  }
+};
+
 /**
  * When the entry is next due, given when its last issue was opened (none: it was never opened) and
  * `now`, with `at` read as a wall-clock time in the IANA time zone `zone`. An entry never opened is
@@ -66,28 +77,32 @@ export const nextTime = (
   const days = Number.parseInt(schedule.every, 10);
   const { on, at } = schedule;
   if (on === undefined && at === undefined) return new Date(last.getTime() + days * DAY_MS);
+  const readable = readableZone(zone);
   // The wall clock of the last issue's day, at midnight, as a UTC time.
-  const wall = wallClock(last.getTime(), zone);
+  const wall = wallClock(last.getTime(), readable);
   let day = wall - (wall % DAY_MS) + days * DAY_MS;
   if (on !== undefined) {
     day += ((WEEKDAYS.indexOf(on) - new Date(day).getUTCDay() + 7) % 7) * DAY_MS;
   }
   const minutes = at === undefined ? 0 : Number(at.slice(0, 2)) * 60 + Number(at.slice(3));
-  return new Date(fromWallClock(day + minutes * 60_000, zone));
+  return new Date(fromWallClock(day + minutes * 60_000, readable));
 };
 
-/** The line `foedrum status` shows for an entry whose next time is `next`. */
-export const scheduleLine = (schedule: Schedule, next: Date): string => {
+/** What `foedrum status` names an entry by. */
+const entryText = (schedule: Schedule): string => {
   const { recipe, every, on, at, repository } = schedule;
-  const entry = [
+  return [
     `schedule ${recipe}`,
     repository === undefined ? '' : ` in ${repository}`,
     ` every ${every}`,
     on === undefined ? '' : ` on ${on}`,
     at === undefined ? '' : ` at ${at}`,
   ].join('');
-  return `${entry}: next ${utcMinute(next.toISOString())}`;
 };
+
+/** The line `foedrum status` shows for an entry whose next time is `next`. */
+export const scheduleLine = (schedule: Schedule, next: Date): string =>
+  `${entryText(schedule)}: next ${utcMinute(next.toISOString())}`;
 
 /** The newest issue of each entry, in their order: the label of each is read once. */
 const lastIssues = async (
@@ -126,9 +141,13 @@ export const scheduleLines = async (
   signal?: AbortSignal,
 ): Promise<string[]> => {
   const lasts = await lastIssues(schedules, issues, signal);
-  return schedules.map((schedule, index) =>
-    scheduleLine(schedule, dueAt(schedule, lasts[index], now, zone)),
-  );
+  return schedules.map((schedule, index) => {
+    const last = lasts[index];
+    // An open issue holds the entry off, as `check` has it: its time may be long past.
+    return last?.state === 'open'
+      ? `${entryText(schedule)}: waits for #${last.number} to close`
+      : scheduleLine(schedule, dueAt(schedule, last, now, zone));
+  });
 };
 
 export interface SchedulesOptions {

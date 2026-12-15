@@ -8,10 +8,12 @@ import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
+/** `kind` names the issues in a refusal to open one; without it, their label does. */
 export const githubScheduleIssues = (
   reads: GitHubReads,
   client: GitHubClient,
   brewery: string,
+  kind?: string,
 ): ScheduleIssues => {
   const root = `/repos/${repoPath(brewery)}/issues`;
   return {
@@ -34,7 +36,7 @@ export const githubScheduleIssues = (
         }));
     },
     open: async (label, title, body, signal) => {
-      const what = `opening the ${label} issue in ${brewery}`;
+      const what = `opening the ${kind ?? label} issue in ${brewery}`;
       const answer = await client.rest('POST', root, { title, body, labels: [label] }, signal);
       if (answer.status !== 201) throw refused(answer.status, answer.body, what);
       return checked(GitHubIssue, answer.body, what).number;
