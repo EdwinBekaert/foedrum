@@ -1,5 +1,5 @@
 // A shipped brewer for a test of the brewer's own file, found by its name and never through a
-// recipe's step (ADR 0366): the test is about `defaults/brewers/<name>.md`, so it holds when a
+// recipe's step (ADR 1876): the test is about `defaults/brewers/<name>.md`, so it holds when a
 // recipe's steps change.
 
 import { join } from 'node:path';
