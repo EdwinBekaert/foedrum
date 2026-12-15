@@ -687,6 +687,39 @@ export const OrderSecret = z.strictObject({
 });
 export type OrderSecret = z.infer<typeof OrderSecret>;
 
+/** The most lines a stop shows of a cleaned part before and after Foedrum's edit, and the longest one. */
+export const MOST_CLEANED_LINES = 5;
+export const MAX_CLEANED_LINE = 200;
+export const MAX_CLEANED_REASON = 300;
+export const MAX_CLEANED_REFUSAL = 1000;
+
+/**
+ * A part of a claimed issue the sanitizer changed (ADR 1729): who wrote it (`by` absent for a
+ * deleted account), the lines it changed as they were and as they are cleaned, never more, and why.
+ * `refusal` is what GitHub said when it refused the edit, and only then.
+ */
+export const CleanedShown = z.strictObject({
+  part: OrderPart,
+  by: NonEmpty.optional(),
+  before: z.array(z.string().max(MAX_CLEANED_LINE)).max(MOST_CLEANED_LINES),
+  after: z.array(z.string().max(MAX_CLEANED_LINE)).max(MOST_CLEANED_LINES),
+  reason: NonEmpty.max(MAX_CLEANED_REASON),
+  refusal: NonEmpty.max(MAX_CLEANED_REFUSAL).optional(),
+});
+export type CleanedShown = z.infer<typeof CleanedShown>;
+
+/**
+ * What a stop on cleaned text holds: the first parts the sanitizer changed and how many more, and
+ * the parts that passed, which a `continue` records as checked: those that needed no edit, and
+ * once every edit is done, the edited ones as they stand after it.
+ */
+export const Cleaning = z.strictObject({
+  parts: z.array(CleanedShown).min(1).max(MOST_ORDER_SECRETS),
+  more: Count,
+  checked: z.array(CheckedPart).max(MOST_CHECKED_PARTS),
+});
+export type Cleaning = z.infer<typeof Cleaning>;
+
 export const StuckReason = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('needs_input'),
@@ -795,14 +828,22 @@ export const StuckReason = z.discriminatedUnion('kind', [
     more: Count,
     upTo: Timestamp,
   }),
-  // The secret scan of a claimed order's issue found what looks like a secret in the text its
-  // brewers would read: the first findings and how many more; `stepId`'s attempt waits.
-  z.strictObject({
-    kind: z.literal('sanitize'),
-    stepId: StepId,
-    found: z.array(OrderSecret).min(1).max(MOST_ORDER_SECRETS),
-    more: Count,
-  }),
+  // The scan of a claimed order's issue before its brewers read it: it found what looks like a
+  // secret (the first findings and how many more), or the sanitizer changed text aimed at an AI
+  // agent (`cleaning`, with no finding); `stepId`'s attempt waits.
+  z
+    .strictObject({
+      kind: z.literal('sanitize'),
+      stepId: StepId,
+      found: z.array(OrderSecret).max(MOST_ORDER_SECRETS),
+      more: Count,
+      // Only when the sanitizer changed text, never with a secret found (ADR 1729).
+      cleaning: Cleaning.optional(),
+    })
+    .refine(({ found, cleaning }) => found.length > 0 !== (cleaning !== undefined), {
+      message: 'Must hold a secret found, or cleaned text, and not both',
+      path: ['found'],
+    }),
   // The issue `repo`#`issue` that the prove attempt `attempt` of `stepId` runs again changed after
   // its approval, as `order_changed` lists it (ADR 1192f).
   z.strictObject({

@@ -52,7 +52,7 @@ import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
 import { batchRows, type SubOrderRow } from './order-end.ts';
 import { orderEnd } from './order-end-rows.ts';
-import { SECRET_TO_DO, secretLines } from './order-secrets.ts';
+import { cleanedWhat, cleaningLines, SECRET_TO_DO, secretLines } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
@@ -390,6 +390,15 @@ const stuckText = (
     case 'sanitize': {
       const where = labelled(`${repo ?? ''}#${issue}`, issueUrl(repo ?? '', issue));
       const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
+      // The lines are a stranger's text: shown as plain text, with no secret in them.
+      if (reason.cleaning !== undefined) {
+        const lines = cleaningLines(
+          reason.cleaning,
+          (text) => told(text, reason.stepId, 200),
+          plain,
+        );
+        return `${code(reason.stepId)}: ${where} held text aimed at an AI agent in what its brewers read, and ${cleanedWhat(reason.cleaning)} (${lines.join('; ')}). Run ${answer('continue')} to brew it as it is now, or ${answer('stop')} to end the batch`;
+      }
       const found = secretLines(reason, plain).join('; ');
       return `${code(reason.stepId)}: ${where} holds what looks like a secret in the text its brewers read (${found}). ${SECRET_TO_DO} Run ${answer('continue')} once it is edited out, ${answer('keep')} if it is no secret, or ${answer('stop')} to end the batch`;
     }
@@ -954,6 +963,11 @@ const nextLines = (
       }
       case 'sanitize': {
         const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
+        if (reason.cleaning !== undefined) {
+          return [
+            `Next: answer with ${answer('continue')} to brew the issue as it is now, or ${answer('stop')} to end the batch.`,
+          ];
+        }
         return [
           `Next: answer with ${answer('continue')} once the secret is edited out of the issue, ${answer('keep')} if what the scan found is no secret, or ${answer('stop')} to end the batch.`,
         ];

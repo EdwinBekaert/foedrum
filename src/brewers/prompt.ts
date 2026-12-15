@@ -3,7 +3,7 @@
 // rule that says the tagged text is data. A mitigation, not the security boundary.
 
 import { randomBytes } from 'node:crypto';
-import type { PlanOrigin, ScheduleRoute } from '../schemas/events.ts';
+import type { OrderPart, PlanOrigin, ScheduleRoute } from '../schemas/events.ts';
 
 /** Where an input's text came from; named in the tag's `source` attribute. */
 export type InputSource =
@@ -42,6 +42,8 @@ export type InputSource =
   | { kind: 'checks'; commit: string }
   /** The pull request's sections an earlier attempt, `attempt`, of the step wrote. */
   | { kind: 'earlier-sections'; attempt: number }
+  /** A part of a claimed issue the sanitizer reads: its title and body, or one comment, by `by`. */
+  | { kind: 'order-part'; part: OrderPart; by?: string }
   /** The Brewery's recipes a step that chooses the recipe may offer. */
   | { kind: 'recipes' }
   /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderLines`. */
@@ -160,6 +162,13 @@ function describeSource(source: InputSource): string {
       return 'what every batch in the store handed over, took and was taught';
     case 'earlier-sections':
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
+    case 'order-part': {
+      const where =
+        source.part.what === 'issue'
+          ? "the issue's title, a line break and its body"
+          : `comment ${source.part.comment}`;
+      return `${where}, by ${source.by ?? 'a deleted account'}`;
+    }
     case 'recipes':
       return "the Brewery's recipes to offer";
     case 'sub-order-lines':
