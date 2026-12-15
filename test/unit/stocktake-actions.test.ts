@@ -14,7 +14,11 @@ import { applyEffect, type Ledger } from '../../src/engine/effects.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ChangedFile } from '../../src/engine/learning-changes.ts';
 import type { LearningWorktree } from '../../src/engine/learning-pull-requests.ts';
-import type { ReportFinding, StocktakePlan } from '../../src/engine/stocktake.ts';
+import {
+  AUDITS_BRANCH,
+  type ReportFinding,
+  type StocktakePlan,
+} from '../../src/engine/stocktake.ts';
 import {
   type StocktakeActionsOptions,
   stocktakeActions,
@@ -29,7 +33,7 @@ const deadlineAt = '2026-10-15T13:00:00.000Z';
 const batchId = '100-1';
 const stepId = 'report';
 const BREWERY = 'acme/brewery';
-const AUDITS = 'foedrum/audits';
+const AUDITS = AUDITS_BRANCH;
 const commit = 'c'.repeat(40);
 const folder = `acme.api-${commit}`;
 const filePath = `${folder}/findings.json`;
@@ -104,12 +108,12 @@ const world = (scans = true) => {
 
   /**
    * Scans the files of the commit as the real scan does: by what looks like a secret in them. The
-   * real scan asks the clone, which holds the commit the findings file names, so that word is a
-   * commit here and not a long hexadecimal string.
+   * real scan asks the Brewery's clone, which holds no commit of the repository the stocktake read,
+   * so the commit the findings file names is a long hexadecimal string to it, not a commit.
    */
   const scan = async (_from: string, to: string) =>
     Object.entries(commits.get(to)?.files ?? {}).flatMap(([place, text]) =>
-      findSecrets(text, (word) => word === commit).map(({ kind, line }) => ({
+      findSecrets(text, () => false).map(({ kind, line }) => ({
         commit: to,
         place,
         line,

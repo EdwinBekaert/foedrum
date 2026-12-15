@@ -16,6 +16,8 @@ import type { ChangedFile } from '../../src/engine/learning-changes.ts';
 import type { LearningWorktree } from '../../src/engine/learning-pull-requests.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { AUDITS_BRANCH } from '../../src/engine/stocktake.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeWorktrees, type WorktreeCall } from '../helpers/fake-worktrees.ts';
@@ -87,6 +89,17 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       commit: async () => AUDIT_COMMIT,
     };
     const push = fakeBranchPush({
+      // The Brewery's clone holds no commit of the repository read, so the scan reads the findings
+      // file's sha as a long hexadecimal string, as the real scan does.
+      secretScan: async (_from, to) =>
+        written.flatMap(({ path, text }) =>
+          findSecrets(text, () => false).map(({ kind, line }) => ({
+            commit: to,
+            place: path,
+            line,
+            kind,
+          })),
+        ),
       push: async (commit, branch) => {
         pushed.push(`${commit} ${branch}`);
       },
@@ -130,7 +143,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.equal(lane?.kind, 'on_tap', JSON.stringify(lane));
     // The one lens of the order, then the sceptic, each at the commit the batch recorded.
     assert.deepEqual(read, [`security ${TIP}`, `refute ${TIP}`]);
-    assert.deepEqual(pushed, [`${AUDIT_COMMIT} foedrum/audits`]);
+    assert.deepEqual(pushed, [`${AUDIT_COMMIT} ${AUDITS_BRANCH}`]);
     assert.deepEqual(
       written.map(({ path }) => path),
       [`acme.web-${TIP}/findings.json`],
