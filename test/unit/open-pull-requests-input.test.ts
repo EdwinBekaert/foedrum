@@ -93,8 +93,9 @@ describe('openPullRequestsInput: which pull requests the list holds', () => {
 
   it('lists no pull request of a Brewery with no users, or an empty list of them', () => {
     for (const who of [undefined, []] as const) {
-      const text = textOf([pull(12)], events, who);
-      assert.doesNotMatch(text, /Title of pull request 12|file-12/);
+      const input = openPullRequestsInput(stateOf(events), batchOf(events), [pull(12)], who);
+      assert.ok(input !== undefined);
+      assert.doesNotMatch(input.text, /Title of pull request 12|file-12/);
     }
   });
 

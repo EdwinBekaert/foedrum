@@ -217,10 +217,18 @@ describe('ordersInput: only text that passed the sanitize check', () => {
 
   it("does not take another issue's check for an order's", () => {
     const events = [...around, issueChecked('web-9', checkedAt)];
-    const input = ordersInput(stateOf(events), batchOf(events, 'web-7'), now, () =>
-      part('Crash on empty cart', 'Checkout throws.'),
+    const issues: Record<string, OrderPartText> = {
+      'web-8': part('Crash on empty cart', 'Checkout throws.'),
+      'web-9': part('Typo in footer', 'The footer says "recieved".'),
+    };
+    const input = ordersInput(
+      stateOf(events),
+      batchOf(events, 'web-7'),
+      now,
+      ({ id }) => issues[id],
     );
-    assert.doesNotMatch(input?.text ?? '', /Checkout throws/);
+    assert.match(input?.text ?? '', /recieved/);
+    assert.doesNotMatch(input?.text ?? '', /Checkout throws|Crash on empty cart/);
   });
 });
 
