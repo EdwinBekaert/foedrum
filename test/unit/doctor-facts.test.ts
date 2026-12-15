@@ -18,6 +18,7 @@ const onPath: Record<string, string> = {
   claude: '/home/brewer/.local/bin/claude',
   socat: '/usr/bin/socat',
   slirp4netns: '/usr/bin/slirp4netns',
+  'agent-browser': '/usr/local/bin/agent-browser',
 };
 
 const answers: Record<string, ExecResult> = {
@@ -46,6 +47,12 @@ const answers: Record<string, ExecResult> = {
     stdout: 'slirp4netns version 1.2.1\n',
     stderr: '',
     output: 'slirp4netns version 1.2.1\n',
+  },
+  '/usr/local/bin/agent-browser': {
+    exitCode: 0,
+    stdout: 'agent-browser 0.39.2\n',
+    stderr: '',
+    output: 'agent-browser 0.39.2\n',
   },
   // git config exits 1 when no setting matches.
   '/usr/bin/git config --null --get-regexp ^credential\\.': {
@@ -110,6 +117,7 @@ describe('gatherDoctorFacts', () => {
         // socat has no --version.
         ['/usr/bin/socat', ['-V']],
         ['/usr/bin/slirp4netns', ['--version']],
+        ['/usr/local/bin/agent-browser', ['--version']],
       ].sort(),
     );
   });
@@ -143,7 +151,23 @@ describe('gatherDoctorFacts', () => {
         exitCode: 0,
         output: 'slirp4netns version 1.2.1\n',
       },
+      'agent-browser': {
+        path: '/usr/local/bin/agent-browser',
+        exitCode: 0,
+        output: 'agent-browser 0.39.2\n',
+      },
     });
+  });
+
+  it('records agent-browser as undefined when it is not on PATH, and never runs it', async () => {
+    const { calls, shell } = fakeShell();
+    const without: DoctorShell = {
+      ...shell,
+      resolve: (name) => (name === 'agent-browser' ? undefined : shell.resolve(name)),
+    };
+    const facts = await gatherDoctorFacts(without);
+    assert.equal(facts.tools['agent-browser'], undefined);
+    assert.ok(!calls.some(({ file }) => file.includes('agent-browser')));
   });
 
   // Whether pasta can forward a setup's resolver.
@@ -629,10 +653,14 @@ describe('gatherDoctorFacts on what the real tools answered', () => {
       { name: 'socat', version: '1.7.4.4', path: '/usr/local/bin/socat' },
       { name: 'slirp4netns', version: undefined, path: undefined },
     ]);
-    // gh is logged in and git's helper for the host is gh's: only the network stack is missing.
+    // gh is logged in and git's helper for the host is gh's: only agent-browser, which no
+    // recorded answer covers, and the network stack are missing, and neither is required.
     assert.deepEqual(
       diagnosis.problems.map(({ required, what }) => ({ required, what })),
-      [{ required: false, what: 'slirp4netns or pasta (passt) not found' }],
+      [
+        { required: false, what: 'agent-browser not found' },
+        { required: false, what: 'slirp4netns or pasta (passt) not found' },
+      ],
     );
     assert.equal(diagnosis.ok, true);
   });

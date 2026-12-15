@@ -5,7 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { attemptRecipeOf, brewerRefOf, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import { MUTANTS, SURVEY } from '../schemas/out-doc.ts';
+import { LAB_TECH, MUTANTS, SURVEY } from '../schemas/out-doc.ts';
 
 export interface AttemptBrewersOptions {
   state: () => State;
@@ -20,6 +20,8 @@ export interface AttemptBrewers {
   resumes(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer writes a survey. */
   surveys(ref: AttemptRef): boolean;
+  /** Whether the attempt's brewer is a Lab tech, whose walk-through needs agent-browser. */
+  labTechs(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer proposes mutants, which the engine runs. */
   mutates(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer has guard `guard`. */
@@ -54,6 +56,7 @@ export const attemptBrewers = ({ state, brewers }: AttemptBrewersOptions): Attem
       return found?.interactive === undefined && found?.brewer.retryMode === 'resume';
     },
     surveys: (ref) => brewerOf(ref)?.brewer.output.schema === SURVEY,
+    labTechs: (ref) => brewerOf(ref)?.brewer.output.schema === LAB_TECH,
     mutates: mutatesIn(state, brewers),
     guarded: (ref, guard) => brewerOf(ref)?.brewer.guards.includes(guard) ?? false,
   };

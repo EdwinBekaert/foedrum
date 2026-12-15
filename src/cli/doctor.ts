@@ -6,6 +6,7 @@ import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
 import type { SlowLoop } from '../engine/event-store.ts';
+import { AGENT_BROWSER_INSTALL } from '../engine/proof.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -43,7 +44,8 @@ export type ToolName =
   | 'bwrap'
   | 'socat'
   | 'pasta'
-  | 'slirp4netns';
+  | 'slirp4netns'
+  | 'agent-browser';
 
 /** A tool found on PATH, and what its version command answered. */
 export interface ToolRun {
@@ -849,6 +851,16 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       tools.claude,
       'install Claude Code, https://code.claude.com/docs/en/setup',
     ),
+    // Optional: only a Lab tech's step needs it, and it stops there with the same line.
+    ...(tools['agent-browser'] === undefined
+      ? [
+          {
+            required: false,
+            what: 'agent-browser not found',
+            fix: AGENT_BROWSER_INSTALL,
+          },
+        ]
+      : []),
     ...jobObjectProblems(facts),
     ...configProblems(facts),
     ...(facts.modelsUnreadable === undefined
