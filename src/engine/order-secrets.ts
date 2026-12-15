@@ -25,6 +25,7 @@ import { isMarkedComment } from './claim-effects.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
 import { type Approval, approves, type OrderActivity } from './order-changes.ts';
+import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
 
 /** The one question a batch whose issue holds what looks like a secret asks. */
@@ -332,7 +333,7 @@ export const cleanedShown = ({
 
 /** `text` on one line, within `max` characters. */
 const onLine = (text: string, max: number, field: string): string =>
-  withinLimit(text.replace(/\s+/g, ' ').trim(), max, field);
+  withinLimit(oneLine(text), max, field);
 
 /** What a stop on cleaned text says of the edit: Foedrum made it, or GitHub refused and the lines are the engineer's to change. */
 export const cleanedWhat = ({ parts }: Pick<Cleaning, 'parts'>): string =>

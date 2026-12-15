@@ -1,7 +1,7 @@
 // Foedrum's edit of a part of a claimed issue the sanitizer changed (ADR 1729): the issue's title
 // and body, or one comment, written back as the sanitizer cleaned it, through the login of `gh`.
 
-import type { OrderEdit } from '../engine/order-secrets.ts';
+import type { OrderEdit, OrderEditResult } from '../engine/order-secrets.ts';
 import { GitHubComment, GitHubIssue } from '../schemas/github.ts';
 import { z } from '../schemas/zod.ts';
 import { checked, refused, repoPath } from './answers.ts';
@@ -25,19 +25,24 @@ export const githubOrderEdit =
     const { repo, issue } = batch;
     if (repo === undefined) throw new Error(`batch ${batch.id} has no target repository to edit`);
     const where = `/repos/${repoPath(repo)}/issues`;
-    if (part.what === 'comment') {
-      const what = `editing the comment ${part.comment} of ${repo}`;
-      const answer = await client.rest(
-        'PATCH',
-        `${where}/comments/${part.comment}`,
-        { body: text },
-        signal,
-      );
+    const patch = async (
+      path: string,
+      request: object,
+      what: string,
+      updatedAt: (body: unknown) => string,
+    ): Promise<OrderEditResult> => {
+      const answer = await client.rest('PATCH', path, request, signal);
       if (REFUSALS.has(answer.status)) {
         return { kind: 'refused', refusal: refused(answer.status, answer.body, what).message };
       }
       if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-      return { kind: 'edited', at: checked(EditedComment, answer.body, what).updated_at };
+      return { kind: 'edited', at: updatedAt(answer.body) };
+    };
+    if (part.what === 'comment') {
+      const what = `editing the comment ${part.comment} of ${repo}`;
+      return patch(`${where}/comments/${part.comment}`, { body: text }, what, (body) => {
+        return checked(EditedComment, body, what).updated_at;
+      });
     }
     // The part is the title, a line break and the body: the title has no line break.
     const lineBreak = text.indexOf('\n');
@@ -46,10 +51,7 @@ export const githubOrderEdit =
         ? { title: text, body: '' }
         : { title: text.slice(0, lineBreak), body: text.slice(lineBreak + 1) };
     const what = `editing the issue ${repo}#${issue}`;
-    const answer = await client.rest('PATCH', `${where}/${issue}`, request, signal);
-    if (REFUSALS.has(answer.status)) {
-      return { kind: 'refused', refusal: refused(answer.status, answer.body, what).message };
-    }
-    if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-    return { kind: 'edited', at: checked(EditedIssue, answer.body, what).updated_at };
+    return patch(`${where}/${issue}`, request, what, (body) => {
+      return checked(EditedIssue, body, what).updated_at;
+    });
   };
