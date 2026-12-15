@@ -2,8 +2,7 @@
 // stocktake's other rules so that the code that finds a batch's repository can read it without
 // loading them.
 
-import type { BatchEffectKey } from '../schemas/store.ts';
-import { CommitSha } from '../schemas/store.ts';
+import { type BatchEffectKey, CommitSha } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
