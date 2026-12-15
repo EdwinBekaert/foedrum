@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { attemptBrewers } from '../../src/cli/attempt-brewers.ts';
 import { proofBranchUrl, proofWiring } from '../../src/cli/proof-wiring.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
   MAX_PROOF_FILE_BYTES,
@@ -20,6 +21,7 @@ import {
 } from '../../src/engine/proof.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { archivedOn } from '../../src/engine/state-branch-git.ts';
+import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { LabTechOutDoc } from '../../src/schemas/out-doc.ts';
 import { type Answer, failed, fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -27,6 +29,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const folderOf = suiteFolders('proof-shell');
@@ -36,6 +39,65 @@ const shot: ProofFile = { file: 'shots/1-after.png', bytes: png };
 /** The calls of `git` that name `subcommand`, each as the arguments after the folder. */
 const callsOf = (calls: readonly string[][], subcommand: string): string[][] =>
   calls.filter(([, name]) => name === subcommand).map(([, ...args]) => args);
+
+describe('the status comment effects link the proof folder when they have its branch (ADR 1879)', () => {
+  const routeBy = '2026-10-17T13:00:00.000Z';
+  const ref = { batchId: '7-1', stepId: 'verify', attempt: 1 };
+  const events: Event[] = [
+    eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 }, routeBy }),
+    recipeChosenBy.label({ batchId: '7-1', recipe: 'amber', reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: routeBy }),
+    eventBuilders['step.started']({ ...ref, at: '2026-10-15T12:00:00.000Z' }),
+    eventBuilders['step.finished']({
+      ...ref,
+      at: '2026-10-15T12:00:00.000Z',
+      outcome: {
+        kind: 'succeeded',
+        output: {
+          status: 'done',
+          summary: 'Walked it through',
+          assumptions: [],
+          mode: 'text',
+          claims: [{ claim: 'It prints json', verdict: 'seen', after: 'out/1-after.txt' }],
+        },
+      },
+    }),
+  ];
+
+  const commentOf = async (proofUrl?: string): Promise<string> => {
+    const created: string[] = [];
+    const comments: StatusComments = {
+      find: async () => undefined,
+      read: async () => undefined,
+      create: async (_repo, _issue, body) => created.push(body),
+      edit: async () => 'gone',
+    };
+    const status = statusEffects({
+      brewery: 'acme/brewery',
+      comments,
+      recipes: fakeRecipes({}),
+      clock: () => new Date('2026-11-01T12:00:00.000Z'),
+      stateBranchUrl: 'https://github.example/acme/brewery/blob/foedrum/state',
+      ...(proofUrl === undefined ? {} : { proofUrl }),
+    });
+    const [key] = status.due(fold(events), '7-1');
+    assert.ok(key !== undefined, 'a status revision is due');
+    await status.target.apply(effectKey.encode(key));
+    return created[0] ?? '';
+  };
+
+  it('shows the step’s proof as a link to its folder', async () => {
+    const proofUrl = 'https://github.example/acme/brewery/blob/foedrum/proof';
+    assert.match(
+      await commentOf(proofUrl),
+      /proof: \[1 claim\]\(<https:\/\/github\.example\/acme\/brewery\/blob\/foedrum\/proof\/7-1\/verify>\)/,
+    );
+  });
+
+  it('shows no proof without the branch’s address', async () => {
+    assert.doesNotMatch(await commentOf(), /proof: /);
+  });
+});
 
 describe('opening the proof worktree at a write (ADR 1879)', () => {
   const write = async (answer: Answer, open = false) => {
