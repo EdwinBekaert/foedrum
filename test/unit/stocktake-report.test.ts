@@ -268,3 +268,52 @@ describe('stocktakeReport: a growing list of findings (#1888)', () => {
     for (const at of [0, 1, 2]) assert.match(comment, new RegExp(`WHAT-000${at}`));
   });
 });
+
+describe('stocktakeReport: the comment at the edge of what it may hold (#1888)', () => {
+  // GitHub takes 65,536 characters; the action adds 256 for the marker of its effect key, and 512
+  // stay free for the line that names the findings left out. A comment of all its findings is
+  // therefore whole up to 64,767 characters and cut from 64,768.
+  const WHOLE = 65_536 - 256 - 512 - 1;
+  const CUT = /more findings, the less severe/;
+
+  /** `count` findings of one severity and confidence, the last one's text padded by `pad`. */
+  const edge = (count: number, pad: number): ReportFinding[] =>
+    Array.from({ length: count }, (_, at) =>
+      finding({
+        what: at === count - 1 ? `WHAT-LAST ${'p'.repeat(pad)}` : `WHAT-${at}`,
+        example: 'an example',
+        confidence: 0.5,
+      }),
+    );
+
+  /** The list of most findings whose comment is whole, with the last one's text padded to end the comment at `length`. */
+  const listEnding = (length: number): ReportFinding[] => {
+    let low = 1;
+    let high = 2000;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (CUT.test(reportOf(edge(mid, 1)).comment)) high = mid;
+      else low = mid;
+    }
+    const shortest = reportOf(edge(low, 1)).comment.length;
+    const pad = 1 + length - shortest;
+    assert.ok(pad >= 1 && pad <= 500, `the fixture needs a padding of ${pad}`);
+    return edge(low, pad);
+  };
+
+  it('shows the last finding when the comment ends one character short of the cut', () => {
+    const findings = listEnding(WHOLE);
+    const { comment } = reportOf(findings);
+    assert.equal(comment.length, WHOLE);
+    assert.match(comment, /WHAT-LAST/);
+    assert.doesNotMatch(comment, CUT);
+  });
+
+  it('leaves the last finding for the file when the comment would pass that edge by a character', () => {
+    const findings = listEnding(WHOLE + 1);
+    const { comment } = reportOf(findings);
+    assert.doesNotMatch(comment, /WHAT-LAST/);
+    assert.match(comment, /1 more findings, the less severe/);
+    assert.equal(fileOf(findings).findings.length, findings.length);
+  });
+});
