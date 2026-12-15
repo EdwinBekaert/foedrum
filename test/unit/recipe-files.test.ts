@@ -3152,7 +3152,7 @@ describe('loadRecipes: a group of Stocktakers reads through code/ lenses and has
   });
 
   it('refuses a Stocktaker that is interactive, as any child of a group', () => {
-    const asking = { ...deadCode, interactive: true };
+    const asking = { ...deadCode, interactive: true, prompt: 'Talk it through.' };
     const problems = problemsOf(amber([group({ parallel: [security, asking] }), refute]));
     assert.ok(
       problems.some((line) =>

@@ -4783,6 +4783,7 @@ describe('createAttemptPlans: a group of Stocktakers and the sceptic that reads 
     eventBuilders['step.scheduled']({ ...at(stepId), deadlineAt }),
     eventBuilders['step.started']({
       ...at(stepId),
+      session: { id: sessionId, agent: 'claude_sub', worktree: treeOf(stepId) },
       worktree: {
         repo: 'acme/api',
         path: treeOf(stepId),
