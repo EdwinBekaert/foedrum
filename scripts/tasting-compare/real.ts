@@ -158,20 +158,20 @@ export const REAL_RECIPE = 'real-nip';
 const REAL_LENS_RECIPE = 'real-nip-lens';
 /** The recipe of the `opus-together` and `high-together` setups. */
 const REAL_TOGETHER_RECIPE = 'real-nip-together';
-/** The recipe of the `nip` setup: `nip`'s tasting as it ships. */
+/** The recipe of the `nip` setup: `pint`'s tasting as it ships. */
 const REAL_SHIPPED_NIP_RECIPE = 'real-nip-shipped';
 /** The recipe of the `deep` setup: `deep-brew`'s tasting as it ships. */
 const REAL_DEEP_RECIPE = 'real-deep-brew';
-/** The recipe of the `apart7` setup: `nip`'s tasting as it ships and the other three diff lenses apart. */
+/** The recipe of the `apart7` setup: `pint`'s tasting as it ships and the other three diff lenses apart. */
 const REAL_APART7_RECIPE = 'real-nip-apart7';
 
-/** The three Tasters `nip` had when #879 measured it, kept so `real-nip` means what it meant. */
+/** The three Tasters `pint` had when #879 measured it, kept so `real-nip` means what it meant. */
 const TASTERS = [
   { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
   { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
   { id: 'security', brewer: 'taster', lens: 'diff/security' },
 ] as const;
-/** The `lens` setup's Tasters, `nip`'s four; a test holds them to `defaults/recipes/pint.jsonc`. */
+/** The `lens` setup's Tasters, `pint`'s four; a test holds them to `defaults/recipes/pint.jsonc`. */
 const LENS_TASTERS = [
   ...TASTERS,
   { id: 'design-conformance', brewer: 'taster', lens: 'diff/design-conformance' },
@@ -211,8 +211,8 @@ const DEEP = {
   ],
 } as const;
 /**
- * The `apart7` setup's Tasters: `nip`'s as it ships, then the three diff lenses `nip` has not, each a
- * Taster of its own at `moderate`, as `nip`'s design conformance.
+ * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each a
+ * Taster of its own at `moderate`, as `pint`'s design conformance.
  */
 const APART7_TASTERS = [
   ...SHIPPED_NIP_TASTERS,
@@ -1303,7 +1303,7 @@ export const brewerSetups = (settings: BrewerSettings, orders?: string): BrewerS
       `${order}-${settings.brewer}-${settings.model}-${settings.effort}${settings.map === true ? MAP_TEXT : ''}${settings.orderText === 'plan' ? PLAN_TEXT : ''}`,
   );
 
-/** The step of the Maltster's map, as `nip` names it. */
+/** The step of the Maltster's map, as `pint` names it. */
 const MAP = 'map';
 /** The part of a brewer's setup that says it ran with a map, before any `-plan`. */
 const MAP_TEXT = '-map';
@@ -1339,7 +1339,7 @@ const GREEN_CHECKS = ['build', 'typecheck', 'lint', 'format', 'test'] as const;
  * level and the given effort, the repository's checks, sent back to Cellarman once, and the pull
  * request a recipe that commits must open. Not test-first, so no red proof runs and the repository
  * needs no test map. With `map`, the Maltster's map step comes first, on the level and effort
- * `nip`'s map step names, and Cellarman reads it as `nip`'s does.
+ * `pint`'s map step names, and Cellarman reads it as `pint`'s does.
  */
 export const brewerRecipeText = (settings: BrewerSettings): string => {
   const recipe = {
@@ -2038,7 +2038,7 @@ export const scriptedPlan = (title: string): Record<string, readonly Scripted[]>
             doneWhen: "the head's tests pass",
             touches: [{ path: 'package.json' }],
             dependencies: [],
-            recipe: 'nip',
+            recipe: 'pint',
             why: 'scripted by the dry run',
             ready: true,
           },
