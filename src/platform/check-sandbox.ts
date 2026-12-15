@@ -362,6 +362,16 @@ export const pastaUpstream = (
   return nameserversOf(systemdConf).find((address) => isIPv4(address) && !isLoopbackV4(address));
 };
 
+/** How long pasta has to print its help. */
+const PASTA_HELP_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether what `pasta --help` printed (on stdout, or on stderr as older pasta does) names
+ * `--dns-host`: pasta takes it only from its snapshot of 2024-10-30, and an older one stops at the
+ * unknown option.
+ */
+export const namesDnsHost = (help: ExecResult): boolean => /--dns-host(?![\w-])/.test(help.output);
+
 /**
  * Why pasta has no resolver to forward a setup's 10.0.2.3 to, or undefined when it has one: it
  * forwards to the first nameserver of the host's /etc/resolv.conf, which must be an IPv4 address
@@ -683,7 +693,15 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       }
       const found = { pasta: findStackTool('pasta'), slirp4netns: findStackTool('slirp4netns') };
       const resolvConf = found.pasta === undefined ? undefined : readResolvConf();
-      const systemdConf = found.pasta === undefined ? undefined : readSystemdResolvConf();
+      let systemdConf = found.pasta === undefined ? undefined : readSystemdResolvConf();
+      if (found.pasta !== undefined && pastaUpstream(resolvConf, systemdConf) !== undefined) {
+        const help = await exec(found.pasta, ['--help'], {
+          cwd: call.cwd,
+          timeoutMs: PASTA_HELP_TIMEOUT_MS,
+        });
+        // An older pasta cannot take the upstream: as where none is named.
+        if (!namesDnsHost(help)) systemdConf = undefined;
+      }
       const tool = setupStack(
         { pasta: found.pasta !== undefined, slirp4netns: found.slirp4netns !== undefined },
         resolvConf,

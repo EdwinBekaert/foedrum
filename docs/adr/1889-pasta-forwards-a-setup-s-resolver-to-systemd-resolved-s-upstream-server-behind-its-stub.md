@@ -25,14 +25,17 @@ This adds no layer and no access: the setup's namespace still holds only `namese
 
 `pastaResolverGap` finds no gap where `pastaUpstream` names a server, so `setupStack` chooses pasta there, beside slirp4netns too.
 pasta then gets `--dns-host <server>` before the pid, and its other arguments do not change; the setup's own `/etc/resolv.conf` stays `nameserver 10.0.2.3`.
-`--dns-host` is the option ADR 0400 cites from passt's documentation; it was not run against a pasta on a host for this record.
+`--dns-host` is the option ADR 0400 cites from passt's documentation, and a pasta takes it only from its snapshot of 2024-10-30; an older one stops at the unknown option.
+Where `pastaUpstream` names a server, the setup runs `pasta --help` once, with no shell and a deadline of 10 seconds, and the server counts only when the help, on stdout or on stderr as older pasta prints it, names `--dns-host`; a help that was killed, or that lacks the option, is read as no server named, so the stack is chosen as before.
+No help is asked where no server is named, or where pasta is not on PATH.
 
 ### Doctor
 - `Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400; names looked up through systemd-resolved's upstream <address>)` where an upstream is used.
 - Where pasta has a gap and slirp4netns is missing, the line names the fix that keeps the setup isolated first, `sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf` where systemd-resolved runs, and slirp4netns only after it, as the fallback that is not isolated.
-  The line where slirp4netns is chosen is as before.
+  The line where slirp4netns is chosen names the same link after `pasta is here, but <gap>`, as the fix that keeps the setup isolated.
 
 Doctor's shell reads `/run/systemd/resolve/resolv.conf` on Linux beside `/etc/resolv.conf`, each read apart, so an unreadable one never hides the other; the fact is absent when it cannot be read.
+Where pasta is on PATH and the two files would name an upstream server, it also asks `pasta --help` once, with a deadline of 10 seconds, and records whether it names `--dns-host` (`pastaDnsHost`); diagnose uses systemd-resolved's file only where that fact is true, so the line is the one the setup's own choice gives.
 
 ### Migration
 None.

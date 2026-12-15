@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
+import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
 import type { DenylistState } from '../platform/denylist.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -157,6 +158,11 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(['npm', 'git', 'gh', 'claude', 'bwrap', 'socat', 'pasta', 'slirp4netns'] as const).map(ask),
   ]);
   const [login, credentials] = await asking;
+  // Behind the stub pasta is given the upstream server only if its own help names the option.
+  const pastaDnsHost =
+    pasta !== undefined && pastaUpstream(resolvConf, systemdResolvConf) !== undefined
+      ? namesDnsHost(await exec(pasta.path, ['--help'], { cwd, timeoutMs: VERSION_TIMEOUT_MS }))
+      : undefined;
   const systemMap = await shell.systemMap?.();
   const restrictsUserns = shell.restrictsUserns?.();
   // What every brewer of this terminal is given; doctor.ts cleans it.
@@ -183,6 +189,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(restrictsUserns === undefined ? {} : { restrictsUserns }),
     ...(resolvConf === undefined ? {} : { resolvConf }),
     ...(systemdResolvConf === undefined ? {} : { systemdResolvConf }),
+    ...(pastaDnsHost === undefined ? {} : { pastaDnsHost }),
     ...(config === undefined ? {} : { config }),
     ...(configUnreadable === undefined ? {} : { configUnreadable }),
     ...(shell.readBrewery === undefined ? {} : { brewery: shell.readBrewery() }),
