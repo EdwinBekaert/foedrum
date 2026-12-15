@@ -76,6 +76,11 @@ export interface DoctorFacts {
    * servers; absent when it cannot be read.
    */
   systemdResolvConf?: string | undefined;
+  /**
+   * On Linux, whether pasta's own `--help` names `--dns-host`, which forwards a setup's resolver to
+   * systemd-resolved's upstream server; absent when pasta was not asked.
+   */
+  pastaDnsHost?: boolean | undefined;
   /** The text of foedrum.jsonc in the working directory; absent when there is none. */
   config?: string | undefined;
   /** Why foedrum.jsonc could not be read, when it is there and could not be. */
