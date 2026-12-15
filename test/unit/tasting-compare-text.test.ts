@@ -127,6 +127,34 @@ describe('measureText: the path check', () => {
     });
   }
 
+  // Each file is one pattern of the text folders with one constraint broken: a folder that only
+  // ends like a text folder, a file in a folder below a single-folder one, or another extension.
+  for (const file of [
+    'src/defaults/lenses/diff/x.md',
+    'xdefaults/models.jsonc',
+    'defaults/lenses/diff/x.txt',
+    'defaults/lenses/diff/x.md.bak',
+    'defaults/brewers/sub/x.md',
+    'defaults/brewers/x.txt',
+    'defaults/recipes/pint.json',
+    'defaults/recipes/sub/x.jsonc',
+    'defaults/models.json',
+    'defaults/models.jsonc.bak',
+    '.foedrum/house-yeast/sub/x.md',
+    '.foedrum/house-yeast/x.txt',
+    '.claude/agents/x.md',
+    '.claude/ruleset/x.md',
+    '.claude/skills/x/SKILL.txt',
+  ]) {
+    it(`stops a batch that changed ${file}, which is no text a model reads`, async () => {
+      const { compare, calls } = fake(NEVER);
+      const result = await measureText(input([CORRECTNESS, file]), compare);
+      assert.ok(result.kind === 'stopped', JSON.stringify(result));
+      assert.deepEqual(result.outside, [file]);
+      assert.equal(calls.length, 0);
+    });
+  }
+
   it('lists every file outside the text, in the order the batch changed them', async () => {
     const result = await measureText(
       input(['src/b.ts', CORRECTNESS, 'src/a.ts']),
