@@ -4,6 +4,7 @@
 
 import { join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
+import { startedWorktreePath } from '../engine/base-merge.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
 import {
@@ -47,11 +48,9 @@ export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
   const branch = { git, clone, worktree: join(workRoot, 'proof') };
   // The attempt's own worktree, where its brewer wrote the files its out doc names.
   const folder = (ref: AttemptRef): string => {
-    const attempt = state()
-      .batches.get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt);
-    const path = attempt?.phase === 'started' ? attempt.worktree?.path : undefined;
+    const path = startedWorktreePath(
+      state().batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt),
+    );
     if (path === undefined)
       throw new Error(`the attempt ${ref.stepId}#${ref.attempt} has no worktree`);
     return path;
