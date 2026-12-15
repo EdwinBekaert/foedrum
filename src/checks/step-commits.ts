@@ -257,13 +257,10 @@ export function stepTests(batch: Batch, stepId: string): GaugeReport | undefined
  * success ends; none for a round any other route sent.
  */
 export function survivorsSentBack(batch: Batch, stepId: string): readonly MutantRecord[] {
-  const wins = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].filter(succeeded);
-  return wins
-    .slice(-1)
-    .flatMap(
-      ({ attempt }) =>
-        survivorRoundOf(batch, { batchId: batch.id, stepId, attempt })?.survivors ?? [],
-    );
+  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(succeeded);
+  if (done === undefined) return [];
+  const { attempt } = done;
+  return survivorRoundOf(batch, { batchId: batch.id, stepId, attempt })?.survivors ?? [];
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */
