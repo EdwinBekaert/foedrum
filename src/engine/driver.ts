@@ -94,6 +94,7 @@ import {
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
+import type { StocktakeSource } from './stocktake.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
@@ -273,6 +274,12 @@ export interface DriverOptions {
   /** What else goes with an ended batch's worktrees: its attempt settings. */
   alsoCleans?: readonly Pick<AttemptWorktrees, 'root' | 'clean'>[];
   effects?: DriverEffects;
+  /**
+   * Where it reads a stocktake batch's order text from, to name the repository and the lenses its
+   * attempts read and to record the commit they all read, at the batch's first attempt; none reads
+   * nothing, and a stocktake batch then starts no attempt.
+   */
+  stocktake?: StocktakeSource;
   /**
    * The actions it runs itself. Without them, an attempt of an action step is blocked
    * on its environment at its start.

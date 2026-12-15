@@ -1,0 +1,386 @@
+// The report action of the stocktake recipe (#1888): the findings file is committed to the
+// Brewery's branch `foedrum/audits`, in the folder of the repository and the commit, and pushed, and
+// the report is commented on the Brewery issue, each a ledger effect found by its key. Nothing is
+// written to the repository the stocktake read. Through the driver's own loop on a fake worktree,
+// a fake push and a fake code host: no process starts.
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { effectMarker } from '../../src/engine/claim-effects.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { applyEffect, type Ledger } from '../../src/engine/effects.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { ChangedFile } from '../../src/engine/learning-changes.ts';
+import type { LearningWorktree } from '../../src/engine/learning-pull-requests.ts';
+import type { ReportFinding, StocktakePlan } from '../../src/engine/stocktake.ts';
+import {
+  type StocktakeActionsOptions,
+  stocktakeActions,
+} from '../../src/engine/stocktake-actions.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+
+const at = '2026-10-15T12:00:00.000Z';
+const deadlineAt = '2026-10-15T13:00:00.000Z';
+const batchId = '100-1';
+const stepId = 'report';
+const BREWERY = 'acme/brewery';
+const AUDITS = 'foedrum/audits';
+const commit = 'c'.repeat(40);
+const folder = `acme.api-${commit}`;
+const filePath = `${folder}/findings.json`;
+const OLDER = `acme.web-${'e'.repeat(40)}/findings.json`;
+
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+  lens: 'diff/correctness',
+  file: 'src/wait.ts',
+  line: 13,
+  severity: 'major',
+  what: 'WHAT-kept',
+  example: 'a peer that never answers holds the batch for ever',
+  confidence: 0.8,
+  refuted: false,
+  reason: 'no check before it',
+  ...more,
+});
+
+const planOf = (findings: readonly ReportFinding[]): StocktakePlan => ({
+  issue: 100,
+  repo: 'acme/api',
+  commit,
+  lenses: ['diff/correctness', 'diff/security'],
+  findings,
+});
+
+/** A commit of the fake audits worktree: the files its tree holds, and its message. */
+interface MadeCommit {
+  files: Record<string, string>;
+  message: string;
+}
+
+/** What happened in the fakes; the secret scan reads the commit's files unless `scans` is false. */
+const world = (scans = true) => {
+  const log: string[] = [];
+  const commits = new Map<string, MadeCommit>();
+  const heads = new Map<string, string>();
+  const trees = new Map<string, Map<string, string>>();
+  const remote = new Map<string, string>();
+  const pushes: { commit: string; branch: string }[] = [];
+  const replaces: string[] = [];
+  const opened: string[] = [];
+  const written: string[] = [];
+  const comments: { repo: string; issue: number; body: string }[] = [];
+
+  const worktree: LearningWorktree = {
+    open: async (branch) => {
+      const path = join('/work', branch.replaceAll('/', '_'));
+      opened.push(branch);
+      // The branch holds the audit of another repository already, which the commit must keep.
+      if (!trees.has(path)) trees.set(path, new Map([[OLDER, '{"findings":[]}']]));
+      return path;
+    },
+    write: async (path, files: readonly ChangedFile[]) => {
+      const tree = trees.get(path) ?? assert.fail(`no worktree at ${path}`);
+      for (const file of files) {
+        written.push(file.path);
+        tree.set(file.path, file.text);
+      }
+      log.push('write');
+    },
+    commit: async (path, message) => {
+      const tree = trees.get(path) ?? assert.fail(`no worktree at ${path}`);
+      const files = Object.fromEntries([...tree].sort(([a], [b]) => a.localeCompare(b)));
+      const sha = createHash('sha1').update(JSON.stringify(files)).digest('hex');
+      commits.set(sha, { files, message });
+      heads.set(AUDITS, sha);
+      log.push('commit');
+      return sha;
+    },
+  };
+
+  /** Scans the files of the commit as the real scan does: by what looks like a secret in them. */
+  const scan = async (_from: string, to: string) =>
+    Object.entries(commits.get(to)?.files ?? {}).flatMap(([place, text]) =>
+      findSecrets(text, () => false).map(({ kind, line }) => ({ commit: to, place, line, kind })),
+    );
+
+  const push = fakeBranchPush({
+    commit: async (revision) => heads.get(revision.replace(/^refs\/heads\//, '')) ?? revision,
+    remoteTip: async (branch) => remote.get(branch),
+    push: async (sha, branch) => {
+      log.push('push');
+      pushes.push({ commit: sha, branch });
+      remote.set(branch, sha);
+    },
+    replace: async (sha, branch) => {
+      replaces.push(`${sha} ${branch}`);
+      remote.set(branch, sha);
+    },
+    secretScan: async (from, to) => {
+      log.push('scan');
+      return scans ? scan(from, to) : [];
+    },
+  });
+
+  const marks: StocktakeActionsOptions['marks'] = {
+    findComment: async (repo, issue, marker) =>
+      comments.findIndex(
+        (each) => each.repo === repo && each.issue === issue && each.body.includes(marker),
+      ) + 1 || undefined,
+    comment: async (repo, issue, body) => {
+      log.push('comment');
+      comments.push({ repo, issue, body });
+      return comments.length;
+    },
+  };
+
+  return { log, commits, pushes, replaces, opened, written, comments, worktree, push, marks };
+};
+
+type World = ReturnType<typeof world>;
+
+const ref = (attempt = 1) => ({ batchId, stepId, attempt });
+const ordered = (): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+  recipeChosenBy.label({ batchId, recipe: 'stocktake', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...ref(), deadlineAt }),
+  eventBuilders['step.started']({ ...ref(), at }),
+];
+
+/** The action over the fakes of `fakes`, which plans `plan` whatever the state says. */
+const actionsFor = (fakes: World, plan: () => StocktakePlan) =>
+  stocktakeActions({
+    audits: { worktree: fakes.worktree, push: fakes.push },
+    marks: fakes.marks,
+    brewery: BREWERY,
+    isCommit: () => false,
+    plan,
+  });
+
+class Killed extends Error {}
+
+/**
+ * The driver's loop over one action attempt: the first due effect not in the ledger is applied,
+ * and its result recorded as an event, until none is left. A `kill` that answers true for the nth
+ * record stops the run after the effect landed and before the ledger recorded it.
+ */
+const drive = async (
+  actions: ReturnType<typeof stocktakeActions>,
+  events: Event[],
+  kill: (recorded: number) => boolean = () => false,
+) => {
+  let recorded = 0;
+  for (;;) {
+    const state = fold(events);
+    const next = actions.due(state, ref()).find((key) => !state.effects.has(effectKey.encode(key)));
+    if (next === undefined) return { state, ending: actions.ending(state, ref()) };
+    const ledger: Ledger = {
+      find: () => undefined,
+      record: (key, result) => {
+        if (kill(recorded++)) throw new Killed('killed before the ledger recorded it');
+        events.push(eventBuilders['effect.applied']({ key: effectKey.encode(key), result }));
+      },
+    };
+    await applyEffect(ledger, next, actions.target);
+  }
+};
+
+/** The findings file the audits commit holds for the stocktake, read as the JSON it is. */
+const filedIn = (fakes: World) => {
+  const [push] = fakes.pushes;
+  const made = fakes.commits.get(push?.commit ?? '') ?? assert.fail('no commit was pushed');
+  const text = made.files[filePath] ?? assert.fail(`the commit holds no ${filePath}`);
+  return { made, filed: JSON.parse(text) as { findings: ReportFinding[] } };
+};
+
+describe('the stocktake report action: the findings file (#1888)', () => {
+  it('commits the findings file to the folder of the repository and the commit and pushes foedrum/audits, nothing else', async () => {
+    const fakes = world();
+    const kept = finding();
+    const refuted = finding({ what: 'WHAT-refuted', refuted: true, reason: 'src/guard.ts:7' });
+    const { ending } = await drive(
+      actionsFor(fakes, () => planOf([kept, refuted])),
+      ordered(),
+    );
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.deepEqual(fakes.opened, [AUDITS]);
+    assert.deepEqual(fakes.written, [filePath]);
+    assert.deepEqual(
+      fakes.pushes.map(({ branch }) => branch),
+      [AUDITS],
+    );
+    const { filed } = filedIn(fakes);
+    assert.deepEqual(filed.findings.map(({ what, refuted: gone }) => [what, gone]).sort(), [
+      ['WHAT-kept', false],
+      ['WHAT-refuted', true],
+    ]);
+  });
+
+  it('keeps what the branch holds of the audits before, and never forces the push', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    const { made } = filedIn(fakes);
+    assert.equal(made.files[OLDER], '{"findings":[]}');
+    assert.deepEqual(fakes.replaces, []);
+  });
+
+  it('writes a commit message with no attribution to a tool or model', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    const { message } = filedIn(fakes).made;
+    assert.match(message, /\S/);
+    assert.doesNotMatch(message, /co-authored-by|generated with/i);
+  });
+
+  it('writes the file with no finding too, so the audit of a clean repository is on the branch', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([])),
+      ordered(),
+    );
+    assert.deepEqual(filedIn(fakes).filed.findings, []);
+  });
+
+  it('scans the commit for secrets before it pushes it', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    assert.ok(fakes.log.includes('scan'), fakes.log.join(' | '));
+    assert.ok(fakes.log.indexOf('scan') < fakes.log.indexOf('push'), fakes.log.join(' | '));
+  });
+
+  it('pushes nothing and ends blocked on the environment when the file holds what looks like a secret', async () => {
+    const fakes = world();
+    const looksSecret = ['ghp', 'B'.repeat(36)].join('_');
+    const leaky = finding({ example: `the header carries ${looksSecret}` });
+    const { ending } = await drive(
+      actionsFor(fakes, () => planOf([leaky])),
+      ordered(),
+    );
+    assert.deepEqual(fakes.pushes, []);
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    assert.match(ending.kind === 'blocked' ? ending.summary : '', /secret/);
+    assert.ok(
+      !JSON.stringify(ending).includes(looksSecret),
+      'the secret reached the ending the status shows',
+    );
+  });
+});
+
+describe('the stocktake report action: the comment on the Brewery issue (#1888)', () => {
+  it('comments the report once on the Brewery issue, with the kept findings and not the refuted ones', async () => {
+    const fakes = world();
+    const refuted = finding({ what: 'WHAT-refuted', refuted: true, reason: 'src/guard.ts:7' });
+    await drive(
+      actionsFor(fakes, () => planOf([finding(), refuted])),
+      ordered(),
+    );
+    assert.equal(fakes.comments.length, 1);
+    const [comment] = fakes.comments;
+    assert.equal(comment?.repo, BREWERY);
+    assert.equal(comment?.issue, 100);
+    assert.match(comment?.body ?? '', /WHAT-kept/);
+    assert.doesNotMatch(comment?.body ?? '', /WHAT-refuted/);
+  });
+
+  it('marks the comment with the key of its effect, so a run that was killed finds it', async () => {
+    const fakes = world();
+    const { state } = await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    const keys = [...state.effects.keys()];
+    const marked = keys.filter((key) => fakes.comments[0]?.body.includes(effectMarker(key)));
+    assert.equal(marked.length, 1, `${keys.join(', ')} :: ${fakes.comments[0]?.body}`);
+  });
+
+  it('says in the comment that no finding was made when none was', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([])),
+      ordered(),
+    );
+    assert.match(fakes.comments[0]?.body ?? '', /no findings?/i);
+  });
+
+  it('leaves what looks like a secret out of the comment', async () => {
+    const looksSecret = ['ghs', 'D'.repeat(36)].join('_');
+    const leaky = finding({ what: 'WHAT-leaky', example: `the log prints ${looksSecret}` });
+    const clean = finding({ what: 'WHAT-clean', severity: 'minor' });
+    // The scan of the file is not what this test is about: the push goes through.
+    const fakes = world(false);
+    await drive(
+      actionsFor(fakes, () => planOf([leaky, clean])),
+      ordered(),
+    );
+    assert.equal(fakes.comments.length, 1);
+    const body = fakes.comments[0]?.body ?? '';
+    assert.ok(!body.includes(looksSecret), 'the secret reached the comment');
+    assert.match(body, /WHAT-clean/);
+  });
+
+  it('comments only on the Brewery and pushes only foedrum/audits: nothing goes to the repository it read', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    assert.ok(fakes.comments.length > 0 && fakes.pushes.length > 0);
+    assert.ok(fakes.comments.every(({ repo }) => repo === BREWERY));
+    assert.ok(fakes.pushes.every(({ branch }) => branch === AUDITS));
+    assert.ok(fakes.opened.every((branch) => branch === AUDITS));
+  });
+});
+
+describe('the stocktake report action: a run that is killed (#1888)', () => {
+  it('neither pushes nor comments twice, whichever effect the kill came after', async () => {
+    let kills = 0;
+    for (let after = 0; after < 10; after++) {
+      const fakes = world();
+      const actions = actionsFor(fakes, () => planOf([finding()]));
+      const events = ordered();
+      try {
+        await drive(actions, events, (recorded) => recorded === after);
+        break;
+      } catch (error) {
+        if (!(error instanceof Killed)) throw error;
+        kills++;
+      }
+      const { ending } = await drive(actions, events);
+      assert.equal(ending.kind, 'succeeded', `killed after ${after}`);
+      assert.equal(fakes.pushes.length, 1, `pushed twice when killed after ${after}`);
+      assert.equal(fakes.comments.length, 1, `commented twice when killed after ${after}`);
+    }
+    // The commit, the push and the comment each ran once before a kill could come after them.
+    assert.ok(kills >= 3, `${kills} kill points`);
+  });
+});
+
+describe('the stocktake report action: a plan that cannot be read (#1888)', () => {
+  it('ends failed for good with the reason, and writes and says nothing', async () => {
+    const fakes = world();
+    const actions = actionsFor(fakes, () => {
+      throw new Error('the refutation of the stocktake has no out doc');
+    });
+    const state = fold(ordered());
+    assert.deepEqual(actions.due(state, ref()), []);
+    const ending = actions.ending(state, ref());
+    assert.equal(ending.kind, 'failed');
+    assert.equal(ending.kind === 'failed' ? ending.retryable : undefined, false);
+    assert.match(ending.kind === 'failed' ? ending.reason : '', /no out doc/);
+    assert.deepEqual([fakes.pushes, fakes.comments, fakes.written], [[], [], []]);
+  });
+});
