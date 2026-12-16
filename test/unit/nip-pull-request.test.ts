@@ -113,6 +113,19 @@ describe("the nipper's out doc lists the findings it did not fix (#1877)", () =>
     assert.deepEqual(paths({ severity: 'blocker' }), ['unfixed.0.severity']);
   });
 
+  it('takes a line from 1 and refuses line 0, a negative line and a half line, at unfixed.0.line', () => {
+    const outcome = (line: number) =>
+      nipperSchema().safeParse({ ...done, unfixed: [{ ...slug, line }] });
+    assert.equal(outcome(1).success, true);
+    for (const line of [0, -3, 1.5]) {
+      assert.deepEqual(
+        outcome(line).error?.issues.map(({ path }) => path.join('.')),
+        ['unfixed.0.line'],
+        `${line}`,
+      );
+    }
+  });
+
   it('takes 100 unfixed findings and refuses 101, at unfixed', () => {
     const many = (count: number) => Array.from({ length: count }, () => slug);
     assert.equal(nipperSchema().safeParse({ ...done, unfixed: many(100) }).success, true);
@@ -253,6 +266,41 @@ describe("a nip batch's pull request body (#1877)", () => {
     assert.ok(body.length <= MAX_BODY, `${body.length}`);
     assert.match(body, /Closes acme\/brewery#30/);
     assert.match(body, /## How this was brewed/);
+  });
+
+  it('cuts the place, the finding and the why of a finding to 400 characters each', () => {
+    const body = bodyOf({
+      unfixed: [{ ...slug, file: 'p'.repeat(450), finding: 'x'.repeat(450), why: 'y'.repeat(450) }],
+    });
+    for (const letter of ['p', 'x', 'y']) {
+      assert.ok(body.includes(letter.repeat(400)), `no 400 of ${letter}`);
+      assert.ok(!body.includes(letter.repeat(401)), `more than 400 of ${letter}`);
+    }
+  });
+
+  it('says how many findings it left out when the list is cut, and counts the lines it shows', () => {
+    const long = { ...slug, finding: 'a'.repeat(1000), why: 'b'.repeat(1000) };
+    const body = bodyOf({ ...sections, unfixed: Array.from({ length: 100 }, () => long) });
+    const listed = body.slice(
+      body.indexOf('## Findings not fixed'),
+      body.indexOf('## How this was brewed'),
+    );
+    const shown = listed.split('\n').filter((line) => line.startsWith('- ')).length;
+    assert.ok(shown > 0 && shown < 100, `${shown}`);
+    assert.match(
+      listed,
+      new RegExp(
+        `^and ${100 - shown} more findings not fixed: the brewer's out doc lists them$`,
+        'm',
+      ),
+    );
+  });
+
+  it('says nothing of findings left out when every finding is listed', () => {
+    const body = bodyOf({ ...sections, unfixed: [slug, nit] });
+    assert.match(body, /^## Findings not fixed$/m);
+    assert.match(body, /the name reads oddly/);
+    assert.doesNotMatch(body, /more findings not fixed/);
   });
 
   it("shows a Cellarman's batch no such heading: regression test", () => {
