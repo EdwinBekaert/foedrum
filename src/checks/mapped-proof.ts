@@ -490,7 +490,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             worktree.path,
             foldCase,
             atStart,
-            realRoot === worktree.path ? undefined : realRoot,
+            realRoot,
             (path) => areaOf(modules, path, foldCase)?.module,
           );
     const survivors = sentBack?.survivors ?? [];
