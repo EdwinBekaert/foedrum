@@ -13,7 +13,6 @@ import type { StocktakePlan } from '../../src/engine/stocktake.ts';
 import {
   type StocktakeActionsOptions,
   stocktakeActions,
-  stocktakeWithoutClone,
 } from '../../src/engine/stocktake-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -69,7 +68,7 @@ const drive = async (actions: ReturnType<typeof stocktakeActions>, events: Event
 
 const actionsOver = (push: ReturnType<typeof fakeBranchPush>, marks = host()) =>
   stocktakeActions({
-    audits: { worktree, push },
+    audits: { worktree, push, base: 'main' },
     marks,
     brewery: 'acme/brewery',
     isCommit: () => false,
@@ -105,15 +104,21 @@ describe('the stocktake report action: the ends its main tests leave out (#1888)
     assert.match(summary, /and 2 more/);
   });
 
-  it('writes nothing where the shell gives no clone of the Brewery, and ends blocked on the environment', async () => {
-    const state = fold(ordered());
-    assert.deepEqual(stocktakeWithoutClone.due(state, ref), []);
-    const ending = stocktakeWithoutClone.ending(state, ref);
-    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
-    assert.match(ending.kind === 'blocked' ? ending.summary : '', /no clone of the Brewery/);
-    const key = effectKey.encode({ ...ref, effect: 'stocktake.push' });
-    await assert.rejects(stocktakeWithoutClone.target.find(key), /No stocktake effect/);
-    await assert.rejects(stocktakeWithoutClone.target.apply(key), /No stocktake effect/);
+  it('makes only the comment due where the shell gives no clone of the Brewery, and refuses the keys of a commit and a push', async () => {
+    const actions = stocktakeActions({
+      audits: undefined,
+      marks: host(),
+      brewery: 'acme/brewery',
+      isCommit: () => false,
+      plan: () => plan,
+    });
+    const due = actions.due(fold(ordered()), ref).map((key) => key.effect);
+    assert.deepEqual(due, ['stocktake.comment']);
+    for (const stage of ['commit', 'push']) {
+      const key = effectKey.encode({ ...ref, effect: `stocktake.${stage}` });
+      await assert.rejects(actions.target.find(key), /No stocktake effect/);
+      await assert.rejects(actions.target.apply(key), /No stocktake effect/);
+    }
   });
 
   it('finds the comment a killed run posted by its key, and posts no second', async () => {

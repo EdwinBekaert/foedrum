@@ -170,7 +170,7 @@ const ordered = (): Event[] => [
 /** The action over the fakes of `fakes`, which plans `plan` whatever the state says. */
 const actionsFor = (fakes: World, plan: () => StocktakePlan) =>
   stocktakeActions({
-    audits: { worktree: fakes.worktree, push: fakes.push },
+    audits: { worktree: fakes.worktree, push: fakes.push, base: 'main' },
     marks: fakes.marks,
     brewery: BREWERY,
     isCommit: () => false,

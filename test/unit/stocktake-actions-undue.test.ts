@@ -15,6 +15,7 @@ describe('the stocktake report action: a key `due` never gave (#1888)', () => {
         commit: async () => '8'.repeat(40),
       },
       push: fakeBranchPush(),
+      base: 'main',
     },
     marks: { findComment: async () => undefined, comment: async () => 1 },
     brewery: 'acme/brewery',

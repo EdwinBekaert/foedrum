@@ -1,8 +1,9 @@
 // A stocktake batch driven through wireDriver (#1888): the driver wiring reads the order from the
 // Brewery issue's body, every attempt reads the repository at the commit the batch recorded, and the
 // report is committed to the Brewery's foedrum/audits and commented on the Brewery issue, which are
-// the factory's own wiring; where the shell gives no clone of the Brewery, the report step is
-// blocked and nothing is pushed. No process starts: fake worktrees, a fake push and a fake code host.
+// the factory's own wiring; where the shell gives no clone of the Brewery, the report is the
+// comment alone and nothing is pushed. No process starts: fake worktrees, a fake push and a fake
+// code host.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -160,16 +161,16 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.ok((report[0]?.body ?? '').includes(TIP), report[0]?.body);
   });
 
-  it('blocks the report step and pushes nothing where the shell gives no clone of the Brewery', async () => {
+  it('comments the report alone, saying the findings file is not written, where the shell gives no clone of the Brewery', async () => {
     const { driver, api, pushed, written } = await stocktaken(false);
     const lane = driver.state().batches.get('12-1')?.lane;
-    assert.equal(lane?.kind, 'stuck', JSON.stringify(lane));
-    assert.match(JSON.stringify(lane), /no clone of the Brewery/);
+    assert.equal(lane?.kind, 'on_tap', JSON.stringify(lane));
     assert.deepEqual([pushed, written], [[], []]);
     const comments = api.comments.get('acme/brewery#12') ?? [];
-    assert.deepEqual(
-      comments.filter(({ body }) => body.includes('Stocktake of `acme/web`')),
-      [],
-    );
+    const report = comments.filter(({ body }) => body.includes('Stocktake of `acme/web`'));
+    assert.equal(report.length, 1, comments.map(({ body }) => body).join('\n---\n'));
+    assert.match(report[0]?.body ?? '', /WHAT-wired/);
+    assert.match(report[0]?.body ?? '', /findings file is not written/);
+    assert.doesNotMatch(report[0]?.body ?? '', /findings\.json/);
   });
 });

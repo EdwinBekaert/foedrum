@@ -24,8 +24,12 @@ import {
 } from './stocktake.ts';
 
 export interface StocktakeActionsOptions {
-  /** The Brewery's clone: a worktree of its branch `foedrum/audits/stocktake` and the push to its remote. */
-  audits: { worktree: LearningWorktree; push: BranchPush };
+  /**
+   * The Brewery's clone: a worktree of its branch `foedrum/audits/stocktake`, the push to its remote
+   * and the base branch the push's scan starts from while that branch is not on the remote. The shell
+   * gives none yet.
+   */
+  audits: { worktree: LearningWorktree; push: BranchPush; base: string } | undefined;
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
   /** The Brewery repository, `owner/name`: where the report is commented. */
   brewery: string;
@@ -77,6 +81,7 @@ export const stocktakeWithoutClone: DriverActions = {
 /** The report action's effects and ending, for the driver. */
 export const stocktakeActions = (options: StocktakeActionsOptions): DriverActions => {
   const { audits, marks, brewery, isCommit } = options;
+  if (audits === undefined) throw new Error('not implemented');
   const { worktree, push } = audits;
 
   /** What the report says, or why the batch's steps cannot be read. */
