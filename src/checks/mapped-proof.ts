@@ -44,7 +44,7 @@ import {
   type ModuleReports,
   type ReportFiles,
 } from './module-reports.ts';
-import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runBudget, runInTree } from './mutant-run.ts';
+import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
@@ -282,9 +282,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * The names among `added` that fail when a survivor's edit is applied in a scratch tree of the
    * worktree's commit, over all `survivors`, and the survivors no run could judge. A survivor
-   * recorded with no edit, a scratch tree that cannot be made or a run that did not finish kills
-   * nothing. A run ends by its own limit, three times the round's own run, as a mutant's does in
-   * Brett's: it kills, and no report says which test hung, so it kills every new test.
+   * recorded with no edit kills nothing. A run ends by its own limit, three times an unmutated run
+   * in a scratch tree of the same commit, making the tree included, as a mutant's does in Brett's:
+   * it kills, and no report says which test hung, so it kills every new test. Nothing is run once
+   * the attempt is stopped.
    */
   const killedSurvivors = async (
     survivors: readonly MutantRecord[],
@@ -295,8 +296,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       deadlineAt,
       testFiles,
       signal,
-      ownRunMs,
-    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal; ownRunMs: number },
+    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal },
   ): Promise<{ killing: string[]; unjudged: string[] }> => {
     const killing = new Set<string>();
     const unjudged: string[] = [];
@@ -305,8 +305,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const { repo, commit } = worktree;
     // No run starts after the step's last start, so the attempt ends by its deadline.
     const lastEnd = Date.parse(deadlineAt) - DEADLINE_MARGIN_MS;
-    const budget = runBudget(ownRunMs);
+    const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+    const unmutated = unmutatedRuns(
+      (files) => runInTree(where, lastEnd, undefined, files),
+      clock,
+      lastEnd,
+    );
     for (const survivor of survivors) {
+      if (signal.aborted) break;
       const { file, line, original, replacement } = survivor;
       if (original === undefined || replacement === undefined) continue;
       const left = (why: string) =>
@@ -323,15 +329,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           continue;
         }
       }
-      const now = clock().getTime();
-      if (now >= lastEnd) {
+      if (clock().getTime() >= lastEnd) {
         left("the step's deadline came before it could run");
         continue;
       }
-      const until = Math.min(lastEnd, now + budget);
-      const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+      const { budget } = await unmutated(testFiles);
+      const until = Math.min(lastEnd, clock().getTime() + budget);
       const run = await runInTree(where, until, edit, testFiles);
-      if (run.kind !== 'ran') continue;
+      if (run.kind !== 'ran') {
+        left(run.why);
+        continue;
+      }
       if (run.reading.result === 'killed' && run.reading.killed === 'timed-out') {
         if (until < lastEnd) for (const name of added) killing.add(name);
         else left("the step's deadline came before its run ended");
@@ -382,12 +390,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       );
       return before.length === 0 ? end : { ...end, readings: before };
     }
-    const ownStart = clock().getTime();
     const reading =
       check === undefined
         ? undefined
         : readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
-    const ownRunMs = clock().getTime() - ownStart;
     const readings = reading === undefined ? [...before] : [...before, reading];
     // A check that did not exit read no report: it ends as any check does.
     if (reading !== undefined && reading.result !== 'exited') {
@@ -504,8 +510,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             deadlineAt,
             testFiles,
             signal,
-            ownRunMs,
           });
+      // A stop during the runs leaves them unjudged, which is no verdict of the tests.
+      if (signal.aborted) return { ending: { kind: 'cancelled' }, readings };
       // A survivor no run could judge may be the one a new test kills, so the round is not refused.
       if (found.killing.length === 0 && found.unjudged.length > 0) {
         const named = found.unjudged.slice(0, MOST_NAMED_SURVIVORS).join('; ');
