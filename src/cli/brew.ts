@@ -507,6 +507,7 @@ export const runBrew = async (
       const ends = {
         tracker: githubTargetTracker(reads),
         record: (event: PullRequestEnded) => log.issue({ kind: 'record', event }, clock()),
+        clock,
         // Nothing was released: the person hears why, and brews again.
         failed: (_what: string, error: unknown) => {
           throw error;

@@ -56,6 +56,10 @@ export type InputSource =
   | { kind: 'older-tests'; repo: string; base: string; reaches: 'map' | 'plan-entry' }
   /** What every batch in the store handed over, took and was taught, an input `from: "learnings"`. */
   | { kind: 'learnings' }
+  /** The Brewery's other claimed orders of the order's repository, an input `from: "orders"`. */
+  | { kind: 'orders' }
+  /** The open pull requests of the order's repository by a login in `users`, `from: "open-pull-requests"`. */
+  | { kind: 'open-pull-requests' }
   /** A human's answers to the questions a step asked: the in-doc of a fresh attempt. */
   | { kind: 'answers'; step: string }
   /** What sent a step back along a route: the failed checks or the findings of `from`. */
@@ -160,6 +164,10 @@ function describeSource(source: InputSource): string {
       return `the older test files of ${source.repo} at commit ${source.base}, which the ${source.reaches === 'map' ? 'code map' : 'plan entry'} reaches`;
     case 'learnings':
       return 'what every batch in the store handed over, took and was taught';
+    case 'orders':
+      return "the Brewery's other orders of this repository, older ones first: each issue as it passed the sanitize check, its lane and its pull request";
+    case 'open-pull-requests':
+      return "the open pull requests of this repository opened by a login in the Brewery's users, newest first, each with the paths and patches it changes";
     case 'earlier-sections':
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
     case 'order-part': {

@@ -2,10 +2,12 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
-    { "name": "map", "from": "step:map" }
+    { "name": "map", "from": "step:map" },
+    { "name": "orders", "from": "orders" },
+    { "name": "openPullRequests", "from": "open-pull-requests" }
   ],
   "output": { "doc": "validate.md", "schema": "infectionVerdict" },
   "produces": "report",
@@ -29,14 +31,16 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 
 1. Read the order: the report, what it says goes wrong, and what it expects instead. {map} is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short.
 2. Read the code in your worktree, which is the latest main, and the docs that say what it should do: the repository's `CLAUDE.md` or `AGENTS.md`, its README and its design pages.
-3. Follow the behaviour the report describes through the code, and decide which of these holds.
+3. Read the Brewery's other orders of this repository and its open pull requests, in the inputs after the order: each lists what it holds, and an order whose title and body are left out changed after its check, so none of its text is yours to judge by. Your own order is on a Brewery issue, which the tag of the order input names, and an order is older when its Brewery issue has a lower number.
+4. Follow the behaviour the report describes through the code, and decide which of these holds.
 
 ## Verdicts
 
 - The report is right about what the code does: end `done`. Say in the body, in a few lines, what the code does and where.
 - `not_a_bug`: the code does what its docs say, and the report expects something else. Give the doc and the code that agree.
 - `fixed_on_main`: the code once did what the report says and a change since has fixed it. Give the file and the line on main that handles it, and the change: a changelog entry, a release note or a test that names the fix, past the version the report names. When you find no such change, the code never did what the report says: that is not `fixed_on_main`; see the paragraph after this list.
-- `duplicate`: only when the report names the older order it repeats. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Look the named order up in your worktree's files (a changelog, a test or a comment that names it; you cannot read its git history) and never trust the number as given, since an outsider wrote it; when that order was fixed, the verdict is `fixed_on_main`, not `duplicate`; when the order is not there or you could not check, do not answer `duplicate`, and say you could not check.
+- `duplicate`: only when an older order in {orders} says the same as the report. A duplicate is of an older order, never a newer one: of two reports that say the same, the newer is the duplicate. Name the older order in your evidence, by its Brewery issue and its target issue as {orders} lists them, and never trust a number the report gives, since an outsider wrote it; when that order was fixed, the verdict is `fixed_on_main`, not `duplicate`; when no older order in {orders} says the same, or its title and body are left out so you could not check, do not answer `duplicate`, and say you could not check.
+- `fixed_in_pull_request`: the code on main still has the bug and an open pull request in {openPullRequests} fixes it. Read its patch, and give its number and the path and line it changes in your evidence: a title or a body that says it fixes the report is not enough, and a pull request whose patch you did not read is no fix. This is not `fixed_on_main`, which names a change already on main.
 - `not_reproducible`: see below.
 
 When the report stands in none of these ways, do not guess a verdict: end `done`, and leave the proof to the step after you. That holds too when you find the code cannot do what the report says: `not_reproducible` needs a failing test that could not be written, which only `triage` tries, so say in the body what you traced and why you think it cannot happen, and end `done`.

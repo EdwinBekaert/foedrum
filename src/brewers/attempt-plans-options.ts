@@ -4,7 +4,9 @@ import type { RepositoryChecks } from '../checks/gravity.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { Batch, State } from '../engine/fold.ts';
+import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
 import type { Approval } from '../engine/order-changes.ts';
+import type { OrderPartText } from '../engine/order-secrets.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
@@ -95,6 +97,20 @@ export interface AttemptPlansOptions {
    * it, none of that issue's comments do.
    */
   approval?: (batch: Batch) => Promise<Approval | undefined>;
+  /**
+   * The parts of a claimed order's target issue as they read now, for a brewer that asks for the
+   * Brewery's other orders (`from: "orders"`); read when a fresh attempt is planned.
+   */
+  orderParts?: (batch: Batch, signal?: AbortSignal) => Promise<OrderPartText[]>;
+  /**
+   * The open pull requests of a target repository opened by a login in `users`, for a brewer that
+   * asks for them (`from: "open-pull-requests"`); read when a fresh attempt is planned.
+   */
+  openPullRequests?: (repo: string, signal?: AbortSignal) => Promise<readonly OpenPullRequest[]>;
+  /** Who may open the pull requests the Brewery reads (`users`); none without it. */
+  users?: readonly string[];
+  /** The time now in ms since the epoch; default `Date.now`. */
+  now?: () => number;
   /**
    * Whether a resumed attempt opens as a person's session, which no prompt reaches: `foedrum resume`
    * of a running batch's, which reads no comments.
