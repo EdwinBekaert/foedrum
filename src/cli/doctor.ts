@@ -752,8 +752,21 @@ const recipesOf = ({
     const lines = read?.valid
       ? testLinesOf(read.value, loaded.testFirst, platform)
       : { problems: [], notices: [] };
+    // No built-in timer opens the learning issue, nor so the rack issue after it: an entry does (ADR 1893).
+    const unscheduled: Problem[] =
+      read?.valid &&
+      loaded.recipes.find('repitch') !== undefined &&
+      !(read.value.schedules ?? []).some(({ recipe }) => recipe === 'repitch')
+        ? [
+            {
+              required: false,
+              what: 'foedrum.jsonc has no schedule for the repitch recipe',
+              fix: 'add { "recipe": "repitch", "every": "28d" } under "schedules": no learning issue opens without it, and no rack issue after it',
+            },
+          ]
+        : [];
     return {
-      problems: [...files, ...lines.problems],
+      problems: [...files, ...lines.problems, ...unscheduled],
       defaults: [...loaded.defaults],
       prompts,
       notices: [

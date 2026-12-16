@@ -330,6 +330,26 @@ describe('foedrum init (ADR 0199)', () => {
     assert.deepStrictEqual(clone.files.get('.gitignore'), '.foedrum/\n');
   });
 
+  it('writes the default schedule of the repitch recipe every 28 days into a new foedrum.jsonc (#1893)', async () => {
+    const clone: Clone = { files: new Map() };
+    await init(['', 'acme/web', '', ''], clone);
+    const config = parsed(clone, 'foedrum.jsonc', BreweryConfig) as { schedules?: unknown };
+    assert.deepStrictEqual(config.schedules, [{ recipe: 'repitch', every: '28d' }]);
+  });
+
+  it('keeps the schedules of a foedrum.jsonc it does not ask about (#1893)', async () => {
+    const schedules = [{ recipe: 'stocktake', every: '7d', on: 'mon', at: '09:00' }];
+    const was = { brewery: 'acme/brewery', users: ['octocat'], schedules, repositories: {} };
+    const clone: Clone = { files: new Map([['foedrum.jsonc', JSON.stringify(was)]]) };
+    await init(['', 'acme/api', '', '', '', '', '', '', 'y'], clone);
+    const config = parsed(clone, 'foedrum.jsonc', BreweryConfig) as {
+      schedules?: unknown;
+      repositories: Record<string, unknown>;
+    };
+    assert.ok(config.repositories['acme/api'] !== undefined);
+    assert.deepStrictEqual(config.schedules, schedules);
+  });
+
   it("reads a Node repository's checks from its package.json scripts, as tools within the ceiling", async () => {
     const clone: Clone = { files: new Map() };
     const { questions } = await init(['', 'acme/web', '', ''], clone);
