@@ -28,9 +28,14 @@ export interface TextFiles {
   folders: (folder: string) => string[];
   read: (path: string) => string;
   write: (path: string, text: string) => void;
+  /** Removes a file or a folder with all it holds; nothing when it is not there. */
+  remove: (path: string) => void;
 }
 
 export const nodeFiles: TextFiles = {
+  remove: () => {
+    throw new Error('not implemented');
+  },
   folders: (folder) => {
     try {
       return readdirSync(folder, { withFileTypes: true })
@@ -58,11 +63,20 @@ export interface TextComparisonOptions {
   worktree: string;
   /** The commit the batch started from: the old text. */
   base: string | undefined;
-  /** The name of the records of one call, one plain name that no other call has. */
-  nameOf: (version: TextVersion) => string;
+  /** The batch the measuring is of: its records are named from it. */
+  batch: string;
   files: TextFiles;
   signal: AbortSignal;
 }
+
+/**
+ * The name of the folder that holds the records of one version's text: the same for the same batch,
+ * version and commit of the text (the batch's start for the old, the worktree's HEAD for the new),
+ * so a retry finds the runs already recorded; one plain name.
+ */
+export const recordsFolderOf = (_batch: string, _version: TextVersion, _commit: string): string => {
+  throw new Error('not implemented');
+};
 
 const COMMIT = /^[0-9a-f]{40}$/;
 /** The lens files of a repository, which a scratch Brewery can hold: a plain name in one folder. */
@@ -129,7 +143,7 @@ export const textComparisonOf =
   (options: TextComparisonOptions): TextComparison =>
   async ({ version, cases, runs }) => {
     const { exec, checkout, worktree, files, signal } = options;
-    const name = options.nameOf(version);
+    const name = recordsFolderOf(options.batch, version, options.base ?? '');
     let texts = join(worktree, 'defaults', 'lenses');
     if (version === 'old') {
       texts = join(checkout, '.foedrum', 'tmp', 'text-measure', name);
@@ -191,24 +205,22 @@ const keysOf = ({ folders, read }: TextFiles, checkout: string): Record<string, 
 /** How many runs of each case a version gets. */
 const TEXT_RUNS = 3;
 
-type TextMeasureWiring = Pick<
-  TextComparisonOptions,
-  'exec' | 'git' | 'checkout' | 'nameOf' | 'files'
->;
+type TextMeasureWiring = Pick<TextComparisonOptions, 'exec' | 'git' | 'checkout' | 'files'>;
 
 /**
  * One attempt of a measuring step in `worktree`, for the check runner: the changed files from git,
  * the cases of the checkout, and the comparison over the script.
  */
 export const textMeasureOf =
-  ({ exec, git, checkout, nameOf, files }: TextMeasureWiring) =>
+  ({ exec, git, checkout, files }: TextMeasureWiring) =>
   (
     worktree: TreeIn,
     before: MeasuredText | undefined,
     signal: AbortSignal,
     base: string | undefined,
+    batch: string,
   ): Promise<TextMeasureEnd> => {
-    const own = { exec, git, checkout, nameOf, files, worktree: worktree.path, base, signal };
+    const own = { exec, git, checkout, batch, files, worktree: worktree.path, base, signal };
     return runTextMeasure(
       {
         changed: () => changedSince(own, startOf(base)),

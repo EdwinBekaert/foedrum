@@ -3,7 +3,7 @@
 // given, never a sandboxed check's.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { serveSetup } from '../../src/cli/serve-config.ts';
@@ -24,8 +24,14 @@ describe('serveShell: the measuring step of a text a model reads', () => {
     const gitCalls: (readonly string[])[] = [];
     const git: Git = async (_cwd, args) => {
       gitCalls.push(args);
-      // The batch changed one lens file, and its start has no lens file to read.
-      return { code: 0, stdout: args[0] === 'diff' ? `${CORRECTNESS}\0` : '', stderr: '' };
+      // The batch changed one lens file, its start has that lens file, and its worktree is at e.
+      const answers: Record<string, string> = {
+        diff: `${CORRECTNESS}\0`,
+        'ls-tree': `${CORRECTNESS}\0`,
+        show: 'the old lens',
+        'rev-parse': `${'e'.repeat(40)}\n`,
+      };
+      return { code: 0, stdout: answers[args[0] ?? ''] ?? '', stderr: '' };
     };
     return { shell: serveShell(setup, { root: 'brewery', git, out: () => {}, ...more }), gitCalls };
   };
@@ -43,13 +49,20 @@ describe('serveShell: the measuring step of a text a model reads', () => {
       writeFileSync(file, JSON.stringify(key));
     }
     const scripts: string[] = [];
+    const jobObjects: (boolean | undefined)[] = [];
+    const folders: string[] = [];
+    const worktree = join('/work', 'acme.app', 'attempts', '12-1', 'measure', '1');
     // The script's records, as it writes them: the stale-list case finds a defect in the new text.
-    const comparison: ExecProcess = async (file, args) => {
+    // It leaves a scratch Brewery beside them, and its old text's folder where it read it.
+    const comparison: ExecProcess = async (file, args, options) => {
       scripts.push(`${file} ${args[0]}`);
+      jobObjects.push(options.jobObject);
       const name = args[args.indexOf('--folder') + 1] ?? '';
-      const found = name.startsWith('new-') ? [ROUTE, BRIEF] : [];
+      folders.push(name);
+      const isNew = args[args.indexOf('--texts') + 1] === join(worktree, 'defaults', 'lenses');
+      const found = isNew ? [ROUTE, BRIEF] : [];
       const records = join(checkout, '.foedrum', 'tmp', 'tasting-compare', 'escaped-text', name);
-      mkdirSync(records, { recursive: true });
+      mkdirSync(join(records, 'stale-list-1', 'brewery'), { recursive: true });
       const lines = [1, 2, 3].map((n) => JSON.stringify(run('stale-list', n, found)));
       writeFileSync(join(records, 'results.jsonl'), lines.join('\n'));
       return { exitCode: 0, stdout: '', stderr: '', output: '' };
@@ -58,10 +71,11 @@ describe('serveShell: the measuring step of a text a model reads', () => {
     const measure = shell.textMeasure;
     assert.ok(measure !== undefined);
     const end = await measure(
-      { repo: 'acme/app', path: join('/work', 'acme.app', 'attempts', '12-1', 'measure', '1') },
+      { repo: 'acme/app', path: worktree },
       undefined,
       new AbortController().signal,
       'd'.repeat(40),
+      'batch-12',
     );
     assert.deepEqual(gitCalls[0], [
       'diff',
@@ -75,6 +89,13 @@ describe('serveShell: the measuring step of a text a model reads', () => {
       `${process.execPath} ${join(checkout, 'scripts', 'tasting-compare.ts')}`,
       `${process.execPath} ${join(checkout, 'scripts', 'tasting-compare.ts')}`,
     ]);
+    // Through the factory: the script is held in a job object, and its scratch is removed once read.
+    assert.deepEqual(jobObjects, [true, true]);
+    for (const name of folders) {
+      const records = join(checkout, '.foedrum', 'tmp', 'tasting-compare', 'escaped-text', name);
+      assert.deepEqual(readdirSync(records), ['results.jsonl']);
+      assert.equal(existsSync(join(checkout, '.foedrum', 'tmp', 'text-measure', name)), false);
+    }
     // Only stale-list has a defect of the changed lens, so it alone was measured.
     assert.ok(end.ending.kind === 'succeeded', JSON.stringify(end.ending));
     assert.match(end.measurement ?? '', /^old: found 0, 0, 0 of 2 defects/m);

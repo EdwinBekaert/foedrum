@@ -174,14 +174,28 @@ describe('split-batch in the docs and the decision record (#1770)', () => {
     assert.doesNotMatch(text, /no CI job, recipe step or package script starts it/);
   });
 
-  it('has a new ADR 1770 that amends ADR 0057 and names the recipe', () => {
+  it('has a new ADR 1770 that names the recipe and amends every record whose rule it changes', () => {
     const name = readdirSync(join(docs, 'adr')).find((file) => file.startsWith('1770-'));
     assert.ok(name !== undefined, 'no docs/adr/1770-*.md');
     const text = read('adr', name);
     assert.match(text, /^# 1770\. /m);
     const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
-    assert.match(status, /Amends[^·]*\(0057-/);
+    // 0057 says no recipe step starts the escaped run, 0672 owns the escaped run and 0167 the layout
+    // of the pull request, which gains the Measurement section.
+    for (const number of ['0057', '0672', '0167']) {
+      assert.match(status, new RegExp(`Amends[^·]*\\[${number}\\]\\(${number}-[^)]+\\.md\\)`));
+    }
+    const linked = [...status.matchAll(/\]\((\d{4}-[^)]+\.md)\)/g)].map((match) => match[1] ?? '');
+    for (const file of linked) assert.ok(readdirSync(join(docs, 'adr')).includes(file), file);
     assert.match(text, /split-batch/);
+  });
+
+  it('is named in the pull request page, which says where the Measurement section comes', () => {
+    const text = read('design', 'recipes', 'open-pull-request.md');
+    const removed = text.indexOf('`## Removed checks`');
+    const measurement = text.indexOf('`## Measurement`');
+    assert.ok(removed >= 0, 'the page no longer names the Removed checks section');
+    assert.ok(measurement > removed, 'the page does not name the Measurement section after it');
   });
 });
 

@@ -114,6 +114,8 @@ export interface CheckRunnerOptions {
     signal: AbortSignal,
     /** The commit the batch's change starts from, which the old text is read at; none when it has none. */
     base: string | undefined,
+    /** The batch's id, which names the records of its measuring. */
+    batchId: string,
   ) => Promise<TextMeasureEnd>;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
@@ -441,6 +443,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       kept?.runStart === runStart ? kept.measuring : undefined,
       signal,
       await baseOf(batch, worktree),
+      batch.id,
     );
     if (ending.kind === 'failed' && measuring?.kind === 'measured') {
       sentBack.set(batch.id, { measuring, runStart });

@@ -2,7 +2,6 @@
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
 // claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -229,7 +228,6 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
             exec: comparison,
             git,
             checkout: code,
-            nameOf: (version) => `${version}-${randomUUID().slice(0, 8)}`,
             files: nodeFiles,
           }),
         }),

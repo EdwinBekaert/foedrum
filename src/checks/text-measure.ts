@@ -31,7 +31,7 @@ export interface TextComparisonCall {
   cases: readonly string[];
   runs: number;
   /** Whether the findings reach the scoring without the version they come from. */
-  blinded: boolean;
+  blinded?: boolean;
 }
 
 /** The tasting comparison: one record per case and run, its `setup` the case's name. */
@@ -240,6 +240,12 @@ export interface TextMeasureEnd {
   measuring?: TextMeasuring;
   /** The report the pull request shows (`StepReport.measurement`); absent when nothing was reported. */
   measurement?: string;
+  /**
+   * What the next attempt of the step starts from: a measuring that missed a case, or one that
+   * passed with every case open again; absent for text with no cases, a stopped batch and an
+   * attempt that read no result.
+   */
+  next?: MeasuredText;
 }
 
 /** The most files a stopped step names in its summary, which stays one bounded line. */

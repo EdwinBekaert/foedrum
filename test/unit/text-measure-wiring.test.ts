@@ -61,11 +61,12 @@ describe('the measureText check in a recipe', () => {
     assert.equal(loaded.checks.measures?.('split-batch', 'nowhere'), false);
   });
 
-  it('gives the step an hour, and merges no base before it, as only a passing check does', () => {
+  it('gives the step eight hours, and merges no base before it, as only a passing check does', () => {
     assert.ok(loaded.valid);
     const split = loaded.recipes.find('split-batch');
     const pint = loaded.recipes.find('pint');
-    assert.equal(split?.deadlineMs('measure'), 60 * 60_000);
+    // 14 cases x 3 runs x 2 versions are 84 brews of 3 to 5 minutes, which the largest lens holds.
+    assert.equal(split?.deadlineMs('measure'), 8 * 60 * 60_000);
     assert.equal(split?.mergesBase('measure'), false);
     // The same question of a passing check that ends a recipe before its pull request is yes.
     assert.equal(pint?.mergesBase('green'), true);
@@ -196,7 +197,11 @@ describe('createCheckRunner: a measuring step', () => {
     const first = await missing();
     const seen: { path: string; before: MeasuredText | undefined }[] = [];
     const ends: TextMeasureEnd[] = [
-      { ending: { kind: 'failed', retryable: false, reason: 'misses' }, measuring: first },
+      {
+        ending: { kind: 'failed', retryable: false, reason: 'misses' },
+        measuring: first,
+        next: first,
+      },
       { ending: { kind: 'succeeded', output: null } },
     ];
     let events = measuring('12-1', 1);
@@ -219,18 +224,28 @@ describe('createCheckRunner: a measuring step', () => {
     assert.equal(seen[1]?.before, first);
   });
 
-  it('forgets the first measuring once an attempt read a result, and keeps it per batch', async () => {
+  it('starts each attempt from what the attempt before it ended with, per batch, and forgets it when an end that read a result has none', async () => {
     const first = await missing();
+    // A measuring that passed keeps every case open again, for the round a Taster or the audit asks.
+    const passed: MeasuredText = { ...first, missed: first.cases };
+    const skipped: TextMeasureEnd['measuring'] = { kind: 'skipped', reason: 'no cases' };
     const answers: TextMeasureEnd[] = [
-      { ending: { kind: 'failed', retryable: false, reason: 'misses' }, measuring: first },
-      { ending: { kind: 'succeeded', output: null }, measuring: first },
-      { ending: { kind: 'succeeded', output: null }, measuring: first },
+      {
+        ending: { kind: 'failed', retryable: false, reason: 'misses' },
+        measuring: first,
+        next: first,
+      },
+      { ending: { kind: 'succeeded', output: null } },
+      { ending: { kind: 'succeeded', output: null }, measuring: first, next: passed },
+      { ending: { kind: 'succeeded', output: null }, measuring: skipped },
     ];
     const befores: (MeasuredText | undefined)[] = [];
+    const batches: string[] = [];
     let events = measuring('12-1', 1);
     const { attempt } = runnerOf(() => fold(events), {
-      textMeasure: async (_worktree, before) => {
+      textMeasure: async (_worktree, before, _signal, _base, batchId) => {
         befores.push(before);
+        batches.push(batchId);
         return answers[befores.length - 1] ?? { ending: { kind: 'succeeded', output: null } };
       },
     });
@@ -242,16 +257,23 @@ describe('createCheckRunner: a measuring step', () => {
     await attemptOf('12-1', 1);
     // Another batch's first attempt does not read what batch 12-1 sent back.
     await attemptOf('13-1', 1);
-    // Batch 12-1's second attempt reads it, and succeeds with a measuring, which forgets it.
+    // Batch 12-1's second attempt reads it, and passes: the third starts from that pass.
     await attemptOf('12-1', 2);
+    // The third ends on text with no cases, which forgets what the batch had.
     await attemptOf('12-1', 3);
-    assert.deepEqual(befores, [undefined, undefined, first, undefined]);
+    await attemptOf('12-1', 4);
+    assert.deepEqual(befores, [undefined, undefined, first, passed, undefined]);
+    assert.deepEqual(batches, ['12-1', '13-1', '12-1', '12-1', '12-1']);
   });
 
   it('keeps the first measuring through an attempt that read no result', async () => {
     const first = await missing();
     const answers: TextMeasureEnd[] = [
-      { ending: { kind: 'failed', retryable: false, reason: 'misses' }, measuring: first },
+      {
+        ending: { kind: 'failed', retryable: false, reason: 'misses' },
+        measuring: first,
+        next: first,
+      },
       { ending: { kind: 'failed', retryable: true, reason: 'the comparison failed' } },
     ];
     const befores: (MeasuredText | undefined)[] = [];

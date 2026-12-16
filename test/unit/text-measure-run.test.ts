@@ -61,7 +61,11 @@ describe('createCheckRunner: the first measuring of a measuring step', () => {
       return result;
     })();
     const answers = [
-      { ending: { kind: 'failed' as const, retryable: false, reason: 'misses' }, measuring: first },
+      {
+        ending: { kind: 'failed' as const, retryable: false, reason: 'misses' },
+        measuring: first,
+        next: first,
+      },
       { ending: { kind: 'failed' as const, retryable: true, reason: 'the comparison failed' } },
     ];
     const befores: (MeasuredText | undefined)[] = [];

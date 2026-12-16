@@ -50,8 +50,8 @@ describe('measureText: a lens the brewer edited in its round', () => {
     const result = await measureText(input([CORRECTNESS, ACCEPTANCE], before), compare);
     assert.ok(result.kind === 'measured', JSON.stringify(result));
     assert.deepEqual(calls, [
-      { version: 'old', cases: ['answer-refusal'], runs: 3, blinded: true },
-      { version: 'new', cases: ['stale-list', 'answer-refusal'], runs: 3, blinded: true },
+      { version: 'old', cases: ['answer-refusal'], runs: 3 },
+      { version: 'new', cases: ['stale-list', 'answer-refusal'], runs: 3 },
     ]);
     assert.deepEqual(result.cases, ['stale-list', 'answer-refusal']);
     assert.equal(result.defects, 3);

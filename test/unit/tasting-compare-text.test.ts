@@ -37,15 +37,15 @@ const measured = async (changed: readonly string[], script: Script): Promise<Mea
 };
 
 describe('measureText: what is measured', () => {
-  it('measures the old and the new text on the cases the changed lens steers, 3 runs each, blinded', async () => {
+  it('measures the old and the new text on the cases the changed lens steers, 3 runs each', async () => {
     const { compare, calls } = fake(NEVER);
     const result = await measureText(input([CORRECTNESS]), compare);
     assert.equal(result.kind, 'measured');
     assert.deepEqual(
       [...calls].sort((a, b) => a.version.localeCompare(b.version)),
       [
-        { version: 'new', cases: ['stale-list'], runs: 3, blinded: true },
-        { version: 'old', cases: ['stale-list'], runs: 3, blinded: true },
+        { version: 'new', cases: ['stale-list'], runs: 3 },
+        { version: 'old', cases: ['stale-list'], runs: 3 },
       ],
     );
   });
@@ -281,14 +281,12 @@ describe('measureText: the round after the brewer tightened the text', () => {
 
   const firstRound = () => measured([CORRECTNESS, ACCEPTANCE], IMPROVED);
 
-  it('measures only the missed cases again, with the new text, once, 3 runs, blinded', async () => {
+  it('measures only the missed cases again, with the new text, once, 3 runs', async () => {
     const before = await firstRound();
     const { compare, calls } = fake(FIXED);
     const result = await measureText(input([CORRECTNESS, ACCEPTANCE], { before }), compare);
     assert.equal(result.kind, 'measured');
-    assert.deepEqual(calls, [
-      { version: 'new', cases: ['answer-refusal'], runs: 3, blinded: true },
-    ]);
+    assert.deepEqual(calls, [{ version: 'new', cases: ['answer-refusal'], runs: 3 }]);
   });
 
   it('reports the new text with the missed case measured again, and the old text as it was', async () => {
