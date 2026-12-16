@@ -238,16 +238,16 @@ const brewers: Record<string, Expected> = {
     // The Gauger answers Brett's survivors, so it writes the `test` of a `fixed` disposition.
     unstated: { ...noDispositions, 'dispositions.test': testFileCopied },
   },
-  // The prompt auditor writes the contract's out doc, with no limit beyond the handover's.
-  'prompt-auditor': {
+  // The Tallyman writes the contract's out doc, with no limit beyond the handover's.
+  tallyman: {
     name: 'audit',
     schema: OutDocFrontmatter,
     stated: handover,
     unstated: noDispositions,
   },
-  // The Scribe writes the pull request's sections as the Cellarman does, and answers the findings
+  // The Scrivener writes the pull request's sections as the Cellarman does, and answers the findings
   // of the audit and the Taster that come back to it.
-  scribe: {
+  scrivener: {
     name: PULL_REQUEST,
     schema: PullRequestOutDoc,
     stated: [

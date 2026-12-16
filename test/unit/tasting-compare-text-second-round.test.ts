@@ -91,7 +91,7 @@ describe('measureText: a lens the brewer edited in its round', () => {
   it('is skipped when the brewer undid every edit that steered a case', async () => {
     const before = await firstRound();
     const { compare, calls } = fake(NEVER);
-    const result = await measureText(input(['defaults/brewers/scribe.md'], before), compare);
+    const result = await measureText(input(['defaults/brewers/scrivener.md'], before), compare);
     assert.equal(result.kind, 'skipped');
     assert.equal(calls.length, 0);
   });

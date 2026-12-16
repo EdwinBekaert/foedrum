@@ -1,6 +1,6 @@
-// The recipe split-batch brewed through runBrew (ADR 1770): the Scribe writes, the measuring step
+// The recipe split-batch brewed through runBrew (ADR 1770): the Scrivener writes, the measuring step
 // measures the old and the new text on a fake tasting comparison, the cases the new text still
-// misses go back to the Scribe once and only they are measured again, and the pull request opens with
+// misses go back to the Scrivener once and only they are measured again, and the pull request opens with
 // the report. serve's shell with an in-memory store, fake worktrees, a fake GitHub and the scripted
 // runner; no process starts.
 
@@ -95,7 +95,7 @@ describe('runBrew of the recipe split-batch', () => {
   it('measures both versions, sends the missed case back once, measures only it again, and opens the pull request with the report', async () => {
     const { code, steps, calls, befores } = await brewed(IMPROVED);
     assert.equal(code, 0, f.lines.join('\n'));
-    // The Scribe writes, the measuring misses answer-refusal, the Scribe writes again, and then
+    // The Scrivener writes, the measuring misses answer-refusal, the Scrivener writes again, and then
     // the prompt audit, the Taster and the pull request follow.
     assert.deepEqual(steps, ['write#1', 'write#2', 'audit#1', 'taste#1']);
     assert.deepEqual(befores, [false, true]);

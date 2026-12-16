@@ -83,7 +83,7 @@ describe("a Brewery's recipe with a measuring step", () => {
           text: recipeText(
             'texts',
             [
-              { id: 'write', brewer: 'scribe' },
+              { id: 'write', brewer: 'scrivener' },
               { id: 'measure', check: 'measureText', ...measure },
               { action: 'openPullRequest' },
             ],
