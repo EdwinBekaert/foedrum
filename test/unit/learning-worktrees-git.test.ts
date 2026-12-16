@@ -90,14 +90,15 @@ describe('openLearningWorktrees', () => {
       assert.equal(added.get(path)?.at, MAIN);
     });
 
-    it('gives the same path, and adds no second worktree, to a branch whose worktree is there already', async () => {
+    it('gives the same path to a branch opened again after its first open ended, and fetches and adds its worktree again, so nothing a refused push left stays', async () => {
       const { worktrees, calls } = opener();
       const first = await worktrees.open(BRANCH);
       const second = await worktrees.open(BRANCH);
       assert.equal(second, first);
+      assert.equal(callsOf(calls, 'fetch').length, 2);
       assert.equal(
         calls.filter(([, command, sub]) => command === 'worktree' && sub === 'add').length,
-        1,
+        2,
       );
     });
 
