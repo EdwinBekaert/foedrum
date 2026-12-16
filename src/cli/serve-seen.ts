@@ -24,6 +24,17 @@ export const behindOrNothing = async (
   }
 };
 
+/** The lines `schedules` gives, or none when it cannot tell: the batches are what status is of. */
+export const scheduleLinesOrNothing = async (
+  schedules: (() => Promise<readonly string[]>) | undefined,
+): Promise<readonly string[]> => {
+  try {
+    return (await schedules?.()) ?? [];
+  } catch {
+    return [];
+  }
+};
+
 /**
  * The line that says no serve runs, with the time one was last seen to the minute in UTC, or without
  * it when none ever was; none when `seen` is recent enough that a serve runs.

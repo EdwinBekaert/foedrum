@@ -26,6 +26,7 @@ import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
+import { createSchedules, type Schedules } from '../engine/schedules.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
@@ -34,6 +35,7 @@ import { githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
+import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { isSqliteBusy, messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
@@ -452,6 +454,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let polling: Promise<void> | undefined;
   // The read of the rack issues, every hour where the Brewery has a rack recipe.
   let racking: RackSchedule | undefined;
+  // The read of the issues of foedrum.jsonc's schedules, every hour.
+  let scheduling: Schedules | undefined;
   // The passes that wait for the next tick to apply the effects of what they ordered.
   const waitingForTick: (() => void)[] = [];
   const settle = (passes: readonly (() => void)[]): void => {
@@ -632,7 +636,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       ordered: () =>
         stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
     });
-    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no learning or rack issue.
+    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
     const rack = setup.recipes.find('rack');
     racking =
       rack === undefined
@@ -641,22 +645,27 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             issues: githubRackIssues(reads, client, setup.brewery),
             learning: githubLearningIssues(reads, client, setup.brewery),
             asked: (issue) => learningAsked(log.state(), issue),
-            oldest: () => {
-              const times = [...log.state().batches.values()].flatMap(({ orderedAt }) =>
-                orderedAt === undefined ? [] : [orderedAt],
-              );
-              return times.sort()[0];
-            },
             rack,
             clock,
             signal,
             opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
-            openedLearning: (issue) => say(`opened the learning issue ${setup.brewery}#${issue}`),
             failed: (error) => {
               pausedBy(error);
               say(`the rack check failed: ${messageOf(error)}`);
             },
           });
+    scheduling = createSchedules({
+      schedules: setup.schedules,
+      issues: githubScheduleIssues(reads, client, setup.brewery),
+      clock,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      signal,
+      opened: ({ recipe }, issue) => say(`opened the ${recipe} issue ${setup.brewery}#${issue}`),
+      failed: (error) => {
+        pausedBy(error);
+        say(`the schedule check failed: ${messageOf(error)}`);
+      },
+    });
     // The pass underway, never awaited by a tick: a slow GitHub holds off no heartbeat.
     let nextPoll = Number.NEGATIVE_INFINITY;
     const poll = (): void => {
@@ -755,8 +764,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         }
       }
       polled('intake poll', parts, poll);
+      // The rack read and the schedules' are one part of the loop: a pause holds both off.
       polled('rack poll', parts, () => {
-        if (clock().getTime() >= pausedUntil) racking?.poll();
+        if (clock().getTime() < pausedUntil) return;
+        racking?.poll();
+        scheduling?.poll();
       });
       polled('merged checks poll', parts, () => merged?.poll(runs));
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
@@ -841,6 +853,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     ticksStopped();
     await polling;
     await racking?.settled();
+    await scheduling?.settled();
     await merged?.settled();
     await beating;
     // Also where serve ends on an error: no cleanup runs past the lock.
