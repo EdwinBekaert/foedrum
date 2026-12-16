@@ -199,11 +199,19 @@ const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): st
 
 /**
  * A finding as the findings file holds it: each text a model wrote is a fixed line when it looks
- * like a secret, since the push's scan of the commit reads it, and knows no commit of the
- * repository the stocktake read.
+ * like a secret, as written or as JSON writes it (a line break becomes a backslash and a letter,
+ * which can join the run after it), since the push's scan of the commit reads the file and knows no
+ * commit of the repository the stocktake read.
  */
 const filed = (finding: ReportFinding): ReportFinding => {
-  const clean = (text: string): string => withoutSecrets(text, '', () => false);
+  const left = (text: string): string => withoutSecrets(text, '', () => false);
+  const clean = (text: string): string => {
+    const asWritten = left(text);
+    if (asWritten !== text) return asWritten;
+    const escaped = JSON.stringify(text).slice(1, -1);
+    const asEscaped = left(escaped);
+    return asEscaped === escaped ? text : asEscaped;
+  };
   const { file, what, example, reason } = finding;
   return {
     ...finding,

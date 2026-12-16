@@ -1,6 +1,6 @@
 # 1888. A stocktake reads one repository at one commit and reports what a sceptic leaves standing
 
-Date: 2026-12-15 · Status: Accepted · Amends [0625b](0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md) (its consequence that the sceptic names no `step:<id>` input yet)
+Date: 2026-12-15 · Status: Accepted · Amends [0625b](0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md) (its consequence that the sceptic names no `step:<id>` input yet) and [0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md) (a recipe with a Stocktaker among its brewers is never offered, as one with no brewer is; `writeReport` joins the actions it lists)
 
 ## Context
 A Stocktaker and its sceptic ([0625b](0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md)) read the code as it stands and refute what they find, but no recipe runs them: nothing names a repository or a commit, and no report is written.
