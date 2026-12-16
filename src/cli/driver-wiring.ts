@@ -634,6 +634,9 @@ export const wireDriver = async (
       keptIn: (repo) => repositoryNamed(repo)?.houseYeast ?? 'repo',
     },
   });
+  const { commitTree } = shell;
+  const scratchTree =
+    commitTree === undefined ? undefined : (repo: string) => commitTree(repositoryCalled(repo));
   // A check step's commands run in the brewers' environment, without a token variable; as the
   // same OS user they can still start gh, which answers from its login.
   const checks = createCheckRunner({
@@ -646,6 +649,8 @@ export const wireDriver = async (
     // The Cellarman's step is the one whose brewer keeps the red proof's tests.
     cellarman: (recipe, stepId) =>
       setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
+    // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
+    ...(scratchTree === undefined ? {} : { tree: scratchTree }),
     exec: shell.exec,
     // A repository's setup installs before the checks, with the network.
     setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
@@ -709,9 +714,8 @@ export const wireDriver = async (
     clock,
   });
   // A Brett attempt's mutants run in scratch trees once its session ends.
-  const { commitTree } = shell;
   const mutating =
-    commitTree === undefined
+    scratchTree === undefined
       ? guarded
       : mutated({
           runner: guarded,
@@ -720,13 +724,13 @@ export const wireDriver = async (
           git: shell.git,
           clone,
           testMap: mapAt,
-          tree: (repo) => commitTree(repositoryCalled(repo)),
+          tree: scratchTree,
           testRun: checks.testRun,
           clock,
         });
   // A brewer's claim that a test file catches a survivor runs the mutant in a scratch tree too.
   const claiming =
-    commitTree === undefined
+    scratchTree === undefined
       ? mutating
       : survivorClaims({
           runner: mutating,
@@ -734,7 +738,7 @@ export const wireDriver = async (
           git: shell.git,
           clone,
           testMap: mapAt,
-          tree: (repo) => commitTree(repositoryCalled(repo)),
+          tree: scratchTree,
           testRun: checks.testRun,
           clock,
         });

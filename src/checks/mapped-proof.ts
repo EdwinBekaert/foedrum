@@ -5,19 +5,27 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
+import { survivorText } from '../engine/survivors.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
-import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
+import {
+  type GravityReading,
+  MAX_MUTANT_TEXT,
+  type MutantRecord,
+  type WorktreeRef,
+} from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
-import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
+import type { CommitTree } from '../workspace/merge-tree-git.ts';
+import type { CheckRunnerOptions, TestRun, TreeIn } from './check-runner.ts';
 import {
   blocked,
   commandLine,
+  keptName,
   listable,
   NO_CHECKS,
   type PlannedCheck,
@@ -36,12 +44,14 @@ import {
   type ModuleReports,
   type ReportFiles,
 } from './module-reports.ts';
+import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
   type MappedReport,
-  roundAddsTest,
+  type RoundKills,
   type SentBackRound,
+  testsAddedBy,
   unplacedNames,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
@@ -57,6 +67,7 @@ import {
   spanOf,
   stepCommits,
   stepTests,
+  survivorsSentBack,
 } from './step-commits.ts';
 import { type KindRun, namedTestFiles, planKinds } from './test-kinds.ts';
 import {
@@ -92,9 +103,13 @@ export interface MappedProof {
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
   extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'> {
+  /** Default the system clock. */
+  clock?: () => Date;
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
+  /** Where a survivor's edit is applied and the test check run; without it no survivor is run. */
+  scratch?: { tree: (repo: string) => CommitTree; testRun: TestRun };
   /** What one run of `check` read on this platform. */
   readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) => GravityReading;
   /** Runs one check in the worktree through the checks' process runner, its sandbox. */
@@ -148,11 +163,33 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
     oldPath === undefined && newPath !== undefined ? [newPath] : [],
   );
 
-/** A sent-back round before `roundAddsTest` answers: where its worktree started, and its change. */
-type StartedRound = { from: string; rewrites: boolean } & Omit<SentBackRound, 'addsTest'>;
+/**
+ * A sent-back round before its tests are judged: where its worktree started, its change, and the
+ * survivors a mutant step's findings route sent it back for.
+ */
+type StartedRound = {
+  from: string;
+  rewrites: boolean;
+  corrects: boolean;
+  survivors: readonly MutantRecord[];
+} & Omit<SentBackRound, 'addsTest' | 'kills'>;
+
+/** The most survivors a refusal names. */
+const MOST_NAMED_SURVIVORS = 5;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
-  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
+  const {
+    git,
+    clone,
+    clock = () => new Date(),
+    platform,
+    reports,
+    testReportsOf,
+    readingIn,
+    runCheck,
+    prepare,
+    scratch,
+  } = options;
 
   /**
    * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
@@ -243,6 +280,80 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
+   * The names among `added` that fail when a survivor's edit is applied in a scratch tree of the
+   * worktree's commit, over all `survivors`, and the survivors no run could judge. A survivor
+   * recorded with no edit kills nothing. A run ends by its own limit, three times an unmutated run
+   * in a scratch tree of the same commit, making the tree included, as a mutant's does in Brett's:
+   * it kills, and no report says which test hung, so it kills every new test. Nothing is run once
+   * the attempt is stopped.
+   */
+  const killedSurvivors = async (
+    survivors: readonly MutantRecord[],
+    added: readonly string[],
+    worktree: WorktreeRef,
+    modules: readonly EffectiveModule[],
+    {
+      deadlineAt,
+      testFiles,
+      signal,
+    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal },
+  ): Promise<{ killing: string[]; unjudged: string[] }> => {
+    const killing = new Set<string>();
+    const unjudged: string[] = [];
+    if (scratch === undefined) return { killing: [], unjudged };
+    const { tree, testRun } = scratch;
+    const { repo, commit } = worktree;
+    // No run starts after the step's last start, so the attempt ends by its deadline.
+    const lastEnd = Date.parse(deadlineAt) - DEADLINE_MARGIN_MS;
+    const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+    const unmutated = unmutatedRuns(
+      (files) => runInTree(where, lastEnd, undefined, files),
+      clock,
+      lastEnd,
+    );
+    for (const survivor of survivors) {
+      if (signal.aborted) break;
+      const { file, line, original, replacement } = survivor;
+      if (original === undefined || replacement === undefined) continue;
+      const left = (why: string) =>
+        unjudged.push(keptName(`${survivorText(survivor)}: ${why}`, MAX_MUTANT_TEXT));
+      const edit = lineEdit({ file, line, original, replacement });
+      // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past the
+      // cut no longer matches: that is no verdict of the tests, and no run is spent on it.
+      const text = await readBlob(git, clone(repo), commit, file, signal);
+      if ('content' in text) {
+        try {
+          edit.rewrite(text.content);
+        } catch (error) {
+          left(`its edit cannot be applied again: ${messageOf(error)}`);
+          continue;
+        }
+      }
+      if (clock().getTime() >= lastEnd) {
+        left("the step's deadline came before it could run");
+        continue;
+      }
+      const { budget } = await unmutated(testFiles);
+      const until = Math.min(lastEnd, clock().getTime() + budget);
+      const run = await runInTree(where, until, edit, testFiles);
+      if (run.kind !== 'ran') {
+        left(run.why);
+        continue;
+      }
+      if (run.reading.result === 'killed' && run.reading.killed === 'timed-out') {
+        if (until < lastEnd) for (const name of added) killing.add(name);
+        else left("the step's deadline came before its run ended");
+        continue;
+      }
+      for (const { tests } of run.reports) {
+        for (const { name, result } of tests)
+          if (result === 'failed' && added.includes(name)) killing.add(name);
+      }
+    }
+    return { killing: [...killing], unjudged };
+  };
+
+  /**
    * The run of a red proof and its verdict. `only` names the modules a files-only run named test
    * files of, the only ones whose reports it reads; with no `check`, only a kind's tests changed.
    */
@@ -259,6 +370,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
     sentBack: StartedRound | undefined,
+    testFiles: readonly string[],
   ): Promise<AttemptEnd> => {
     const find = options.testMap?.reports ?? reportPaths;
     const patterns = modules.flatMap(({ module }) => [
@@ -375,6 +487,45 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const changesKind =
       sentBack !== undefined &&
       kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    const added =
+      sentBack === undefined
+        ? []
+        : testsAddedBy(
+            judged,
+            sentBack.diff,
+            worktree.path,
+            foldCase,
+            atStart,
+            realRoot,
+            (path) => areaOf(modules, path, foldCase)?.module,
+          );
+    const survivors = sentBack?.survivors ?? [];
+    // Each new test of a round sent back for survivors passes on the round's code, so a failing test
+    // leaves nothing to run the survivors for: the verdict refuses the round.
+    let kills: RoundKills | undefined;
+    if (added.length > 0 && survivors.length > 0) {
+      const found = judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
+        ? { killing: [], unjudged: [] }
+        : await killedSurvivors(survivors, added, worktree, modules, {
+            deadlineAt,
+            testFiles,
+            signal,
+          });
+      // A stop during the runs leaves them unjudged, which is no verdict of the tests.
+      if (signal.aborted) return { ending: { kind: 'cancelled' }, readings };
+      // A survivor no run could judge may be the one a new test kills, so the round is not refused.
+      if (found.killing.length === 0 && found.unjudged.length > 0) {
+        const named = found.unjudged.slice(0, MOST_NAMED_SURVIVORS).join('; ');
+        return stuck(
+          `no new test fails on a surviving mutant, and some could not be judged: ${named}`,
+        );
+      }
+      kills = {
+        added,
+        killing: found.killing,
+        survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
+      };
+    }
     const started =
       sentBack === undefined
         ? undefined
@@ -383,20 +534,16 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             // A kind's run names no test: a round that changed a test file of a kind, even an older
             // one, is proven by the kind failing, never taken on trust, started on code or not.
             onCode: sentBack.onCode && !changesKind,
-            addsTest:
-              changesKind ||
-              roundAddsTest(
-                judged,
-                sentBack.diff,
-                worktree.path,
-                foldCase,
-                atStart,
-                realRoot === worktree.path ? undefined : realRoot,
-                (path) => areaOf(modules, path, foldCase)?.module,
-              ),
+            addsTest: changesKind || added.length > 0,
+            ...(kills === undefined ? {} : { kills }),
           };
-    // A correction of the first round's line is proven by passing only while it adds no test.
-    const round = sentBack?.rewrites === true && started?.addsTest === true ? undefined : started;
+    // A correction of the first round's line is proven by passing only while it adds no test; a
+    // rewrite no Cellarman's code ran is proven by a kill alone.
+    const round =
+      sentBack?.rewrites === true &&
+      (started?.addsTest === true ? kills === undefined : !sentBack.corrects)
+        ? undefined
+        : started;
     const verdict = judgeMapped({
       reports: judged,
       unreported,
@@ -417,8 +564,16 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       each === reading ? withFailing(reading, read) : each,
     );
     if (!verdict.proven) return { ...failed(verdict.why), readings: readingsNamed };
-    // A round proven by passing names the red tests that show the behaviour missing.
-    const output = verdict.shownBy === undefined ? null : { shownBy: [...verdict.shownBy] };
+    // A round proven by passing or by killing names the tests that show the behaviour missing.
+    const output =
+      verdict.shownBy === undefined
+        ? null
+        : {
+            shownBy: [...verdict.shownBy],
+            ...(verdict.killsNoMutant === undefined
+              ? {}
+              : { killsNoMutant: [...verdict.killsNoMutant] }),
+          };
     return {
       ending: { kind: 'succeeded', output },
       readings: readingsNamed,
@@ -462,7 +617,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
+    const survivors = survivorsSentBack(batch, of);
     let rewrites = false;
+    let corrects = false;
     if (firstRound !== undefined) {
       const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
       if ('error' in firstChange) {
@@ -474,11 +631,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites = rewritesFirstRound(changed.files, firstChange.files);
       // Only a round the Cellarman's findings sent back, on code, may correct a line: its code ran
       // it (ADR 1798f).
-      const corrects =
+      corrects =
         onCode &&
         round.first !== undefined &&
         sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
-      if (rewrites && !corrects) return undefined;
+      // A round sent for survivors is judged by its kills, which a rewrite does not waive.
+      if (rewrites && !corrects && survivors.length === 0) return undefined;
     }
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
@@ -506,6 +664,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       redTests: round.redTests,
       onCode,
       rewrites,
+      corrects,
+      survivors,
     };
   };
 
@@ -620,6 +780,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       diff.files,
       named,
       sentBack,
+      files,
     );
   };
 
