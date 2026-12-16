@@ -110,7 +110,7 @@ import {
   NAME_THE_BREWERY,
   storePath,
 } from './serve-config.ts';
-import { behindOrNothing, notRunningLine } from './serve-seen.ts';
+import { behindOrNothing, notRunningLine, scheduleLinesOrNothing } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import {
   describeLane,
@@ -974,6 +974,7 @@ export const commands: readonly RegisteredCommand[] = [
             uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
+            ...(await scheduleLinesOrNothing(context.schedules)),
           ].filter((line) => line !== undefined);
           const text = formatStatus(
             state,

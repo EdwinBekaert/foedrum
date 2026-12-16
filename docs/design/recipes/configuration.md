@@ -8,6 +8,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 {
   "$schema": "./.foedrum/schemas/foedrum.json",                  // for editors; `foedrum init` writes none yet
   "permissionCeiling": ["Bash(npm *)", "Bash(dotnet *)"],       // the most a repository may add
+  "schedules": [{ "recipe": "repitch", "every": "28d" }],        // the Brewery issues serve opens when due (ADR 1893)
   "repositories": {
     "acme/billing": {
       "checks": {                                                // all five, a command or null
@@ -44,6 +45,11 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `testReport` is `{ "format": "tap" }` (the test command writes TAP to standard output), `{ "format": "tap", "path": … }` or `{ "format": "junit", "path": … }`; the path is relative to the worktree, never leaves it, and uses only file names Windows can create (no device names such as `con`, no trailing dot or space, none of `<>:"|?*` or control characters).
   A test report needs a `test` command.
   The red proof reads the test map's reports, not this one; freshness by runs reads where it is written ([the test map](../checks/test-map.md)).
+- `schedules`, at the top level, is a list of entries that `foedrum serve` runs: when an entry is due it opens a Brewery issue titled for the entry, labelled `recipe:<recipe>`, with the entry's `repository` on its first line and its `body` after it, and none while the entry's last issue is open ([the Cellar](../engine/drivers.md), [ADR 1893](../../adr/1893-foedrum-jsonc-schedules-are-run-by-serve.md)).
+  An entry has a `recipe` (one of the Brewery's), `every` (a whole number of days from `1d` to `9999d`, counted from when the entry's last issue was opened) and, all optional, `on` (`mon` to `sun`), `at` (a local time `HH:MM` on a 24-hour clock, in the machine's time zone), `repository` (one of the Brewery's `owner/name`) and `body` (the text of the issue, such as `lenses: design-conformance`).
+  With `on` or `at`, the next time is the first such weekday on or after the day `every` days after the last issue, at that time of day (midnight without `at`); an entry never opened is due at the next start of serve.
+  A recipe or repository the Brewery does not have, and an entry for a recipe and repository an earlier entry has, are refused when the file is loaded, one line each.
+  `foedrum init` writes `{ "recipe": "repitch", "every": "28d" }` into a new file, the learning issue every 4 weeks; `foedrum doctor` names a Brewery that has the repitch recipe and no entry for it; `foedrum status` lists each entry with its next time, read from the Brewery's issues.
 - `planning.subOrderLines`, at the top level, is a whole number of 1 or more, default 1500: the most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the `plan/sizing` lens judges by, both reading it as the input `subOrderLines`; serve reads it when it starts ([work breakdown](../intake/work-breakdown.md), [ADR 1802](../../adr/1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md)).
 - `lessonRepeats`, at the top level beside `concurrency`, is a whole number of 1 or more, default 2: a rule or guidance proposal of a learning list reaches a person only when that many distinct batches of the store cite it, counted by the shared counter of [ADR 0908b](../../adr/0908b-a-lesson-is-proposed-at-a-threshold-its-caller-gives.md).
   A proposal a person left out counts only the batches after that list, and a guidance change only the batches a sign of a wrong recipe is on ([ADR 0908e](../../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
