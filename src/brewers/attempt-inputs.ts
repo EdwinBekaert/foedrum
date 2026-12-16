@@ -6,6 +6,8 @@ import type { ChecksInput } from '../engine/check-readings.ts';
 import type { EarlierSectionsInput } from '../engine/earlier-sections.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
+import type { OpenPullRequestsInput } from '../engine/open-pull-requests-input.ts';
+import type { OrdersInput } from '../engine/orders-input.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import type { Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
@@ -231,6 +233,8 @@ export function inputsOf(
   testChanged?: TestChangedInput,
   learnings?: LearningsInput,
   subOrderLines?: number,
+  orders?: OrdersInput,
+  openPullRequests?: OpenPullRequestsInput,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -248,6 +252,8 @@ export function inputsOf(
     (from === 'test-changed' && testChanged === undefined) ||
     (from === 'learnings' && learnings === undefined) ||
     (from === 'sub-order-lines' && subOrderLines === undefined) ||
+    (from === 'orders' && orders === undefined) ||
+    (from === 'open-pull-requests' && openPullRequests === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -311,6 +317,13 @@ export function inputsOf(
           source: { kind: 'learnings' },
           read: { kind: 'text', text: learnings.text },
         };
+      }
+      if (from === 'orders' && orders !== undefined) {
+        return { name, source: { kind: 'orders' }, read: { kind: 'text', text: orders.text } };
+      }
+      if (from === 'open-pull-requests' && openPullRequests !== undefined) {
+        const source = { kind: 'open-pull-requests' } as const;
+        return { name, source, read: { kind: 'text', text: openPullRequests.text } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

@@ -790,6 +790,8 @@ export interface Batch {
   starts?: Readonly<Record<string, BatchStart>>;
   /** How each of its pull requests ended that has ended, by URL; absent while none has. */
   pullRequestEnds?: Readonly<Record<string, 'merged' | 'closed'>>;
+  /** When its latest pull request ended; absent while none has. */
+  pullRequestEndedAt?: string;
   /** Its attempts in the order they started, across its steps; absent while none has. */
   path?: readonly PathAttempt[];
   /**
@@ -1881,12 +1883,16 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.ended': {
-      const { batchId, pullRequest, state: end } = event;
+      const { batchId, pullRequest, state: end, at } = event;
       const ended = updateBatch(state, batchId, (batch) => {
         if (batch.pullRequestEnds?.[pullRequest] !== undefined) {
           throw reject(`pull request ${pullRequest} of batch ${batchId} already ended`);
         }
-        return { ...batch, pullRequestEnds: { ...batch.pullRequestEnds, [pullRequest]: end } };
+        return {
+          ...batch,
+          pullRequestEnds: { ...batch.pullRequestEnds, [pullRequest]: end },
+          pullRequestEndedAt: at,
+        };
       });
       // A bottle's pull request is recorded merged by each batch it bottles: the first counts.
       if (end === 'closed' || ended.merges.has(pullRequest)) return ended;

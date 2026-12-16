@@ -6,6 +6,12 @@ import { findSecrets } from '../formats/secrets.ts';
 /** Model text on one line. */
 export const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
+/**
+ * Every line of `text` indented, so that outside text inside a list starts no entry of it, after any
+ * line break a reader may take as one (`^` of a multiline pattern follows each of them).
+ */
+export const indented = (text: string): string => text.replace(/^/gm, '    ');
+
 /** The most of a route input a prompt holds, in UTF-8 bytes. */
 export const MAX_ROUTE_INPUT_BYTES = 64 * 1024;
 

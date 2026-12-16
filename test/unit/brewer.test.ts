@@ -172,7 +172,23 @@ describe('BrewerFrontmatter', () => {
     assert.equal(accepted({ ...taster, inputs }), true);
   });
 
-  it('names the plan entry and the release among the sources when it refuses an unknown one (ADR 0290, ADR 0291)', () => {
+  it("accepts an input from the Brewery's other claimed orders (#1733)", () => {
+    const inputs = [{ name: 'orders', from: 'orders' }];
+    assert.equal(accepted({ ...taster, inputs }), true);
+  });
+
+  it("accepts an input from the open pull requests of the order's repository (#1733)", () => {
+    const inputs = [{ name: 'openPullRequests', from: 'open-pull-requests' }];
+    assert.equal(accepted({ ...taster, inputs }), true);
+  });
+
+  it('refuses a source that only starts like one of the new two', () => {
+    for (const from of ['orders:1', 'open-pull-request', 'order-s', 'open-pull-requests:acme']) {
+      assert.equal(accepted({ ...taster, inputs: [{ name: 'x', from }] }), false, from);
+    }
+  });
+
+  it('names the plan entry, the release and the Brewery lists among the sources when it refuses an unknown one (ADR 0290, ADR 0291, #1733)', () => {
     const read = BrewerFrontmatter.safeParse({
       ...taster,
       inputs: [{ name: 'x', from: 'web:x' }],
@@ -180,7 +196,7 @@ describe('BrewerFrontmatter', () => {
     assert.equal(read.success, false);
     assert.match(
       read.error?.issues[0]?.message ?? '',
-      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "step:<step id>"/,
+      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>"/,
     );
   });
 
