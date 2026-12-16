@@ -138,7 +138,7 @@ describe('the stocktake report action where the shell gives no clone of the Brew
     assert.equal(comments.length, 1);
     assert.match(comments[0]?.body ?? '', /Stocktake of `acme\/api`/);
     assert.match(comments[0]?.body ?? '', /WHAT-kept/);
-    const effects = [...state.effects.keys()].map((key) => key.split('/').at(-1));
+    const effects = [...state.effects.keys()].map((key) => effectKey.decode(key).effect);
     assert.deepEqual(effects, ['stocktake.comment']);
   });
 
