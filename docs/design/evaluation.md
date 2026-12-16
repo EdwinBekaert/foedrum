@@ -141,6 +141,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.
   The comparison is `node scripts/tasting-compare.ts --escaped --cases <names> --runs 3 --texts <folder> --folder <name>`, started in the checkout Foedrum's own code runs from, once with the lens files of the batch's worktree (new) and once with those of the commit the batch started from (old).
   Each scratch Brewery holds the lens files of `<folder>` in place of the lenses Foedrum ships, and the records stay under `.foedrum/tmp/tasting-compare/escaped-text/<name>/`; such a run adds no line to the history.
+  `<name>` is made from the batch, the version and the commit of the text, so a retry finds the runs already recorded; the scratch Breweries and the old text's folder are removed once the records are read, and the step has eight hours, since the largest lens takes 84 brews.
   A Foedrum that runs from no checkout has no script to start, so the step ends blocked on its environment.
   A batch whose change touches anything but that text ends at `measure` before its pull request ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 - **`/brew-tasting`:** how does that Taster setup score against #879's key?

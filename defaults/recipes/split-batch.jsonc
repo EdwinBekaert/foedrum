@@ -20,7 +20,7 @@
       // again; a change to anything but text a model reads ends the batch here.
       "id": "measure",
       "check": "measureText",
-      "deadline": "60m",
+      "deadline": "8h",
       "onFail": { "goto": "write", "maxRounds": 1 }
     },
     {

@@ -416,11 +416,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
-  // The measuring a batch's step sent back to its brewer, for the attempt after the brewer's round,
-  // with the first attempt of the run it was made in. An attempt that read no result (the comparison
-  // failed, the step was cancelled) leaves it for the retry; any other end forgets it, and so does
-  // the first attempt of a later run (a rewind or a recipe choice), so that run measures the text as
-  // it is then (ADR 1770).
+  // What a batch's measuring step starts its next attempt from (the `next` of its end), with the first
+  // attempt of the run it was made in. An attempt that read no result (the comparison failed, the
+  // step was cancelled) leaves it for the retry; an end that read a result and has no `next` forgets
+  // it, and so does the first attempt of a later run (a rewind or a recipe choice), so that run
+  // measures the text as it is then (ADR 1770).
   const sentBack = new Map<string, { measuring: MeasuredText; runStart: number }>();
 
   /** One attempt of a measuring step: no command of the repository's runs. */
@@ -438,15 +438,15 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     }
     const runStart = batch.runStarts?.[stepId] ?? 1;
     const kept = sentBack.get(batch.id);
-    const { ending, measuring } = await options.textMeasure(
+    const { ending, measuring, next } = await options.textMeasure(
       worktree,
       kept?.runStart === runStart ? kept.measuring : undefined,
       signal,
       await baseOf(batch, worktree),
       batch.id,
     );
-    if (ending.kind === 'failed' && measuring?.kind === 'measured') {
-      sentBack.set(batch.id, { measuring, runStart });
+    if (next !== undefined) {
+      sentBack.set(batch.id, { measuring: next, runStart });
     } else if (measuring !== undefined || kept?.runStart !== runStart) {
       sentBack.delete(batch.id);
     }

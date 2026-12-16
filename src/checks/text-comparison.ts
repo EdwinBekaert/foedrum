@@ -4,7 +4,8 @@
 // its records are read back. A thin shell over that process: the decisions are in text-measure.ts.
 // Nothing here starts a process but through the `exec` and `git` it is given.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import type { ExecProcess } from '../platform/processes.ts';
@@ -33,9 +34,7 @@ export interface TextFiles {
 }
 
 export const nodeFiles: TextFiles = {
-  remove: () => {
-    throw new Error('not implemented');
-  },
+  remove: (path) => rmSync(path, { recursive: true, force: true }),
   folders: (folder) => {
     try {
       return readdirSync(folder, { withFileTypes: true })
@@ -74,9 +73,11 @@ export interface TextComparisonOptions {
  * version and commit of the text (the batch's start for the old, the worktree's HEAD for the new),
  * so a retry finds the runs already recorded; one plain name.
  */
-export const recordsFolderOf = (_batch: string, _version: TextVersion, _commit: string): string => {
-  throw new Error('not implemented');
-};
+export const recordsFolderOf = (batch: string, version: TextVersion, commit: string): string =>
+  `${version}-${createHash('sha256')
+    .update(JSON.stringify([batch, version, commit]))
+    .digest('hex')
+    .slice(0, 32)}`;
 
 const COMMIT = /^[0-9a-f]{40}$/;
 /** The lens files of a repository, which a scratch Brewery can hold: a plain name in one folder. */
@@ -90,6 +91,13 @@ const startOf = (base: string | undefined): string => {
     throw new Error('the batch has no start commit to read the old text at');
   }
   return base;
+};
+
+/** The commit the worktree's text is at. */
+const headOf = async (git: Git, worktree: string, signal: AbortSignal): Promise<string> => {
+  const head = await git(worktree, ['rev-parse', 'HEAD'], { signal });
+  if (head.code !== 0) throw new Error(`git rev-parse failed: ${gitFailure(head)}`);
+  return head.stdout.trim();
 };
 
 const RunLine = z.looseObject({
@@ -142,42 +150,41 @@ const writeOldTexts = async (
 export const textComparisonOf =
   (options: TextComparisonOptions): TextComparison =>
   async ({ version, cases, runs }) => {
-    const { exec, checkout, worktree, files, signal } = options;
-    const name = recordsFolderOf(options.batch, version, options.base ?? '');
-    let texts = join(worktree, 'defaults', 'lenses');
-    if (version === 'old') {
-      texts = join(checkout, '.foedrum', 'tmp', 'text-measure', name);
-      await writeOldTexts(options, startOf(options.base), texts);
-    }
-    const script = join(checkout, 'scripts', 'tasting-compare.ts');
-    const args = [
-      script,
-      '--escaped',
-      '--cases',
-      cases.join(','),
-      '--runs',
-      String(runs),
-      '--texts',
-      texts,
-      '--folder',
-      name,
-    ];
-    const ended = await exec(process.execPath, args, { cwd: checkout, signal });
-    if (ended.exitCode !== 0) {
-      throw new Error(
-        `the tasting comparison of the ${version} text ended with ${ended.exitCode ?? 'no exit code'}: ${ended.output.trim().slice(-MOST_OUTPUT)}`,
+    const { exec, git, checkout, worktree, files, signal } = options;
+    const commit = version === 'old' ? startOf(options.base) : await headOf(git, worktree, signal);
+    const name = recordsFolderOf(options.batch, version, commit);
+    const oldTexts = join(checkout, '.foedrum', 'tmp', 'text-measure', name);
+    const records = join(checkout, '.foedrum', 'tmp', 'tasting-compare', 'escaped-text', name);
+    try {
+      if (version === 'old') await writeOldTexts(options, commit, oldTexts);
+      const args = [
+        join(checkout, 'scripts', 'tasting-compare.ts'),
+        '--escaped',
+        '--cases',
+        cases.join(','),
+        '--runs',
+        String(runs),
+        '--texts',
+        version === 'old' ? oldTexts : join(worktree, 'defaults', 'lenses'),
+        '--folder',
+        name,
+      ];
+      const ended = await exec(process.execPath, args, { cwd: checkout, signal, jobObject: true });
+      if (ended.exitCode !== 0) {
+        throw new Error(
+          `the tasting comparison of the ${version} text ended with ${ended.exitCode ?? 'no exit code'}: ${ended.output.trim().slice(-MOST_OUTPUT)}`,
+        );
+      }
+      // The folder may hold the runs of cases an earlier call asked for.
+      return runsIn(files.read(join(records, 'results.jsonl'))).filter(({ setup }) =>
+        cases.includes(setup),
       );
+    } finally {
+      // The scratch Breweries and the old text are the script's own, read once: results.jsonl stays
+      // for a retry (CLAUDE.md, Temporary files).
+      for (const scratch of files.folders(records)) files.remove(join(records, scratch));
+      if (version === 'old') files.remove(oldTexts);
     }
-    const records = join(
-      checkout,
-      '.foedrum',
-      'tmp',
-      'tasting-compare',
-      'escaped-text',
-      name,
-      'results.jsonl',
-    );
-    return runsIn(files.read(records));
   };
 
 /** The files the batch changed since `base`, as git writes them; renames count both paths. */

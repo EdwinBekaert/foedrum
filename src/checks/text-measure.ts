@@ -30,8 +30,6 @@ export interface TextComparisonCall {
   /** The names of the escaped cases, which are the records' setups. */
   cases: readonly string[];
   runs: number;
-  /** Whether the findings reach the scoring without the version they come from. */
-  blinded?: boolean;
 }
 
 /** The tasting comparison: one record per case and run, its `setup` the case's name. */
@@ -211,10 +209,8 @@ export const measureText = async (
     before === undefined
       ? names
       : names.filter((name) => before.missed.includes(name) || added.includes(name));
-  const old =
-    added.length === 0 ? [] : await compare({ version: 'old', cases: added, runs, blinded: true });
-  const text =
-    again.length === 0 ? [] : await compare({ version: 'new', cases: again, runs, blinded: true });
+  const old = added.length === 0 ? [] : await compare({ version: 'old', cases: added, runs });
+  const text = again.length === 0 ? [] : await compare({ version: 'new', cases: again, runs });
   const kept = (before?.records.new ?? []).filter(({ setup }) => !again.includes(setup));
   return measuredOf(
     steered,
@@ -291,11 +287,15 @@ export const runTextMeasure = async (
   // as it is, for the pull request to say what was still missed.
   if (measuring.kind === 'measured' && measuring.missed.length > 0 && before === undefined) {
     const reason = `The new text found no defect of ${measuring.missed.join(', ')} in any of ${deps.runs} runs. Tighten the wording once; only those cases are measured again.`;
-    return { ending: { kind: 'failed', retryable: false, reason }, measuring };
+    return { ending: { kind: 'failed', retryable: false, reason }, measuring, next: measuring };
   }
   const measurement = measuring.kind === 'measured' ? measuring.report : measuring.reason;
   const summary =
     measuring.kind === 'measured' ? `measured ${measuring.cases.join(', ')}` : measuring.reason;
   const output = { status: 'done', summary, assumptions: [], measurement };
-  return { ending: { kind: 'succeeded', output }, measuring, measurement };
+  const ended: TextMeasureEnd = { ending: { kind: 'succeeded', output }, measuring, measurement };
+  // A Taster or the audit may send the batch back after a pass: every case is open again then.
+  return measuring.kind === 'measured'
+    ? { ...ended, next: { ...measuring, missed: measuring.cases } }
+    : ended;
 };
