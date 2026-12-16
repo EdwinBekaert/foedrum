@@ -22,6 +22,7 @@ import {
   MutantsOutDoc,
   measurementOf,
   missingNote,
+  NipOutDoc,
   OutDocFrontmatter,
   PolishingOutDoc,
   PullRequestOutDoc,
@@ -32,6 +33,8 @@ import {
   StoredTastingOutDoc,
   type TastingReport,
   tastingOf,
+  type UnfixedFinding,
+  unfixedOf,
 } from '../schemas/out-doc.ts';
 import { type BatchEffectKey, BodyResult, PushResult } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -332,6 +335,8 @@ export interface StepReport {
   fining?: FiningReport;
   /** The checks a polish took away, each with the test that holds it now. */
   removed?: readonly RemovedCheck[];
+  /** The review findings a nip's brewer did not fix in its latest attempt, each with its why. */
+  unfixed?: readonly UnfixedFinding[];
   /** The new tests and the regression tests a Gauger named. */
   gauge?: GaugeReport;
   /** The findings its attempts marked pre-existing, for a person to file. */
@@ -485,13 +490,15 @@ export const stepReports = (batch: Batch): StepReport[] => {
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
     // A check's success has no out doc; a Taster's has its verdict and findings too, a
     // pullRequest brewer's the pull request's sections, a Finer's its changes, a polish's its
-    // changes, removed checks and the sections, a Gauger's its tests, and Brett's its mutants.
+    // changes, removed checks and the sections, a nip's the sections and its unfixed findings, a
+    // Gauger's its tests, and Brett's its mutants.
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
     const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
       .or(PullRequestOutDoc)
       .or(FiningOutDoc)
       .or(PolishingOutDoc)
+      .or(NipOutDoc)
       .or(GaugeOutDoc)
       .or(MutantsOutDoc)
       .or(MeasurementOutDoc)
@@ -508,6 +515,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const sections = latestSections(batch, step.id)?.sections;
     const fining = finingOf(output);
     const removed = removedChecksOf(output);
+    const unfixed = unfixedOf(output);
     const gauge = gaugeOf(output);
     const toFile = keptDispositions(step, 'pre-existing');
     const dismissed = keptDispositions(step, 'dismissed');
@@ -523,6 +531,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         ...(sections === undefined ? {} : { sections }),
         ...(fining === undefined ? {} : { fining }),
         ...(removed.length === 0 ? {} : { removed }),
+        ...(unfixed.length === 0 ? {} : { unfixed }),
         ...(gauge === undefined ? {} : { gauge }),
         ...(toFile.length === 0 ? {} : { toFile }),
         ...(dismissed.length === 0 ? {} : { dismissed }),
@@ -1097,6 +1106,43 @@ const removedChecks = (
   ].join('\n\n');
 };
 
+/**
+ * The most a body shows of the findings a nip did not fix, and of each text of one: 100 findings of
+ * 2,000 characters would pass GitHub's limit.
+ */
+const MAX_SHOWN_UNFIXED = 8_000;
+const MAX_UNFIXED_TEXT = 400;
+
+/**
+ * The review findings a nip's brewer did not fix, a line each with its place, severity and why, as
+ * many as fit. Each text is made one line and cut before `unlinked`, which then pairs the spans
+ * GitHub reads; it follows a marker of the line's own, so no text starts a heading or a list.
+ */
+const unfixedSection = (
+  stepId: string,
+  unfixed: readonly UnfixedFinding[],
+  isCommit: IsCommit,
+): string => {
+  const text = (value: string) =>
+    unlinked(
+      withoutSecrets(value, stepId, isCommit).replace(/\s+/g, ' ').slice(0, MAX_UNFIXED_TEXT),
+    );
+  const lines: string[] = [];
+  let size = 0;
+  for (const found of unfixed) {
+    const line = `- ${text(placeOf(found))} (${found.severity}): ${text(found.finding)} Not fixed: ${text(found.why)}`;
+    if (size + line.length > MAX_SHOWN_UNFIXED) break;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  const more = unfixed.length - lines.length;
+  return [
+    '## Findings not fixed',
+    lines.join('\n'),
+    ...(more === 0 ? [] : [`and ${more} more findings not fixed: the brewer's out doc lists them`]),
+  ].join('\n\n');
+};
+
 /** The most a body shows of a measurement report, which its room for the rest is kept clear of. */
 const MAX_SHOWN_MEASUREMENT = 4_000;
 
@@ -1168,6 +1214,7 @@ export const pullRequestText = ({
   const oneLine = title.replace(/\s+/g, ' ').trim();
   const written = reports.findLast(({ sections }) => sections !== undefined);
   const polish = reports.findLast(({ removed }) => removed !== undefined);
+  const nipped = reports.findLast(({ unfixed }) => unfixed !== undefined);
   const measured = reports.findLast(({ measurement }) => measurement !== undefined);
   const head = [
     // First, so a revision of it later finds and replaces it whole.
@@ -1175,6 +1222,9 @@ export const pullRequestText = ({
     ...(written?.sections === undefined
       ? []
       : [howItWorks(written.stepId, written.sections, isCommit)]),
+    ...(nipped?.unfixed === undefined
+      ? []
+      : [unfixedSection(nipped.stepId, nipped.unfixed, isCommit)]),
     ...(polish?.removed === undefined
       ? []
       : [removedChecks(polish.stepId, polish.removed, isCommit)]),

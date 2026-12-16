@@ -80,6 +80,8 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 
 Pint, which builds a change whose effect stays inside the code it changes and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
 
+Nip, for a change of the same reach that needs no separate writers and reviewers, builds it in one step, as a hand session does: its brewer writes a failing test and then the change, reviews it once in a subagent through every diff lens, fixes what it agrees with and lists in the pull request each finding it did not fix, with its reason.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md), the map of the [design pages](docs/design/)

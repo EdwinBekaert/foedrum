@@ -397,7 +397,7 @@ export const PullRequestOutDoc = outDocFrontmatter(pullRequestSections);
  * wrote any and was done; undefined for any other out doc.
  */
 export const pullRequestSectionsOf = (output: unknown): PullRequestSections | undefined => {
-  const read = PullRequestOutDoc.or(PolishingOutDoc).safeParse(output);
+  const read = PullRequestOutDoc.or(PolishingOutDoc).or(NipOutDoc).safeParse(output);
   if (!read.success || read.data.status !== 'done') return undefined;
   const { howItWorks, seeIt, beforeAfter } = read.data;
   if (howItWorks === undefined && seeIt === undefined && beforeAfter.length === 0) return undefined;
@@ -408,21 +408,43 @@ export const pullRequestSectionsOf = (output: unknown): PullRequestSections | un
   };
 };
 
-/** One finding the nip's review raised and its brewer did not fix, with one line on why. */
-export interface UnfixedFinding {
-  file?: string;
-  line?: number;
-  severity: 'major' | 'minor';
-  finding: string;
-  why: string;
-}
+/**
+ * The name of the out doc schema of a brewer that reviews its own change once and leaves some
+ * findings unfixed (`output.schema`, ADR 1877): the default Nipper's.
+ */
+export const NIP = 'nip';
+
+/** The most findings a nip lists as not fixed, and the longest line of one's text and why. */
+export const MOST_UNFIXED = 100;
+export const MAX_UNFIXED_LINE = 1_000;
+
+/** One finding a nip's review raised and its brewer did not fix, with one line on why. */
+const UnfixedFinding = z.strictObject({
+  file: lineOf(MAX_UNFIXED_LINE).exactOptional(),
+  line: z.int().positive().exactOptional(),
+  severity: z.enum(['major', 'minor']),
+  finding: lineOf(MAX_UNFIXED_LINE),
+  why: lineOf(MAX_UNFIXED_LINE),
+});
+export type UnfixedFinding = z.infer<typeof UnfixedFinding>;
+
+/**
+ * The out doc of a brewer whose schema is `nip`: the contract's, with the pull request's sections
+ * and the findings its one review raised that it did not fix. A nip that fixed every finding lists
+ * none.
+ */
+export const NipOutDoc = outDocFrontmatter({
+  ...pullRequestSections,
+  unfixed: z.array(UnfixedFinding).max(MOST_UNFIXED).default([]),
+});
 
 /**
  * The findings of an attempt's `output` that a nip brewer did not fix, each with its why, when it
  * wrote the nip out doc and was done; empty for any other out doc.
  */
-export const unfixedOf = (_output: unknown): readonly UnfixedFinding[] => {
-  throw new Error('not implemented');
+export const unfixedOf = (output: unknown): readonly UnfixedFinding[] => {
+  const read = NipOutDoc.safeParse(output);
+  return read.success && read.data.status === 'done' ? read.data.unfixed : [];
 };
 
 /**
