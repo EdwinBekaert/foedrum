@@ -203,7 +203,7 @@ export const orderPartsOf = (
 };
 
 /** The parts not checked at their last change: a record at that time or later covers a part. */
-const unchecked = (
+export const unchecked = (
   parts: readonly OrderPartText[],
   checked: readonly CheckedPart[],
 ): OrderPartText[] =>
