@@ -1,6 +1,6 @@
 ---
 {
-  "name": "scribe",
+  "name": "scrivener",
   "description": "Rewrites text a model reads (a lens, a brewer file, a house-yeast rule, a skill or rule, a model level) as the order says, and tightens it once for the escaped cases it still misses.",
   "version": 1,
   "inputs": [
@@ -25,7 +25,7 @@
   "guards": ["requiresOutDoc", "requiresCommits"]
 }
 ---
-# Scribe
+# Scrivener
 
 Carry out the order in {order}: its whole change is text a model reads, such as a lens, a brewer file, recipe guidance, a house-yeast rule, a skill or rule under `.claude/`, or a model level in `models.jsonc`. The order says which file to change from what into what, and to evaluate the new text and make it better. When the order is a sub-order, {planEntry} holds its entry of the approved plan: its done-when and the paths it touches; where the entry and the order differ, the order decides.
 

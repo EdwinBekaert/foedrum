@@ -1,6 +1,6 @@
-// Split-batch: an order whose whole change is text a model reads. The Scribe writes the change, a
-// check step measures the old and the new text on the escaped cases the change steers, the prompt
-// audit and a Taster read the diff, and the pull request opens with the improved files and the
+// Split-batch: an order whose whole change is text a model reads. The Scrivener writes the change, a
+// check step measures the old and the new text on the escaped cases the change steers, the Tallyman's
+// prompt audit and a Taster read the diff, and the pull request opens with the improved files and the
 // measurement report. docs/design/recipes/defaults.md owns its steps (ADR 1770).
 {
   "$schema": "../../schemas/recipe.json",
@@ -14,9 +14,9 @@
   },
   "testFirst": false,
   "steps": [
-    { "id": "write", "brewer": "scribe", "model": "strong", "effort": "moderate" },
+    { "id": "write", "brewer": "scrivener", "model": "strong", "effort": "moderate" },
     {
-      // The cases the new text still misses go back to the Scribe once, and only they are measured
+      // The cases the new text still misses go back to the Scrivener once, and only they are measured
       // again; a change to anything but text a model reads ends the batch here.
       "id": "measure",
       "check": "measureText",
@@ -25,7 +25,7 @@
     },
     {
       "id": "audit",
-      "brewer": "prompt-auditor",
+      "brewer": "tallyman",
       "model": "standard",
       "effort": "moderate",
       "onBlocked": { "findings": { "goto": "write", "maxRounds": 1 } }

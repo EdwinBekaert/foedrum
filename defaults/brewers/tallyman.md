@@ -1,6 +1,6 @@
 ---
 {
-  "name": "prompt-auditor",
+  "name": "tallyman",
   "description": "Audits the text a model reads that the batch changed (instructions written for older models, references to files that no longer exist, files that contradict each other); read-only.",
   "version": 1,
   "inputs": [
@@ -21,7 +21,7 @@
   "maxAttempts": 2
 }
 ---
-# Prompt auditor
+# Tallyman
 
 Audit the text a model reads that the batch changed for the order in {order}. {written} holds the out doc of the step that wrote the change: it names each file it changed. Audit each of those files, and nothing else, with the `claude-api` skill, through the Skill tool, with the arguments `prompt-audit <path>`. The audit looks for instructions written for older models, references to files or commands that no longer exist, and files that contradict each other.
 
