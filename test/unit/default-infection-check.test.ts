@@ -175,14 +175,33 @@ describe("the Microbiologist's two brewers", () => {
     assert.match(instructions, /`triage`/);
   });
 
-  it('answers duplicate only for an older order the report names, which it looks up in its worktree or says it could not check', () => {
+  it("reads the Brewery's other orders and the open pull requests of the order's repository (#1733)", () => {
+    const { brewer } = stepOf('validate');
+    const asked = (from: string) =>
+      brewer.inputs.filter((input) => input.from === from).map(({ name }) => name);
+    assert.deepEqual(asked('orders'), ['orders']);
+    assert.deepEqual(asked('open-pull-requests'), ['openPullRequests']);
+  });
+
+  it('answers duplicate only for an older order of {orders}, naming it in its evidence, or says it could not check', () => {
     const { instructions } = stepOf('validate');
     const line =
       instructions.split('\n').find((text) => text.startsWith('- `duplicate`')) ??
       assert.fail('no duplicate verdict line');
-    assert.match(line, /report names/i);
-    assert.match(line, /worktree/i);
+    assert.match(line, /\{orders\}/);
+    assert.match(line, /older/i);
+    assert.match(line, /evidence/i);
     assert.match(line, /could not check/i);
+  });
+
+  it('judges a report fixed in an open pull request from {openPullRequests} and not as fixed on main (#1733)', () => {
+    const { instructions } = stepOf('validate');
+    assert.match(instructions, /\{openPullRequests\}/);
+    const line =
+      instructions.split('\n').find((text) => /\{openPullRequests\}/.test(text)) ??
+      assert.fail('no line about {openPullRequests}');
+    assert.match(line, /open pull request/i);
+    assert.match(line, /fixed/i);
   });
 
   it('reproduces on strong at moderate effort, writing tests as the Gauger does', () => {

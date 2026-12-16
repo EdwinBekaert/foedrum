@@ -76,6 +76,7 @@ import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
 import { githubIssueMarks } from '../github/marks.ts';
+import { githubOpenPullRequests } from '../github/open-pull-requests.ts';
 import { githubOrderActivity, githubOrderApproval } from '../github/order-activity.ts';
 import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
@@ -608,6 +609,12 @@ export const wireDriver = async (
     orderComments: githubOrderComments(reads, setup.brewery, login),
     // A claimed order's comments are those its approval approved, read as the order check reads it.
     approval: githubOrderApproval(reads, approvers),
+    // The Brewery's other orders and the open pull requests of a target repository, for the brewer
+    // that judges an order against them: the parts as the order check reads them, and only the
+    // pull requests of a login in users.
+    orderParts: githubOrderParts(reads, client, { login, ...approvers }),
+    openPullRequests: githubOpenPullRequests(reads, setup.intake.users),
+    users: setup.intake.users,
     ...(opensResumed === undefined ? {} : { opensResumed }),
     // A Taster's change is read by the engine, so the Taster runs no git.
     git: shell.git,

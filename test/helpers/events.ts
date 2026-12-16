@@ -307,6 +307,7 @@ export const eventBuilders: EventBuilders = {
     batchId: 'b1',
     pullRequest,
     state: 'merged',
+    at,
     ...overrides,
   }),
   'pull_request.base_checked': (overrides) => ({
