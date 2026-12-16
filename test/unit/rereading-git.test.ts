@@ -43,10 +43,16 @@ describe('rereadingGit', () => {
     assert.equal(calls.length, 3);
   });
 
-  it('returns the timeout once it has asked a limited number of times', async () => {
+  it('asks three times in all of a call that keeps timing out, and returns the timeout', async () => {
     const { git, calls } = scripted([timedOut]);
     assert.deepEqual(await rereadingGit(git)('/clone', ['diff']), timedOut);
-    assert.ok(calls.length >= 2 && calls.length <= 10, `asked ${calls.length} times`);
+    assert.equal(calls.length, 3);
+  });
+
+  it('does not ask a fourth time, though the fourth answer would have come in time', async () => {
+    const { git, calls } = scripted([timedOut, timedOut, timedOut, answered]);
+    assert.deepEqual(await rereadingGit(git)('/clone', ['diff']), timedOut);
+    assert.equal(calls.length, 3);
   });
 
   it('asks once a call that failed for another reason', async () => {
