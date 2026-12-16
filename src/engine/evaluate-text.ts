@@ -3,8 +3,10 @@
 // the order waits for the result. On `evaluate` the text goes off the batch's branch and into an
 // issue of the recipe split-batch, which is claimed before any other waiting issue.
 
+import { isText } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { CommandLog } from './command-log.ts';
+import { withoutSecrets } from './out-doc-text.ts';
 import type { BreweryIssue, SubIssues } from './sub-issues.ts';
 
 /** One text file of the batch's change: as the base has it, and as the batch changed it. */
@@ -50,8 +52,8 @@ export interface EvaluationRequest {
 export interface EvaluationHost {
   /** Takes the text off the batch's branch and opens the evaluation issue; its number. */
   run(request: EvaluationRequest, signal?: AbortSignal): Promise<{ issue: number }>;
-  /** Whether the evaluation issue `issue` is still open. */
-  open(issue: number, signal?: AbortSignal): Promise<boolean>;
+  /** Whether the order of batch `batchId` still waits for the evaluation issue `issue`. */
+  open(batchId: string, issue: number, signal?: AbortSignal): Promise<boolean>;
 }
 
 /** What `evaluateText` acts on. Every call stops when `signal` aborts. */
@@ -75,20 +77,141 @@ export interface EvaluateInput {
   wait: boolean;
 }
 
+/** The label that sends an issue to the recipe split-batch. */
+const LABEL = 'recipe:split-batch';
+
+/** The most files a question names, and the longest name of one: the question stays one bounded line. */
+const MOST_NAMED = 5;
+const MAX_NAME = 200;
+const TITLE_MAX = 256;
+/** What an issue body may hold is 65,536 characters; the marker the caller adds comes after. */
+const BODY_MAX = 60_000;
+/** The least of each text, old and new, that a cut file shows; with less the file is only named. */
+const MIN_SHOWN = 400;
+const CUT = '*The text is cut: it is too long for an issue. The batch’s commits keep all of it.*';
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+const clean = (text: string): string => withoutSecrets(text, '', () => false);
+
+const named = (files: readonly string[]): string => {
+  const shown = files
+    .slice(0, MOST_NAMED)
+    .map((file) => oneLine(file).slice(0, MAX_NAME))
+    .join(', ');
+  const more = files.length - MOST_NAMED;
+  return clean(`${files.length} files: ${shown}${more > 0 ? ` and ${more} more` : ''}`);
+};
+
+const questionsOf = (textFiles: readonly string[]): [Question, Question] => [
+  {
+    q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.`,
+    options: ['evaluate', 'no'],
+    recommended: 'evaluate',
+    whyBlocking:
+      'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
+  },
+  {
+    q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
+    options: ['yes', 'no'],
+    recommended: 'yes',
+    whyBlocking:
+      'Foedrum marks this order as blocked by the new issue when it waits, and goes on at once when it does not.',
+  },
+];
+
 /**
  * What the action does for a change of `changed` files and the `answers` the person gave to the
  * questions of the same files, or none.
  */
 export const evaluateStep = (
-  _changed: readonly string[],
-  _answers: readonly StopAnswer[] | undefined,
+  changed: readonly string[],
+  answers: readonly StopAnswer[] | undefined,
 ): EvaluateStep => {
-  throw new Error('not implemented');
+  const textFiles = changed.filter(isText);
+  if (textFiles.length === 0 || textFiles.length === changed.length) return { kind: 'proceed' };
+  const questions = questionsOf(textFiles);
+  const [evaluate, wait] = questions;
+  const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
+  const waits = answered(wait);
+  if (answered(evaluate) === 'no') return { kind: 'proceed' };
+  if (answered(evaluate) === 'evaluate' && (waits === 'yes' || waits === 'no')) {
+    return { kind: 'evaluate', wait: waits === 'yes', textFiles };
+  }
+  return { kind: 'ask', questions };
+};
+
+const longestRun = (text: string): number =>
+  [...text.matchAll(/`+/g)].reduce((most, [run]) => Math.max(most, run.length), 0);
+
+/** `text` in a block of its own that no fence inside it can end. */
+const fenced = (text: string): string => {
+  const fence = '`'.repeat(Math.max(3, longestRun(text) + 1));
+  return `${fence}\n${text}\n${fence}`;
+};
+
+/** A path as inline code, whatever backticks it holds. */
+const spanOf = (path: string): string => {
+  const mark = '`'.repeat(longestRun(path) + 1);
+  return `${mark} ${path} ${mark}`;
+};
+
+const headingOf = ({ path, old }: TextChange): string =>
+  `## ${spanOf(clean(oneLine(path)))}${old === undefined ? ' (new file)' : ''}`;
+
+/**
+ * The old and the new text of `change` within `room` characters, each cut to a quarter of it when
+ * long; none when even that is too little to show.
+ */
+const textOf = ({ old, new: now }: TextChange, room: number): { text: string; cut: boolean } => {
+  const blocks = (before: string | undefined, after: string): string =>
+    [
+      ...(before === undefined ? [] : ['Old text:', fenced(before)]),
+      'New text:',
+      fenced(after),
+    ].join('\n\n');
+  const [before, after] = [old === undefined ? undefined : clean(old), clean(now)];
+  const whole = blocks(before, after);
+  if (whole.length <= room) return { text: whole, cut: false };
+  const quarter = Math.floor(room / 4);
+  // The fences grow with a run of backticks in the text, so the cut text may still not fit.
+  const cut = quarter < MIN_SHOWN ? '' : blocks(before?.slice(0, quarter), after.slice(0, quarter));
+  return { text: cut.length <= room ? cut : '', cut: true };
 };
 
 /** The issue that asks to change each file into its new text, evaluate it and make it better. */
-export const evaluationOf = (_changes: readonly TextChange[], _original: number): Evaluation => {
-  throw new Error('not implemented');
+export const evaluationOf = (changes: readonly TextChange[], original: number): Evaluation => {
+  const [only] = changes;
+  const title = clean(
+    changes.length === 1 && only !== undefined
+      ? `Evaluate the text of ${oneLine(only.path).slice(0, MAX_NAME)}`
+      : `Evaluate ${changes.length} changes to text a model reads`,
+  ).slice(0, TITLE_MAX);
+  const intro = `The batch of order #${original} changed text a model reads and also code (ADR 1896). Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.`;
+  // Every file is named while its heading fits; what is left is shared out by the files after it.
+  let used = intro.length + 200;
+  const shown: { change: TextChange; heading: string }[] = [];
+  for (const change of changes) {
+    const heading = headingOf(change);
+    if (used + heading.length + 2 > BODY_MAX) break;
+    used += heading.length + 2;
+    shown.push({ change, heading });
+  }
+  let room = BODY_MAX - used;
+  let anyCut = false;
+  const sections = shown.map(({ change, heading }, at) => {
+    const { text, cut } = textOf(change, Math.floor(room / (shown.length - at)));
+    room -= text.length + 2;
+    anyCut ||= cut;
+    return text === '' ? heading : `${heading}\n\n${text}`;
+  });
+  const hidden = changes.length - shown.length;
+  const body = [
+    intro,
+    ...sections,
+    ...(hidden > 0 ? [`…and ${hidden} more files, which do not fit in an issue.`] : []),
+    ...(anyCut ? [CUT] : []),
+  ].join('\n\n');
+  return { title, body, labels: [LABEL] };
 };
 
 /**
@@ -97,17 +220,52 @@ export const evaluationOf = (_changes: readonly TextChange[], _original: number)
  * blocked by it.
  */
 export const evaluateText = async (
-  _deps: EvaluateDeps,
-  _input: EvaluateInput,
-  _signal?: AbortSignal,
+  deps: EvaluateDeps,
+  input: EvaluateInput,
+  signal?: AbortSignal,
 ): Promise<{ issue: BreweryIssue }> => {
-  throw new Error('not implemented');
+  const { issues, restore, log, now } = deps;
+  const { original, marker, changes, wait } = input;
+  const found = await issues.findIssue(marker, signal);
+  const issue =
+    found ??
+    (await (async () => {
+      const { title, body, labels } = evaluationOf(changes, original);
+      return issues.openIssue(title, `${body}\n\n${marker}`, labels, signal);
+    })());
+  // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.
+  log.issue(
+    {
+      kind: 'rank',
+      order: { issue: issue.number },
+      place: { kind: 'first' },
+      by: 'foedrum',
+      via: 'terminal',
+      why: `the text of order #${original} to evaluate (ADR 1896)`,
+    },
+    now(),
+  );
+  await restore(
+    changes.map(({ path }) => path),
+    signal,
+  );
+  if (wait) {
+    const holds = async () =>
+      (await issues.blockedBy(original, signal)).some(({ number }) => number === issue.number);
+    if (!(await holds())) {
+      try {
+        await issues.addBlockedBy(original, issue.id, signal);
+      } catch (error) {
+        // A repeat of the add is refused, and the list shows the block.
+        if (!(await holds())) throw error;
+      }
+    }
+  }
+  return { issue };
 };
 
 /** Whether the original still waits: the evaluation issue is among its blockers and open. */
 export const evaluationHolds = (
-  _blockers: readonly { number: number; state: 'open' | 'closed' }[],
-  _evaluation: number,
-): boolean => {
-  throw new Error('not implemented');
-};
+  blockers: readonly { number: number; state: 'open' | 'closed' }[],
+  evaluation: number,
+): boolean => blockers.some(({ number, state }) => number === evaluation && state === 'open');
