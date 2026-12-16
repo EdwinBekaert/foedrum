@@ -36,7 +36,7 @@ export interface TextComparisonCall {
 export type TextComparison = (call: TextComparisonCall) => Promise<readonly TextRun[]>;
 
 /** The defects found in each run of one version, all measured cases together. */
-export interface FoundPerRun {
+interface FoundPerRun {
   /** The defects found in run 1, 2, … of the version. */
   perRun: readonly number[];
   lowest: number;
@@ -63,14 +63,14 @@ export interface MeasuredText {
 }
 
 /** What measuring a change ends with. */
-export type TextMeasuring =
+type TextMeasuring =
   | MeasuredText
   /** The change steers no escaped case, so there is nothing to measure. */
   | { kind: 'skipped'; reason: string }
   /** The change touches a file that is not text a model reads: the batch stops before its pull request. */
   | { kind: 'stopped'; outside: readonly string[]; reason: string };
 
-export interface TextMeasureInput {
+interface TextMeasureInput {
   /** The files the batch changed, as git writes them: relative to the root, with `/`. */
   changed: readonly string[];
   /** The key of every escaped case, by the case's name. */
@@ -219,7 +219,7 @@ export const measureText = async (
   );
 };
 
-export interface TextMeasureDeps {
+interface TextMeasureDeps {
   /** The files the batch changed, as git writes them. */
   changed: () => Promise<readonly string[]>;
   /** The key of every escaped case, by the case's name. */

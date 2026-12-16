@@ -52,7 +52,7 @@ export const nodeFiles: TextFiles = {
   },
 };
 
-export interface TextComparisonOptions {
+interface TextComparisonOptions {
   /** Starts the comparison's script, on the machine's claude login: no sandbox. */
   exec: ExecProcess;
   git: Git;
