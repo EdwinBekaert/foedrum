@@ -93,6 +93,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'dry-hop brew',
       'infection-check brew',
       'mash mash',
+      'nip brew',
       'pint brew',
       'split-batch brew',
     ]);
@@ -106,6 +107,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'deep-brew',
       'dry-hop',
       'infection-check',
+      'nip',
       'pint',
       'split-batch',
     ]);
@@ -113,6 +115,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'deep-brew',
       'dry-hop',
       'infection-check',
+      'nip',
       'pint',
       'split-batch',
     ]);
