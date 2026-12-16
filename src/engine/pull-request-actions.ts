@@ -17,6 +17,7 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import type { EvaluationHost } from './evaluate-text.ts';
 import type { Batch, State } from './fold.ts';
 import { type FileAt, lookOf } from './look-before-merging.ts';
 import { matchesWithDots } from './path-globs.ts';
@@ -175,6 +176,11 @@ export interface PullRequestActionsOptions {
    * recipe cannot tell.
    */
   writerOf?: (recipe: string) => string | undefined;
+  /**
+   * What a change of text a model reads and code is evaluated with (ADR 1896): without it the
+   * Brewery cannot take the text off a branch, so such a change is not stopped.
+   */
+  evaluation?: EvaluationHost;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies. */
