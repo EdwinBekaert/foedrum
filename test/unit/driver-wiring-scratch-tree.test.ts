@@ -101,6 +101,9 @@ describe('wireDriver: the scratch tree maker', () => {
       '',
     ].join('\n');
     const reading: Git = (_cwd, args) => {
+      if (args[0] === 'cat-file' && args.includes(`${roundTip}:src/add.mjs`)) {
+        return Promise.resolve(answer(code));
+      }
       const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
       if (startRead !== undefined) {
         return Promise.resolve(
@@ -198,7 +201,13 @@ describe('wireDriver: the scratch tree maker', () => {
         ...attemptStartedAt('gauge', 2, roundStart, {
           route: { from: 'mutants', why: 'findings' },
         }).map(ofBatch),
-        eventBuilders['step.scheduled']({ batchId, stepId: 'red', attempt: 1, deadlineAt }),
+        // Far ahead of the system clock the red proof reads, so its survivor runs may start.
+        eventBuilders['step.scheduled']({
+          batchId,
+          stepId: 'red',
+          attempt: 1,
+          deadlineAt: '2999-01-01T00:00:00.000Z',
+        }),
       ];
       f.store.withTransaction((tx) => {
         for (const event of events) tx.append(event);
@@ -260,6 +269,7 @@ describe('wireDriver: the scratch tree maker', () => {
         .flatMap(({ event }) =>
           event.type === 'step.finished' && event.stepId === 'red' ? [event.outcome] : [],
         );
+      assert.deepEqual(ended, [{ kind: 'succeeded', output: { shownBy: ['adds negatives'] } }]);
       assert.deepEqual(asked, ['acme/api']);
       assert.deepEqual(opened, [roundTip]);
       assert.deepEqual(ended, [{ kind: 'succeeded', output: { shownBy: ['adds negatives'] } }]);

@@ -11,7 +11,12 @@ import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
-import type { GravityReading, MutantRecord, WorktreeRef } from '../schemas/events.ts';
+import {
+  type GravityReading,
+  MAX_MUTANT_TEXT,
+  type MutantRecord,
+  type WorktreeRef,
+} from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -20,6 +25,7 @@ import type { CheckRunnerOptions, TestRun, TreeIn } from './check-runner.ts';
 import {
   blocked,
   commandLine,
+  keptName,
   listable,
   NO_CHECKS,
   type PlannedCheck,
@@ -38,7 +44,7 @@ import {
   type ModuleReports,
   type ReportFiles,
 } from './module-reports.ts';
-import { lineEdit, runInTree } from './mutant-run.ts';
+import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runBudget, runInTree } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
@@ -97,6 +103,8 @@ export interface MappedProof {
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
   extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'> {
+  /** Default the system clock. */
+  clock?: () => Date;
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
@@ -170,8 +178,18 @@ type StartedRound = {
 const MOST_NAMED_SURVIVORS = 5;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
-  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare, scratch } =
-    options;
+  const {
+    git,
+    clone,
+    clock = () => new Date(),
+    platform,
+    reports,
+    testReportsOf,
+    readingIn,
+    runCheck,
+    prepare,
+    scratch,
+  } = options;
 
   /**
    * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
@@ -263,8 +281,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The names among `added` that fail when a survivor's edit is applied in a scratch tree of the
-   * worktree's commit, over all `survivors`. A survivor recorded with no edit, a scratch tree that
-   * cannot be made or a run that did not finish kills nothing.
+   * worktree's commit, over all `survivors`, and the survivors no run could judge. A survivor
+   * recorded with no edit, a scratch tree that cannot be made or a run that did not finish kills
+   * nothing. A run ends by its own limit, three times the round's own run, as a mutant's does in
+   * Brett's: it kills, and no report says which test hung, so it kills every new test.
    */
   const killedSurvivors = async (
     survivors: readonly MutantRecord[],
@@ -275,24 +295,54 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       deadlineAt,
       testFiles,
       signal,
-    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal },
-  ): Promise<string[]> => {
-    if (scratch === undefined) return [];
+      ownRunMs,
+    }: { deadlineAt: string; testFiles: readonly string[]; signal: AbortSignal; ownRunMs: number },
+  ): Promise<{ killing: string[]; unjudged: string[] }> => {
+    const killing = new Set<string>();
+    const unjudged: string[] = [];
+    if (scratch === undefined) return { killing: [], unjudged };
     const { tree, testRun } = scratch;
     const { repo, commit } = worktree;
-    const killing = new Set<string>();
-    for (const { file, line, original, replacement } of survivors) {
+    // No run starts after the step's last start, so the attempt ends by its deadline.
+    const lastEnd = Date.parse(deadlineAt) - DEADLINE_MARGIN_MS;
+    const budget = runBudget(ownRunMs);
+    for (const survivor of survivors) {
+      const { file, line, original, replacement } = survivor;
       if (original === undefined || replacement === undefined) continue;
-      const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+      const left = (why: string) =>
+        unjudged.push(keptName(`${survivorText(survivor)}: ${why}`, MAX_MUTANT_TEXT));
       const edit = lineEdit({ file, line, original, replacement });
-      const run = await runInTree(where, Date.parse(deadlineAt), edit, testFiles);
+      // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past the
+      // cut no longer matches: that is no verdict of the tests, and no run is spent on it.
+      const text = await readBlob(git, clone(repo), commit, file, signal);
+      if ('content' in text) {
+        try {
+          edit.rewrite(text.content);
+        } catch (error) {
+          left(`its edit cannot be applied again: ${messageOf(error)}`);
+          continue;
+        }
+      }
+      const now = clock().getTime();
+      if (now >= lastEnd) {
+        left("the step's deadline came before it could run");
+        continue;
+      }
+      const until = Math.min(lastEnd, now + budget);
+      const where = { scratch: tree(repo), testRun, repo, commit, modules, signal };
+      const run = await runInTree(where, until, edit, testFiles);
       if (run.kind !== 'ran') continue;
+      if (run.reading.result === 'killed' && run.reading.killed === 'timed-out') {
+        if (until < lastEnd) for (const name of added) killing.add(name);
+        else left("the step's deadline came before its run ended");
+        continue;
+      }
       for (const { tests } of run.reports) {
         for (const { name, result } of tests)
           if (result === 'failed' && added.includes(name)) killing.add(name);
       }
     }
-    return [...killing];
+    return { killing: [...killing], unjudged };
   };
 
   /**
@@ -332,10 +382,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       );
       return before.length === 0 ? end : { ...end, readings: before };
     }
+    const ownStart = clock().getTime();
     const reading =
       check === undefined
         ? undefined
         : readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
+    const ownRunMs = clock().getTime() - ownStart;
     const readings = reading === undefined ? [...before] : [...before, reading];
     // A check that did not exit read no report: it ends as any check does.
     if (reading !== undefined && reading.result !== 'exited') {
@@ -444,20 +496,29 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const survivors = sentBack?.survivors ?? [];
     // Each new test of a round sent back for survivors passes on the round's code, so a failing test
     // leaves nothing to run the survivors for: the verdict refuses the round.
-    const kills: RoundKills | undefined =
-      added.length === 0 || survivors.length === 0
-        ? undefined
-        : {
-            added,
-            killing: judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
-              ? []
-              : await killedSurvivors(survivors, added, worktree, modules, {
-                  deadlineAt,
-                  testFiles,
-                  signal,
-                }),
-            survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
-          };
+    let kills: RoundKills | undefined;
+    if (added.length > 0 && survivors.length > 0) {
+      const found = judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
+        ? { killing: [], unjudged: [] }
+        : await killedSurvivors(survivors, added, worktree, modules, {
+            deadlineAt,
+            testFiles,
+            signal,
+            ownRunMs,
+          });
+      // A survivor no run could judge may be the one a new test kills, so the round is not refused.
+      if (found.killing.length === 0 && found.unjudged.length > 0) {
+        const named = found.unjudged.slice(0, MOST_NAMED_SURVIVORS).join('; ');
+        return stuck(
+          `no new test fails on a surviving mutant, and some could not be judged: ${named}`,
+        );
+      }
+      kills = {
+        added,
+        killing: found.killing,
+        survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
+      };
+    }
     const started =
       sentBack === undefined
         ? undefined

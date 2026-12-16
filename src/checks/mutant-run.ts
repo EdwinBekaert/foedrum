@@ -68,6 +68,10 @@ export const DEADLINE_MARGIN_MS = 60_000;
 const RUN_FACTOR = 3;
 const LEAST_RUN_MS = 60_000;
 
+/** How long a mutant's run may take when the unmutated run of its files took `unmutatedMs`. */
+export const runBudget = (unmutatedMs: number): number =>
+  Math.max(LEAST_RUN_MS, RUN_FACTOR * unmutatedMs);
+
 /** As much of a changed file as a diff may hold, and how long git may take to read it. */
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const READ_MS = 10_000;
@@ -273,7 +277,7 @@ export const unmutatedRuns = (
     if (known !== undefined) return known;
     const started = clock().getTime();
     const ran = started < lastEnd ? await run(files) : undefined;
-    const budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
+    const budget = runBudget(clock().getTime() - started);
     const found = { run: ran, budget };
     unmutated.set(key, found);
     if (ran?.kind === 'ran' && ran.files === undefined) wholeCheck = found;
