@@ -33,10 +33,12 @@ import {
 import { openWorktreeMerge } from '../workspace/base-merge-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, fetchBehind } from '../workspace/checkout-behind.ts';
+import { asked } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
+import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import type { ServeShell } from './serve.ts';
-import type { ServeSetup } from './serve-config.ts';
+import type { ServeRepository, ServeSetup } from './serve-config.ts';
 
 export interface ServeShellOptions {
   /** The Brewery's checkout: the state branch's clone. */
@@ -125,6 +127,38 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   // A check step's command lines and those before a brewer's end run in the same OS sandbox
   // (ADR 0381).
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
+  // The worktrees and the push of a repository's learning branches, in the clone its attempt
+  // worktrees use. A managed clone is made when the first branch opens, once (docs/design/engine/drivers.md).
+  const learningOf = (
+    repository: Pick<ServeRepository, 'repo' | 'source' | 'clone'>,
+    base: string,
+  ) => {
+    const { repo, source, clone: reference } = repository;
+    const clone = worktreeClonePath(workRoot, repository);
+    const own = ownRemote(workRoot, repo);
+    const ready = asked(async () => {
+      if (source === 'managed') {
+        await ensureManagedClone({
+          git,
+          workRoot,
+          repo,
+          url: own.url,
+          ...(reference === undefined ? {} : { reference }),
+        });
+      }
+    });
+    const worktree = openLearningWorktrees({ git, workRoot, repo, clone, own, base });
+    return {
+      worktree: {
+        ...worktree,
+        open: async (branch: string, signal?: AbortSignal) => {
+          await ready(signal);
+          return worktree.open(branch, signal);
+        },
+      },
+      push: openBranchPush({ git, clone, own }),
+    };
+  };
   return {
     out,
     // Ctrl+C, a kill, a closed terminal, Ctrl+Break: each stops the runs through the driver, whose
@@ -187,6 +221,14 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
         clone: worktreeClonePath(workRoot, repository),
         own: ownRemote(workRoot, repository.repo),
       }),
+    // The Brewery's clone is a managed one beside the target clones, and its base is main.
+    learning: {
+      brewery: () => ({
+        base: 'main',
+        ...learningOf({ repo: setup.brewery, source: 'managed' }, 'origin/main'),
+      }),
+      repository: (repository) => learningOf(repository, repository.base),
+    },
     // In a git directory of its own with the clone's objects, as the base fetch.
     mergeTree: (repository) =>
       openMergeTree({
