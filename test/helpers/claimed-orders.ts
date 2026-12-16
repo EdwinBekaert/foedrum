@@ -39,6 +39,20 @@ export const issueChecked = (batchId: string, at: string): Event => ({
 export const cancelledAt = (batchId: string, at: string): Event =>
   eventBuilders['batch.cancelled']({ batchId, at });
 
+/**
+ * A person closed the report `batchId` by its verdict: it was Stuck asking at `stuckAt`, and is on
+ * tap with no pull request.
+ */
+export const closedByVerdict = (batchId: string, stuckAt: string): Event[] => [
+  eventBuilders['batch.stuck']({ batchId, at: stuckAt }),
+  eventBuilders['batch.resumed']({
+    batchId,
+    action: 'answer',
+    closed: { verdict: 'not_a_bug', evidence: ['Not a bug'] },
+  }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [] }),
+];
+
 /** `batchId` is on tap with `pullRequests`. */
 export const onTap = (batchId: string, ...pullRequests: string[]): Event =>
   eventBuilders['batch.on_tap']({ batchId, pullRequests });

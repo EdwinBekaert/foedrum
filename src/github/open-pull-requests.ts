@@ -1,11 +1,12 @@
 // The open pull requests of a target repository, untrusted: those opened by a login in `users`,
-// newest first, each with the files it changes and their patches, for the `open-pull-requests`
-// input of a brewer.
+// newest first, each with the first page of the files it changes and their patches, for the
+// `open-pull-requests` input of a brewer.
 
 import { same } from '../engine/issue-claims.ts';
 import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
 import { GitHubListedPullRequest, GitHubPullRequestFile } from '../schemas/github.ts';
-import { checked, repoPath } from './answers.ts';
+import { z } from '../schemas/zod.ts';
+import { checked, refused, repoPath } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 /**
@@ -29,11 +30,10 @@ export const githubOpenPullRequests =
     const found: OpenPullRequest[] = [];
     for (const { listed, by } of opened) {
       const files = `the files of the pull request ${repo}#${listed.number}`;
-      const changes = await reads.pages(
-        `${path}/${listed.number}/files?per_page=${pageSize}`,
-        files,
-        signal,
-      );
+      // The first page only: the input cuts a pull request's paths and patches to 4 KiB.
+      const answer = await reads.get(`${path}/${listed.number}/files?per_page=${pageSize}`, signal);
+      if (answer.status !== 200) throw refused(answer.status, answer.body, files);
+      const changes = checked(z.array(GitHubPullRequestFile), answer.body, files);
       found.push({
         number: listed.number,
         url: listed.html_url,
@@ -41,10 +41,9 @@ export const githubOpenPullRequests =
         branch: listed.head.ref,
         by,
         body: listed.body ?? '',
-        files: changes.map((change) => {
-          const { filename, patch } = checked(GitHubPullRequestFile, change, files);
-          return patch === undefined ? { path: filename } : { path: filename, patch };
-        }),
+        files: changes.map(({ filename, patch }) =>
+          patch === undefined ? { path: filename } : { path: filename, patch },
+        ),
       });
     }
     return found;

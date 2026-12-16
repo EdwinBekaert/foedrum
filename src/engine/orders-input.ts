@@ -2,7 +2,7 @@
 // claimed orders of the same target repository, built from the fold and the live text of each
 // target issue that passed the sanitize check (ADR 1729), with no model.
 
-import { bounded } from '../brewers/input-text.ts';
+import { bounded, indented } from '../brewers/input-text.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -25,9 +25,15 @@ const ORDER_ENDED_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** When `batch` ended: a cancel's time, or its latest pull request's end. */
+/** A report a person closed by its verdict is on tap with no pull request, which `batchEnded` never counts. */
+const closedByVerdict = (batch: Batch): boolean =>
+  batch.lane.kind === 'on_tap' && batch.closed !== undefined;
+
+/** When `batch` ended: the time it last stopped, for a cancel or a closed report, else its latest pull request's end. */
 const endedAt = (batch: Batch): string | undefined =>
-  batch.lane.kind === 'cancelled' ? batch.stoppedAt : batch.pullRequestEndedAt;
+  batch.lane.kind === 'cancelled' || closedByVerdict(batch)
+    ? batch.stoppedAt
+    : batch.pullRequestEndedAt;
 
 /**
  * The latest batch of each other claimed target issue of `batch`'s repository that is live or
@@ -45,7 +51,7 @@ export const ordersListed = (state: State, batch: Batch, now: number): readonly 
     }
   }
   return [...latest.values()].filter((order) => {
-    if (!batchEnded(order)) return true;
+    if (!batchEnded(order) && !closedByVerdict(order)) return true;
     const at = endedAt(order);
     return at !== undefined && now - Date.parse(at) <= ORDER_ENDED_DAYS * DAY_MS;
   });
@@ -89,7 +95,7 @@ export const ordersInput = (
     return [
       ...lines,
       `  Title: ${text.slice(0, 1).join('')}`,
-      `  Body:\n${bounded(text.slice(1).join('\n'), MAX_ORDER_BODY_BYTES, 'order body')}`,
+      `  Body:\n${indented(bounded(text.slice(1).join('\n'), MAX_ORDER_BODY_BYTES, 'order body'))}`,
     ].join('\n');
   });
   const heading = `The Brewery's other orders of ${repo}, older ones first:`;

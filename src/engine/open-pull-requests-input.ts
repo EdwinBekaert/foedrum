@@ -2,7 +2,7 @@
 // open pull requests of the order's target repository opened by a login in `users`, built from what
 // the host listed and the fold, with no model.
 
-import { bounded } from '../brewers/input-text.ts';
+import { bounded, indented } from '../brewers/input-text.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -71,8 +71,8 @@ export const openPullRequestsInput = (
       return [
         `- Pull request #${number} (${url})${issue === undefined ? '' : `, Brewery issue #${issue}`}, by ${by}, branch ${branch}`,
         `  Title: ${title}`,
-        `  Body:\n${bounded(body, MAX_PULL_REQUEST_BODY_BYTES, 'pull request body')}`,
-        `  Paths and patches:\n${bounded(changes, MAX_PULL_REQUEST_PATCH_BYTES, 'pull request changes')}`,
+        `  Body:\n${indented(bounded(body, MAX_PULL_REQUEST_BODY_BYTES, 'pull request body'))}`,
+        `  Paths and patches:\n${indented(bounded(changes, MAX_PULL_REQUEST_PATCH_BYTES, 'pull request changes'))}`,
       ].join('\n');
     });
   const heading = `The open pull requests of ${repo} opened by a login in the Brewery's users, newest first:`;

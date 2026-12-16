@@ -14,6 +14,7 @@ import {
   breweryOrder,
   cancelledAt,
   claimed,
+  closedByVerdict,
   issueChecked,
   onTap,
 } from '../helpers/claimed-orders.ts';
@@ -91,6 +92,28 @@ describe('ordersListed: which orders the list holds', () => {
     assert.deepEqual(
       listed.map(({ id }) => id),
       ['web-8'],
+    );
+  });
+
+  it('counts a report a person closed by its verdict as ended, by when it last stopped', () => {
+    const events = [
+      ...around,
+      ...closedByVerdict('web-8', daysAgo(29)),
+      ...closedByVerdict('web-9', daysAgo(31)),
+    ];
+    const listed = ordersListed(stateOf(events), batchOf(events, 'web-7'), now);
+    assert.deepEqual(
+      listed.map(({ id }) => id),
+      ['web-8'],
+    );
+  });
+
+  it('keeps an order on tap with no pull request that no verdict closed', () => {
+    const events = [...around, onTap('web-8')];
+    const listed = ordersListed(stateOf(events), batchOf(events, 'web-7'), now);
+    assert.deepEqual(
+      listed.map(({ id }) => id),
+      ['web-8', 'web-9'],
     );
   });
 
