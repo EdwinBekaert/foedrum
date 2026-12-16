@@ -9,7 +9,7 @@ import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { isCommitSha } from '../schemas/store.ts';
 import { repoFolder } from './attempt-worktrees.ts';
-import { FETCH_TIMEOUT_MS } from './attempt-worktrees-git.ts';
+import { FETCH_ARGS, FETCH_TIMEOUT_MS } from './attempt-worktrees-git.ts';
 import { foedrumBranch } from './branch-push-git.ts';
 import { aborts, fullSha, gitOutput, inClone, type OwnRemote } from './clone-git.ts';
 import type { Git } from './git.ts';
@@ -53,12 +53,10 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
   };
   // At the tip the remote holds for the branch, else at the base's, as the fetch just left them.
   const add = async (branch: string, signal?: AbortSignal): Promise<string> => {
-    await gitOutput(
-      git,
-      clone,
-      ['fetch', '--quiet', '--prune', '--no-auto-maintenance', '--no-recurse-submodules', REMOTE],
-      { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS },
-    );
+    await gitOutput(git, clone, [...FETCH_ARGS, REMOTE], {
+      ...aborts(signal),
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
     const tip =
       (await tipOf(`refs/remotes/${REMOTE}/${branch}`, signal)) ?? (await tipOf(base, signal));
     if (tip === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
