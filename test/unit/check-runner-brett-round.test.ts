@@ -59,6 +59,10 @@ const killedMultiply: MutantRecord = {
   verdict: { kind: 'killed', by: 'adds two numbers' },
   durationMs: 0,
 };
+const survivedMultiply: MutantRecord = {
+  ...killedMultiply,
+  verdict: { kind: 'survived' },
+};
 /** A survivor recorded with the line it replaced but not the line it became. */
 const survivedWithoutReplacement: MutantRecord = {
   file: 'src/add.mjs',
@@ -253,6 +257,10 @@ const setup = ({
   opened = [] as Opened[],
   /** Whether the first round's test file declares its test at the round's start, as it does. */
   declaresFirstTest = false,
+  /** A text of the mutated file for which the scratch tree cannot be made. */
+  unmakable = undefined as string | undefined,
+  /** Whether the attempt is stopped when a tree holding a survivor's edit is opened. */
+  stopOnEdit = false,
 } = {}): Promise<AttemptEnd> => {
   const reading: Git = (_cwd, args) => {
     if (declaresFirstTest && args.includes(`${roundStart}:test/add.test.mjs`)) {
@@ -287,6 +295,7 @@ const setup = ({
   };
   // The text of the mutated file in each scratch tree, by the tree's folder.
   const trees = new Map<string, string>();
+  let stop: (() => void) | undefined;
   const scratch: CommitTree = async (commit, use, options = {}) => {
     const path = `/scratch/${trees.size + 1}`;
     let content = code;
@@ -298,6 +307,10 @@ const setup = ({
       trees.set(path, content);
       opened.push({ commit, file: options.edit?.file, content });
     }
+    if (unmakable !== undefined && content.includes(unmakable)) {
+      throw new Error('the scratch tree could not be made');
+    }
+    if (stopOnEdit && options.edit !== undefined) stop?.();
     return use(path);
   };
   const tapIn = (folder: string): string => {
@@ -346,9 +359,19 @@ const setup = ({
     cellarman: (_recipe, stepId) => stepId === 'implement',
     tree: tree ?? (() => scratch),
   });
-  return runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } })
-    .ended;
+  const started = runner.start({
+    ref,
+    limits: { outDoc: { file: 'out.md', schema: undefined as never } },
+  });
+  stop = started.stop;
+  return started.ended;
 };
+
+/** The trees opened with a survivor's edit, and those opened without one, as the unmutated run is. */
+const editedIn = (opened: readonly Opened[]): Opened[] =>
+  opened.filter(({ file }) => file !== undefined);
+const plainIn = (opened: readonly Opened[]): Opened[] =>
+  opened.filter(({ file }) => file === undefined);
 
 const failedWith = (reason: string) => ({ kind: 'failed', retryable: false, reason });
 const refusal =
@@ -371,13 +394,24 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
   it("applies each survivor's one-line edit in a scratch tree of the round's tip, and no killed mutant's", async () => {
     const opened: Opened[] = [];
     await setup({ mutants: [killedMultiply, survivedAdd], opened });
-    assert.equal(opened.length, 1, JSON.stringify(opened));
-    assert.equal(opened[0]?.commit, roundTip);
-    assert.equal(opened[0]?.file, 'src/add.mjs');
+    const edited = editedIn(opened);
+    assert.equal(edited.length, 1, JSON.stringify(opened));
+    assert.equal(edited[0]?.commit, roundTip);
+    assert.equal(edited[0]?.file, 'src/add.mjs');
     assert.equal(
-      opened[0]?.content,
+      edited[0]?.content,
       code.replace('export const add = (a, b) => a + b;', 'export const add = (a, b) => a - b;'),
     );
+  });
+
+  it("makes one unmutated run of the round's tip to time the survivors by, however many survivors there are", async () => {
+    const opened: Opened[] = [];
+    await setup({ mutants: [survivedAdd, survivedClamp], opened });
+    const plain = plainIn(opened);
+    assert.equal(plain.length, 1, JSON.stringify(opened));
+    assert.equal(plain[0]?.commit, roundTip);
+    assert.equal(plain[0]?.content, code);
+    assert.equal(editedIn(opened).length, 2, JSON.stringify(opened));
   });
 
   it('reports a new test that kills no mutant, and proves the round while another new test kills one', async () => {
@@ -405,7 +439,11 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     const opened: Opened[] = [];
     const end = await setup({ mutants: [survivedAdd, survivedClamp], opened });
     assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
-    assert.equal(opened.length, 2, 'every survivor is run, so a test that kills none is known');
+    assert.equal(
+      editedIn(opened).length,
+      2,
+      'every survivor is run, so a test that kills none is known',
+    );
   });
 
   it('stops with the survivors named when no new test kills any', async () => {
@@ -464,16 +502,41 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     assert.deepEqual(verdict.killsNoMutant ?? [], []);
   });
 
-  it('stops, naming the survivors, when no scratch tree can be made', async () => {
+  it('leaves a survivor unjudged, with its reason, when no scratch tree can be made, and does not refuse the round', async () => {
     const end = await setup({
       tree: () => async () => {
         throw new Error('the scratch tree could not be made');
       },
     });
-    assert.equal(end.ending.kind, 'failed');
-    if (end.ending.kind !== 'failed') return;
-    assert.match(end.ending.reason, /^the red proof of step gauge failed: /);
-    assert.match(end.ending.reason, /add subtracts/);
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add subtracts/);
+    assert.match(end.ending.summary, /the scratch tree could not be made/);
+  });
+
+  it('stops, naming the survivor, when its run did not run and no new test kills another', async () => {
+    const end = await setup({ mutants: [survivedMultiply], unmakable: 'a * b' });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add multiplies/);
+    assert.match(end.ending.summary, /the scratch tree could not be made/);
+  });
+
+  it('proves the round by the survivor a new test kills when the run of another did not run: regression test', async () => {
+    const end = await setup({ mutants: [survivedMultiply, survivedAdd], unmakable: 'a * b' });
+    assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
+  });
+
+  it('ends cancelled, proving nothing, when the attempt is stopped during the only survivor run', async () => {
+    const end = await setup({ stopOnEdit: true });
+    assert.equal(end.ending.kind, 'cancelled', JSON.stringify(end.ending));
+  });
+
+  it('runs no further survivor once the attempt is stopped, and ends cancelled', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ mutants: [survivedAdd, survivedClamp], stopOnEdit: true, opened });
+    assert.equal(end.ending.kind, 'cancelled', JSON.stringify(end.ending));
+    assert.equal(editedIn(opened).length, 1, JSON.stringify(opened));
   });
 
   it("refuses a round whose new test fails on the round's own code, not only on a mutant", async () => {

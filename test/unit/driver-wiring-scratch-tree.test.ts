@@ -214,9 +214,13 @@ describe('wireDriver: the scratch tree maker', () => {
       });
       const asked: string[] = [];
       const opened: string[] = [];
+      const edited: boolean[] = [];
+      const editedPaths: string[] = [];
       const commitTree: CommitTree = async (commit, use, options = {}) => {
         const path = join(root, 'scratch', String(opened.length + 1));
         opened.push(commit);
+        edited.push(options.edit !== undefined);
+        if (options.edit !== undefined) editedPaths.push(path);
         mkdirSync(path, { recursive: true });
         writeFileSync(join(path, 'mutated'), options.edit?.rewrite(code) ?? code);
         return use(path);
@@ -234,7 +238,7 @@ describe('wireDriver: the scratch tree maker', () => {
           // The mutated file fails the new test, as the survivor's edit makes the test fail.
           exec: async (_line, _args, { cwd }) => {
             mkdirSync(cwd, { recursive: true });
-            const mutated = cwd.startsWith(join(root, 'scratch'));
+            const mutated = editedPaths.some((path) => cwd.startsWith(path));
             writeFileSync(
               join(cwd, 'test.tap'),
               [
@@ -270,8 +274,11 @@ describe('wireDriver: the scratch tree maker', () => {
           event.type === 'step.finished' && event.stepId === 'red' ? [event.outcome] : [],
         );
       assert.deepEqual(ended, [{ kind: 'succeeded', output: { shownBy: ['adds negatives'] } }]);
-      assert.deepEqual(asked, ['acme/api']);
-      assert.deepEqual(opened, [roundTip]);
+      assert.ok(asked.length > 0);
+      assert.deepEqual([...new Set(asked)], ['acme/api']);
+      // The unmutated run that times the survivor, and the survivor's own run.
+      assert.deepEqual(opened, [roundTip, roundTip]);
+      assert.deepEqual([...edited].sort(), [false, true]);
     });
   });
 });

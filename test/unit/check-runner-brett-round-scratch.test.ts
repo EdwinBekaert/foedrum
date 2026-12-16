@@ -117,6 +117,8 @@ const proven = async ({
   hangs = false,
   now = '2026-10-18T12:00:00.000Z',
   ownRunMs = 0,
+  makingMs = 0,
+  redRunMs = 0,
   timeouts = [],
   blobUnreadable = false,
 }: {
@@ -125,15 +127,19 @@ const proven = async ({
   /** Whether the runner is given a scratch tree. */
   withTree: boolean;
   testFiles?: string;
-  /** What each run executed: the folder and the line. */
-  ran?: { cwd: string; line: string }[];
+  /** What each run executed: the folder, the line and whether the tree held a survivor's edit. */
+  ran?: Ran[];
   survivors?: MutantRecord[];
   /** Whether a run in a tree holding a survivor's edit is killed by its time limit. */
   hangs?: boolean;
   /** What the clock says. */
   now?: string;
-  /** How long a run in the red worktree takes by the clock. */
+  /** How long a run in a scratch tree without an edit takes by the clock. */
   ownRunMs?: number;
+  /** How long making a scratch tree without an edit takes by the clock. */
+  makingMs?: number;
+  /** How long a run in the red worktree takes by the clock. */
+  redRunMs?: number;
   /** The time limit each run in a scratch tree was given. */
   timeouts?: number[];
 }) => {
@@ -160,9 +166,12 @@ const proven = async ({
     redProof: (recipe) => (recipe === 'nip' ? { id: 'red', of: 'gauge' } : undefined),
   };
   const mutatedTrees = new Set<string>();
+  let trees = 0;
   const scratch: CommitTree = async (_commit, use, options = {}) => {
-    const path = `/scratch/${mutatedTrees.size + 1}`;
+    trees += 1;
+    const path = `/scratch/${trees}`;
     if (options.edit !== undefined) mutatedTrees.add(path);
+    else elapsedMs += makingMs;
     return use(path);
   };
   const tapIn = (folder: string): string =>
@@ -180,10 +189,11 @@ const proven = async ({
     }),
     testReport: () => ({ format: 'tap' }),
     exec: (line, _args, { cwd, timeoutMs }) => {
-      ran.push({ cwd, line });
       const mutated = [...mutatedTrees].some((own) => cwd.startsWith(own));
+      ran.push({ cwd, line, edited: mutated });
       if (mutated) timeouts.push(timeoutMs ?? 0);
-      if (cwd.startsWith(redTree)) elapsedMs += ownRunMs;
+      if (cwd.startsWith('/scratch/') && !mutated) elapsedMs += ownRunMs;
+      if (cwd.startsWith(redTree)) elapsedMs += redRunMs;
       if (hangs && mutated) {
         return Promise.resolve({
           exitCode: null,
@@ -229,6 +239,11 @@ const proven = async ({
   }).ended;
 };
 
+/** What a run executed: the folder, the line and whether the tree held a survivor's edit. */
+type Ran = { cwd: string; line: string; edited: boolean };
+const scratchRunsOf = (ran: Ran[]) => ran.filter(({ cwd }) => cwd.startsWith('/scratch/'));
+const editedRunsOf = (ran: Ran[]) => scratchRunsOf(ran).filter(({ edited }) => edited);
+
 describe('the red proof of a Gauger round a mutant step sent back, around its scratch trees (ADR 1897)', () => {
   it('proves the round when the runner has a scratch tree, and stops naming the survivor when it has none', async () => {
     const withTree = await proven({ withTree: true });
@@ -240,20 +255,20 @@ describe('the red proof of a Gauger round a mutant step sent back, around its sc
     assert.match(without.ending.reason, /add subtracts/);
   });
 
-  it('runs the survivor over the test files the step changed when the repository names testFiles', async () => {
-    const ran: { cwd: string; line: string }[] = [];
+  it('runs the survivor, and the unmutated run that times it, over the test files the step changed when the repository names testFiles', async () => {
+    const ran: Ran[] = [];
     const end = await proven({ withTree: true, testFiles: 'npm test -- {files}', ran });
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
-    const scratchRuns = ran.filter(({ cwd }) => cwd.startsWith('/scratch/'));
-    assert.equal(scratchRuns.length, 1, JSON.stringify(ran));
-    assert.match(scratchRuns[0]?.line ?? '', /^npm test -- (\S+ )*test\/old\.test\.mjs( \S+)*$/);
+    const scratchRuns = scratchRunsOf(ran);
+    assert.equal(scratchRuns.length, 2, JSON.stringify(ran));
+    assert.deepEqual(scratchRuns.map(({ edited }) => edited).sort(), [false, true]);
+    for (const { line } of scratchRuns) {
+      assert.match(line, /^npm test -- (\S+ )*test\/old\.test\.mjs( \S+)*$/);
+    }
   });
 });
 
 describe('the red proof of a Gauger round a mutant step sent back, around its time limits and edits that no longer apply (ADR 1897)', () => {
-  const scratchRunsOf = (ran: { cwd: string }[]) =>
-    ran.filter(({ cwd }) => cwd.startsWith('/scratch/'));
-
   // A survivor whose recorded line the event kept squeezed, so it no longer matches the file.
   const squeezed: MutantRecord = { ...survivor, original: 'export const  add = (a, b) => a + b;' };
 
@@ -265,7 +280,7 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
     assert.deepEqual(end.ending.output, { shownBy: ['adds two numbers', 'adds negatives'] });
   });
 
-  it("limits each survivor run to at least a minute, and to three times the round's own run when that is longer", async () => {
+  it('limits each survivor run to at least a minute, and to three times an unmutated scratch run when that is longer', async () => {
     // The line is killed ten seconds before its limit ends.
     const short: number[] = [];
     await proven({ withTree: true, timeouts: short });
@@ -275,8 +290,40 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
     assert.deepEqual(long, [3 * 100_000 - 10_000]);
   });
 
+  it("counts the making of the unmutated run's scratch tree in the limit, not only its test run", async () => {
+    const timeouts: number[] = [];
+    await proven({ withTree: true, ownRunMs: 30_000, makingMs: 70_000, timeouts });
+    assert.deepEqual(timeouts, [3 * (30_000 + 70_000) - 10_000]);
+  });
+
+  it('does not take the limit from a run in the red worktree', async () => {
+    const timeouts: number[] = [];
+    await proven({ withTree: true, redRunMs: 100_000, timeouts });
+    assert.deepEqual(timeouts, [60_000 - 10_000]);
+  });
+
+  it('makes one unmutated run for all survivors, and gives each the same limit', async () => {
+    const ran: Ran[] = [];
+    const timeouts: number[] = [];
+    const multiplies: MutantRecord = {
+      ...survivor,
+      description: 'add multiplies',
+      replacement: 'export const add = (a, b) => a * b;',
+    };
+    await proven({
+      withTree: true,
+      ran,
+      timeouts,
+      ownRunMs: 100_000,
+      survivors: [survivor, multiplies],
+    });
+    assert.equal(scratchRunsOf(ran).length - editedRunsOf(ran).length, 1, JSON.stringify(ran));
+    assert.equal(editedRunsOf(ran).length, 2, JSON.stringify(ran));
+    assert.deepEqual(timeouts, [3 * 100_000 - 10_000, 3 * 100_000 - 10_000]);
+  });
+
   it('starts no survivor run once the step is within its margin of its deadline, and does not refuse the round', async () => {
-    const ran: { cwd: string; line: string }[] = [];
+    const ran: Ran[] = [];
     const end = await proven({ withTree: true, ran, now: '2026-10-18T12:29:30.000Z' });
     assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
     if (end.ending.kind !== 'blocked') return;
@@ -286,7 +333,7 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
   });
 
   it("starts no survivor run when the clock stands exactly at the step's last start, a minute before its deadline", async () => {
-    const ran: { cwd: string; line: string }[] = [];
+    const ran: Ran[] = [];
     const end = await proven({ withTree: true, ran, now: '2026-10-18T12:29:00.000Z' });
     assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
     if (end.ending.kind !== 'blocked') return;
@@ -295,10 +342,10 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
   });
 
   it("still runs a survivor one millisecond before the step's last start", async () => {
-    const ran: { cwd: string; line: string }[] = [];
+    const ran: Ran[] = [];
     const end = await proven({ withTree: true, ran, now: '2026-10-18T12:28:59.999Z' });
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
-    assert.equal(scratchRunsOf(ran).length, 1, JSON.stringify(ran));
+    assert.equal(editedRunsOf(ran).length, 1, JSON.stringify(ran));
   });
 
   it('does not take a run cut by the step deadline for a kill', async () => {
@@ -309,7 +356,7 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
   });
 
   it('reports a survivor that cannot be applied again, runs none for it, and does not refuse the round', async () => {
-    const ran: { cwd: string; line: string }[] = [];
+    const ran: Ran[] = [];
     const end = await proven({ withTree: true, ran, survivors: [squeezed] });
     assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
     if (end.ending.kind !== 'blocked') return;
