@@ -408,6 +408,23 @@ export const pullRequestSectionsOf = (output: unknown): PullRequestSections | un
   };
 };
 
+/** One finding the nip's review raised and its brewer did not fix, with one line on why. */
+export interface UnfixedFinding {
+  file?: string;
+  line?: number;
+  severity: 'major' | 'minor';
+  finding: string;
+  why: string;
+}
+
+/**
+ * The findings of an attempt's `output` that a nip brewer did not fix, each with its why, when it
+ * wrote the nip out doc and was done; empty for any other out doc.
+ */
+export const unfixedOf = (_output: unknown): readonly UnfixedFinding[] => {
+  throw new Error('not implemented');
+};
+
 /**
  * The name of the out doc schema of a brewer that does an order which keeps what the code does
  * (`output.schema`, ADR 1510): the Finer's polish, in the dry-hop recipe.

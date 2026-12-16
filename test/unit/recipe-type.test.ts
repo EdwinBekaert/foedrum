@@ -132,7 +132,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     assert.ok(!step?.brewer.inputs.some(({ from }) => from === 'recipes'));
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'pint', 'split-batch'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],
     );
   });
 });
@@ -177,7 +177,7 @@ describe("a plan's sub-orders run with recipes of type brew (ADR 0365)", () => {
     assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
     assert.match(
       ending.reason,
-      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, infection-check, pint, split-batch: not wort[\s\S]*subOrders\[0\]\.recipe/,
+      /^the out doc plan\.md is invalid: .*recipes of type brew, deep-brew, dry-hop, infection-check, nip, pint, split-batch: not wort[\s\S]*subOrders\[0\]\.recipe/,
     );
   });
 
