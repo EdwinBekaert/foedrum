@@ -318,6 +318,49 @@ describe("a nip batch's pull request body (#1877)", () => {
     assert.match(listed, /^and 21 more findings not fixed: the brewer's out doc lists them$/m);
   });
 
+  it('keeps the last finding when the list lands on exactly 8000 characters, and leaves out the one after it', () => {
+    // 78 findings of 100 characters take 7,878 with their breaks, so a 79th of 122 ends on 8,000.
+    const bare = `- src/wait.ts:12 (major):  Not fixed: `.length;
+    const words = (length: number) => `${'ab '.repeat(length).slice(0, length - 1)}z`;
+    const sized = (length: number) => ({
+      ...slug,
+      finding: words(length - bare - 10),
+      why: words(10),
+    });
+    const unfixed = [...Array.from({ length: 78 }, () => sized(100)), sized(122), sized(100)];
+    const body = bodyOf({ ...sections, unfixed });
+    const listed = body.slice(
+      body.indexOf('## Findings not fixed'),
+      body.indexOf('## How this was brewed'),
+    );
+    const lines = listed.split('\n').filter((line) => line.startsWith('- '));
+    assert.deepEqual(
+      lines.map((line) => line.length),
+      [...Array.from({ length: 78 }, () => 100), 122],
+    );
+    assert.equal(lines.join('\n').length, 8000);
+    assert.match(listed, /^and 1 more findings not fixed: the brewer's out doc lists them$/m);
+  });
+
+  it('shows each run of spaces, tabs and line separators in a finding, its place and its why as one space', () => {
+    // The out doc's one-line rule refuses \r and \n only, so U+2028 (a line break to GitHub, and \s) reaches the body.
+    const separator = String.fromCharCode(0x2028);
+    const body = bodyOf({
+      unfixed: [
+        {
+          ...slug,
+          file: 'src/a   b.ts',
+          finding: ['first', '   second', `\t  third${separator}${separator}fourth`].join(' '),
+          why: ['alpha', ` \t  ${separator}beta`].join(' '),
+        },
+      ],
+    });
+    assert.match(
+      body,
+      /^- src\/a b\.ts:12 \(major\): first second third fourth Not fixed: alpha beta$/m,
+    );
+  });
+
   it('says nothing of findings left out when every finding is listed', () => {
     const body = bodyOf({ ...sections, unfixed: [slug, nit] });
     assert.match(body, /^## Findings not fixed$/m);
