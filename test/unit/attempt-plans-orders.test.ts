@@ -13,11 +13,17 @@ import { type Batch, fold } from '../../src/engine/fold.ts';
 import type { OpenPullRequest } from '../../src/engine/open-pull-requests-input.ts';
 import type { OrderPartText } from '../../src/engine/order-secrets.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubOpenPullRequests } from '../../src/github/open-pull-requests.ts';
+import { githubOrderParts } from '../../src/github/order-parts.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { breweryOrder, cancelledAt, claimed, issueChecked } from '../helpers/claimed-orders.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -234,12 +240,17 @@ describe('the orders input of an attempt', () => {
   });
 
   it('fails the plan, naming the issue, when the read of an order fails', async () => {
-    const orderParts = async (): Promise<OrderPartText[]> => {
-      throw new Error('GitHub answered 502 to the issue acme/web#8: Bad Gateway');
-    };
+    // The real reader over a fake `fetch` whose answer names nothing: the name is the code's.
+    const fake = fakeFetch([{ status: 500, body: { message: 'Server Error' } }]);
+    const client = createGitHubClient({ exec: ghOver(fake.fetch).exec });
+    const orderParts = githubOrderParts(createGitHubReads(client), client, {
+      users: ['ada'],
+      login: 'brewery-bot',
+      filterOf: () => undefined,
+    });
     await assert.rejects(
       plansOf([...reviewing(), ...others], asksBoth, { orderParts }).plan(start),
-      /acme\/web#8/,
+      /GitHub answered 500 to .*acme\/web#8/,
     );
   });
 });
@@ -288,12 +299,13 @@ describe('the open-pull-requests input of an attempt', () => {
   });
 
   it('fails the plan, naming the repository, when the read of the pull requests fails', async () => {
-    const openPullRequests = async (): Promise<readonly OpenPullRequest[]> => {
-      throw new Error('GitHub answered 502 to the open pull requests of acme/web: Bad Gateway');
-    };
+    // The real reader over a fake `fetch` whose answer names nothing: the name is the code's.
+    const fake = fakeFetch([{ status: 500, body: { message: 'Server Error' } }]);
+    const client = createGitHubClient({ exec: ghOver(fake.fetch).exec });
+    const openPullRequests = githubOpenPullRequests(createGitHubReads(client), ['ada']);
     await assert.rejects(
       plansOf(reviewing(), asksBoth, { openPullRequests }).plan(start),
-      /acme\/web/,
+      /GitHub answered 500 to .*acme\/web/,
     );
   });
 
