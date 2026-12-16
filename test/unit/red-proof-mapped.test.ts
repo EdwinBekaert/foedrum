@@ -578,6 +578,136 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
   });
 });
 
+// A round a mutant step's findings route sent back adds tests that pass on the round's code: what
+// shows them is a new test failing on a survivor, which the run on a scratch tree reports as `kills`.
+describe('judgeMapped: a Gauger round a mutant step sent back (ADR 1897)', () => {
+  const calc = 'test/calc.test.ts';
+  const whole = [changed(calc, [4, 18, 19])];
+  const survivors = ['src/calc.ts:3 clamp keeps the larger', 'src/calc.ts:9 add subtracts'];
+  const sent = (killing: string[], added = ['adds negatives', 'adds zero']): SentBackRound => ({
+    diff: [changed(calc, [18, 19])],
+    held: [calc],
+    addsTest: true,
+    onCode: true,
+    redTests: ['multiplies'],
+    kills: { added, killing, survivors },
+  });
+  const green = () => tap('ok 1 - multiplies', 'ok 2 - adds negatives', 'ok 3 - adds zero', '1..3');
+
+  it('proves a round whose new test killed a survivor, naming the test that killed it', () => {
+    assert.deepEqual(
+      run([green()], whole, { round: sent(['adds negatives'], ['adds negatives']) }),
+      {
+        proven: true,
+        shownBy: ['adds negatives'],
+      },
+    );
+  });
+
+  it('names the new tests that killed no survivor beside those that did, and still proves the round', () => {
+    assert.deepEqual(run([green()], whole, { round: sent(['adds negatives']) }), {
+      proven: true,
+      shownBy: ['adds negatives'],
+      killsNoMutant: ['adds zero'],
+    });
+  });
+
+  it('refuses a round whose new tests killed no survivor, naming the survivors one after the other', () => {
+    assert.equal(
+      why([green()], whole, { round: sent([]) }),
+      `no new test fails on a surviving mutant: ${survivors.join('; ')}`,
+    );
+  });
+
+  it("refuses a round whose new test fails on the round's own code, though another killed a survivor", () => {
+    const report = tap(
+      'ok 1 - multiplies',
+      ...fails(2, 'adds negatives', 'test\\calc.test.ts:18:1'),
+      'ok 3 - adds zero',
+      '1..3',
+    );
+    assert.equal(
+      why([report], whole, { round: sent(['adds zero']) }),
+      `new test "adds negatives" fails on the round's own code: each test of a round the mutant step sent back passes on it, and a new one fails on a survivor`,
+    );
+  });
+
+  it("names the new test, not an older one, when both fail on the round's own code", () => {
+    const report = tap(
+      ...fails(1, 'multiplies', 'test\\calc.test.ts:3:1'),
+      ...fails(2, 'adds negatives', 'test\\calc.test.ts:18:1'),
+      '1..2',
+    );
+    assert.match(
+      why([report], whole, { round: sent(['adds negatives'], ['adds negatives']) }),
+      /^new test "adds negatives" fails on the round's own code/,
+    );
+  });
+
+  it("refuses a round whose older test fails on the round's own code, naming it as a test", () => {
+    const report = tap(
+      ...fails(1, 'multiplies', 'test\\calc.test.ts:3:1'),
+      'ok 2 - adds negatives',
+      'ok 3 - adds zero',
+      '1..3',
+    );
+    assert.match(
+      why([report], whole, { round: sent(['adds negatives']) }),
+      /^test "multiplies" fails on the round's own code: each test of a round the mutant step sent back passes on it/,
+    );
+  });
+
+  it('refuses a round whose run shows a load error, though a new test killed a survivor', () => {
+    const report = tap(
+      'ok 1 - multiplies',
+      "# SyntaxError: The requested module '../src/clamp.ts' does not provide an export named 'clamp'",
+      '1..1',
+    );
+    assert.match(
+      why([report], whole, { round: sent(['adds negatives']) }),
+      /^the run has a load, compile, import or collection error: SyntaxError/,
+    );
+  });
+
+  it('refuses a round that changed no file in a test area, though a new test killed a survivor', () => {
+    const round: SentBackRound = {
+      ...sent(['adds negatives']),
+      diff: [changed('src/calc.ts', [3])],
+    };
+    assert.equal(
+      why([green()], [changed('src/calc.ts', [3])], { round }),
+      'the step changed no file in a test area of the test map, nor in a module whose tests are inline',
+    );
+  });
+
+  it('refuses a round whose report places a skip in a line it added, though a new test killed a survivor', () => {
+    const skipped = readable(
+      parseJunit(`<testsuites>
+  <testcase name="adds negatives" file="${calc}" line="18"/>
+  <testcase name="reads a junction" file="${calc}" line="19"><skipped message="not on linux"/></testcase>
+</testsuites>`),
+    );
+    assert.equal(
+      why([skipped], whole, { round: sent(['adds negatives']) }),
+      'test "reads a junction" is skipped at test/calc.test.ts:19, a line the step added, so it proves nothing',
+    );
+  });
+
+  it('refuses a round that adds a test and sets no kills, as a round no survivor sent: regression test', () => {
+    const round: SentBackRound = {
+      diff: [changed(calc, [18, 19])],
+      held: [calc],
+      addsTest: true,
+      onCode: false,
+      redTests: ['multiplies'],
+    };
+    assert.equal(
+      why([green()], whole, { round }),
+      'no test fails, so none shows the behaviour missing',
+    );
+  });
+});
+
 describe('skipsInAddedLines (ADR 0274)', () => {
   const skipAt = (file: string, line?: number) =>
     readable(
