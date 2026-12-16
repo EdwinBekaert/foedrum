@@ -141,18 +141,7 @@ export interface AttemptWorktrees {
  * A fetch of a large repository takes a while, and so does a checkout from a partial clone,
  * which downloads every file then; a stalled one must still end.
  */
-export const FETCH_TIMEOUT_MS = 300_000;
-/**
- * A fetch of a clone's remote. With `--prune`, a branch the remote deleted and made again as a
- * folder never stops it. No maintenance that would outlive the call, and no submodule's remote.
- */
-export const FETCH_ARGS = [
-  'fetch',
-  '--quiet',
-  '--prune',
-  '--no-auto-maintenance',
-  '--no-recurse-submodules',
-];
+const FETCH_TIMEOUT_MS = 300_000;
 /** The first clone of a large repository takes longer still. */
 const CLONE_TIMEOUT_MS = 1_800_000;
 
@@ -309,15 +298,24 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     const status = await statusOf(okGit, clone, record, path);
     return status.ok ? worktreeStatus(status.stdout, outDoc) : { state: 'dirty' };
   };
-  // One fetch at a time: concurrent fetches in one clone fail on git's ref locks.
+  // One fetch at a time: concurrent fetches in one clone fail on git's ref locks. With `--prune`,
+  // a branch the remote deleted and made again as a folder never stops it. No maintenance that
+  // would outlive the call, and no submodule's remote.
   let fetching: Promise<unknown> = Promise.resolve();
+  const fetchArgs = [
+    'fetch',
+    '--quiet',
+    '--prune',
+    '--no-auto-maintenance',
+    '--no-recurse-submodules',
+  ];
   const fetchSerially = <T>(run: () => Promise<T>): Promise<T> => {
     const fetched = fetching.then(run);
     fetching = fetched.catch(() => undefined);
     return fetched;
   };
   const fetchOnce = (): Promise<string> =>
-    fetchSerially(() => must(git, clone, [...FETCH_ARGS, REMOTE], { timeoutMs: FETCH_TIMEOUT_MS }));
+    fetchSerially(() => must(git, clone, [...fetchArgs, REMOTE], { timeoutMs: FETCH_TIMEOUT_MS }));
   const commitOf = async (revision: string): Promise<string | undefined> => {
     const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`];
     const resolved = await git(clone, args);

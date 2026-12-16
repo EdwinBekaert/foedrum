@@ -1,6 +1,6 @@
 // `foedrum serve`'s shell on the real machine: the lock, the store, the state branch,
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
-// clones of the learning branches, the claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
+// claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -8,7 +8,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
-import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
 import {
@@ -34,12 +33,10 @@ import {
 import { openWorktreeMerge } from '../workspace/base-merge-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, fetchBehind } from '../workspace/checkout-behind.ts';
-import { asked } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
-import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import type { ServeShell } from './serve.ts';
-import type { ServeRepository, ServeSetup } from './serve-config.ts';
+import type { ServeSetup } from './serve-config.ts';
 
 export interface ServeShellOptions {
   /** The Brewery's checkout: the state branch's clone. */
@@ -128,35 +125,6 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   // A check step's command lines and those before a brewer's end run in the same OS sandbox
   // (ADR 0381).
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
-  const managedClone = (repo: string, reference?: string): Promise<string> =>
-    ensureManagedClone({
-      git,
-      workRoot,
-      repo,
-      url: ownRemote(workRoot, repo).url,
-      ...(reference === undefined ? {} : { reference }),
-    });
-  // A repository's learning branches, each in a worktree of its own in the clone the attempts and
-  // the push use. The managed clone is made when the first branch opens, and fetched before each.
-  const learningClone = (
-    repository: Pick<ServeRepository, 'repo' | 'source' | 'clone' | 'base'>,
-  ): Pick<LearningDestination, 'worktree' | 'push'> => {
-    const { repo, source, clone, base } = repository;
-    const own = ownRemote(workRoot, repo);
-    const path = worktreeClonePath(workRoot, repository);
-    const opened = asked(async () => {
-      if (source === 'managed') await managedClone(repo, clone);
-      return openLearningWorktrees({ git, workRoot, repo, clone: path, own, base });
-    });
-    return {
-      worktree: {
-        open: async (branch, signal) => (await opened(signal)).open(branch, signal),
-        write: async (at, files, signal) => (await opened(signal)).write(at, files, signal),
-        commit: async (at, message, signal) => (await opened(signal)).commit(at, message, signal),
-      },
-      push: openBranchPush({ git, clone: path, own }),
-    };
-  };
   return {
     out,
     // Ctrl+C, a kill, a closed terminal, Ctrl+Break: each stops the runs through the driver, whose
@@ -203,17 +171,14 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
           own,
         });
       }
-      const managed = await managedClone(repo, clone);
+      const managed = await ensureManagedClone({
+        git,
+        workRoot,
+        repo,
+        url: own.url,
+        ...(clone === undefined ? {} : { reference: clone }),
+      });
       return openAttemptWorktrees({ git, workRoot, repo, clone: managed, own });
-    },
-    // The Brewery's clone is a managed one, beside the target clones; its base is main, which no
-    // configuration names.
-    learning: {
-      brewery: () => ({
-        base: 'main',
-        ...learningClone({ repo: setup.brewery, source: 'managed', base: 'origin/main' }),
-      }),
-      repository: learningClone,
     },
     // From the objects of the clone the worktrees are added to.
     push: (repository) =>

@@ -95,7 +95,7 @@ const NAMED_FINDINGS = 3;
 // `git~1`, and as a stream name after a colon, so any colon is refused with them.
 const GIT_FOLDER = /^(?:\.git|git~\d+)[. ]*$/i;
 
-export const leavesWorktree = (path: string): boolean =>
+const leavesWorktree = (path: string): boolean =>
   path === '' ||
   path.includes('\0') ||
   path.includes(':') ||
