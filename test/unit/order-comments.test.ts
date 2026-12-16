@@ -185,7 +185,7 @@ describe('the comments an order holds', () => {
   it('every kind of comment Foedrum posts stays out of the order', async () => {
     // Each kind's own key, as its poster builds it; the merge brief's marker follows its record's
     // line with no blank line between them.
-    // The review reply's key is an attempt's: [batch, step, attempt, "reply"].
+    // The review reply's and the stocktake report's keys are an attempt's: [batch, step, attempt, effect].
     const kinds: readonly (readonly [
       effect: string,
       text: string,
@@ -205,6 +205,12 @@ describe('the comments an order holds', () => {
         'Foedrum went through the remarks of review 7 by ada:\n\n- `src/cli.ts:12`: fixed',
         undefined,
         { stepId: 'implement', attempt: 3 },
+      ],
+      [
+        'stocktake.comment',
+        '### Stocktake of `acme/web` at `abc1234`\n\n- `src/cli.ts:12`: a finding',
+        undefined,
+        { stepId: 'report', attempt: 1 },
       ],
     ];
     const posted = kinds.map(([effect, text, gap, at]) =>
@@ -241,6 +247,7 @@ describe('the comments an order holds', () => {
         'engine/comment-revisions.ts',
         'engine/merge-brief-post.ts',
         'engine/review-reply.ts',
+        'engine/stocktake-actions.ts',
       ],
     );
     // Only these post to an issue's comments, and each takes only a MarkedComment: a path that ends

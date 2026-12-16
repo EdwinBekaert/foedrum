@@ -36,7 +36,7 @@ import {
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
-import { attemptRecipeOf, type State, type Taught } from '../engine/fold.ts';
+import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
@@ -53,7 +53,7 @@ import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
 import { type PullRequestRepository, pullRequestActions } from '../engine/pull-request-actions.ts';
-import { rackActions, withLearning, withRack } from '../engine/rack.ts';
+import { rackActions, withLearning, withRack, withStocktake } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
@@ -64,6 +64,8 @@ import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
+import { stocktakePlan } from '../engine/stocktake.ts';
+import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import {
   BREWERY_DIR_VAR,
@@ -529,6 +531,16 @@ export const wireDriver = async (
           now: clock,
           plan: learningPlan(setup, learning, clock),
         });
+  // The writeReport action: the comment always, and the findings file where the shell has the
+  // Brewery's clone to commit it in.
+  const stocktakeAction = stocktakeActions({
+    audits: learning?.brewery,
+    marks,
+    brewery: setup.brewery,
+    isCommit: () => false,
+    plan: stocktakePlan,
+  });
+  const orderText = githubOrderText(reads, setup.brewery);
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;
   const state = () => {
@@ -605,7 +617,7 @@ export const wireDriver = async (
     subOrderLines: setup.subOrderLines,
     workRoot: setup.workRoot,
     env: setup.brewerEnv,
-    orderText: githubOrderText(reads, setup.brewery),
+    orderText,
     orderComments: githubOrderComments(reads, setup.brewery, login),
     // A claimed order's comments are those its approval approved, read as the order check reads it.
     approval: githubOrderApproval(reads, approvers),
@@ -634,6 +646,9 @@ export const wireDriver = async (
       keptIn: (repo) => repositoryNamed(repo)?.houseYeast ?? 'repo',
     },
   });
+  const { commitTree } = shell;
+  const scratchTree =
+    commitTree === undefined ? undefined : (repo: string) => commitTree(repositoryCalled(repo));
   // A check step's commands run in the brewers' environment, without a token variable; as the
   // same OS user they can still start gh, which answers from its login.
   const checks = createCheckRunner({
@@ -646,6 +661,8 @@ export const wireDriver = async (
     // The Cellarman's step is the one whose brewer keeps the red proof's tests.
     cellarman: (recipe, stepId) =>
       setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
+    // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
+    ...(scratchTree === undefined ? {} : { tree: scratchTree }),
     exec: shell.exec,
     // A repository's setup installs before the checks, with the network.
     setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
@@ -710,9 +727,8 @@ export const wireDriver = async (
     clock,
   });
   // A Brett attempt's mutants run in scratch trees once its session ends.
-  const { commitTree } = shell;
   const mutating =
-    commitTree === undefined
+    scratchTree === undefined
       ? guarded
       : mutated({
           runner: guarded,
@@ -721,13 +737,13 @@ export const wireDriver = async (
           git: shell.git,
           clone,
           testMap: mapAt,
-          tree: (repo) => commitTree(repositoryCalled(repo)),
+          tree: scratchTree,
           testRun: checks.testRun,
           clock,
         });
   // A brewer's claim that a test file catches a survivor runs the mutant in a scratch tree too.
   const claiming =
-    commitTree === undefined
+    scratchTree === undefined
       ? mutating
       : survivorClaims({
           runner: mutating,
@@ -735,7 +751,7 @@ export const wireDriver = async (
           git: shell.git,
           clone,
           testMap: mapAt,
-          tree: (repo) => commitTree(repositoryCalled(repo)),
+          tree: scratchTree,
           testRun: checks.testRun,
           clock,
         });
@@ -830,10 +846,17 @@ export const wireDriver = async (
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,
-    actions:
+    // What reads the order of a stocktake batch: the body of its Brewery issue.
+    stocktake: {
+      orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
+    },
+    actions: withStocktake(
+      setup.recipes,
+      stocktakeAction,
       learningAction === undefined
         ? rackOf(pullRequestAction)
         : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+    ),
     // Before each attempt of a claimed order, what changed on its issue since someone in users
     // approved it: anything asks the engineer.
     orderCheck: createOrderCheck({

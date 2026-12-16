@@ -18,6 +18,7 @@ import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
+import type { CommitTree } from '../workspace/merge-tree-git.ts';
 import { createFailingNames } from './failing-names.ts';
 import {
   blocked,
@@ -89,6 +90,12 @@ export interface CheckRunnerOptions {
    * route does: a red proof may prove such a round by passing. Without it, no failed route does.
    */
   cellarman?: (recipe: string, stepId: string) => boolean;
+  /**
+   * A scratch worktree of a commit of a repository, where a red proof applies a surviving mutant's
+   * edit to prove a Gauger round a mutant step's findings route sent back. Without it no such round
+   * that adds a test is proven.
+   */
+  tree?: (repo: string) => CommitTree;
   /** git, for the commits of the step a red proof proves. */
   git: Git;
   /**
@@ -287,16 +294,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   const startOf = (batch: Batch, worktree: WorktreeRef): string | undefined =>
     batch.starts?.[worktree.repo.toLowerCase()]?.commit;
 
-  const { proveRed } = createMappedProof({
-    ...options,
-    platform,
-    reports,
-    testReportsOf,
-    readingIn,
-    runCheck,
-    prepare,
-  });
-
   /**
    * The checks `refs` of the merged tree of an open pull request in `worktree`, the repository's
    * setup first.
@@ -452,6 +449,17 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     }
     return { ending };
   };
+
+  const { proveRed } = createMappedProof({
+    ...options,
+    platform,
+    reports,
+    testReportsOf,
+    readingIn,
+    runCheck,
+    prepare,
+    ...(options.tree === undefined ? {} : { scratch: { tree: options.tree, testRun } }),
+  });
 
   const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
     const { batchId, stepId, attempt } = ref;

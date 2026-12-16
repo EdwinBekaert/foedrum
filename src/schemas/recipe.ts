@@ -229,6 +229,7 @@ const ActionStep = z.strictObject({
     'deleteArchives',
     'deleteTemporary',
     'writeLearnings',
+    'writeReport',
   ]),
   olderThan: Duration.optional().describe(
     'deleteArchives and deleteTemporary only: how old what the step deletes is (ADR 0383)',
