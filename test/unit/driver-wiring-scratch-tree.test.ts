@@ -272,7 +272,6 @@ describe('wireDriver: the scratch tree maker', () => {
       assert.deepEqual(ended, [{ kind: 'succeeded', output: { shownBy: ['adds negatives'] } }]);
       assert.deepEqual(asked, ['acme/api']);
       assert.deepEqual(opened, [roundTip]);
-      assert.deepEqual(ended, [{ kind: 'succeeded', output: { shownBy: ['adds negatives'] } }]);
     });
   });
 });
