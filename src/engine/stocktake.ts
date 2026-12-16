@@ -228,9 +228,10 @@ const filed = (finding: ReportFinding): ReportFinding => {
  * every finding, kept and refuted, in the findings file, in the folder of the repository and the
  * commit. The findings are a model's text: the comment shows each as one line of plain text, with a
  * fixed line for a field that looks like a secret, and never more than GitHub takes, the rest being
- * in the file.
+ * in the file. Where the findings file is not written (`written` false: the shell gives no clone of
+ * the Brewery), the comment says so and names neither the file nor its branch.
  */
-export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport => {
+export const stocktakeReport = (input: StocktakeReportInput, written = true): StocktakeReport => {
   const { repo, commit, lenses, findings, isCommit } = input;
   const short = shortCommit(commit);
   const folder = `${repo.replace('/', '.')}-${short}`;
@@ -249,10 +250,13 @@ export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport =>
       : kept.length === 0
         ? `No findings stand: the sceptic refuted all ${refuted}.`
         : `Findings that stand, worst first: ${kept.length}, and ${refuted} the sceptic refuted.`;
+  const where = written
+    ? `Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`
+    : 'The findings file is not written: the shell gives no clone of the Brewery.';
   const head = [
     `## Stocktake of \`${repo}\``,
     `Commit \`${commit}\`, through ${lenses.map((lens) => `\`${stepOfLens(lens)}\``).join(', ')}.`,
-    `${says} Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`,
+    `${says} ${where}`,
   ].join('\n\n');
   const room = COMMENT_LIMIT - MARKER_ROOM - FOOTER_ROOM;
   let comment = head;
@@ -265,7 +269,8 @@ export const stocktakeReport = (input: StocktakeReportInput): StocktakeReport =>
   }
   const more = kept.length - shown;
   if (more > 0) {
-    comment += `\n\n${more} more findings, the less severe, are in \`${findingsPath}\`.`;
+    const rest = written ? `are in \`${findingsPath}\`` : 'are left out';
+    comment += `\n\n${more} more findings, the less severe, ${rest}.`;
   }
   const body = { repo, commit: short, lenses, findings: findings.map(filed) };
   const findingsText = `${JSON.stringify(body, null, 2)}\n`;

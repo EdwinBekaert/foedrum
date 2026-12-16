@@ -1,7 +1,8 @@
 // The report action of the stocktake recipe as the driver runs it: the findings file is committed
 // to the Brewery's branch `foedrum/audits/stocktake` and pushed, and the report is commented on the Brewery
 // issue, each a ledger effect found by its key, so a kill between them never pushes or comments
-// twice (I4). Nothing is written to the repository the stocktake read.
+// twice (I4). Where the shell gives no clone of the Brewery the comment alone is made, and says the
+// findings file is not written (ADR 1888). Nothing is written to the repository the stocktake read.
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -23,13 +24,20 @@ import {
   stocktakeReport,
 } from './stocktake.ts';
 
+/** The Brewery's clone as the findings file is committed in it. */
+interface Audits {
+  worktree: LearningWorktree;
+  push: BranchPush;
+  base: string;
+}
+
 export interface StocktakeActionsOptions {
   /**
    * The Brewery's clone: a worktree of its branch `foedrum/audits/stocktake`, the push to its remote
-   * and the base branch the push's scan starts from while that branch is not on the remote. The shell
-   * gives none yet.
+   * and the base branch the push's scan starts from while that branch is not on the remote. Without
+   * it the findings file is not written.
    */
-  audits: { worktree: LearningWorktree; push: BranchPush; base: string } | undefined;
+  audits: Audits | undefined;
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
   /** The Brewery repository, `owner/name`: where the report is commented. */
   brewery: string;
@@ -41,13 +49,12 @@ export interface StocktakeActionsOptions {
 type Stage = 'commit' | 'push' | 'comment';
 
 /** What one effect does, as `due` worked it out. */
-interface Effect {
-  stage: Stage;
-  plan: StocktakePlan;
-  report: StocktakeReport;
-  /** The commit of the findings file: the push's and the comment's, after the commit's own. */
-  commit?: string;
-}
+type Effect = { plan: StocktakePlan; report: StocktakeReport } & (
+  | { stage: 'comment' }
+  | { stage: 'commit'; audits: Audits }
+  /** `commit` is the commit of the findings file. */
+  | { stage: 'push'; audits: Audits; commit: string }
+);
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
@@ -59,30 +66,9 @@ const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `stocktake.$
 
 const notDue = (key: string): Error => new Error(`No stocktake effect ${key} is due`);
 
-const noEffect = async (key: string): Promise<never> => {
-  throw notDue(key);
-};
-
-/**
- * The report action where the shell gives no clone of the Brewery: nothing is written, and the
- * attempt is blocked on its environment. The openPullRequest action never gets the step, since it
- * would push the repository the stocktake read.
- */
-export const stocktakeWithoutClone: DriverActions = {
-  due: () => [],
-  target: { find: noEffect, apply: noEffect },
-  ending: () => ({
-    kind: 'blocked',
-    blockerKind: 'environment',
-    summary: `the shell gives no clone of the Brewery to commit the findings file to ${AUDITS_BRANCH} in`,
-  }),
-};
-
 /** The report action's effects and ending, for the driver. */
 export const stocktakeActions = (options: StocktakeActionsOptions): DriverActions => {
   const { audits, marks, brewery, isCommit } = options;
-  if (audits === undefined) throw new Error('not implemented');
-  const { worktree, push } = audits;
 
   /** What the report says, or why the batch's steps cannot be read. */
   const read = (
@@ -91,7 +77,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
   ): { plan: StocktakePlan; report: StocktakeReport } | { reason: string } => {
     try {
       const plan = options.plan(state, ref);
-      return { plan, report: stocktakeReport({ ...plan, isCommit }) };
+      return { plan, report: stocktakeReport({ ...plan, isCommit }, audits !== undefined) };
     } catch (error) {
       return { reason: messageOf(error) };
     }
@@ -108,7 +94,8 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
   const targetOf = (key: string, effect: Effect): EffectTarget => {
     const { plan, report } = effect;
     switch (effect.stage) {
-      case 'commit':
+      case 'commit': {
+        const { worktree } = effect.audits;
         return {
           // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
           find: async () => undefined,
@@ -120,17 +107,21 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
             return worktree.commit(path, message, signal);
           },
         };
+      }
       case 'push': {
+        const { push, base } = effect.audits;
         const commit = CommitSha.parse(effect.commit);
         const result: PushResult = { branch: AUDITS_BRANCH, commit, from: commit };
         return {
           // Pushed by a run that was killed before it recorded the push.
           find: async (_key, signal) =>
             (await push.remoteTip(AUDITS_BRANCH, signal)) === commit ? { result } : undefined,
-          // Nothing leaves the machine before the scan of the commit, never by force.
+          // Nothing leaves the machine before the scan of all the push sends, never by force: what
+          // the remote lacks, which includes a commit an earlier refused push left in the worktree.
           apply: async (_key, signal): Promise<PushResult> => {
-            const parent = await push.commit(`${commit}^`, signal);
-            const found = await push.secretScan(parent, commit, signal);
+            const from =
+              (await push.remoteTip(AUDITS_BRANCH, signal)) ?? (await push.baseTip(base, signal));
+            const found = await push.secretScan(from, commit, signal);
             if (found.length > 0) return { ...result, refused: found.slice(0, MAX_REFUSED) };
             const answer = await push.push(commit, AUDITS_BRANCH, signal);
             return answer === undefined ? result : { ...result, rejected: answer.rejected };
@@ -162,19 +153,21 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
       const said = read(state, ref);
       if ('reason' in said) return [];
       const { plan, report } = said;
+      const commentKey = keyOf(ref, 'comment');
+      effects.set(effectKey.encode(commentKey), { stage: 'comment', plan, report });
+      if (audits === undefined) return [commentKey];
       const commitKey = keyOf(ref, 'commit');
-      effects.set(effectKey.encode(commitKey), { stage: 'commit', plan, report });
+      effects.set(effectKey.encode(commitKey), { stage: 'commit', plan, report, audits });
       const commit = CommitSha.safeParse(state.effects.get(effectKey.encode(commitKey)));
       if (!commit.success) return [commitKey];
       const pushKey = keyOf(ref, 'push');
-      effects.set(effectKey.encode(pushKey), { stage: 'push', plan, report, commit: commit.data });
+      const push = { stage: 'push', plan, report, audits, commit: commit.data } as const;
+      effects.set(effectKey.encode(pushKey), push);
       const answer = pushed(state, ref);
       // The comment follows a push that went: a refused or rejected one ends the action instead.
       if (answer === undefined || answer.refused !== undefined || answer.rejected !== undefined) {
         return [commitKey, pushKey];
       }
-      const commentKey = keyOf(ref, 'comment');
-      effects.set(effectKey.encode(commentKey), { stage: 'comment', plan, report });
       return [commitKey, pushKey, commentKey];
     },
     target: {
@@ -204,7 +197,10 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
           summary: `the push to ${AUDITS_BRANCH} was refused by the remote, so nothing was pushed: ${answer.rejected}`,
         };
       }
-      return { kind: 'succeeded', output: { findingsPath: said.report.findingsPath } };
+      return {
+        kind: 'succeeded',
+        output: audits === undefined ? {} : { findingsPath: said.report.findingsPath },
+      };
     },
   };
 };

@@ -65,7 +65,7 @@ import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
-import { stocktakeActions, stocktakeWithoutClone } from '../engine/stocktake-actions.ts';
+import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import {
   BREWERY_DIR_VAR,
@@ -530,17 +530,15 @@ export const wireDriver = async (
           now: clock,
           plan: learningPlan(setup, learning, clock),
         });
-  // The writeReport action, where the shell has the Brewery's clone it commits the findings in.
-  const stocktakeAction =
-    learning === undefined
-      ? stocktakeWithoutClone
-      : stocktakeActions({
-          audits: learning.brewery,
-          marks,
-          brewery: setup.brewery,
-          isCommit: () => false,
-          plan: stocktakePlan,
-        });
+  // The writeReport action: the comment always, and the findings file where the shell has the
+  // Brewery's clone to commit it in.
+  const stocktakeAction = stocktakeActions({
+    audits: learning?.brewery,
+    marks,
+    brewery: setup.brewery,
+    isCommit: () => false,
+    plan: stocktakePlan,
+  });
   const orderText = githubOrderText(reads, setup.brewery);
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;
