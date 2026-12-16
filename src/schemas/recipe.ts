@@ -75,7 +75,7 @@ const BrewerStep = z
       .describe(
         'Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict',
       ),
-    // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds (ADR 1785).
+    // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds.
     onBlocked: z.strictObject({ findings: Route }).optional(),
     onlyWhenSent: z
       .literal(true)
@@ -164,7 +164,7 @@ export const MEASURE_TEXT = 'measureText';
 
 /**
  * Measures the batch's change to text a model reads with the tasting comparison, or ends the batch
- * when it changed more than text (ADR 1770).
+ * when it changed more than text.
  */
 const MeasureStep = z.strictObject({
   id: StepId,
@@ -185,7 +185,7 @@ const RedProofStep = z.strictObject({
   deadline: Duration.optional(),
 });
 
-/** Proves each rule of the list an earlier step asks, before that list is asked (ADR 1192e). */
+/** Proves each rule of the list an earlier step asks, before that list is asked. */
 const ProveStep = z.strictObject({
   id: StepId,
   prove: StepId.describe(
@@ -483,7 +483,7 @@ const RecipeFields = z.strictObject({
     })
     .optional(),
   // No default here: it defaults to true for recipes that write code, which depends on the
-  // brewers the recipe uses, so the loader decides when it is absent (ADR 0017).
+  // brewers the recipe uses, so the loader decides when it is absent.
   testFirst: z
     .boolean()
     .optional()

@@ -321,7 +321,7 @@ const readLayer = (files: readonly RuleSource[]): Rules => {
   return { rules: read.rules, invalid: [...read.invalid, ...unread] };
 };
 
-/** The active rules of the Brewery layer of `files`: the rules a curation is about (ADR 1189). */
+/** The active rules of the Brewery layer of `files`: the rules a curation is about. */
 export const baseRules = (files: readonly RuleSource[]): Rule[] =>
   readLayer(breweryRules(files, '', 'repo').brewery).rules.filter(
     ({ rule }) => rule.status === 'active',

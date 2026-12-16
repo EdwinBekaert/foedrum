@@ -245,7 +245,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
     // A round that ends blocked on findings is read as a success: the Gauger's next round starts at
-    // its tip (ADR 1798d).
+    // its tip.
     if (!leavesCode(end.ending)) return end;
     const of = protects(ref);
     if (of === undefined) return end;

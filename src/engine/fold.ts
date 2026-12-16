@@ -77,7 +77,7 @@ export interface StoppedAttempt {
 /**
  * A stop of a batch: `order` counts the batch's stops from 1 in the order the fold met them, a
  * reminder of a stop is no stop of its own, and `fingerprint` is the one of its stored reason, worked
- * out as the fold reads the `batch.stuck`: the event stores none (ADR 1308a).
+ * out as the fold reads the `batch.stuck`: the event stores none.
  */
 export interface Stop {
   order: number;
@@ -88,7 +88,7 @@ export interface Stop {
 }
 
 /**
- * The command of a person that resolved a stop (ADR 1308b): `toStepId` is a rewind's step, and
+ * The command of a person that resolved a stop: `toStepId` is a rewind's step, and
  * `worked` is absent while it is not yet known, true once the step the batch went on to succeeds,
  * and false when the batch stops again at that step first.
  */
@@ -113,7 +113,7 @@ export interface Proof {
   source: ProposalSource;
 }
 
-/** A person's continue that approved the source issue of a prove attempt up to `upTo` (ADR 1192f). */
+/** A person's continue that approved the source issue of a prove attempt up to `upTo`. */
 export interface ProofApproval {
   upTo: string;
   by: string;
@@ -134,7 +134,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it. */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
@@ -142,7 +142,7 @@ export type Attempt =
       recipeType?: RecipeType;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
-      /** A prove attempt's: what it proves, recorded before it starts (ADR 1192e). */
+      /** A prove attempt's: what it proves, recorded before it starts. */
       proof?: Proof;
       /** With a proof: how many attempts of the batch had started, which dates it against its list's. */
       proofAfter?: number;
@@ -163,7 +163,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it. */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
@@ -180,14 +180,14 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
-      /** The digests of what it read, recorded as it ended (ADR 1192a). */
+      /** The digests of what it read, recorded as it ended. */
       read?: AttemptReads;
       abandoned?: true;
-      /** When the Stuck that abandoned it was recorded: where its brewed time ends (ADR 1210). */
+      /** When the Stuck that abandoned it was recorded: where its brewed time ends. */
       abandonedAt?: string;
       /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
-      /** Abandoned because it passed its deadline or stalled: a retry resumes its session (ADR 0457). */
+      /** Abandoned because it passed its deadline or stalled: a retry resumes its session. */
       limitStopped?: true;
     }
   | {
@@ -202,7 +202,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it. */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
@@ -219,7 +219,7 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
-      /** The digests of what it read (ADR 1192a). */
+      /** The digests of what it read. */
       read?: AttemptReads;
       outcome: StepOutcome;
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
@@ -239,7 +239,7 @@ export type Attempt =
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue its prompt told it. */
       commentsHeard?: readonly HeardComments[];
-      /** What its out doc handed over: proposals a person reads, in no later prompt (ADR 0340). */
+      /** What its out doc handed over: proposals a person reads, in no later prompt. */
       handover?: readonly string[];
       /** Stopped when its batch's pause reached its stopAt: it counts against no retry. */
       paused?: true;
@@ -285,10 +285,10 @@ export interface Step {
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
 export const blockedBy = (kind: BlockerKind): string => `blocked (${kind}): `;
 
-/** How a routed Taster's blocked summary starts (ADR 1434). */
+/** How a routed Taster's blocked summary starts. */
 export const ASKS_CHANGES = 'the Taster asks for changes';
 
-/** Whether `outcome` is a blocked out doc's on findings: a routed Taster's (ADR 0354). */
+/** Whether `outcome` is a blocked out doc's on findings: a routed Taster's. */
 export const onFindings = (outcome: StepOutcome): boolean =>
   outcome.kind === 'failed' &&
   !outcome.retryable &&
@@ -392,7 +392,7 @@ export const joinedAfter = (batch: Batch, at: number): number[] => {
 
 /**
  * The ids of the reviews that have sent `batch` back from its pull request `url`, or that a retry,
- * an answer or a findings round of a review round took on (ADR 0534).
+ * an answer or a findings round of a review round took on.
  */
 export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
   const ids = new Set<number>();
@@ -462,7 +462,7 @@ const joinedBy = (
 
 /**
  * Whether the round attempt `n` of `stepId` is the round that `scheduled` started, where an attempt
- * a resume scheduled in place of another counts as that one (ADR 0491).
+ * a resume scheduled in place of another counts as that one.
  */
 const inRoundOf = (
   batch: Batch,
@@ -486,7 +486,7 @@ export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean 
 
 /**
  * Whether attempt `n` of `stepId` is the one the latest rewind scheduled or a later attempt of that
- * step: a later rewind, to this step or another, ends it (ADR 1638).
+ * step: a later rewind, to this step or another, ends it.
  */
 export const sinceRewind = (batch: Batch, stepId: string, n: number): boolean =>
   batch.rewindAttempt?.stepId === stepId && n >= batch.rewindAttempt.attempt;
@@ -513,7 +513,7 @@ export const proofOf = (state: State, ref: AttemptRef): Proof | undefined =>
 
 /**
  * The attempt whose brewer `ref` runs: the attempt a prove attempt proves, which runs its own
- * step's none (ADR 1192g), else `ref` itself.
+ * step's none, else `ref` itself.
  */
 export const brewerRefOf = (state: State, ref: AttemptRef): AttemptRef => {
   const proof = proofOf(state, ref);
@@ -533,7 +533,7 @@ export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType |
 };
 
 /**
- * The findings a person's answer to a findings stop marked fix (ADR 0469), the step that stopped,
+ * The findings a person's answer to a findings stop marked fix, the step that stopped,
  * what the person wants from the round they send back, and the attempt that round scheduled.
  * `later`: the code findings that wait for the Gauger's round, which `findings` holds, to succeed;
  * the code round they then go to is the next one scheduled.
@@ -555,7 +555,7 @@ export interface Ignored {
 
 /**
  * A finding a person's answer to a findings stop marked fix, with the step and attempt that raised
- * it and the word the person gave it; none when they gave it none (ADR 0837).
+ * it and the word the person gave it; none when they gave it none.
  */
 export interface Fixed {
   stepId: string;
@@ -566,7 +566,7 @@ export interface Fixed {
 
 /**
  * A note a person gave the batch with an answer or with a rewind: what they decided, which every
- * later attempt of the batch reads as settled (ADR 1832).
+ * later attempt of the batch reads as settled.
  */
 export interface Decision {
   note: string;
@@ -582,7 +582,7 @@ export interface Rewind {
   note?: string;
 }
 
-/** What a driver's passes failed on, in which it failed last, and since when (ADR 0335). */
+/** What a driver's passes failed on, in which it failed last, and since when. */
 export interface Failing {
   pass: FailingPass;
   summary: string;
@@ -593,7 +593,7 @@ export interface Failing {
 export const stuckOnFailing = (lane: Lane | undefined): boolean =>
   lane?.kind === 'stuck' && lane.reason.kind === 'failing';
 
-/** A person's handover of a batch from the driver `from` to `to` (ADR 0124). */
+/** A person's handover of a batch from the driver `from` to `to`. */
 export interface Takeover {
   by: string;
   via: Surface;
@@ -614,7 +614,7 @@ export type TaskTree =
   | { kind: 'rewound'; shas: Readonly<Record<string, string>> };
 
 /**
- * The commit a batch started from in a repository (ADR 0084): the worktree's commit of its first
+ * The commit a batch started from in a repository: the worktree's commit of its first
  * attempt there that succeeded, in the order the finishes came, or of its first attempt there
  * while none has (`succeeded` false).
  */
@@ -624,8 +624,8 @@ export interface BatchStart {
 }
 
 /**
- * What a person's answer or command taught about the Brewery, kept for the `learnings` input
- * (ADR 0908d): the signs of a wrong recipe and an answered list of proposals.
+ * What a person's answer or command taught about the Brewery, kept for the `learnings` input:
+ * the signs of a wrong recipe and an answered list of proposals.
  */
 export type Taught =
   /** An answer chose a recipe other than the one the question recommended. */
@@ -726,7 +726,7 @@ export interface Batch {
   stoppedAt?: string;
   /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
   stops?: readonly Stop[];
-  /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
+  /** Who ordered it by hand, which approves its issue as it was then. */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
@@ -760,7 +760,7 @@ export interface Batch {
    * none when it never ran; absent while there were none.
    */
   skips?: ReadonlyMap<string, number | undefined>;
-  /** Its status comment showed it ended, and a text that differs later is no reason to edit it (ADR 0345). */
+  /** Its status comment showed it ended, and a text that differs later is no reason to edit it. */
   endShown?: true;
   rewinds: readonly Rewind[];
   /** The notes of its answers and rewinds, in the order they came; absent while none had one. */
@@ -818,7 +818,7 @@ export interface Batch {
   baseChecks?: readonly BaseCheck[];
   /**
    * The check of an open pull request's merged tree that waits for a check slot or holds one;
-   * absent while none does. A run that stopped releases the slot it held (ADR 1448).
+   * absent while none does. A run that stopped releases the slot it held.
    */
   baseCheckSlot?: {
     pullRequest: string;
@@ -872,12 +872,12 @@ export interface Batch {
    */
   choosing?: Chosen;
   /**
-   * The note of a person's choice among proposals (ADR 0908a): the next `step.scheduled` of the batch
+   * The note of a person's choice among proposals: the next `step.scheduled` of the batch
    * binds it to its attempt, the one the note is for.
    */
   answerNote?: { note: string; for?: { stepId: string; attempt: number } };
   /**
-   * The answer that closed the bug report a check said does not stand (ADR 1730): its verdict and
+   * The answer that closed the bug report a check said does not stand: its verdict and
    * evidence, and who closed it, from where.
    */
   closed?: { verdict: InfectionVerdict; evidence: readonly string[]; by: string; via: string };
@@ -994,12 +994,12 @@ export interface SubOrder {
   plan?: PlanOrigin;
   /** A person's record that its work merged in a pull request no batch of it opened. */
   merged?: MergedByHand;
-  /** A person's record that it is not built (ADR 1570). */
+  /** A person's record that it is not built. */
   dropped?: DroppedByHand;
 }
 
 /**
- * A person's record that a sub-order is not built (`foedrum drop`, ADR 1570): why, who and from
+ * A person's record that a sub-order is not built (`foedrum drop`): why, who and from
  * where; `closeOn`: the order's latest batch when it was recorded, whose effects close the
  * sub-order's Brewery issue.
  */
@@ -1011,7 +1011,7 @@ export interface DroppedByHand {
 }
 
 /**
- * The pull request a person recorded a sub-order's work merged in (`foedrum merged`, ADR 1496),
+ * The pull request a person recorded a sub-order's work merged in (`foedrum merged`),
  * who and from where; `closeOn`: the order's latest batch when it was recorded, whose effects close
  * the sub-order's Brewery issue.
  */
@@ -1050,7 +1050,7 @@ export interface Pause {
   stopAt?: { at: string; zone: string };
 }
 
-/** A person's wind-down of the Brewery: serve claims and starts nothing new until it stops (ADR 0472). */
+/** A person's wind-down of the Brewery: serve claims and starts nothing new until it stops. */
 export interface WindDown {
   by: string;
   via: Surface;
@@ -1099,11 +1099,11 @@ export interface State {
   windDown?: WindDown;
   /** The ranks in force, by `orderKey`. */
   ranks: ReadonlyMap<string, Rank>;
-  /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
+  /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit. */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
   /**
    * Every system map entry recorded, by `mapEntryKey`: the entry an attempt's `read.maps` names,
-   * which `systemMap` no longer holds once the base moved (ADR 1797a). Absent before the first.
+   * which `systemMap` no longer holds once the base moved. Absent before the first.
    */
   mapHistory?: ReadonlyMap<string, SystemMapEntry>;
   /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
@@ -1307,7 +1307,7 @@ function apply(state: State, event: Event): State {
       // A claimed target issue, whose order is a Brewery issue the driver opens, stays out of
       // `orders` and `subOrders`: they hold the Brewery's own issues by number, which its number
       // would collide with. Its breakdown enters them under its Brewery issue's number, once
-      // `order.decomposed` records it (ADR 0545).
+      // `order.decomposed` records it.
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -1348,7 +1348,7 @@ function apply(state: State, event: Event): State {
       };
       // The skips belonged to the run of the recipe before, and so did the marks of its answered
       // findings stops. The findings a person ignored and the fix list stay, as they do after a
-      // rewind: the commits of every run are on the head (ADR 0491).
+      // rewind: the commits of every run are on the head.
       return updateBatch(
         state,
         event.batchId,
@@ -1481,7 +1481,7 @@ function apply(state: State, event: Event): State {
         };
       });
       const { worktree, stepId, attempt } = event;
-      // A prove attempt starts where its source did, which is no start of this batch (ADR 1192g).
+      // A prove attempt starts where its source did, which is no start of this batch.
       const proves = proofOf(next, event) !== undefined;
       const started = updateBatch(next, event.batchId, (batch) => {
         const onPath = { ...batch, path: [...(batch.path ?? []), { stepId, attempt }] };
@@ -1526,7 +1526,7 @@ function apply(state: State, event: Event): State {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
         if (current.phase === 'finished') throw attemptError(event, 'was already finished');
         // A prove attempt's worktree is its source's tree, removed with the batch: no later attempt
-        // continues from it (ADR 1192g).
+        // continues from it.
         ran = current.proof === undefined ? ranIn(step, current) : undefined;
         // The end of an attempt a stop abandoned finishes it.
         const { abandoned: _, ...unfinished } = current;
@@ -1721,7 +1721,7 @@ function apply(state: State, event: Event): State {
     case 'order.decomposed': {
       const { id, issue: brewed, repo } = batchOf(state, event.batchId);
       // Sub-orders are Brewery issues, split from a Brewery order; a claimed target issue's
-      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
+      // breakdown is kept under its order's Brewery issue, never its own number.
       const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
       if (issue === undefined) {
         throw reject(
@@ -1912,7 +1912,7 @@ function apply(state: State, event: Event): State {
         ...(unchecked === undefined ? {} : { unchecked }),
       };
       // A conflict or a moved branch is the intake's record: the run that holds the slot still
-      // runs, and frees it with a record of its own (ADR 1448). Any other record ends the check
+      // runs, and frees it with a record of its own. Any other record ends the check
       // of the merged tree and frees its slot.
       const intake = conflicts !== undefined || branchMoved !== undefined;
       return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
@@ -2026,7 +2026,7 @@ function apply(state: State, event: Event): State {
       // or Stuck (its retry starts one): the orders they are for wait for a slot once the pause
       // lifts, in the order their batches were ordered, behind those that continued before. So do
       // the orders a pause holds whose sub-orders have no batch yet, by their latest batch; a
-      // claimed order's breakdown is under its Brewery issue (ADR 1758).
+      // claimed order's breakdown is under its Brewery issue.
       const held = [...state.batches.values()].filter((batch) => {
         const brewery = breweryIssueOf(state, batch);
         const breakdown = brewery === undefined ? undefined : state.orders.get(brewery);
@@ -2308,8 +2308,8 @@ const fixingScheduled = (
 };
 
 /**
- * `batch` with a person's answer to the `open` findings of its findings stop at `stepId`
- * (ADR 0469): those marked fix wait for the round they send back, with the person's note, and those
+ * `batch` with a person's answer to the `open` findings of its findings stop at `stepId`:
+ * those marked fix wait for the round they send back, with the person's note, and those
  * marked ignore are kept with who ignored them. Both lists hold numbers of `open`, counted from 1.
  * `gauger`: the numbers among `fix` that go to the Gauger's round first, the others waiting for the
  * round after it.
@@ -2432,7 +2432,7 @@ function updateBatch(state: State, batchId: string, update: (batch: Batch) => Ba
 
 /**
  * The slot of a batch's merged-tree check after a record of `pullRequest`: the slot of another
- * pull request stays, and its own does when `keeps` (ADR 1448).
+ * pull request stays, and its own does when `keeps`.
  */
 function slotAfter(
   slot: Batch['baseCheckSlot'],
@@ -2562,7 +2562,7 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
  * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt a
  * deadline's or a stall's Stuck abandons (`limited`), whichever step it names, is marked
- * `limitStopped` (ADR 0457). A started attempt it abandons records `at`, when its brewed time ends.
+ * `limitStopped`. A started attempt it abandons records `at`, when its brewed time ends.
  */
 function abandon(
   steps: ReadonlyMap<string, Step>,

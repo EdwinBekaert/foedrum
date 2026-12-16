@@ -1,4 +1,4 @@
-// The branch V8 adds after a `try` statement that never completes (ADR 1696): a coverage report's
+// The branch V8 adds after a `try` statement that never completes: a coverage report's
 // untaken branch on the `finally` line of a `try` whose every path returns or throws, which no test
 // can take. LCOV alone cannot tell it from a real untaken branch, so the file's text decides. Pure.
 

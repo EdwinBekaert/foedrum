@@ -29,7 +29,7 @@ export type DoneHow =
   | { kind: 'closed'; verdict: InfectionVerdict; by: string; via: string }
   | { kind: 'no_pull_request' };
 
-/** How a split order ended, in words: the sub-orders a person dropped (ADR 1570) are named. */
+/** How a split order ended, in words: the sub-orders a person dropped are named. */
 export const subOrdersDoneWords = (dropped: readonly number[] | undefined): string =>
   dropped === undefined
     ? 'every sub-order merged'

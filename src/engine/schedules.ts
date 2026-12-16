@@ -1,4 +1,4 @@
-// The schedules of foedrum.jsonc (ADR 1893): each entry opens a Brewery issue labelled
+// The schedules of foedrum.jsonc: each entry opens a Brewery issue labelled
 // recipe:<recipe> when it is due. Serve keeps no date: the issues it opened are its own record, found
 // by the next read, so a crash after an open opens no second, and a time missed while serve was
 // stopped opens one issue, since the next time counts from the last issue's opening.

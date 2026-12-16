@@ -1,5 +1,5 @@
 // What a brewer's own test run (`scripts/test-changed.ts`) does before it starts the tests and after
-// they end (ADR 1788): it waits for a check slot and holds one while it runs. The engine gives a
+// they end: it waits for a check slot and holds one while it runs. The engine gives a
 // brewer's session the Brewery's folder and the owner of its runs; without both the run is a
 // person's or a check step's, which holds its slot already, and takes none. A run that cannot read
 // the Brewery's slots (a sandbox that hides its folder) goes on without one and says so, and never

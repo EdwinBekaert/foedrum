@@ -21,7 +21,7 @@ export interface LayerProblem {
 
 // Files in those folders that may import child_process or the real process runner anyway, by
 // path relative to test/ with forward slashes, each with the reason. Empty by default: test it
-// through a fake runner or a recording Spawner on recorded tool answers instead (ADR 1673). An
+// through a fake runner or a recording Spawner on recorded tool answers instead. An
 // entry whose file imports
 // neither is itself reported, so the list cannot go stale.
 export const EXCEPTIONS: ReadonlyMap<string, string> = new Map([

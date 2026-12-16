@@ -1,4 +1,4 @@
-// Foedrum's edit of a part of a claimed issue the sanitizer changed (ADR 1729): the issue's title
+// Foedrum's edit of a part of a claimed issue the sanitizer changed: the issue's title
 // and body, or one comment, written back as the sanitizer cleaned it, through the login of `gh`.
 
 import type { OrderEdit, OrderEditResult } from '../engine/order-secrets.ts';

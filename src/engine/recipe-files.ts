@@ -109,7 +109,7 @@ export interface StepBrewer {
   /**
    * On a step that chooses the recipe or accepts proposals: the Brewery's recipes but those with
    * such a step, in order; on a step whose brewer names the recipes input or writes a plan, or that
-   * reviews a plan, those of type `brew`, the recipes a sub-order may run with (ADR 0365).
+   * reviews a plan, those of type `brew`, the recipes a sub-order may run with.
    */
   choices?: readonly RecipeChoice[];
 }
@@ -142,7 +142,7 @@ export interface Catalog {
   stepLevels: readonly StepLevels[];
 }
 
-/** A brewer step's model level and effort, which models.jsonc must translate (ADR 0397). */
+/** A brewer step's model level and effort, which models.jsonc must translate. */
 export interface StepLevels {
   path: string;
   stepId: string;
@@ -171,12 +171,12 @@ export interface StepChecks {
   redProof(recipe: string): { id: string; of: string } | undefined;
   /**
    * The survey whose map step `stepId` of recipe `recipe` reads against one run, with the rounds
-   * its onFail route sends back to it, when it is a survey's check (ADR 0298).
+   * its onFail route sends back to it, when it is a survey's check.
    */
   surveys?(recipe: string, stepId: string): { of: string; maxRounds: number } | undefined;
   /** The check of recipe `recipe` that reads a survey's map, when it has one. */
   surveyCheck?(recipe: string): { id: string; of: string } | undefined;
-  /** Whether step `stepId` of recipe `recipe` measures the batch's change to text (ADR 1770). */
+  /** Whether step `stepId` of recipe `recipe` measures the batch's change to text. */
   measures?(recipe: string, stepId: string): boolean;
 }
 
@@ -188,7 +188,7 @@ interface StepCheck {
   checks: readonly CheckRef[];
   of?: string;
   surveys?: { of: string; maxRounds: number };
-  /** The step measures the batch's change to text a model reads, and runs no command (ADR 1770). */
+  /** The step measures the batch's change to text a model reads, and runs no command. */
   measures?: true;
 }
 
@@ -422,7 +422,7 @@ interface LineStep {
 
 /**
  * The deadline of the openPullRequest action: its effects are retried on every pass of the driver
- * until then, through a GitHub rate-limit pause, which lasts an hour at most (ADR 0052).
+ * until then, through a GitHub rate-limit pause, which lasts an hour at most.
  */
 const ACTION_DEADLINE = '2h';
 /**
@@ -432,7 +432,7 @@ const ACTION_DEADLINE = '2h';
 const ACTION_ATTEMPTS = 3;
 
 /**
- * The round `attempts` ends in (ADR 0325): the last attempt and those back to the latest before it
+ * The round `attempts` ends in: the last attempt and those back to the latest before it
  * whose outcome closes a round; all of them when none did.
  */
 const roundOf = (
@@ -462,8 +462,8 @@ const CHECK_DEADLINE = '30m';
 
 /**
  * How often a check step is tried again after an attempt that read nothing: cancelled, lost, one
- * whose worktree the driver could not make, or one whose check was killed at the step's deadline
- * (ADR 0511). A check that read the tree is not tried again: it would read the same.
+ * whose worktree the driver could not make, or one whose check was killed at the step's deadline.
+ * A check that read the tree is not tried again: it would read the same.
  */
 const CHECK_RETRIES = 3;
 
@@ -558,7 +558,7 @@ const isTaster = (brewer: BrewerFrontmatter): boolean => brewer.output.schema ==
 /** Whether `brewer` is a Stocktaker: it reads the code as it stands, through a `diff/` lens, and gives no verdict. */
 const isStocktaker = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === STOCKTAKING;
 
-/** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0313). */
+/** Whether `brewer` is Brett: it proposes mutants, which the engine runs. */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
 
 /**
@@ -633,7 +633,7 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
 }
 
 /**
- * Why the route of a Taster's `step` cannot load (ADR 0354): its findings always go back, along
+ * Why the route of a Taster's `step` cannot load: its findings always go back, along
  * `onFindings` on its parallel group, `grouped`, or on the step when it stands alone, and never by
  * `blocking` or `onBlocked`. A group without a route is refused once, for the group. Only a group's
  * child may say `everyRound`.
@@ -690,7 +690,7 @@ const ENFORCED_GUARDS: ReadonlySet<string> = new Set([
   'testMapOnly',
 ]);
 
-/** What `brewer` asks for that the attempt plan does not carry yet (ADR 0059). */
+/** What `brewer` asks for that the attempt plan does not carry yet. */
 function unplannable(brewer: BrewerFrontmatter): string[] {
   return [
     // Every attempt works in a worktree at the task tree.
@@ -1089,7 +1089,7 @@ const PROVE_DEADLINE = '1h';
 
 /**
  * A prove step's line: the end of the list it proves schedules its attempts, one for each rule, and
- * the list is asked once they all ended (ADR 1192e).
+ * the list is asked once they all ended.
  */
 function proveLine(step: ProveStep): StepLoad {
   const line: LineStep = {
@@ -1225,7 +1225,7 @@ function brewerLine(
         ];
   }
   // The step's model and effort are the brewer's on this step, the one place they are named: all
-  // that reads an attempt's model or effort reads this brewer (ADR 0397).
+  // that reads an attempt's model or effort reads this brewer.
   const { model, effort } = step;
   if (model === undefined || effort === undefined) {
     return [
@@ -1339,8 +1339,7 @@ function brewerLine(
       ...stepLensFiles.map((lens): [string, Lens] => [lens.name, lens]),
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
-    // A routed Taster's changes hold the batch up and go back; an approval with findings does not
-    // (ADR 1434).
+    // A routed Taster's changes hold the batch up and go back; an approval with findings does not.
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
   };
@@ -1453,7 +1452,7 @@ function listSteps(
 }
 
 /**
- * Why a lens of a step in `order` is in the wrong folder (ADR 0143): a step with a lens reviews a
+ * Why a lens of a step in `order` is in the wrong folder: a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
  * same. A Stocktaker's step reviews no change or plan, only reads the code through its diff/ lens,
  * wherever it stands.
@@ -1535,7 +1534,7 @@ function ofNothing(order: readonly Step[], commits: (step: Step) => boolean): st
 }
 
 /**
- * Why the commits of a step of `order` would be lost (ADR 0084): the cleanup of an ended batch
+ * Why the commits of a step of `order` would be lost: the cleanup of an ended batch
  * deletes its attempt branches, and only a pull request keeps the commits. A recipe whose action
  * is not last is refused for its place.
  */
@@ -1553,7 +1552,7 @@ function unopened(
 
 /**
  * The check steps of `order` whose `onConflict` route never fires: only the last passing check
- * before the openPullRequest action merges the base, so only it meets a conflict (ADR 1402).
+ * before the openPullRequest action merges the base, so only it meets a conflict.
  */
 function unmergedConflicts(
   recipe: RecipeFile,
@@ -1797,7 +1796,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   // Every recipe but those that choose a recipe or accept proposals themselves: what a step that
   // chooses offers, and the names a proposal's recipe is among. Of those, the `brew` ones: what the
   // recipes input of any other brewer names, such as a plan's for its sub-orders, what a plan's out
-  // doc may name, and what a plan lens step judges those by (ADR 0365).
+  // doc may name, and what a plan lens step judges those by.
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
@@ -1875,7 +1874,7 @@ export function invalidRecipes(problems: readonly string[]): string {
 
 /**
  * Why foedrum.jsonc's `defaultRecipe` cannot be the recipe `foedrum brew` runs for an issue with
- * no recipe label (ADR 0370), as doctor's problem, or undefined: it names no recipe of the
+ * no recipe label, as doctor's problem, or undefined: it names no recipe of the
  * Brewery, or one that is not of type `mash`, which would build an issue nobody chose a recipe
  * for. Left out, the default is mash-in, whose type and choices brew checks when it runs, since a
  * Brewery whose own mash-in builds may still serve labelled issues.

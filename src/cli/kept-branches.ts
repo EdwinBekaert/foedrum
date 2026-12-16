@@ -1,4 +1,4 @@
-// The task-tree branches the cleanup keeps (ADR 0084), as `foedrum status` lists them:
+// The task-tree branches the cleanup keeps, as `foedrum status` lists them:
 // pure, from the claims and what git says of each branch. kept-branches-git.ts reads git.
 
 import { parseAttemptBranch } from '../workspace/attempt-worktrees.ts';

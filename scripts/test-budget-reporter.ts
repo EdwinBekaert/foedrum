@@ -100,11 +100,11 @@ const REMEASURE_TIMEOUT_MS = 60_000;
 // How many times a file over the budget or the ceiling is run alone, at most.
 const REMEASURES = 3;
 
-// For how long runs alone may start (ADR 0089).
+// For how long runs alone may start.
 const REMEASURE_FOR_MS = 90_000;
 
 // The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter,
-// started by npm test inside that step, counts down to from its own start (ADR 1713).
+// started by npm test inside that step, counts down to from its own start.
 export const CI_STEP_DEADLINE_MS = 600_000;
 
 export interface RemeasureOptions {

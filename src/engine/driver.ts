@@ -116,7 +116,7 @@ export interface DriverEffects {
   /**
    * How long one effect may take before the driver gives it up and aborts it: whole milliseconds
    * below `leaseMs`, half of it by default. The lease is renewed before each effect, not during
-   * one, so a slower effect could let a second driver start it too (ADR 0044).
+   * one, so a slower effect could let a second driver start it too.
    */
   deadlineMs?: number;
   /**
@@ -167,7 +167,7 @@ export type DriverNotice =
   /**
    * A pass over a batch's effects threw, reading them or finishing what they call for, outside any
    * one effect: what the pass already recorded stays, the next pass goes on from there, and the
-   * others go on (ADR 0327).
+   * others go on.
    */
   | { kind: 'batch_effects_failed'; batchId: string; error: unknown }
   /** A pass that a batch failed in, said once, went over it clean. */
@@ -179,7 +179,7 @@ export type DriverNotice =
   | { kind: 'run_failed'; ref: AttemptRef; error: unknown }
   /**
    * `ref` is scheduled but waits until `waitsFor`, another attempt of its step, lets go of its live
-   * lease, which expires at `expiresAt` unless renewed (ADR 0055); said once per attempt.
+   * lease, which expires at `expiresAt` unless renewed; said once per attempt.
    */
   | { kind: 'waiting_for_lease'; ref: AttemptRef; waitsFor: AttemptRef; expiresAt: Date }
   /** What a cleanup of an ended batch's worktrees did. */
@@ -205,12 +205,12 @@ export interface DriverOptions {
   limits: (attempt: AttemptRef) => AttemptLimits;
   /**
    * How many orders may be open at once: the Brewery's `openOrders`. A continued order that finds
-   * them at the limit starts no attempt until a slot frees (ADR 0464); no limit by default.
+   * them at the limit starts no attempt until a slot frees; no limit by default.
    */
   openOrders?: number;
   /**
    * The out doc of an attempt's brewer, in the recipe it was scheduled under, which the worktree
-   * cleanup lets go (ADR 0260).
+   * cleanup lets go.
    */
   outDoc?: OutDocOf;
   /** The attempt worktrees of each repository the attempts write in, and their base. */
@@ -230,7 +230,7 @@ export interface DriverOptions {
   /**
    * Whether the brewer of an attempt resumes the session of the attempt before it on a retry
    * after a failure (`retryMode: resume`); never by default. An answer resumes the session that
-   * asked whatever it says (ADR 0486). `foedrum serve` and `foedrum brew` ask the
+   * asked whatever it says. `foedrum serve` and `foedrum brew` ask the
    * brewer of the attempt's step.
    */
   resumes?: (attempt: AttemptRef) => boolean;
@@ -244,7 +244,7 @@ export interface DriverOptions {
   /**
    * Which of the batches its owner held at its start it drives on: every one by default. An
    * interactive driver keeps none, so a batch it left earlier lapses within a lease instead of
-   * being driven beside the one it brews (ADR 0123); it holds that one through `takes`.
+   * being driven beside the one it brews; it holds that one through `takes`.
    */
   drivesOn?: (batchId: string) => boolean;
   /**
@@ -255,7 +255,7 @@ export interface DriverOptions {
   holds?: (batchId: string) => boolean;
   /**
    * How many check-step attempts may run at once across the Brewery: `checkConcurrency` in
-   * foedrum.jsonc; no cap without it (ADR 0526).
+   * foedrum.jsonc; no cap without it.
    */
   checkConcurrency?: number;
   /**
@@ -264,7 +264,7 @@ export interface DriverOptions {
    */
   takesCheckSlot?: (ref: AttemptRef) => boolean;
   /**
-   * How many brewer test runs hold a check slot now (ADR 1788), read anew at every pass; none by
+   * How many brewer test runs hold a check slot now, read anew at every pass; none by
    * default.
    */
   testRuns?: () => number;
@@ -648,7 +648,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
-  // its deadline (ADR 0539, ADR 1788).
+  // its deadline.
   const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
     const made = checkSlots(recipes, cap, openOrders, takesCheckSlot, clock);
     return made === undefined
@@ -671,7 +671,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
   // The attempts this process started, by key: it stops their runs itself, so a retry of one it
   // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
-  // or of an earlier process, may still go on there when its lease lapsed (ADR 0457).
+  // or of an earlier process, may still go on there when its lease lapsed.
   const startedHere = new Set<string>();
   const supervisor = createSupervisor({
     store,
@@ -727,7 +727,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   let stopCleaning = false;
   // Ended batches cleaned while an attempt of theirs held a live lease, which kept its worktree:
   // cleaned again once no lease of theirs is alive. A run that ends lets its lease go, but one
-  // whose process died with the runner never ends, and its lease only expires (ADR 0061).
+  // whose process died with the runner never ends, and its lease only expires.
   const cleanedLeased = new Set<string>();
   const leasedBatches = (): Set<string> =>
     new Set(
@@ -936,7 +936,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Records the start of an attempt under its lease, with the worktree it was given and, for a
    * brewer's, the session it runs in, before claude can write anything under it; false when it
    * cannot start. An attempt whose worktree cannot be made fails retryably: whatever is in the way
-   * stays, and the next attempt has names of its own (ADR 0029).
+   * stays, and the next attempt has names of its own.
    */
   const startAttempt = async (ref: AttemptRef, key: string): Promise<boolean> => {
     // An interactive step's session opens now: a person's wait, which the status shows.
@@ -1002,10 +1002,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
       }
       // At the commits of the steps before it, or for the step a red proof proves, at the latest
-      // code, a blocked round's tip included (ADR 1798d). The recipe the attempt was scheduled
+      // code, a blocked round's tip included. The recipe the attempt was scheduled
       // under decides.
-      // A prove attempt starts where its source did (ADR 1192g), and a stocktake's where its batch
-      // recorded (ADR 1888): each ends unrun when no clone or remote has that commit, since the
+      // A prove attempt starts where its source did, and a stocktake's where its batch
+      // recorded: each ends unrun when no clone or remote has that commit, since the
       // base is no stand-in.
       const sha =
         proof === undefined
@@ -1077,7 +1077,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * Starts an attempt of a Brewery order in a Brewery of several repositories (ADR 0301): a
+   * Starts an attempt of a Brewery order in a Brewery of several repositories: a
    * read-only one in a folder with a checkout of each at its base, or in the folder of the session
    * it continues, made again at the recorded commits. Any other attempt fails for good: such an
    * order only plans.
@@ -1240,8 +1240,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * The tip of the branch a brewer's attempt `ref` succeeded or ended blocked on findings on, read
-   * before the cleanup removes the branch, so its step's commits end there once it is gone
-   * (ADR 0478), and the Gauger's round routed back starts there (ADR 1798d): the branch of the
+   * before the cleanup removes the branch, so its step's commits end there once it is gone,
+   * and the Gauger's round routed back starts there: the branch of the
    * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
    * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
    * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
@@ -1282,8 +1282,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
     // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
-    // retryMode: a fresh start would meet the same budget or throw the work done away
-    // (ADR 0529). So after an answer: the run that asked paused with its work in its worktree, but
+    // retryMode: a fresh start would meet the same budget or throw the work done away.
+    // So after an answer: the run that asked paused with its work in its worktree, but
     // an interactive step's session opens anew.
     const found =
       brews(ref) &&
@@ -1307,7 +1307,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // process of it: this driver's start expired the lease, or an earlier start did and recorded
     // the loss before this one began. Or where a person took the batch over to resume this step,
     // which waits for its run to end. Another lease that ran out is of a driver that may stall, its
-    // run going on in the worktree, a hung one of this driver too (ADR 0529). A loss this process
+    // run going on in the worktree, a hung one of this driver too. A loss this process
     // recorded stays fresh unless its start expired the lease: a run of it that has not ended may
     // still go on.
     const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
@@ -1394,7 +1394,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * What a stocktake batch's first attempt records (ADR 1888): the repository its order names, the
+   * What a stocktake batch's first attempt records: the repository its order names, the
    * tip of that repository's base and the lenses it runs, so every attempt reads one commit; or
    * the one line that stops the batch. Never reads the order again once recorded.
    */
@@ -1466,7 +1466,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * most, and `ref`'s deadline runs through it: a step whose deadline is shorter than what is left
    * of that lease goes Stuck with its deadline passed before `ref` started. That is intended: the
    * step could not start in time. A deadline that passed while no driver ran is no such case: the
-   * driver moves it on when it first takes the batch (ADR 0435).
+   * driver moves it on when it first takes the batch.
    */
   const stepLease = (leases: readonly AttemptLease[], ref: AttemptRef): AttemptLease | undefined =>
     leases.find(
@@ -1497,7 +1497,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: its
-   * issue changed since its approval, so it goes Stuck with the question (ADR 0368). A read that
+   * issue changed since its approval, so it goes Stuck with the question. A read that
    * fails throws, so the batch is set aside for the drive and checked again at the next tick, with
    * no attempt spent, and marked after an hour.
    */
@@ -1521,7 +1521,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * scan of the parts of its issue not yet checked at their last change found what looks like a
    * secret, or the sanitizer changed text aimed at an AI agent and Foedrum edited it (or GitHub
    * refused), so it goes Stuck on `sanitize`; what passes is recorded, as `continue` records what
-   * Foedrum edited (ADR 1729). A scan that fails throws, as the order check does, so no attempt is
+   * Foedrum edited. A scan that fails throws, as the order check does, so no attempt is
    * spent and the scan runs again at the next tick.
    */
   const secretInOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
@@ -1532,7 +1532,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     let passed: CheckedPart[] = [];
     // The sanitizer may run for minutes, longer than a lease: the leases are renewed as often as an
     // effect's deadline while the gate runs, and the gate is aborted when they cannot be renewed
-    // or this driver lost the batch (ADR 0044, ADR 1729).
+    // or this driver lost the batch.
     const gating = new AbortController();
     heartbeat();
     const beating = setInterval(() => {
@@ -1584,8 +1584,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * Whether the prove attempt `ref` waits for the engineer instead of starting: the issue of its
-   * source, a claimed order's, changed since the later of the source's approval and the proof's own
-   * (ADR 1192f). It reads the title, the body and the comments its source heard, as a brewer would.
+   * source, a claimed order's, changed since the later of the source's approval and the proof's own.
+   * It reads the title, the body and the comments its source heard, as a brewer would.
    * A Brewery source is never checked. A read that fails throws, as `changedOrder`'s does.
    */
   const changedProof = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
@@ -1625,7 +1625,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   // The batches it took with an attempt scheduled and not started: it moved that deadline on, or
-  // started the attempt (ADR 0435).
+  // started the attempt.
   const taken = new Set<string>();
   // The batches whose take threw in the current tick: they keep their old deadline, so neither the
   // supervisor expires them nor the drive starts them before the next take.
@@ -2019,7 +2019,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * The passes of one tick (ADR 0355): the batches whose effects failed in its first pass, before
+   * The passes of one tick: the batches whose effects failed in its first pass, before
    * the drive, which wait for the next tick rather than its second pass, and whether this pass is
    * the first, after which no batch is said to have recovered.
    */
@@ -2098,7 +2098,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * The end of a tick's passes: a batch that has failed for an hour is marked, Stuck when it brews
-   * and its reading failed (ADR 0335), and one that carries a mark and went clean recovers. Stuck
+   * and its reading failed, and one that carries a mark and went clean recovers. Stuck
    * on failing keeps its mark until a person moves it: Stuck reads too little to call that clean.
    */
   const settleFailing = (): void => {
@@ -2126,7 +2126,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * The first time it takes a batch with an attempt scheduled and not started, moves that attempt's
    * deadline on, as if just scheduled: it was set when the attempt was scheduled, and may have run
    * out while no driver ran, so the supervisor would make the batch Stuck for a step that never had
-   * the chance to start (ADR 0435). A batch it does not take, and another driver's, keep theirs. A
+   * the chance to start. A batch it does not take, and another driver's, keep theirs. A
    * throw for one batch is reported as the supervisor's pass reports it, and the other batches go
    * on; that batch is tried again at the next take, as it is taken only once its command
    * is recorded, and neither expires nor starts in this tick, as its deadline is still the old one.

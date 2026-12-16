@@ -1,4 +1,4 @@
-// The infection verdict out doc (ADR 1730): the check of a bug report that says it does not stand,
+// The infection verdict out doc: the check of a bug report that says it does not stand,
 // with its verdict and the evidence that shows it, or says it looks like a real bug.
 
 import { OutDocFrontmatter as Contract, lineOf, type ReadOutDoc } from './out-doc.ts';

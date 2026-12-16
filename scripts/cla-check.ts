@@ -1,4 +1,4 @@
-// The CLA check CI runs on a pull request (ADR 0391). cla-check/core.ts decides; this shell reads
+// The CLA check CI runs on a pull request. cla-check/core.ts decides; this shell reads
 // the author and the repository owner from the environment the job sets from the event payload,
 // and the signatures file at the pull request's head.
 

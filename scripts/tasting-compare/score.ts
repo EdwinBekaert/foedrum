@@ -230,7 +230,7 @@ export const scoredTable = ({ key, codes, marks }: ScoreInput): string => {
 
 /**
  * The confidence of the findings the scorer marked outside the key, split by its verdict: `true` is
- * real, `false` is noise (ADR 0817). A mark names a finding of its run by the start of the
+ * real, `false` is noise. A mark names a finding of its run by the start of the
  * line the blinded list shows it as, after the bullet; a mark that names no finding of its run, or
  * more than one, throws, every problem at once. A finding with no confidence is left out.
  */
@@ -272,7 +272,7 @@ export interface ScoreFiles {
 /**
  * How confidence is spread over the planted hits of the seeded comparison and the findings the
  * scorer marked real or noise in the real one: the scorer's lists are the real comparison's, so the
- * seeded comparison's other findings are not marked (ADR 0817).
+ * seeded comparison's other findings are not marked.
  */
 const spreadOf = (
   { records, seeded, 'seeded-key': seededKey }: Measured,
@@ -302,7 +302,7 @@ interface Measured {
  * `--marks`, written to the folder's scored.md, or the refusal that stops it with exit 2. With
  * `--records` (the real comparison's results.jsonl; its codes' seed is the folder's seed.txt),
  * `--seeded` (the seeded comparison's) and `--seeded-key` (its key.json), the table is followed by
- * how confidence is spread over planted hits, real others and noise (ADR 0817).
+ * how confidence is spread over planted hits, real others and noise.
  */
 export const scoreRun = (
   options: { folder?: string; key?: string; marks?: string } & Partial<Measured>,

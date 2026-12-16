@@ -1,4 +1,4 @@
-// Measuring a change to text a model reads, for the split-batch recipe (ADR 1770): which of the
+// Measuring a change to text a model reads, for the split-batch recipe: which of the
 // changed files are text, which escaped cases the change steers, how the old and the new text are
 // measured on them, which cases the new text still misses, the report the pull request shows, and
 // how the recipe's check step ends. The files the batch changed and the tasting comparison are

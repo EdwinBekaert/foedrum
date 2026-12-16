@@ -28,7 +28,7 @@ const Input = z.strictObject({
       if (lens !== undefined) return LensName.safeParse(lens).success;
       return file === undefined || RelativePath.safeParse(file).success;
     }, 'Must name a path-safe step id, a lens as diff/<name> or plan/<name> (ADR 0143), or a relative path'),
-  // Untrusted input goes between per-prompt nonce tags, as data (ADR 0041). Every source is
+  // Untrusted input goes between per-prompt nonce tags, as data. Every source is
   // untrusted for now: out docs of earlier steps read the order, so they carry its text.
   trusted: z
     .literal(false, 'Every input is untrusted for now (brewers-and-recipes §1.1)')
