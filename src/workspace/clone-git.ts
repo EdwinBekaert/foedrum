@@ -132,8 +132,9 @@ const until = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise
 
 /**
  * `ask`'s answer, kept for the opener it is made for: one ask serves every call, also calls that
- * start together. A failed ask is not kept, so the next call asks again. Only a clone's common git
- * directory is kept this way: it cannot change while the clone is in use (docs/design/engine/git-use.md).
+ * start together. A failed ask is not kept, so the next call asks again. Only what cannot change
+ * while the clone is in use is kept this way: its common git directory and the opener of its
+ * learning worktrees (docs/design/engine/git-use.md).
  * The ask runs under the signal of the call that starts it; a call that joins it stops waiting on
  * its own signal, and asks again under it when the starter's abort ended the ask.
  */

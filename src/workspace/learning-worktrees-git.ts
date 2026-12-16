@@ -2,9 +2,10 @@
 // (docs/design/engine/drivers.md): one worktree per branch, in a clone Foedrum fetches before it
 // opens one. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
-import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type LearningWorktree, leavesWorktree } from '../engine/learning-pull-requests.ts';
+import { errorCode } from '../platform/errors.ts';
 import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { isCommitSha } from '../schemas/store.ts';
@@ -70,16 +71,18 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
     });
     return path;
   };
-  const opened = new Map<string, Promise<string>>();
+  // An open kept only while it runs: a call that starts together with it shares it, and a later one
+  // builds the branch again, so a commit a refused push left or a tip the remote moved never lingers.
+  const opening = new Map<string, Promise<string>>();
   return {
     open: async (branch, signal) => {
       const name = foedrumBranch(branch);
-      let path = opened.get(name);
+      let path = opening.get(name);
       if (path === undefined) {
         path = serially(() => add(name, signal));
-        opened.set(name, path);
-        // A failed open is not kept, so the next call tries again.
-        path.catch(() => opened.delete(name));
+        opening.set(name, path);
+        const done = () => opening.delete(name);
+        path.then(done, done);
       }
       return path;
     },
@@ -90,14 +93,25 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
       const root = await realpath(path);
       for (const file of files) {
         const target = join(root, ...file.path.split(/[\\/]/));
-        await mkdir(dirname(target), { recursive: true });
-        // A folder of the repository may be a link: nothing is written through one out of the worktree.
-        const folder = await realpath(dirname(target));
+        // A folder of the repository may be a link: nothing is made or written through one out of the
+        // worktree, so the deepest folder there already is is checked before the rest is made.
+        let held = dirname(target);
+        for (;;) {
+          try {
+            await lstat(held);
+            break;
+          } catch (error) {
+            if (errorCode(error) !== 'ENOENT') throw error;
+            held = dirname(held);
+          }
+        }
+        const folder = await realpath(held);
         if (!samePath(folder, root) && pathInside(root, folder) === undefined) {
           throw new Error(
             'A file of the change leaves the worktree through a link in the repository',
           );
         }
+        await mkdir(dirname(target), { recursive: true });
         // Removed first, and then made new, so a link at the file's place is never written through.
         await rm(target, { force: true });
         await writeFile(target, file.text, { flag: 'wx' });
