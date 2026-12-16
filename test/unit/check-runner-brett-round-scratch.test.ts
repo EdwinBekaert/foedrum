@@ -285,6 +285,22 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
     assert.equal(scratchRunsOf(ran).length, 0, JSON.stringify(ran));
   });
 
+  it("starts no survivor run when the clock stands exactly at the step's last start, a minute before its deadline", async () => {
+    const ran: { cwd: string; line: string }[] = [];
+    const end = await proven({ withTree: true, ran, now: '2026-10-18T12:29:00.000Z' });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /the step's deadline came before it could run/);
+    assert.equal(scratchRunsOf(ran).length, 0, JSON.stringify(ran));
+  });
+
+  it("still runs a survivor one millisecond before the step's last start", async () => {
+    const ran: { cwd: string; line: string }[] = [];
+    const end = await proven({ withTree: true, ran, now: '2026-10-18T12:28:59.999Z' });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.equal(scratchRunsOf(ran).length, 1, JSON.stringify(ran));
+  });
+
   it('does not take a run cut by the step deadline for a kill', async () => {
     const end = await proven({ withTree: true, hangs: true, now: '2026-10-18T12:28:30.000Z' });
     assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
