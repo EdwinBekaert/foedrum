@@ -8,7 +8,7 @@
   "description": "Checks a bug report nobody has confirmed, proves the bug with a failing test, and fixes it with the smallest change",
   "guidance": {
     "chooseWhen": "A report that something is wrong that nobody has confirmed yet: first check that it is right, prove it with a failing test, then fix it.",
-    "notWhen": "A change whose cause is known: choose nip or deep-brew for it. A report that is a feature request or a question.",
+    "notWhen": "A change whose cause is known: choose pint or deep-brew for it. A report that is a feature request or a question.",
     "bestUsed": "On a report of one behaviour that a test can show. A report the code does not bear out ends at a verdict a person closes, or brews anyway."
   },
   "steps": [

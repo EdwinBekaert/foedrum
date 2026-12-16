@@ -52,8 +52,8 @@ describe('the dry-hop recipe (ADR 1510)', () => {
     assert.ok(result.recipes.find('dry-hop') !== undefined, 'dry-hop is among the recipes');
     assert.equal(result.checks.redProof('dry-hop'), undefined);
     assert.ok(!result.testFirst.includes('dry-hop'), result.testFirst.join(', '));
-    // Nip, beside it, still does (regression test of the list itself).
-    assert.ok(result.testFirst.includes('nip'), result.testFirst.join(', '));
+    // Pint, beside it, still does (regression test of the list itself).
+    assert.ok(result.testFirst.includes('pint'), result.testFirst.join(', '));
   });
 
   it('polishes with finer-polish, which commits, checks before it ends, and has no tests guard', () => {

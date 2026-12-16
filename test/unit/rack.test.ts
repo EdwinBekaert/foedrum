@@ -8,6 +8,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { claimEffectsDue } from '../../src/engine/issue-claims.ts';
+import type { ProofShelf } from '../../src/engine/proof.ts';
 import { type ArchiveShelf, rackActions, withRack } from '../../src/engine/rack.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { batchOf } from '../../src/engine/state-branch.ts';
@@ -165,6 +166,8 @@ const run = async (
     shelving?: (store: EventStore) => void;
     /** How far the clock moves at each issue read, in milliseconds. */
     readMs?: number;
+    /** The proof branch cannot be reached: its drop fails. */
+    proofFails?: true;
   } = {},
 ) => {
   const store = openSqliteEventStore(':memory:');
@@ -177,6 +180,19 @@ const run = async (
     options.dates,
     () => options.shelving?.(store),
   );
+  // The deletes of the archive's folders and of the proof's, in the order they were asked, by date.
+  const order: string[] = [];
+  const dropArchive = shelf.drop;
+  shelf.drop = async (gone) => {
+    order.push(`archive ${gone.join(',')}`);
+    await dropArchive(gone);
+  };
+  const proof: ProofShelf = {
+    drop: async (dates) => {
+      order.push(`proof ${dates.join(',')}`);
+      if (options.proofFails === true) throw new Error('the proof branch cannot be reached');
+    },
+  };
   const reads: string[] = [];
   // How many batches each forget took.
   const forgets: number[] = [];
@@ -192,6 +208,7 @@ const run = async (
       },
     },
     shelf,
+    proof,
     issueState: async (repo, issue) => {
       reads.push(`${repo}#${issue}`);
       elapsed += options.readMs ?? 0;
@@ -215,7 +232,7 @@ const run = async (
   const ending = actions.ending(state(), ref);
   const batches = [...new Set(store.eventsAfter(0).map(({ event }) => batchOf(event)))];
   store.close();
-  return { batches, shelved, dropped, reads, ending, failed, forgets };
+  return { batches, shelved, dropped, reads, ending, failed, forgets, order };
 };
 
 describe('rack (ADR 0383)', () => {
@@ -485,6 +502,43 @@ describe('rack (ADR 0383)', () => {
     const dates = ['2026-11-01', '2026-05-16', '2026-05-14', '2026-05-15'];
     const ran = await run('delete-archives', [], [], { dates });
     assert.deepStrictEqual(ran.dropped, [['2026-05-14', '2026-05-15']]);
+  });
+
+  describe('the proof branch (ADR 1879)', () => {
+    const dates = ['2026-11-01', '2026-05-16', '2026-05-14', '2026-05-15'];
+
+    it('rack deletes the proof folders of the batches whose archive folders it deletes', async () => {
+      const ran = await run('delete-archives', [], [], { dates });
+      // The same old dates as the archive's, once: the proof shelf finds each date's batches.
+      assert.deepStrictEqual(
+        ran.order.filter((line) => line.startsWith('proof ')),
+        ['proof 2026-05-14,2026-05-15'],
+      );
+    });
+
+    it('deletes the proof folders before the archive folders, so a crash leaves them to the next run', async () => {
+      const ran = await run('delete-archives', [], [], { dates });
+      assert.deepStrictEqual(ran.order, [
+        'proof 2026-05-14,2026-05-15',
+        'archive 2026-05-14,2026-05-15',
+      ]);
+    });
+
+    it('keeps the archive folders when the proof branch cannot be reached, and says why', async () => {
+      const ran = await run('delete-archives', [], [], { dates, proofFails: true });
+      assert.deepStrictEqual(ran.dropped, []);
+      assert.match(String(ran.failed), /the proof branch cannot be reached/);
+    });
+
+    it('touches the proof branch only when an archive folder is old enough to go', async () => {
+      const ran = await run('delete-archives', [], [], { dates: ['2026-11-01', '2026-05-16'] });
+      assert.deepStrictEqual(ran.order, []);
+    });
+
+    it('leaves the proof alone when rack only archives', async () => {
+      const ran = await run('archive', onTap('6-1', 6), [6], { dates });
+      assert.deepStrictEqual(ran.order, []);
+    });
   });
 
   describe('temporary files', () => {

@@ -6,6 +6,7 @@ import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
 import type { SlowLoop } from '../engine/event-store.ts';
+import { AGENT_BROWSER_INSTALL } from '../engine/proof.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -23,7 +24,7 @@ import {
   type TastingSuggestions,
   tastingSuggestions,
 } from '../engine/tasting-suggestions.ts';
-import { pastaResolverGap, setupStack } from '../platform/check-sandbox.ts';
+import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
@@ -43,7 +44,8 @@ export type ToolName =
   | 'bwrap'
   | 'socat'
   | 'pasta'
-  | 'slirp4netns';
+  | 'slirp4netns'
+  | 'agent-browser';
 
 /** A tool found on PATH, and what its version command answered. */
 export interface ToolRun {
@@ -71,6 +73,16 @@ export interface DoctorFacts {
    * absent when it cannot be read.
    */
   resolvConf?: string | undefined;
+  /**
+   * On Linux, systemd-resolved's /run/systemd/resolve/resolv.conf, which lists its upstream
+   * servers; absent when it cannot be read.
+   */
+  systemdResolvConf?: string | undefined;
+  /**
+   * On Linux, whether pasta's own `--help` names `--dns-host`, which forwards a setup's resolver to
+   * systemd-resolved's upstream server; absent when pasta was not asked.
+   */
+  pastaDnsHost?: boolean | undefined;
   /** The text of foedrum.jsonc in the working directory; absent when there is none. */
   config?: string | undefined;
   /** Why foedrum.jsonc could not be read, when it is there and could not be. */
@@ -295,11 +307,20 @@ const toolLine = (name: ToolName, run: ToolRun | undefined): ToolLine => ({
 });
 
 /** The stack a Linux setup's namespace gets the network from, as a setup chooses it. */
-const stackOf = ({ tools, resolvConf }: DoctorFacts) =>
+const stackOf = (facts: DoctorFacts) =>
   setupStack(
-    { pasta: tools.pasta !== undefined, slirp4netns: tools.slirp4netns !== undefined },
-    resolvConf,
+    { pasta: facts.tools.pasta !== undefined, slirp4netns: facts.tools.slirp4netns !== undefined },
+    facts.resolvConf,
+    usableSystemdConf(facts),
   );
+
+/** systemd-resolved's file, which counts only where pasta's own help names `--dns-host`. */
+const usableSystemdConf = (facts: DoctorFacts): string | undefined =>
+  facts.pastaDnsHost === true ? facts.systemdResolvConf : undefined;
+
+/** The fix that keeps a setup isolated where systemd-resolved runs. */
+const LINK_ADVICE =
+  'where systemd-resolved runs, link its file with sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf, which keeps the setup isolated';
 
 /**
  * The user-mode network stack a Linux setup's namespace gets the network from, or slirp4netns as
@@ -317,17 +338,23 @@ const stackLine = (facts: DoctorFacts): ToolLine => {
 /** Which stack a Linux setup's network comes from, and whether it is isolated. */
 const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
   if (facts.platform !== 'linux') return undefined;
-  const gap = pastaResolverGap(facts.resolvConf);
+  const systemdConf = usableSystemdConf(facts);
+  const gap = pastaResolverGap(facts.resolvConf, systemdConf);
+  const upstream = pastaUpstream(facts.resolvConf, systemdConf);
   const stack = stackOf(facts);
   switch (stack) {
     case undefined:
       return undefined;
     case 'pasta':
-      return gap === undefined
+      if (gap !== undefined) {
+        return `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; ${LINK_ADVICE}, or else install slirp4netns, which is not isolated (ADR 0218, ADR 0400, ADR 1889)`;
+      }
+      return upstream === undefined
         ? 'Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400)'
-        : `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; install slirp4netns (ADR 0218, ADR 0400)`;
+        : `Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400; names looked up through systemd-resolved's upstream ${upstream})`;
     case 'slirp4netns': {
-      const passedOver = facts.tools.pasta === undefined ? '' : `; pasta is here, but ${gap}`;
+      const passedOver =
+        facts.tools.pasta === undefined ? '' : `; pasta is here, but ${gap}: ${LINK_ADVICE}`;
       return `Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400)${passedOver}`;
     }
     default: {
@@ -725,8 +752,21 @@ const recipesOf = ({
     const lines = read?.valid
       ? testLinesOf(read.value, loaded.testFirst, platform)
       : { problems: [], notices: [] };
+    // No built-in timer opens the learning issue, nor so the rack issue after it: an entry does (ADR 1893).
+    const unscheduled: Problem[] =
+      read?.valid &&
+      loaded.recipes.find('repitch') !== undefined &&
+      !(read.value.schedules ?? []).some(({ recipe }) => recipe === 'repitch')
+        ? [
+            {
+              required: false,
+              what: 'foedrum.jsonc has no schedule for the repitch recipe',
+              fix: 'add { "recipe": "repitch", "every": "28d" } under "schedules": no learning issue opens without it, and no rack issue after it',
+            },
+          ]
+        : [];
     return {
-      problems: [...files, ...lines.problems],
+      problems: [...files, ...lines.problems, ...unscheduled],
       defaults: [...loaded.defaults],
       prompts,
       notices: [
@@ -849,6 +889,16 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       tools.claude,
       'install Claude Code, https://code.claude.com/docs/en/setup',
     ),
+    // Optional: only a Lab tech's step needs it, and it stops there with the same line.
+    ...(tools['agent-browser'] === undefined
+      ? [
+          {
+            required: false,
+            what: 'agent-browser not found',
+            fix: AGENT_BROWSER_INSTALL,
+          },
+        ]
+      : []),
     ...jobObjectProblems(facts),
     ...configProblems(facts),
     ...(facts.modelsUnreadable === undefined

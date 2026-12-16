@@ -127,6 +127,7 @@ describe('step kinds', () => {
     brewer: [
       brewerStep(undefined, 'cellarman'),
       brewerStep('review', 'taster', { lens: 'diff/security' }),
+      brewerStep('stocktake', 'stocktaker', { lens: 'diff/security' }),
     ],
     check: [
       checkStep('green', ['typecheck', 'lint', 'test']),
@@ -173,11 +174,11 @@ describe('step kinds', () => {
     ['a lens without its folder (ADR 0143)', brewerStep(undefined, 'taster', { lens: 'security' })],
     [
       'a lens of another folder (ADR 0143)',
-      brewerStep(undefined, 'taster', { lens: 'code/security' }),
+      brewerStep(undefined, 'taster', { lens: 'src/security' }),
     ],
     [
       'a lens with text before its folder (ADR 0143)',
-      brewerStep(undefined, 'taster', { lens: 'code/diff/security' }),
+      brewerStep(undefined, 'taster', { lens: 'src/diff/security' }),
     ],
     [
       'a lens named like a Windows device (ADR 0143)',
@@ -658,16 +659,16 @@ describe('Recipe: onPullRequestFail (ADR 0219)', () => {
     assert.equal(accepted(recipe(steps)), false);
   });
 
-  it("is on Nip's action, back to implement for two rounds, and a conflict to blend for three (#1402)", () => {
-    const nip = readJsonc(
+  it("is on Pint's action, back to implement for two rounds, and a conflict to blend for three (#1402)", () => {
+    const pint = readJsonc(
       readFileSync(
-        join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'nip.jsonc'),
+        join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'pint.jsonc'),
         'utf8',
       ),
       DefaultRecipe,
     );
-    assert.equal(nip.valid, true);
-    const steps = nip.valid ? nip.value.steps : [];
+    assert.equal(pint.valid, true);
+    const steps = pint.valid ? pint.value.steps : [];
     assert.deepEqual(steps.at(-1), {
       action: 'openPullRequest',
       onPullRequestFail: { goto: 'implement', maxRounds: 2 },

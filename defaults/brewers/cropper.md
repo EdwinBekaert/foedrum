@@ -64,7 +64,7 @@ End with `needs_input` and `proposals`, never `done`, and write no `questions`: 
 ```json
 {
   "status": "needs_input",
-  "summary": "Two lessons repeat across batches: ask before widening a change, and nip is chosen for changes that reach a lot",
+  "summary": "Two lessons repeat across batches: ask before widening a change, and pint is chosen for changes that reach a lot",
   "assumptions": [],
   "proposals": [
     {
@@ -74,7 +74,7 @@ End with `needs_input` and `proposals`, never `done`, and write no `questions`: 
       "repo": "brewery",
       "scope": { "globs": ["defaults/brewers/**"], "language": "markdown" },
       "ruleKind": "semantic",
-      "recipe": "nip",
+      "recipe": "pint",
       "sources": [{ "batch": "12-1", "step": "gauge", "attempt": 1 }]
     }
   ]

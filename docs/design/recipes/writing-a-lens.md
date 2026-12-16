@@ -8,7 +8,7 @@ How the engine runs a lens step is [tasting](tasting.md)'s.
 
 A Brewery keeps its lenses in two folders, by what they review ([ADR 0143](../../adr/0143-lenses-in-two-folders-diff-and-plan.md)):
 
-- `lenses/diff/<name>.md` reviews a diff, the code a batch changed;
+- `lenses/diff/<name>.md` reviews a diff, the code a batch changed; a Stocktaker's step reads the code as it stands through one of them, with no diff ([ADR 0625b](../../adr/0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md));
 - `lenses/plan/<name>.md` reviews a plan, an order's breakdown into sub-orders.
 
 A lens is named by its folder and file name, `diff/necessity` or `plan/coverage`.
@@ -32,7 +32,7 @@ Those come from the Taster's prompt, [`defaults/brewers/taster.md`](../../../def
 
 A lens does nothing until something names it, in one of three places:
 
-- **A recipe step** with a Taster: `"lens": "diff/<name>"`, or `"lenses": ["diff/a", "diff/b"]` for one Taster that reviews through several together ([lenses together](tasting.md#lenses-together), [ADR 0220](../../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)). A step that reviews a diff names `diff/` lenses and a plan step `plan/` lenses; a lens no file holds fails the load, naming the step.
+- **A recipe step** with a Taster: `"lens": "diff/<name>"`, or `"lenses": ["diff/a", "diff/b"]` for one Taster that reviews through several together ([lenses together](tasting.md#lenses-together), [ADR 0220](../../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)). A step that reviews a diff names `diff/` lenses and a plan step `plan/` lenses; a Stocktaker's step names one `diff/` lens as its `lens`, wherever it stands; a lens no file holds fails the load, naming the step.
 - **A brewer's input**: `{ "name": "style", "from": "lens:diff/<name>" }` puts the lens's text in that brewer's prompt, for a brewer that is no Taster.
 - **A house-yeast rule's scope**: `"scope": { "lens": "<name>" }`, a bare name or `diff/<name>`, gives the rule to the Taster that reviews through that lens ([configuration files](configuration.md), [ADR 0169](../../adr/0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md)).
 
@@ -42,7 +42,7 @@ A lens does nothing until something names it, in one of three places:
 
 1. Run `foedrum doctor`. Its `Defaults in use:` line lists `defaults/lenses/diff/necessity.md`, the default lens to start from.
 2. Copy that file to your Brewery as `lenses/diff/<your-name>.md`, under a name no default has, and change what it looks for: its title, its opening paragraph and its "Look for" section first.
-3. A Brewery recipe replaces the default recipe of its name whole ([recipes](recipes.md)). So copy the recipe you brew with, such as [`defaults/recipes/nip.jsonc`](../../../defaults/recipes/nip.jsonc), to `recipes/nip.jsonc` in your Brewery, and add a Taster step to its `taste` group:
+3. A Brewery recipe replaces the default recipe of its name whole ([recipes](recipes.md)). So copy the recipe you brew with, such as [`defaults/recipes/pint.jsonc`](../../../defaults/recipes/pint.jsonc), to `recipes/pint.jsonc` in your Brewery, and add a Taster step to its `taste` group:
 
 ```jsonc
 {

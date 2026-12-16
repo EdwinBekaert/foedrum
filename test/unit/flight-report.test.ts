@@ -31,9 +31,9 @@ const MODELS = `${HEADER}{
 /** The default recipes, defaults/models.jsonc and the day the report writes its tasted entry. */
 const INPUTS: TastedInputs = {
   recipeText: (name) =>
-    name === 'nip'
+    name === 'pint'
       ? readFileSync(
-          join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'nip.jsonc'),
+          join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'pint.jsonc'),
           'utf8',
         )
       : undefined,
@@ -61,7 +61,7 @@ const record = (
   wallMs: 60_000,
   attempts: [],
   flight: {
-    recipe: 'nip',
+    recipe: 'pint',
     head: 'a'.repeat(40),
     headFrom: 'pull request',
     hidden: 'passed',
@@ -139,7 +139,7 @@ describe('the Flight report (ADR 0411)', () => {
   });
 
   it('names a Flight by its recipe as it ships, or with the brewer it swapped', () => {
-    assert.equal(flightLabelOf([record('quiz-rank', 1)]), 'nip as it ships');
+    assert.equal(flightLabelOf([record('quiz-rank', 1)]), 'pint as it ships');
     assert.equal(
       flightLabelOf([record('quiz-rank', 1, { recipe: 'deep-brew', swap: SWAP })]),
       'deep-brew with cellarman on claude-opus-5-5 at larger',
@@ -169,8 +169,8 @@ describe('the Flight report (ADR 0411)', () => {
       rowOf(report, 'post-slugs'),
       '| post-slugs | 1 of 2 against 2 of 2 | on tap 2 of 2 against on tap 2 of 2 | 0 of 2 against 1 of 2 | 100 (100–100) against 100 (100–100) | 1 against 1 | 1 against 1 | 1 against 1 | 97 against 97 | 20 s (20–20 s) against 20 s (20–20 s) | candidate better |',
     );
-    assert.match(report, /^Baseline: nip as it ships$/m);
-    assert.match(report, /^Candidate: nip with cellarman on claude-opus-5-5 at larger$/m);
+    assert.match(report, /^Baseline: pint as it ships$/m);
+    assert.match(report, /^Candidate: pint with cellarman on claude-opus-5-5 at larger$/m);
   });
 
   it('counts a run that measured nothing as a run that did not pass', () => {
@@ -249,7 +249,7 @@ describe('the Flight report (ADR 0411)', () => {
     const lines = report.split('\n');
     assert.ok(
       lines.includes(
-        "nip as it ships: 2 of 3 orders (9 of 9 runs reached a pull request), nip with cellarman on claude-opus-5-5 at larger: 2 of 3 orders (9 of 9 runs reached a pull request), 2 too close to call, tokens per order +60%, brewers' time per order 0%, within the spread of the runs (baseline 60–60 s, candidate 60–60 s)",
+        "pint as it ships: 2 of 3 orders (9 of 9 runs reached a pull request), pint with cellarman on claude-opus-5-5 at larger: 2 of 3 orders (9 of 9 runs reached a pull request), 2 too close to call, tokens per order +60%, brewers' time per order 0%, within the spread of the runs (baseline 60–60 s, candidate 60–60 s)",
       ),
       report,
     );
@@ -271,7 +271,7 @@ describe('the Flight report (ADR 0411)', () => {
     );
     assert.match(
       report,
-      /^nip as it ships: 2 of 2 orders \(6 of 6 runs reached a pull request\), nip with cellarman on claude-opus-5-5 at larger: 1 of 2 orders \(6 of 6 runs reached a pull request\), 1 too close to call, /m,
+      /^pint as it ships: 2 of 2 orders \(6 of 6 runs reached a pull request\), pint with cellarman on claude-opus-5-5 at larger: 1 of 2 orders \(6 of 6 runs reached a pull request\), 1 too close to call, /m,
     );
   });
 
@@ -295,7 +295,7 @@ describe('the Flight report (ADR 0411)', () => {
     );
     assert.match(
       report,
-      /^nip as it ships: 2 of 2 orders \(5 of 6 runs reached a pull request\), nip with cellarman on claude-opus-5-5 at larger: 2 of 2 orders \(6 of 6 runs reached a pull request\), 0 too close to call, tokens per order \+100%, brewers' time per order 0%, within the spread of the runs \(baseline 40–40 s, candidate 40–40 s\)$/m,
+      /^pint as it ships: 2 of 2 orders \(5 of 6 runs reached a pull request\), pint with cellarman on claude-opus-5-5 at larger: 2 of 2 orders \(6 of 6 runs reached a pull request\), 0 too close to call, tokens per order \+100%, brewers' time per order 0%, within the spread of the runs \(baseline 40–40 s, candidate 40–40 s\)$/m,
     );
   });
 
@@ -306,7 +306,7 @@ describe('the Flight report (ADR 0411)', () => {
     );
     assert.match(
       report,
-      /^nip as it ships: 0 of 1 orders \(2 of 3 runs reached a pull request\), nip as it ships: 1 of 1 orders \(3 of 3 runs reached a pull request\), /m,
+      /^pint as it ships: 0 of 1 orders \(2 of 3 runs reached a pull request\), pint as it ships: 1 of 1 orders \(3 of 3 runs reached a pull request\), /m,
     );
   });
 
@@ -750,20 +750,20 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
   const asShips = {
     models: { implement: ['claude-sonnet-5-5'], correctness: ['claude-sonnet-5-6'] },
   };
-  /** The Cellarman on Opus, a model id, whose steps borrow nip's first free level, strong. */
+  /** The Cellarman on Opus, a model id, whose steps borrow pint's first free level, strong. */
   const onOpus = (tokens: number) => ({
     swap: SWAP,
     steps: [step(tokens, 20)],
     models: { implement: ['claude-opus-5-5'], correctness: ['claude-sonnet-5-6'] },
   });
-  /** Two orders as nip ships, one passed every run, and with the Cellarman on Opus, both. */
+  /** Two orders as pint ships, one passed every run, and with the Cellarman on Opus, both. */
   const flights = {
     baseline: [...runsOf('quiz-rank', 3, asShips), ...runsOf('post-slugs', 1, asShips)],
     candidate: [...runsOf('post-slugs', 3, onOpus(301)), ...runsOf('quiz-rank', 3, onOpus(400))],
   };
   const ENTRY = {
     brewer: 'cellarman',
-    recipe: 'nip',
+    recipe: 'pint',
     level: 'strong',
     effort: 'larger',
     model: 'claude-opus-5-5',
@@ -843,7 +843,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
     "tasted": [
       {
         "brewer": "cellarman",
-        "recipe": "nip",
+        "recipe": "pint",
         "level": "strong",
         "effort": "larger",
         "model": "claude-opus-5-5",
@@ -933,12 +933,12 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
 
   it('describes the pull request from the report: what it adds, both Flights in one line, and the report', () => {
     const { title, description } = written();
-    assert.equal(title, 'Taste cellarman in nip on strong at larger: claude-opus-5-5');
+    assert.equal(title, 'Taste cellarman in pint on strong at larger: claude-opus-5-5');
     assert.equal(
       description,
       [
         '## How it works',
-        "`defaults/models.jsonc`'s `tasted` list keeps the latest Flight of each brewer, recipe, level and effort (ADR 0416). This pull request adds the entry for cellarman in nip on strong at larger: on claude-opus-5-5 it passed every run on 2 of 2 orders, where nip as it ships on claude-sonnet-5-5 passed every run on 1 of 2, at 351 tokens per order (1 output, 1 cache read, 1 cache write and 348 fresh input).",
+        "`defaults/models.jsonc`'s `tasted` list keeps the latest Flight of each brewer, recipe, level and effort (ADR 0416). This pull request adds the entry for cellarman in pint on strong at larger: on claude-opus-5-5 it passed every run on 2 of 2 orders, where pint as it ships on claude-sonnet-5-5 passed every run on 1 of 2, at 351 tokens per order (1 output, 1 cache read, 1 cache write and 348 fresh input).",
         '',
         '## The Flight report',
         '',
@@ -954,7 +954,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
     const modelsText = modelsWith([{ ...ENTRY, date: '2026-11-01' }]);
     assert.match(
       written(undefined, undefined, { modelsText }).description,
-      / replaces the entry of 2026-11-01 for cellarman in nip on strong at larger: /,
+      / replaces the entry of 2026-11-01 for cellarman in pint on strong at larger: /,
     );
   });
 
@@ -976,7 +976,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
     const shipped = changed(flights.candidate, ({ swap: _, ...flight }) => flight);
     assert.deepEqual(notWritten(undefined, shipped), {
       kind: 'not written',
-      why: 'the candidate brews nip as it ships, and a tasted entry is of a swapped brewer, so defaults/models.jsonc is unchanged',
+      why: 'the candidate brews pint as it ships, and a tasted entry is of a swapped brewer, so defaults/models.jsonc is unchanged',
       exitCode: 1,
     });
   });
@@ -985,7 +985,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
     const deep = changed(flights.baseline, (flight) => ({ ...flight, recipe: 'deep-brew' }));
     assert.deepEqual(notWritten(deep), {
       kind: 'not written',
-      why: 'the baseline brews deep-brew and the candidate nip, so defaults/models.jsonc is unchanged',
+      why: 'the baseline brews deep-brew and the candidate pint, so defaults/models.jsonc is unchanged',
       exitCode: 1,
     });
   });
@@ -993,7 +993,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
   it('writes no entry for a recipe that is no default recipe', () => {
     assert.deepEqual(notWritten(undefined, undefined, { recipeText: () => undefined }), {
       kind: 'not written',
-      why: 'nip is no default recipe, so defaults/models.jsonc is unchanged',
+      why: 'pint is no default recipe, so defaults/models.jsonc is unchanged',
       exitCode: 1,
     });
   });

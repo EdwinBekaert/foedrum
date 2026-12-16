@@ -1,8 +1,8 @@
-// Nip: a change in one repository whose effect stays inside the code it changes, built test-first
+// Pint: a change in one repository whose effect stays inside the code it changes, built test-first
 // and reviewed by four Tasters side by side. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
-  "name": "nip",
+  "name": "pint",
   "type": "brew",
   "description": "Builds a change in one repository, test-first, through four diff lenses",
   "guidance": {

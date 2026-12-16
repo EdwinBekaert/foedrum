@@ -24,8 +24,8 @@ export const Repo = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
 
 /**
- * A lens by its folder and file name: `diff/<name>` reviews a diff, `plan/<name>` a plan, as
- * `lenses/diff/<name>.md` and `lenses/plan/<name>.md` hold them.
+ * A lens by its folder and file name: `diff/<name>` reviews a diff and `plan/<name>` a plan, as
+ * `lenses/<folder>/<name>.md` holds them.
  */
 export const LensName = z
   .string()

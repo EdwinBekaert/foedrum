@@ -55,8 +55,6 @@ export interface LineRun {
   /** Its own limit, when that is sooner than the deadline's. */
   timeoutMs?: number;
   maxOutputBytes?: number | undefined;
-  /** Below normal priority: a Brett step's scratch-tree runs. */
-  belowNormal?: boolean;
 }
 
 /** What one command line's run ended with, and how long it took by `LineRun`'s clock. */
@@ -82,7 +80,6 @@ export async function runLine(
     signal,
     shell: true,
     jobObject: true,
-    ...(run.belowNormal ? { belowNormal: true } : {}),
     ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
   });
   // The engine's own work in the step, its time on the receipt.

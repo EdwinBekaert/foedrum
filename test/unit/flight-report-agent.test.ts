@@ -33,9 +33,9 @@ const candidate = [...passing('quiz-rank', onOpus), ...passing('post-slugs', onO
 const tasted = (modelsText: string) => {
   const inputs: TastedInputs = {
     recipeText: (name) =>
-      name === 'nip'
+      name === 'pint'
         ? readFileSync(
-            join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'nip.jsonc'),
+            join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'pint.jsonc'),
             'utf8',
           )
         : undefined,

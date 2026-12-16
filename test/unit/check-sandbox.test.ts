@@ -11,7 +11,9 @@ import {
   borrowedStores,
   insideFolders,
   type NetworkStackTool,
+  namesDnsHost,
   pastaResolverGap,
+  pastaUpstream,
   readResolvConfFile,
   SANDBOX_EXEC,
   type SandboxedChecksOptions,
@@ -57,6 +59,8 @@ const options = (exec: ExecProcess, more: Partial<SandboxedChecksOptions> = {}) 
   findStackTool: () => undefined,
   // No /etc/resolv.conf unless a test gives one, so pasta's resolver is not known to work.
   readResolvConf: () => undefined,
+  // Nor systemd-resolved's file, never the host's.
+  readSystemdResolvConf: () => undefined,
   realPath: (path: string) => path,
   gitDirOf: (path: string) => (path === worktree ? gitDir : undefined),
   ...more,
@@ -426,6 +430,23 @@ describe('sandboxedChecks on macOS: sandbox-exec', () => {
 });
 
 /**
+ * What pasta's `--help` prints: the options around --dns-host, which pasta takes only from its
+ * snapshot of 2024-10-30, and --dns-host itself, which an older pasta does not list.
+ */
+const helpOf = (text: string): Partial<ExecResult> => ({ stdout: text, output: text });
+const PASTA_HELP_LINES = [
+  'Usage: pasta [OPTION]... [COMMAND] [ARGS]...',
+  '  --dns-forward ADDR\tForward DNS queries sent to ADDR',
+  '  --dns-host ADDR\tHost nameserver to direct queries to',
+  '  --dns-search LIST\tSearch domains to announce',
+  '',
+];
+const PASTA_HELP = helpOf(PASTA_HELP_LINES.join('\n'));
+const PASTA_HELP_BEFORE_DNS_HOST = helpOf(
+  PASTA_HELP_LINES.filter((text) => !text.includes('--dns-host')).join('\n'),
+);
+
+/**
  * A fake runner for a setup's two processes on Linux: bwrap writes its child's pid to
  * fd 3 (in the chunks `info` gives) and runs the line once fd 4 has a byte; the stack is up,
  * fails, exits without coming up, or hangs, as `stack` says. `bwrap` says how bwrap ends: when the
@@ -440,7 +461,10 @@ const fakeSetup = ({
   bwrap = 'line-ends',
   answer = {},
   failsAfterPid = [],
+  help = PASTA_HELP,
 }: {
+  /** What `pasta --help` answers; default the help of a pasta that takes --dns-host. */
+  help?: Partial<ExecResult>;
   failsAfterPid?: readonly string[];
   info?: readonly string[];
   stack?: 'up' | 'fails' | 'refuses-seccomp' | 'exits-before-up' | 'hangs';
@@ -534,6 +558,8 @@ const fakeSetup = ({
           : stopped(options.signal, 'bwrap stopped'),
       ]);
     }
+    // pasta asked for its own help starts no stack.
+    if (file === '/usr/bin/pasta' && args.length === 1 && args[0] === '--help') return ran(help);
     const tool = file === '/usr/bin/pasta' ? 'pasta' : 'slirp4netns';
     events.push(`${tool} starts`);
     if (stack === 'fails') {
@@ -560,6 +586,15 @@ const stackTools =
   (...found: NetworkStackTool[]) =>
   (name: NetworkStackTool) =>
     found.includes(name) ? `/usr/bin/${name}` : undefined;
+
+type Recorded = readonly { file: string; args: readonly string[]; options: ExecOptions }[];
+
+// pasta asked for its help, and the call that starts it; wherever the first stands among the calls.
+const pastaHelps = (calls: Recorded) =>
+  calls.filter(({ file, args }) => file === '/usr/bin/pasta' && args.includes('--help'));
+const pastaStart = (calls: Recorded) =>
+  calls.find(({ file, args }) => file === '/usr/bin/pasta' && !args.includes('--help'));
+const slirpStart = (calls: Recorded) => calls.find(({ file }) => file === '/usr/bin/slirp4netns');
 
 const PASTA_ARGS = [
   '--config-net',
@@ -744,6 +779,195 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     const readResolvConf = () => 'nameserver 127.0.0.53\nnameserver 192.168.1.1\n';
     await linuxSetup(exec, { readResolvConf })(line, [], call);
     assert.equal(calls[1]?.file, '/usr/bin/slirp4netns');
+  });
+
+  // The stub names only 127.0.0.53, so pasta is told the upstream server systemd-resolved's own
+  // file lists: through --dns-host, with every other argument as it is.
+  it("starts pasta, the setup still isolated, with --dns-host naming systemd-resolved's upstream server behind the stub, also beside slirp4netns", async () => {
+    const { calls, events, resolver, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\noptions edns0 trust-ad\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\nnameserver 8.8.8.8\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    const started = pastaStart(calls);
+    assert.equal(started?.file, '/usr/bin/pasta');
+    const args = started?.args ?? [];
+    const at = args.indexOf('--dns-host');
+    assert.notEqual(at, -1);
+    assert.equal(args[at + 1], '192.168.1.1');
+    assert.deepEqual(
+      args.filter((_, index) => index !== at && index !== at + 1),
+      PASTA_ARGS,
+    );
+    assert.deepEqual(events, ['pasta starts', 'the line runs']);
+    // The setup's own resolver, never the upstream server.
+    assert.equal(resolver.text, 'nameserver 10.0.2.3\n');
+  });
+
+  it('starts pasta with the first upstream server off the loopback that systemd-resolved lists', async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 127.0.0.1\nnameserver 10.1.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    const args = pastaStart(calls)?.args ?? [];
+    assert.equal(args[args.indexOf('--dns-host') + 1], '10.1.1.1');
+    assert.ok(args.includes('--dns-host'));
+  });
+
+  it('starts pasta with --dns-host behind the stub where slirp4netns is not on PATH either, with no step by the user', async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    const findStackTool = stackTools('pasta');
+    await linuxSetup(exec, { findStackTool, readResolvConf, readSystemdResolvConf })(
+      line,
+      [],
+      call,
+    );
+    const args = pastaStart(calls)?.args ?? [];
+    assert.ok(args.includes('--dns-host'));
+    assert.equal(args[args.indexOf('--dns-host') + 1], '192.168.1.1');
+  });
+
+  // pasta takes --dns-host only from its snapshot of 2024-10-30; an older one stops at the unknown
+  // option, so the setup asks pasta's own help before it names an upstream server to it.
+  it("asks pasta's own help once, with no shell, behind the stub where systemd-resolved's file names an upstream server", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    const asked = pastaHelps(calls);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(asked[0]?.args, ['--help']);
+    assert.notEqual(asked[0]?.options.shell, true);
+    assert.notEqual(asked[0]?.options.timeoutMs, undefined);
+  });
+
+  it("starts slirp4netns, not pasta, behind the stub where pasta's help does not name --dns-host, though systemd-resolved's file names an upstream server", async () => {
+    const { calls, events, exec } = fakeSetup({ help: PASTA_HELP_BEFORE_DNS_HOST });
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.deepEqual(slirpStart(calls)?.args, SLIRP4NETNS_ARGS);
+    assert.equal(pastaStart(calls), undefined);
+    assert.deepEqual(events, ['slirp4netns starts', 'the line runs', 'slirp4netns stopped']);
+  });
+
+  it('starts pasta with no --dns-host where its help does not name the option and slirp4netns is not there, as with a stub that names no upstream server', async () => {
+    const { calls, exec } = fakeSetup({ help: PASTA_HELP_BEFORE_DNS_HOST });
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    const findStackTool = stackTools('pasta');
+    await linuxSetup(exec, { findStackTool, readResolvConf, readSystemdResolvConf })(
+      line,
+      [],
+      call,
+    );
+    assert.deepEqual(pastaStart(calls)?.args, PASTA_ARGS);
+  });
+
+  it("starts slirp4netns, not pasta, behind the stub where pasta's help could not be read, as the deadline killed it", async () => {
+    const killed = { exitCode: null, killed: 'timed-out' as const };
+    const { calls, exec } = fakeSetup({ help: killed });
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.deepEqual(slirpStart(calls)?.args, SLIRP4NETNS_ARGS);
+    assert.equal(pastaStart(calls), undefined);
+  });
+
+  it('starts pasta with --dns-host where its help names the option on stderr, as older pasta prints it', async () => {
+    const stderr = String(PASTA_HELP.output);
+    const { calls, exec } = fakeSetup({
+      help: { exitCode: 1, stdout: '', stderr, output: stderr },
+    });
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.equal(pastaHelps(calls).length, 1);
+    const args = pastaStart(calls)?.args ?? [];
+    assert.equal(args[args.indexOf('--dns-host') + 1], '192.168.1.1');
+  });
+
+  // Where no upstream server is named, pasta is not asked anything.
+  it("asks pasta no help for a plain /etc/resolv.conf, whatever systemd-resolved's file says (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 192.168.1.1\n';
+    const readSystemdResolvConf = () => 'nameserver 10.1.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.deepEqual(pastaHelps(calls), []);
+    assert.notEqual(pastaStart(calls), undefined);
+  });
+
+  it("asks pasta no help behind the stub when systemd-resolved's file names only loopback servers (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 127.0.0.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.deepEqual(pastaHelps(calls), []);
+    assert.notEqual(slirpStart(calls), undefined);
+  });
+
+  it("asks pasta no help behind the stub when systemd-resolved's file cannot be read (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    await linuxSetup(exec, { readResolvConf })(line, [], call);
+    assert.deepEqual(pastaHelps(calls), []);
+    assert.notEqual(slirpStart(calls), undefined);
+  });
+
+  it('asks no help where pasta is not on PATH, though the files name an upstream server (regression test)', async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 192.168.1.1\n';
+    const findStackTool = stackTools('slirp4netns');
+    await linuxSetup(exec, { findStackTool, readResolvConf, readSystemdResolvConf })(
+      line,
+      [],
+      call,
+    );
+    assert.deepEqual(pastaHelps(calls), []);
+    assert.notEqual(slirpStart(calls), undefined);
+  });
+
+  it("starts pasta with no --dns-host for a plain /etc/resolv.conf, whatever systemd-resolved's file says (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 192.168.1.1\n';
+    const readSystemdResolvConf = () => 'nameserver 10.1.1.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.equal(calls[1]?.file, '/usr/bin/pasta');
+    assert.deepEqual(calls[1]?.args, PASTA_ARGS);
+  });
+
+  it("uses slirp4netns behind the stub when systemd-resolved's file names only loopback servers (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    const readSystemdResolvConf = () => 'nameserver 127.0.0.1\n';
+    await linuxSetup(exec, { readResolvConf, readSystemdResolvConf })(line, [], call);
+    assert.equal(calls[1]?.file, '/usr/bin/slirp4netns');
+    assert.deepEqual(calls[1]?.args, SLIRP4NETNS_ARGS);
+  });
+
+  it('starts pasta with no --dns-host behind the stub where neither file names a usable server and slirp4netns is not there (regression test)', async () => {
+    const { calls, exec } = fakeSetup();
+    const readResolvConf = () => 'nameserver 127.0.0.53\n';
+    await linuxSetup(exec, { findStackTool: stackTools('pasta'), readResolvConf })(line, [], call);
+    assert.equal(calls[1]?.file, '/usr/bin/pasta');
+    assert.deepEqual(calls[1]?.args, PASTA_ARGS);
+  });
+
+  // No reader is injected here, so the one that reads the host's own file runs: a plain
+  // /etc/resolv.conf needs no upstream, so the answer is the same on any host.
+  it("starts pasta with no --dns-host for a plain /etc/resolv.conf where the default reader of systemd-resolved's file runs (regression test)", async () => {
+    const { calls, exec } = fakeSetup();
+    const { readSystemdResolvConf: _injected, ...withDefault } = options(exec, {
+      platform: 'linux',
+      network: true,
+      findStackTool: stackTools('pasta', 'slirp4netns'),
+      readResolvConf: () => 'nameserver 192.168.1.1\n',
+    });
+    await sandboxedChecks(withDefault)(line, [], call);
+    assert.equal(calls[1]?.file, '/usr/bin/pasta');
+    assert.deepEqual(calls[1]?.args, PASTA_ARGS);
   });
 
   it('does not start without slirp4netns or pasta, and says so', async () => {
@@ -1106,13 +1330,13 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
 describe('pastaResolverGap', () => {
   it('finds no gap when the first nameserver is an address off the loopback', () => {
     const text = '# by NetworkManager\nsearch lan\nnameserver 192.168.1.1\n';
-    assert.equal(pastaResolverGap(text), undefined);
+    assert.equal(pastaResolverGap(text, undefined), undefined);
   });
 
   // pasta runs with -4, so it forwards the setup's resolver to an IPv4 nameserver only.
   it('finds a gap when the first nameserver is IPv6, since pasta runs IPv4 only', () => {
     assert.equal(
-      pastaResolverGap('nameserver fe80::1%eth0\nnameserver 192.168.1.1\n'),
+      pastaResolverGap('nameserver fe80::1%eth0\nnameserver 192.168.1.1\n', undefined),
       "/etc/resolv.conf's first nameserver fe80::1%eth0 is not an IPv4 address",
     );
   });
@@ -1120,50 +1344,217 @@ describe('pastaResolverGap', () => {
   it('reads the first nameserver of a file with a byte order mark and CRLF', () => {
     const bom = String.fromCodePoint(0xfeff);
     assert.equal(
-      pastaResolverGap(`${bom}nameserver 127.0.0.53\r\nnameserver 192.168.1.1\r\n`),
+      pastaResolverGap(`${bom}nameserver 127.0.0.53\r\nnameserver 192.168.1.1\r\n`, undefined),
       "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
     );
   });
 
   it("finds a gap when the first nameserver is systemd-resolved's stub", () => {
     assert.equal(
-      pastaResolverGap('nameserver 127.0.0.53\noptions edns0 trust-ad\n'),
+      pastaResolverGap('nameserver 127.0.0.53\noptions edns0 trust-ad\n', undefined),
       "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
     );
   });
 
   it('finds a gap for any address in 127.0.0.0/8, and for ::1', () => {
     assert.equal(
-      pastaResolverGap('nameserver 127.1.2.3\n'),
+      pastaResolverGap('nameserver 127.1.2.3\n', undefined),
       "/etc/resolv.conf's first nameserver 127.1.2.3 is a loopback address",
     );
     assert.equal(
-      pastaResolverGap('nameserver ::1\n'),
+      pastaResolverGap('nameserver ::1\n', undefined),
       "/etc/resolv.conf's first nameserver ::1 is not an IPv4 address",
     );
   });
 
   it('reads a nameserver whose address follows a tab', () => {
-    assert.equal(pastaResolverGap('nameserver\t192.168.1.1\n'), undefined);
+    assert.equal(pastaResolverGap('nameserver\t192.168.1.1\n', undefined), undefined);
   });
 
   it('reads the first nameserver only, since pasta forwards to it', () => {
     assert.equal(
-      pastaResolverGap('nameserver 127.0.0.53\nnameserver 192.168.1.1\n'),
+      pastaResolverGap('nameserver 127.0.0.53\nnameserver 192.168.1.1\n', undefined),
       "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
     );
   });
 
   it('finds a gap when the file names no nameserver, names one that is not an address, or cannot be read', () => {
     assert.equal(
-      pastaResolverGap('search lan\n# nameserver 1.1.1.1\n'),
+      pastaResolverGap('search lan\n# nameserver 1.1.1.1\n', undefined),
       '/etc/resolv.conf names no nameserver',
     );
     assert.equal(
-      pastaResolverGap('nameserver resolver.lan\n'),
+      pastaResolverGap('nameserver resolver.lan\n', undefined),
       "/etc/resolv.conf's first nameserver resolver.lan is not an IPv4 address",
     );
-    assert.equal(pastaResolverGap(undefined), '/etc/resolv.conf cannot be read');
+    assert.equal(pastaResolverGap(undefined, undefined), '/etc/resolv.conf cannot be read');
+  });
+
+  // The stub's upstream: the one case in which systemd-resolved's own file is read.
+  it("finds no gap when /etc/resolv.conf is only systemd-resolved's stub and its own file names an upstream server", () => {
+    assert.equal(
+      pastaResolverGap(
+        'nameserver 127.0.0.53\noptions edns0 trust-ad\n',
+        'nameserver 192.168.1.1\n',
+      ),
+      undefined,
+    );
+  });
+
+  it("finds the stub's gap, as before, when systemd-resolved's file names only loopback servers (regression test)", () => {
+    assert.equal(
+      pastaResolverGap('nameserver 127.0.0.53\n', 'nameserver 127.0.0.1\n'),
+      "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
+    );
+  });
+
+  it("finds the stub's gap, as before, when systemd-resolved's file cannot be read (regression test)", () => {
+    assert.equal(
+      pastaResolverGap('nameserver 127.0.0.53\n', undefined),
+      "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
+    );
+  });
+
+  it("finds a file's gap, as before, when it names a loopback server first and another after it, whatever systemd-resolved's file says (regression test)", () => {
+    assert.equal(
+      pastaResolverGap('nameserver 127.0.0.53\nnameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n'),
+      "/etc/resolv.conf's first nameserver 127.0.0.53 is a loopback address",
+    );
+  });
+
+  it("finds no gap in a plain /etc/resolv.conf, whatever systemd-resolved's file says (regression test)", () => {
+    assert.equal(pastaResolverGap('nameserver 192.168.1.1\n', 'nameserver 127.0.0.1\n'), undefined);
+  });
+});
+
+// Behind systemd-resolved's stub, pasta needs the upstream named to it, since it reads only the
+// first nameserver of /etc/resolv.conf.
+describe('pastaUpstream', () => {
+  const stub = 'nameserver 127.0.0.53\noptions edns0 trust-ad\n';
+
+  it("names systemd-resolved's first upstream server when /etc/resolv.conf is only its stub", () => {
+    const systemd =
+      '# This is /run/systemd/resolve/resolv.conf\nnameserver 192.168.1.1\nnameserver 8.8.8.8\nsearch lan\n';
+    assert.equal(pastaUpstream(stub, systemd), '192.168.1.1');
+  });
+
+  it("skips the loopback servers of systemd-resolved's file to the first one off the loopback", () => {
+    assert.equal(
+      pastaUpstream(stub, 'nameserver 127.0.0.1\nnameserver 127.0.0.53\nnameserver 10.1.1.1\n'),
+      '10.1.1.1',
+    );
+  });
+
+  it('skips an IPv6 server, since pasta runs IPv4 only', () => {
+    assert.equal(
+      pastaUpstream(stub, 'nameserver fe80::1%eth0\nnameserver 192.168.1.1\n'),
+      '192.168.1.1',
+    );
+  });
+
+  it('ignores a commented server', () => {
+    assert.equal(
+      pastaUpstream(stub, '# nameserver 1.1.1.1\nnameserver 192.168.1.1\n'),
+      '192.168.1.1',
+    );
+  });
+
+  it('skips a server that is a name or not a whole IPv4 address, since pasta forwards to an address', () => {
+    assert.equal(
+      pastaUpstream(
+        stub,
+        'nameserver resolver.lan\nnameserver 999.1.1.1\nnameserver 192.168.1\nnameserver 10.1.1.1\n',
+      ),
+      '10.1.1.1',
+    );
+  });
+
+  it('takes the first address past the whole of 127.0.0.0/8 as off the loopback', () => {
+    assert.equal(
+      pastaUpstream(
+        stub,
+        'nameserver 127.255.255.255\nnameserver 128.0.0.1\nnameserver 10.1.1.1\n',
+      ),
+      '128.0.0.1',
+    );
+  });
+
+  it('reads a file with a byte order mark, CRLF and a tab', () => {
+    const bom = String.fromCodePoint(0xfeff);
+    assert.equal(pastaUpstream(stub, `${bom}nameserver\t192.168.1.1\r\n`), '192.168.1.1');
+  });
+
+  it('treats a /etc/resolv.conf of loopback servers only as the stub', () => {
+    assert.equal(
+      pastaUpstream('nameserver 127.0.0.53\nnameserver 127.0.0.1\n', 'nameserver 192.168.1.1\n'),
+      '192.168.1.1',
+    );
+  });
+
+  it('finds the upstream server after many loopback ones, with no limit on how long the file is', () => {
+    const loopbacks = 'nameserver 127.0.0.1\n'.repeat(5000);
+    assert.equal(pastaUpstream(stub, `${loopbacks}nameserver 192.168.1.1\n`), '192.168.1.1');
+  });
+
+  it("names none when systemd-resolved's file cannot be read", () => {
+    assert.equal(pastaUpstream(stub, undefined), undefined);
+  });
+
+  it("names none when systemd-resolved's file has loopback servers only", () => {
+    assert.equal(pastaUpstream(stub, 'nameserver 127.0.0.53\nnameserver 127.0.0.1\n'), undefined);
+  });
+
+  it("names none when systemd-resolved's file has IPv6 servers only, or none", () => {
+    assert.equal(pastaUpstream(stub, 'nameserver 2001:4860:4860::8888\n'), undefined);
+    assert.equal(pastaUpstream(stub, 'search lan\n'), undefined);
+  });
+
+  it('names none for a /etc/resolv.conf that names a server off the loopback after the stub, which pasta does not reach', () => {
+    assert.equal(
+      pastaUpstream('nameserver 127.0.0.53\nnameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n'),
+      undefined,
+    );
+  });
+
+  it("names none for a /etc/resolv.conf with no nameserver, whatever systemd-resolved's file says", () => {
+    const systemd = 'nameserver 192.168.1.1\n';
+    assert.equal(pastaUpstream('', systemd), undefined);
+    assert.equal(pastaUpstream('# nameserver 127.0.0.53\nsearch lan\n', systemd), undefined);
+  });
+
+  it("names none for a plain /etc/resolv.conf, which pasta forwards to itself, whatever systemd-resolved's file says", () => {
+    assert.equal(pastaUpstream('nameserver 192.168.1.1\n', 'nameserver 10.1.1.1\n'), undefined);
+  });
+});
+
+// pasta's help names the option on a line of its own; a longer option that starts alike is not it.
+describe('namesDnsHost', () => {
+  const printing = (output: string): ExecResult => ({
+    exitCode: 0,
+    stdout: output,
+    stderr: '',
+    output,
+  });
+
+  it('is true when the help names the option before its argument', () => {
+    assert.equal(namesDnsHost(printing('  --dns-host ADDR\tHost nameserver\n')), true);
+  });
+
+  it('is true when the option ends the help', () => {
+    assert.equal(namesDnsHost(printing('  --dns-forward ADDR\n  --dns-host')), true);
+  });
+
+  it('is false when the help names only a longer option that goes on with a letter', () => {
+    assert.equal(namesDnsHost(printing('  --dns-hosts LIST\tHost nameservers\n')), false);
+  });
+
+  it('is false when the help names only a longer option that goes on with a hyphen', () => {
+    assert.equal(namesDnsHost(printing('  --dns-host-file PATH\tFile of nameservers\n')), false);
+  });
+
+  it('is true when the help names the option beside a longer one that starts alike', () => {
+    const both = '  --dns-hosts LIST\tHost nameservers\n  --dns-host ADDR\tHost nameserver\n';
+    assert.equal(namesDnsHost(printing(both)), true);
   });
 });
 
@@ -1195,24 +1586,39 @@ describe('setupStack', () => {
   const lan = 'nameserver 192.168.1.1\n';
   const stub = 'nameserver 127.0.0.53\n';
 
+  const upstream = 'nameserver 192.168.1.1\n';
+
   it('chooses pasta when its resolver works, also beside slirp4netns', () => {
-    assert.equal(setupStack({ pasta: true, slirp4netns: true }, lan), 'pasta');
+    assert.equal(setupStack({ pasta: true, slirp4netns: true }, lan, undefined), 'pasta');
   });
 
   it("chooses slirp4netns when pasta's resolver does not work", () => {
-    assert.equal(setupStack({ pasta: true, slirp4netns: true }, stub), 'slirp4netns');
+    assert.equal(setupStack({ pasta: true, slirp4netns: true }, stub, undefined), 'slirp4netns');
   });
 
   it('chooses slirp4netns where pasta is not there', () => {
-    assert.equal(setupStack({ pasta: false, slirp4netns: true }, lan), 'slirp4netns');
+    assert.equal(setupStack({ pasta: false, slirp4netns: true }, lan, undefined), 'slirp4netns');
   });
 
   it('chooses pasta with its resolver gap where slirp4netns is not there', () => {
-    assert.equal(setupStack({ pasta: true, slirp4netns: false }, stub), 'pasta');
+    assert.equal(setupStack({ pasta: true, slirp4netns: false }, stub, undefined), 'pasta');
   });
 
   it('chooses none where neither is there', () => {
-    assert.equal(setupStack({ pasta: false, slirp4netns: false }, lan), undefined);
+    assert.equal(setupStack({ pasta: false, slirp4netns: false }, lan, undefined), undefined);
+  });
+
+  it("chooses pasta behind systemd-resolved's stub when its own file names an upstream server, also beside slirp4netns", () => {
+    assert.equal(setupStack({ pasta: true, slirp4netns: true }, stub, upstream), 'pasta');
+  });
+
+  it("chooses slirp4netns behind the stub when systemd-resolved's file names only loopback servers (regression test)", () => {
+    const loopback = 'nameserver 127.0.0.1\n';
+    assert.equal(setupStack({ pasta: true, slirp4netns: true }, stub, loopback), 'slirp4netns');
+  });
+
+  it("chooses slirp4netns behind the stub when pasta is not there, whatever systemd-resolved's file says (regression test)", () => {
+    assert.equal(setupStack({ pasta: false, slirp4netns: true }, stub, upstream), 'slirp4netns');
   });
 });
 
@@ -1229,49 +1635,6 @@ describe('sandboxedChecks elsewhere', () => {
     const run = sandboxedChecks(options(exec, { platform: 'linux' }));
     await run('git', ['status'], { cwd: worktree });
     assert.deepEqual(calls, [{ file: 'git', args: ['status'], options: { cwd: worktree } }]);
-  });
-});
-
-describe('sandboxedChecks and below normal priority (ADR 0413)', () => {
-  // The sandbox starts niced with everything under it, and the line on Windows is created below
-  // normal in its Job Object: the caller's option reaches the process the sandbox starts.
-  it("passes belowNormal on to bwrap, a setup's bwrap, sandbox-exec and native Windows's line (regression test)", async () => {
-    const low = { ...call, belowNormal: true };
-    const temp = { make: () => '/private/var/folders/x/T/foedrum-check-1', remove: async () => {} };
-    const asked: [string, boolean | undefined][] = [];
-    for (const platform of ['linux', 'darwin', 'win32'] as const) {
-      const { calls, exec } = fake();
-      await sandboxedChecks(options(exec, { platform, temp }))(line, [], low);
-      asked.push(
-        ...calls.map(
-          ({ file, options }) => [file, options.belowNormal] as [string, boolean | undefined],
-        ),
-      );
-    }
-    const setup = fakeSetup();
-    await linuxSetup(setup.exec, { findStackTool: stackTools('slirp4netns') })(line, [], low);
-    asked.push(['setup bwrap', setup.calls[0]?.options.belowNormal]);
-    assert.deepEqual(asked, [
-      ['/usr/bin/bwrap', true],
-      [SANDBOX_EXEC, true],
-      [line, true],
-      ['setup bwrap', true],
-    ]);
-  });
-
-  it("starts a setup's network stack at normal priority, whatever the line asks for (regression test)", async () => {
-    const setup = fakeSetup();
-    await linuxSetup(setup.exec, { findStackTool: stackTools('slirp4netns') })(line, [], {
-      ...call,
-      belowNormal: true,
-    });
-    assert.deepEqual(
-      setup.calls.map(({ file, options }) => [file, options.belowNormal]),
-      [
-        ['/usr/bin/bwrap', true],
-        ['/usr/bin/slirp4netns', undefined],
-      ],
-    );
   });
 });
 

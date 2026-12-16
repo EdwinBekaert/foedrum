@@ -1,18 +1,16 @@
 // The Brewery's rack and learning issues on GitHub (docs/design/engine/drivers.md): those labelled
-// recipe:rack and recipe:repitch, open or closed, through conditional reads, and the opening of the
+// recipe:rack and recipe:repitch, open or closed, through the schedules' reads, and the opening of the
 // next one with its label. Everything it reads is untrusted input, checked field by field.
 
 import {
   LEARNING_LABEL,
-  type LearningIssue,
   type LearningIssues,
   RACK_LABEL,
   type RackIssues,
 } from '../engine/rack-schedule.ts';
-import { GitHubIssue, GitHubListedIssue } from '../schemas/github.ts';
-import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
-import { type GitHubReads, pageSize } from './reads.ts';
+import type { GitHubReads } from './reads.ts';
+import { githubScheduleIssues } from './schedule-issues.ts';
 
 /** The Brewery's issues labelled `label`, and the opening of the next; `kind` names it in a refusal. */
 const labelledIssues = (
@@ -22,27 +20,16 @@ const labelledIssues = (
   label: string,
   kind: string,
 ) => {
-  const root = `/repos/${repoPath(brewery)}/issues`;
+  const issues = githubScheduleIssues(reads, client, brewery, kind);
   return {
-    list: async (signal?: AbortSignal): Promise<LearningIssue[]> => {
-      const what = `the issues labelled ${label} in ${brewery}`;
-      const query = new URLSearchParams({
-        labels: label,
-        state: 'all',
-        per_page: String(pageSize),
-      });
-      const items = await reads.pages(`${root}?${query}`, what, signal);
-      return items
-        .map((item) => checked(GitHubListedIssue, item, what))
-        .filter((issue) => issue.pull_request === undefined)
-        .map((issue) => ({ number: issue.number, state: issue.state, created: issue.created_at }));
-    },
-    open: async (title: string, body: string, signal?: AbortSignal): Promise<number> => {
-      const what = `opening the ${kind} issue in ${brewery}`;
-      const answer = await client.rest('POST', root, { title, body, labels: [label] }, signal);
-      if (answer.status !== 201) throw refused(answer.status, answer.body, what);
-      return checked(GitHubIssue, answer.body, what).number;
-    },
+    list: async (signal?: AbortSignal) =>
+      (await issues.list(label, signal)).map(({ number, state, created }) => ({
+        number,
+        state,
+        created,
+      })),
+    open: (title: string, body: string, signal?: AbortSignal): Promise<number> =>
+      issues.open(label, title, body, signal),
   };
 };
 

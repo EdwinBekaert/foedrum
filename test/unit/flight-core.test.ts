@@ -44,7 +44,7 @@ const recipeText = (name: string): string | undefined => {
     return undefined;
   }
 };
-const NIP = recipeText('nip') ?? '';
+const NIP = recipeText('pint') ?? '';
 const DEEP = recipeText('deep-brew') ?? '';
 const NAMES = { brewery: BREWERY, target: TARGET, user: USER };
 
@@ -73,8 +73,8 @@ const refusal = (values: FlightValues, texts = recipeText): string => {
   return read.kind === 'refused' ? read.message : '';
 };
 
-const SHIPPED: FlightSettings = { recipe: 'nip', runs: 3, dryRun: false };
-const swapped = (model: string, recipe = 'nip', brewer = 'cellarman'): FlightSettings => ({
+const SHIPPED: FlightSettings = { recipe: 'pint', runs: 3, dryRun: false };
+const swapped = (model: string, recipe = 'pint', brewer = 'cellarman'): FlightSettings => ({
   ...SHIPPED,
   recipe,
   swap: { brewer, model, effort: 'full' },
@@ -162,7 +162,7 @@ const record = (
   wallMs: 60_000,
   attempts: [],
   flight: {
-    recipe: 'nip',
+    recipe: 'pint',
     head: GREEN_READ,
     headFrom: 'pull request',
     hidden: 'passed',
@@ -178,11 +178,11 @@ const record = (
 describe('the Flight (ADR 0409)', () => {
   describe('its options', () => {
     it('--recipe alone brews the recipe as it ships, 3 runs, on the real claude', () => {
-      assert.deepEqual(options({ recipe: 'nip' }), { kind: 'flight', ...SHIPPED });
+      assert.deepEqual(options({ recipe: 'pint' }), { kind: 'flight', ...SHIPPED });
     });
 
     it('--runs and --dry-run are read', () => {
-      assert.deepEqual(options({ recipe: 'nip', runs: '5', 'dry-run': true }), {
+      assert.deepEqual(options({ recipe: 'pint', runs: '5', 'dry-run': true }), {
         kind: 'flight',
         ...SHIPPED,
         runs: 5,
@@ -195,29 +195,29 @@ describe('the Flight (ADR 0409)', () => {
     });
 
     it('a recipe that is not a default recipe is refused', () => {
-      assert.match(refusal({ recipe: 'nipp' }), /"nipp"/);
+      assert.match(refusal({ recipe: 'pintp' }), /"pintp"/);
     });
 
     it('--model without --brewer is refused', () => {
-      assert.match(refusal({ recipe: 'nip', model: 'strong' }), /--model.*--brewer/);
+      assert.match(refusal({ recipe: 'pint', model: 'strong' }), /--model.*--brewer/);
     });
 
     it('--effort without --brewer is refused', () => {
-      assert.match(refusal({ recipe: 'nip', effort: 'full' }), /--effort.*--brewer/);
+      assert.match(refusal({ recipe: 'pint', effort: 'full' }), /--effort.*--brewer/);
     });
 
     it('--brewer without --model is refused', () => {
-      assert.match(refusal({ recipe: 'nip', brewer: 'cellarman', effort: 'full' }), /--model/);
+      assert.match(refusal({ recipe: 'pint', brewer: 'cellarman', effort: 'full' }), /--model/);
     });
 
     it('--brewer without --effort is refused', () => {
-      assert.match(refusal({ recipe: 'nip', brewer: 'cellarman', model: 'strong' }), /--effort/);
+      assert.match(refusal({ recipe: 'pint', brewer: 'cellarman', model: 'strong' }), /--effort/);
     });
 
     it('a --brewer no step of the recipe names is refused', () => {
       assert.match(
-        refusal({ recipe: 'nip', brewer: 'brewmaster', model: 'strong', effort: 'full' }),
-        /brewmaster.*nip/,
+        refusal({ recipe: 'pint', brewer: 'brewmaster', model: 'strong', effort: 'full' }),
+        /brewmaster.*pint/,
       );
     });
 
@@ -227,26 +227,26 @@ describe('the Flight (ADR 0409)', () => {
 
     it('a --model that is neither a level nor an id is refused', () => {
       assert.match(
-        refusal({ recipe: 'nip', brewer: 'cellarman', model: 'sonnet five', effort: 'full' }),
+        refusal({ recipe: 'pint', brewer: 'cellarman', model: 'sonnet five', effort: 'full' }),
         /--model/,
       );
     });
 
     it('an --effort that is not one of the four is refused', () => {
       assert.match(
-        refusal({ recipe: 'nip', brewer: 'cellarman', model: 'strong', effort: 'high' }),
+        refusal({ recipe: 'pint', brewer: 'cellarman', model: 'strong', effort: 'high' }),
         /--effort/,
       );
     });
 
     it('--runs below 1 or not whole is refused', () => {
-      assert.match(refusal({ recipe: 'nip', runs: '0' }), /--runs/);
-      assert.match(refusal({ recipe: 'nip', runs: '1.5' }), /--runs/);
+      assert.match(refusal({ recipe: 'pint', runs: '0' }), /--runs/);
+      assert.match(refusal({ recipe: 'pint', runs: '1.5' }), /--runs/);
     });
 
     it('--brewer with a model and an effort swaps that brewer', () => {
       assert.deepEqual(
-        options({ recipe: 'nip', brewer: 'cellarman', model: 'claude-opus-5-5', effort: 'full' }),
+        options({ recipe: 'pint', brewer: 'cellarman', model: 'claude-opus-5-5', effort: 'full' }),
         { kind: 'flight', ...swapped('claude-opus-5-5') },
       );
     });
@@ -274,13 +274,13 @@ describe('the Flight (ADR 0409)', () => {
 
   describe('its folder', () => {
     it('the recipe as it ships is named by the recipe alone', () => {
-      assert.equal(flightFolderOf(SHIPPED), 'nip');
+      assert.equal(flightFolderOf(SHIPPED), 'pint');
     });
 
     it('a swap names its brewer, model and effort, in a name Windows takes', () => {
       assert.equal(
         flightFolderOf(swapped('claude-opus-5-5[1m]')),
-        'nip-cellarman-claude-opus-5-5_1m_-full',
+        'pint-cellarman-claude-opus-5-5_1m_-full',
       );
     });
   });
@@ -297,7 +297,7 @@ describe('the Flight (ADR 0409)', () => {
 
     it('a dry run brews a copy of the recipe with test-first off and its steps as they ship', () => {
       const files = flightBreweryFiles({ ...SHIPPED, dryRun: true }, NIP, NAMES);
-      const copy = copyOf(files, 'nip');
+      const copy = copyOf(files, 'pint');
       assert.equal(Recipe.parse(parseJsonc(copy)).testFirst, false);
       assert.deepEqual(stepsOf(copy), stepsOf(NIP));
       assert.equal(files['models.jsonc'], undefined);
@@ -316,7 +316,7 @@ describe('the Flight (ADR 0409)', () => {
     it("a swap on a level moves only the brewer's steps, with no models.jsonc", () => {
       const files = flightBreweryFiles(swapped('extreme'), NIP, NAMES);
       assert.equal(files['models.jsonc'], undefined);
-      const steps = stepsOf(copyOf(files, 'nip'));
+      const steps = stepsOf(copyOf(files, 'pint'));
       const shipped = stepsOf(NIP);
       for (const [id, step] of steps) {
         const want =
@@ -332,9 +332,9 @@ describe('the Flight (ADR 0409)', () => {
       assert.equal(steps.get('implement')?.model, 'extreme');
     });
 
-    it('a model id on nip borrows strong, the first level nip leaves free', () => {
+    it('a model id on pint borrows strong, the first level pint leaves free', () => {
       const files = flightBreweryFiles(swapped('claude-opus-5-5'), NIP, NAMES);
-      assert.equal(stepsOf(copyOf(files, 'nip')).get('implement')?.model, 'strong');
+      assert.equal(stepsOf(copyOf(files, 'pint')).get('implement')?.model, 'strong');
       assert.deepEqual(mappedLevels(files), { strong: 'claude-opus-5-5' });
     });
 
@@ -353,9 +353,9 @@ describe('the Flight (ADR 0409)', () => {
       );
     });
 
-    it("a swapped Taster moves every child of nip's parallel group", () => {
-      const files = flightBreweryFiles(swapped('light', 'nip', 'taster'), NIP, NAMES);
-      const steps = stepsOf(copyOf(files, 'nip'));
+    it("a swapped Taster moves every child of pint's parallel group", () => {
+      const files = flightBreweryFiles(swapped('light', 'pint', 'taster'), NIP, NAMES);
+      const steps = stepsOf(copyOf(files, 'pint'));
       for (const id of ['correctness', 'acceptance', 'security', 'design-conformance']) {
         assert.deepEqual([steps.get(id)?.model, steps.get(id)?.effort], ['light', 'full'], id);
       }
@@ -960,10 +960,10 @@ describe('the Flight (ADR 0409)', () => {
 
   describe('its command line', () => {
     it('reads the options it was given as parseArgs does', () => {
-      const read = flightArgsOf(['--recipe', 'nip', '--runs', '2', '--dry-run']);
+      const read = flightArgsOf(['--recipe', 'pint', '--runs', '2', '--dry-run']);
       assert.equal(read.kind, 'values');
       assert.deepEqual(read.kind === 'values' ? { ...read.values } : undefined, {
-        recipe: 'nip',
+        recipe: 'pint',
         runs: '2',
         'dry-run': true,
       });
@@ -971,7 +971,7 @@ describe('the Flight (ADR 0409)', () => {
 
     for (const option of ['recipe', 'brewer', 'model', 'effort', 'runs']) {
       it(`refuses --${option} with no value in one line, not a thrown error`, () => {
-        const read = flightArgsOf(['--recipe', 'nip', `--${option}`]);
+        const read = flightArgsOf(['--recipe', 'pint', `--${option}`]);
         assert.deepEqual(read, { kind: 'refused', message: `--${option} needs a value` });
       });
     }

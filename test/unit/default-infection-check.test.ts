@@ -135,11 +135,11 @@ describe('the default recipe infection-check: its steps and routes', () => {
     assert.equal(recipe.maxRounds('correctness', 'findings'), 3);
   });
 
-  it('has no Microbiologist step in nip, which stays as it is: regression test', () => {
-    const nip = recipeOf('nip');
-    assert.equal(nip.has('validate'), false);
-    assert.equal(nip.has('triage'), false);
-    assert.equal(nip.has('gauge'), true);
+  it('has no Microbiologist step in pint, which stays as it is: regression test', () => {
+    const pint = recipeOf('pint');
+    assert.equal(pint.has('validate'), false);
+    assert.equal(pint.has('triage'), false);
+    assert.equal(pint.has('gauge'), true);
   });
 });
 
@@ -263,8 +263,8 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
     assert.ok(stepOf('implement').brewer.version > 34, String(stepOf('implement').brewer.version));
   });
 
-  it('leaves the input out of nip, which has no triage step (ADR 0305)', () => {
-    const nip = recipeOf('nip');
+  it('leaves the input out of pint, which has no triage step (ADR 0305)', () => {
+    const pint = recipeOf('pint');
     const planned = inputsOf(
       [triageInput()],
       batch(),
@@ -276,7 +276,7 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
       false,
       undefined,
       undefined,
-      (id) => nip.has(id),
+      (id) => pint.has(id),
     );
     assert.deepEqual(planned, []);
   });

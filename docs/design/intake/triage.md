@@ -2,7 +2,7 @@
 
 **A bug report** in a target repository is claimed as any issue is: the Brewery assigns it, labels it `foedrum:claimed` and opens its Brewery issue ([target-repository issues](target-issues.md)).
 The Innkeeper routes it like any claimed order, and a `recipe:infection-check` label on the Brewery issue forces the recipe ([routing](routing.md), [ADR 1732](../../adr/1732-a-claimed-bug-report-is-brewed-by-the-infection-check-recipe-in-one-batch.md)).
-Nip's and Deep-brew's guidance send a report nobody has confirmed to it, and the Infection check's own says it is not for a change whose cause is known.
+Pint's and Deep-brew's guidance send a report nobody has confirmed to it, and the Infection check's own says it is not for a change whose cause is known.
 The report's text is written by someone else: the brewers read it as untrusted input.
 A claimed issue's text is checked before any step reads it: one that looks like it holds a secret stops first, Stuck `sanitize` (#1727, [ADR 1727](../../adr/1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), described in [target issues](target-issues.md)).
 What is left is cleaned next (#1729, [ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md)): the sanitizer brewer takes the text aimed at an AI agent out of every part, whoever wrote it, Foedrum edits the part on GitHub, and the batch stops to show the lines before and after.
@@ -29,7 +29,7 @@ flowchart TD
 - **`triage`** is the Microbiologist again, writing the test that fails on the latest main as the report describes and naming the root cause at its file and line; it writes no fix.
   When no test fails it ends blocked with findings that say what it tried, and the batch goes back to `validate` once, which then asks `not_reproducible` with what was tried.
 - **`red`** proves the test fails, `taste-tests` reads it before any code, and `implement`, the Cellarman, makes it pass with the smallest change, never a refactor.
-  Then the Finer, green, the four Tasters and the pull request follow as in Nip, and the pull request closes the report.
+  Then the Finer, green, the four Tasters and the pull request follow as in Pint, and the pull request closes the report.
 
 The recipe has two stops.
 A verdict stops the batch at `validate` with its evidence, and nothing is public without a person: `foedrum answer <n> close` comments the verdict and its evidence on the report, closes it and its Brewery issue, and puts the batch on tap with no pull request; `foedrum answer <n> brew` goes on to `triage` ([ADR 1730](../../adr/1730-a-check-of-a-bug-report-that-says-no-stops-with-its-evidence-and-a-person-closes-the-report-or-brews-it-anyway.md)).

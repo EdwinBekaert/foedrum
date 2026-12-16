@@ -437,7 +437,7 @@ const brew = <Setup extends string, Run extends RunRecord<Setup>>(
 
 /** The tasting room's escaped-defect set: one folder per case. */
 const escapedFixture = join(root, 'tasting-room', 'escaped');
-/** `nip`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
+/** `pint`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
 const SHIPPED_SETUP: RealSetup = `${REAL_ORDERS[0].order}-nip`;
 
 /** The output of a git command in this checkout; throws when it fails. */
@@ -448,7 +448,7 @@ const gitHere = async (args: string[]): Promise<string> => {
 };
 
 /**
- * The escaped-defect set: each case's head as it was brewed before its fix, tasted as `nip` ships,
+ * The escaped-defect set: each case's head as it was brewed before its fix, tasted as `pint` ships,
  * scored against the case's key; each new run adds a line to the history. Its records are kept per
  * commit of the lenses and the Taster's prompt, so a changed lens is tasted again.
  */

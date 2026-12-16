@@ -29,6 +29,7 @@ import {
   DEFAULT_SUB_ORDER_LINES,
   githubHostOf,
   type RepositorySource,
+  type Schedule,
   type TestReportConfig,
 } from '../schemas/brewery-config.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
@@ -192,6 +193,8 @@ export interface ServeSetup {
   lessonRepeats: number;
   /** The most changed lines a sub-order of a plan holds, which plans and their sizing lens read. */
   subOrderLines: number;
+  /** The Brewery issues serve opens when they are due: `schedules` of foedrum.jsonc. */
+  schedules: readonly Schedule[];
 }
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
@@ -420,6 +423,35 @@ export const breweryFileProblems = (
       'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
     );
   }
+  if (config !== undefined) {
+    // The first entry of each recipe and repository: an entry's issues are found by their title,
+    // which names both, so a second entry would open beside the first and hold it off.
+    const first = new Map<string, number>();
+    for (const [index, { recipe, repository }] of (config.schedules ?? []).entries()) {
+      const key = `${recipe}\n${repository?.toLowerCase() ?? ''}`;
+      const earlier = first.get(key);
+      if (earlier === undefined) {
+        first.set(key, index);
+      } else {
+        problems.push(
+          `foedrum.jsonc: schedules[${index}] names the same recipe and repository as schedules[${earlier}]; list a recipe once for each repository`,
+        );
+      }
+      if (loaded.valid && loaded.recipes.find(recipe) === undefined) {
+        problems.push(
+          `foedrum.jsonc: schedules[${index}] names the recipe "${recipe}", which the Brewery does not have`,
+        );
+      }
+      if (
+        repository !== undefined &&
+        !Object.keys(config.repositories).some((repo) => sameRepo(repo, repository))
+      ) {
+        problems.push(
+          `foedrum.jsonc: schedules[${index}] names ${repository}, which is not one of the Brewery's repositories`,
+        );
+      }
+    }
+  }
   // A default that would build an issue nobody chose a recipe for stops the Brewery.
   const defaulted = loaded.valid
     ? defaultRecipeProblem(config?.defaultRecipe, loaded.recipes)
@@ -585,6 +617,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
+      schedules: config.schedules ?? [],
       ...(config.checkConcurrency === undefined
         ? {}
         : { checkConcurrency: config.checkConcurrency }),
