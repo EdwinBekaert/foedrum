@@ -99,7 +99,7 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the six guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the seven guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
@@ -119,7 +119,15 @@ describe('checkSteps', () => {
         label: 'node scripts/check-sentence-lines.ts',
         args: ['scripts/check-sentence-lines.ts'],
       },
+      { label: 'node scripts/check-adr-comments.ts', args: ['scripts/check-adr-comments.ts'] },
     ]);
+  });
+
+  it('keeps the ADR comments check in the push gate, which runs no tests (#1907)', () => {
+    assert.deepEqual(
+      checkSteps(npmCli, { kind: 'none' }).filter(({ label }) => /adr-comments/.test(label)),
+      [{ label: 'node scripts/check-adr-comments.ts', args: ['scripts/check-adr-comments.ts'] }],
+    );
   });
 
   it('keeps the sentence lines check in the push gate, which runs no tests (#1403)', () => {
@@ -162,7 +170,7 @@ const testRun = [
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
   steps.filter(
     ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines/.test(
+      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines|check-adr-comments/.test(
         label,
       ),
   );
@@ -293,6 +301,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
         'node scripts/check-sentence-lines.ts',
+        'node scripts/check-adr-comments.ts',
       ],
     );
   });
@@ -309,6 +318,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-adr-numbers.ts',
         'node scripts/check-house-yeast-rules.ts',
         'node scripts/check-sentence-lines.ts',
+        'node scripts/check-adr-comments.ts',
       ],
     );
   });
