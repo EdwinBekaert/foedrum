@@ -86,8 +86,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
   ): { plan: StocktakePlan; report: StocktakeReport } | { reason: string } => {
     try {
       const plan = options.plan(state, ref);
-      const { repo, commit, lenses, findings } = plan;
-      return { plan, report: stocktakeReport({ repo, commit, lenses, findings, isCommit }) };
+      return { plan, report: stocktakeReport({ ...plan, isCommit }) };
     } catch (error) {
       return { reason: messageOf(error) };
     }

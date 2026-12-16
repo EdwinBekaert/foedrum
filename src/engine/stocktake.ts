@@ -313,12 +313,5 @@ export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
       .findings,
   }));
   const { findings } = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
-  const { repo, commit, lenses } = recorded;
-  return {
-    issue: batch.issue,
-    repo,
-    commit,
-    lenses,
-    findings: answeredFindings(stocktakers, findings),
-  };
+  return { issue: batch.issue, ...recorded, findings: answeredFindings(stocktakers, findings) };
 };
