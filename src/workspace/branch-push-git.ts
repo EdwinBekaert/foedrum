@@ -141,7 +141,8 @@ const remotely = async <T>(
   return withOwnGitDir(git, clone, own, names, signal, use);
 };
 
-const foedrumBranch = (branch: string): string => {
+/** `branch` when Foedrum pushes it; otherwise it throws before any git runs. */
+export const foedrumBranch = (branch: string): string => {
   if (!FOEDRUM_BRANCH.test(branch)) {
     throw new Error(`${JSON.stringify(branch)} is no branch in foedrum/`);
   }

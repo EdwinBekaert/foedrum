@@ -141,7 +141,7 @@ export interface AttemptWorktrees {
  * A fetch of a large repository takes a while, and so does a checkout from a partial clone,
  * which downloads every file then; a stalled one must still end.
  */
-const FETCH_TIMEOUT_MS = 300_000;
+export const FETCH_TIMEOUT_MS = 300_000;
 /** The first clone of a large repository takes longer still. */
 const CLONE_TIMEOUT_MS = 1_800_000;
 
