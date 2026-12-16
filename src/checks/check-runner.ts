@@ -68,6 +68,7 @@ import {
   type touchedPaths,
   unclearable,
 } from './test-map.ts';
+import type { MeasuredText, TextMeasureEnd } from './text-measure.ts';
 import { createUncoveredCheck } from './uncovered-check.ts';
 
 export type { RepositorySetup };
@@ -109,6 +110,20 @@ export interface CheckRunnerOptions {
   clock: () => Date;
   /** Default this process's. */
   platform?: NodeJS.Platform;
+  /**
+   * One attempt of a measuring step in a worktree (`runTextMeasure` with the real files and
+   * comparison); `before` is the measuring the attempt before it sent back to the brewer. Without
+   * it, such a step is blocked on the environment (ADR 1770).
+   */
+  textMeasure?: (
+    worktree: TreeIn,
+    before: MeasuredText | undefined,
+    signal: AbortSignal,
+    /** The commit the batch's change starts from, which the old text is read at; none when it has none. */
+    base: string | undefined,
+    /** The batch's id, which names the records of its measuring. */
+    batchId: string,
+  ) => Promise<TextMeasureEnd>;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
     at: ReadTestMapAt;
@@ -188,6 +203,9 @@ export type TestRunEnd =
       files?: readonly string[];
     }
   | { kind: 'unrun'; why: string };
+
+/** One attempt of a measuring step: what `textMeasureOf` makes for the machine. */
+export type TextMeasure = NonNullable<CheckRunnerOptions['textMeasure']>;
 
 /** The check runner, the checks of a tree it runs a check step's through, and a tree's tests. */
 export type CheckRunner = BrewerRunner & { checkTree: CheckTree; testRun: TestRun };
@@ -395,6 +413,43 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
+  // What a batch's measuring step starts its next attempt from (the `next` of its end), with the first
+  // attempt of the run it was made in. An attempt that read no result (the comparison failed, the
+  // step was cancelled) leaves it for the retry; an end that read a result and has no `next` forgets
+  // it, and so does the first attempt of a later run (a rewind or a recipe choice), so that run
+  // measures the text as it is then (ADR 1770).
+  const sentBack = new Map<string, { measuring: MeasuredText; runStart: number }>();
+
+  /** One attempt of a measuring step: no command of the repository's runs. */
+  const measure = async (
+    batch: Batch,
+    stepId: string,
+    worktree: WorktreeRef,
+    signal: AbortSignal,
+  ): Promise<AttemptEnd> => {
+    if (options.textMeasure === undefined) {
+      return blocked(
+        'environment',
+        'this Foedrum has no tasting comparison wired to measure text a model reads with',
+      );
+    }
+    const runStart = batch.runStarts?.[stepId] ?? 1;
+    const kept = sentBack.get(batch.id);
+    const { ending, measuring, next } = await options.textMeasure(
+      worktree,
+      kept?.runStart === runStart ? kept.measuring : undefined,
+      signal,
+      await baseOf(batch, worktree),
+      batch.id,
+    );
+    if (next !== undefined) {
+      sentBack.set(batch.id, { measuring: next, runStart });
+    } else if (measuring !== undefined || kept?.runStart !== runStart) {
+      sentBack.delete(batch.id);
+    }
+    return { ending };
+  };
+
   const { proveRed } = createMappedProof({
     ...options,
     platform,
@@ -421,6 +476,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const refs = checks.find(recipe, stepId);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
+    if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
     // found the map fresh, or kept by the Brewery.

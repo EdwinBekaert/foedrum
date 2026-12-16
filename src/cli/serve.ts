@@ -4,6 +4,7 @@
 // rules are docs/design/engine/drivers.md's.
 
 import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
+import type { TextMeasure } from '../checks/check-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import { brewedMs } from '../engine/brewed-time.ts';
@@ -188,6 +189,11 @@ export interface ServeShell {
   gh: ExecProcess;
   /** git, for the commits red proofs and the testsUnchanged guard read. */
   git: Git;
+  /**
+   * One attempt of a measuring step on the tasting comparison of the checkout Foedrum's code runs
+   * from; absent, such a step is blocked on its environment (ADR 1770).
+   */
+  textMeasure?: TextMeasure;
   /** How long an intake pass may take; default half the batch lease. */
   intakeDeadlineMs?: number;
   /** How long between ticks; default `INTERVAL_MS`. */

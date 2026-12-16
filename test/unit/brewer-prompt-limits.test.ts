@@ -238,6 +238,35 @@ const brewers: Record<string, Expected> = {
     // The Gauger answers Brett's survivors, so it writes the `test` of a `fixed` disposition.
     unstated: { ...noDispositions, 'dispositions.test': testFileCopied },
   },
+  // The Tallyman writes the contract's out doc, with no limit beyond the handover's.
+  tallyman: {
+    name: 'audit',
+    schema: OutDocFrontmatter,
+    stated: handover,
+    unstated: noDispositions,
+  },
+  // The Scrivener writes the pull request's sections as the Cellarman does, and answers the findings
+  // of the audit and the Taster that come back to it.
+  scrivener: {
+    name: PULL_REQUEST,
+    schema: PullRequestOutDoc,
+    stated: [
+      ...handover,
+      ['howItWorks', MAX_HOW_IT_WORKS, 'characters'],
+      ['seeIt', MAX_SEE_IT, 'characters'],
+      ['beforeAfter', MOST_BEFORE_AFTER, 'rows'],
+      ['case', MAX_BEFORE_AFTER, 'characters'],
+      ['before', MAX_BEFORE_AFTER, 'characters'],
+      ['after', MAX_BEFORE_AFTER, 'characters'],
+      ['dispositions', MOST_DISPOSITIONS, 'entries'],
+      ['why', MAX_DISPOSITION_WHY, 'characters'],
+    ],
+    unstated: {
+      'dispositions.file':
+        "it copies the finding's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+      'dispositions.test': testFileCopied,
+    },
+  },
   // Its proposals' sources, text and scope; the engine builds the question, so no `questions` field.
   cropper: {
     name: LEARNING_LIST,

@@ -38,6 +38,9 @@ export const TASTING_OPTIONS = {
   map: { type: 'boolean' },
   lenses: { type: 'string' },
   rules: { type: 'string' },
+  cases: { type: 'string' },
+  texts: { type: 'string' },
+  folder: { type: 'string' },
 } as const;
 
 /** The values `parseArgs` reads of `TASTING_OPTIONS`. */
@@ -66,7 +69,13 @@ export type TastingMode = { runs: number; dryRun: boolean } & (
       folders: string[];
     }
   | { kind: 'real'; setups: readonly RealSetup[]; folders: string[] }
-  | { kind: 'escaped' }
+  | {
+      kind: 'escaped';
+      /** The cases to run; every case when absent. */
+      cases?: readonly string[];
+      /** Runs the cases with the lens files of `texts`, keeping the records in `folder`. */
+      text?: { texts: string; folder: string };
+    }
   | { kind: 'plan' }
   | { kind: 'seeded'; taster?: SeededTaster }
 );
@@ -98,6 +107,27 @@ const modeOf = (values: TastingValues): TastingMode => {
   if (values.setups !== undefined && values.real !== true) {
     throw new Error('--setups chooses among the setups of --real: give --real too');
   }
+  for (const option of ['cases', 'texts', 'folder'] as const) {
+    if (values[option] !== undefined && values.escaped !== true) {
+      throw new Error(`--${option} chooses how --escaped runs: give --escaped too`);
+    }
+  }
+  const { texts, folder } = values;
+  if ((texts === undefined) !== (folder === undefined)) {
+    throw new Error(
+      '--texts and --folder go together: the folder of lens files and the folder of records',
+    );
+  }
+  const cases = values.cases?.split(',');
+  for (const [option, names] of [
+    ['--cases', cases ?? []],
+    ['--folder', folder === undefined ? [] : [folder]],
+  ] as const) {
+    const bad = names.find((name) => !/^[A-Za-z0-9._-]+$/.test(name) || /^\.+$/.test(name));
+    if (bad !== undefined) {
+      throw new Error(`${option} takes plain names of letters, digits, . _ and -, not "${bad}"`);
+    }
+  }
   const settings = brewerSettingsOf({ ...values, orderText: values['order-text'] });
   const taster = seededTasterOf(values);
   const subOrders = subOrdersRunOf({ ...values, subOrders: values['sub-orders'] });
@@ -123,7 +153,12 @@ const modeOf = (values: TastingValues): TastingMode => {
         '--escaped tastes the escaped-defect set with the Tasters as they ship: not with --model or --effort',
       );
     }
-    return { kind: 'escaped', ...common };
+    return {
+      kind: 'escaped',
+      ...(cases === undefined ? {} : { cases }),
+      ...(texts === undefined || folder === undefined ? {} : { text: { texts, folder } }),
+      ...common,
+    };
   }
   if (subOrders) {
     return { kind: 'planner', setups: plannerSetups(orders), folders, ...common };

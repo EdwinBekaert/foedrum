@@ -1,0 +1,301 @@
+// Measuring a change to text a model reads, for the split-batch recipe (ADR 1770): which of the
+// changed files are text, which escaped cases the change steers, how the old and the new text are
+// measured on them, which cases the new text still misses, the report the pull request shows, and
+// how the recipe's check step ends. The files the batch changed and the tasting comparison are
+// injected, so nothing here starts a process. The set and the comparison: docs/design/evaluation.md.
+
+import { posix } from 'node:path';
+import type { Ending } from '../engine/decide.ts';
+import { messageOf } from '../platform/errors.ts';
+import type { Usage } from '../schemas/events.ts';
+import { foundIn, type Key, ofRun } from './escaped-defects.ts';
+
+/** Which text a case is measured with: the file as the base has it, or as the batch changed it. */
+export type TextVersion = 'old' | 'new';
+
+/** What a run of the tasting comparison recorded, as far as the measuring reads it. */
+export interface TextRun {
+  /** The name of the escaped case. */
+  setup: string;
+  run: number;
+  attempts: readonly {
+    findings: readonly { file?: string | undefined; line?: number | undefined }[];
+    usage: Usage | undefined;
+  }[];
+}
+
+/** One call of the tasting comparison: `runs` runs of each of `cases` with one version of the text. */
+export interface TextComparisonCall {
+  version: TextVersion;
+  /** The names of the escaped cases, which are the records' setups. */
+  cases: readonly string[];
+  runs: number;
+}
+
+/** The tasting comparison: one record per case and run, its `setup` the case's name. */
+export type TextComparison = (call: TextComparisonCall) => Promise<readonly TextRun[]>;
+
+/** The defects found in each run of one version, all measured cases together. */
+interface FoundPerRun {
+  /** The defects found in run 1, 2, … of the version. */
+  perRun: readonly number[];
+  lowest: number;
+  highest: number;
+}
+
+/** A change to text that was measured on the cases it steers. */
+export interface MeasuredText {
+  kind: 'measured';
+  /** The cases the change steers, in the order of the keys. */
+  cases: readonly string[];
+  /** The cases with a defect that no run of the new text found. */
+  missed: readonly string[];
+  /** What each version's runs recorded, per case and run. */
+  records: { old: readonly TextRun[]; new: readonly TextRun[] };
+  /** The defects of the steered cases. */
+  defects: number;
+  old: FoundPerRun;
+  new: FoundPerRun;
+  /** Whether the new text found more in all the runs together than the old. */
+  better: boolean;
+  /** The measurement report the pull request shows. */
+  report: string;
+}
+
+/** What measuring a change ends with. */
+type TextMeasuring =
+  | MeasuredText
+  /** The change steers no escaped case, so there is nothing to measure. */
+  | { kind: 'skipped'; reason: string }
+  /** The change touches a file that is not text a model reads: the batch stops before its pull request. */
+  | { kind: 'stopped'; outside: readonly string[]; reason: string };
+
+interface TextMeasureInput {
+  /** The files the batch changed, as git writes them: relative to the root, with `/`. */
+  changed: readonly string[];
+  /** The key of every escaped case, by the case's name. */
+  keys: Readonly<Record<string, Key>>;
+  /** How many runs of each case a version gets. */
+  runs: number;
+  /** The first measuring, when this is the round after the brewer tightened the text. */
+  before?: MeasuredText;
+}
+
+/** The files whose text a model reads, by path in the repository. */
+const TEXT_FILES = [
+  /^defaults\/lenses\/.+\.md$/,
+  /^defaults\/brewers\/[^/]+\.md$/,
+  /^defaults\/recipes\/[^/]+\.jsonc$/,
+  /^defaults\/models\.jsonc$/,
+  /^\.foedrum\/house-yeast\/[^/]+\.md$/,
+  /^\.claude\/(?:skills|rules)\/.+\.md$/,
+];
+
+/** A path as git writes it counts only when it is already normal: `a/../b` is no file of `a/`. */
+const isText = (file: string): boolean =>
+  posix.normalize(file) === file && TEXT_FILES.some((pattern) => pattern.test(file));
+
+const LENS_FILE = /^defaults\/lenses\/(.+)\.md$/;
+
+/** An escaped case with its key, in the keys' order. */
+type Steered = readonly (readonly [name: string, key: Key])[];
+
+/** The cases with a defect of a lens in `lenses`. */
+const casesOf = (keys: TextMeasureInput['keys'], lenses: ReadonlySet<string>): Steered =>
+  Object.entries(keys).filter(([, key]) => key.defects.some(({ lens }) => lenses.has(lens)));
+
+/** What one version found in its runs of `steered`. */
+const foundPerRun = (records: readonly TextRun[], steered: Steered, runs: number): FoundPerRun => {
+  const perRun = Array.from({ length: runs }, (_, n) => {
+    const record = ofRun(records, n + 1);
+    return steered.reduce(
+      (sum, [name, key]) => sum + foundIn(record.get(name)?.attempts ?? [], key).length,
+      0,
+    );
+  });
+  return { perRun, lowest: Math.min(...perRun), highest: Math.max(...perRun) };
+};
+
+/** The names of the cases with a defect that no run of `records` found. */
+const missedIn = (records: readonly TextRun[], steered: Steered): string[] =>
+  steered
+    .filter(([name, key]) => {
+      const attempts = records.filter(({ setup }) => setup === name).flatMap((r) => r.attempts);
+      return foundIn(attempts, key).length < key.defects.length;
+    })
+    .map(([name]) => name);
+
+/** The tokens of every attempt of `records`, the cost of one version's runs. */
+const tokensIn = (records: readonly TextRun[]): number =>
+  records
+    .flatMap(({ attempts }) => attempts)
+    .reduce(
+      (sum, { usage }) =>
+        usage === undefined
+          ? sum
+          : sum +
+            usage.inputTokens +
+            usage.outputTokens +
+            usage.cacheReadTokens +
+            usage.cacheWriteTokens,
+      0,
+    );
+
+const versionLine = (
+  version: TextVersion,
+  found: FoundPerRun,
+  records: readonly TextRun[],
+  defects: number,
+): string =>
+  `${version}: found ${found.perRun.join(', ')} of ${defects} defects in runs 1 to ${found.perRun.length} (lowest ${found.lowest}, highest ${found.highest}; ${tokensIn(records).toLocaleString('en-US')} tokens)`;
+
+/** The measuring of `records` over `steered`, with its report. */
+const measuredOf = (
+  steered: Steered,
+  records: MeasuredText['records'],
+  runs: number,
+): MeasuredText => {
+  const cases = steered.map(([name]) => name);
+  const defects = steered.reduce((sum, [, key]) => sum + key.defects.length, 0);
+  const old = foundPerRun(records.old, steered, runs);
+  const found = foundPerRun(records.new, steered, runs);
+  const total = (each: FoundPerRun) => each.perRun.reduce((sum, n) => sum + n, 0);
+  const better = total(found) > total(old);
+  const missed = missedIn(records.new, steered);
+  const report = [
+    `Measured ${cases.join(', ')}: ${runs} runs of each, the findings blinded to the version.`,
+    versionLine('old', old, records.old, defects),
+    versionLine('new', found, records.new, defects),
+    better
+      ? ''
+      : 'The new text is not better than the old: it found no more defects in all the runs together.',
+    missed.length === 0
+      ? ''
+      : `No run of the new text found every defect of: ${missed.join(', ')}.`,
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+  return { kind: 'measured', cases, missed, records, defects, old, new: found, better, report };
+};
+
+/**
+ * Measures the change: stops on a file that is no text a model reads, skips when no case is
+ * steered, and otherwise runs the old and the new text on the steered cases and reports. With
+ * `before`, only the cases it missed are measured again, with the new text, and the cases of a
+ * lens it did not measure with both.
+ */
+export const measureText = async (
+  { changed, keys, runs, before }: TextMeasureInput,
+  compare: TextComparison,
+): Promise<TextMeasuring> => {
+  const outside = changed.filter((file) => !isText(file));
+  if (outside.length > 0) {
+    return {
+      kind: 'stopped',
+      outside,
+      reason: 'the batch changed files that are no text a model reads, so it is no batch of text',
+    };
+  }
+  const lenses = new Set(changed.flatMap((file) => LENS_FILE.exec(file)?.slice(1, 2) ?? []));
+  const steered = casesOf(keys, lenses);
+  if (steered.length === 0) {
+    return { kind: 'skipped', reason: 'no cases: the changed text steers no escaped case' };
+  }
+  // The brewer's round may have edited another lens: the cases of one the first round did not
+  // measure get both versions, and the others the new text only, where the first round missed them.
+  const names = steered.map(([name]) => name);
+  const added = names.filter((name) => !before?.cases.includes(name));
+  const again =
+    before === undefined
+      ? names
+      : names.filter((name) => before.missed.includes(name) || added.includes(name));
+  const old = added.length === 0 ? [] : await compare({ version: 'old', cases: added, runs });
+  const text = again.length === 0 ? [] : await compare({ version: 'new', cases: again, runs });
+  const kept = (before?.records.new ?? []).filter(({ setup }) => !again.includes(setup));
+  return measuredOf(
+    steered,
+    { old: [...(before?.records.old ?? []), ...old], new: [...kept, ...text] },
+    runs,
+  );
+};
+
+interface TextMeasureDeps {
+  /** The files the batch changed, as git writes them. */
+  changed: () => Promise<readonly string[]>;
+  /** The key of every escaped case, by the case's name. */
+  keys: () => Promise<Readonly<Record<string, Key>>>;
+  compare: TextComparison;
+  /** How many runs of each case a version gets. */
+  runs: number;
+}
+
+/** What one attempt of the measuring step ends with. */
+export interface TextMeasureEnd {
+  ending: Ending;
+  /** What was measured, skipped or stopped; absent when the files or the comparison failed. */
+  measuring?: TextMeasuring;
+  /** The report the pull request shows (`StepReport.measurement`); absent when nothing was reported. */
+  measurement?: string;
+  /**
+   * What the next attempt of the step starts from: a measuring that missed a case, or one that
+   * passed with every case open again; absent for text with no cases, a stopped batch and an
+   * attempt that read no result.
+   */
+  next?: MeasuredText;
+}
+
+/** The most files a stopped step names in its summary, which stays one bounded line. */
+const MOST_NAMED = 5;
+const MAX_NAME = 200;
+
+/** The step's end for a batch that changed more than text: it has no route, so it stops the batch. */
+const stoppedEnd = (outside: readonly string[]): Ending => {
+  const named = outside
+    .slice(0, MOST_NAMED)
+    .map((file) => file.replace(/\s+/g, ' ').slice(0, MAX_NAME))
+    .join(', ');
+  const more = outside.length - MOST_NAMED;
+  return {
+    kind: 'blocked',
+    blockerKind: 'divergence',
+    summary: `the batch changed ${outside.length} files that are no text a model reads, which the recipe split-batch is not for: ${named}${more > 0 ? ` and ${more} more` : ''}`,
+  };
+};
+
+/**
+ * One attempt of the measuring step. `before` is the measuring of the attempt before it, when the
+ * brewer tightened the text after it.
+ */
+export const runTextMeasure = async (
+  deps: TextMeasureDeps,
+  { before }: { before?: MeasuredText } = {},
+): Promise<TextMeasureEnd> => {
+  let measuring: TextMeasuring;
+  try {
+    const changed = await deps.changed();
+    const keys = await deps.keys();
+    measuring = await measureText(
+      { changed, keys, runs: deps.runs, ...(before === undefined ? {} : { before }) },
+      deps.compare,
+    );
+  } catch (error) {
+    // The text is not at fault: the step is tried again, and the brewer is not asked to change it.
+    return { ending: { kind: 'failed', retryable: true, reason: messageOf(error) } };
+  }
+  if (measuring.kind === 'stopped') return { ending: stoppedEnd(measuring.outside), measuring };
+  // The first measuring that misses a case goes back to the brewer once; the second ends the step
+  // as it is, for the pull request to say what was still missed.
+  if (measuring.kind === 'measured' && measuring.missed.length > 0 && before === undefined) {
+    const reason = `The new text found no defect of ${measuring.missed.join(', ')} in any of ${deps.runs} runs. Tighten the wording once; only those cases are measured again.`;
+    return { ending: { kind: 'failed', retryable: false, reason }, measuring, next: measuring };
+  }
+  const measurement = measuring.kind === 'measured' ? measuring.report : measuring.reason;
+  const summary =
+    measuring.kind === 'measured' ? `measured ${measuring.cases.join(', ')}` : measuring.reason;
+  const output = { status: 'done', summary, assumptions: [], measurement };
+  const ended: TextMeasureEnd = { ending: { kind: 'succeeded', output }, measuring, measurement };
+  // A Taster or the audit may send the batch back after a pass: every case is open again then.
+  return measuring.kind === 'measured'
+    ? { ...ended, next: { ...measuring, missed: measuring.cases } }
+    : ended;
+};

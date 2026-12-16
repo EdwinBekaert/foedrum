@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Defect, type Key, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
 import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
@@ -224,41 +225,7 @@ export const seededBreweryFiles = (
   ...(taster === undefined ? {} : modelsFileOf(taster.model)),
 });
 
-/** One planted defect: its lens, its file, the line ranges it is in, and what it is. */
-export interface Defect {
-  id: string;
-  lens: string;
-  file: string;
-  lines: readonly (readonly [number, number])[];
-  what: string;
-}
-export interface Key {
-  defects: readonly Defect[];
-}
-
-const Line = z.int().positive();
-const KeyFile = z.strictObject({
-  defects: z
-    .array(
-      z.strictObject({
-        id: z.string().min(1),
-        lens: z.string().min(1),
-        file: z.string().min(1),
-        lines: z
-          .array(
-            z
-              .tuple([Line, Line])
-              .refine(([from, to]) => from <= to, 'A range must not end before it starts'),
-          )
-          .min(1),
-        what: z.string().min(1),
-      }),
-    )
-    .min(1),
-});
-
-/** The key of `key.json`'s text; throws when it is not one. */
-export const readKey = (text: string): Key => KeyFile.parse(JSON.parse(text));
+export { type Key, readKey };
 
 /** The lines a patch adds, by the new file's path and its line number there. */
 export const addedLines = (patch: string): Map<string, Set<number>> => {
@@ -569,18 +536,6 @@ export interface RunScore {
   found: { defect: string; ownLens: boolean }[];
   others: OtherFinding[];
 }
-
-/** Whether a Taster's `file` names `file`: as it is, with `./` or backslashes, or as a longer path. */
-const sameFile = (given: string, file: string): boolean => {
-  const path = given.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
-  return path === file || path.endsWith(`/${file}`);
-};
-
-export const onDefect = ({ file, line }: RecordedFinding, defect: Defect): boolean =>
-  file !== undefined &&
-  line !== undefined &&
-  sameFile(file, defect.file) &&
-  defect.lines.some(([from, to]) => from <= line && line <= to);
 
 /** The defects of `lenses` in `key`. */
 const defectsOf = (key: Key, lenses: readonly string[]): Defect[] =>

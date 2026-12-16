@@ -1,4 +1,4 @@
-// node scripts/tasting-compare.ts [--plan | --real ... | --escaped] [--runs <n>] [--dry-run]: brews the
+// node scripts/tasting-compare.ts [--plan | --real ... | --escaped [--cases <names> --texts <folder> --folder <name>]] [--runs <n>] [--dry-run]: brews the
 // tasting room's seeded change, seeded plan, real heads or escaped-defect cases in a scratch Brewery per run, with the
 // Tasters or brewers on the real claude, and writes each mode's table or blinded lists. By hand
 // only: it needs claude's login. Each mode, its options and its output: docs/design/evaluation.md.
@@ -30,7 +30,7 @@ import {
   tableMarkdown,
   tasterLine,
 } from './tasting-compare/core.ts';
-import { appendHistory, historyLinesOf, readCase } from './tasting-compare/escaped.ts';
+import { appendHistory, historyLinesOf, lensFilesIn, readCase } from './tasting-compare/escaped.ts';
 import {
   compare,
   type Mode,
@@ -452,11 +452,14 @@ const gitHere = async (args: string[]): Promise<string> => {
  * scored against the case's key; each new run adds a line to the history. Its records are kept per
  * commit of the lenses and the Taster's prompt, so a changed lens is tasted again.
  */
-const escapedRun = async (): Promise<void> => {
-  const names = readdirSync(escapedFixture, { withFileTypes: true })
+const escapedRun = async ({ cases: chosenCases, text }: ModeOf<'escaped'>): Promise<void> => {
+  const all = readdirSync(escapedFixture, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+  const unknown = chosenCases?.find((name) => !all.includes(name));
+  if (unknown !== undefined) throw new Error(`no case ${unknown} in tasting-room/escaped`);
+  const names = chosenCases ?? all;
   const read = (name: string, file: string) =>
     readFileSync(join(escapedFixture, name, file), 'utf8');
   const cases = Object.fromEntries(names.map((name) => [name, readCase(read(name, 'case.json'))]));
@@ -466,10 +469,12 @@ const escapedRun = async (): Promise<void> => {
     await commitIn(head);
   }
   const tasters = ['defaults/lenses', 'defaults/brewers/taster.md'];
-  if ((await gitHere(['status', '--porcelain', '--', ...tasters])) !== '') {
+  // A text run tastes with the lens files of its folder, so the checkout's own lenses are not its text.
+  if (text === undefined && (await gitHere(['status', '--porcelain', '--', ...tasters])) !== '') {
     throw new Error('commit the change to a lens or the Taster first: the history names a commit');
   }
-  const commit = await gitHere(['log', '-1', '--format=%H', '--', ...tasters]);
+  const commit =
+    text === undefined ? await gitHere(['log', '-1', '--format=%H', '--', ...tasters]) : 'text';
   const input = {
     date: new Date().toISOString().slice(0, 10),
     commit,
@@ -482,12 +487,13 @@ const escapedRun = async (): Promise<void> => {
     return found;
   };
   const mode: Mode<string> = {
-    folders: ['escaped', commit.slice(0, 12)],
+    folders: text === undefined ? ['escaped', commit.slice(0, 12)] : ['escaped-text', text.folder],
     setups: names,
     order: (name) => join(escapedFixture, name, 'order.md'),
     recipeOf: () => realRecipeOf(SHIPPED_SETUP),
     breweryFiles: () => ({
       [`recipes/${realRecipeOf(SHIPPED_SETUP)}.jsonc`]: realRecipeText(SHIPPED_SETUP),
+      ...(text === undefined ? {} : lensFilesIn(text.texts)),
     }),
     target: (name, scratch, git) => targetAt(caseOf(name).start, scratch, git),
     script: (name, _scratch, git) => scriptHead(caseOf(name), git),
@@ -503,6 +509,8 @@ const escapedRun = async (): Promise<void> => {
   const folder = modeFolder(mode.folders);
   const before = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) });
   await brew(mode);
+  // A text run measures a change that is not committed to the checkout: no line of the history.
+  if (text !== undefined) return;
   const added = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) }).filter(
     (line) => !before.includes(line),
   );
@@ -521,7 +529,7 @@ switch (chosen.kind) {
     await brew(await brewerMode(chosen));
     break;
   case 'escaped':
-    await escapedRun();
+    await escapedRun(chosen);
     break;
   case 'plan':
     await brew(planMode());

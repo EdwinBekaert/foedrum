@@ -14,6 +14,7 @@ import { readDoc, readJsonc } from '../schemas/read.ts';
 import {
   type CheckRef,
   type ChosenBy,
+  MEASURE_TEXT,
   Recipe as RecipeFile,
   type RecipeGuidance,
   type RecipeType,
@@ -175,6 +176,8 @@ export interface StepChecks {
   surveys?(recipe: string, stepId: string): { of: string; maxRounds: number } | undefined;
   /** The check of recipe `recipe` that reads a survey's map, when it has one. */
   surveyCheck?(recipe: string): { id: string; of: string } | undefined;
+  /** Whether step `stepId` of recipe `recipe` measures the batch's change to text (ADR 1770). */
+  measures?(recipe: string, stepId: string): boolean;
 }
 
 /**
@@ -185,6 +188,8 @@ interface StepCheck {
   checks: readonly CheckRef[];
   of?: string;
   surveys?: { of: string; maxRounds: number };
+  /** The step measures the batch's change to text a model reads, and runs no command (ADR 1770). */
+  measures?: true;
 }
 
 export type LoadedRecipes =
@@ -344,7 +349,8 @@ function readAll<T extends { name: string }>(
 }
 
 type BrewerStep = Extract<Step, { brewer: string }>;
-type CheckStep = Extract<Step, { check: unknown }>;
+type CheckStep = Extract<Step, { check: unknown; expect: unknown }>;
+type MeasureStep = Extract<Step, { check: typeof MEASURE_TEXT }>;
 type ActionStep = Extract<Step, { action: string }>;
 type GateStep = Extract<Step, { gate: string }>;
 type ProveStep = Extract<Step, { prove: string }>;
@@ -530,7 +536,7 @@ const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary
  */
 function runnableStep(
   step: Step,
-): BrewerStep | CheckStep | ActionStep | GateStep | ProveStep | string {
+): BrewerStep | CheckStep | MeasureStep | ActionStep | GateStep | ProveStep | string {
   const id = stepId(step);
   const runs =
     'brewer' in step || 'check' in step || 'gate' in step || 'prove' in step
@@ -1129,14 +1135,14 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
   return { line };
 }
 
-/** A check step's line and checks. */
-function checkLine(step: CheckStep): StepLoad {
+/** The line of a check step of either kind, or why its deadline is too long. */
+function checkStepLine(step: CheckStep | MeasureStep): LineStep | string {
   const id = stepId(step);
   const deadline = step.deadline ?? CHECK_DEADLINE;
   const long = tooLong(id, deadline);
-  if (long !== undefined) return [long];
+  if (long !== undefined) return long;
   const { onFail } = step;
-  const line: LineStep = {
+  return {
     id,
     when: step.when,
     deadline,
@@ -1144,9 +1150,19 @@ function checkLine(step: CheckStep): StepLoad {
     round: readingRound,
     mayRetry: checkMayRetry,
     route: onFail === undefined ? undefined : { why: 'failed', perPass: true, ...onFail },
+    isCheck: true,
+  };
+}
+
+/** A check step's line and checks. */
+function checkLine(step: CheckStep): StepLoad {
+  const base = checkStepLine(step);
+  if (typeof base === 'string') return [base];
+  const { onFail } = step;
+  const line: LineStep = {
+    ...base,
     // Per pass, as the failed checks' rounds are.
     ...(step.expect === 'pass' ? conflictOf(step.onConflict, 'failed', true) : {}),
-    isCheck: true,
     ...(step.expect === 'fail' ? { proves: step.of } : { passes: true as const }),
   };
   const checks = Array.isArray(step.check) ? step.check : [step.check];
@@ -1155,6 +1171,16 @@ function checkLine(step: CheckStep): StepLoad {
   // Only the rounds back to the survey it reads are its rounds.
   const maxRounds = onFail?.goto === step.of ? onFail.maxRounds : 0;
   return { line, check: { checks, surveys: { of: step.of, maxRounds } } };
+}
+
+/**
+ * The measuring step's line and check: it runs none of the repository's commands, and it is no
+ * passing check that merges the base, since the files it reads are the batch's own.
+ */
+function measureLine(step: MeasureStep): StepLoad {
+  const line = checkStepLine(step);
+  if (typeof line === 'string') return [line];
+  return { line, check: { checks: [], measures: true } };
 }
 
 /**
@@ -1350,7 +1376,9 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   if ('action' in runnable) {
     return runnable.action === 'openPullRequest' ? actionLine(runnable, last) : rackLine(runnable);
   }
-  if ('check' in runnable) return checkLine(runnable);
+  if ('check' in runnable) {
+    return runnable.check === MEASURE_TEXT ? measureLine(runnable) : checkLine(runnable);
+  }
   return brewerLine(runnable, group, groupRoute, shelf);
 }
 
@@ -1537,6 +1565,7 @@ function unmergedConflicts(
     ? order.findLast(
         (step) =>
           'check' in step &&
+          'expect' in step &&
           step.expect === 'pass' &&
           (step.when === undefined || holds(step.when, settings)),
       )
@@ -1828,6 +1857,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       proves: (recipe, id) => stepChecks.get(recipe)?.get(id)?.of,
       redProof: (recipe) => redProofs.get(recipe),
       surveys: (recipe, id) => stepChecks.get(recipe)?.get(id)?.surveys,
+      measures: (recipe, id) => stepChecks.get(recipe)?.get(id)?.measures === true,
       surveyCheck: (recipe) => {
         const found = [...(stepChecks.get(recipe) ?? [])].find(([, check]) => check.surveys);
         return found?.[1].surveys === undefined
