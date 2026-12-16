@@ -5,7 +5,8 @@
 // order waits, marks the original as blocked by it. Plain data and fakes, no process.
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import {
   type EvaluateDeps,
   evaluateStep,
@@ -15,9 +16,13 @@ import {
   type StopAnswer,
   type TextChange,
 } from '../../src/engine/evaluate-text.ts';
-import type { BreweryIssue, SubIssues } from '../../src/engine/sub-issues.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { orderKey } from '../../src/engine/fold.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
+import { type FakeIssuesOptions, fakeIssues } from '../helpers/fake-evaluation-issues.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { ACCEPTANCE, CORRECTNESS } from '../helpers/text-comparison.ts';
 
 const CODE = 'src/engine/route.ts';
@@ -265,53 +270,29 @@ describe('the evaluation issue', () => {
   });
 });
 
-/** A fake of the Brewery's issues that records what it is asked, in order. */
-const fakeIssues = (
-  options: {
-    found?: BreweryIssue;
-    blocked?: BreweryIssue[];
-    refuseAdd?: boolean;
-    refuseOpen?: boolean;
-  } = {},
-) => {
-  const events: string[] = [];
-  const opened: { title: string; body: string; labels: readonly string[] }[] = [];
-  const blocked = options.blocked ?? [];
-  const issues: SubIssues = {
-    findIssue: async (marker) => {
-      events.push(`find ${marker}`);
-      return options.found;
-    },
-    openIssue: async (title, body, labels) => {
-      events.push('open');
-      if (options.refuseOpen === true) throw new Error('GitHub refused the issue');
-      opened.push({ title, body, labels });
-      return { number: 31, id: 9_031 };
-    },
-    subIssues: async () => [],
-    addSubIssue: async () => {},
-    blockedBy: async () => blocked,
-    addBlockedBy: async (issue, blockerId) => {
-      events.push(`block ${issue} by ${blockerId}`);
-      if (options.refuseAdd === true) throw new Error('422: already blocked');
-    },
-  };
-  return { issues, events, opened };
-};
+const recipes = fakeRecipes({ 'split-batch': fakeRecipe({ steps: ['plan'] }) });
+const now = new Date('2026-12-15T09:00:00.000Z');
+const stores: EventStore[] = [];
 
-const harness = (options: Parameters<typeof fakeIssues>[0] = {}) => {
+/** The fakes of `evaluateText`, with the real command log the rank is written to. */
+const harness = (options: FakeIssuesOptions = {}) => {
   const fake = fakeIssues(options);
+  const store = openSqliteEventStore(':memory:');
+  stores.push(store);
+  const log = createCommandLog({ store, recipes });
   const deps: EvaluateDeps = {
     issues: fake.issues,
     restore: async (paths) => {
       fake.events.push(`restore ${paths.join(',')}`);
     },
-    rankFirst: async (issue) => {
-      fake.events.push(`first ${issue}`);
-    },
+    log,
+    now: () => now,
   };
-  return { ...fake, deps };
+  return { ...fake, deps, log };
 };
+/** The place the log holds for the issue `number`, or undefined when it was not ranked. */
+const placeOf = (log: ReturnType<typeof harness>['log'], number: number) =>
+  log.state().ranks.get(orderKey({ issue: number }))?.place;
 
 const input = (wait: boolean) => ({
   original: 12,
@@ -321,6 +302,10 @@ const input = (wait: boolean) => ({
 });
 
 describe('evaluating the text of a mixed change', () => {
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
   it('opens one issue with the recipe label and the marker, and answers with it', async () => {
     const { deps, opened } = harness();
     const { issue } = await evaluateText(deps, input(false));
@@ -339,10 +324,14 @@ describe('evaluating the text of a mixed change', () => {
     assert.ok(opened >= 0 && restored > opened, events.join(' | '));
   });
 
-  it('claims the new issue before any other waiting issue', async () => {
-    const { deps, events } = harness();
+  it('ranks the new issue "finish first" in the log, which the intake sorts its queue by', async () => {
+    const { deps, log } = harness();
+    assert.equal(placeOf(log, 31), undefined);
     await evaluateText(deps, input(false));
-    assert.ok(events.includes('first 31'), events.join(' | '));
+    assert.deepEqual(placeOf(log, 31), { kind: 'first' });
+    // Only the new issue is ranked: the original is not moved.
+    assert.equal(placeOf(log, 12), undefined);
+    assert.equal(log.state().ranks.size, 1);
   });
 
   it('marks the original as blocked by the new issue when the order waits', async () => {
@@ -358,20 +347,32 @@ describe('evaluating the text of a mixed change', () => {
   });
 
   it('changes nothing when GitHub refuses to open the issue: the text stays on the branch', async () => {
-    const { deps, events } = harness({ refuseOpen: true });
+    const { deps, events, log } = harness({ refuseOpen: true });
     await assert.rejects(evaluateText(deps, input(true)), /GitHub refused the issue/);
-    assert.ok(!events.some((event) => /^(restore|block|first)/.test(event)), events.join(' | '));
+    assert.ok(!events.some((event) => /^(restore|block)/.test(event)), events.join(' | '));
+    assert.equal(log.state().ranks.size, 0);
   });
 
   it('opens no second issue when a run before it opened one and was killed', async () => {
-    const { deps, opened, events } = harness({ found: { number: 31, id: 9_031 } });
+    const { deps, opened, events, log } = harness({ found: { number: 31, id: 9_031 } });
     const { issue } = await evaluateText(deps, input(true));
     assert.equal(opened.length, 0);
     assert.equal(issue.number, 31);
     // What the killed run did not reach is still done.
     assert.ok(events.includes('block 12 by 9031'));
-    assert.ok(events.includes('first 31'));
+    assert.deepEqual(placeOf(log, 31), { kind: 'first' });
     assert.ok(events.includes(`restore ${CORRECTNESS},${ACCEPTANCE}`));
+  });
+
+  it('goes on when the issue was claimed already, which the log refuses to rank: the rest is still done', async () => {
+    // A run killed after the intake took the evaluation issue: its batch exists, a rank is refused.
+    const { deps, events, log } = harness({ found: { number: 31, id: 9_031 } });
+    const ordered = log.issue({ kind: 'order', batchId: '31-1', order: { issue: 31 } }, now);
+    assert.equal(ordered.kind, 'accepted', JSON.stringify(ordered));
+    await evaluateText(deps, input(true));
+    assert.ok(events.includes('block 12 by 9031'), events.join(' | '));
+    assert.ok(events.includes(`restore ${CORRECTNESS},${ACCEPTANCE}`), events.join(' | '));
+    assert.equal(placeOf(log, 31), undefined);
   });
 
   it('adds no second block when GitHub lists the original as blocked by the issue already', async () => {
@@ -380,14 +381,26 @@ describe('evaluating the text of a mixed change', () => {
     assert.ok(!events.some((event) => event.startsWith('block ')), events.join(' | '));
   });
 
-  it('takes a refused add as done when the list then shows the block, and as a failure when it does not', async () => {
+  it('takes a refused add as done when the list then shows the block, and tries the add once', async () => {
     const raced = harness({ refuseAdd: true });
     // The list is read before the add, empty, and again after the refusal, when the block is there.
     let reads = 0;
     raced.deps.issues.blockedBy = async () => (reads++ === 0 ? [] : [{ number: 31, id: 9_031 }]);
     await evaluateText(raced.deps, input(true));
+    assert.ok(reads >= 2, `the list was read ${reads} times`);
+    assert.deepEqual(
+      raced.events.filter((event) => event.startsWith('block ')),
+      ['block 12 by 9031'],
+    );
+  });
+
+  it('fails with the refusal when the add is refused and the list still shows no block', async () => {
     const refused = harness({ refuseAdd: true });
     await assert.rejects(evaluateText(refused.deps, input(true)), /422/);
+    assert.deepEqual(
+      refused.events.filter((event) => event.startsWith('block ')),
+      ['block 12 by 9031'],
+    );
   });
 });
 

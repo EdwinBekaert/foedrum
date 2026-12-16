@@ -12,15 +12,16 @@ const read = (...path: string[]) => readFileSync(join(docs, ...path), 'utf8');
 describe('the stop of a mixed change in the docs (#1896)', () => {
   it('is in the default recipes page: a change of text and code stops with evaluate, and the order may wait', () => {
     const text = read('design', 'recipes', 'defaults.md');
+    // Neither phrase is on the page before this change: only the new sentence writes them.
     assert.match(text, /`evaluate`/);
-    assert.match(text, /wait/i);
+    assert.match(text, /evaluation issue/i);
     assert.match(text, /text[^\n]*\band code\b|\bcode[^\n]*\band text\b/i);
   });
 
   it('is in the intake limits page: the original waits for the evaluation issue, which is claimed first', () => {
     const text = read('design', 'intake', 'limits.md');
-    assert.match(text, /evaluat/i);
-    assert.match(text, /first/i);
+    assert.match(text, /evaluation issue/i);
+    assert.match(text, /claimed (first|before any other)/i);
   });
 
   it('has a new ADR 1896 that amends the record of split-batch and says what an existing Brewery must do', () => {

@@ -4,6 +4,7 @@
 // issue of the recipe split-batch, which is claimed before any other waiting issue.
 
 import type { Question } from '../schemas/step-outcome.ts';
+import type { CommandLog } from './command-log.ts';
 import type { BreweryIssue, SubIssues } from './sub-issues.ts';
 
 /** One text file of the batch's change: as the base has it, and as the batch changed it. */
@@ -58,8 +59,9 @@ export interface EvaluateDeps {
   issues: SubIssues;
   /** Commits the files back as the base has them (a file the base lacks is removed). */
   restore(paths: readonly string[], signal?: AbortSignal): Promise<void>;
-  /** Puts the Brewery issue `issue` ahead of every other waiting issue in the intake's queue. */
-  rankFirst(issue: number, signal?: AbortSignal): Promise<void>;
+  /** The log the rank "finish first" of the evaluation issue is written to, as a person's rank is. */
+  log: Pick<CommandLog, 'issue'>;
+  now: () => Date;
 }
 
 /** What `evaluateText` is asked to do for one batch. */
@@ -91,7 +93,8 @@ export const evaluationOf = (_changes: readonly TextChange[], _original: number)
 
 /**
  * Opens the evaluation issue (once, found again by its marker), puts the files back as the base
- * has them, claims the issue first, and with `wait` marks the original as blocked by it.
+ * has them, ranks the issue "finish first" in the log, and with `wait` marks the original as
+ * blocked by it.
  */
 export const evaluateText = async (
   _deps: EvaluateDeps,
