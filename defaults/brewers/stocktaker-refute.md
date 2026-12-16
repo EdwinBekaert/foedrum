@@ -3,7 +3,15 @@
   "name": "stocktaker-refute",
   "description": "Tries to refute each finding of the Stocktakers against the code, and answers with each finding, whether it is refuted and why; read-only.",
   "version": 1,
-  "inputs": [{ "name": "order", "from": "order" }],
+  "inputs": [
+    { "name": "order", "from": "order" },
+    { "name": "correctness", "from": "step:correctness" },
+    { "name": "security", "from": "step:security" },
+    { "name": "designConformance", "from": "step:design-conformance" },
+    { "name": "testDesign", "from": "step:test-design" },
+    { "name": "necessity", "from": "step:necessity" },
+    { "name": "crossPlatform", "from": "step:cross-platform" }
+  ],
   "output": { "doc": "refutation.md", "schema": "refutation" },
   "produces": "report",
   "tools": {
