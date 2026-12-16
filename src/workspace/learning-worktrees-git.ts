@@ -78,11 +78,10 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
       const name = foedrumBranch(branch);
       let path = opened.get(name);
       if (path === undefined) {
-        const adding = serially(() => add(name, signal));
-        path = adding;
-        opened.set(name, adding);
+        path = serially(() => add(name, signal));
+        opened.set(name, path);
         // A failed open is not kept, so the next call tries again.
-        adding.catch(() => opened.delete(name));
+        path.catch(() => opened.delete(name));
       }
       return path;
     },

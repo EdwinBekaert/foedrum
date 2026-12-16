@@ -139,10 +139,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   // A repository's learning branches, each in a worktree of its own in the clone the attempts and
   // the push use. The managed clone is made when the first branch opens, and fetched before each.
   const learningClone = (
-    repository: Pick<ServeRepository, 'repo' | 'source' | 'clone'>,
-    base: string,
+    repository: Pick<ServeRepository, 'repo' | 'source' | 'clone' | 'base'>,
   ): Pick<LearningDestination, 'worktree' | 'push'> => {
-    const { repo, source, clone } = repository;
+    const { repo, source, clone, base } = repository;
     const own = ownRemote(workRoot, repo);
     const path = worktreeClonePath(workRoot, repository);
     const opened = asked(async () => {
@@ -212,9 +211,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     learning: {
       brewery: () => ({
         base: 'main',
-        ...learningClone({ repo: setup.brewery, source: 'managed' }, 'origin/main'),
+        ...learningClone({ repo: setup.brewery, source: 'managed', base: 'origin/main' }),
       }),
-      repository: (repository) => learningClone(repository, repository.base),
+      repository: learningClone,
     },
     // From the objects of the clone the worktrees are added to.
     push: (repository) =>
