@@ -296,6 +296,28 @@ describe("a nip batch's pull request body (#1877)", () => {
     );
   });
 
+  it('lists as many findings as fit in 8000 characters with a line break between them, none more', () => {
+    // Each finding is a line of exactly 100 characters: 79 of them with their breaks take 7,978
+    // characters, an 80th would take 8,079.
+    const bare = `- src/wait.ts:12 (major):  Not fixed: `.length;
+    // Words, since a long run of letters is left out as a secret.
+    const words = (length: number) => `${'ab '.repeat(length).slice(0, length - 1)}z`;
+    const exact = { ...slug, finding: words(100 - bare - 10), why: words(10) };
+    const body = bodyOf({ ...sections, unfixed: Array.from({ length: 100 }, () => exact) });
+    const listed = body.slice(
+      body.indexOf('## Findings not fixed'),
+      body.indexOf('## How this was brewed'),
+    );
+    const lines = listed.split('\n').filter((line) => line.startsWith('- '));
+    assert.ok(
+      lines.every((line) => line.length === 100),
+      lines[0],
+    );
+    assert.equal(lines.length, 79);
+    assert.equal(lines.join('\n').length, 7978);
+    assert.match(listed, /^and 21 more findings not fixed: the brewer's out doc lists them$/m);
+  });
+
   it('says nothing of findings left out when every finding is listed', () => {
     const body = bodyOf({ ...sections, unfixed: [slug, nit] });
     assert.match(body, /^## Findings not fixed$/m);
