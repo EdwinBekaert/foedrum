@@ -84,6 +84,12 @@ describe('openLearningWorktrees', () => {
       assert.equal(added.get(path)?.at, MAIN);
     });
 
+    it('starts a branch the remote has deleted at the base, though the clone still tracks its old tip', async () => {
+      const { worktrees, added } = opener({ stale: { [BRANCH]: REMOTE_TIP } });
+      const path = await worktrees.open(BRANCH);
+      assert.equal(added.get(path)?.at, MAIN);
+    });
+
     it('gives the same path, and adds no second worktree, to a branch whose worktree is there already', async () => {
       const { worktrees, calls } = opener();
       const first = await worktrees.open(BRANCH);

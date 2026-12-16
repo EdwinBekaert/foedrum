@@ -31,6 +31,11 @@ export interface AddedWorktree {
 export interface LearningGitOptions {
   /** The branches the remote holds, by name without `origin/`, and their tips. */
   remote?: Record<string, string>;
+  /**
+   * Branches the clone still tracks from an earlier fetch though the remote has dropped them,
+   * by name without `origin/`: a fetch that prunes forgets them, one that does not keeps them.
+   */
+  stale?: Record<string, string>;
   /** Whether the worktrees hold changes to commit; default they do. */
   dirty?: boolean;
 }
@@ -63,6 +68,8 @@ const addedAt = (args: readonly string[]): { path: string; revision: string } | 
 /** A git with a remote and the worktrees added to its clone. */
 export const learningGit = (options: LearningGitOptions = {}) => {
   const remote: Record<string, string> = { main: MAIN, ...options.remote };
+  // The remote-tracking branches of the clone: what its last fetch left, as the remote held them.
+  const tracking: Record<string, string> = { ...options.stale, ...remote };
   const state = { dirty: options.dirty ?? true, fetching: 0, mostFetching: 0 };
   const calls: Call[] = [];
   const given: (GitOptions | undefined)[] = [];
@@ -92,6 +99,10 @@ export const learningGit = (options: LearningGitOptions = {}) => {
         // Long enough for a second fetch started beside it to show.
         await new Promise((done) => setTimeout(done, 1));
         state.fetching--;
+        Object.assign(tracking, remote);
+        if (args.includes('--prune')) {
+          for (const name of Object.keys(tracking)) if (!(name in remote)) delete tracking[name];
+        }
         return ok();
       case 'ls-remote': {
         const ref = args.at(-1) ?? '';
@@ -108,7 +119,7 @@ export const learningGit = (options: LearningGitOptions = {}) => {
           const here = [...worktrees.values()].find(({ path }) => path === cwd);
           return here === undefined ? noRevision : ok(`${here.head}\n`);
         }
-        const tip = resolve(revision, remote);
+        const tip = resolve(revision, tracking);
         return tip === undefined ? { code: 1, stdout: '', stderr: '' } : ok(`${tip}\n`);
       }
       case 'worktree': {
@@ -117,7 +128,7 @@ export const learningGit = (options: LearningGitOptions = {}) => {
         }
         if (args[1] !== 'add') return ok();
         const added = addedAt(args);
-        const at = added === undefined ? undefined : resolve(added.revision, remote);
+        const at = added === undefined ? undefined : resolve(added.revision, tracking);
         if (added === undefined || at === undefined) return failed('fatal: invalid reference\n');
         mkdirSync(added.path, { recursive: true });
         writeFileSync(join(added.path, '.git'), `gitdir: ${join(cwd, 'worktrees', 'x')}\n`);
