@@ -21,6 +21,7 @@ const finding = (what: string): ReportFinding => ({
   example: 'a peer that never answers holds the batch for ever',
   confidence: 0.8,
   refuted: false,
+  fixed: false,
   reason: 'no check before it',
 });
 
