@@ -273,6 +273,15 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
       },
       { kind: 'answer' },
     ],
+    head_moved: [
+      {
+        kind: 'head_moved',
+        stepId: 'plan',
+        approved: 'a'.repeat(40),
+        now: 'b'.repeat(40),
+      },
+      { kind: 'failure' },
+    ],
     push_refused: [
       {
         kind: 'push_refused',

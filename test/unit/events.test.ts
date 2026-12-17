@@ -1445,6 +1445,12 @@ describe('StuckReason', () => {
       failed: [{ name: 'ci / test', conclusion: 'failure' }],
       more: 0,
     },
+    head_moved: {
+      kind: 'head_moved',
+      stepId: 'brew',
+      approved: 'a'.repeat(40),
+      now: 'b'.repeat(40),
+    },
     push_refused: {
       kind: 'push_refused',
       stepId: 'open-pull-request',
