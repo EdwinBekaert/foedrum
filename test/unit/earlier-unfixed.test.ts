@@ -65,6 +65,15 @@ describe("a nip fix round's earlier input holds the findings the round before le
     }
   });
 
+  it('writes each finding as one line: place, severity, the finding, then "Not fixed:" and its why', () => {
+    const input = inputOf(2, { unfixed: [wait, name] });
+    const lines = (input?.text ?? '').split('\n').filter((line) => line.startsWith('- '));
+    assert.deepEqual(lines, [
+      '- src/wait.ts:12 (major): the wait has no deadline Not fixed: the order sets none',
+      '- the change as a whole (minor): the name reads oddly Not fixed: the page uses it',
+    ]);
+  });
+
   it('gives the list of an attempt that wrote no sections, with that attempt', () => {
     const input = inputOf(3, { howItWorks: 'First.' }, { unfixed: [wait] });
     assert.equal(input?.attempt, 2);
