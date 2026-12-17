@@ -35,6 +35,7 @@ import {
 } from '../engine/driver.ts';
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
+import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
@@ -94,11 +95,13 @@ import { repositoryVisibilities } from '../github/repository-visibility.ts';
 import { githubReviewThreads } from '../github/review-threads.ts';
 import { githubStatusComments } from '../github/status-comments.ts';
 import { githubSubIssues } from '../github/sub-issues.ts';
+import { githubTargetTracker } from '../github/tracker.ts';
 import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
+import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
@@ -519,6 +522,25 @@ export const wireDriver = async (
     visibility: visibilities.of,
     login,
     writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
+    // The text of a mixed change, which a person may have evaluated in an issue of its own.
+    evaluation: evaluationHost({
+      state: () => state(),
+      repositories: pushes,
+      brewery: setup.brewery,
+      issues: subIssues,
+      log: createCommandLog({ store, recipes: setup.recipes }),
+      blockers: (issue, signal) =>
+        githubTargetTracker(reads).blockers(setup.brewery, issue, signal),
+      restore: (repo, revision, base, paths, message, signal) =>
+        openBranchRestore({ git: shell.git, clone: clone(repo) })(
+          revision,
+          base,
+          paths,
+          message,
+          signal,
+        ),
+      now: clock,
+    }),
   });
   // The writeLearnings action, where the shell has the clones it writes to.
   const learning = learningDestinations(setup, shell);
