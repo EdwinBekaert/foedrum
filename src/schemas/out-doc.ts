@@ -410,7 +410,7 @@ export const pullRequestSectionsOf = (output: unknown): PullRequestSections | un
 
 /**
  * The name of the out doc schema of a brewer that reviews its own change once and leaves some
- * findings unfixed (`output.schema`, ADR 1877): the default Nipper's.
+ * findings unfixed (`output.schema`): the default Nipper's. The pull request body lists them.
  */
 export const NIP = 'nip';
 

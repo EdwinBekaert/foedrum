@@ -263,6 +263,30 @@ describe("a nip batch's pull request body (#1877)", () => {
     assert.doesNotMatch(body, /^Closes acme\/brewery#1$/m);
   });
 
+  it('leaves out a mention and a closing keyword that a stray backtick in the finding moves out of its span', () => {
+    // GitHub pairs backticks across the whole line, so the stray one pairs with the why's first, and
+    // the text the why meant as a span is plain text to it.
+    const body = bodyOf({
+      unfixed: [
+        {
+          severity: 'minor',
+          finding: 'a stray `',
+          why: 'see `@octocat closes #12` here',
+        },
+      ],
+    });
+    assert.match(body, /^- the change as a whole \(minor\): a stray ` Not fixed: see /m);
+    assert.doesNotMatch(body, /@octocat/);
+    assert.doesNotMatch(body, /closes #12/i);
+  });
+
+  it('keeps a mention inside a code span of one text of a finding', () => {
+    const body = bodyOf({
+      unfixed: [{ ...slug, finding: 'the `@octocat` mention', why: 'it is a name in code' }],
+    });
+    assert.match(body, /the `@octocat` mention Not fixed: it is a name in code$/m);
+  });
+
   it('keeps the body within what GitHub holds when 100 findings are as long as they may be', () => {
     const long = { ...slug, finding: 'a'.repeat(1000), why: 'b'.repeat(1000) };
     const body = bodyOf({ ...sections, unfixed: Array.from({ length: 100 }, () => long) });

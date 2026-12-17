@@ -1115,8 +1115,9 @@ const MAX_UNFIXED_TEXT = 400;
 
 /**
  * The review findings a nip's brewer did not fix, a line each with its place, severity and why, as
- * many as fit. Each text is made one line and cut before `unlinked`, which then pairs the spans
- * GitHub reads; it follows a marker of the line's own, so no text starts a heading or a list.
+ * many as fit. Each text is made one line and cut, then `unlinked` runs once over the whole line,
+ * since GitHub pairs backticks across it and a stray one in a text moves the next text's spans; the
+ * line follows a marker of its own, so no text starts a heading or a list.
  */
 const unfixedSection = (
   stepId: string,
@@ -1124,13 +1125,11 @@ const unfixedSection = (
   isCommit: IsCommit,
 ): string => {
   const text = (value: string) =>
-    unlinked(
-      withoutSecrets(value, stepId, isCommit).replace(/\s+/g, ' ').slice(0, MAX_UNFIXED_TEXT),
-    );
+    withoutSecrets(value, stepId, isCommit).replace(/\s+/g, ' ').slice(0, MAX_UNFIXED_TEXT);
   const lines: string[] = [];
   let size = 0;
   for (const found of unfixed) {
-    const line = `- ${text(placeOf(found))} (${found.severity}): ${text(found.finding)} Not fixed: ${text(found.why)}`;
+    const line = `- ${unlinked(`${text(placeOf(found))} (${found.severity}): ${text(found.finding)} Not fixed: ${text(found.why)}`)}`;
     if (size + line.length > MAX_SHOWN_UNFIXED) break;
     lines.push(line);
     size += line.length + 1;
