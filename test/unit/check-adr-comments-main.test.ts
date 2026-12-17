@@ -2,7 +2,7 @@
 // runs; and the repository itself, which holds no comment that names an ADR.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { exitCodeWhenMain } from '../../scripts/check-adr-comments.ts';
@@ -153,5 +153,36 @@ describe('the default Cellarman, on a comment in code', () => {
     const prompt = readFileSync(join(root, 'defaults/brewers/cellarman.md'), 'utf8');
     const version = /"version":\s*(\d+)/.exec(prompt)?.[1];
     assert.ok(Number(version) > 39, String(version));
+  });
+});
+
+describe('every default brewer prompt, on a comment in code', () => {
+  const root = join(import.meta.dirname, '..', '..');
+  const commentLine = (name: string): string | undefined =>
+    readFileSync(join(root, 'defaults/brewers', name), 'utf8')
+      .split('\n')
+      .find((part) => part.startsWith('- **A comment says why'));
+
+  it('asks for no pointer to the record that decides a comment, in the Cellarman and the Nipper alike', () => {
+    for (const name of ['cellarman.md', 'nipper.md']) {
+      const line = commentLine(name);
+      assert.ok(line !== undefined, `${name} has no line on what a comment says`);
+      assert.doesNotMatch(line, /pointer to the record/, name);
+      assert.match(line, /\bADR\b/, name);
+      assert.match(line, /design page/, name);
+    }
+  });
+
+  it('has no brewer prompt that still asks for one pointer to the record in a comment', () => {
+    const stale = readdirSync(join(root, 'defaults/brewers'))
+      .filter((name) => name.endsWith('.md'))
+      .filter((name) => /at most one pointer to the record/.test(commentLine(name) ?? ''));
+    assert.deepEqual(stale, []);
+  });
+
+  it('has the Nipper at a version past 1, the one before its prompt stopped asking for a record in a comment', () => {
+    const prompt = readFileSync(join(root, 'defaults/brewers/nipper.md'), 'utf8');
+    const version = /"version":\s*(\d+)/.exec(prompt)?.[1];
+    assert.ok(Number(version) > 1, String(version));
   });
 });
