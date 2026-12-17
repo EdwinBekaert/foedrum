@@ -97,4 +97,20 @@ describe('changedFilesText: the changed files, one name each (ADR 1881a)', () =>
     assert.equal(lines[kept - 1], names[kept - 1]);
     assert.equal(lines[kept], `${20_000 - kept} more changed files are not listed.`);
   });
+
+  // A name of 1023 bytes takes 1024 with its line break, so 256 of them fill the 256 KiB exactly.
+  const fullName = (at: number): string => `${String(at).padStart(4, '0')}${'n'.repeat(1019)}`;
+
+  it('keeps every name when the names fill the size exactly, and lists none as left out', () => {
+    const names = Array.from({ length: 256 }, (_, at) => fullName(at));
+    assert.equal(changedFilesText(names), names.join('\n'));
+  });
+
+  it('leaves out exactly the one name that goes a byte past the size', () => {
+    const names = Array.from({ length: 257 }, (_, at) => fullName(at));
+    assert.equal(
+      changedFilesText(names),
+      [...names.slice(0, 256), '1 more changed files are not listed.'].join('\n'),
+    );
+  });
 });
