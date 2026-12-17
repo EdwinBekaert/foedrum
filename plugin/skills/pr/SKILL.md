@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /foedrum:pr
 
-Claim an open pull request and order it: no other Brewery can claim it, and its batch is held to the head commit it had when it was claimed. A refused claim says why, for example that another Brewery holds the pull request, that it is not open, or that its head is not the one given. Arguments: `$ARGUMENTS`: one pull request (`<alias>#<n>`), and `--head <sha>` when the engineer approves only that head.
+Claim an open pull request and order it: no other Brewery can claim it, and its batch is held to the head commit it had when it was claimed. A refused claim says why, for example that another Brewery holds the pull request, that it is not open, that its head is not the one given, or that the Brewery has no `guest-tasting` recipe. Arguments: `$ARGUMENTS`: one pull request (`<alias>#<n>`), and `--head <sha>` when the engineer approves only that head.
 
 Run with the Bash tool, never PowerShell, in this folder (the Brewery's root), the pull request as one single-quoted argument, a `'` inside written `'\''`. Without a Bash tool in this session (Git Bash on Windows), say that the plugin needs it and stop.
 

@@ -95,6 +95,7 @@ import {
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
+import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import {
   causeOf,
   fixHeld,
@@ -609,10 +610,30 @@ class Draft {
   }
 }
 
+/**
+ * A batch ends with the pull request it claimed (`foedrum pr`) when that merges or closes, as a
+ * cancel ends it, signed `foedrum`: no person decided it. A batch on tap has ended already.
+ */
+function endWithPullRequest(draft: Draft, event: Event): void {
+  if (event.type !== 'pull_request.ended') return;
+  const { batchId, pullRequest } = event;
+  const batch = draft.batch(batchId);
+  if (!claimedPullRequestsOf(batch).includes(pullRequest)) return;
+  if (!nonTerminal.includes(batch.lane.kind)) return;
+  draft.push({
+    type: 'batch.cancelled',
+    batchId,
+    by: 'foedrum',
+    via: 'terminal',
+    at: draft.after(0),
+  });
+}
+
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
     case 'record':
       draft.push(command.event);
+      endWithPullRequest(draft, command.event);
       break;
     case 'order': {
       const { batchId, order, parentBatchId, plan, title } = command;

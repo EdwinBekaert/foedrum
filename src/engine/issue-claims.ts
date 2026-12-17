@@ -239,6 +239,8 @@ export type PullRequestState = 'open' | 'merged' | 'closed';
 export const orderEffects = {
   open: 'order.issue',
   reopen: 'order.reopen',
+  /** The comment that names the head a claimed pull request is ordered at again, on the issue reopened. */
+  head: 'order.head',
   close: 'release.order',
 } as const;
 
@@ -326,10 +328,12 @@ const releaseOf = (
   { lane, splitMerged, splitDropped, claimedPullRequest }: ClaimedBatch,
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
-  // A claimed pull request holds the claim in every lane, until it merges or closes.
-  if (claimedPullRequest !== undefined && lane.kind !== 'cancelled') {
+  // A claimed pull request holds the claim in every lane, until it merges or closes or a person
+  // cancels the batch.
+  if (claimedPullRequest !== undefined) {
     const state = pullRequest(claimedPullRequest.url);
-    return state === 'open' ? undefined : state;
+    if (state !== 'open') return state;
+    return lane.kind === 'cancelled' ? 'cancelled' : undefined;
   }
   switch (lane.kind) {
     case 'ordered':
@@ -385,14 +389,6 @@ const released: Record<Release, string> = {
   merged: 'is done: its pull requests were merged.',
   closed: `ended: a pull request was closed without being merged.${available}`,
   no_pull_request: `ended without a pull request.${available}`,
-};
-
-// The claim of a pull request marks no assignee, so there is none to take off.
-const releasedPullRequest: Record<Release, string> = {
-  cancelled: 'was cancelled.',
-  merged: 'is done: its pull request was merged.',
-  closed: 'ended: its pull request was closed without being merged.',
-  no_pull_request: 'ended without a pull request.',
 };
 
 // A split batch merged nothing itself: its release says what its sub-orders did, and whether the
@@ -465,6 +461,18 @@ export const claimEffectsDue = (
           state: 'open',
         }),
       );
+      // The reopened issue still names the head of the batch that opened it; a deleted one opens
+      // its own, which names this batch's.
+      if (claimedPullRequest !== undefined && earlier.gone !== true) {
+        ordering.push(
+          due(orderEffects.head, {
+            kind: 'comment',
+            repo: brewery,
+            issue: earlier.issue,
+            body: `Batch \`${batchId}\` claimed the pull request ${repo}#${issue} again, at its head ${claimedPullRequest.head}. Its batches brew here, and stop when the head moves.`,
+          }),
+        );
+      }
     }
     if (earlier === undefined || earlier.gone === true) {
       const target = `${repo}#${issue}`;
@@ -511,7 +519,12 @@ export const claimEffectsDue = (
   // whose ref is gone owes no close, whatever its ledger lacks.
   const { closed } = batch;
   const closing: DueClaimEffect[] = [];
-  if (order !== undefined && (release === 'merged' || closed !== undefined)) {
+  // A cancelled batch closes it below, with its comment.
+  if (
+    order !== undefined &&
+    lane.kind !== 'cancelled' &&
+    (release === 'merged' || closed !== undefined)
+  ) {
     closing.push(closeOrder(order));
   }
   const split = batch.splitMerged !== undefined;
@@ -530,7 +543,11 @@ export const claimEffectsDue = (
           kind: 'comment',
           repo: brewery,
           issue: order,
-          body: `Batch \`${batchId}\` was cancelled by ${login} via ${lane.via}, so this issue is closed.`,
+          // A pull request that ended ended its batch: no person cancelled it.
+          body:
+            release === 'merged' || release === 'closed'
+              ? `Batch \`${batchId}\` ended with its pull request, which was ${release}, so this issue is closed.`
+              : `Batch \`${batchId}\` was cancelled by ${login} via ${lane.via}, so this issue is closed.`,
         }),
         closeOrder(order),
       );
@@ -543,15 +560,21 @@ export const claimEffectsDue = (
       ? closedReleased(closed)
       : release === 'merged' && split
         ? splitReleased(batch)
-        : (claimedPullRequest === undefined ? released : releasedPullRequest)[release];
+        : released[release];
   return [
     due('release.label', { kind: 'remove_label', repo, issue, label: claimLabel }),
-    due('release.comment', {
-      kind: 'comment',
-      repo,
-      issue,
-      body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${ended}`,
-    }),
+    // A claimed pull request may be public and is its author's: a comment there would name the
+    // Brewery and the batch, so it gets none.
+    ...(claimedPullRequest === undefined
+      ? [
+          due('release.comment', {
+            kind: 'comment',
+            repo,
+            issue,
+            body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${ended}`,
+          }),
+        ]
+      : []),
     ...closing,
     due(releaseRef, { kind: 'release_ref', repo, issue, brewery }),
   ];

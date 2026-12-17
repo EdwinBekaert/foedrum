@@ -910,6 +910,12 @@ export const orderIssue = async (
   };
 };
 
+/**
+ * The recipe `foedrum pr` needs: someone else wrote the pull request, so only a recipe that
+ * reviews it may brew it, never one that builds code from what its author wrote.
+ */
+const PULL_REQUEST_RECIPE = 'guest-tasting';
+
 /** Why a decision on a Stuck batch is the terminal's. */
 const STUCK_DECISION =
   "A person's decision among the options /foedrum:stuck lists, run as foedrum <option> <issue>";
@@ -1694,10 +1700,16 @@ export const commands: readonly RegisteredCommand[] = [
       // Before anything is read, claimed or recorded.
       const unready = await setupRefusal('pr', context);
       if (unready !== undefined) return unready;
-      const { pullRequests } = context;
-      if (pullRequests === undefined) return failed('pr', 'cannot read a pull request here');
       const { repo } = claim;
       const named = `${repo}#${issue}`;
+      if (context.recipes().find(PULL_REQUEST_RECIPE) === undefined) {
+        return failed(
+          'pr',
+          `the Brewery has no recipe ${PULL_REQUEST_RECIPE}, which reviews a pull request: ${named} is not claimed`,
+        );
+      }
+      const { pullRequests } = context;
+      if (pullRequests === undefined) return failed('pr', 'cannot read a pull request here');
       let facts: PullRequestFacts;
       try {
         facts = await pullRequests(context.config()).read(repo, issue);

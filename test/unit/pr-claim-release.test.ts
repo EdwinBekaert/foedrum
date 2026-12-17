@@ -32,7 +32,10 @@ import { stuckBatch } from '../helpers/stuck-reasons.ts';
 const t0 = new Date('2026-11-10T12:00:00.000Z');
 const url = 'https://github.com/acme/web/pull/7';
 const alice: Claimant = { brewery: 'alice/brewery', login: 'alice' };
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan'] }),
+  'guest-tasting': fakeRecipe({ steps: ['plan'] }),
+});
 
 describe('the release of a claimed pull request that a person cancelled', () => {
   const cancelled: ClaimedBatch = {
@@ -44,15 +47,12 @@ describe('the release of a claimed pull request that a person cancelled', () => 
     claimedPullRequest: { url, ...claimOrigin(APPROVED_HEAD) },
   };
 
-  it('ends while the pull request is still open, and asks nobody to unassign it', () => {
+  it('ends while the pull request is still open, with no comment on the pull request', () => {
     const due = claimEffectsDue(cancelled, alice, () => 'open');
     const names = due.map(({ key }) => key.effect);
     assert.ok(names.includes('release.label'), names.join());
     assert.equal(names.at(-1), 'release.ref');
-    const comment = due.find(({ key }) => key.effect === 'release.comment')?.effect;
-    assert.ok(comment?.kind === 'comment', names.join());
-    assert.match(comment.body, /batch `web-7` was cancelled\.$/);
-    assert.doesNotMatch(comment.body, /nassign/);
+    assert.ok(!names.includes('release.comment'), names.join());
     assert.deepStrictEqual(due.find(({ key }) => key.effect === 'release.label')?.effect, {
       kind: 'remove_label',
       repo: 'acme/web',
@@ -93,7 +93,7 @@ describe('a claimed pull request in the folded state', () => {
     assert.equal(dueStandingOf(state, batch, 'acme/web'), 'held');
   });
 
-  it('stops holding it once the end is recorded, though the batch is still ordered', () => {
+  it('stops holding it once the end is recorded, which ends the batch', () => {
     const log = ordered();
     const recorded = log.issue(
       {
