@@ -704,9 +704,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   return {
     due: (state, { batchId, stepId }) => {
       const planned = plan(state, batchId);
-      const batch = state.batches.get(batchId);
-      if (planned.kind !== 'run' || batch === undefined) return [];
-      const { repository, revision, round, key: pushed, previous, ended, allowed } = planned;
+      if (planned.kind !== 'run') return [];
+      const { batch, repository, revision, round, key: pushed, previous, ended, allowed } = planned;
       const { repo } = repository;
       // The base merged on the line to a commit, which is only known then.
       const merged = (commit: string, signal?: AbortSignal) =>
