@@ -673,6 +673,35 @@ describe('learningsInput: the budget of characters', () => {
     assert.ok(text.includes('older'), 'the cut is named');
   });
 
+  it('keeps a text whose length is exactly the budget whole, and cuts it at one character less', () => {
+    const { events, lessons } = lessonBatches(5);
+    const whole = budgeted(events, noLimit);
+    const everyLesson = Array.from({ length: lessons }, (_, place) => place);
+
+    const exact = budgeted(events, whole.length);
+    assert.deepEqual(quoted(exact), everyLesson);
+    assert.equal(exact.length, whole.length);
+    assert.doesNotMatch(exact, /\bolder\b/);
+
+    const short = budgeted(events, whole.length - 1);
+    assert.ok(short.length <= whole.length - 1, `${short.length} characters:\n${short}`);
+    const kept = assertNewestKept(short, lessons);
+    assert.match(noteOf(short), new RegExp(`\\b${lessons - kept}\\b`), short);
+  });
+
+  it('keeps the oldest line the room holds when its characters fill the room but for one', () => {
+    const { events, lessons } = lessonBatches(120);
+    // A cut far enough that the note counts hundreds of lines, as the longest note the cut reserves
+    // room for does: the kept lines then fill all the room the cut allows.
+    const probe = budgeted(events, 1_500);
+    const kept = assertNewestKept(probe, lessons);
+    assert.ok(lessons - kept >= 100, `${lessons - kept} lines left out`);
+
+    const fitted = budgeted(events, probe.length + 1);
+    assert.equal(assertNewestKept(fitted, lessons), kept, fitted);
+    assert.equal(fitted, probe);
+  });
+
   it('quotes every line, with no note, while the text fits the budget (regression test)', () => {
     const { events, lessons } = lessonBatches(5);
     const text = budgeted(events, 100_000);
