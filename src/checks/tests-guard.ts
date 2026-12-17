@@ -20,7 +20,7 @@ import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
-import type { Git, GitResult } from '../workspace/git.ts';
+import { type Git, type GitResult, rereadingGit } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
 import { type Rounds, readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
@@ -225,16 +225,9 @@ export interface TestsGuardOptions {
 }
 
 export function guardTests(options: TestsGuardOptions): BrewerRunner {
-  const {
-    runner,
-    state,
-    protects,
-    git,
-    clone,
-    testMap,
-    platform,
-    clock = () => new Date(),
-  } = options;
+  const { runner, state, protects, clone, testMap, platform, clock = () => new Date() } = options;
+  // A read that times out on a busy machine is asked again before the guard blocks the batch.
+  const git = rereadingGit(options.git);
   // The attempts whose commits it is reading: it reports their progress, so their leases hold.
   const checking = new Map<string, AttemptProgress>();
 
