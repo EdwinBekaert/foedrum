@@ -13,7 +13,7 @@ import { realPath } from '../platform/real-path.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { isCommitSha } from '../schemas/store.ts';
 import { type TestKind, TestMap, type TestMapModule } from '../schemas/test-map.ts';
-import type { Git, GitResult } from '../workspace/git.ts';
+import { type Git, type GitResult, rereadingGit } from '../workspace/git.ts';
 
 /** Where a target repository keeps its test map. */
 export const TEST_MAP_PATH = '.foedrum/test-map.jsonc';
@@ -153,7 +153,8 @@ const MEMO_ENTRIES = 64;
  * Reads a repository's test map at a commit, from where it is kept. A read at a full commit is kept,
  * since its tree cannot change; two reads in flight at once each ask git (ADR 1390c).
  */
-export const testMaps = ({ git, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt => {
+export const testMaps = ({ git: once, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt => {
+  const git = rereadingGit(once);
   const memo = new Map<string, MapRead>();
   const readAt = async (repo: string, commit: string, signal?: AbortSignal): Promise<MapRead> => {
     const cwd = clone(repo);
