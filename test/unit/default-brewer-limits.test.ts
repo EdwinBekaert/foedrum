@@ -94,4 +94,13 @@ describe('the default brewers (ADR 0457)', () => {
       assert.deepEqual(stall, { minutes: 30 }, name);
     }
   });
+
+  // The runner starts every brewer with --disable-slash-commands, which removes the Skill tool,
+  // so a brewer that asks for it stops at init (ADR 0042, ADR 1921).
+  it('asks for no Skill tool in any default brewer', () => {
+    for (const [name, { tools }] of defaults) {
+      const skill = tools.allow.filter((rule) => rule === 'Skill' || rule.startsWith('Skill('));
+      assert.deepEqual(skill, [], name);
+    }
+  });
 });
