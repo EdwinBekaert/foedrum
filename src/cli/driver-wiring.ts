@@ -212,13 +212,13 @@ export const learningPlan = (
       accepted: list.accepted,
       state,
       today: clock().toISOString().slice(0, 10),
-      brewery: files.get(brewery)?.() ?? {},
+      brewery: files.get(brewery)?.(),
       repositories: repositories.map((destination) => ({
         repo: destination.repo,
         houseYeast:
           setup.repositories.find(({ repo }) => sameRepo(repo, destination.repo))?.houseYeast ??
           'repo',
-        files: files.get(destination)?.() ?? {},
+        files: files.get(destination)?.(),
       })),
     });
     planned.set(key, changes);

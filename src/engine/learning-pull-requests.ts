@@ -95,7 +95,7 @@ const NAMED_FINDINGS = 3;
 // `git~1`, and as a stream name after a colon, so any colon is refused with them.
 const GIT_FOLDER = /^(?:\.git|git~\d+)[. ]*$/i;
 
-const leavesWorktree = (path: string): boolean =>
+export const leavesWorktree = (path: string): boolean =>
   path === '' ||
   path.includes('\0') ||
   path.includes(':') ||
@@ -104,7 +104,7 @@ const leavesWorktree = (path: string): boolean =>
 
 // A path is a model's text, and goes into a reason that is read line by line.
 const LINE_BREAKS = new RegExp(`[\\p{Cc}${String.fromCodePoint(0x2028, 0x2029)}]`, 'gu');
-const shown = (path: string): string => path.replace(LINE_BREAKS, '?');
+export const shown = (path: string): string => path.replace(LINE_BREAKS, '?');
 
 const keyOf = (ref: AttemptRef, stage: string, repo: string): AttemptEffectKey => ({
   ...ref,
