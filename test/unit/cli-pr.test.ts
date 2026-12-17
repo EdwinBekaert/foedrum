@@ -19,17 +19,23 @@ import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  APPROVED_HEAD,
+  claimOrigin,
+  MOVED_HEAD,
+  pullRequestFacts,
+} from '../helpers/pull-request-claim.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const iso = (minutes: number): string => new Date(t0.getTime() + minutes * 60_000).toISOString();
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
-const HEAD = 'a1'.repeat(20);
-const MOVED = 'b2'.repeat(20);
+const HEAD = APPROVED_HEAD;
+const MOVED = MOVED_HEAD;
 const ordered = 'ordered: to be routed by 2026-10-15 13:00 UTC';
 
 /** Pull request 7 of acme/web as GitHub says it stands: open, by bob, into main. */
-const open: PullRequestFacts = { state: 'open', head: HEAD, base: 'main', author: 'bob' };
+const open = pullRequestFacts(HEAD);
 
 describe('foedrum pr: claim a pull request and order it', () => {
   let store: EventStore;
@@ -136,7 +142,7 @@ describe('foedrum pr: claim a pull request and order it', () => {
         at: t0.toISOString(),
         by: 'ada',
         via: 'terminal',
-        claimedPullRequest: { head: HEAD, base: 'main', author: 'bob' },
+        claimedPullRequest: claimOrigin(HEAD),
       }),
     );
     assert.deepStrictEqual(read, ['acme/web#7']);
@@ -160,11 +166,10 @@ describe('foedrum pr: claim a pull request and order it', () => {
   it('records the head it was given with --head when that is the head of the pull request', async () => {
     assert.deepStrictEqual(await run(['pr', 'web#7', '--head', HEAD]), ok(`web#7 ${ordered}\n`));
     const event = last();
-    assert.deepStrictEqual(event?.type === 'batch.ordered' && event.claimedPullRequest, {
-      head: HEAD,
-      base: 'main',
-      author: 'bob',
-    });
+    assert.deepStrictEqual(
+      event?.type === 'batch.ordered' && event.claimedPullRequest,
+      claimOrigin(HEAD),
+    );
   });
 
   it('refuses --head with another sha, naming both, before it claims or records anything', async () => {
@@ -277,7 +282,7 @@ describe('foedrum pr: claim a pull request and order it', () => {
       const event = last();
       assert.deepStrictEqual(
         event?.type === 'batch.ordered' && [event.batchId, event.claimedPullRequest],
-        ['web-7-2', { head: MOVED, base: 'main', author: 'bob' }],
+        ['web-7-2', claimOrigin(MOVED)],
       );
     });
 

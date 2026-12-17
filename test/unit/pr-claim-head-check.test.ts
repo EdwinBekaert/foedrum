@@ -11,27 +11,26 @@ import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import {
-  createPullRequestHeadCheck,
-  type PullRequestFacts,
-} from '../../src/engine/pull-request-claims.ts';
+import type { Batch } from '../../src/engine/fold.ts';
+import { createPullRequestHeadCheck } from '../../src/engine/pull-request-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  APPROVED_HEAD,
+  claimOrigin,
+  MOVED_HEAD,
+  pullRequestFacts,
+} from '../helpers/pull-request-claim.ts';
 
 const t0 = new Date('2026-11-10T12:00:00.000Z');
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
 const batchId = 'web-7';
-const HEAD = 'a1'.repeat(20);
-const MOVED = 'b2'.repeat(20);
+const HEAD = APPROVED_HEAD;
+const MOVED = MOVED_HEAD;
 const by = { by: 'ada', via: 'terminal' } as const;
-const facts = (head: string): PullRequestFacts => ({
-  state: 'open',
-  head,
-  base: 'main',
-  author: 'bob',
-});
+const facts = (head: string) => pullRequestFacts(head);
 
 /** A runner whose attempts run until the test ends them. */
 const handRunner = () => {
@@ -52,6 +51,29 @@ const handRunner = () => {
   return { runner, started };
 };
 
+/** A runner whose attempts of the step `endsAt` end at once, done, and whose others run on. */
+const endingRunner = (endsAt: string) => {
+  const started: AttemptRef[] = [];
+  const runner: BrewerRunner = {
+    start: ({ ref }) => {
+      started.push(ref);
+      const ended = new Promise<AttemptEnd>((resolve) => {
+        if (ref.stepId === endsAt) {
+          resolve({
+            ending: {
+              kind: 'succeeded',
+              output: { status: 'done', summary: 'Planned', assumptions: [] },
+            },
+          });
+        }
+      });
+      return { ended, stop: () => {} };
+    },
+    progress: () => undefined,
+  };
+  return { runner, started };
+};
+
 describe('a batch held to the head of the pull request it claimed', () => {
   let store: EventStore;
   let log: CommandLog;
@@ -66,7 +88,7 @@ describe('a batch held to the head of the pull request it claimed', () => {
       batchId,
       order: { issue: 7, repo: 'acme/web' },
       ...by,
-      claimedPullRequest: { head: HEAD, base: 'main', author: 'bob' },
+      claimedPullRequest: claimOrigin(HEAD),
     } as const;
     assert.equal(log.issue(order, t0).kind, 'accepted');
     const route = {
@@ -256,6 +278,43 @@ describe('a batch held to the head of the pull request it claimed', () => {
       await driver.tick();
       assert.deepStrictEqual(started, []);
       assert.equal(lane(driver)?.kind, 'stuck');
+    });
+
+    describe('between two steps', () => {
+      /** The head moves once plan#1 has finished: the check before implement#1 sees it moved. */
+      const movesAfterPlan = (batch: Batch) =>
+        batch.steps.get('plan')?.attempts.get(1)?.phase === 'finished'
+          ? { approved: HEAD, now: MOVED }
+          : undefined;
+      const phasesOf = (driver: Driver, stepId: string) =>
+        [...(driver.state().batches.get(batchId)?.steps.get(stepId)?.attempts.values() ?? [])].map(
+          ({ attempt, phase }) => [attempt, phase],
+        );
+      /** Ticks until `done` holds, at most five times: the ends are recorded within a tick or two. */
+      const tickUntil = async (driver: Driver, done: () => boolean) => {
+        for (let ticks = 0; ticks < 5 && !done(); ticks++) await driver.tick();
+      };
+
+      it('checks the head before the attempt that follows a finished one, not only before the first', async () => {
+        const { runner, started } = endingRunner('plan');
+        const driver = await open(runner, { headCheck: async (batch) => movesAfterPlan(batch) });
+        await tickUntil(driver, () => lane(driver)?.kind === 'stuck');
+        // plan#1 ran and finished, so the first check passed; the check before implement#1 stopped it.
+        assert.deepStrictEqual(phasesOf(driver, 'plan'), [[1, 'finished']]);
+        assert.deepStrictEqual(started, [{ batchId, stepId: 'plan', attempt: 1 }]);
+        assert.equal(lane(driver)?.kind, 'stuck');
+        assert.deepStrictEqual(phasesOf(driver, 'implement'), [[1, 'scheduled']]);
+      });
+
+      it('goes on to the next attempt when the head did not move between the steps', async () => {
+        const { runner, started } = endingRunner('plan');
+        const driver = await open(runner, { headCheck: async () => undefined });
+        await tickUntil(driver, () => started.length === 2);
+        assert.deepStrictEqual(started, [
+          { batchId, stepId: 'plan', attempt: 1 },
+          { batchId, stepId: 'implement', attempt: 1 },
+        ]);
+      });
     });
 
     it('starts the attempt of a batch whose pull request head is as approved, reading it as it stands now', async () => {

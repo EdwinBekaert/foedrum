@@ -10,11 +10,12 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event, PullRequestOrigin } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const routeBy = '2026-10-15T13:00:00.000Z';
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
-const origin: PullRequestOrigin = { head: 'a1'.repeat(20), base: 'main', author: 'bob' };
+const origin: PullRequestOrigin = claimOrigin();
 const by = { by: 'ada', via: 'terminal' } as const;
 const order = { issue: 7, repo: 'acme/web' };
 const claimed = 'https://github.com/acme/web/pull/7';

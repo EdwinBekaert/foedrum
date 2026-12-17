@@ -14,6 +14,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const brewery = 'alice/brewery';
 const now = new Date('2026-10-26T12:00:00.000Z');
@@ -21,7 +22,7 @@ const routeBy = '2026-10-26T13:00:00.000Z';
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'] }) });
 const order = { issue: 7, repo: 'acme/web' };
 const url = 'https://github.com/acme/web/pull/7';
-const claimedPullRequest = { head: 'a1'.repeat(20), base: 'main', author: 'bob' };
+const claimedPullRequest = claimOrigin();
 
 describe('the intake records the end of a claimed pull request', () => {
   let store: EventStore;
