@@ -1700,18 +1700,17 @@ export const commands: readonly RegisteredCommand[] = [
       }
       const { base, author } = facts;
       const claimedPullRequest = { head: facts.head, base, author };
-      const aliased: Ordering = { order: { issue, repo }, name: `${alias}#${issue}`, claim };
-      return changeBrewery('pr', context, (state, issued) => {
-        const ordering = orderingOf(state(), target, aliased, 'pr', context);
-        if ('refused' in ordering) return ordering;
-        return orderIssue(state, ordering.order, ordering.claim, {
+      // Ordered again on the Brewery issue an earlier batch left, which `order <n>` cannot name for
+      // a pull request: `orderIssue` refuses a live batch and a claim another Brewery holds.
+      return changeBrewery('pr', context, (state, issued) =>
+        orderIssue(state, { issue, repo }, claim, {
           claims: () => context.claims(claim.config),
           now: context.now(),
           issued,
           archived: context.archived?.() ?? new Set(),
           claimedPullRequest,
-        });
-      });
+        }),
+      );
     },
   }),
   define({
