@@ -15,6 +15,7 @@ import {
 } from './fold.ts';
 import { sameReviews } from './pr-reviews.ts';
 import { digestOf, openedPullRequest } from './pull-request.ts';
+import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import { mergedWhileStuck, sentBackFrom } from './pull-request-fix.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 
@@ -411,8 +412,8 @@ function sentBack(state: State, event: Extract<Event, { type: 'step.scheduled' }
 }
 
 /**
- * A batch records the end of a pull request it opened (on tap), waits for (Conditioning), or brews
- * a fix of, Stuck or not.
+ * A batch records the end of a pull request it claimed (`foedrum pr`) in any lane, or opened (on
+ * tap), waits for (Conditioning), or brews a fix of, Stuck or not.
  */
 function endable(
   state: State,
@@ -422,6 +423,7 @@ function endable(
   if (batch === undefined) return undefined;
   const { lane } = batch;
   const ours =
+    claimedPullRequestsOf(batch).includes(event.pullRequest) ||
     (lane.kind === 'on_tap' && lane.pullRequests.includes(event.pullRequest)) ||
     (lane.kind === 'conditioning' &&
       lane.on.kind === 'merge' &&

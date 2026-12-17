@@ -56,6 +56,7 @@ import { type HoldingLink, holdText, type Limits, routeHold, startTally } from '
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
+import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
@@ -529,13 +530,18 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   /**
    * Records the end of each pull request of a batch on tap that merged or closed: a Brewery
-   * issue's too, so its base is checked no more; and of the pull request a batch brews a fix of,
-   * Stuck or not, so its action pushes nothing to it.
+   * issue's too, so its base is checked no more; of the pull request a batch brews a fix of,
+   * Stuck or not, so its action pushes nothing to it; and of the one a batch claimed with
+   * `foedrum pr`, in any lane, which ends its claim.
    */
   const endable = (batch: Batch): readonly string[] => {
     const { lane } = batch;
-    if (lane.kind === 'on_tap') return lane.pullRequests;
-    return lane.kind === 'brewing' || lane.kind === 'stuck' ? [...sentBackFrom(batch)] : [];
+    const claimed = claimedPullRequestsOf(batch);
+    if (lane.kind === 'on_tap') return [...claimed, ...lane.pullRequests];
+    return [
+      ...claimed,
+      ...(lane.kind === 'brewing' || lane.kind === 'stuck' ? sentBackFrom(batch) : []),
+    ];
   };
   const recordEnds = async (signal: AbortSignal): Promise<void> => {
     const ends = {

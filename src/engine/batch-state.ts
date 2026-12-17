@@ -146,6 +146,7 @@ const stuckFor = (
     case 'stalled':
     case 'routing':
     case 'pull_request_failed':
+    case 'head_moved':
       return { kind: 'failure' };
     default: {
       const unhandled: never = reason;

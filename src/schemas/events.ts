@@ -840,6 +840,14 @@ export const StuckReason = z.discriminatedUnion('kind', [
     more: Count,
     upTo: Timestamp,
   }),
+  // The head of the pull request a batch claimed (`foedrum pr`) is no longer the one a person
+  // approved: `stepId`'s attempt waits, and only a cancel ends the stop.
+  z.strictObject({
+    kind: z.literal('head_moved'),
+    stepId: StepId,
+    approved: CommitSha,
+    now: CommitSha,
+  }),
   // The scan of a claimed order's issue before its brewers read it: it found what looks like a
   // secret (the first findings and how many more), or the sanitizer changed text aimed at an AI
   // agent (`cleaning`, with no finding); `stepId`'s attempt waits.

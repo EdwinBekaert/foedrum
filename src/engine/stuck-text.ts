@@ -192,6 +192,8 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   plan_review: 'whether the batch may go on as it is, or must be corrected or planned again',
   stopped: 'whether the batch goes on from where it stopped, or ends',
   order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
+  head_moved:
+    'whether the pull request at the head it has now is the one to brew: end the batch, then order it again',
   sanitize:
     'whether the secret is edited out of the issue, or what the scan found is no secret, or the batch ends',
   proof_changed:
@@ -305,6 +307,7 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
     case 'pull_request_failed':
     case 'plan_review':
     case 'stopped':
+    case 'head_moved':
       return [];
   }
 };
@@ -444,6 +447,8 @@ export const cannotTellText = (
       case 'pull_request_failed':
       case 'stopped':
         return replay;
+      case 'head_moved':
+        return 'the pull request above, and the commits it moved between';
     }
   };
   return `Foedrum cannot tell which option is right: read ${read()}.`;

@@ -535,6 +535,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     effects,
     stocktake,
     orderCheck,
+    headCheck,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1525,6 +1526,27 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether the attempt `ref` of a batch that claimed a pull request waits for a person instead of
+   * starting: the head moved since it was approved, so the batch goes Stuck and no attempt reads
+   * it. A read that fails throws, as the order check's does: no attempt is spent, and the head is
+   * read again at the next tick.
+   */
+  const movedHead = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
+    if (headCheck === undefined) return false;
+    let moved: Awaited<ReturnType<PullRequestHeadCheck>>;
+    try {
+      moved = await headCheck(batch);
+    } catch (error) {
+      throw new Error(
+        `the head of the pull request could not be checked since its approval: ${messageOf(error)}`,
+      );
+    }
+    if (moved === undefined) return false;
+    issueHolding(batch.id, { kind: 'head_moved', ...ref, ...moved });
+    return true;
+  };
+
+  /**
    * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: the
    * scan of the parts of its issue not yet checked at their last change found what looks like a
    * secret, or the sanitizer changed text aimed at an AI agent and Foedrum edited it (or GitHub
@@ -1714,8 +1736,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       // No attempt of a claimed order reads its issue once it changed since its approval.
-      // Nor does an attempt read it while it holds what looks like a secret.
+      // Nor does an attempt read it while it holds what looks like a secret. Nor does any attempt
+      // of a claimed pull request start once its head moved.
       if (
+        (await movedHead(batch, ref)) ||
         (await changedOrder(batch, ref)) ||
         (await changedProof(batch, ref)) ||
         (await secretInOrder(batch, ref))

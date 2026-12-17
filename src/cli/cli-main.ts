@@ -17,6 +17,7 @@ import { testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
+import { githubPullRequestReads } from '../github/pull-requests.ts';
 import { createGitHubReads } from '../github/reads.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
@@ -189,6 +190,17 @@ export const cliFromCheckout = async (
             hostname: githubHostname(config),
             cwd,
           }),
+        ),
+      // What `pr` reads of a pull request, through the same login.
+      pullRequests: (config) =>
+        githubPullRequestReads(
+          createGitHubReads(
+            createGitHubClient({
+              ...(options?.exec === undefined ? {} : { exec: options.exec }),
+              hostname: githubHostname(config),
+              cwd,
+            }),
+          ),
         ),
       // The intake's reads, as serve makes them, through gh's own login.
       queue: (config) => {

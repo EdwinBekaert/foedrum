@@ -18,6 +18,7 @@ import {
   same,
 } from './issue-claims.ts';
 import { splitDropped, splitMerged, splitPullRequests } from './order-end.ts';
+import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
@@ -192,10 +193,11 @@ export const claimEffectTarget = (
           const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
-        // Only the title is copied: the target issue's text stays where it is. So is its one
-        // `recipe:<name>` label, in the same call; with two, none is, and the body says why.
+        // Only the title is copied: the target issue's text stays where it is, and a pull request's
+        // title is never copied. So is its one `recipe:<name>` label, in the same call; with two,
+        // none is, and the body says why.
         apply: async (key, signal) => {
-          const title = await marks.title(repo, issue, signal);
+          const title = effect.title ?? (await marks.title(repo, issue, signal));
           const carried = (await marks.labels(repo, issue, signal)).filter(
             (label) => recipeLabels([label]).length > 0,
           );
@@ -267,6 +269,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
           ),
           refReleased: refReleased(state, batchId),
           closed: batch.closed,
+          claimedPullRequest: claimedPullRequestOf(batch),
         },
         claimant,
         (url) => ends[url] ?? 'open',

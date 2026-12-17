@@ -299,8 +299,18 @@ export type ClaimEffect =
   | { kind: 'remove_label'; repo: string; issue: number; label: string }
   | { kind: 'comment'; repo: string; issue: number; body: string }
   | { kind: 'release_ref'; repo: string; issue: number; brewery: string }
-  /** Opens the Brewery issue of the claimed `repo#issue` in `brewery`, with its title. */
-  | { kind: 'open_order'; repo: string; issue: number; brewery: string; body: string }
+  /**
+   * Opens the Brewery issue of the claimed `repo#issue` in `brewery`, with the title of the target
+   * issue, or with `title` when it has one: whoever opened a pull request writes its title.
+   */
+  | {
+      kind: 'open_order';
+      repo: string;
+      issue: number;
+      brewery: string;
+      title?: string;
+      body: string;
+    }
   /** Closes or reopens the issue `repo#issue`: the Brewery issue of a claimed batch, or its target issue. */
   | { kind: 'issue_state'; repo: string; issue: number; state: 'open' | 'closed' };
 
@@ -313,9 +323,14 @@ type Release = 'cancelled' | 'merged' | 'closed' | 'no_pull_request';
 
 // Why the claim ends now, or undefined while the batch is live or a pull request of it is open.
 const releaseOf = (
-  { lane, splitMerged, splitDropped }: ClaimedBatch,
+  { lane, splitMerged, splitDropped, claimedPullRequest }: ClaimedBatch,
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
+  // A claimed pull request holds the claim in every lane, until it merges or closes.
+  if (claimedPullRequest !== undefined && lane.kind !== 'cancelled') {
+    const state = pullRequest(claimedPullRequest.url);
+    return state === 'open' ? undefined : state;
+  }
   switch (lane.kind) {
     case 'ordered':
     case 'brewing':
@@ -372,6 +387,14 @@ const released: Record<Release, string> = {
   no_pull_request: `ended without a pull request.${available}`,
 };
 
+// The claim of a pull request marks no assignee, so there is none to take off.
+const releasedPullRequest: Record<Release, string> = {
+  cancelled: 'was cancelled.',
+  merged: 'is done: its pull request was merged.',
+  closed: 'ended: its pull request was closed without being merged.',
+  no_pull_request: 'ended without a pull request.',
+};
+
 // A split batch merged nothing itself: its release says what its sub-orders did, and whether the
 // target issue is closed with it or left to a person.
 const splitReleased = ({ splitDropped, splitPullRequests }: ClaimedBatch): string =>
@@ -426,6 +449,7 @@ export const claimEffectsDue = (
     effect: does,
   });
   const { earlier, issue: order } = batch.order ?? {};
+  const { claimedPullRequest } = batch;
   const release = releaseOf(batch, pullRequest);
   if (release === undefined) {
     // The Brewery issue comes after the marks, which keep other Breweries off the issue. A batch
@@ -445,18 +469,33 @@ export const claimEffectsDue = (
     if (earlier === undefined || earlier.gone === true) {
       const target = `${repo}#${issue}`;
       ordering.push(
-        due(orderEffects.open, {
-          kind: 'open_order',
-          repo,
-          issue,
-          brewery,
-          body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}, unless a plan splits the order into sub-orders, whose pull requests close nothing there.`,
-        }),
+        due(
+          orderEffects.open,
+          claimedPullRequest === undefined
+            ? {
+                kind: 'open_order',
+                repo,
+                issue,
+                brewery,
+                body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}, unless a plan splits the order into sub-orders, whose pull requests close nothing there.`,
+              }
+            : {
+                kind: 'open_order',
+                repo,
+                issue,
+                brewery,
+                title: `Pull request ${target}`,
+                body: `The order of the pull request ${target}, which this Brewery claimed at its head ${claimedPullRequest.head}. Its batches brew here, and stop when the head moves.`,
+              },
+        ),
       );
     }
+    const label = due('claim.label', { kind: 'add_label', repo, issue, label: claimLabel });
+    // A pull request's author keeps it: the claim only labels it.
+    if (claimedPullRequest !== undefined) return [label, ...ordering];
     return [
       due('claim.assignee', { kind: 'assign', repo, issue, login }),
-      due('claim.label', { kind: 'add_label', repo, issue, label: claimLabel }),
+      label,
       due('claim.comment', {
         kind: 'comment',
         repo,
@@ -509,7 +548,7 @@ export const claimEffectsDue = (
       ? closedReleased(closed)
       : release === 'merged' && split
         ? splitReleased(batch)
-        : released[release];
+        : (claimedPullRequest === undefined ? released : releasedPullRequest)[release];
   return [
     due('release.label', { kind: 'remove_label', repo, issue, label: claimLabel }),
     due('release.comment', {

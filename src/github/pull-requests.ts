@@ -10,6 +10,7 @@ import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import {
   ConvertedToDraft,
+  GitHubClaimedPullRequest,
   GitHubOpenedPullRequest,
   GitHubPullRequest,
   GitHubValidationErrors,
@@ -119,9 +120,21 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
  * login that opened it, from `GET /repos/{owner}/{repo}/pulls/{n}`. Its title and body are never
  * read.
  */
-export const githubPullRequestReads = (_reads: GitHubReads): PullRequestReads => {
-  throw new Error('not implemented');
-};
+export const githubPullRequestReads = (reads: GitHubReads): PullRequestReads => ({
+  read: async (repo, number, signal) => {
+    const what = `the pull request ${repo}#${number}`;
+    const answer = await reads.get(`/repos/${repoPath(repo)}/pulls/${number}`, signal);
+    if (answer.status !== 200) throw refused(answer.status, answer.body, what);
+    const pull = checked(GitHubClaimedPullRequest, answer.body, what);
+    const merged = pull.merged === true || (pull.merged_at ?? null) !== null;
+    return {
+      state: merged ? 'merged' : pull.state,
+      head: pull.head.sha,
+      base: pull.base.ref,
+      author: pull.user.login,
+    };
+  },
+});
 
 export interface GitHubPullRequestDraftsOptions {
   client: GitHubClient;

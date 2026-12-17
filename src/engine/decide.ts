@@ -338,6 +338,18 @@ export type EngineCommand =
   | { kind: 'await_session'; batchId: string; stepId: string; attempt: number }
   /** A claimed order's issue changed since its approval, before `attempt` read it. */
   | ({ kind: 'order_changed'; batchId: string; stepId: string; attempt: number } & OrderChanges)
+  /**
+   * The head of the pull request a batch claimed is not the one a person approved, before
+   * `attempt` read it.
+   */
+  | {
+      kind: 'head_moved';
+      batchId: string;
+      stepId: string;
+      attempt: number;
+      approved: string;
+      now: string;
+    }
   /** The issue a prove attempt runs again changed since its approval, before `attempt` read it. */
   | ({
       kind: 'proof_changed';
@@ -518,6 +530,10 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
       return ['retry', 'recipe', 'cancel'];
     // The one question: continue with the issue as it is, or stop (or skip, for a proof).
     // The one question of a secret in the issue: continue, keep or stop.
+    // A moved head asks nothing: only the pull request ordered again, after a cancel, is at the
+    // head a person approves.
+    case 'head_moved':
+      return ['cancel'];
     // The one question of a refused push: stop, or cancel.
     case 'order_changed':
     case 'proof_changed':
@@ -718,6 +734,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'order_changed':
       orderChanged(draft, command);
       break;
+    case 'head_moved':
+      headMoved(draft, command);
+      break;
     case 'sanitize':
       sanitize(draft, command);
       break;
@@ -847,7 +866,7 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     }
     case 'order_again': {
-      const { batchId, order, by, via } = command;
+      const { batchId, order, by, via, claimedPullRequest } = command;
       refuseOrder(draft.state, batchId, order, orderRefusal);
       draft.push({
         type: 'batch.ordered',
@@ -857,6 +876,9 @@ function run(draft: Draft, command: Command): Event[] {
         at: draft.after(0),
         by,
         via,
+        ...(claimedPullRequest === undefined
+          ? {}
+          : { claimedPullRequest: { ...claimedPullRequest } }),
       });
       break;
     }
@@ -1931,7 +1953,7 @@ function awaitSession(draft: Draft, command: Extract<Command, { kind: 'await_ses
  */
 function requireUnreadAttempt(
   draft: Draft,
-  kind: 'order_changed' | 'sanitize',
+  kind: 'order_changed' | 'sanitize' | 'head_moved',
   { batchId, stepId, attempt }: { batchId: string; stepId: string; attempt: number },
 ): void {
   const batch = requireLane(draft.batch(batchId), kind, ['brewing']);
@@ -1952,6 +1974,16 @@ function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_cha
   const { batchId, stepId, changes, more, upTo } = command;
   requireUnreadAttempt(draft, 'order_changed', command);
   stick(draft, batchId, { kind: 'order_changed', stepId, changes: [...changes], more, upTo });
+}
+
+/**
+ * Parks the scheduled attempt of a batch whose claimed pull request moved its head since a person
+ * approved it, before it starts: only a cancel ends the stop.
+ */
+function headMoved(draft: Draft, command: Extract<Command, { kind: 'head_moved' }>): void {
+  const { batchId, stepId, approved, now } = command;
+  requireUnreadAttempt(draft, 'head_moved', command);
+  stick(draft, batchId, { kind: 'head_moved', stepId, approved, now });
 }
 
 /**
