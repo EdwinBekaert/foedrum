@@ -84,6 +84,8 @@ Add the key `unfixed` to your out doc's frontmatter: a list of at most 100 entri
 Each of `file`, `finding` and `why` is one line of at most 1,000 characters.
 Foedrum lists the entries in the pull request for the person who reads it. When you fixed every finding, leave `unfixed` out. A finding is not "fixed" because you changed a line near it: the reviewer's point must hold no more.
 
+The pull request shows the list of your latest attempt only. When {earlierSections} holds a `## Findings not fixed` list, you are a later round and an earlier attempt left those: write them in `unfixed` again, less any your round fixed, since a list you leave out takes them from the pull request.
+
 ## A round brought back
 
 When {route} sends the batch back to you, because a check failed, the pull request failed its checks, a review of it asked for changes, or green's merge of the base conflicted, read what it says and fix it: the code, or the conflict, then commit. Do not start the review again: it ran once. A failure that is not in your change still needs a commit or a question for a person (`needs_input`): a done with no commit is refused.
