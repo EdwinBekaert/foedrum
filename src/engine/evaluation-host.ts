@@ -3,6 +3,7 @@
 // text off the batch's branch, and later tells whether the order still waits for that issue. The
 // batch's state, the code host and the clone are injected.
 
+import { assertAttemptBranch } from '../workspace/branch-restore-git.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { CommandLog } from './command-log.ts';
@@ -65,6 +66,8 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
   return {
     run: async ({ batchId, textFiles, wait }, signal) => {
       const { state, repository, revision, original } = of(batchId);
+      // Before the issue goes out: a task tree that is no attempt branch can never take the restore.
+      assertAttemptBranch(revision);
       const scanned = state.effects.get(effectKey.encode(changesKey(batchId, revision)));
       const { since, commit } = Changes.parse(scanned);
       const textAt = async (at: string, path: string): Promise<string | undefined> => {

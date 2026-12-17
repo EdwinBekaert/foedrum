@@ -1,6 +1,6 @@
 # 1896. A change of text and code stops before its pull request and may hand its text to split-batch
 
-Date: 2026-12-16 · Status: Accepted · Amends [1770](1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md) (an order with code and text a model reads is no longer only judged like code) and [0208](0208-orders-are-claimed-in-rank-order-by-arrival-unless-a-person-moved-one-with-foedrum-rank.md) (Foedrum writes the rank "finish first" for an issue it opens)
+Date: 2026-12-16 · Status: Accepted · Amends [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (the action stops before its first push, may hand the text over and may wait), [1770](1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md) (an order with code and text a model reads is no longer only judged like code) and [0208](0208-orders-are-claimed-in-rank-order-by-arrival-unless-a-person-moved-one-with-foedrum-rank.md) (Foedrum writes the rank "finish first" for an issue it opens)
 
 ## Context
 After ADR 1770 an order whose whole change is text a model reads is brewed by split-batch, which measures the old and the new text. An order with code and such text (a lens with the engine change that uses it, a brewer file with its new input) goes through its own recipe, and its text is judged like code and never measured.
@@ -19,8 +19,8 @@ The maintainer decided on 15 December that such a batch stops and asks, and that
 ## Consequences
 - An existing Brewery needs nothing to be configured: the action asks for the evaluation only through the Brewery's own wiring, which serve and `foedrum brew` give. The identity that opens the issues and the links needs the rights it has for the plan's sub-issues. The label `recipe:split-batch` is the one the router already reads.
 - A person who answers `evaluate` for a change of text and code gets two batches: the order's, without the text, and split-batch's, which measures it. When the order waits, its pull request opens only once the text is improved and merged.
-- The hold lasts as long as the open-pull-request step's deadline; after it the batch is Stuck as for any step, and `foedrum retry` takes it up again. No wait is longer than a deadline.
-- The commit that puts the files back is made on the attempt's branch in the clone with an index file of its own, never in a worktree. A batch whose task tree is a rewind's commit, no branch, cannot be evaluated: the handover fails and says so.
+- The hold lasts as long as the open-pull-request step's deadline; after it the batch is Stuck as for any step, and `foedrum retry` takes it up again. No wait is longer than a deadline. While it lasts the driver reports the wait as a failing effect, and ADR 0335's mark shows the batch as failing after an hour.
+- The commit that puts the files back is made on the attempt's branch in the clone with an index file of its own, never in a worktree. A batch whose task tree is a rewind's commit, no branch, cannot be evaluated: the handover fails and says so before it opens the issue.
 - A file the batch deleted has an empty new text in the issue. A file larger than 1 MiB cannot be read, and fails the handover with its name.
 
 ## Alternatives considered

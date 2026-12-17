@@ -167,6 +167,33 @@ describe('handing the text of a mixed change to the Brewery', () => {
   });
 });
 
+describe('a batch whose task tree is no attempt branch', () => {
+  /** A rewind's commit: no branch to put the text back on, so the restore could never succeed. */
+  const REWOUND = 'f'.repeat(40);
+  const rewoundState = () => {
+    const state = brewingToOpen(
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(changesKey('12-1', REWOUND)),
+        result: { since: SINCE, commit: FAKE_COMMIT, files: [CORRECTNESS, ACCEPTANCE, CODE] },
+      }),
+    );
+    const batch = state.batches.get('12-1');
+    assert.ok(batch !== undefined);
+    const taskTree = { kind: 'rewound', shas: { 'acme/api': REWOUND } } as const;
+    return { ...state, batches: new Map([['12-1', { ...batch, taskTree }]]) };
+  };
+
+  it('opens no issue and ranks nothing: the text could not be taken off that task tree', async () => {
+    const files = {
+      [`${SINCE}:${CORRECTNESS}`]: { text: 'Old lens text.' },
+      [`${FAKE_COMMIT}:${CORRECTNESS}`]: { text: 'New lens text.' },
+    };
+    const { host, opened, restored } = harness({ files, state: rewoundState() });
+    await assert.rejects(host.run(request(true)), /is no attempt branch/);
+    assert.deepEqual([opened.length, restored.length], [0, 0]);
+  });
+});
+
 describe('whether the order still waits for its evaluation issue', () => {
   const link = (repo: string, number: number, state: 'open' | 'closed'): Blocker => ({
     repo,

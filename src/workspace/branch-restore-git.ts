@@ -30,6 +30,15 @@ const FOEDRUM = {
 const REMOVED = `0 ${'0'.repeat(40)}`;
 const HEADS = 'refs/heads/';
 
+/** Throws unless `revision` is `refs/heads/<attempt branch>`, the only task tree text goes back on. */
+export const assertAttemptBranch = (revision: string): string => {
+  const branch = revision.slice(HEADS.length);
+  if (!revision.startsWith(HEADS) || !isAttemptBranch(branch)) {
+    throw new Error(`${JSON.stringify(revision)} is no attempt branch`);
+  }
+  return branch;
+};
+
 /**
  * Commits on the attempt branch `revision` (`refs/heads/<branch>`) the files `paths` as the commit
  * `base` has them, a file it lacks removed, and moves the branch to that commit. Nothing is
@@ -45,10 +54,7 @@ export const openBranchRestore = ({ git, clone, id = randomUUID }: BranchRestore
     message: string,
     signal?: AbortSignal,
   ): Promise<void> => {
-    const branch = revision.slice(HEADS.length);
-    if (!revision.startsWith(HEADS) || !isAttemptBranch(branch)) {
-      throw new Error(`${JSON.stringify(revision)} is no attempt branch`);
-    }
+    assertAttemptBranch(revision);
     const opened = aborts(signal);
     const read = (args: readonly string[], env: Readonly<Record<string, string>> = {}) =>
       gitOutput(local, clone, args, { ...opened, env });
