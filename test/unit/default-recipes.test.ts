@@ -53,7 +53,16 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'pint', 'split-batch'],
+      [
+        'deep-brew',
+        'deep-mash',
+        'dry-hop',
+        'infection-check',
+        'mash',
+        'nip',
+        'pint',
+        'split-batch',
+      ],
     );
   });
 
@@ -97,7 +106,7 @@ describe("mash's Brewmaster and the Brewery's recipes (ADR 0234, ADR 0232)", () 
     );
     assert.deepEqual(
       step?.choices?.map(({ name }) => name),
-      ['deep-brew', 'dry-hop', 'infection-check', 'pint', 'split-batch'],
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],
     );
   });
 });

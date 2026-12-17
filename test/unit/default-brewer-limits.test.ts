@@ -31,6 +31,7 @@ const writers = [
   'brewmaster',
   'blender',
   'microbiologist-reproduce',
+  'nipper',
 ];
 // A turn count each of the others' maxTurns is at least twice, so it stays a far backstop.
 const others = {

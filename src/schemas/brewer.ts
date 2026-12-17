@@ -25,9 +25,12 @@ const Input = z.strictObject({
     .refine((from) => {
       const [, step, file, lens] = source.exec(from) ?? [];
       if (step !== undefined) return PathSafeId.safeParse(step).success;
-      if (lens !== undefined) return LensName.safeParse(lens).success;
+      // Several lenses joined by commas are one input, as a Taster step's lenses are: no lens name
+      // holds a comma.
+      if (lens !== undefined)
+        return lens.split(',').every((each) => LensName.safeParse(each).success);
       return file === undefined || RelativePath.safeParse(file).success;
-    }, 'Must name a path-safe step id, a lens as diff/<name> or plan/<name> (ADR 0143), or a relative path'),
+    }, 'Must name a path-safe step id, lenses as diff/<name> or plan/<name> (ADR 0143), joined by commas, or a relative path'),
   // Untrusted input goes between per-prompt nonce tags, as data (ADR 0041). Every source is
   // untrusted for now: out docs of earlier steps read the order, so they carry its text.
   trusted: z
