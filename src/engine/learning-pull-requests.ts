@@ -36,6 +36,11 @@ export interface LearningWorktree {
   /** Writes `files` into the worktree at `path`, making their folders. */
   write(path: string, files: readonly ChangedFile[], signal?: AbortSignal): Promise<void>;
   /**
+   * The text of the file `file`, a path with `/` inside the worktree at `path`, or `undefined` when
+   * the worktree holds none; a path that leaves the worktree or runs through a link is refused.
+   */
+  read(path: string, file: string, signal?: AbortSignal): Promise<string | undefined>;
+  /**
    * Commits every change in the worktree at `path`, the files written and the files afterRules made,
    * with `message`; the commit's full sha, or the one the branch is at when nothing changed.
    */

@@ -871,6 +871,9 @@ export const wireDriver = async (
     // What reads the order of a stocktake batch: the body of its Brewery issue.
     stocktake: {
       orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
+      earlierText: async () => {
+        throw new Error('not implemented');
+      },
     },
     actions: withStocktake(
       setup.recipes,

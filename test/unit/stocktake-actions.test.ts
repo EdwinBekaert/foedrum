@@ -36,12 +36,13 @@ const stepId = 'report';
 const BREWERY = 'acme/brewery';
 const AUDITS = AUDITS_BRANCH;
 // The commit the stocktake read is 40 characters; the Brewery's push reads that as a key, so the
-// folder, the file and the commit message name its first 12 (built at run time, a long hex string).
+// file and the commit message name its first 12 (built at run time, a long hex string). The folder
+// is the repository's alone: a later stocktake of it writes the same file (ADR 1881a).
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
-const folder = `acme.api-${SHORT}`;
+const folder = 'acme.api';
 const filePath = `${folder}/findings.json`;
-const OLDER = `acme.web-${'e'.repeat(12)}/findings.json`;
+const OLDER = 'acme.web/findings.json';
 
 const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   lens: 'diff/correctness',
@@ -52,6 +53,7 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   example: 'a peer that never answers holds the batch for ever',
   confidence: 0.8,
   refuted: false,
+  fixed: false,
   reason: 'no check before it',
   ...more,
 });
@@ -102,6 +104,7 @@ const world = (scans: boolean | readonly ScanFinding[] = true) => {
       }
       log.push('write');
     },
+    read: async (path, file) => trees.get(path)?.get(file),
     commit: async (path, message) => {
       const tree = trees.get(path) ?? assert.fail(`no worktree at ${path}`);
       const files = Object.fromEntries([...tree].sort(([a], [b]) => a.localeCompare(b)));
@@ -214,7 +217,7 @@ const filedIn = (fakes: World) => {
 };
 
 describe('the stocktake report action: the findings file (#1888)', () => {
-  it('commits the findings file to the folder of the repository and the commit and pushes foedrum/audits, nothing else', async () => {
+  it('commits the findings file to the folder of the repository and pushes foedrum/audits, nothing else', async () => {
     const fakes = world();
     const kept = finding();
     const refuted = finding({ what: 'WHAT-refuted', refuted: true, reason: 'src/guard.ts:7' });
@@ -258,7 +261,7 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     assert.doesNotMatch(message, /co-authored-by|generated with/i);
   });
 
-  it('names the commit it read by its first 12 characters in the commit message, the file and the folder, never in full', async () => {
+  it('names the commit it read by its first 12 characters in the commit message and the file, never in full, and not in the folder', async () => {
     const fakes = world();
     await drive(
       actionsFor(fakes, () => planOf([finding()])),
@@ -269,6 +272,28 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     assert.ok(!made.message.includes(commit), made.message);
     assert.equal(filed.commit, SHORT);
     assert.deepEqual(fakes.written, [filePath]);
+    assert.ok(!filePath.includes(SHORT), filePath);
+  });
+
+  it('writes the file of a later stocktake of the repository to the same path, so the branch holds one file for it', async () => {
+    const fakes = world();
+    await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    const later = { ...planOf([finding({ what: 'WHAT-later' })]), commit: 'd'.repeat(40) };
+    await drive(
+      actionsFor(fakes, () => later),
+      ordered(),
+    );
+    const [first, second] = [...fakes.commits.values()];
+    assert.equal(fakes.commits.size, 2);
+    for (const made of [first, second]) {
+      const ofRepo = Object.keys(made?.files ?? {}).filter((path) => path.startsWith('acme.api'));
+      assert.deepEqual(ofRepo, [filePath]);
+    }
+    assert.match(second?.files[filePath] ?? '', /WHAT-later/);
+    assert.doesNotMatch(second?.files[filePath] ?? '', /WHAT-kept/);
   });
 
   it('writes the file with no finding too, so the audit of a clean repository is on the branch', async () => {

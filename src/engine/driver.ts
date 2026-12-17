@@ -149,7 +149,12 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'fetch' | 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
+    Partial<
+      Pick<
+        AttemptWorktrees,
+        'fetch' | 'recreate' | 'checkout' | 'fromCommit' | 'baseTip' | 'resolveCommit'
+      >
+    >;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.

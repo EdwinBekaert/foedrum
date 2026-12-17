@@ -1,8 +1,9 @@
 // The report of a stocktake (#1888): the kept findings ranked worst first, for the comment on the
-// Brewery issue (the Brewery is private); every finding, kept and refuted, each with its reason, in
-// a findings file in a folder named for the repository and the commit, which #1881 reads. A finding
-// the sceptic refuted leaves the comment and stays in the file. Pure: the findings are a model's
-// text, so what reaches GitHub is checked as every outgoing text is.
+// Brewery issue (the Brewery is private); every finding, kept, refuted and fixed, each with its reason,
+// in a findings file in a folder named for the repository alone, which the next stocktake of it
+// reads (ADR 1881a). A finding the sceptic refuted, or a later stocktake found fixed, leaves the
+// comment and stays in the file. Pure: the findings are a model's text, so what reaches GitHub is
+// checked as every outgoing text is.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -25,6 +26,7 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   example: 'a peer that never answers holds the batch for ever',
   confidence: 0.8,
   refuted: false,
+  fixed: false,
   reason: 'no check before it, no caller passes a deadline',
   ...more,
 });
@@ -153,6 +155,7 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
       example: 'a peer that never answers holds the batch for ever',
       confidence: 0.8,
       refuted: false,
+      fixed: false,
       reason: 'no check before it, no caller passes a deadline',
     });
   });
@@ -165,11 +168,36 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
   });
 });
 
-describe('stocktakeReport: the folder is named for the repository and the commit (#1888)', () => {
-  it('puts the findings file in one folder per repository and commit, for #1881 to find', () => {
+describe('stocktakeReport: a finding a later stocktake found fixed (ADR 1881a)', () => {
+  const findings = [
+    finding({ what: 'WHAT-open', reason: 'REASON-open' }),
+    finding({
+      what: 'WHAT-fixed',
+      severity: 'blocker',
+      fixed: true,
+      reason: 'REASON-fixed: src/wait.ts:13 now has a deadline',
+    }),
+  ];
+
+  it('leaves the fixed finding out of the comment, and shows the open one', () => {
+    const { comment } = reportOf(findings);
+    assert.match(comment, /WHAT-open/);
+    assert.doesNotMatch(comment, /WHAT-fixed/);
+  });
+
+  it('says no finding stands when the only one is fixed, and never that the sceptic refuted it', () => {
+    const { comment } = reportOf([finding({ what: 'WHAT-fixed', fixed: true })]);
+    assert.match(comment, /no findings? stands?/i);
+    assert.doesNotMatch(comment, /refuted all/i);
+    assert.doesNotMatch(comment, /WHAT-fixed/);
+  });
+});
+
+describe('stocktakeReport: the folder is named for the repository alone (ADR 1881a)', () => {
+  it('puts the findings file in one folder per repository, for the next stocktake of it to find', () => {
     const report = reportOf([finding()]);
-    assert.equal(report.folder, `acme.api-${SHORT}`);
-    assert.equal(report.findingsPath, `acme.api-${SHORT}/findings.json`);
+    assert.equal(report.folder, 'acme.api');
+    assert.equal(report.findingsPath, 'acme.api/findings.json');
   });
 
   it('keeps a full commit sha out of the folder, the path and the file, which the push scan reads as a key', () => {
@@ -180,7 +208,7 @@ describe('stocktakeReport: the folder is named for the repository and the commit
     }
   });
 
-  it('gives another repository, or another commit, a folder of its own', () => {
+  it('gives another repository a folder of its own, and another commit of the same repository the same folder and file', () => {
     const web = reportOf([finding()], 'acme/web');
     const later = stocktakeReport({
       repo: 'acme/api',
@@ -189,8 +217,10 @@ describe('stocktakeReport: the folder is named for the repository and the commit
       findings: [finding()],
       isCommit,
     });
-    const folders = [reportOf([finding()]).folder, web.folder, later.folder];
-    assert.equal(new Set(folders).size, 3, folders.join(', '));
+    const api = reportOf([finding()]);
+    assert.notEqual(web.folder, api.folder);
+    assert.equal(later.folder, api.folder);
+    assert.equal(later.findingsPath, api.findingsPath);
   });
 });
 

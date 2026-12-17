@@ -238,7 +238,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
       const [worktree] = [...added.values()];
       assert.equal(added.size, 1);
       assert.equal(worktree?.at, MAIN);
-      const findings = join(worktree?.path ?? '', `acme.web-${SHORT_TIP}`, 'findings.json');
+      const findings = join(worktree?.path ?? '', 'acme.web', 'findings.json');
       assert.ok(existsSync(findings), `${findings} was not written`);
       assert.deepStrictEqual(scanned(calls), [[`^${MAIN}`]]);
     });

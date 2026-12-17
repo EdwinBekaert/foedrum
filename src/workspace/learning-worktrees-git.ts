@@ -122,6 +122,9 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
         await writeFile(target, text);
       }
     },
+    async read() {
+      throw new Error('not implemented');
+    },
     async commit(path, message, signal) {
       await gitOutput(git, path, ['add', '--all'], aborts(signal));
       const staged = await git(path, ['diff', '--cached', '--quiet'], aborts(signal));

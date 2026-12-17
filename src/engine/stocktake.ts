@@ -95,6 +95,11 @@ export const readStocktakeOrder = (
 /** Where a driver reads a stocktake batch's order text from. */
 export interface StocktakeSource {
   orderText(batchId: string): Promise<string>;
+  /**
+   * The text of the findings file the last stocktake of `repo` left on the audits branch, or
+   * `undefined` when there is none or the shell has no clone of the Brewery to read it in.
+   */
+  earlierText(repo: string): Promise<string | undefined>;
 }
 
 /** A finding of a Stocktaker's out doc, as the sceptic gave it back: with whether it is refuted and why. */
@@ -108,14 +113,72 @@ export interface ReportFinding {
   example: string;
   confidence: number;
   refuted: boolean;
+  /**
+   * Whether a later stocktake found the finding fixed, and the sceptic confirmed it (ADR 1881a): a
+   * fixed finding leaves the comment and the findings the next stocktake rechecks.
+   */
+  fixed?: boolean;
   reason: string;
 }
 
 /** A finding as a Stocktaker wrote it: where, how bad, what is wrong, an example and how sure. */
-export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'reason'>;
+export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'fixed' | 'reason'>;
 
 /** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
 export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
+
+/**
+ * The last stocktake of a repository as its findings file left it (ADR 1881a): the commit it read,
+ * as the file names it, and the findings that were still open.
+ */
+export interface EarlierStocktake {
+  /** The commit, as the file names it: 12 hexadecimal characters, never a longer sha. */
+  commit: string;
+  /** The findings neither refuted nor fixed, in the file's order. */
+  findings: ReportFinding[];
+}
+
+/**
+ * The earlier stocktake of `repo` that the text of a findings file holds, or `undefined` when the
+ * text is no findings file of this repository's, or names a commit that is not 12 hexadecimal
+ * characters: the file is read from a branch anyone with write access may have changed, and its
+ * commit goes to git.
+ */
+export const readEarlierFindings = (_text: string, _repo: string): EarlierStocktake | undefined => {
+  throw new Error('not implemented');
+};
+
+/** What a Stocktaker found of one earlier finding when it rechecked it. */
+export interface EarlierClaim {
+  /** The finding's number among the earlier findings, from 1 in the order the input gives them. */
+  id: number;
+  /** `fixed`, or `standing`: it stands, at the file and line given. */
+  state: 'fixed' | 'standing';
+  file: string;
+  line: number;
+  reason: string;
+}
+
+/** What the sceptic answered to one earlier finding: whether it confirms the finding is fixed. */
+export interface EarlierAnswer {
+  id: number;
+  fixed: boolean;
+  reason: string;
+}
+
+/**
+ * The earlier findings as this stocktake leaves them, each once in the order it was given: a finding
+ * is fixed only when a Stocktaker claims it and the sceptic confirms it; one a Stocktaker found
+ * standing at another file and line keeps that place; any other stays open where it was. A claim or
+ * an answer that names no earlier finding, or that nobody confirms, changes nothing.
+ */
+export const recheckedFindings = (
+  _earlier: readonly ReportFinding[],
+  _claims: readonly EarlierClaim[],
+  _answers: readonly EarlierAnswer[],
+): ReportFinding[] => {
+  throw new Error('not implemented');
+};
 
 /** What a finding repeats of itself: the text its answer is matched by. */
 const repeated = ({ file, line, severity, what, example, confidence }: StockFinding): string =>

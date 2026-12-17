@@ -6,6 +6,7 @@ import { type BatchEffectKey, CommitSha } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
+import type { ReportFinding } from './stocktake.ts';
 
 /** The recipe whose batches record it. */
 export const STOCKTAKE_RECIPE = 'stocktake';
@@ -37,6 +38,21 @@ export const recordedStocktake = (state: State, batchId: string): StocktakeRecor
     state.effects.get(effectKey.encode(recordedKey(batchId))),
   );
   return read.success ? read.data : undefined;
+};
+
+/**
+ * The earlier stocktake the batch recorded at its first attempt (ADR 1881a): the commit of the last
+ * stocktake of the repository, in full as the repository's clone resolved it, and the findings that
+ * were still open. `undefined` when there was none to recheck, or the batch is of another recipe.
+ */
+export interface EarlierRecorded {
+  commit: string;
+  findings: ReportFinding[];
+}
+
+/** What the batch recorded of the earlier stocktake, read as `recordedStocktake` reads the rest. */
+export const earlierRecorded = (_state: State, _batchId: string): EarlierRecorded | undefined => {
+  throw new Error('not implemented');
 };
 
 /** The id of the step that runs `lens`. */

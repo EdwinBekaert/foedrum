@@ -180,7 +180,12 @@ describe('wireDriver', () => {
       const clone = (name: string) => {
         asked.push(name);
         return {
-          worktree: { open: async () => '/work', write: async () => {}, commit: async () => 'c' },
+          worktree: {
+            open: async () => '/work',
+            write: async () => {},
+            read: async () => undefined,
+            commit: async () => 'c',
+          },
           push: fakeBranchPush(),
         };
       };
@@ -239,6 +244,7 @@ describe('learningDestinations', () => {
   const worktreeOf = (): LearningWorktree => ({
     open: async () => '/work',
     write: async () => {},
+    read: async () => undefined,
     commit: async () => 'c'.repeat(40),
   });
   const cloneOf = () => ({ worktree: worktreeOf(), push: fakeBranchPush() });

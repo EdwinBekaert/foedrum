@@ -79,6 +79,7 @@ describe('wireDriver: the writeLearnings action', () => {
       const worktree: LearningWorktree = {
         open: async () => '/learning-worktree',
         write: async () => {},
+        read: async () => undefined,
         commit: async () => 'c'.repeat(40),
       };
       return { worktree, push: fakeBranchPush() };
