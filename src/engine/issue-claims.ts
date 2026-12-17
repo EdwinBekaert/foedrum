@@ -379,6 +379,9 @@ export const claimStanding = (
 /** The effect that releases the claim ref: the last of a release, so it is recorded when the rest are. */
 export const releaseRef = 'release.ref';
 
+// What the Brewery issue of a claimed pull request says its batches do about the head.
+const headHolds = 'Its batches brew here, and stop when the head moves.';
+
 // The assignee keeps every Brewery off an issue that is not done, until a person decides.
 const available = ' Unassign the issue to make it available again.';
 
@@ -469,7 +472,7 @@ export const claimEffectsDue = (
             kind: 'comment',
             repo: brewery,
             issue: earlier.issue,
-            body: `Batch \`${batchId}\` claimed the pull request ${repo}#${issue} again, at its head ${claimedPullRequest.head}. Its batches brew here, and stop when the head moves.`,
+            body: `Batch \`${batchId}\` claimed the pull request ${repo}#${issue} again, at its head ${claimedPullRequest.head}. ${headHolds}`,
           }),
         );
       }
@@ -488,7 +491,7 @@ export const claimEffectsDue = (
               }
             : {
                 title: `Pull request ${target}`,
-                body: `The order of the pull request ${target}, which this Brewery claimed at its head ${claimedPullRequest.head}. Its batches brew here, and stop when the head moves.`,
+                body: `The order of the pull request ${target}, which this Brewery claimed at its head ${claimedPullRequest.head}. ${headHolds}`,
               }),
         }),
       );
