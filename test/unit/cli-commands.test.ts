@@ -353,8 +353,9 @@ describe('foedrum: commands that change state', () => {
       }),
     };
     // pr claims an open pull request of acme/web on the fake claim host, which it reads through the
-    // pull request reads.
+    // pull request reads, and orders it with the guest-tasting recipe, which the Brewery must have.
     const claimed: Partial<CliContext> = {
+      recipes: () => fakeRecipes({ 'guest-tasting': fakeRecipe({ steps: ['plan'] }) }),
       config: () =>
         BreweryConfig.parse(
           breweryConfig({
