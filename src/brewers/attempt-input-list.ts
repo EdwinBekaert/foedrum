@@ -25,8 +25,10 @@ import {
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
+import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import { earlierRecorded } from '../engine/stocktake-record.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
@@ -42,7 +44,7 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
-import { inputsOf, planLensInputs } from './attempt-inputs.ts';
+import { inputsOf, planLensInputs, type RecheckInputs } from './attempt-inputs.ts';
 import {
   answerNoteOf,
   answersOf,
@@ -98,6 +100,7 @@ export function createInputsFor(
     laterRead,
     orderCommentsFor,
     changeFor,
+    changedFilesFor,
     roundFor,
     earlierFindingsFor,
     writesAgainInputs,
@@ -258,6 +261,28 @@ export function createInputsFor(
     const routedStep = batch.steps.get(ref.stepId);
     const routed = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
     const lists = rebuilding === undefined ? await listsFor(batch, found.brewer.inputs) : undefined;
+    // A stocktake that rechecks the last one: its open findings, and for a brewer that asks, the
+    // names of the files changed since its commit, read from git between two full shas.
+    const asksFrom = (from: string) => found.brewer.inputs.some((input) => input.from === from);
+    const earlierStock =
+      asksFrom('earlier-findings') || asksFrom('changed-files')
+        ? earlierRecorded(state(), batch.id)
+        : undefined;
+    const recheck: RecheckInputs | undefined =
+      earlierStock === undefined || own === undefined
+        ? undefined
+        : {
+            commit: earlierStock.commit,
+            head: own.commit,
+            findings: earlierFindingsText(earlierStock.findings),
+            ...(asksFrom('changed-files')
+              ? {
+                  changedFiles: changedFilesText(
+                    await changedFilesFor(own.repo, earlierStock.commit, own.commit),
+                  ),
+                }
+              : {}),
+          };
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -283,6 +308,7 @@ export function createInputsFor(
       options.subOrderLines,
       lists?.orders,
       lists?.pulls,
+      recheck,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change (ADR 0625b).

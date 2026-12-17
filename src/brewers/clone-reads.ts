@@ -9,10 +9,14 @@ import type { RuleSource } from './house-yeast.ts';
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
-/** The answers git gave about one range: the change's log and diff, its files, the rules at its start. */
+/**
+ * The answers git gave about one range: the change's log and diff, its files, the names of the files
+ * a stocktake's recheck lists, the rules at its start.
+ */
 interface RangeReads {
   change?: Promise<[string, string]>;
   files?: Promise<string>;
+  names?: Promise<string>;
   rules?: Promise<RuleSource[]>;
 }
 

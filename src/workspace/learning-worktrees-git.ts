@@ -2,7 +2,7 @@
 // (docs/design/engine/drivers.md): one worktree per branch, in a clone Foedrum fetches before it
 // opens one. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
-import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type LearningWorktree, leavesWorktree, shown } from '../engine/learning-pull-requests.ts';
 import { errorCode } from '../platform/errors.ts';
@@ -27,17 +27,20 @@ export interface LearningWorktreesOptions {
   base: string;
 }
 
+// What is not there is no failure; any other one, such as a file where a folder should be, is the
+// system's own error.
+const missing = (error: unknown): undefined => {
+  if (errorCode(error) === 'ENOENT') return undefined;
+  throw error;
+};
+
 // Whether a folder on the way to a file is a link, which a write would follow out of the worktree.
-// A folder that is not there yet is no link; any other failure, such as a file where a folder
-// should be, is the system's own error.
+// A folder that is not there yet is no link.
 const throughLink = async (root: string, parts: readonly string[]): Promise<boolean> => {
   let at = root;
   for (const part of parts.slice(0, -1)) {
     at = join(at, part);
-    const found = await lstat(at).catch((error: unknown) => {
-      if (errorCode(error) === 'ENOENT') return undefined;
-      throw error;
-    });
+    const found = await lstat(at).catch(missing);
     if (found === undefined) return false;
     if (found.isSymbolicLink()) return true;
   }
@@ -45,6 +48,16 @@ const throughLink = async (root: string, parts: readonly string[]): Promise<bool
 };
 
 const partsOf = (file: string): string[] => file.split(/[\\/]/);
+
+/** Throws unless `file` is inside the worktree at `path`, by no link, so it may be `done`. */
+const checked = async (path: string, file: string, done: 'read' | 'written'): Promise<void> => {
+  if (leavesWorktree(file)) {
+    throw new Error(`The file "${shown(file)}" leaves the worktree or reaches git's own files`);
+  }
+  if (await throughLink(path, partsOf(file))) {
+    throw new Error(`The file "${shown(file)}" would be ${done} through a link`);
+  }
+};
 
 /** The worktrees of the learning branches of `options.repo`, each branch with its own. */
 export const openLearningWorktrees = (options: LearningWorktreesOptions): LearningWorktree => {
@@ -104,16 +117,7 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
     },
     async write(path, files) {
       // Every file is checked before any is written.
-      for (const { path: file } of files) {
-        if (leavesWorktree(file)) {
-          throw new Error(
-            `The file "${shown(file)}" leaves the worktree or reaches git's own files`,
-          );
-        }
-        if (await throughLink(path, partsOf(file))) {
-          throw new Error(`The file "${shown(file)}" would be written through a link`);
-        }
-      }
+      for (const { path: file } of files) await checked(path, file, 'written');
       for (const { path: file, text } of files) {
         const target = join(path, ...partsOf(file));
         await mkdir(dirname(target), { recursive: true });
@@ -122,8 +126,16 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
         await writeFile(target, text);
       }
     },
-    async read() {
-      throw new Error('not implemented');
+    async read(path, file) {
+      await checked(path, file, 'read');
+      const target = join(path, ...partsOf(file));
+      const found = await lstat(target).catch(missing);
+      if (found === undefined) return undefined;
+      // A file that is a link would be read out of the worktree.
+      if (found.isSymbolicLink()) {
+        throw new Error(`The file "${shown(file)}" would be read through a link`);
+      }
+      return readFile(target, 'utf8');
     },
     async commit(path, message, signal) {
       await gitOutput(git, path, ['add', '--all'], aborts(signal));

@@ -273,19 +273,37 @@ const StocktakingFinding = z.strictObject({
   confidence: z.number().min(0).max(1),
 });
 
+/**
+ * What a Stocktaker found of one earlier finding it rechecked (ADR 1881a): its number among the
+ * earlier findings, whether it is fixed or still stands, and where it stands now.
+ */
+const EarlierClaim = z.strictObject({
+  id: z.int().positive(),
+  state: z.enum(['fixed', 'standing']),
+  file: OneLine,
+  line: z.int().positive(),
+  reason: NonEmpty,
+});
+
 /** A Stocktaker's out doc: the contract's, with its findings and no verdict. */
 export const StocktakingOutDoc = outDocFrontmatter({
   findings: z.array(StocktakingFinding).default([]),
+  // Only a Stocktaker given earlier findings writes it.
+  earlier: z.array(EarlierClaim).exactOptional(),
 });
 
 /**
  * The out doc of the sceptic that tries to refute a Stocktaker's findings: each finding as the
- * Stocktaker wrote it, with whether it is refuted and why.
+ * Stocktaker wrote it, with whether it is refuted and why, and for each earlier finding the
+ * Stocktakers claimed fixed whether it confirms that.
  */
 export const RefutationOutDoc = outDocFrontmatter({
   findings: z
     .array(StocktakingFinding.extend({ refuted: z.boolean(), reason: NonEmpty }))
     .default([]),
+  earlier: z
+    .array(z.strictObject({ id: z.int().positive(), fixed: z.boolean(), reason: NonEmpty }))
+    .exactOptional(),
 });
 
 /** The lens a finding was found through: its own, or else its step's. */

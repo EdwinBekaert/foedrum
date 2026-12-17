@@ -73,6 +73,30 @@ export function createChangeReads({
   };
 
   /**
+   * The names of the files that differ between the full shas `since` and `head`, read in the clone
+   * of `repo`, each as it is: a rename is a deleted name and an added one.
+   */
+  const changedFilesFor = async (repo: string, since: string, head: string): Promise<string[]> => {
+    const read = gitIn(repo, `the files changed since commit ${since} were not read`);
+    const names = await remembered(repo, [since, head], 'names', () =>
+      read([
+        '-c',
+        'core.quotePath=false',
+        'diff',
+        '--name-only',
+        '-z',
+        '--no-renames',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        since,
+        head,
+      ]),
+    );
+    return names.split('\0').filter((name) => name !== '');
+  };
+
+  /**
    * For a later round of a lens step that reviews a diff: the change from the commit the round
    * before reviewed to `worktree`'s, read as the change is, and what the round is told. Never a
    * range that is not the round's own: none when that commit is not on the line to HEAD, as after a
@@ -223,5 +247,5 @@ export function createChangeReads({
     ];
   };
 
-  return { changeFor, roundFor, earlierFindingsFor, writesAgainInputs };
+  return { changeFor, changedFilesFor, roundFor, earlierFindingsFor, writesAgainInputs };
 }

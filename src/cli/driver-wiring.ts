@@ -65,7 +65,7 @@ import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
-import { stocktakePlan } from '../engine/stocktake.ts';
+import { AUDITS_BRANCH, findingsPathOf, stocktakePlan } from '../engine/stocktake.ts';
 import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import {
@@ -871,8 +871,12 @@ export const wireDriver = async (
     // What reads the order of a stocktake batch: the body of its Brewery issue.
     stocktake: {
       orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
-      earlierText: async () => {
-        throw new Error('not implemented');
+      // The last stocktake's findings file, on the audits branch as the remote holds it now.
+      earlierText: async (repo) => {
+        const audits = learning?.brewery;
+        if (audits === undefined) return undefined;
+        const path = await audits.worktree.open(AUDITS_BRANCH);
+        return audits.worktree.read(path, findingsPathOf(repo));
       },
     },
     actions: withStocktake(

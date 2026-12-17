@@ -11,7 +11,7 @@ import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
 import type { RepositorySource } from '../schemas/brewery-config.ts';
-import { isCommitSha, noCommitSha } from '../schemas/store.ts';
+import { isCommitSha, isShortCommit, noCommitSha } from '../schemas/store.ts';
 import {
   type Action,
   type AttemptRef,
@@ -519,8 +519,17 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
     baseTip: baseCommit,
-    async resolveCommit() {
-      throw new Error('not implemented');
+    async resolveCommit(prefix) {
+      // The name comes from a branch others may write to: nothing but 12 hex characters is a revision.
+      if (!isShortCommit(prefix)) {
+        throw new Error(
+          `The commit name ${JSON.stringify(prefix)} is not 12 hexadecimal characters`,
+        );
+      }
+      // git reads a name that is also a tag or a branch of the clone as that ref, so the answer must
+      // be a commit that starts with the name.
+      const full = await commitOf(prefix);
+      return full?.startsWith(prefix) === true ? full : undefined;
     },
     async tip(ref) {
       const branch = attemptBranch(ref);
