@@ -103,14 +103,26 @@ const header = (earlier: unknown): Event[] => [
   recorded(earlier),
 ];
 
-/** What git was asked in the clone, and what it answers to a diff of names. */
+// What the fake git lists for a diff of names that is not the one asked for: a path the earlier
+// commit and the recorded one share.
+const UNCHANGED = 'src/unchanged.ts';
+
+/**
+ * What git was asked in the clone. It answers `changed` only to the diff of names from the earlier
+ * commit to the recorded one, read as NUL-separated names with no rename detection; a diff of any
+ * other range or form is answered with the one path that did not change.
+ */
 const fakeGit = (changed: readonly string[]) => {
   const calls: { cwd: string; args: readonly string[] }[] = [];
   const git: Git = async (cwd, args) => {
     calls.push({ cwd, args });
     if (!args.includes('diff')) return { code: 0, stdout: '', stderr: '' };
-    const separator = args.includes('-z') ? '\0' : '\n';
-    return { code: 0, stdout: changed.map((name) => name + separator).join(''), stderr: '' };
+    const asked =
+      args.at(-2) === EARLIER &&
+      args.at(-1) === COMMIT &&
+      ['--name-only', '-z', '--no-renames'].every((flag) => args.includes(flag));
+    const names = asked ? changed : [UNCHANGED];
+    return { code: 0, stdout: names.map((name) => `${name}\0`).join(''), stderr: '' };
   };
   return { calls, git };
 };
@@ -169,12 +181,15 @@ const EARLIER_RECORD = {
 };
 
 describe("a Stocktaker's inputs when the stocktake rechecks an earlier one (ADR 1881a)", () => {
-  it('gives the names of the files that changed since the earlier commit in an untrusted input of its own, and not a file git did not list', async () => {
+  it('gives the names of the files that changed since the earlier commit in an untrusted input of its own, and not a path of another range', async () => {
     const { prompt } = await stocktaker(EARLIER_RECORD, ['src/changed.ts', 'docs/also-changed.md']);
     const changed = holding(prompt, 'src/changed.ts');
     assert.equal(changed.length, 1, `${changed.length} inputs hold the changed path`);
     assert.ok(changed[0]?.includes('docs/also-changed.md'), changed[0]);
-    assert.ok(!prompt.includes('src/unchanged.ts'), 'a path git never listed is in the prompt');
+    assert.ok(
+      !prompt.includes(UNCHANGED),
+      'a path outside the earlier-to-recorded range is listed',
+    );
   });
 
   it('reads the names from git in the clone of the repository, between the earlier commit and the one the batch records, in that order', async () => {
@@ -188,6 +203,9 @@ describe("a Stocktaker's inputs when the stocktake rechecks an earlier one (ADR 
       args.indexOf(EARLIER) < args.indexOf(COMMIT),
       `earlier then recorded: ${args.join(' ')}`,
     );
+    for (const flag of ['--name-only', '-z', '--no-renames']) {
+      assert.ok(args.includes(flag), `${flag} missing: ${args.join(' ')}`);
+    }
   });
 
   it('gives each earlier finding with its number, place and text, in an untrusted input of its own', async () => {
