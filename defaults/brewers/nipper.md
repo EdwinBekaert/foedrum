@@ -2,7 +2,7 @@
 {
   "name": "nipper",
   "description": "Builds a change whose effect stays inside its code in one step: a failing test first, the change, one review in a subagent through every diff lens, and the fixes it agrees with.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -55,7 +55,7 @@ Implement the order in {order} alone, from the first test to the last fix, as on
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and a value (a quoted run without spaces, or a bare run that holds a digit; prose after a colon is no value), a run-time one too: give such a variable or key another name.
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 - **The least code.** Write the least code that makes the tests pass and does what the order asks: no option, layer or abstraction the order does not ask for.
-- **A comment says why, once.** Write a comment only for a why the code cannot say itself (a constraint, a quirk, an invariant), with at most one pointer to the record or design page that decides it. When a decision changes a comment, rewrite it to the current one, never extend it.
+- **A comment says why, once.** Write a comment only for a why the code cannot say itself (a constraint, a quirk, an invariant), in its own words and never naming an ADR: when a reader needs more, point to the design page that owns the rule. When a decision changes a comment, rewrite it to the current one, never extend it.
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Get these kinds right before you end.** Check each against your change: old stored data (do old events still parse and replay as they did); the order of reads, races and locks; size and growth (a list or an input with no cap, or a hard limit that a growing repository will pass); model or person text reaching GitHub without the repository's own filter for secrets in outgoing text, or reaching a path or a command unchecked; each checkbox under What to build in the order and each doneWhen of the plan entry left unmet; a run of several steps where one step waits for a person or ends the run early.
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it.
