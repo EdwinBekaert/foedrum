@@ -1,0 +1,177 @@
+// The driver wiring gives the openPullRequest action its evaluation (ADR 1896): a batch whose
+// change holds text a model reads and code stops before its pull request with the two questions,
+// and once a person says `evaluate` and that the order waits, the wiring reads the old and the new
+// text through the shell's push, opens the issue and the block on GitHub, puts the files back with
+// the shell's git, and pushes only when the issue is closed. A fake GitHub, fake worktrees and a
+// fake git; no process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { type Opened, wireDriver } from '../../src/cli/driver-wiring.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { DriverNotice } from '../../src/engine/driver.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { CORRECTNESS } from '../helpers/text-comparison.ts';
+
+const CODE = 'src/engine/route.ts';
+const BREWERY = 'acme/brewery';
+
+describe('wireDriver with a batch whose change holds text a model reads and code', () => {
+  const f = serveFixture();
+
+  /** git as it answers for the commit that puts files back: a tip, a new tree and a new commit. */
+  const gitCalls: string[][] = [];
+  const git: Git = async (_cwd, args) => {
+    gitCalls.push([...args]);
+    const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
+    switch (args[0]) {
+      case 'rev-parse':
+        if (args.includes('--git-common-dir')) return ok('/clone/.git\n');
+        return ok(`${(args.at(-1) ?? '').endsWith('^{tree}') ? '3' : '1'}`.repeat(40).concat('\n'));
+      case 'write-tree':
+        return ok(`${'4'.repeat(40)}\n`);
+      case 'commit-tree':
+        return ok(`${'5'.repeat(40)}\n`);
+      default:
+        return ok('');
+    }
+  };
+
+  // The driver's clock, which a test moves to make the step's deadline pass.
+  let now = t0;
+  const minutes = (count: number): Date => new Date(t0.getTime() + count * 60_000);
+  const notices: DriverNotice[] = [];
+
+  const wired = async () => {
+    gitCalls.length = 0;
+    now = t0;
+    notices.length = 0;
+    const opened: Opened = { lock: f.lock };
+    const shell = f.shell({
+      clock: () => now,
+      git,
+      push: () =>
+        fakeBranchPush({
+          touchedFiles: async () => [CORRECTNESS, CODE],
+          fileAt: async (at, path) => ({ text: `the text of ${path} at ${at.slice(0, 7)}` }),
+          push: async (commit, branch) => {
+            f.pushes.push(`${commit} ${branch}`);
+          },
+        }),
+    });
+    const driver = await wireDriver(f.setup, shell, opened, {
+      takes: () => true,
+      say: () => {},
+      report: (notice) => notices.push(notice),
+    });
+    const lane = () => driver.driver.state().batches.get('12-1')?.lane;
+    /** Ticks until `done` holds, at most ten times. */
+    const until = async (done: () => boolean) => {
+      for (let tick = 0; tick < 10 && !done(); tick++) {
+        await driver.driver.tick();
+        await driver.driver.applyEffects();
+      }
+    };
+    /** One tick and its effects pass, at `count` minutes after the start. */
+    const tickAt = async (count: number) => {
+      now = minutes(count);
+      await driver.driver.tick();
+      await driver.driver.applyEffects();
+    };
+    return { lane, until, tickAt };
+  };
+
+  const evaluation = () =>
+    f.api.issues[BREWERY]?.find(({ labels }) => labels.includes('recipe:split-batch'));
+
+  /** Stops the batch with its questions and answers `evaluate`, the order waiting, as a person does. */
+  const evaluateAndWait = async (run: Awaited<ReturnType<typeof wired>>) => {
+    await run.until(() => run.lane()?.kind === 'stuck');
+    const stuck = run.lane();
+    assert.ok(stuck?.kind === 'stuck' && stuck.reason.kind === 'needs_input');
+    const [question, wait] = stuck.reason.questions;
+    const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+      {
+        kind: 'answer',
+        batchId: '12-1',
+        answers: [
+          { q: question?.q ?? '', answer: 'evaluate' },
+          { q: wait?.q ?? '', answer: 'yes' },
+        ],
+        by: 'ann',
+        via: 'terminal',
+      },
+      t0,
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    await run.until(
+      () => evaluation() !== undefined && gitCalls.some(([name]) => name === 'update-ref'),
+    );
+    const issue = evaluation();
+    assert.ok(issue !== undefined, f.api.requests.join('\n'));
+    return issue;
+  };
+
+  it('stops the batch before its pull request, asking what to do with the text', async () => {
+    const { lane, until } = await wired();
+    await until(() => lane()?.kind === 'stuck');
+    const stuck = lane();
+    assert.ok(stuck?.kind === 'stuck', JSON.stringify(stuck));
+    assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
+    const [first] = stuck.reason.questions;
+    assert.ok(first?.q.includes(CORRECTNESS) && !first.q.includes(CODE), first?.q);
+    assert.deepEqual(f.pushes, []);
+  });
+
+  it('on evaluate and wait opens the issue and the block, puts the files back, and pushes once the issue is closed', async () => {
+    const run = await wired();
+    const { until } = run;
+    const issue = await evaluateAndWait(run);
+    assert.ok(issue.body?.includes(`the text of ${CORRECTNESS} at `), issue.body);
+    // The order, issue 12, is blocked by it, and the branch moved to the commit that put the text back.
+    assert.deepEqual(f.api.issue(BREWERY, 12)?.blockedBy, [issue.number]);
+    const ref = gitCalls.find(([name]) => name === 'update-ref');
+    assert.deepEqual(ref?.slice(2), ['5'.repeat(40), '1'.repeat(40)]);
+    // Held: the issue is open, so nothing is pushed.
+    assert.deepEqual(f.pushes, []);
+    issue.state = 'closed';
+    await until(() => f.pushes.length > 0);
+    assert.equal(f.pushes.length, 1);
+  });
+
+  it('holds the batch through every pass while the issue is open: it says the wait once, and hands the text over once', async () => {
+    const run = await wired();
+    const issue = await evaluateAndWait(run);
+    for (const count of [1, 2, 3, 4]) await run.tickAt(count);
+    const waits = notices.filter(
+      (notice) => notice.kind === 'effect_failed' && notice.key.effect.startsWith('evaluate.wait'),
+    );
+    assert.equal(waits.length, 1, JSON.stringify(notices));
+    const [wait] = waits;
+    assert.ok(wait?.kind === 'effect_failed');
+    assert.match(String(wait.error), new RegExp(`#${issue.number}\\b`));
+    // Many passes later: one issue, one block, nothing pushed, the batch not Stuck.
+    assert.equal(
+      f.api.issues[BREWERY]?.filter(({ labels }) => labels.includes('recipe:split-batch')).length,
+      1,
+    );
+    assert.deepEqual(f.api.issue(BREWERY, 12)?.blockedBy, [issue.number]);
+    assert.deepEqual(f.pushes, []);
+    assert.notEqual(run.lane()?.kind, 'stuck');
+  });
+
+  it("goes Stuck on the step's deadline when the issue is still open, and not before it", async () => {
+    const run = await wired();
+    await evaluateAndWait(run);
+    // The action's deadline is 2 h (recipe-files.test.ts pins it): a minute short of it, the hold goes on.
+    await run.tickAt(119);
+    assert.notEqual(run.lane()?.kind, 'stuck');
+    await run.tickAt(121);
+    const stuck = run.lane();
+    assert.ok(stuck?.kind === 'stuck', JSON.stringify(stuck));
+    assert.equal(stuck.reason.kind, 'deadline_passed');
+    assert.deepEqual(f.pushes, []);
+  });
+});

@@ -92,7 +92,7 @@ const TEXT_FILES = [
 ];
 
 /** A path as git writes it counts only when it is already normal: `a/../b` is no file of `a/`. */
-const isText = (file: string): boolean =>
+export const isText = (file: string): boolean =>
   posix.normalize(file) === file && TEXT_FILES.some((pattern) => pattern.test(file));
 
 const LENS_FILE = /^defaults\/lenses\/(.+)\.md$/;
