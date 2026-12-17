@@ -195,11 +195,7 @@ export const cliFromCheckout = async (
       pullRequests: (config) =>
         githubPullRequestReads(
           createGitHubReads(
-            createGitHubClient({
-              ...(options?.exec === undefined ? {} : { exec: options.exec }),
-              hostname: githubHostname(config),
-              cwd,
-            }),
+            createGitHubClient({ exec: options?.exec, hostname: githubHostname(config), cwd }),
           ),
         ),
       // The intake's reads, as serve makes them, through gh's own login.

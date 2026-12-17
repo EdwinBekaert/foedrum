@@ -10,7 +10,7 @@ import { GitHubError } from '../schemas/github.ts';
 
 export interface GitHubClientOptions {
   /** The process runner gh runs through; default the real one. Unit tests pass a fake. */
-  exec?: ExecProcess;
+  exec?: ExecProcess | undefined;
   /** gh's `--hostname`: `github.com` (the default), a GitHub Enterprise host or `github.localhost`. */
   hostname?: string;
   /** The environment gh runs in, without the GitHub token variables; default this process's. */

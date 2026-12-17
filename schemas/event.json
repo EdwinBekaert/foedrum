@@ -3204,6 +3204,34 @@
               "properties": {
                 "kind": {
                   "type": "string",
+                  "const": "head_moved"
+                },
+                "stepId": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                },
+                "approved": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "now": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                }
+              },
+              "required": [
+                "kind",
+                "stepId",
+                "approved",
+                "now"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
                   "const": "sanitize"
                 },
                 "stepId": {
