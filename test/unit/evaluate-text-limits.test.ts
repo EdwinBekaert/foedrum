@@ -56,6 +56,72 @@ describe('the evaluation issue of text that does not fit', () => {
   });
 });
 
+// The body keeps 60,000 characters for the issue's own text; the issue's marker comes after.
+const BODY_ROOM = 60_000;
+// What a body spends before its first heading, besides the intro: the intro is the first paragraph.
+const INTRO_EXTRA = 200;
+const PREFIX = 'defaults/lenses/diff/';
+// A heading is `## ` + `` ` path ` `` : the path and seven characters.
+const HEADING_EXTRA = 7;
+
+const introOf = (): number => {
+  const { body } = evaluationOf([{ path: `${PREFIX}a.md`, old: 'a', new: 'b' }], 12);
+  const [intro = ''] = body.split('\n\n');
+  assert.ok(intro.startsWith('The batch of order #12 '), intro);
+  return intro.length;
+};
+
+/** A path whose heading is `heading` characters long. */
+const pathForHeading = (heading: number): string =>
+  `${PREFIX}${'x'.repeat(heading - HEADING_EXTRA - PREFIX.length - '.md'.length)}.md`;
+
+const lines = (word: string): string =>
+  Array.from({ length: 600 }, (_, n) => `${word} ${n}`).join('\n');
+
+describe('the evaluation issue at the edge of what its body holds', () => {
+  // The heading and its blank line fill the body exactly (60,000 characters) with a path of this length.
+  const exact = (): number => BODY_ROOM - 2 - (introOf() + INTRO_EXTRA);
+
+  it('names a file whose heading fills the body exactly', () => {
+    const path = pathForHeading(exact());
+    const { body } = evaluationOf([{ path, old: 'a', new: 'b' }], 12);
+    assert.ok(body.includes(`## \` ${path} \``), 'the heading is named');
+    assert.doesNotMatch(body, /more files/);
+  });
+
+  it('leaves a file out, and counts it, when its heading is one character too long for the body', () => {
+    const path = pathForHeading(exact() + 1);
+    const { body } = evaluationOf([{ path, old: 'a', new: 'b' }], 12);
+    assert.ok(!body.includes(path));
+    assert.match(body, /…and 1 more files/);
+  });
+
+  // With room R left for one file, each text may show R/4 characters (rounded down).
+  const withRoom = (room: number) => {
+    const path = pathForHeading(exact() - room);
+    const [old, now] = [lines('before'), lines('after')];
+    assert.ok(old.length > room && now.length > room, 'the texts are too long to show whole');
+    return { path, old, now, body: evaluationOf([{ path, old, new: now }], 12).body };
+  };
+
+  it('shows the first 400 characters of both texts when a quarter of the room is exactly 400', () => {
+    const { old, now, body } = withRoom(1_600);
+    assert.ok(body.includes(old.slice(0, 400)));
+    assert.ok(body.includes(now.slice(0, 400)));
+    assert.ok(!body.includes(old.slice(0, 401)));
+    assert.ok(!body.includes(now.slice(0, 401)));
+    assert.match(body, /cut/i);
+  });
+
+  it('only names the file, and says the text is cut, when a quarter of the room is 399', () => {
+    const { path, old, now, body } = withRoom(1_599);
+    assert.ok(body.includes(`## \` ${path} \``));
+    assert.ok(!body.includes(old.slice(0, 100)));
+    assert.ok(!body.includes(now.slice(0, 100)));
+    assert.match(body, /cut/i);
+  });
+});
+
 describe('a path in the evaluation issue and in the stop’s questions', () => {
   it('is written as code that a backtick in the path cannot end', () => {
     const { body } = evaluationOf(
