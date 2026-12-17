@@ -329,10 +329,13 @@ const releaseOf = (
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
   // A claimed pull request holds the claim while its batch is live, until the pull request merges
-  // or closes or a person cancels the batch; once the batch is on tap, whatever the pull request is,
-  // so that the author's next head can be ordered again.
+  // or closes or a person cancels the batch; once the batch is on tap and none of its own pull
+  // requests is open, whatever the claimed pull request is, so that the author's next head can be
+  // ordered again.
   if (claimedPullRequest !== undefined) {
-    if (lane.kind === 'on_tap') return 'on_tap';
+    if (lane.kind === 'on_tap' && !lane.pullRequests.some((url) => pullRequest(url) === 'open')) {
+      return 'on_tap';
+    }
     const state = pullRequest(claimedPullRequest.url);
     if (state !== 'open') return state;
     return lane.kind === 'cancelled' ? 'cancelled' : undefined;

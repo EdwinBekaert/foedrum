@@ -172,6 +172,31 @@ describe('the claim effects of a claimed pull request', () => {
       assert.ok(!names(claimEffectsDue(issue, alice, states('open'))).includes('release.label'));
     });
 
+    describe('with a pull request of its own', () => {
+      const own = 'https://github.com/acme/web/pull/8';
+      const lane: Lane = { kind: 'on_tap', pullRequests: [own] };
+      const of = (claimed: PullRequestState, ownState: PullRequestState) => (u: string) =>
+        u === own ? ownState : claimed;
+
+      it('holds the claim while that pull request is open, even if the claimed one is open too', () => {
+        const tapped = batch(lane, { order: { issue: 40 } });
+        assert.equal(
+          claimStanding(tapped, of('open', 'open'), () => false),
+          'held',
+        );
+        assert.ok(
+          !names(claimEffectsDue(tapped, alice, of('open', 'open'))).includes('release.label'),
+        );
+      });
+
+      it('releases the claim once that pull request has ended, the claimed one still open', () => {
+        const tapped = batch(lane, { order: { issue: 40 } });
+        for (const ended of ['merged', 'closed'] as const) {
+          assert.deepStrictEqual(names(claimEffectsDue(tapped, alice, of('open', ended))), release);
+        }
+      });
+    });
+
     it('owes no comment or close while its Brewery issue is not open yet', () => {
       assert.deepStrictEqual(names(claimEffectsDue(batch(onTap), alice, states('open'))), [
         'release.label',
