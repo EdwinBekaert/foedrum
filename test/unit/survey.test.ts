@@ -12,6 +12,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { readOutDoc, SurveyOutDoc } from '../../src/schemas/out-doc.ts';
 import type { TestMap } from '../../src/schemas/test-map.ts';
+import type { GitResult } from '../../src/workspace/git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'survey', '1');
@@ -65,7 +66,10 @@ const setup = ({
   kinds = { survey: true, mapOnly: true },
   /** What git's list of changed files answers, when not the files above. */
   listed = undefined as { code: number; stdout: string; stderr: string } | undefined,
+  /** What git's list of changed files answers, call by call; the last answer repeats. */
+  answers = undefined as GitResult[] | undefined,
 } = {}) => {
+  let listings = 0;
   const asked: string[] = [];
   const started: AttemptStart[] = [];
   const runner: BrewerRunner = {
@@ -91,6 +95,10 @@ const setup = ({
     },
     git: async (cwd, args) => {
       asked.push(`git ${args.join(' ')} in ${cwd}`);
+      if (answers !== undefined) {
+        listings += 1;
+        return answers[Math.min(listings, answers.length) - 1] as GitResult;
+      }
       return listed ?? { code: 0, stdout: changed.map((path) => `${path}\0`).join(''), stderr: '' };
     },
     clone: () => clone,
@@ -321,6 +329,72 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       kind: 'blocked',
       blockerKind: 'environment',
       summary: 'the guard testMapOnly cannot read the commits of step survey: fatal: bad object',
+    });
+  });
+
+  describe('when git times out listing its commits (#1911)', () => {
+    const timedOut: GitResult = {
+      code: null,
+      stdout: '',
+      stderr: 'git timed out after 30000 ms',
+      killed: 'timed-out',
+    };
+    const listing = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+    const listCalls = (asked: readonly string[]) =>
+      asked.filter((call) => call.startsWith('git diff --name-only')).length;
+
+    it('lists them again, and ends as it would have without the timeout (the map alone)', async () => {
+      const { run, asked } = setup({ answers: [timedOut, listing('.foedrum/test-map.jsonc\0')] });
+      const end = await run();
+      assert.deepEqual(end, proposed);
+      assert.equal(listCalls(asked), 2);
+    });
+
+    it('lists them again, and ends as it would have without the timeout (a file beside the map)', async () => {
+      const { run } = setup({
+        answers: [timedOut, listing('.foedrum/test-map.jsonc\0src/app.ts\0')],
+      });
+      const end = await run();
+      assert.deepEqual(end.ending, {
+        kind: 'failed',
+        retryable: true,
+        reason:
+          'the guard testMapOnly: the attempt changed src/app.ts; it may change .foedrum/test-map.jsonc only (ADR 0298)',
+      });
+    });
+
+    it('lists them again after each of several timeouts', async () => {
+      const { run } = setup({
+        answers: [timedOut, timedOut, listing('.foedrum/test-map.jsonc\0')],
+      });
+      assert.deepEqual(await run(), proposed);
+    });
+
+    it('is blocked on the environment, with its reason, when the listing keeps timing out: regression test', async () => {
+      const { run } = setup({ answers: [timedOut] });
+      const end = await run();
+      assert.deepEqual(end.ending, {
+        kind: 'blocked',
+        blockerKind: 'environment',
+        summary:
+          'the guard testMapOnly cannot read the commits of step survey: git timed out after 30000 ms',
+      });
+    });
+
+    it('lists them again when it keeps timing out, and then stops within a limit', async () => {
+      const { run, asked } = setup({ answers: [timedOut] });
+      await run();
+      const calls = listCalls(asked);
+      assert.ok(calls >= 2, `listed ${calls} time(s)`);
+      assert.ok(calls <= 10, `listed ${calls} times`);
+    });
+
+    it('lists them once when git fails for another reason: regression test', async () => {
+      const { run, asked } = setup({
+        answers: [{ code: 128, stdout: '', stderr: 'fatal: bad object\n' }],
+      });
+      await run();
+      assert.equal(listCalls(asked), 1);
     });
   });
 

@@ -109,12 +109,18 @@ const tapOf = (mutated: boolean): string =>
 
 const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
+/** How the runner answers for a test check that did not exit, by its own limit or otherwise. */
+type NotExited = { exitCode: null; killed?: 'too-much-output'; signal?: string };
+
 const proven = async ({
   withTree,
   testFiles,
   ran = [],
   survivors = [survivor],
   hangs = false,
+  endsAs = undefined,
+  endsOn = '',
+  reportsToo = false,
   now = '2026-10-18T12:00:00.000Z',
   ownRunMs = 0,
   makingMs = 0,
@@ -132,6 +138,12 @@ const proven = async ({
   survivors?: MutantRecord[];
   /** Whether a run in a tree holding a survivor's edit is killed by its time limit. */
   hangs?: boolean;
+  /** How a run in a tree holding a survivor's edit ends when its test check does not exit. */
+  endsAs?: NotExited | undefined;
+  /** The text a survivor's edited line holds for `endsAs` to apply to its runs; any when empty. */
+  endsOn?: string;
+  /** Whether such a run leaves a test report behind, as one that was ended late may. */
+  reportsToo?: boolean;
   /** What the clock says. */
   now?: string;
   /** How long a run in a scratch tree without an edit takes by the clock. */
@@ -166,13 +178,22 @@ const proven = async ({
     redProof: (recipe) => (recipe === 'nip' ? { id: 'red', of: 'gauge' } : undefined),
   };
   const mutatedTrees = new Set<string>();
+  /** The text of the mutated file in each tree holding a survivor's edit, by the tree's folder. */
+  const editedTexts = new Map<string, string>();
   let trees = 0;
   const scratch: CommitTree = async (_commit, use, options = {}) => {
     trees += 1;
     const path = `/scratch/${trees}`;
-    if (options.edit !== undefined) mutatedTrees.add(path);
-    else elapsedMs += makingMs;
+    if (options.edit !== undefined) {
+      mutatedTrees.add(path);
+      editedTexts.set(path, options.edit.rewrite(code));
+    } else elapsedMs += makingMs;
     return use(path);
+  };
+  /** Whether the test check in `folder` is one that `endsAs` ends without exiting. */
+  const endsWithout = (folder: string): NotExited | undefined => {
+    const own = [...editedTexts].find(([path]) => folder.startsWith(path));
+    return own?.[1].includes(endsOn) === true ? endsAs : undefined;
   };
   const tapIn = (folder: string): string =>
     tapOf(!folder.startsWith(redTree) && [...mutatedTrees].some((own) => folder.startsWith(own)));
@@ -203,6 +224,10 @@ const proven = async ({
           output: '',
         });
       }
+      const ended = endsWithout(cwd);
+      if (ended !== undefined) {
+        return Promise.resolve({ ...ended, stdout: '', stderr: '', output: '' });
+      }
       return Promise.resolve({
         exitCode: tapIn(cwd).includes('not ok') ? 1 : 0,
         stdout: '',
@@ -214,10 +239,14 @@ const proven = async ({
     clone: () => '/work/acme.api/clone.git',
     reports: {
       clear: () => {},
-      read: (file): OutDocRead =>
-        file.endsWith('/test.tap')
-          ? { kind: 'text', text: tapIn(file.slice(0, -'/test.tap'.length)) }
-          : { kind: 'missing' },
+      read: (file): OutDocRead => {
+        const folder = file.slice(0, -'/test.tap'.length);
+        // A run that did not exit usually wrote no report.
+        if (!file.endsWith('/test.tap') || (endsWithout(folder) !== undefined && !reportsToo)) {
+          return { kind: 'missing' };
+        }
+        return { kind: 'text', text: tapIn(folder) };
+      },
     },
     env: { base: {}, forced: {} },
     clock: () => new Date(Date.parse(now) + elapsedMs),
@@ -353,6 +382,64 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
     assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
     if (end.ending.kind !== 'blocked') return;
     assert.match(end.ending.summary, /the step's deadline came before its run ended/);
+  });
+
+  it('leaves a survivor unjudged, with how its run ended, when its test check was ended by a signal such as the out-of-memory killer, and does not refuse the round', async () => {
+    const end = await proven({ withTree: true, endsAs: { exitCode: null, signal: 'SIGKILL' } });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add subtracts/);
+    assert.match(end.ending.summary, /signaled|SIGKILL/);
+  });
+
+  it('leaves a survivor unjudged, with how its run ended, when its test check wrote more output than the runner allows, and does not refuse the round', async () => {
+    const end = await proven({
+      withTree: true,
+      endsAs: { exitCode: null, killed: 'too-much-output' },
+    });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add subtracts/);
+    assert.match(end.ending.summary, /too-much-output|more output/);
+  });
+
+  it('leaves a survivor unjudged, with how its run ended, when its test check never started, and does not refuse the round', async () => {
+    const end = await proven({ withTree: true, endsAs: { exitCode: null } });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add subtracts/);
+    assert.match(end.ending.summary, /unstarted|could not start|did not start/);
+  });
+
+  it('takes no kill from a report a signaled survivor run left behind, and leaves the survivor unjudged', async () => {
+    const end = await proven({
+      withTree: true,
+      endsAs: { exitCode: null, signal: 'SIGKILL' },
+      reportsToo: true,
+    });
+    assert.equal(end.ending.kind, 'blocked', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'blocked') return;
+    assert.match(end.ending.summary, /add subtracts/);
+  });
+
+  it('proves the round by the survivor a new test kills when the run of another ended signaled: regression test', async () => {
+    const multiplies: MutantRecord = {
+      ...survivor,
+      description: 'add multiplies',
+      replacement: 'export const add = (a, b) => a * b;',
+    };
+    const end = await proven({
+      withTree: true,
+      survivors: [multiplies, survivor],
+      endsAs: { exitCode: null, signal: 'SIGKILL' },
+      endsOn: 'a * b',
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    if (end.ending.kind !== 'succeeded') return;
+    assert.deepEqual(end.ending.output, {
+      shownBy: ['adds negatives'],
+      killsNoMutant: ['adds two numbers'],
+    });
   });
 
   it('reports a survivor that cannot be applied again, runs none for it, and does not refuse the round', async () => {

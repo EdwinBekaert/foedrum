@@ -515,15 +515,84 @@ describe('testMaps: a map read at a full commit is read once', () => {
     assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
   });
 
-  it('reads a full commit again after git timed out on it', async () => {
-    const { git } = treeGit(undefined, (command, nth) =>
+  const timedOut = {
+    code: null,
+    stdout: '',
+    stderr: 'git timed out after 10000 ms',
+    killed: 'timed-out',
+  } as const;
+
+  it('reads a full commit again after git timed out on every ask of one read', async () => {
+    // A read asks up to three times in all, so the first read's three asks all time out.
+    const { git, calls } = treeGit(undefined, (command, nth) =>
+      command === 'ls-tree' && nth <= 3 ? timedOut : undefined,
+    );
+    const read = reader(git);
+    assert.deepEqual(await read('Acme/Web', sha(1)), {
+      kind: 'unreadable',
+      reason: 'git could not read it: git timed out after 10000 ms',
+    });
+    assert.deepEqual(calls, ['ls-tree', 'ls-tree', 'ls-tree']);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+  });
+
+  it('asks ls-tree again when the first ask timed out, and reads the map the second gives', async () => {
+    const { git, calls } = treeGit(undefined, (command, nth) =>
+      command === 'ls-tree' && nth === 1 ? timedOut : undefined,
+    );
+    const read = reader(git);
+    assert.equal(firstModule(await read('Acme/Web', sha(1))), 'web');
+    assert.deepEqual(calls, ['ls-tree', 'ls-tree', 'cat-file']);
+  });
+
+  it('asks cat-file again when the first ask timed out, and reads the map the second gives', async () => {
+    const { git, calls } = treeGit(undefined, (command, nth) =>
+      command === 'cat-file' && nth === 1 ? timedOut : undefined,
+    );
+    const read = reader(git);
+    assert.equal(firstModule(await read('Acme/Web', sha(1))), 'web');
+    assert.deepEqual(calls, ['ls-tree', 'cat-file', 'cat-file']);
+  });
+
+  it('asks a branch name again too when its first ask timed out', async () => {
+    const { git, calls } = treeGit(undefined, (command, nth) =>
+      command === 'ls-tree' && nth === 1 ? timedOut : undefined,
+    );
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', 'refs/heads/foedrum/146-1/gauge/1')).kind, 'map');
+    assert.deepEqual(calls, ['ls-tree', 'ls-tree', 'cat-file']);
+  });
+
+  it('does not ask a fourth time of a read whose first three asks timed out', async () => {
+    const { git, calls } = treeGit(undefined, (command) =>
+      command === 'ls-tree' ? timedOut : undefined,
+    );
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'unreadable');
+    assert.equal(calls.length, 3);
+  });
+
+  it('asks once a read that failed for another reason than its deadline', async () => {
+    const { git, calls } = treeGit(undefined, (command, nth) =>
       command === 'ls-tree' && nth === 1
-        ? { code: null, stdout: '', stderr: 'git timed out after 10000 ms', killed: 'timed-out' }
+        ? { code: 128, stdout: '', stderr: 'fatal: not a tree object\n' }
         : undefined,
     );
     const read = reader(git);
     assert.equal((await read('Acme/Web', sha(1))).kind, 'unreadable');
-    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+    assert.deepEqual(calls, ['ls-tree']);
+  });
+
+  it('asks nothing again of a timed-out read once its signal stopped it', async () => {
+    const stopped = new AbortController();
+    const { git, calls } = treeGit(undefined, (command) => {
+      if (command !== 'ls-tree') return undefined;
+      stopped.abort();
+      return timedOut;
+    });
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1), stopped.signal)).kind, 'unreadable');
+    assert.deepEqual(calls, ['ls-tree']);
   });
 
   it('reads a full commit again after a read stopped by its signal', async () => {

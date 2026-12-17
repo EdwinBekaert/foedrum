@@ -327,6 +327,140 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
   });
 });
 
+describe('guardTests when a git read of a merge of the base times out (#1911)', () => {
+  /** What the runner answers for a call it killed at its deadline. */
+  const timedOut: GitResult = {
+    code: null,
+    stdout: '',
+    stderr: 'git timed out after 10000 ms',
+    killed: 'timed-out',
+  };
+  /** The calls of the clone's git that `reads` names, as `git` is called with them. */
+  const reads = (call: string) => (args: readonly string[]) => args.join(' ').includes(call);
+
+  /** The guard's end on a clone whose first `times` calls matching `which` time out; and the calls it made. */
+  const guardedWith = async (which: (args: readonly string[]) => boolean, times: number) => {
+    const clone = cloneGit();
+    const asked: string[] = [];
+    let killed = 0;
+    const git: Git = (cwd, args, options) => {
+      if (which(args)) {
+        asked.push(args.join(' '));
+        if (killed < times) {
+          killed += 1;
+          return Promise.resolve(timedOut);
+        }
+      }
+      return clone(cwd, args, options);
+    };
+    const { ending } = await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    return { ending, asked };
+  };
+
+  const questions = [
+    [
+      "the list of the merges on the attempt's line",
+      reads(`rev-list --first-parent --parents ${GAUGED}..`),
+    ],
+    ["the list of the Gauger's own commits", reads(`${START}..${GAUGED}`)],
+    [
+      "whether a merge's second parent holds the Gauger's oldest commit",
+      reads(`--is-ancestor ${GAUGED} ${MAIN}`),
+    ],
+    [
+      "whether a merge's second parent is in a recorded base tip",
+      reads(`--is-ancestor ${MAIN} ${TIP}`),
+    ],
+    ['the merge base of a merge', reads(`merge-base ${GAUGED} ${MAIN}`)],
+    ['the test files where main branched', reads(`ls-tree -z --full-tree ${BRANCHED}`)],
+    ["the test files at main's tip", reads(`ls-tree -z --full-tree ${MAIN}`)],
+    ['the test files on the line before the merge', reads(`ls-tree -z --full-tree ${GAUGED}`)],
+    ['the test files in the merge commit', reads(`ls-tree -z --full-tree ${MERGED}`)],
+  ] as const;
+
+  for (const [what, which] of questions) {
+    it(`asks again when its first read of ${what} timed out, and ends as it would have without the timeout`, async () => {
+      const without = await guardedWith(which, 0);
+      assert.ok(without.asked.length > 0, 'the guard makes no such read');
+      assert.notEqual(without.ending.kind, 'blocked');
+      const timed = await guardedWith(which, 1);
+      assert.deepEqual(timed.ending, without.ending);
+      assert.ok(timed.asked.length > without.asked.length);
+    });
+  }
+
+  it("is blocked on the environment, with git's reason, when the merge base keeps timing out: regression test", async () => {
+    const { ending } = await guardedWith(
+      reads(`merge-base ${GAUGED} ${MAIN}`),
+      Number.POSITIVE_INFINITY,
+    );
+    assert.deepEqual(ending, blocked('git timed out after 10000 ms'));
+  });
+
+  it("is blocked on the environment, with git's reason, when an ancestry question keeps timing out, and asks it a limited number of times", async () => {
+    const { ending, asked } = await guardedWith(
+      reads(`--is-ancestor ${MAIN} ${TIP}`),
+      Number.POSITIVE_INFINITY,
+    );
+    assert.deepEqual(ending, blocked('git merge-base failed: git timed out after 10000 ms'));
+    assert.ok(asked.length >= 2, `asked ${asked.length} time(s)`);
+    assert.ok(asked.length <= 10, `asked ${asked.length} times`);
+  });
+
+  it('asks an ancestry question that failed for another reason once: regression test', async () => {
+    const asked: string[] = [];
+    const clone = cloneGit(undefined, undefined, undefined, fatal('bad object'));
+    const git: Git = (cwd, args, options) => {
+      if (reads(`--is-ancestor ${MAIN} ${TIP}`)(args)) asked.push(args.join(' '));
+      return clone(cwd, args, options);
+    };
+    const { ending } = await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(ending, blocked('git merge-base failed: bad object'));
+    assert.equal(asked.length, 1);
+  });
+
+  it('asks again under the same 10 s deadline', async () => {
+    const asked: (number | undefined)[] = [];
+    const clone = cloneGit();
+    let killed = 0;
+    const git: Git = (cwd, args, options) => {
+      if (reads(`--is-ancestor ${MAIN} ${TIP}`)(args)) {
+        asked.push(options?.timeoutMs);
+        if (killed < 1) {
+          killed += 1;
+          return Promise.resolve(timedOut);
+        }
+      }
+      return clone(cwd, args, options);
+    };
+    await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.ok(asked.length >= 2);
+    assert.ok(
+      asked.every((timeoutMs) => timeoutMs === 10_000),
+      asked.join(', '),
+    );
+  });
+
+  it('cancels the attempt, and asks nothing again, when it is stopped as a read times out: regression test', async () => {
+    let stop = () => {};
+    const asked: string[] = [];
+    const clone = cloneGit();
+    const git: Git = (cwd, args, options) => {
+      if (reads(`--is-ancestor ${MAIN} ${TIP}`)(args)) {
+        asked.push(args.join(' '));
+        stop();
+        return Promise.resolve(timedOut);
+      }
+      return clone(cwd, args, options);
+    };
+    const running = guarding(git).start({ ref, limits: defaultLimits });
+    stop = () => running.stop();
+    const ended = await running.ended;
+    assert.deepEqual(ended.ending, { kind: 'cancelled' });
+    assert.equal(asked.length, 1);
+  });
+});
+
 describe('takenByBase (ADR 0501)', () => {
   const text = (...lines: string[]) => `${lines.join('\n')}\n`;
   const side = (...entries: [string, string][]) => new Map(entries);

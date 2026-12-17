@@ -121,6 +121,29 @@ export const runGitWith =
     };
   };
 
+/** How often a read of the guards is asked in all, when its deadline kills it. */
+const READ_TRIES = 3;
+
+/**
+ * `git` for a read that may be asked again: a call its deadline killed (a machine busy with other
+ * work is slow, not wrong) is asked again with the same options, up to `READ_TRIES` times in all,
+ * and never once its signal stopped it. The last answer is returned, a timeout when git never
+ * answered in time.
+ */
+export const rereadingGit =
+  (git: Git): Git =>
+  async (cwd, args, options) => {
+    let result = await git(cwd, args, options);
+    for (
+      let tries = 1;
+      tries < READ_TRIES && result.killed === 'timed-out' && options?.signal?.aborted !== true;
+      tries += 1
+    ) {
+      result = await git(cwd, args, options);
+    }
+    return result;
+  };
+
 /**
  * The real git, through the platform's process runner. The timeout is a hard deadline: it kills
  * git and every process git started (a credential helper, ssh, gpg) and answers at once, without

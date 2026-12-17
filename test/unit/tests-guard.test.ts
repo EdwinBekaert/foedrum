@@ -78,6 +78,13 @@ const gaugeDiff = [
 ].join('\n');
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+/** What the runner answers for a git call it killed at its deadline. */
+const timedOut: GitResult = {
+  code: null,
+  stdout: '',
+  stderr: 'git timed out after 10000 ms',
+  killed: 'timed-out',
+};
 
 /** A test map whose one module keeps its tests under `tests`. */
 const mapOf = (tests: string): MapRead => ({
@@ -128,6 +135,7 @@ const setup = ({
   gone = [],
   history = [],
   cannotPlace = false,
+  timesOut,
 }: {
   events?: Event[];
   behaviour?: Behaviour;
@@ -161,13 +169,22 @@ const setup = ({
    * the proven step's rounds asks it; the base merges' questions, about the branch, it answers.
    */
   cannotPlace?: boolean;
+  /** The first `times` calls of git's `command` (an argument it is given) are killed at their deadline. */
+  timesOut?: { command: string; times: number };
 } = {}) => {
   const mapReads: [string, string][] = [];
   const calls: { cwd: string; args: readonly string[]; options?: GitOptions }[] = [];
+  let timedOutCalls = 0;
   const git: Git =
     gitOverride ??
     ((cwd, args, options) => {
       calls.push({ cwd, args, ...(options === undefined ? {} : { options }) });
+      if (timesOut !== undefined && args.includes(timesOut.command)) {
+        if (timedOutCalls < timesOut.times) {
+          timedOutCalls += 1;
+          return Promise.resolve(timedOut);
+        }
+      }
       const missing = args.find((arg) => gone.includes(arg));
       if (missing !== undefined) {
         return Promise.resolve({
@@ -459,6 +476,90 @@ describe('guardTests (ADR 0078)', () => {
   });
 });
 
+describe('guardTests: a git read that times out (#1911)', () => {
+  /** How the guard ends the Cellarman's attempt, and what it asked git. */
+  const guarded = async (options: Parameters<typeof setup>[0]) => {
+    const { calls, runner } = setup(options);
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    return { ending: end.ending, calls };
+  };
+  const asking = (calls: readonly { args: readonly string[] }[], command: string) =>
+    calls.filter(({ args }) => args.includes(command)).length;
+
+  const cases = [
+    { tests: 'weakened', tip: tips.weakened, commands: ['diff', 'ls-tree', 'cat-file'] },
+    { tests: 'kept', tip: tips.kept, commands: ['diff', 'ls-tree', 'cat-file', 'rev-list'] },
+  ];
+  for (const { tests, tip, commands } of cases) {
+    for (const command of commands) {
+      it(`reads again a git ${command} that timed out, and ends as it would have without the timeout (${tests} tests)`, async () => {
+        const without = await guarded({ tip });
+        // The read is one the guard makes on this path at all.
+        assert.ok(asking(without.calls, command) > 0, `no ${command} read`);
+        const timed = await guarded({ tip, timesOut: { command, times: 1 } });
+        assert.deepEqual(timed.ending, without.ending);
+        assert.ok(asking(timed.calls, command) > asking(without.calls, command));
+      });
+    }
+  }
+
+  it('reads again after each of several timeouts, and ends as it would have without them', async () => {
+    const without = await guarded({ tip: tips.weakened });
+    const timed = await guarded({ tip: tips.weakened, timesOut: { command: 'ls-tree', times: 2 } });
+    assert.deepEqual(timed.ending, without.ending);
+  });
+
+  it("is blocked on the environment, with git's reason, when a read keeps timing out: regression test", async () => {
+    const { ending } = await guarded({
+      tip: tips.weakened,
+      timesOut: { command: 'ls-tree', times: Number.POSITIVE_INFINITY },
+    });
+    assert.deepEqual(ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary:
+        'the guard testsUnchanged cannot read the commits of step implement: git timed out after 10000 ms',
+    });
+  });
+
+  it('reads a read that keeps timing out again, and then stops within a limit', async () => {
+    const { calls } = await guarded({
+      tip: tips.weakened,
+      timesOut: { command: 'ls-tree', times: Number.POSITIVE_INFINITY },
+    });
+    const reads = asking(calls, 'ls-tree');
+    assert.ok(reads >= 2, `read ${reads} time(s)`);
+    assert.ok(reads <= 10, `read ${reads} times`);
+  });
+
+  it('reads a read that failed for another reason once: regression test', async () => {
+    const tipRef = 'refs/heads/foedrum/12-1/implement/1';
+    const { ending, calls } = await guarded({ gone: [tipRef] });
+    assert.deepEqual(ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the guard testsUnchanged cannot read the commits of step implement: fatal: bad revision '${tipRef}'`,
+    });
+    assert.equal(asking(calls, 'ls-tree'), 1);
+  });
+
+  it('cancels the attempt, and reads nothing again, when it is stopped as a read times out: regression test', async () => {
+    let stop = () => {};
+    const asked: string[] = [];
+    const git: Git = (_cwd, args) => {
+      asked.push(args.join(' '));
+      stop();
+      return Promise.resolve(timedOut);
+    };
+    const { runner } = setup({ git });
+    const running = runner.start({ ref, limits: defaultLimits });
+    stop = () => running.stop();
+    const end = await running.ended;
+    assert.deepEqual(end.ending, { kind: 'cancelled' });
+    assert.equal(asked.length, 1);
+  });
+});
+
 describe('guardTests: a Gauger of several rounds with the Cellarman between them', () => {
   const secondTip = 'e'.repeat(40);
   /** Where the Cellarman's first attempt ended, and the Gauger's second round started. */
@@ -628,6 +729,26 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
     assert.ok(ranges.includes(`${gaugeStart}..${gaugeTip}`));
     assert.ok(ranges.includes(`${codeAt}..${secondTip}`));
     assert.ok(!ranges.includes(`${codeAt}..${insideAt}`));
+  });
+
+  it("asks again when git's first answer to where the rewind put the batch among the rounds times out, and ends as it would have without the timeout (#1911)", async () => {
+    const run = async (timesOut?: { command: string; times: number }) => {
+      const { calls, runner } = setup({
+        events: rewound(),
+        tip: tips.kept,
+        history: [gaugeStart, gaugeTip, codeAt, secondTip],
+        ...(timesOut === undefined ? {} : { timesOut }),
+      });
+      const end = await runner.start({ ref: second, limits: defaultLimits }).ended;
+      return { ending: end.ending, calls };
+    };
+    const without = await run();
+    const questions = (calls: readonly { args: readonly string[] }[]) =>
+      calls.filter(({ args }) => args.includes('--is-ancestor')).length;
+    assert.ok(questions(without.calls) > 0, 'the guard asks no ancestry question here');
+    const timed = await run({ command: '--is-ancestor', times: 1 });
+    assert.deepEqual(timed.ending, without.ending);
+    assert.ok(questions(timed.calls) > questions(without.calls));
   });
 
   it('is blocked on the environment when git cannot tell where the rewind put the batch among the rounds', async () => {

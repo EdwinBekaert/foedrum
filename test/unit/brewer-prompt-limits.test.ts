@@ -39,6 +39,7 @@ import {
   MAX_SURVEY_PATH,
   MAX_TEST_NAME,
   MAX_UNCHANGED,
+  MAX_UNFIXED_LINE,
   MOST_BEFORE_AFTER,
   MOST_CLAIMS,
   MOST_DISPOSITIONS,
@@ -49,8 +50,11 @@ import {
   MOST_RISKS_LEFT,
   MOST_SURVEY_PATHS,
   MOST_TESTS,
+  MOST_UNFIXED,
   MUTANTS,
   MutantsOutDoc,
+  NIP,
+  NipOutDoc,
   OutDocFrontmatter,
   POLISHING,
   PolishingOutDoc,
@@ -342,6 +346,32 @@ const brewers: Record<string, Expected> = {
     schema: infectionVerdictOutDoc(),
     stated: [...handover, ['evidence', 10, 'lines'], ['evidence', 300, 'characters']],
     unstated: noDispositions,
+  },
+  // The Nipper writes the pull request's sections as the Cellarman does, lists the findings of its one
+  // review it did not fix, and answers the findings of a review of the pull request that come back.
+  nipper: {
+    name: NIP,
+    schema: NipOutDoc,
+    stated: [
+      ...handover,
+      ['howItWorks', MAX_HOW_IT_WORKS, 'characters'],
+      ['seeIt', MAX_SEE_IT, 'characters'],
+      ['beforeAfter', MOST_BEFORE_AFTER, 'rows'],
+      ['case', MAX_BEFORE_AFTER, 'characters'],
+      ['before', MAX_BEFORE_AFTER, 'characters'],
+      ['after', MAX_BEFORE_AFTER, 'characters'],
+      ['unfixed', MOST_UNFIXED, 'entries'],
+      ['file', MAX_UNFIXED_LINE, 'characters'],
+      ['finding', MAX_UNFIXED_LINE, 'characters'],
+      ['why', MAX_UNFIXED_LINE, 'characters'],
+      ['dispositions', MOST_DISPOSITIONS, 'entries'],
+      ['why', MAX_DISPOSITION_WHY, 'characters'],
+    ],
+    unstated: {
+      'dispositions.file':
+        "it copies the review's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+      'dispositions.test': testFileCopied,
+    },
   },
   // One answer per part of a claimed issue; the cleaned text of a part has no cap of its own.
   sanitizer: {

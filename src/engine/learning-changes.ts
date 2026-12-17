@@ -15,12 +15,15 @@ import { unlinked } from './pull-request.ts';
 /** Files by their path from the root of the repository or Brewery that holds them. */
 export type BaseFiles = Readonly<Record<string, string>>;
 
-/** A repository a rule may be written to, with the files it holds at the commit the change starts from. */
+/**
+ * A repository a rule may be written to, with the files it holds at the commit the change starts
+ * from; undefined where the clone reads none, so a new rule's path is not checked against them.
+ */
 export interface TargetRepository {
   repo: string;
   /** Where its rules are kept: in the repository's own `.foedrum/house-yeast/`, or in the Brewery. */
   houseYeast: 'repo' | 'brewery';
-  files: BaseFiles;
+  files: BaseFiles | undefined;
 }
 
 export interface PlanInput {
@@ -32,8 +35,8 @@ export interface PlanInput {
   state: State;
   /** The date a new rule is created, `YYYY-MM-DD`. */
   today: string;
-  /** The Brewery's files at its base. */
-  brewery: BaseFiles;
+  /** The Brewery's files at its base; undefined where its clone reads none. */
+  brewery: BaseFiles | undefined;
   repositories: readonly TargetRepository[];
 }
 
@@ -85,6 +88,9 @@ const newRuleFile = (
     lesson.text,
   );
 
+/** Why a proposal that reads a file of a base is left out where its clone reads none. */
+const UNREAD = 'the clone reads no files at its base, so what it changes cannot be looked up';
+
 const withoutLeaks = (text: string): string => withoutSecrets(text, '', () => false);
 
 const listed = (files: ReadonlyMap<string, string>): ChangedFile[] =>
@@ -106,10 +112,10 @@ export const planLearningChanges = ({
   const leftOut: LearningChanges['leftOut'] = [];
 
   /** Why a new file cannot take `path` of the change `to` over `base`, or undefined when it can. */
-  const takenWhy = (base: BaseFiles, to: string, path: string): string | undefined => {
+  const takenWhy = (base: BaseFiles | undefined, to: string, path: string): string | undefined => {
     // A case-insensitive file system holds one file for two spellings, so the base is read that way.
     const lower = path.toLowerCase();
-    if (Object.keys(base).some((held) => held.toLowerCase() === lower)) {
+    if (base !== undefined && Object.keys(base).some((held) => held.toLowerCase() === lower)) {
       return `${path} exists at the base`;
     }
     if (pending.get(to)?.files.has(path) === true) {
@@ -147,6 +153,7 @@ export const planLearningChanges = ({
   const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
     const repeated = lesson.rules.find((id, at) => lesson.rules.indexOf(id) !== at);
     if (repeated !== undefined) return { why: `it names rule ${repeated} twice` };
+    if (brewery === undefined) return { why: UNREAD };
     const files = new Map<string, string>();
     const made = `house-yeast/${lesson.id}.md`;
     const taken = lesson.kind === 'combine' ? takenWhy(brewery, BREWERY, made) : undefined;
@@ -182,10 +189,15 @@ export const planLearningChanges = ({
   const placeGuidance = (lesson: Extract<Lesson, { kind: 'guidance' }>): Placed => {
     const own = `recipes/${lesson.recipe}.jsonc`;
     const shipped = `defaults/recipes/${lesson.recipe}.jsonc`;
+    const read = repositories.flatMap(({ repo, files }) =>
+      files === undefined ? [] : [{ repo, files }],
+    );
+    // A copy that is not read could be the one a change goes into.
+    if (brewery === undefined || read.length < repositories.length) return { why: UNREAD };
     // The Brewery's own copy replaces a default, so it is the one a change goes into.
     const copies = [
       { to: BREWERY, path: own, text: brewery[own] },
-      ...repositories.map(({ repo, files }) => ({ to: repo, path: shipped, text: files[shipped] })),
+      ...read.map(({ repo, files }) => ({ to: repo, path: shipped, text: files[shipped] })),
     ];
     const place = copies.find(({ text }) => text !== undefined);
     if (place?.text === undefined) {

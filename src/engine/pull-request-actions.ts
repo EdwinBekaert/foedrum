@@ -8,15 +8,19 @@ import type { IsCommit } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import { PullRequestUrl } from '../schemas/events.ts';
-import type { BatchEffectKey, BodyResult, ScanFinding } from '../schemas/store.ts';
+import type { Question } from '../schemas/step-outcome.ts';
+import type { BatchEffectKey, BodyResult, EffectKey, ScanFinding } from '../schemas/store.ts';
 import { MAX_REFUSED, MAX_SENSITIVE, PushResult } from '../schemas/store.ts';
 import { remoteBranch } from '../workspace/attempt-worktrees.ts';
+import { isAttemptRevision } from '../workspace/branch-restore-git.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
 import { partOfNamed } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import { Changes, changesKey, Evaluated, evaluateKey, waitKey } from './evaluate-effects.ts';
+import { type EvaluationHost, type EvaluationRequest, evaluateStep } from './evaluate-text.ts';
 import type { Batch, State } from './fold.ts';
 import { type FileAt, lookOf } from './look-before-merging.ts';
 import { matchesWithDots } from './path-globs.ts';
@@ -175,6 +179,11 @@ export interface PullRequestActionsOptions {
    * recipe cannot tell.
    */
   writerOf?: (recipe: string) => string | undefined;
+  /**
+   * What a change of text a model reads and code is evaluated with: without it the
+   * Brewery cannot take the text off a branch, so such a change is not stopped.
+   */
+  evaluation?: EvaluationHost;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies. */
@@ -232,12 +241,33 @@ type ActionEffect =
       from: BodyFrom;
     }
   /** A later round's body, rendered again on the pull request at `url`. */
-  | { kind: 'body'; url: string; from: BodyFrom };
+  | { kind: 'body'; url: string; from: BodyFrom }
+  /** The files of the change, which tell whether it holds text and code. */
+  | {
+      kind: 'changes';
+      repository: PullRequestRepository;
+      revision: string;
+      /** Where the batch started. */
+      start: string;
+      merged: (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
+    }
+  /** The text of the change, handed to an evaluation issue. */
+  | { kind: 'evaluate'; host: EvaluationHost; request: EvaluationRequest }
+  /** The wait for the evaluation issue of the order to be closed. */
+  | { kind: 'wait'; host: EvaluationHost; batchId: string; issue: number };
+
+/** What stands between a batch and its first push: the change's files, a stop, a handover, a wait. */
+type Stage =
+  | { kind: 'go' }
+  | { kind: 'scan'; start: string }
+  | { kind: 'ask'; questions: Question[] }
+  | Extract<ActionEffect, { kind: 'evaluate' | 'wait' }>;
 
 /** Where the action pushes from and opens into, or why it cannot run. */
 type Plan =
   | {
       kind: 'run';
+      batch: Batch;
       repository: PullRequestRepository;
       revision: string;
       /** The round of the pull request this push is. */
@@ -385,6 +415,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       }
       const run: Plan = {
         kind: 'run',
+        batch,
         repository,
         revision,
         round,
@@ -406,6 +437,49 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     } catch (error) {
       return { kind: 'fail', reason: messageOf(error) };
     }
+  };
+
+  /**
+   * What the batch waits for before its first push: the files of its change, a person's
+   * answer when the change holds text a model reads and code, the handover of that text, and with
+   * the order waiting, the close of the evaluation issue.
+   */
+  const stageOf = (
+    state: State,
+    stepId: string,
+    { batch, repository, revision, round, key: pushed }: Extract<Plan, { kind: 'run' }>,
+  ): Stage => {
+    const { evaluation } = options;
+    // The change starts where a diff Taster's does; none before a start.
+    const start = batch.starts?.[repository.repo.toLowerCase()]?.commit;
+    // Only the first round's push carries the change, and a push in the ledger went on already. A
+    // task tree that is no attempt branch (a rewind's commit) has none to take the text off, so it
+    // is not asked.
+    if (
+      evaluation === undefined ||
+      start === undefined ||
+      round > 1 ||
+      !isAttemptRevision(revision) ||
+      state.effects.has(effectKey.encode(pushed))
+    ) {
+      return { kind: 'go' };
+    }
+    const scanned = state.effects.get(effectKey.encode(changesKey(batch.id, revision)));
+    if (scanned === undefined) return { kind: 'scan', start };
+    const answers = (batch.steps.get(stepId)?.inputs ?? []).flatMap((input) => input.answers);
+    const step = evaluateStep(Changes.parse(scanned).files, answers);
+    if (step.kind === 'proceed') return { kind: 'go' };
+    if (step.kind === 'ask') return { kind: 'ask', questions: step.questions };
+    const handed = state.effects.get(effectKey.encode(evaluateKey(batch.id, revision)));
+    if (handed === undefined) {
+      const request = { batchId: batch.id, textFiles: step.textFiles, wait: step.wait };
+      return { kind: 'evaluate', host: evaluation, request };
+    }
+    if (!step.wait || state.effects.has(effectKey.encode(waitKey(batch.id, revision)))) {
+      return { kind: 'go' };
+    }
+    const { issue } = Evaluated.parse(handed);
+    return { kind: 'wait', host: evaluation, batchId: batch.id, issue };
   };
 
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
@@ -587,18 +661,83 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           },
         };
       }
+      case 'changes': {
+        const { repository, revision, start, merged } = effect;
+        const { push } = repository;
+        return {
+          find: async () => undefined,
+          apply: async (_key, signal): Promise<Changes> => {
+            const commit = await push.commit(revision, signal);
+            const since = (await merged(commit, signal)) ?? start;
+            return { since, commit, files: await push.touchedFiles(since, commit, signal) };
+          },
+        };
+      }
+      case 'evaluate': {
+        const { host, request } = effect;
+        return {
+          find: async () => undefined,
+          apply: async (_key, signal): Promise<Evaluated> => {
+            const { issue } = await host.run(request, signal);
+            return { issue };
+          },
+        };
+      }
+      case 'wait': {
+        const { host, batchId, issue } = effect;
+        return {
+          find: async () => undefined,
+          // A throw leaves the key for the driver's next pass, until the step's deadline.
+          apply: async (_key, signal) => {
+            if (await host.open(batchId, issue, signal)) {
+              throw new Error(`the order waits for its evaluation issue #${issue} to be closed`);
+            }
+            return null;
+          },
+        };
+      }
       default:
         return effect satisfies never;
     }
   };
 
   return {
-    due: (state, { batchId }) => {
+    due: (state, { batchId, stepId }) => {
       const planned = plan(state, batchId);
-      const batch = state.batches.get(batchId);
-      if (planned.kind !== 'run' || batch === undefined) return [];
-      const { repository, revision, round, key: pushed, previous, ended, allowed } = planned;
+      if (planned.kind !== 'run') return [];
+      const { batch, repository, revision, round, key: pushed, previous, ended, allowed } = planned;
       const { repo } = repository;
+      // The base merged on the line to a commit, which is only known then.
+      const merged = (commit: string, signal?: AbortSignal) =>
+        mergedBaseOnLine(state, batchId, {
+          head: commit,
+          isAncestor: (ancestor, of) => repository.push.isAncestor(ancestor, of, signal),
+        });
+      const stage = stageOf(state, stepId, planned);
+      if (stage.kind !== 'go') {
+        const staged = (key: BatchEffectKey, effect: ActionEffect): EffectKey[] => {
+          effects.set(effectKey.encode(key), effect);
+          return [key];
+        };
+        switch (stage.kind) {
+          case 'ask':
+            return [];
+          case 'scan':
+            return staged(changesKey(batchId, revision), {
+              kind: 'changes',
+              repository,
+              revision,
+              start: stage.start,
+              merged,
+            });
+          case 'evaluate':
+            return staged(evaluateKey(batchId, revision), stage);
+          case 'wait':
+            return staged(waitKey(batchId, revision), stage);
+          default:
+            return stage satisfies never;
+        }
+      }
       const branch = remoteBranch(brewery, bottleBranch(batchId, repo));
       // A pull request that ended while its fix ran gets no push: the action ends with it.
       if (ended === true && !state.effects.has(effectKey.encode(pushed))) {
@@ -631,12 +770,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           : {
               change: {
                 start,
-                // The base merged on the line to the pushed commit, which is only known then.
-                merged: (commit: string, signal?: AbortSignal) =>
-                  mergedBaseOnLine(state, batchId, {
-                    head: commit,
-                    isAncestor: (ancestor, of) => repository.push.isAncestor(ancestor, of, signal),
-                  }),
+                merged,
                 paths,
                 ...(repository.unmeasured === undefined
                   ? {}
@@ -702,7 +836,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       find: async (key, signal) => targetOf(effectOf(key)).find(key, signal),
       apply: async (key, signal) => targetOf(effectOf(key)).apply(key, signal),
     },
-    ending: (state, { batchId }): Ending => {
+    ending: (state, { batchId, stepId }): Ending => {
       const planned = plan(state, batchId);
       if (planned.kind === 'fail')
         return { kind: 'failed', retryable: false, reason: planned.reason };
@@ -715,6 +849,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           ...(refused === undefined ? {} : { refused }),
           ...(rejected === undefined ? {} : { rejected }),
         };
+      }
+      const stage = stageOf(state, stepId, planned);
+      if (stage.kind === 'ask') return { kind: 'needs_input', questions: stage.questions };
+      if (stage.kind === 'wait') {
+        const reason = `the order waits for its evaluation issue #${stage.issue} to be closed`;
+        return { kind: 'failed', retryable: true, reason };
       }
       const url = openedPullRequest(state, batchId);
       if (url === undefined) {

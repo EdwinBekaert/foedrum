@@ -284,8 +284,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    * worktree's commit, over all `survivors`, and the survivors no run could judge. A survivor
    * recorded with no edit kills nothing. A run ends by its own limit, three times an unmutated run
    * in a scratch tree of the same commit, making the tree included, as a mutant's does in Brett's:
-   * it kills, and no report says which test hung, so it kills every new test. Nothing is run once
-   * the attempt is stopped.
+   * it kills, and no report says which test hung, so it kills every new test. A run that ended any
+   * other way than exiting (unstarted, signaled, too much output) leaves its survivor unjudged.
+   * Nothing is run once the attempt is stopped.
    */
   const killedSurvivors = async (
     survivors: readonly MutantRecord[],
@@ -343,6 +344,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       if (run.reading.result === 'killed' && run.reading.killed === 'timed-out') {
         if (until < lastEnd) for (const name of added) killing.add(name);
         else left("the step's deadline came before its run ended");
+        continue;
+      }
+      // Such a run writes no report to judge by, so it is no verdict either way.
+      if (run.reading.result !== 'exited') {
+        const { reading } = run;
+        left(
+          `its test check ended ${reading.result === 'killed' ? reading.killed : reading.result}`,
+        );
         continue;
       }
       for (const { tests } of run.reports) {

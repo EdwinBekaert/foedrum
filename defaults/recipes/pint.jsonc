@@ -8,7 +8,7 @@
   "guidance": {
     "chooseWhen": "A fix or a small feature in one repository whose effect stays inside the code it changes: no caller, shared path or other repository depends on what it changes.",
     "notWhen": "A change that can reach a lot, however small: a loop over every item, a shared path, a public interface, a credential, a migration or what other repositories read. Choose deep-brew for it. A bug report nobody has confirmed: choose infection-check.",
-    "bestUsed": "With one clear outcome a test can show. Its Tasters read the diff and no mutants run, so a fix whose effect reaches past the diff can pass them."
+    "bestUsed": "With one clear outcome a test can show. Its Tasters read the diff and no mutants run, so a fix whose effect reaches past the diff can pass them. When one brewer's own review is enough, nip builds it for less."
   },
   "steps": [
     // Ends without a session when the base's map is fresh, or the Brewery keeps it.

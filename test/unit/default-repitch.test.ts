@@ -127,7 +127,16 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     const { cropper } = stepsOf();
     assert.deepEqual(
       cropper.choices?.map(({ name }) => name),
-      ['deep-brew', 'deep-mash', 'dry-hop', 'infection-check', 'mash', 'pint', 'split-batch'],
+      [
+        'deep-brew',
+        'deep-mash',
+        'dry-hop',
+        'infection-check',
+        'mash',
+        'nip',
+        'pint',
+        'split-batch',
+      ],
     );
   });
 

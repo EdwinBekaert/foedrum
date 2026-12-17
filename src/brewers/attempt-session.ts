@@ -21,6 +21,8 @@ import {
   LabTechOutDoc,
   MUTANTS,
   MutantsOutDoc,
+  NIP,
+  NipOutDoc,
   OutDocFrontmatter,
   POLISHING,
   PolishingOutDoc,
@@ -76,29 +78,31 @@ export function attemptLimits(
           ? FiningOutDoc
           : name === POLISHING
             ? PolishingOutDoc
-            : name === GAUGE
-              ? GaugeOutDoc
-              : name === PLAN
-                ? planOutDocOf(choices)
-                : name === RECIPE_CHOICE
-                  ? recipeChoiceOutDocOf(choices)
-                  : name === LEARNING_LIST
-                    ? learningListOutDocOf(choices, check, repositories)
-                    : name === INFECTION_VERDICT
-                      ? infectionVerdictOutDoc()
-                      : name === SURVEY
-                        ? SurveyOutDoc
-                        : name === MUTANTS
-                          ? MutantsOutDoc
-                          : name === LAB_TECH
-                            ? LabTechOutDoc
-                            : name === STOCKTAKING
-                              ? StocktakingOutDoc
-                              : name === REFUTATION
-                                ? RefutationOutDoc
-                                : name === SANITIZED
-                                  ? SanitizedOutDoc
-                                  : OutDocFrontmatter;
+            : name === NIP
+              ? NipOutDoc
+              : name === GAUGE
+                ? GaugeOutDoc
+                : name === PLAN
+                  ? planOutDocOf(choices)
+                  : name === RECIPE_CHOICE
+                    ? recipeChoiceOutDocOf(choices)
+                    : name === LEARNING_LIST
+                      ? learningListOutDocOf(choices, check, repositories)
+                      : name === INFECTION_VERDICT
+                        ? infectionVerdictOutDoc()
+                        : name === SURVEY
+                          ? SurveyOutDoc
+                          : name === MUTANTS
+                            ? MutantsOutDoc
+                            : name === LAB_TECH
+                              ? LabTechOutDoc
+                              : name === STOCKTAKING
+                                ? StocktakingOutDoc
+                                : name === REFUTATION
+                                  ? RefutationOutDoc
+                                  : name === SANITIZED
+                                    ? SanitizedOutDoc
+                                    : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

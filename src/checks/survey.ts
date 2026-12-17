@@ -9,7 +9,7 @@ import type { AttemptProgress } from '../engine/supervisor.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type SurveyMap, surveyOf } from '../schemas/out-doc.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
-import type { Git } from '../workspace/git.ts';
+import { type Git, rereadingGit } from '../workspace/git.ts';
 import {
   manifestFreshness,
   type ReadManifestFreshness,
@@ -137,7 +137,11 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
     if (!mapOnly(ref) || worktree === undefined) return end;
     const tip = `refs/heads/${attemptBranch(ref)}`;
     const args = ['diff', '--name-only', '-z', '--no-renames', worktree.commit, tip];
-    const result = await git(clone(worktree.repo), args, { timeoutMs: LIST_MS, signal });
+    // A listing that times out on a busy machine is asked again before the guard blocks the batch.
+    const result = await rereadingGit(git)(clone(worktree.repo), args, {
+      timeoutMs: LIST_MS,
+      signal,
+    });
     if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
     if (result.code !== 0) {
       const why = gitFailed(result.stderr, result.code);
