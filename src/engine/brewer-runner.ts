@@ -422,6 +422,13 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     const summary = `claude did not set up the session the runner asked for: ${facts.environment}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
+  // The same prompt is refused again, so a retry fails the same way: a human shortens an input.
+  if (facts.promptTooLong !== undefined) {
+    const { step, chars, inputs } = facts.promptTooLong;
+    const sizes = inputs.map((input) => `${input.name} ${input.chars}`).join(', ');
+    const summary = `the API refused the prompt of step ${step} as too long: ${chars} characters${sizes === '' ? '' : ` (${sizes})`}; shorten the longest input, then retry the step`;
+    return { kind: 'blocked', blockerKind: 'environment', summary };
+  }
   // claude refuses every request until the window resets: another attempt now would be refused
   // too, so the engineer decides, as for a spend limit (ADR 1597).
   if (facts.usageLimit !== undefined) {

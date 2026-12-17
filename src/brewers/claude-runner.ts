@@ -623,6 +623,15 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           denials: seen.denials,
           deniedTools: seen.deniedTools,
           turns: seen.turns,
+          ...(seen.promptRefusedAsTooLong === undefined
+            ? {}
+            : {
+                promptTooLong: {
+                  step: attempt.ref.stepId,
+                  chars: prompt.length,
+                  inputs: plan.inputSizes ?? [],
+                },
+              }),
           sessionStarted: seen.session !== undefined,
           ...(commits === undefined ? {} : { commits }),
         };

@@ -1,6 +1,7 @@
-// The `learnings` input of a brewer that proposes what the Brewery learns: every batch the store
-// holds, as the engine counts it and the model text it quoted, built from the fold with no model
-// (ADR 0908d). Every value a model wrote stays on its own line, so none can forge a line of ours.
+// The `learnings` input of a brewer that proposes what the Brewery learns: the batches of the store
+// since its last answered list, within a budget of characters, as the engine counts them and the
+// model text they quoted, built from the fold with no model (ADR 1925). Every value a model wrote
+// stays on its own line, so none can forge a line of ours.
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
@@ -153,27 +154,60 @@ export const lessonFactsOf = (state: State): LessonFacts => {
 };
 
 /**
- * The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds; the
- * attempts' lines are those of the attempts that finished by `until` (ms since the epoch), all of
- * them without it. The signs and lists a person left count as `state` holds them (ADR 1797a).
+ * The batches a Cropper reads: from the batch that holds the list answered last (by `answeredAt`),
+ * since an earlier list's proposals were made from what came before it; all of them while no list
+ * was answered.
+ */
+const sinceLastAnswered = (batches: readonly Batch[]): Batch[] => {
+  let from = 0;
+  let latest = -1;
+  batches.forEach(({ taught }, at) => {
+    for (const each of taught ?? []) {
+      if (each.kind === 'list' && each.answeredAt > latest) {
+        latest = each.answeredAt;
+        from = at;
+      }
+    }
+  });
+  return batches.slice(from);
+};
+
+/** The line that says how many older lines the budget left out. */
+const omittedNote = (count: number): string =>
+  `Lines left out to fit this input, all older than those below: ${count}.`;
+
+/**
+ * The learnings of the batches of `state` since its last answered list, with the rules
+ * `rulesAtBase` the base already holds; the attempts' lines are those of the attempts that finished
+ * by `until` (ms since the epoch), all of them without it. The signs and lists a person left count
+ * as `state` holds them (ADR 1797a). The text holds at most `budget` characters: the newest lines
+ * that fit, after a line that counts the older ones left out; the rules and the header stay.
  */
 export const learningsInput = (
   state: State,
   rulesAtBase: readonly BaseRule[],
   until = Number.POSITIVE_INFINITY,
-  // Not read yet: the budget and the cut at the last answered list are not built.
-  _budget = LEARNINGS_BUDGET,
+  budget = LEARNINGS_BUDGET,
 ): LearningsInput => {
   const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
-  const batches = [...state.batches.values()].flatMap((batch) => [
+  const lines = sinceLastAnswered([...state.batches.values()]).flatMap((batch) => [
     ...attemptLines(batch, until),
     ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
   ]);
-  const text = [
+  const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
     ...(rules.length === 0 ? [] : ['', 'Rules the base already holds:', ...rules]),
     '',
-    ...batches,
-  ].join('\n');
-  return { text };
+  ];
+  const whole = [...head, ...lines].join('\n');
+  if (whole.length <= budget) return { text: whole };
+  // Room for the newest lines, each with its line break, after the head and the longest note.
+  let room = budget - head.join('\n').length - 1 - omittedNote(lines.length).length - 1;
+  let first = lines.length;
+  for (const line of [...lines].reverse()) {
+    room -= line.length + 1;
+    if (room < 0) break;
+    first -= 1;
+  }
+  return { text: [...head, omittedNote(first), ...lines.slice(first)].join('\n') };
 };

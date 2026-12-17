@@ -61,7 +61,7 @@ import type { PromptInput } from './prompt.ts';
 
 /** What a rebuild of a finished attempt reads from the state as it stood when that attempt started. */
 interface Rebuilding {
-  /** When the attempt started, ms since the epoch: the learnings are cut there. */
+  /** When the attempt started, ms since the epoch: the learnings hold only what finished by then. */
   startedAt: number;
   /** The highest comment id per issue it heard, by `heardKey`. */
   until: ReadonlyMap<string, number>;
