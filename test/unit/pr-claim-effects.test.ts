@@ -277,5 +277,27 @@ describe('a claimed pull request as the driver applies its effects', () => {
       assert.equal(github.refs.has(`${repo}#7`), false);
       assert.deepStrictEqual(notices, []);
     });
+
+    it(`closes its Brewery issue with a comment and comments nothing on the pull request once it is ${state}`, async () => {
+      const driver = await open();
+      await driver.tick();
+      const [order] = github.opened(alice.brewery);
+      assert.ok(order !== undefined);
+      assert.equal(endRecorded(state), 'accepted');
+      await driver.tick();
+      // The Brewery issue says why it ends, and is closed.
+      assert.equal(github.issue(alice.brewery, order.number).state, 'closed');
+      const { comments } = github.issue(alice.brewery, order.number);
+      assert.equal(comments.length, 1);
+      assert.ok(
+        comments[0]?.body.startsWith(
+          `Batch \`web-7\` ended with its pull request, which was ${state}, so this issue is closed.`,
+        ),
+        comments[0]?.body,
+      );
+      // The pull request is its author's: the release writes nothing on it.
+      assert.deepStrictEqual(github.issue(repo, 7).comments, []);
+      assert.deepStrictEqual(notices, []);
+    });
   }
 });
