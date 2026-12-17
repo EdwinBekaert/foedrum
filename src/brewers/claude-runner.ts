@@ -18,6 +18,7 @@ import {
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
+  type InputSize,
   noCommitStop,
   type ProcessExit,
   scannedEnding,
@@ -81,6 +82,8 @@ export interface ClaudeAttemptPlan {
   env: NodeJS.ProcessEnv;
   /** Only a prompt from assembleBrewerPrompt; it goes on stdin. */
   prompt: BrewerPrompt;
+  /** Each input of the prompt and its size in characters, in the prompt's order. */
+  inputSizes?: readonly InputSize[];
   call: Omit<ClaudeCall, 'settingsFile'>;
   permissions: AttemptPermissions;
   /** Where the runner writes the attempt's settings file. */

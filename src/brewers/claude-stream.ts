@@ -52,6 +52,8 @@ export type StreamFacts = Pick<
   session?: SessionFacts;
   /** The result's tokens. */
   usage?: Usage;
+  /** Whether the API refused the prompt before the model replied, for being too long. */
+  promptRefusedAsTooLong?: true;
   /** How many lines came, empty ones included. */
   lines: number;
 };

@@ -20,6 +20,9 @@ export interface LearningsInput {
   text: string;
 }
 
+/** The most characters the text of a `learnings` input may hold, its note of the lines left out included. */
+export const LEARNINGS_BUDGET = 200_000;
+
 /** `items` joined by commas, or `none` for no item. */
 const listOrNone = (items: readonly (string | number)[]): string =>
   items.length === 0 ? 'none' : items.join(', ');
@@ -158,6 +161,8 @@ export const learningsInput = (
   state: State,
   rulesAtBase: readonly BaseRule[],
   until = Number.POSITIVE_INFINITY,
+  // Not read yet: the budget and the cut at the last answered list are not built.
+  _budget = LEARNINGS_BUDGET,
 ): LearningsInput => {
   const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
   const batches = [...state.batches.values()].flatMap((batch) => [

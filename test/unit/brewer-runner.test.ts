@@ -126,6 +126,54 @@ describe('settleAttempt', () => {
     });
   });
 
+  // The same prompt is refused again, so a retry fails the same way (Brewery #380): the summary says
+  // what was too long, by step and by input, instead of a session the runner did not get.
+  it('blocks on the environment when the API refused a prompt for being too long, naming the step and the size of each input', () => {
+    const ending = settleAttempt(
+      facts({
+        promptTooLong: {
+          step: 'crop',
+          chars: 6_800_000,
+          inputs: [
+            { name: 'learnings', chars: 6_790_000 },
+            { name: 'order', chars: 1_200 },
+          ],
+        },
+        exit: { kind: 'exited', code: 1 },
+        streamError: 'api_error: Prompt is too long',
+        outDoc: undefined,
+        turns: 0,
+      }),
+      limits,
+    );
+    assert.equal(ending.kind, 'blocked');
+    if (ending.kind !== 'blocked') return;
+    assert.equal(ending.blockerKind, 'environment');
+    // Sizes are plain digits, in characters.
+    for (const word of ['too long', 'crop', '6800000', 'learnings', '6790000', 'order', '1200']) {
+      assert.ok(ending.summary.includes(word), `${word} in: ${ending.summary}`);
+    }
+    assert.doesNotMatch(ending.summary, /did not set up the session/);
+  });
+
+  it('names the step and the size of a prompt that is too long even when it knows no input', () => {
+    const ending = settleAttempt(
+      facts({
+        promptTooLong: { step: 'crop', chars: 9_000, inputs: [] },
+        exit: { kind: 'exited', code: 1 },
+        outDoc: undefined,
+      }),
+      limits,
+    );
+    assert.equal(ending.kind, 'blocked');
+    if (ending.kind !== 'blocked') return;
+    assert.equal(ending.blockerKind, 'environment');
+    for (const word of ['too long', 'crop', '9000']) {
+      assert.ok(ending.summary.includes(word), `${word} in: ${ending.summary}`);
+    }
+    assert.doesNotMatch(ending.summary, /did not set up the session/);
+  });
+
   // claude refuses every request until the window resets, so another attempt now would be refused
   // too. The engineer decides: switch the agent, or wait for the reset, then retry (ADR 1597).
   it('blocks on the environment when a usage window ran out, naming the limit, its reset and what the engineer does', () => {

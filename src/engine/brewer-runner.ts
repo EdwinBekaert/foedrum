@@ -222,6 +222,22 @@ export type SpendLimit =
     }
   | { kind: 'credit' };
 
+/** One input of a prompt and its size in characters. */
+export interface InputSize {
+  name: string;
+  chars: number;
+}
+
+/**
+ * The API refused the prompt before the model replied, for being too long: the step it was for and
+ * how long it was, in all and by input.
+ */
+export interface PromptTooLong {
+  step: string;
+  chars: number;
+  inputs: readonly InputSize[];
+}
+
 /** How the failure of an attempt that claude could not resume begins. */
 export const UNRESUMED_REASON = 'claude could not resume the session: ';
 
@@ -257,6 +273,8 @@ export interface AttemptFacts {
   deniedTools: readonly string[];
   /** Turns the brewer took. */
   turns: number;
+  /** Set when the API refused the prompt before the model replied, for being too long. */
+  promptTooLong?: PromptTooLong | undefined;
   /** Whether claude's init report came, so the session it set up can be resumed. */
   sessionStarted?: boolean;
   /** The commits since the limits' `commitsSince`, when they name one. */
