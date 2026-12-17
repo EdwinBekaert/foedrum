@@ -6,6 +6,7 @@
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
 import { ClaimRecord } from '../schemas/claim.ts';
+import type { PullRequestOrigin } from '../schemas/events.ts';
 import { MOST_EVIDENCE } from '../schemas/infection-verdict.ts';
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -278,6 +279,12 @@ export interface ClaimedBatch {
   splitPullRequests?: string[] | undefined;
   /** Whether its claim ref is released already: a release before `release.target` owes no close. */
   refReleased?: boolean | undefined;
+  /**
+   * The pull request it claimed (`foedrum pr`), by its URL, with what a person approved of it:
+   * the claim is of the pull request, which holds it until the pull request ends. Absent for a
+   * claimed issue.
+   */
+  claimedPullRequest?: (PullRequestOrigin & { url: string }) | undefined;
   /**
    * The verdict and evidence of the answer that closed the bug report (ADR 1730): the release
    * comments them on the target issue and closes it.

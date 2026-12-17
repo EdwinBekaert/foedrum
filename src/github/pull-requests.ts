@@ -5,6 +5,7 @@
 
 import { same } from '../engine/issue-claims.ts';
 import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
+import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import {
@@ -111,6 +112,15 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
       if (answer.status !== 200) throw refused(answer.status, answer.body, what);
     },
   };
+};
+
+/**
+ * What `foedrum pr` reads of a pull request: its state, its head commit, its base branch and the
+ * login that opened it, from `GET /repos/{owner}/{repo}/pulls/{n}`. Its title and body are never
+ * read.
+ */
+export const githubPullRequestReads = (_reads: GitHubReads): PullRequestReads => {
+  throw new Error('not implemented');
 };
 
 export interface GitHubPullRequestDraftsOptions {

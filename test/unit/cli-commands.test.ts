@@ -304,6 +304,7 @@ describe('foedrum: commands that change state', () => {
       stop: ['stop', '22'],
       'wind-down': ['wind-down'],
       order: ['order', '#99'],
+      pr: ['pr', 'web#7'],
       rank: ['rank', '#98', 'first'],
       takeover: ['takeover', '22', '--as', 'ann'],
     };
@@ -351,6 +352,24 @@ describe('foedrum: commands that change state', () => {
         login: async () => 'ada',
       }),
     };
+    // pr claims an open pull request of acme/web on the fake claim host, which it reads through the
+    // pull request reads.
+    const claimed: Partial<CliContext> = {
+      config: () =>
+        BreweryConfig.parse(
+          breweryConfig({
+            brewery: 'acme/brewery',
+            users: ['ada'],
+            repositories: {
+              'acme/web': repositoryConfig({ alias: 'web', intake: { labels: ['foedrum'] } }),
+            },
+          }),
+        ),
+      claims: () => fakeGitHub().host,
+      pullRequests: () => ({
+        read: async () => ({ state: 'open', head: SHA, base: 'main', author: 'bob' }),
+      }),
+    };
     store.withTransaction((tx) => {
       tx.append(
         eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: iso(60) }),
@@ -378,7 +397,8 @@ describe('foedrum: commands that change state', () => {
     assert.deepStrictEqual(names, Object.keys(lines));
     for (const name of names) {
       opened = { readOnly: [], writable: [] };
-      const overrides = name === 'rank' ? queued : name === 'merged' ? merged : {};
+      const overrides =
+        name === 'rank' ? queued : name === 'merged' ? merged : name === 'pr' ? claimed : {};
       assert.equal((await run(lines[name] ?? [], overrides)).exitCode, 0, name);
       assert.deepStrictEqual(opened, { readOnly: [], writable: [storePath] }, name);
     }

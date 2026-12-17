@@ -345,6 +345,18 @@ export const PlanOrigin = z.strictObject({
   entry: PlanId,
 });
 export type PlanOrigin = z.infer<typeof PlanOrigin>;
+
+/**
+ * The pull request a batch claimed (`foedrum pr`): the head a person approved, the branch it
+ * merges into and the login that opened it, as they were when it was claimed. Its title and body
+ * are never recorded: they are untrusted text.
+ */
+export const PullRequestOrigin = z.strictObject({
+  head: CommitSha,
+  base: NonEmpty,
+  author: NonEmpty,
+});
+export type PullRequestOrigin = z.infer<typeof PullRequestOrigin>;
 export type SubOrderRef = z.infer<typeof SubOrderRef>;
 
 /** `subOrder` waits for `blockedBy`'s branch (`code`) or for its release (`release`). */
@@ -1030,6 +1042,9 @@ export const Event = z.discriminatedUnion('type', [
       // sub-orders.
       by: NonEmpty.optional(),
       via: Surface.optional(),
+      // The pull request a person claimed with `foedrum pr`, as it stood then; absent on every
+      // other order.
+      claimedPullRequest: PullRequestOrigin.optional(),
     })
     .refine(
       ({ by, via }) => (by === undefined) === (via === undefined),

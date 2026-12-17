@@ -234,6 +234,14 @@ export type RewindCommand = z.infer<typeof RewindCommand>;
 export const OrderCommand = z.strictObject({ command: z.literal('order'), issue: IssueTarget });
 export type OrderCommand = z.infer<typeof OrderCommand>;
 
+/** `foedrum pr <alias>#<n> [--head <sha>]`: claim an open pull request, only at `head` when given. */
+export const PrCommand = z.strictObject({
+  command: z.literal('pr'),
+  'pull-request': IssueTarget,
+  head: NonEmpty.optional(),
+});
+export type PrCommand = z.infer<typeof PrCommand>;
+
 export const RecipeCommand = z.strictObject({
   command: z.literal('recipe'),
   target: BatchOrIssue,

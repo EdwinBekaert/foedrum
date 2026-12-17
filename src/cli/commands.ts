@@ -78,6 +78,7 @@ import {
   OrderCommand,
   type OrderTarget,
   PauseCommand,
+  PrCommand,
   RankCommand,
   RecipeCommand,
   ReplayCommand,
@@ -1651,6 +1652,18 @@ export const commands: readonly RegisteredCommand[] = [
           archived: context.archived?.() ?? new Set(),
         });
       });
+    },
+  }),
+  define({
+    name: 'pr',
+    summary:
+      'Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given',
+    changesState: true,
+    positionals: ['pull-request'],
+    options: { head: 'sha' },
+    schema: PrCommand,
+    handler: async () => {
+      throw new Error('not implemented');
     },
   }),
   define({

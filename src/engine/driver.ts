@@ -78,6 +78,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
+import type { PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
 import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
@@ -298,6 +299,13 @@ export interface DriverOptions {
    * without it, nothing is read and no attempt asks.
    */
   orderCheck?: OrderCheck;
+  /**
+   * Whether the head of the pull request a batch claimed (`foedrum pr`) moved since a person
+   * approved it, read before each of its attempts starts; a moved head stops the batch
+   * and no attempt starts. A read that fails starts nothing and spends no attempt, and it is read
+   * again at the next tick. Without it, nothing is read.
+   */
+  headCheck?: PullRequestHeadCheck;
   /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop

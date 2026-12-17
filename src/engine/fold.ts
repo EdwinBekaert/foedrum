@@ -21,6 +21,7 @@ import type {
   OpenFinding,
   OrderRef,
   PlanOrigin,
+  PullRequestOrigin,
   RankPlace,
   Receipt,
   RecordedFindings,
@@ -719,6 +720,8 @@ export interface Batch {
   orderedAt?: string;
   /** The title its claimed target issue had when the intake claimed it; absent otherwise. */
   claimedTitle?: string;
+  /** The pull request it claimed with `foedrum pr`, as it stood then; absent otherwise. */
+  claimedPullRequest?: PullRequestOrigin;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.

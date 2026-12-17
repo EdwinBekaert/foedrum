@@ -22,6 +22,7 @@ import {
   type OrderRef,
   type OrderSecret,
   type PlanOrigin,
+  type PullRequestOrigin,
   type RankPlace,
   type Receipt,
   type RoundsOut,
@@ -182,9 +183,10 @@ export type HumanCommand =
   /**
    * A new batch of an issue a person orders by hand (`foedrum order`): refused while the issue has
    * a live batch, a pull request with no recorded end, or a last claim held or
-   * being released, or when it is a sub-order (`orderRefusal`).
+   * being released, or when it is a sub-order (`orderRefusal`). `claimedPullRequest`: the pull
+   * request `foedrum pr` claimed, which the batch's order records.
    */
-  | ({ kind: 'order_again'; order: OrderRef } & Issuer)
+  | ({ kind: 'order_again'; order: OrderRef; claimedPullRequest?: PullRequestOrigin } & Issuer)
   /**
    * Hands the batch from the driver `from`, whose live lease runs `until`, to the driver `to`
    * (ADR 0124): the caller reads that lease in the transaction that appends.

@@ -89,6 +89,29 @@
             "comment",
             "dashboard"
           ]
+        },
+        "claimedPullRequest": {
+          "type": "object",
+          "properties": {
+            "head": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "base": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "author": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "head",
+            "base",
+            "author"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
