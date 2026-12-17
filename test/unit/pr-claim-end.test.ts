@@ -204,13 +204,19 @@ describe('the release of a claimed pull request that ended its batch', () => {
     });
   }
 
-  it('writes no comment on the pull request of a batch on tap either', () => {
+  it('writes no comment on the pull request of a batch on tap either, only on its Brewery issue, which it closes once', () => {
     const batch = claimed({ lane: { kind: 'on_tap', pullRequests: [] } });
-    assert.deepStrictEqual(names(due(batch, 'merged')), [
+    const list = due(batch, 'merged');
+    assert.deepStrictEqual(names(list), [
       'release.label',
+      'release.order_comment',
       'release.order',
       'release.ref',
     ]);
+    const comment = list.find(({ key }) => key.effect === 'release.order_comment')?.effect;
+    assert.equal(comment?.kind === 'comment' && comment.repo, 'alice/brewery');
+    assert.equal(comment?.kind === 'comment' && comment.issue, 40);
+    assert.match(comment?.kind === 'comment' ? comment.body : '', /on tap/);
   });
 
   it('writes its comment on a claimed issue, as before', () => {

@@ -1,6 +1,7 @@
 // The claim of a pull request (`foedrum pr`) as the driver's effects: the pull request gets the
 // claim label and no assignee, its Brewery issue names its head and keeps its title out, and the
-// claim is held until the pull request is merged or closed, whatever lane the batch is in.
+// claim is held until the pull request is merged or closed, or the batch is on tap: a batch on tap
+// has done its review, so its claim is released whatever state the pull request is in.
 // Recorded events, the fake claim host and issue marks; no network.
 
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ import {
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { EffectKey } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -69,7 +70,7 @@ describe('the claim effects of a claimed pull request', () => {
   const onTap: Lane = { kind: 'on_tap', pullRequests: [] };
 
   describe('while the pull request is open', () => {
-    for (const lane of [...live, onTap]) {
+    for (const lane of live) {
       it(`labels the pull request and assigns nobody while the batch is ${lane.kind}`, () => {
         const due = claimEffectsDue(batch(lane), alice, states('open'));
         assert.ok(names(due).includes('claim.label'), names(due).join());
@@ -99,10 +100,99 @@ describe('the claim effects of a claimed pull request', () => {
       assert.ok(open.body.includes(HEAD), open.body);
     });
 
-    it('holds the claim of a batch on tap with no pull request of its own', () => {
+    for (const lane of live) {
+      it(`holds the claim of a ${lane.kind} batch`, () => {
+        assert.equal(
+          claimStanding(batch(lane), states('open'), () => false),
+          'held',
+        );
+      });
+    }
+  });
+
+  describe('when the batch is on tap', () => {
+    const release = ['release.label', 'release.order_comment', 'release.order', 'release.ref'];
+    const commentOf = (due: ReturnType<typeof claimEffectsDue>) =>
+      due.find(({ key }) => key.effect === 'release.order_comment')?.effect;
+
+    for (const state of ['open', 'merged', 'closed'] as const) {
+      it(`releases the claim whatever the pull request is, ${state}: label off, its Brewery issue commented on and closed, the ref last`, () => {
+        const due = claimEffectsDue(batch(onTap, { order: { issue: 40 } }), alice, states(state));
+        assert.deepStrictEqual(names(due), release);
+        // The pull request is its author's: the release writes nothing on it.
+        assert.ok(
+          !due.some(
+            ({ effect }) => effect.kind === 'comment' && effect.repo === repo && effect.issue === 7,
+          ),
+        );
+        assert.deepStrictEqual(due[0]?.effect, {
+          kind: 'remove_label',
+          repo,
+          issue: 7,
+          label: claimLabel,
+        });
+        assert.deepStrictEqual(due.find(({ key }) => key.effect === 'release.order')?.effect, {
+          kind: 'issue_state',
+          repo: 'alice/brewery',
+          issue: 40,
+          state: 'closed',
+        });
+        assert.deepStrictEqual(due.at(-1)?.effect, {
+          kind: 'release_ref',
+          repo,
+          issue: 7,
+          brewery: 'alice/brewery',
+        });
+      });
+    }
+
+    it('says on the Brewery issue that the batch is on tap and that foedrum pr orders the pull request again', () => {
+      const comment = commentOf(
+        claimEffectsDue(batch(onTap, { order: { issue: 40 } }), alice, states('open')),
+      );
+      assert.equal(comment?.kind, 'comment');
+      if (comment?.kind !== 'comment') return;
+      assert.deepStrictEqual([comment.repo, comment.issue], ['alice/brewery', 40]);
+      assert.match(comment.body, /web-7/);
+      assert.match(comment.body, /on tap/);
+      assert.match(comment.body, /foedrum pr/);
+      // Not the words of a cancel or of a pull request that ended.
+      assert.doesNotMatch(comment.body, /cancelled|ended with its pull request/);
+    });
+
+    it('holds the claim of a claimed issue on tap while its own pull request is open, as before', () => {
+      const issue = batch(
+        { kind: 'on_tap', pullRequests: [url] },
+        { claimedPullRequest: undefined },
+      );
       assert.equal(
-        claimStanding(batch(onTap), states('open'), () => false),
+        claimStanding(issue, states('open'), () => false),
         'held',
+      );
+      assert.ok(!names(claimEffectsDue(issue, alice, states('open'))).includes('release.label'));
+    });
+
+    it('owes no comment or close while its Brewery issue is not open yet', () => {
+      assert.deepStrictEqual(names(claimEffectsDue(batch(onTap), alice, states('open'))), [
+        'release.label',
+        'release.ref',
+      ]);
+    });
+
+    it('stands as releasing while the pull request is open, until every effect of the release is applied', () => {
+      const tapped = batch(onTap, { order: { issue: 40 } });
+      assert.equal(
+        claimStanding(tapped, states('open'), () => false),
+        'releasing',
+      );
+      // The ref goes last: with it unrecorded the release is not done.
+      assert.equal(
+        claimStanding(tapped, states('open'), (key) => key.effect !== 'release.ref'),
+        'releasing',
+      );
+      assert.equal(
+        claimStanding(tapped, states('open'), () => true),
+        'released',
       );
     });
   });
@@ -233,6 +323,19 @@ describe('a claimed pull request as the driver applies its effects', () => {
       now,
     ).kind;
 
+  /** The batch brews its plan and is on tap with no pull request of its own, as a review does. */
+  const putOnTap = (): void => {
+    store.withTransaction((tx) => {
+      tx.append(recipeChosenBy.label({ batchId: 'web-7', recipe: 'pint', reason: 'r' }));
+      tx.append(eventBuilders['step.scheduled']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['step.started']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['step.finished']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [] }));
+    });
+    log = createCommandLog({ store, recipes });
+    assert.equal(log.state().batches.get('web-7')?.lane.kind, 'on_tap');
+  };
+
   it('is due the label and the Brewery issue, and no assignee', () => {
     const effects = due();
     assert.ok(effects.includes('claim.label'), effects.join());
@@ -300,4 +403,33 @@ describe('a claimed pull request as the driver applies its effects', () => {
       assert.deepStrictEqual(notices, []);
     });
   }
+
+  it('is due the release once the batch is on tap with the pull request open, and not the marks', () => {
+    putOnTap();
+    const effects = due();
+    assert.ok(effects.includes('release.label'), effects.join());
+    assert.ok(effects.includes('release.ref'), effects.join());
+    assert.ok(!effects.includes('claim.label'), effects.join());
+  });
+
+  it('takes the label off, closes its Brewery issue with a comment and frees the claim ref once the batch is on tap, the pull request still open', async () => {
+    const driver = await open();
+    await driver.tick();
+    const [order] = github.opened(alice.brewery);
+    assert.ok(order !== undefined);
+    assert.deepStrictEqual(github.issue(repo, 7).labels, [claimLabel]);
+    assert.equal(github.refs.has(`${repo}#7`), true);
+    putOnTap();
+    await driver.tick();
+    assert.deepStrictEqual(github.issue(repo, 7).labels, []);
+    assert.equal(github.refs.has(`${repo}#7`), false);
+    assert.equal(github.issue(alice.brewery, order.number).state, 'closed');
+    const { comments } = github.issue(alice.brewery, order.number);
+    assert.equal(comments.length, 1);
+    assert.match(comments[0]?.body ?? '', /on tap/);
+    assert.match(comments[0]?.body ?? '', /foedrum pr/);
+    // The pull request is its author's: the release writes nothing on it.
+    assert.deepStrictEqual(github.issue(repo, 7).comments, []);
+    assert.deepStrictEqual(notices, []);
+  });
 });

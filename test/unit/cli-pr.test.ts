@@ -16,7 +16,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
@@ -295,6 +295,68 @@ describe('foedrum pr: claim a pull request and order it', () => {
       assert.equal(lastId(), before);
       assert.equal(github.refs.size, 0);
       assert.equal(reached(), 0);
+    });
+  });
+
+  describe('a pull request whose batch is on tap with the pull request still open', () => {
+    // web-7 was claimed at HEAD, its Brewery issue 40 opened, and its review is on tap: the claim is
+    // released then, whatever the pull request is, so the author's next head can be ordered.
+    const release = ['release.label', 'release.order_comment', 'release.order', 'release.ref'];
+    let log: ReturnType<typeof createCommandLog>;
+    const applied = (effect: string, result: unknown = null): void => {
+      const key = effectKey.encode({ batchId: 'web-7', effect });
+      assert.equal(
+        log.issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result }) }, t0)
+          .kind,
+        'accepted',
+      );
+    };
+
+    beforeEach(() => {
+      store.withTransaction((tx) => {
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'web-7',
+            order: { issue: 7, repo: 'acme/web' },
+            routeBy: iso(60),
+            claimedPullRequest: claimOrigin(HEAD),
+          }),
+        );
+        tx.append(recipeChosenBy.label({ batchId: 'web-7', recipe: 'guest-tasting', reason: 'r' }));
+        tx.append(eventBuilders['step.scheduled']({ batchId: 'web-7', stepId: 'plan' }));
+        tx.append(eventBuilders['step.started']({ batchId: 'web-7', stepId: 'plan' }));
+        tx.append(eventBuilders['step.finished']({ batchId: 'web-7', stepId: 'plan' }));
+        tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [] }));
+      });
+      log = createCommandLog({ store, recipes });
+      assert.equal(log.state().batches.get('web-7')?.lane.kind, 'on_tap');
+      applied('claim.label');
+      applied('order.issue', 40);
+      pulls.set('acme/web#7', { ...open, head: MOVED });
+    });
+
+    it('refuses while the release of its claim is still due, claiming nothing', async () => {
+      const before = lastId();
+      refusedWith(await run(['pr', 'web#7']), /release of the claim/, /still due/);
+      leftNothing(before);
+    });
+
+    it('refuses until the last effect of the release, the claim ref, is applied', async () => {
+      for (const effect of release.slice(0, -1)) applied(effect);
+      const before = lastId();
+      refusedWith(await run(['pr', 'web#7']), /release of the claim/, /still due/);
+      leftNothing(before);
+    });
+
+    it('orders it again as <alias>-<n>-<k> at the head it has now once the release is applied', async () => {
+      for (const effect of release) applied(effect);
+      assert.deepStrictEqual(await run(['pr', 'web#7']), ok(`web#7 ${ordered}\n`));
+      const event = last();
+      assert.deepStrictEqual(
+        event?.type === 'batch.ordered' && [event.batchId, event.claimedPullRequest],
+        ['web-7-2', claimOrigin(MOVED)],
+      );
+      assert.deepStrictEqual([...github.refs.keys()], ['acme/web#7']);
     });
   });
 });

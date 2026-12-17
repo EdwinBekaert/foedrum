@@ -1,5 +1,6 @@
-// The intake records how the pull request a batch claimed (`foedrum pr`) ends, whatever lane the
-// batch is in: its claim waits for that record. A fake tracker and recorded events; no network.
+// The intake records how the pull request a batch claimed (`foedrum pr`) ends, in every lane but
+// on tap (whose claim is released already) and cancelled: its claim waits for that record. A fake
+// tracker and recorded events; no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -10,7 +11,7 @@ import type { PullRequestState } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -55,6 +56,18 @@ describe('the intake records the end of a claimed pull request', () => {
       tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7', order, routeBy, ...more }));
     });
     log = createCommandLog({ store, recipes });
+  };
+  /** web-7 brewed its plan and is on tap, with the pull requests `listed` of its own. */
+  const putOnTap = (listed: string[] = []): void => {
+    store.withTransaction((tx) => {
+      tx.append(recipeChosenBy.label({ batchId: 'web-7', recipe: 'pint', reason: 'r' }));
+      tx.append(eventBuilders['step.scheduled']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['step.started']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['step.finished']({ batchId: 'web-7', stepId: 'plan' }));
+      tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: listed }));
+    });
+    log = createCommandLog({ store, recipes });
+    assert.equal(log.state().batches.get('web-7')?.lane.kind, 'on_tap');
   };
   const poll = () =>
     createIntake({
@@ -137,6 +150,41 @@ describe('the intake records the end of a claimed pull request', () => {
     );
     answer = 'closed';
     await poll();
+    assert.equal(ends().length, 1);
+  });
+
+  it('reads the pull request it claimed until the batch is on tap, and no more once it is', async () => {
+    ordered({ claimedPullRequest });
+    await poll();
+    assert.deepStrictEqual(asked, [url]);
+    putOnTap();
+    answer = 'merged';
+    await poll();
+    // The claim is released at once on tap: the pull request's end would end nothing.
+    assert.deepStrictEqual(asked, [url]);
+    assert.deepStrictEqual(ends(), []);
+  });
+
+  it("reads only the pull requests in the lane of a claimed pull request's batch on tap, not the one it claimed", async () => {
+    const own = 'https://github.com/acme/web/pull/8';
+    ordered({ claimedPullRequest });
+    putOnTap([own]);
+    answer = 'closed';
+    await poll();
+    assert.deepStrictEqual(asked, [own]);
+    assert.deepStrictEqual(
+      ends().map((event) => event.type === 'pull_request.ended' && event.pullRequest),
+      [own],
+    );
+  });
+
+  it('regression: the batch of a claimed issue on tap reads the pull requests of its lane', async () => {
+    const own = 'https://github.com/acme/web/pull/8';
+    ordered();
+    putOnTap([own]);
+    answer = 'merged';
+    await poll();
+    assert.deepStrictEqual(asked, [own]);
     assert.equal(ends().length, 1);
   });
 
