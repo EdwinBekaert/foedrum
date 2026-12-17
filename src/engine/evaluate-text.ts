@@ -7,6 +7,7 @@ import { isText } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { oneLine } from './stuck-text.ts';
 import type { BreweryIssue, SubIssues } from './sub-issues.ts';
 
 /** One text file of the batch's change: as the base has it, and as the batch changed it. */
@@ -90,7 +91,6 @@ const BODY_MAX = 60_000;
 const MIN_SHOWN = 400;
 const CUT = '*The text is cut: it is too long for an issue. The batch’s commits keep all of it.*';
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const clean = (text: string): string => withoutSecrets(text, '', () => false);
 
 const named = (files: readonly string[]): string => {
@@ -227,12 +227,8 @@ export const evaluateText = async (
   const { issues, restore, log, now } = deps;
   const { original, marker, changes, wait } = input;
   const found = await issues.findIssue(marker, signal);
-  const issue =
-    found ??
-    (await (async () => {
-      const { title, body, labels } = evaluationOf(changes, original);
-      return issues.openIssue(title, `${body}\n\n${marker}`, labels, signal);
-    })());
+  const { title, body, labels } = evaluationOf(changes, original);
+  const issue = found ?? (await issues.openIssue(title, `${body}\n\n${marker}`, labels, signal));
   // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.
   log.issue(
     {
