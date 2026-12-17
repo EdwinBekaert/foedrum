@@ -9,7 +9,7 @@ Runs on the Brewery's machine that day (Claude Code 2.1.345) found that on a pro
 
 ## Decision
 - **The Tallyman asks for no `Skill` tool** (`defaults/brewers/tallyman.md`, `tools.allow`: `Read`, `Grep`, `Glob`, `Edit(audit.md)`), and its prompt does not name the skill. Its `version` is 2.
-- **Its prompt carries a checklist in Foedrum's own words:** dated prompt habits (capitals for emphasis, step-by-step scaffolds, role-play openers, the same rule said twice, examples far longer than their rule), references to files, commands or steps that no longer exist, checked with Glob or Grep, inside code blocks too, text that contradicts another changed file or the brewer files, recipes, lenses and pages it touches, and a keep list of what it must not flag. A finding is kept only once the Tallyman has read the line and it holds.
+- **Its prompt carries a checklist in Foedrum's own words:** dated prompt habits (capitals for emphasis, step-by-step scaffolds, role-play openers, the same rule said twice, examples far longer than their rule), references to files, commands or steps that no longer exist, checked with Glob or Grep, inside code blocks too, text that contradicts another changed file or the brewer files, recipes, lenses and pages it touches, a description of a tool, command or script that is vague, wrong about what it does or names a parameter or flag it does not take, checked against its code or docs, and a keep list of what it must not flag. A finding is kept only once the Tallyman has read the line and it holds.
 - **The runner keeps `--disable-slash-commands`** and the init check stays as it is.
 
 ## Consequences
