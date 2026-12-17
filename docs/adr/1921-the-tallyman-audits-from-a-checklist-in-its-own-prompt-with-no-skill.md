@@ -14,7 +14,7 @@ Runs on the Brewery's machine that day (Claude Code 2.1.345) found that on a pro
 
 ## Consequences
 - The `audit` step runs on any agent that gives `Read`, `Grep`, `Glob` and the edit tool, not only on Claude Code.
-- No test runs the audit with a real model (ADR 1669); the comparison of the old questions, the checklist and the skill on a harder test file, and a real split-batch run whose `audit` passes, are run by a person on the Brewery's machine and shown in the pull request of Brewery #381.
+- No test runs the audit with a real model (ADR 1669); the comparison of the old questions, the checklist and the skill on a harder test file, and a real split-batch run whose `audit` passes, are run by a person on the Brewery's machine and shown in its pull request (#1923).
 - An existing Brewery need do nothing: a Brewery file named `tallyman.md` replaces the default and keeps whatever tools it asks for.
 
 ## Alternatives considered
