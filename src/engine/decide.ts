@@ -529,12 +529,12 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     // No step yet to skip, answer or rewind to: route it again, choose a recipe, or cancel it.
     case 'routing':
       return ['retry', 'recipe', 'cancel'];
-    // The one question: continue with the issue as it is, or stop (or skip, for a proof).
-    // The one question of a secret in the issue: continue, keep or stop.
     // A moved head asks nothing: only the pull request ordered again, after a cancel, is at the
     // head a person approves.
     case 'head_moved':
       return ['cancel'];
+    // The one question: continue with the issue as it is, or stop (or skip, for a proof).
+    // The one question of a secret in the issue: continue, keep or stop.
     // The one question of a refused push: stop, or cancel.
     case 'order_changed':
     case 'proof_changed':
