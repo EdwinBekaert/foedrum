@@ -41,7 +41,7 @@ export type PullRequestHeadCheck = (
 ) => Promise<HeadMoved | undefined>;
 
 export interface PullRequestHeadCheckOptions {
-  reads: Pick<PullRequestReads, 'read'>;
+  reads: PullRequestReads;
 }
 
 /**

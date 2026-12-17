@@ -469,25 +469,20 @@ export const claimEffectsDue = (
     if (earlier === undefined || earlier.gone === true) {
       const target = `${repo}#${issue}`;
       ordering.push(
-        due(
-          orderEffects.open,
-          claimedPullRequest === undefined
+        due(orderEffects.open, {
+          kind: 'open_order',
+          repo,
+          issue,
+          brewery,
+          ...(claimedPullRequest === undefined
             ? {
-                kind: 'open_order',
-                repo,
-                issue,
-                brewery,
                 body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}, unless a plan splits the order into sub-orders, whose pull requests close nothing there.`,
               }
             : {
-                kind: 'open_order',
-                repo,
-                issue,
-                brewery,
                 title: `Pull request ${target}`,
                 body: `The order of the pull request ${target}, which this Brewery claimed at its head ${claimedPullRequest.head}. Its batches brew here, and stop when the head moves.`,
-              },
-        ),
+              }),
+        }),
       );
     }
     const label = due('claim.label', { kind: 'add_label', repo, issue, label: claimLabel });
