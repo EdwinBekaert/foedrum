@@ -1,4 +1,4 @@
-// The user a command that changes state records (ADR 0044): the account's name, or the
+// The user a command that changes state records: the account's name, or the
 // environment's when the account has none (a container's arbitrary uid on Linux).
 
 import assert from 'node:assert/strict';

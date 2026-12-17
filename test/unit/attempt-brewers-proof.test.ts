@@ -1,4 +1,4 @@
-// What the driver asks about a prove attempt's brewer (ADR 1192g): the brewer of the attempt it
+// What the driver asks about a prove attempt's brewer: the brewer of the attempt it
 // proves, whose guards, retry mode and survey it keeps, never its own step's, which has none.
 
 import assert from 'node:assert/strict';

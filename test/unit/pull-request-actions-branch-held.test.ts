@@ -1,4 +1,4 @@
-// Who holds a bottle branch an earlier batch's name left (ADR 0507): the first push asks for the
+// Who holds a bottle branch an earlier batch's name left: the first push asks for the
 // pull requests of any author, and only the newest of them says whether the tip is an ended
 // batch's; the open effect's find asks for the Brewery's own only.
 

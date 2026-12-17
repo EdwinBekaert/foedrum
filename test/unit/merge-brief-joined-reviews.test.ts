@@ -1,5 +1,5 @@
 // The merge brief's "Changed since" line of a review round names the reviews its retry took on
-// beside the review that sent the round back (ADR 0534): the command log is the real one on a store
+// beside the review that sent the round back: the command log is the real one on a store
 // in memory, a batch brews through a fake recipe to On tap, and a fake code host takes the comment.
 
 import assert from 'node:assert/strict';

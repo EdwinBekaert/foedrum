@@ -1,4 +1,4 @@
-// A driver's repeat setting reaches the list it asks once its proofs ended (ADR 1192h): the proof
+// A driver's repeat setting reaches the list it asks once its proofs ended: the proof
 // the driver ran marks its rule, and a single run is said to be luck at a setting of 1.
 
 import assert from 'node:assert/strict';

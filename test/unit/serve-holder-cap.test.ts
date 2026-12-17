@@ -1,4 +1,4 @@
-// What serve hands its driver lock for `foedrum status` (ADR 1399): the cap on check steps it
+// What serve hands its driver lock for `foedrum status`: the cap on check steps it
 // read at its start, which the holder file records. An in-memory store and a fake lock.
 
 import assert from 'node:assert/strict';

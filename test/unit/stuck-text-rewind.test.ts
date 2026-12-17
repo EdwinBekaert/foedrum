@@ -1,4 +1,4 @@
-// The rewind line of a stop, and the end of the options in the status comment (ADR 0467): a stop
+// The rewind line of a stop, and the end of the options in the status comment: a stop
 // that records the repository and the full commit of a pull request's head fills them in, the others
 // leave a person to name them, and the comment ends the option list before the line that Foedrum
 // cannot tell, so GitHub does not read that line as part of the last option.

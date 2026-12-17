@@ -1,4 +1,4 @@
-// What a pull request's comment says of the rounds a conflict and a failure get (ADR 1402).
+// What a pull request's comment says of the rounds a conflict and a failure get.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

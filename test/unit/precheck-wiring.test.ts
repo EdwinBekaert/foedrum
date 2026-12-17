@@ -1,4 +1,4 @@
-// The gate's wiring in scripts/precheck.ts (ADR 0252, ADR 0021): runHook hands the policies ten
+// The gate's wiring in scripts/precheck.ts: runHook hands the policies ten
 // real dependencies, and runHookWhenMain the script's input, output and exit code. The processes
 // are fakes that record their calls; the files are a project of the test's own, so a dependency
 // dropped or swapped there lets a push through that a test below refuses.

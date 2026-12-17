@@ -1,4 +1,4 @@
-// An attempt's receipt as a person reads it (ADR 0181): one line per attempt, a batch's
+// An attempt's receipt as a person reads it: one line per attempt, a batch's
 // total, in the status comment and in `foedrum status`. Plain folded batches, no process.
 
 import assert from 'node:assert/strict';

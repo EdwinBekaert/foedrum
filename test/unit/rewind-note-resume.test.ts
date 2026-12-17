@@ -1,5 +1,5 @@
-// The attempt a resume schedules in place of the one a rewind scheduled keeps the rewind's note
-// (ADR 0481): a continue after the issue changed, and the retry or answer of a
+// The attempt a resume schedules in place of the one a rewind scheduled keeps the rewind's note:
+// a continue after the issue changed, and the retry or answer of a
 // sibling in a parallel group. The decider runs on the folded events and the note is read from the
 // batch they fold to, so each test holds however the new attempt is marked as the rewind's round.
 

@@ -1,4 +1,4 @@
-// What a brewer's own test run does around its tests (ADR 1788): waits for a check slot of the
+// What a brewer's own test run does around its tests: waits for a check slot of the
 // Brewery's cap and holds one, from the folder and the owner the engine gave its session; goes on
 // without a slot, and says so, where it cannot read the Brewery. Real files in a temp directory and
 // a clock that only the wait moves; no process starts.

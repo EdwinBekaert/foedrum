@@ -1,6 +1,6 @@
 // A house-yeast rule was learned from earlier reviews and can be wrong or out of date, so the
 // default Taster reports the rule itself as a finding, with its id, instead of holding a change
-// to it (ADR 0437). Read from the shipped Taster's file.
+// to it. Read from the shipped Taster's file.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

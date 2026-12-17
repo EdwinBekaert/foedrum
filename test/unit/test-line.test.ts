@@ -1,4 +1,4 @@
-// What a Brewery's test line saves, read from the line alone (ADR 0376): each runner's line that
+// What a Brewery's test line saves, read from the line alone: each runner's line that
 // saves a report already, coverage that is there already, quotes, and lines of two commands.
 
 import assert from 'node:assert/strict';

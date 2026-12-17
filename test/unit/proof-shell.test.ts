@@ -1,4 +1,4 @@
-// The shell of the Lab tech's proof branch (ADR 1879) beyond what a write does: how its worktree is
+// The shell of the Lab tech's proof branch beyond what a write does: how its worktree is
 // opened, what rack deletes from it, how a Lab tech's files are read from the attempt's worktree
 // before they are written, and how the driver's wiring puts these together. Played on a fake git
 // and folders in the checkout: no git starts.

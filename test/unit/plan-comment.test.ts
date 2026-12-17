@@ -1,4 +1,4 @@
-// The plan comment of an order (ADR 0233): its text rendered from a plan alone, and its revisions
+// The plan comment of an order: its text rendered from a plan alone, and its revisions
 // applied through the ledger by a driver, with a fake of the comments host.
 
 import assert from 'node:assert/strict';
@@ -647,7 +647,7 @@ describe('renderPlan (ADR 0233)', () => {
   });
 
   // Each digest is read from the text renderPlan writes now: a change to that text changes the
-  // digests, and each plan comment is rendered again at its next revision (ADR 0361).
+  // digests, and each plan comment is rendered again at its next revision.
   describe("its text's digest, as before (#862)", () => {
     const approval = {
       stepId: 'plan',

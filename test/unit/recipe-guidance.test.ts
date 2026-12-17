@@ -1,4 +1,4 @@
-// A recipe's guidance (ADR 0375): what it does is its description; when to choose it, when not,
+// A recipe's guidance: what it does is its description; when to choose it, when not,
 // and how it is best used are its guidance, which every recipe offered as a choice carries and
 // the models that choose a recipe read in their recipes input. Pure: no process starts.
 

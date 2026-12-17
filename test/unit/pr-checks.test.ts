@@ -1,4 +1,4 @@
-// The checks GitHub runs on an open pull request's head (ADR 0213): a fake reader answers the head
+// The checks GitHub runs on an open pull request's head: a fake reader answers the head
 // and its checks, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';

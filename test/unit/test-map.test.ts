@@ -1,4 +1,4 @@
-// The test map (ADR 0274): its schema read from JSONC, where it is kept, the effective map of a
+// The test map: its schema read from JSONC, where it is kept, the effective map of a
 // step, and the report paths it names in a worktree.
 
 import assert from 'node:assert/strict';

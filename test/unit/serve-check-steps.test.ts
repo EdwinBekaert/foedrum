@@ -1,4 +1,4 @@
-// A recipe's check steps through `foedrum serve` (ADR 0069): the check runs in the task tree and a
+// A recipe's check steps through `foedrum serve`: the check runs in the task tree and a
 // failing one sends the batch back. An in-memory store, fake worktrees, a fake GitHub and a fake
 // check command.
 

@@ -1,5 +1,5 @@
 // A later round's push the remote refused, or a push that found the branch held, left the pull
-// request's head where it was: the merge brief on that head is not outdated (ADR 0507).
+// request's head where it was: the merge brief on that head is not outdated.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

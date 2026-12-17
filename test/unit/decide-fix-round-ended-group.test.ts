@@ -1,5 +1,5 @@
 // A parallel group whose children are cancelled or finish after the fix round's pull request ended:
-// the action is scheduled once, when the last of them has ended (ADR 1690).
+// the action is scheduled once, when the last of them has ended.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

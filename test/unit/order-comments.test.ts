@@ -1,4 +1,4 @@
-// The maintainers' comments an order holds (ADR 0333): which of an issue's comments count, Foedrum's
+// The maintainers' comments an order holds: which of an issue's comments count, Foedrum's
 // own among them, in what order across the target and Brewery issues, and how a read that fails ends.
 // From synthetic answers through a fake `fetch`; no network.
 

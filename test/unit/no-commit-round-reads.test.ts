@@ -1,4 +1,4 @@
-// The two reads that let a Cellarman's `done` with no commit succeed (ADR 1469): whether his round
+// The two reads that let a Cellarman's `done` with no commit succeed: whether his round
 // comes right after a Gauger round that committed, and whether it was sent
 // back for the first failure of a check on its tree. Each guard of the two has a case that only it
 // rejects. The limits are the plan's real ones on the default deep-brew recipe.

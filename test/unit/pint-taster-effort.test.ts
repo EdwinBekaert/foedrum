@@ -1,6 +1,6 @@
 // Pint's correctness, acceptance and security Tasters run at high effort, and without the default
-// Taster's read of the instruction file; design conformance asks for the rules through its lens
-// (ADR 0352). A step's effort overrides its brewer's as its model does. Planned with
+// Taster's read of the instruction file; design conformance asks for the rules through its lens.
+// A step's effort overrides its brewer's as its model does. Planned with
 // createAttemptPlans.
 
 import assert from 'node:assert/strict';

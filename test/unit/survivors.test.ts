@@ -1,4 +1,4 @@
-// The mutants Brett left unjudged as the status comment and the merge brief name them (ADR 0531).
+// The mutants Brett left unjudged as the status comment and the merge brief name them.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1644,7 +1644,7 @@ describe('openStateBranch with a fake git', () => {
 });
 
 // Two machines over one origin, each a replay of what git answered it once (test/fixtures/git/
-// state-branch/, ADR 1470): what one machine's flushes commit, the other's start checks out and
+// state-branch/): what one machine's flushes commit, the other's start checks out and
 // reads, through git's own output, not files written by hand. No process starts.
 describe("the state branch on git's recorded answers, two machines over one origin", () => {
   const nextFolder = suiteFolders('recorded-state-branch');

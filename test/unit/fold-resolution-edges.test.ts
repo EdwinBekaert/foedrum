@@ -1,4 +1,4 @@
-// Where a stop's resolution is a person's approval, or has no step to be judged by (ADR 1308b): a
+// Where a stop's resolution is a person's approval, or has no step to be judged by: a
 // resolution that goes to no step, a stop with no step, and a stop still open when a step succeeds.
 
 import assert from 'node:assert/strict';

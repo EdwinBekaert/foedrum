@@ -1,4 +1,4 @@
-// The program a test line runs, read as its first word (ADR 1507).
+// The program a test line runs, read as its first word.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

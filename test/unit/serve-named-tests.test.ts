@@ -1,5 +1,5 @@
-// A test the Gauger names that the test run never reports, through `foedrum serve` on the fake host
-// (ADR 0342): a recipe's Gauger, red proof, Cellarman and green check, a fake test command that
+// A test the Gauger names that the test run never reports, through `foedrum serve` on the fake host:
+// a recipe's Gauger, red proof, Cellarman and green check, a fake test command that
 // writes a TAP report, and a fake GitHub.
 
 import assert from 'node:assert/strict';

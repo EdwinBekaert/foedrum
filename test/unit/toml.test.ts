@@ -1,4 +1,4 @@
-// The TOML statements the Cargo reader reads (ADR 0320): each key with its table's path, what a
+// The TOML statements the Cargo reader reads: each key with its table's path, what a
 // reader of a few tables must get past, and what it refuses.
 
 import assert from 'node:assert/strict';

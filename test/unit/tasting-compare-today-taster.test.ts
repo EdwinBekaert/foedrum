@@ -1,5 +1,5 @@
 // The `today` setup's pinned Taster text asks for the confidence the finding schema requires
-// (#817, ADR 0817).
+// (#817).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

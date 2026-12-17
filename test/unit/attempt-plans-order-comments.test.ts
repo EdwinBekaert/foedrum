@@ -107,7 +107,7 @@ const startOf = (batchId: string, n = 1) => ({
   limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
 });
 
-/** What a plan records of its brewer's reading (ADR 1192a): a test fails when it records none. */
+/** What a plan records of its brewer's reading: a test fails when it records none. */
 interface Read {
   brewer: string;
   inputs: { name: string; digest: string }[];

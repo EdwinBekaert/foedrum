@@ -1,4 +1,4 @@
-// The step a Stuck batch's skip goes on to, as `decide` records it in every `blocked` stop (ADR 1682),
+// The step a Stuck batch's skip goes on to, as `decide` records it in every `blocked` stop,
 // played on a fake recipe: the stop of a Cellarman round that a Taster group's findings sent, one a
 // route's divergence made, and one whose sender the recipe no longer has.
 

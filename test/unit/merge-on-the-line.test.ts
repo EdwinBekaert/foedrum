@@ -1,4 +1,4 @@
-// Git's answer whether a commit is on the line to a head (ADR 0452): `isAncestorIn` reads exit 0
+// Git's answer whether a commit is on the line to a head: `isAncestorIn` reads exit 0
 // and 1 and refuses any other end; the red tests read the map at the base merged on the line to the
 // attempt's branch, else where the batch started; and an attempt plan that must ask git for a
 // merge says so when it has none.

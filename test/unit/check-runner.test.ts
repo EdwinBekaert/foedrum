@@ -399,7 +399,7 @@ describe('createCheckRunner', () => {
     });
 
     // Brewery 325-1's green #6: the base main's tip held, beside where the change starts, so the
-    // selection leaves out the files only main changed since the passing green (ADR 1834).
+    // selection leaves out the files only main changed since the passing green.
     describe('with the base the tip holds as {merged}', () => {
       const withMerged = {
         ...repository,

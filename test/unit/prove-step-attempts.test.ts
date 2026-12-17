@@ -1,4 +1,4 @@
-// The prove attempts of a step run side by side (ADR 1192e): admission, deadlines and a retry reach
+// The prove attempts of a step run side by side: admission, deadlines and a retry reach
 // each of them, not only the step's latest attempt; a prove step whose `when` is false schedules
 // none, and no rewind goes to one. Folded events, admit, decide and planTick; no process starts.
 

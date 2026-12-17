@@ -1,4 +1,4 @@
-// `foedrum serve`'s live line on a terminal (ADR 0427), through runServe. serve's shell of
+// `foedrum serve`'s live line on a terminal, through runServe. serve's shell of
 // serve.test.ts over a fake screen and a virtual clock, with a runner whose attempts hang so that a
 // batch is driven for as long as the test looks.
 

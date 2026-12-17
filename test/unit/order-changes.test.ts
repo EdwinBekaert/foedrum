@@ -1,5 +1,5 @@
-// An issue edited or commented on after its approving label asks the engineer whether to continue
-// (ADR 0368): the driver reads what changed on a claimed order's issue before each brewer attempt
+// An issue edited or commented on after its approving label asks the engineer whether to continue:
+// the driver reads what changed on a claimed order's issue before each brewer attempt
 // starts, and a change since the label, or since the engineer's latest "continue", parks the batch
 // Stuck with one question, answered with `foedrum answer`. An in-memory store, a runner the test
 // ends by hand, and a fake issue history; no GitHub.

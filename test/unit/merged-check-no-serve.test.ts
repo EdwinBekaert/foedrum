@@ -1,5 +1,5 @@
 // The `waits` record of a merged tree's check holds a queue place only while serve holds the
-// Brewery (#1753, ADR 0539): the record a stopped serve left holds back no check of a `foedrum
+// Brewery (#1753): the record a stopped serve left holds back no check of a `foedrum
 // brew`. `starts` is what the reader of the slots asks of a driver: whether it would start the
 // scheduled attempt, which for the merged tree's check only a serve does. The state is folded from
 // events.

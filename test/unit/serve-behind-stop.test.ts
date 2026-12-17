@@ -1,4 +1,4 @@
-// A stop of serve reaches the fetch it makes at its start (ADR 1376): runServe gives its stop signal
+// A stop of serve reaches the fetch it makes at its start: runServe gives its stop signal
 // to the shell's `behind`, the shell to git, and a fetch the stop ended says nothing. A fake git and
 // a fake shell answer.
 

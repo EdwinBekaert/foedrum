@@ -1,4 +1,4 @@
-// What `foedrum serve` needs to know, read from the Brewery's checkout and this machine (ADR 0063):
+// What `foedrum serve` needs to know, read from the Brewery's checkout and this machine:
 // pure, over the files' text, the environment and doctor's diagnosis.
 
 import assert from 'node:assert/strict';

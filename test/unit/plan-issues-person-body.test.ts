@@ -1,4 +1,4 @@
-// The text of the issue a person's entry opens as (ADR 1266): it says it is for a person and why,
+// The text of the issue a person's entry opens as: it says it is for a person and why,
 // and names no recipe and no ADR id, which only a brewed sub-order has. Pure: the body is built from
 // the batch and the plan's entry.
 

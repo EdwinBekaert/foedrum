@@ -1,5 +1,5 @@
-// What the pull request's one line counts of a batch whose receipt did not measure its time
-// (ADR 0451): a session without a duration adds nothing to the brewers' time, and the rest still
+// What the pull request's one line counts of a batch whose receipt did not measure its time:
+// a session without a duration adds nothing to the brewers' time, and the rest still
 // counts.
 
 import assert from 'node:assert/strict';

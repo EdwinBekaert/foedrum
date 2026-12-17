@@ -1,5 +1,5 @@
 // The edges of a conflict that goes to the Blender: a person's retry of a pull request Stuck on
-// its conflict, and a recipe with a conflict route and no pull request step (ADR 1402).
+// its conflict, and a recipe with a conflict route and no pull request step.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

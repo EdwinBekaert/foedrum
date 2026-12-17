@@ -1,4 +1,4 @@
-// Repitch (ADR 0908g): a person's own recipe for the Brewery's lessons. It waits at a human gate,
+// Repitch: a person's own recipe for the Brewery's lessons. It waits at a human gate,
 // then one read-only cropper step reads what the batches handed over and proposes ways-of-working
 // rules and guidance changes, which the person accepts by number; then the writeLearnings action
 // writes what they accepted. These pin the recipe's shape, the cropper's access and the words of its

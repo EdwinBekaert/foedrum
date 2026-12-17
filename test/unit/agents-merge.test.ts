@@ -1,6 +1,6 @@
 // How serve merges the agents of the Brewery's models.jsonc over Foedrum's of the same name beyond
 // what the setup's own tests show: the settings an agent's default has, and the `$schema` key of a
-// file (ADR 1597).
+// file.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

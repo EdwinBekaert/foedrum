@@ -133,7 +133,7 @@ const HEAD = {
 
 /** An event as a run's store holds it. */
 const stored = (event: Event) => ({ event });
-/** The fields of `stepId`'s attempt `attempt` in the run's batch (ADR 1249m). */
+/** The fields of `stepId`'s attempt `attempt` in the run's batch. */
 const ref = (stepId: string, attempt: number) => ({
   at: '2026-10-15T12:00:00.000Z',
   batchId: '1-1',

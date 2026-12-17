@@ -1,4 +1,4 @@
-// How withoutAfterFinally reads a file's text (ADR 1696): the `finally` of a `try` that never
+// How withoutAfterFinally reads a file's text: the `finally` of a `try` that never
 // completes is found past comments, strings, templates and regular expressions, and nowhere else.
 
 import assert from 'node:assert/strict';

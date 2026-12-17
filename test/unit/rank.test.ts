@@ -1,4 +1,4 @@
-// Ranks (ADR 0208): the intake orders and claims its queue by arrival across the Brewery and its
+// Ranks: the intake orders and claims its queue by arrival across the Brewery and its
 // target repositories, unless a person moved an order with `foedrum rank`. A fake tracker and a
 // fake GitHub, no network.
 

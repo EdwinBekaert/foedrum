@@ -1,5 +1,5 @@
 // What a recipe may not say about its Blender step and its conflict routes, and the pull request's
-// route of a recipe with only a conflict route (ADR 1402).
+// route of a recipe with only a conflict route.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

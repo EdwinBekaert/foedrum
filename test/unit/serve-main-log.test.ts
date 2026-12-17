@@ -1,4 +1,4 @@
-// `foedrum serve`'s wiring of its log file (ADR 1666): every lasting line it prints, on a terminal
+// `foedrum serve`'s wiring of its log file: every lasting line it prints, on a terminal
 // or not, is appended to the checkout's `.foedrum/serve-log/`, and the live line never is. A fake
 // host and a fake `run` stand for the process and the Cellar: nothing starts.
 

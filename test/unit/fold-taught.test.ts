@@ -1,4 +1,4 @@
-// What the fold keeps of a person's answers and commands for the `learnings` input (ADR 0908d), and
+// What the fold keeps of a person's answers and commands for the `learnings` input, and
 // what it leaves out: a choice no question waited for, a reminder of a stop, an answer to no list.
 
 import assert from 'node:assert/strict';

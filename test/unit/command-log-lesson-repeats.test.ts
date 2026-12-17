@@ -1,5 +1,5 @@
 // The repeat setting of a command log decides whether the list a person is asked once its proofs
-// ended is marked by them (ADR 1192h): every writer of the store gives it, so a proof ended by
+// ended is marked by them: every writer of the store gives it, so a proof ended by
 // another writer than the driver asks the same list.
 
 import assert from 'node:assert/strict';

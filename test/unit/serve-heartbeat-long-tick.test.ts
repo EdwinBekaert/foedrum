@@ -1,5 +1,5 @@
 // The heartbeat `foedrum status` reads to tell a serve that runs from none is renewed while a long
-// tick runs (#1753, ADR 1376), through runServe. serve's shell of serve.test.ts over a virtual clock,
+// tick runs (#1753), through runServe. serve's shell of serve.test.ts over a virtual clock,
 // where the cleanup of the ended batch takes as long as the test says; the shell's `timer` is the
 // wait of the timers beside the loop, apart from `wait`, the pause between ticks.
 

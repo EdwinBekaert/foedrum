@@ -1,5 +1,5 @@
 // What `foedrum serve`'s live line says while the driver spends time inside a tick (#1661), as
-// `foedrum brew`'s does (ADR 0427): the effect it applies, the cleanup of an ended batch. serve's
+// `foedrum brew`'s does: the effect it applies, the cleanup of an ended batch. serve's
 // shell of serve.test.ts over a fake screen and a virtual clock; no process starts.
 
 import assert from 'node:assert/strict';

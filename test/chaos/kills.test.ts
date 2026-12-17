@@ -167,7 +167,7 @@ describe('chaos runs', () => {
             }
           }
           // An attempt lost to a stopped driver at or after its own deadline: the stop outlasted
-          // it, and the loss came before the deadline could make the batch Stuck (ADR 1613).
+          // it, and the loss came before the deadline could make the batch Stuck.
           const deadlineAt = engine
             .state()
             .batches.get(batchId)

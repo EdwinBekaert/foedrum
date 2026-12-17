@@ -1,4 +1,4 @@
-// The test files the red proof's files-only run names (ADR 0512): a file whose name marks a test,
+// The test files the red proof's files-only run names: a file whose name marks a test,
 // in a module's test area, that is no kind's, grouped by module.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Which attempts get the note of a rewind (ADR 0470, amended by ADR 1638): the attempt the rewind
+// Which attempts get the note of a rewind: the attempt the rewind
 // scheduled and every later attempt of that step, until a later rewind. Pure: the events are folded.
 
 import assert from 'node:assert/strict';

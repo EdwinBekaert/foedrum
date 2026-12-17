@@ -1,4 +1,4 @@
-// The round a rewind scheduled, and the attempts a resume schedules in its place (ADR 0481):
+// The round a rewind scheduled, and the attempts a resume schedules in its place:
 // `inRewindRound` walks back over the mark a resume's attempt carries, and the
 // decider marks only an attempt scheduled in place of one in that round.
 

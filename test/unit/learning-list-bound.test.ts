@@ -1,4 +1,4 @@
-// How much of a proposal's evidence an option of a learning list shows (ADR 1688): the proposal
+// How much of a proposal's evidence an option of a learning list shows: the proposal
 // whole, then the first five distinct sources it cites, one evidence part each, then `and <k> more
 // sources`; each handover line of a part is cut at 160 characters before it is quoted, ending in
 // `…`, as the lines of a finding are. A source cited twice is one source. Folded events; no process

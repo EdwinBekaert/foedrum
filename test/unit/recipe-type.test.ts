@@ -1,4 +1,4 @@
-// A recipe's type (ADR 0365): `mash` chooses a recipe or makes a plan and builds nothing, `brew`
+// A recipe's type: `mash` chooses a recipe or makes a plan and builds nothing, `brew`
 // builds. Every recipe file has one, the defaults included; what a step is offered follows it, and
 // a plan's sub-orders run only with recipes of type brew.
 

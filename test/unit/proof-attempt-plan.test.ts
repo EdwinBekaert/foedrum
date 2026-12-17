@@ -1,4 +1,4 @@
-// The plan of a prove attempt (ADR 1192g): it runs the brewer of the attempt it proves, in its own
+// The plan of a prove attempt: it runs the brewer of the attempt it proves, in its own
 // worktree, with that attempt's inputs made again from the state branch and its comment mark, and
 // with the rules that attempt was given plus the proposal it proves, never the rules of the worktree.
 // The files, the order's text, its comments and git are fakes; no process starts.

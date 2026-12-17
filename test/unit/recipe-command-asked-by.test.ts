@@ -1,6 +1,6 @@
 // `foedrum recipe` at the stop of a step that chooses the recipe (#1756): the recipe it sets is
 // brewed by a person's choice, so the status comment lists that step first, as it does when the
-// person answers its question (ADR 0542). A stop of any other step has no recipe choice to keep.
+// person answers its question. A stop of any other step has no recipe choice to keep.
 // Played through `decide`, the fold and `renderStatus`.
 
 import assert from 'node:assert/strict';

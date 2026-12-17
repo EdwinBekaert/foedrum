@@ -1,4 +1,4 @@
-// A repository's afterRules (ADR 1190b): the command line foedrum.jsonc names runs in the worktree
+// A repository's afterRules: the command line foedrum.jsonc names runs in the worktree
 // it is given, as a repository's setup runs, and says on native Windows that no sandbox held it.
 // A fake process runner: no process starts.
 

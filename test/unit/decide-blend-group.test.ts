@@ -1,5 +1,5 @@
 // The steps after green run again after a Blender's round when they are a parallel group, and a
-// step between the Blender and green runs before green (ADR 1402).
+// step between the Blender and green runs before green.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// Whether a mutant's run killed it (ADR 0313): the leaf tests of the mutant's module, compared by
+// Whether a mutant's run killed it: the leaf tests of the mutant's module, compared by
 // name with the baseline's. Plain report data.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// The third limit on what the intake starts, beside the two of ADR 0217: two ready sub-orders whose
+// The third limit on what the intake starts, beside the two it had before: two ready sub-orders whose
 // `touches` overlap never run side by side. Recorded events and a fake listing, no network.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Whether a Brewery issue can be the one an opening claim makes (ADR 1381): created no earlier than
+// Whether a Brewery issue can be the one an opening claim makes: created no earlier than
 // the claim, give or take the difference of two clocks, and titled as the claim's target issue.
 
 import assert from 'node:assert/strict';

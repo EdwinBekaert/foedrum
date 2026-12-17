@@ -1,4 +1,4 @@
-// A loaded recipe with a Blender step, for tests of where its conflict routes go (ADR 1402).
+// A loaded recipe with a Blender step, for tests of where its conflict routes go.
 
 import assert from 'node:assert/strict';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';

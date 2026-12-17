@@ -1,4 +1,4 @@
-// The slot a brewer's own test run holds under the Brewery's cap on check steps (ADR 1788): the lock
+// The slot a brewer's own test run holds under the Brewery's cap on check steps: the lock
 // file it takes in the work root, and its wait for a free slot. Real lock files in a temp
 // directory; no process starts and no timer runs.
 

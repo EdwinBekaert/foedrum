@@ -1,4 +1,4 @@
-// `foedrum drop <issue>... "<why>"` through runCli (ADR 1570): it records through the command log
+// `foedrum drop <issue>... "<why>"` through runCli: it records through the command log
 // one event per sub-order named, or nothing when one is refused, and reads no pull request. An
 // in-memory store and a context that fails on any read of the code host, no network.
 

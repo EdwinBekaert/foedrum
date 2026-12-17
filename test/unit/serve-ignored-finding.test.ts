@@ -1,5 +1,5 @@
 // The login `foedrum serve` reads from gh reaches the `ignored by` line of the pull request
-// description and of the merge brief (ADR 0497), through runServe: a Taster's findings send the
+// description and of the merge brief, through runServe: a Taster's findings send the
 // batch back once and then stop it, a person ignores the open finding as a terminal user whose
 // computer name is not a login, and the pull request opens past it. serve's shell of
 // serve.test.ts, a fake GitHub and a runner that ends each attempt itself.

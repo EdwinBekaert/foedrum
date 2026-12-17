@@ -170,7 +170,7 @@ describe('affectedByChange', () => {
 });
 
 // Brewery 325-1's green #6: a green passed at `passed`, main was merged in at `merged`, bringing a
-// change to a file that reaches every test, and the batch then changed one src file (ADR 1834).
+// change to a file that reaches every test, and the batch then changed one src file.
 describe('affectedByChange from a passing green with a merge of main after it', () => {
   const passed = 'c'.repeat(40);
   const merged = 'd'.repeat(40);

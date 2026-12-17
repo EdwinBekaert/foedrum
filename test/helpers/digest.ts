@@ -1,4 +1,4 @@
-// The digest a brewer attempt records of a text it read (ADR 1192a).
+// The digest a brewer attempt records of a text it read.
 
 import { createHash } from 'node:crypto';
 

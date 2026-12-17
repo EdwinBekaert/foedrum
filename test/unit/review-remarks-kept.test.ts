@@ -1,4 +1,4 @@
-// What a review round keeps of its reviews once a later pass records none, or others (ADR 0432):
+// What a review round keeps of its reviews once a later pass records none, or others:
 // the route input, the reply and the Tasters' earlier rounds still read the remarks the round
 // judged, not the latest record of the pull request. Pure: events folded.
 

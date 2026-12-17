@@ -1,4 +1,4 @@
-// The screen of scripts/tasting-compare/harness.ts (ADR 0424): the live line a run the harness
+// The screen of scripts/tasting-compare/harness.ts: the live line a run the harness
 // brews shows as `foedrum brew` does, given by the same live terminal and the same rule, and the
 // lines of the harness that go over it. A fake stream records the calls: no terminal is touched.
 // The harness's runs brew whole through runBrew on the fakes: fake worktrees, a fake check exec, a

@@ -1,5 +1,5 @@
 // The step a findings route goes back to records a disposition for each finding, and a later
-// tasting round gets them (ADR 0191): the earlier rounds' findings, in the order the rounds
+// tasting round gets them: the earlier rounds' findings, in the order the rounds
 // ran, each with what the brewer the route brought back did with it, or open; and the engine's
 // fixed text says never to raise a disposed finding again as it was.
 

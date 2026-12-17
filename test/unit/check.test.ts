@@ -547,7 +547,7 @@ describe('runCheck with the test files a change reaches', () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
     assert.ok(written.startsWith('No test file reached by the change.\n'), written);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
   });
 
   it('runs every test file without coverage when the change reaches them all, saying why', async () => {
@@ -631,7 +631,7 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [8, 7, 6, 5, 4, 2, 0, 3, 1]);
+    const { written } = await check(allGreen(), [9, 8, 7, 6, 5, 4, 2, 0, 3, 1]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');
@@ -879,7 +879,7 @@ describe('runCheck', () => {
 });
 
 // CI's full run (`npm run check -- --all`) takes up to 300 s for the suite alone, and the run
-// alone of a file over the test budget comes on top (ADR 0089): its steps get a longer deadline,
+// alone of a file over the test budget comes on top: its steps get a longer deadline,
 // well inside the CI job's 20 minutes. A local run keeps 300 s.
 describe('the step deadline per mode (#1713)', () => {
   const ci = { ...env, CI: 'true' };

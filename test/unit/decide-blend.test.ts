@@ -1,5 +1,5 @@
 // A conflict goes to the recipe's Blender step instead of its fix step, at green's base merge and
-// on an open pull request, and the steps after green run again after it (ADR 1402).
+// on an open pull request, and the steps after green run again after it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

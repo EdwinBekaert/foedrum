@@ -1,4 +1,4 @@
-// The checkout's session rule check (ADR 1380): the rules folder is the one beside the scripts
+// The checkout's session rule check: the rules folder is the one beside the scripts
 // folder it is given, whatever the working folder, and the committed session files of this
 // repository are current. The compare is tested in house-yeast-session-rules-check.test.ts. The
 // second test reads this repository's real folders on purpose: it holds that the path joins reach

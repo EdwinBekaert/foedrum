@@ -1,4 +1,4 @@
-// The ready set (ADR 0211): the intake starts the sub-orders whose Brewery issues no open "blocked
+// The ready set: the intake starts the sub-orders whose Brewery issues no open "blocked
 // by" link holds and, for a `release` blocker of the plan, whose blocker was released after its
 // merge, at their order's rank and in their plan's order. Recorded `order.decomposed` and
 // `release.observed` events and a fake tracker, no network.

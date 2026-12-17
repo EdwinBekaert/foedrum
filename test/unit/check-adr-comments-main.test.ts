@@ -55,7 +55,7 @@ describe('node scripts/check-adr-comments.ts, its main', () => {
     );
     assert.deepEqual(named(out), [
       'biome-plugins/e.grit:1',
-      'defaults/recipes/d.jsonc:1',
+      'defaults/recipes/d.jsonc:2',
       'scripts/tools/b.sh:1',
       'src/engine/a.ts:2',
       'test/unit/c.test.ts:1',

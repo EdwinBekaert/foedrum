@@ -1,4 +1,4 @@
-// serveShell's measuring step (ADR 1770): the attempt it gives the check runner reads the checkout
+// serveShell's measuring step: the attempt it gives the check runner reads the checkout
 // Foedrum's code runs from, and starts the comparison's script through the process runner it is
 // given, never a sandboxed check's.
 

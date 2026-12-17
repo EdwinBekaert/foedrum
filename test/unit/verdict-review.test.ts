@@ -1,4 +1,4 @@
-// What the review of the verdict stop (ADR 1730) asked for: a close is refused while a pull request
+// What the review of the verdict stop asked for: a close is refused while a pull request
 // is open against the report, a brew takes a note only when a brewer is the step after, and an
 // evidence line that names a full commit hash reads on the report as its short one. Pure: no
 // process starts.

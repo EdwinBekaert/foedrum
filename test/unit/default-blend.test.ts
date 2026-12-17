@@ -1,5 +1,5 @@
 // The default Blender and its step in Pint and Deep-brew: one job, to conclude the merge in
-// progress with the fewest changed lines (ADR 1402).
+// progress with the fewest changed lines.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
