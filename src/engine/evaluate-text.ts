@@ -1,4 +1,4 @@
-// Evaluating the text of a mixed change (ADR 1896): a batch whose change holds text a model reads
+// Evaluating the text of a mixed change: a batch whose change holds text a model reads
 // and also code stops before its pull request and asks whether to evaluate that text, and whether
 // the order waits for the result. On `evaluate` the text goes off the batch's branch and into an
 // issue of the recipe split-batch, which is claimed before any other waiting issue.

@@ -12,6 +12,7 @@ import type { Question } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey, BodyResult, EffectKey, ScanFinding } from '../schemas/store.ts';
 import { MAX_REFUSED, MAX_SENSITIVE, PushResult } from '../schemas/store.ts';
 import { remoteBranch } from '../workspace/attempt-worktrees.ts';
+import { isAttemptRevision } from '../workspace/branch-restore-git.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
 import { partOfNamed } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
@@ -179,7 +180,7 @@ export interface PullRequestActionsOptions {
    */
   writerOf?: (recipe: string) => string | undefined;
   /**
-   * What a change of text a model reads and code is evaluated with (ADR 1896): without it the
+   * What a change of text a model reads and code is evaluated with: without it the
    * Brewery cannot take the text off a branch, so such a change is not stopped.
    */
   evaluation?: EvaluationHost;
@@ -241,7 +242,7 @@ type ActionEffect =
     }
   /** A later round's body, rendered again on the pull request at `url`. */
   | { kind: 'body'; url: string; from: BodyFrom }
-  /** The files of the change, which tell whether it holds text and code (ADR 1896). */
+  /** The files of the change, which tell whether it holds text and code. */
   | {
       kind: 'changes';
       repository: PullRequestRepository;
@@ -439,7 +440,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   };
 
   /**
-   * What the batch waits for before its first push (ADR 1896): the files of its change, a person's
+   * What the batch waits for before its first push: the files of its change, a person's
    * answer when the change holds text a model reads and code, the handover of that text, and with
    * the order waiting, the close of the evaluation issue.
    */
@@ -451,11 +452,14 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const { evaluation } = options;
     // The change starts where a diff Taster's does; none before a start.
     const start = batch.starts?.[repository.repo.toLowerCase()]?.commit;
-    // Only the first round's push carries the change, and a push in the ledger went on already.
+    // Only the first round's push carries the change, and a push in the ledger went on already. A
+    // task tree that is no attempt branch (a rewind's commit) has none to take the text off, so it
+    // is not asked.
     if (
       evaluation === undefined ||
       start === undefined ||
       round > 1 ||
+      !isAttemptRevision(revision) ||
       state.effects.has(effectKey.encode(pushed))
     ) {
       return { kind: 'go' };

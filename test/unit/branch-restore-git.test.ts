@@ -118,3 +118,48 @@ describe('putting files back as the base has them on an attempt branch', () => {
     assert.equal(named('commit-tree').length, 0);
   });
 });
+
+describe('the worktree that has the attempt branch checked out', () => {
+  const WORKTREE = '/attempts/12-1/implement/1';
+  const OTHER = '/attempts/12-1/implement/10';
+  const listing = (branches: Record<string, string>): string =>
+    Object.entries(branches)
+      .map(([path, branch]) => `worktree ${path}\0HEAD ${TIP}\0branch refs/heads/${branch}\0\0`)
+      .join('');
+
+  /** The restore over a fake git that lists `branches` as the checked out worktrees. */
+  const run = async (written: string, branches: Record<string, string>) => {
+    const { git } = fakeGit(written);
+    const seen: { cwd: string; args: readonly string[] }[] = [];
+    const recording: Git = async (cwd, args, options) => {
+      seen.push({ cwd, args });
+      if (args[0] === 'worktree') return { code: 0, stdout: listing(branches), stderr: '' };
+      return git(cwd, args, options);
+    };
+    await restore(recording)(REVISION, BASE, [KEPT], MESSAGE);
+    return seen;
+  };
+
+  it('is brought along to the new commit after the branch moves, so it is left clean', async () => {
+    const seen = await run(NEW_TREE, {
+      [OTHER]: 'foedrum/12-1/implement/10',
+      [WORKTREE]: 'foedrum/12-1/implement/1',
+    });
+    const moved = seen.findIndex(({ args }) => args[0] === 'update-ref');
+    const along = seen.findIndex(({ cwd }) => cwd === WORKTREE);
+    assert.ok(moved >= 0 && along > moved, JSON.stringify(seen));
+    assert.deepEqual(seen[along]?.args, ['read-tree', '-u', '-m', TIP, COMMIT]);
+    assert.deepEqual(
+      seen.filter(({ cwd }) => cwd === OTHER),
+      [],
+    );
+  });
+
+  it('is not touched when no worktree has the branch, or nothing was committed', async () => {
+    const elsewhere = await run(NEW_TREE, { [OTHER]: 'foedrum/12-1/implement/10' });
+    assert.ok(elsewhere.some(({ args }) => args[0] === 'update-ref'));
+    assert.ok(elsewhere.every(({ cwd }) => cwd !== OTHER && cwd !== WORKTREE));
+    const unchanged = await run(TIP_TREE, { [WORKTREE]: 'foedrum/12-1/implement/1' });
+    assert.ok(unchanged.every(({ cwd }) => cwd !== WORKTREE));
+  });
+});

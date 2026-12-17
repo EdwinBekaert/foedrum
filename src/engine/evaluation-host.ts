@@ -1,4 +1,4 @@
-// What the Brewery does when a person says `evaluate` to the stop of a mixed change (ADR 1896):
+// What the Brewery does when a person says `evaluate` to the stop of a mixed change:
 // reads the old and the new text of the batch's text files, opens the evaluation issue and takes the
 // text off the batch's branch, and later tells whether the order still waits for that issue. The
 // batch's state, the code host and the clone are injected.

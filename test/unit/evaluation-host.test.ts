@@ -183,7 +183,7 @@ describe('a batch whose task tree is no attempt branch', () => {
     return { ...state, batches: new Map([['12-1', { ...batch, taskTree }]]) };
   };
 
-  it('opens no issue and ranks nothing: the text could not be taken off that task tree', async () => {
+  it('opens no issue and restores nothing: the text could not be taken off that task tree', async () => {
     const files = {
       [`${SINCE}:${CORRECTNESS}`]: { text: 'Old lens text.' },
       [`${FAKE_COMMIT}:${CORRECTNESS}`]: { text: 'New lens text.' },

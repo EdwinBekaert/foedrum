@@ -1,4 +1,4 @@
-// The ledger's effects of evaluating the text of a mixed change (ADR 1896), one set per task tree
+// The ledger's effects of evaluating the text of a mixed change, one set per task tree
 // the batch brewed: the files its change touches, the handover of the text, and the wait for the
 // evaluation issue. The openPullRequest action and the Brewery's host read the same keys.
 
