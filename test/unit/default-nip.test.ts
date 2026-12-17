@@ -245,11 +245,8 @@ describe('the nipper, the default brewer of nip (#1877)', () => {
     for (const tool of ['Read', 'Edit', 'Write', 'Grep', 'Glob']) {
       assert.ok(allowed.includes(tool), `${tool} is not allowed: ${allowed.join(', ')}`);
     }
-    // Claude Code names the tool that starts a subagent Agent, and Task before it.
-    assert.ok(
-      allowed.some((tool) => tool === 'Agent' || tool === 'Task'),
-      allowed.join(', '),
-    );
+    // Claude Code's init event reports the subagent tool as Task, and the start check compares names exactly.
+    assert.ok(allowed.includes('Task'), allowed.join(', '));
     assert.ok(!allowed.some((tool) => tool.startsWith('Bash')), allowed.join(', '));
   });
 
