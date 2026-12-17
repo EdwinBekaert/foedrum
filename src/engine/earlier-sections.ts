@@ -32,6 +32,20 @@ const textOf = ({ howItWorks, seeIt, beforeAfter }: PullRequestSections): string
         ]),
   ].join('\n\n');
 
+/** The attempts of `stepId` before attempt `before` that succeeded, latest first, with their out docs. */
+const succeededBefore = (
+  batch: Batch,
+  stepId: string,
+  before: number,
+): { attempt: number; output: unknown }[] =>
+  [...(batch.steps.get(stepId)?.attempts.values() ?? [])]
+    .reverse()
+    .flatMap((each) =>
+      each.attempt < before && each.phase === 'finished' && each.outcome.kind === 'succeeded'
+        ? [{ attempt: each.attempt, output: each.outcome.output }]
+        : [],
+    );
+
 /**
  * The sections of the latest attempt of `stepId` in `batch` before attempt `before` that succeeded
  * and wrote any, with that attempt's number: what the pull request shows. Undefined
@@ -42,13 +56,9 @@ export const latestSections = (
   stepId: string,
   before = Number.POSITIVE_INFINITY,
 ): { attempt: number; sections: PullRequestSections } | undefined => {
-  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  for (const each of attempts.reverse()) {
-    if (each.attempt >= before || each.phase !== 'finished' || each.outcome.kind !== 'succeeded') {
-      continue;
-    }
-    const sections = pullRequestSectionsOf(each.outcome.output);
-    if (sections !== undefined) return { attempt: each.attempt, sections };
+  for (const { attempt, output } of succeededBefore(batch, stepId, before)) {
+    const sections = pullRequestSectionsOf(output);
+    if (sections !== undefined) return { attempt, sections };
   }
   return undefined;
 };
@@ -63,15 +73,10 @@ const latestUnfixed = (
   stepId: string,
   before: number,
 ): { attempt: number; unfixed: readonly UnfixedFinding[] } | undefined => {
-  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  for (const each of attempts.reverse()) {
-    if (each.attempt >= before || each.phase !== 'finished' || each.outcome.kind !== 'succeeded') {
-      continue;
-    }
-    const unfixed = unfixedOf(each.outcome.output);
-    return unfixed.length === 0 ? undefined : { attempt: each.attempt, unfixed };
-  }
-  return undefined;
+  const [latest] = succeededBefore(batch, stepId, before);
+  if (latest === undefined) return undefined;
+  const unfixed = unfixedOf(latest.output);
+  return unfixed.length === 0 ? undefined : { attempt: latest.attempt, unfixed };
 };
 
 /** The findings as Markdown under their heading, a line each. */
