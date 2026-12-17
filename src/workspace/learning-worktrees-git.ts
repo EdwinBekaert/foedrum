@@ -8,7 +8,7 @@ import { type LearningWorktree, leavesWorktree, shown } from '../engine/learning
 import { errorCode } from '../platform/errors.ts';
 import { removeTree } from '../platform/remove.ts';
 import { repoFolder } from './attempt-worktrees.ts';
-import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS } from './attempt-worktrees-git.ts';
+import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS, REMOTE } from './attempt-worktrees-git.ts';
 import { foedrumBranch } from './branch-push-git.ts';
 import { aborts, fullSha, gitOutput, inClone, type OwnRemote } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
@@ -26,9 +26,6 @@ export interface LearningWorktreesOptions {
   /** The base a branch starts at while the remote has none of its own: `origin/<branch>`. */
   base: string;
 }
-
-/** The clone's remote the fetch reaches, the one git clones from. */
-const REMOTE = 'origin';
 
 // Whether a folder on the way to a file is a link, which a write would follow out of the worktree.
 // A folder that is not there yet is no link; any other failure, such as a file where a folder

@@ -252,7 +252,7 @@ export const cleanOwnGitDirs = async (
 };
 
 /** The clone's remote the fetch reaches, the one git clones from. */
-const REMOTE = 'origin';
+export const REMOTE = 'origin';
 
 /**
  * The fetch of a clone that worktrees are added to. With `--prune`, a branch the remote deleted and
