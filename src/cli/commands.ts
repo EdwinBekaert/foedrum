@@ -49,7 +49,7 @@ import {
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
-import type { PullRequestFacts } from '../engine/pull-request-claims.ts';
+import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
@@ -909,12 +909,6 @@ export const orderIssue = async (
     ...(claimedPullRequest === undefined ? {} : { claimedPullRequest }),
   };
 };
-
-/**
- * The recipe `foedrum pr` needs: someone else wrote the pull request, so only a recipe that
- * reviews it may brew it, never one that builds code from what its author wrote.
- */
-const PULL_REQUEST_RECIPE = 'guest-tasting';
 
 /** Why a decision on a Stuck batch is the terminal's. */
 const STUCK_DECISION =

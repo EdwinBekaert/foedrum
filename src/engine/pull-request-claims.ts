@@ -45,6 +45,12 @@ export interface PullRequestHeadCheckOptions {
 }
 
 /**
+ * The recipe a claimed pull request's batch brews with: someone else wrote the pull request, so
+ * only a recipe that reviews it may brew it, never one that builds code from what its author wrote.
+ */
+export const PULL_REQUEST_RECIPE = 'guest-tasting';
+
+/**
  * The web URL a claimed pull request's end is recorded under. The reads ignore its host: they go
  * to the Brewery's own GitHub.
  */

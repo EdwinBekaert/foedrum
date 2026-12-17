@@ -56,7 +56,7 @@ import { type HoldingLink, holdText, type Limits, routeHold, startTally } from '
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
-import { claimedPullRequestsOf } from './pull-request-claims.ts';
+import { claimedPullRequestsOf, PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
@@ -191,6 +191,9 @@ export interface IntakeOptions {
 
 /** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
 export const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
+
+/** The route of a claimed pull request's batch to the recipe that reviews it (ADR 1208a). */
+const PULL_REQUEST_REASON = 'the recipe that reviews a claimed pull request';
 
 /** No recipe's concurrency and no open-order limit: only the Brewery's free capacity holds. */
 const NO_LIMITS: Limits = { openOrders: Number.POSITIVE_INFINITY, recipe: () => undefined };
@@ -532,11 +535,12 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * Records the end of each pull request of a batch on tap that merged or closed: a Brewery
    * issue's too, so its base is checked no more; of the pull request a batch brews a fix of,
    * Stuck or not, so its action pushes nothing to it; and of the one a batch claimed with
-   * `foedrum pr`, in any lane, which ends its claim.
+   * `foedrum pr`, in any lane but a cancelled one, which ends its claim.
    */
   const endable = (batch: Batch): readonly string[] => {
     const { lane } = batch;
-    const claimed = claimedPullRequestsOf(batch);
+    // A cancel releases the claim at once, so the pull request's end is no longer read.
+    const claimed = lane.kind === 'cancelled' ? [] : claimedPullRequestsOf(batch);
     if (lane.kind === 'on_tap') return [...claimed, ...lane.pullRequests];
     return [
       ...claimed,
@@ -769,7 +773,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
       if (batch.lane.kind !== 'ordered') continue;
       const number = breweryIssueOf(log.state(), batch);
       const read = listed.find((each) => each.number === number);
-      const names = recipeLabels(read?.labels ?? []);
+      // A claimed pull request's labels are copied from a pull request someone else opened, so they
+      // choose nothing: its batch brews the recipe that reviews it.
+      const pullRequest = batch.claimedPullRequest !== undefined;
+      const names = pullRequest ? [] : recipeLabels(read?.labels ?? []);
       if (names.length > 1) {
         const all = names.map((name) => `recipe:${name}`).join(' and ');
         notRouted(batch.id, `its issue #${number} carries ${all}; give it one recipe label`);
@@ -779,11 +786,13 @@ export const createIntake = (options: IntakeOptions): Intake => {
       // No recipe label: a person's Brewery issue waits for its deadline, then a person chooses; a
       // claimed order's read issue goes to the default recipe.
       if (label === undefined && (read === undefined || batch.repo === undefined)) continue;
-      if (label === undefined && defaultRecipe?.refusal !== undefined) {
+      if (label === undefined && !pullRequest && defaultRecipe?.refusal !== undefined) {
         notRouted(batch.id, defaultRecipe.refusal);
         continue;
       }
-      const recipe = label ?? defaultRecipe?.name;
+      const fallback = pullRequest ? PULL_REQUEST_RECIPE : defaultRecipe?.name;
+      const fallbackReason = pullRequest ? PULL_REQUEST_REASON : DEFAULT_REASON;
+      const recipe = label ?? fallback;
       if (recipe === undefined) continue;
       // A claimed batch or a retry, whose recipe the walk could not see: it waits.
       const hold = routeHold(log.state(), recipe, limits);
@@ -795,7 +804,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         kind: 'route',
         batchId: batch.id,
         recipe,
-        reason: label === undefined ? DEFAULT_REASON : `the label recipe:${label}`,
+        reason: label === undefined ? fallbackReason : `the label recipe:${label}`,
         source: label === undefined ? 'router' : 'label',
       } as const;
       const decision = log.issue(command, clock());
