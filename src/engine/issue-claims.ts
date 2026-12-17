@@ -283,8 +283,8 @@ export interface ClaimedBatch {
   refReleased?: boolean | undefined;
   /**
    * The pull request it claimed (`foedrum pr`), by its URL, with what a person approved of it:
-   * the claim is of the pull request, which holds it until the pull request ends. Absent for a
-   * claimed issue.
+   * the claim is of the pull request: its batch holds it until the pull request ends or the batch
+   * is on tap. Absent for a claimed issue.
    */
   claimedPullRequest?: (PullRequestOrigin & { url: string }) | undefined;
   /**
@@ -321,16 +321,18 @@ export interface DueClaimEffect {
   effect: ClaimEffect;
 }
 
-type Release = 'cancelled' | 'merged' | 'closed' | 'no_pull_request';
+type Release = 'cancelled' | 'merged' | 'closed' | 'no_pull_request' | 'on_tap';
 
 // Why the claim ends now, or undefined while the batch is live or a pull request of it is open.
 const releaseOf = (
   { lane, splitMerged, splitDropped, claimedPullRequest }: ClaimedBatch,
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
-  // A claimed pull request holds the claim in every lane, until it merges or closes or a person
-  // cancels the batch.
+  // A claimed pull request holds the claim while its batch is live, until the pull request merges
+  // or closes or a person cancels the batch; once the batch is on tap, whatever the pull request is,
+  // so that the author's next head can be ordered again.
   if (claimedPullRequest !== undefined) {
+    if (lane.kind === 'on_tap') return 'on_tap';
     const state = pullRequest(claimedPullRequest.url);
     if (state !== 'open') return state;
     return lane.kind === 'cancelled' ? 'cancelled' : undefined;
@@ -392,6 +394,7 @@ const released: Record<Release, string> = {
   merged: 'is done: its pull requests were merged.',
   closed: `ended: a pull request was closed without being merged.${available}`,
   no_pull_request: `ended without a pull request.${available}`,
+  on_tap: 'is on tap.',
 };
 
 // A split batch merged nothing itself: its release says what its sub-orders did, and whether the
@@ -535,6 +538,19 @@ export const claimEffectsDue = (
     closed !== undefined || (release === 'merged' && split && batch.splitDropped === undefined);
   if (closesTarget && batch.refReleased !== true) {
     closing.push(due('release.target', { kind: 'issue_state', repo, issue, state: 'closed' }));
+  }
+  // A batch of a claimed pull request on tap has done its review: its Brewery issue says so and is
+  // closed, and `foedrum pr` orders the pull request again at its next head.
+  if (release === 'on_tap' && order !== undefined) {
+    closing.push(
+      due('release.order_comment', {
+        kind: 'comment',
+        repo: brewery,
+        issue: order,
+        body: `Batch \`${batchId}\` is on tap, so this issue is closed. \`foedrum pr\` orders the pull request again.`,
+      }),
+      closeOrder(order),
+    );
   }
   if (lane.kind === 'cancelled') {
     closing.push(

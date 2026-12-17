@@ -192,7 +192,7 @@ export interface IntakeOptions {
 /** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
 export const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
 
-/** The route of a claimed pull request's batch to the recipe that reviews it (ADR 1208a). */
+/** The route of a claimed pull request's batch to the recipe that reviews it. */
 const PULL_REQUEST_REASON = 'the recipe that reviews a claimed pull request';
 
 /** No recipe's concurrency and no open-order limit: only the Brewery's free capacity holds. */
@@ -535,15 +535,13 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * Records the end of each pull request of a batch on tap that merged or closed: a Brewery
    * issue's too, so its base is checked no more; of the pull request a batch brews a fix of,
    * Stuck or not, so its action pushes nothing to it; and of the one a batch claimed with
-   * `foedrum pr`, in any lane but a cancelled one, which ends its claim.
+   * `foedrum pr`, until the batch is on tap or cancelled: either releases its claim at once.
    */
   const endable = (batch: Batch): readonly string[] => {
     const { lane } = batch;
-    // A cancel releases the claim at once, so the pull request's end is no longer read.
-    const claimed = lane.kind === 'cancelled' ? [] : claimedPullRequestsOf(batch);
-    if (lane.kind === 'on_tap') return [...claimed, ...lane.pullRequests];
+    if (lane.kind === 'on_tap') return lane.pullRequests;
     return [
-      ...claimed,
+      ...(lane.kind === 'cancelled' ? [] : claimedPullRequestsOf(batch)),
       ...(lane.kind === 'brewing' || lane.kind === 'stuck' ? sentBackFrom(batch) : []),
     ];
   };
