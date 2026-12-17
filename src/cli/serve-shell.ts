@@ -127,25 +127,27 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   // A check step's command lines and those before a brewer's end run in the same OS sandbox
   // (ADR 0381).
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
+  // The managed clone of a repository, made first when it is not there; a local clone of the user's
+  // is its reference.
+  const managedClone = ({ repo, clone }: Pick<ServeRepository, 'repo' | 'clone'>) =>
+    ensureManagedClone({
+      git,
+      workRoot,
+      repo,
+      url: ownRemote(workRoot, repo).url,
+      ...(clone === undefined ? {} : { reference: clone }),
+    });
   // The worktrees and the push of a repository's learning branches, in the clone its attempt
   // worktrees use. A managed clone is made when the first branch opens, once (docs/design/engine/drivers.md).
   const learningOf = (
     repository: Pick<ServeRepository, 'repo' | 'source' | 'clone'>,
     base: string,
   ) => {
-    const { repo, source, clone: reference } = repository;
+    const { repo, source } = repository;
     const clone = worktreeClonePath(workRoot, repository);
     const own = ownRemote(workRoot, repo);
     const ready = asked(async () => {
-      if (source === 'managed') {
-        await ensureManagedClone({
-          git,
-          workRoot,
-          repo,
-          url: own.url,
-          ...(reference === undefined ? {} : { reference }),
-        });
-      }
+      if (source === 'managed') await managedClone(repository);
     });
     const worktree = openLearningWorktrees({ git, workRoot, repo, clone, own, base });
     return {
@@ -194,7 +196,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
         ),
       }),
     worktrees: async (repository) => {
-      const { repo, source, clone } = repository;
+      const { repo, source } = repository;
       const own = ownRemote(workRoot, repo);
       if (source === 'local') {
         return openAttemptWorktrees({
@@ -205,13 +207,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
           own,
         });
       }
-      const managed = await ensureManagedClone({
-        git,
-        workRoot,
-        repo,
-        url: own.url,
-        ...(clone === undefined ? {} : { reference: clone }),
-      });
+      const managed = await managedClone(repository);
       return openAttemptWorktrees({ git, workRoot, repo, clone: managed, own });
     },
     // From the objects of the clone the worktrees are added to.
