@@ -37,11 +37,22 @@ export const earlierFindingsText = (findings: readonly ReportFinding[]): string 
           `${count} more open findings, the last ones, are not listed: they stay open, unrechecked.`,
       );
 
-/** One line per file name; the names are a repository's, so a line break in one is no line of the list. */
-export const changedFilesText = (names: readonly string[]): string =>
-  names.length === 0
-    ? 'No file changed.'
-    : listed(
-        names.map((name) => name.replace(/[\r\n]/gu, ' ')),
-        (count) => `${count} more changed files are not listed.`,
-      );
+/**
+ * One line per file name; the names are a repository's, so a line break in one is no line of the
+ * list. `cut` says git's own answer was stopped, so more names exist than were read, and how many is
+ * not known.
+ */
+export const changedFilesText = (names: readonly string[], cut = false): string => {
+  const lines = [
+    ...(names.length === 0
+      ? []
+      : [
+          listed(
+            names.map((name) => name.replace(/[\r\n]/gu, ' ')),
+            (count) => `${count} more changed files are not listed.`,
+          ),
+        ]),
+    ...(cut ? ['More changed files, past what git printed, are not listed.'] : []),
+  ];
+  return lines.length === 0 ? 'No file changed.' : lines.join('\n');
+};

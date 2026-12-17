@@ -268,6 +268,10 @@ export function createInputsFor(
       asksFrom('earlier-findings') || asksFrom('changed-files')
         ? earlierRecorded(state(), batch.id)
         : undefined;
+    const filesRead =
+      earlierStock === undefined || own === undefined || !asksFrom('changed-files')
+        ? undefined
+        : await changedFilesFor(own.repo, earlierStock.commit, own.commit);
     const recheck: RecheckInputs | undefined =
       earlierStock === undefined || own === undefined
         ? undefined
@@ -275,13 +279,9 @@ export function createInputsFor(
             commit: earlierStock.commit,
             head: own.commit,
             findings: earlierFindingsText(earlierStock.findings),
-            ...(asksFrom('changed-files')
-              ? {
-                  changedFiles: changedFilesText(
-                    await changedFilesFor(own.repo, earlierStock.commit, own.commit),
-                  ),
-                }
-              : {}),
+            ...(filesRead === undefined
+              ? {}
+              : { changedFiles: changedFilesText(filesRead.names, filesRead.cut) }),
           };
     const planned = inputsOf(
       found.brewer.inputs,

@@ -127,11 +127,9 @@ export interface ReportFinding {
   refuted: boolean;
   /**
    * Whether a later stocktake found the finding fixed, and the sceptic confirmed it (ADR 1881a): a
-   * fixed finding leaves the comment and the findings the next stocktake rechecks. Every finding
-   * the engine makes holds it, and the findings file requires it; only an older test builds one
-   * without.
+   * fixed finding leaves the comment and the findings the next stocktake rechecks.
    */
-  fixed?: boolean;
+  fixed: boolean;
   reason: string;
 }
 

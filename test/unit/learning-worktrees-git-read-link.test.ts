@@ -20,7 +20,7 @@ describe('openLearningWorktrees: read of a link (ADR 1881a)', () => {
     workRoot = nextFolder();
   });
 
-  it('refuses a file that is a link out of the worktree, and reads nothing there', async () => {
+  it('refuses a file that is a link out of the worktree, and reads nothing there', async (t) => {
     const worktrees = openLearningWorktrees({
       git: learningGit({}).git,
       workRoot,
@@ -33,7 +33,13 @@ describe('openLearningWorktrees: read of a link (ADR 1881a)', () => {
     await worktrees.write(path, [{ path: 'acme.web/other.json', text: 'in the branch\n' }]);
     const outside = join(workRoot, 'outside.json');
     writeFileSync(outside, 'not the branch\n');
-    symlinkSync(outside, join(path, 'acme.web', 'findings.json'));
+    try {
+      symlinkSync(outside, join(path, 'acme.web', 'findings.json'), 'file');
+    } catch {
+      // Windows makes a link to a file only with a privilege the test may not have.
+      t.skip('cannot make a link to a file here');
+      return;
+    }
     await assert.rejects(worktrees.read(path, 'acme.web/findings.json'), /through a link/);
     assert.equal(await worktrees.read(path, 'acme.web/other.json'), 'in the branch\n');
   });

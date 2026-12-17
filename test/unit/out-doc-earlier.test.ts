@@ -48,9 +48,13 @@ describe("a Stocktaker's out doc: what it found of each earlier finding (ADR 188
     });
   }
 
-  it('refuses a key of a claim it does not know', () => {
-    const bad = { ...done, earlier: [{ ...claim, fixed: true }] };
-    assert.equal(StocktakingOutDoc.safeParse(bad).success, false);
+  it('refuses a key of a claim it does not know, at the claim', () => {
+    assert.equal(StocktakingOutDoc.safeParse({ ...done, earlier: [claim] }).success, true);
+    const bad = StocktakingOutDoc.safeParse({ ...done, earlier: [{ ...claim, fixed: true }] });
+    assert.deepEqual(
+      bad.error?.issues.map(({ code, path }) => ({ code, path })),
+      [{ code: 'unrecognized_keys', path: ['earlier', 0] }],
+    );
   });
 });
 
@@ -73,8 +77,12 @@ describe("the sceptic's out doc: what it confirms of each earlier finding (ADR 1
     });
   }
 
-  it('refuses a key of an answer it does not know', () => {
-    const bad = { ...done, earlier: [{ ...answer, state: 'fixed' }] };
-    assert.equal(RefutationOutDoc.safeParse(bad).success, false);
+  it('refuses a key of an answer it does not know, at the answer', () => {
+    assert.equal(RefutationOutDoc.safeParse({ ...done, earlier: [answer] }).success, true);
+    const bad = RefutationOutDoc.safeParse({ ...done, earlier: [{ ...answer, state: 'fixed' }] });
+    assert.deepEqual(
+      bad.error?.issues.map(({ code, path }) => ({ code, path })),
+      [{ code: 'unrecognized_keys', path: ['earlier', 0] }],
+    );
   });
 });
