@@ -14,7 +14,10 @@ import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { APPROVED_HEAD, claimOrigin, pullRequestFacts } from '../helpers/pull-request-claim.ts';
 
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan'] }),
+  'guest-tasting': fakeRecipe({ steps: ['plan'] }),
+});
 const config = BreweryConfig.parse(
   breweryConfig({
     brewery: 'acme/brewery',

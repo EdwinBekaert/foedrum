@@ -129,8 +129,14 @@ describe('the claim effects of a claimed pull request', () => {
             issue: 7,
             brewery: 'alice/brewery',
           });
-          const comment = due.find(({ key }) => key.effect === 'release.comment')?.effect;
-          assert.match(comment?.kind === 'comment' ? comment.body : '', new RegExp(state));
+          // The pull request is its author's: the release writes nothing on it.
+          assert.ok(!effects.includes('release.comment'), effects.join());
+          assert.ok(
+            !due.some(
+              ({ effect }) =>
+                effect.kind === 'comment' && effect.repo === repo && effect.issue === 7,
+            ),
+          );
         });
       }
     }

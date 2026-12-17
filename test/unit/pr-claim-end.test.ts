@@ -25,7 +25,12 @@ import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { APPROVED_HEAD, claimOrigin, pullRequestFacts } from '../helpers/pull-request-claim.ts';
+import {
+  APPROVED_HEAD,
+  claimOrigin,
+  MOVED_HEAD,
+  pullRequestFacts,
+} from '../helpers/pull-request-claim.ts';
 
 const url = 'https://github.com/acme/web/pull/7';
 const other = 'https://github.com/acme/web/pull/8';
@@ -85,6 +90,16 @@ describe('a batch of a claimed pull request when the pull request ends', () => {
     for (const [lane, log] of [
       ['ordered', [orderedAs('pull request')]],
       ['conditioning', [orderedAs('pull request'), waiting(url)]],
+      [
+        'brewing',
+        [
+          orderedAs('pull request'),
+          recipeChosenBy.label({ batchId: 'web-7', recipe: 'pint', reason: 'r' }),
+          eventBuilders['step.scheduled']({ batchId: 'web-7', stepId: 'plan' }),
+          eventBuilders['step.started']({ batchId: 'web-7', stepId: 'plan' }),
+        ],
+      ],
+      ['stuck', [orderedAs('pull request'), eventBuilders['batch.stuck']({ batchId: 'web-7' })]],
     ] as const) {
       it(`ends the ${lane} batch as a cancel signed foedrum does, when it is ${state}`, () => {
         assert.deepStrictEqual(eventsOf([...log], ended(url, state)), [
@@ -260,6 +275,16 @@ describe('a claimed pull request ordered again onto the Brewery issue an earlier
     });
   });
 
+  it('names the head of the batch that reopens it, not the head the earlier batch approved', () => {
+    const batch = again({ claimedPullRequest: { url, ...claimOrigin(MOVED_HEAD) } });
+    const comment = claimEffectsDue(batch, alice, () => 'open').find(
+      ({ key }) => key.effect === 'order.head',
+    )?.effect;
+    const body = comment?.kind === 'comment' ? comment.body : '';
+    assert.ok(body.includes(MOVED_HEAD), body);
+    assert.ok(!body.includes(APPROVED_HEAD), body);
+  });
+
   it('opens its own when the earlier one is gone, which names the head itself', () => {
     assert.deepStrictEqual(names(again({ order: { earlier: { issue: 40, gone: true } } })), [
       'claim.label',
@@ -322,6 +347,19 @@ describe('foedrum pr without the recipe that reviews a pull request', () => {
     assert.deepStrictEqual(read, []);
     assert.equal(github.refs.size, 0);
     assert.equal(store.lastEventId(), before);
+  });
+
+  it('leaves foedrum order of an issue alone, which needs no such recipe', async () => {
+    const github = fakeGitHub();
+    const result = await runCli(
+      ['order', 'web#8'],
+      storeCliContext(store, fakeRecipes({ pint }), {
+        config: () => config,
+        claims: () => github.host,
+      }),
+    );
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepStrictEqual([...github.refs.keys()], ['acme/web#8']);
   });
 
   it('orders the pull request once the Brewery has the recipe', async () => {

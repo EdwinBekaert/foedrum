@@ -52,7 +52,15 @@ describe('foedrum pr through the factory that wires its reads and its claim', ()
   });
   afterEach(() => removeTree(brewery.path));
 
-  it('claims the pull request GitHub has and records its head, base and author', async () => {
+  /** The recipe `foedrum pr` needs, which reviews the pull request. */
+  const writeGuestTasting = (): void =>
+    writeFileSync(
+      join(brewery.path, 'recipes', 'guest-tasting.jsonc'),
+      recipeText('guest-tasting', [brewerStep(undefined, 'roaster')]),
+    );
+
+  /** A GitHub with pull request `number` of acme/web open, and the cli over it. */
+  const github = async () => {
     const api = fakeGitHubApi({ login: 'ann', issues: {} });
     const opened = await api.fetch('https://api.github.com/repos/acme/web/pulls', {
       method: 'POST',
@@ -64,12 +72,35 @@ describe('foedrum pr through the factory that wires its reads and its claim', ()
     const canned = cannedGhLogin(answersVersions);
     const exec: ExecProcess = (file, args, options) =>
       args[0] === 'api' ? gh.exec(file, args, options) : canned(file, args, options);
+    return {
+      api,
+      number,
+      pr: () =>
+        cliFromCheckout(['pr', `web#${number}`], brewery.path, {
+          exec,
+          resolve: madeUpPath,
+          denylist: noDenylist,
+          user: () => 'ann',
+        }),
+    };
+  };
 
-    const { exitCode, stdout, stderr } = await cliFromCheckout(
-      ['pr', `web#${number}`],
-      brewery.path,
-      { exec, resolve: madeUpPath, denylist: noDenylist, user: () => 'ann' },
+  it('refuses when the Brewery has no recipe guest-tasting, claiming nothing on GitHub', async () => {
+    const { api, number, pr } = await github();
+    const { exitCode, stdout, stderr } = await pr();
+    assert.equal(exitCode, 1);
+    assert.equal(stdout, '');
+    assert.equal(
+      stderr,
+      `foedrum pr: the Brewery has no recipe guest-tasting, which reviews a pull request: acme/web#${number} is not claimed\n`,
     );
+    assert.deepStrictEqual(api.created, []);
+  });
+
+  it('claims the pull request GitHub has and records its head, base and author', async () => {
+    writeGuestTasting();
+    const { api, number, pr } = await github();
+    const { exitCode, stdout, stderr } = await pr();
 
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);

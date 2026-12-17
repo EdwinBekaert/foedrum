@@ -18,7 +18,10 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { APPROVED_HEAD, claimOrigin, pullRequestFacts } from '../helpers/pull-request-claim.ts';
 
 const t0 = new Date('2026-11-10T12:00:00.000Z');
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan'] }),
+  'guest-tasting': fakeRecipe({ steps: ['plan'] }),
+});
 const config = BreweryConfig.parse(
   breweryConfig({
     brewery: 'acme/brewery',
@@ -54,10 +57,11 @@ describe('a claimed pull request ordered again without foedrum pr', () => {
       ...(kind === 'pull request' ? { claimedPullRequest: claimOrigin(APPROVED_HEAD) } : {}),
     });
     issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
+    // A claimed pull request's release writes no comment on the pull request.
     const effects = {
       'order.issue': 40,
       'release.label': null,
-      'release.comment': null,
+      ...(kind === 'issue' ? { 'release.comment': null } : {}),
       'release.intake': null,
       'release.order_comment': 'done',
       'release.order': 'done',

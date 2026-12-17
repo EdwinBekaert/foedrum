@@ -29,7 +29,10 @@ import {
 const cwd = join(sep, 'work', 'brewery');
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const iso = (minutes: number): string => new Date(t0.getTime() + minutes * 60_000).toISOString();
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan', 'implement'] }),
+  'guest-tasting': fakeRecipe({ steps: ['plan'] }),
+});
 const HEAD = APPROVED_HEAD;
 const MOVED = MOVED_HEAD;
 const ordered = 'ordered: to be routed by 2026-10-15 13:00 UTC';
