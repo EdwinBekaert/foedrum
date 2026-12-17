@@ -260,8 +260,7 @@ type Stage =
   | { kind: 'go' }
   | { kind: 'scan'; start: string }
   | { kind: 'ask'; questions: Question[] }
-  | { kind: 'evaluate'; host: EvaluationHost; request: EvaluationRequest }
-  | { kind: 'wait'; host: EvaluationHost; issue: number };
+  | Extract<ActionEffect, { kind: 'evaluate' | 'wait' }>;
 
 /** Where the action pushes from and opens into, or why it cannot run. */
 type Plan =
@@ -475,7 +474,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     if (!step.wait || state.effects.has(effectKey.encode(waitKey(batch.id, revision)))) {
       return { kind: 'go' };
     }
-    return { kind: 'wait', host: evaluation, issue: Evaluated.parse(handed).issue };
+    const { issue } = Evaluated.parse(handed);
+    return { kind: 'wait', host: evaluation, batchId: batch.id, issue };
   };
 
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
@@ -730,7 +730,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           case 'evaluate':
             return staged(evaluateKey(batchId, revision), stage);
           case 'wait':
-            return staged(waitKey(batchId, revision), { ...stage, batchId });
+            return staged(waitKey(batchId, revision), stage);
           default:
             return stage satisfies never;
         }

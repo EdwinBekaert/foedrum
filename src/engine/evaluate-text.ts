@@ -132,9 +132,10 @@ export const evaluateStep = (
   const questions = questionsOf(textFiles);
   const [evaluate, wait] = questions;
   const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
+  const choice = answered(evaluate);
   const waits = answered(wait);
-  if (answered(evaluate) === 'no') return { kind: 'proceed' };
-  if (answered(evaluate) === 'evaluate' && (waits === 'yes' || waits === 'no')) {
+  if (choice === 'no') return { kind: 'proceed' };
+  if (choice === 'evaluate' && (waits === 'yes' || waits === 'no')) {
     return { kind: 'evaluate', wait: waits === 'yes', textFiles };
   }
   return { kind: 'ask', questions };
