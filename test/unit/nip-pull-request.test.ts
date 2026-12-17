@@ -171,8 +171,12 @@ describe('unfixedOf', () => {
     assert.deepEqual(unfixedOf({ ...blocked, unfixed: [slug] }), []);
   });
 
-  it('reads none from the out doc of another brewer', () => {
-    assert.deepEqual(unfixedOf({ ...done, changes: [{ file: 'a.ts', why: 'moved' }] }), []);
+  it('reads none from the out doc of another brewer, even when it holds an unfixed list', () => {
+    // `changes` is another brewer's key: the nip schema refuses the whole out doc, so the list
+    // beside it is not read.
+    const foreign = { ...done, changes: [{ file: 'a.ts', why: 'moved' }] };
+    assert.deepEqual(unfixedOf({ ...foreign, unfixed: [slug] }), []);
+    assert.deepEqual(unfixedOf(foreign), []);
     assert.deepEqual(unfixedOf(undefined), []);
   });
 });
