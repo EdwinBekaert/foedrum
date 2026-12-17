@@ -1,6 +1,6 @@
 // A fix round of the nip step reads the findings its earlier round left unfixed beside the
 // sections, so that it returns the list for the whole change and the pull request keeps it (#1877).
-// Plain events folded, no process (ADR 0021).
+// Plain events folded, no process.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
