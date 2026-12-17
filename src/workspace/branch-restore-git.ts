@@ -31,12 +31,10 @@ const REMOVED = `0 ${'0'.repeat(40)}`;
 const HEADS = 'refs/heads/';
 
 /** Throws unless `revision` is `refs/heads/<attempt branch>`, the only task tree text goes back on. */
-export const assertAttemptBranch = (revision: string): string => {
-  const branch = revision.slice(HEADS.length);
-  if (!revision.startsWith(HEADS) || !isAttemptBranch(branch)) {
+export const assertAttemptBranch = (revision: string): void => {
+  if (!revision.startsWith(HEADS) || !isAttemptBranch(revision.slice(HEADS.length))) {
     throw new Error(`${JSON.stringify(revision)} is no attempt branch`);
   }
-  return branch;
 };
 
 /**
