@@ -63,6 +63,8 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['mash/sizing', 'taster', 'sonnet', 'medium'],
   ['mash/naive-reader', 'taster', 'sonnet', 'medium'],
   ['mash/lauter', 'brewmaster', 'opus', 'medium'],
+  ['nip/map', 'maltster-map', 'haiku', 'medium'],
+  ['nip/nip', 'nipper', 'opus', 'medium'],
   ['pint/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['pint/map', 'maltster-map', 'haiku', 'medium'],
   ['pint/gauge', 'gauger', 'sonnet', 'high'],

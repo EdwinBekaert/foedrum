@@ -1,12 +1,12 @@
 // The brewer whose step writes a pull request's How it works in a recipe.
 
-import { POLISHING, PULL_REQUEST } from '../schemas/out-doc.ts';
+import { NIP, POLISHING, PULL_REQUEST } from '../schemas/out-doc.ts';
 import type { StepBrewers } from './recipe-files.ts';
 import type { Recipes } from './recipes.ts';
 
 // In the order they write it: the Cellarman's out doc holds the sections, and in a recipe with
-// none the Finer's polish does the order's work.
-const WRITING_SCHEMAS = [PULL_REQUEST, POLISHING];
+// none the Finer's polish or the Nipper does the order's work.
+const WRITING_SCHEMAS = [PULL_REQUEST, POLISHING, NIP];
 
 /**
  * The brewer of recipe `recipe` that writes the pull request's How it works, as its line of a body

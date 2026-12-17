@@ -314,9 +314,9 @@ function defaultsInUse(files: BreweryFiles): string[] {
   );
 }
 
-/** The lens a brewer input reads (`"from": "lens:<folder>/<name>"`), when it reads one. */
-const lensOf = (from: string): string | undefined =>
-  from.startsWith('lens:') ? from.slice('lens:'.length) : undefined;
+/** The lenses a brewer input reads (`"from": "lens:<folder>/<name>"`, joined by commas), none for any other. */
+const inputLensesOf = (from: string): string[] =>
+  from.startsWith('lens:') ? from.slice('lens:'.length).split(',') : [];
 
 /** Each file's checked content, or the problems that make the load fail. */
 function readAll<T extends { name: string }>(
@@ -1639,14 +1639,15 @@ function readBrewers(
       const named = new Map<string, Lens>();
       const unknown: string[] = [];
       for (const input of brewer.inputs) {
-        const lens = lensOf(input.from);
-        if (lens === undefined || !unreported(lens)) continue;
-        const found = lenses.get(lens);
-        if (found !== undefined) named.set(lens, found);
-        else {
-          unknown.push(
-            `the brewer "${brewer.name}" has the input "${input.name}" from the lens "${lens}", which neither the Brewery's lenses/ nor Foedrum's defaults have (ADR 0098)`,
-          );
+        for (const lens of inputLensesOf(input.from)) {
+          if (!unreported(lens)) continue;
+          const found = lenses.get(lens);
+          if (found !== undefined) named.set(lens, found);
+          else {
+            unknown.push(
+              `the brewer "${brewer.name}" has the input "${input.name}" from the lens "${lens}", which neither the Brewery's lenses/ nor Foedrum's defaults have (ADR 0098)`,
+            );
+          }
         }
       }
       if (unknown.length > 0) return { valid: false, reason: unknown.join('; ') };

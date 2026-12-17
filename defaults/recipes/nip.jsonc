@@ -1,0 +1,33 @@
+// Nip: a change in one repository whose effect stays inside the code it changes, built the way a
+// hand session builds it. One strong brewer, the nipper, works test-first, reviews its own change
+// once in a subagent through every diff lens and fixes what it agrees with; Foedrum's checks run
+// after it as in every recipe. Not test-first by the recipe: the nipper writes its own failing test.
+// docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "nip",
+  "type": "brew",
+  "description": "Builds a change in one repository in one step, test-first, and reviews it once through every diff lens",
+  "guidance": {
+    "chooseWhen": "A fix or a small feature in one repository whose effect stays inside the code it changes: no caller, shared path or other repository depends on what it changes. One brewer writes it test-first and reviews it once.",
+    "notWhen": "A change that can reach a lot, however small: choose deep-brew. A change where separate writers and reviewers are worth their cost: choose pint. A bug report nobody has confirmed: choose infection-check.",
+    "bestUsed": "With one clear outcome a test can show. The same brewer writes the change and reviews it, and no mutants run, so a flaw it cannot see in its own work passes; pint reads the change with other eyes."
+  },
+  "testFirst": false,
+  "steps": [
+    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    // A finding it did not fix is listed in the pull request, each with its why.
+    { "id": "nip", "brewer": "nipper", "model": "strong", "effort": "moderate" },
+    {
+      // A failure goes back to the nipper; a conflict with main goes the same way, since no Blender runs.
+      "id": "green",
+      "check": ["build", "typecheck", "lint", "format", "test"],
+      "deadline": "60m",
+      "onFail": { "goto": "nip", "maxRounds": 2 }
+    },
+    {
+      "action": "openPullRequest",
+      "onPullRequestFail": { "goto": "nip", "maxRounds": 2 }
+    }
+  ]
+}
