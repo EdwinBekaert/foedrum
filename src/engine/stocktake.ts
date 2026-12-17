@@ -141,6 +141,9 @@ export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'fixed' | 'r
 /** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
 export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
 
+/** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
+const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
+
 /**
  * The last stocktake of a repository as its findings file left it (ADR 1881a): the commit it read,
  * as the file names it, and the findings that were still open.
@@ -162,7 +165,7 @@ export const readEarlierFindings = (text: string, repo: string): EarlierStocktak
   const read = FindingsFile.safeParse(parseJson(text));
   if (!read.success || !sameRepo(read.data.repo, repo)) return undefined;
   const { commit, findings } = read.data;
-  return { commit, findings: findings.filter(({ refuted, fixed }) => !refuted && !fixed) };
+  return { commit, findings: findings.filter(stands) };
 };
 
 /**
@@ -381,7 +384,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   const short = shortCommit(commit);
   const findingsPath = findingsPathOf(repo);
   const kept = findings
-    .filter(({ refuted, fixed }) => !refuted && !fixed)
+    .filter(stands)
     .sort(
       (a, b) =>
         SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
