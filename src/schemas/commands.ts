@@ -6,6 +6,7 @@ import { PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
+import { CommitSha } from './store.ts';
 import { z } from './zod.ts';
 
 export const DoctorCommand = z.strictObject({ command: z.literal('doctor') });
@@ -234,11 +235,18 @@ export type RewindCommand = z.infer<typeof RewindCommand>;
 export const OrderCommand = z.strictObject({ command: z.literal('order'), issue: IssueTarget });
 export type OrderCommand = z.infer<typeof OrderCommand>;
 
-/** `foedrum pr <alias>#<n> [--head <sha>]`: claim an open pull request, only at `head` when given. */
+/**
+ * `foedrum pr <alias>#<n> [--head <sha>]`: claim an open pull request, only at `head` when given.
+ * A full sha only: a short one could be made to match a head pushed after the person looked.
+ */
 export const PrCommand = z.strictObject({
   command: z.literal('pr'),
   'pull-request': IssueTarget,
-  head: NonEmpty.optional(),
+  head: z
+    .string()
+    .transform((sha) => sha.toLowerCase())
+    .pipe(CommitSha)
+    .optional(),
 });
 export type PrCommand = z.infer<typeof PrCommand>;
 

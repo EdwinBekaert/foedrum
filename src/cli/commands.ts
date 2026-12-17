@@ -886,7 +886,17 @@ export const orderIssue = async (
   if (refused !== undefined) return { refused };
   if (claim === undefined)
     return { kind: 'order_again', ...issued(nextBatchId(state(), issue, archived)), order };
-  const { repo, brewery } = claim;
+  const { repo, brewery, alias } = claim;
+  // Only `foedrum pr` records the head a person approves, so no other order brews a pull request.
+  if (
+    claimedPullRequest === undefined &&
+    latestBatch(state().batches.values(), issue, repo)?.claimedPullRequest !== undefined
+  ) {
+    const name = `${alias}#${issue}`;
+    return {
+      refused: `${name} is a claimed pull request; foedrum pr ${name} orders it again at the head you approve`,
+    };
+  }
   const outcome = await claimIssue(claims(), { repo, issue, brewery, now: now.toISOString() });
   if (outcome.kind === 'taken') {
     const by = outcome.by ?? 'a ref whose record cannot be read';
@@ -1700,8 +1710,7 @@ export const commands: readonly RegisteredCommand[] = [
       }
       const { base, author } = facts;
       const claimedPullRequest = { head: facts.head, base, author };
-      // Ordered again on the Brewery issue an earlier batch left, which `order <n>` cannot name for
-      // a pull request: `orderIssue` refuses a live batch and a claim another Brewery holds.
+      // `orderIssue` refuses a live batch and a claim another Brewery holds.
       return changeBrewery('pr', context, (state, issued) =>
         orderIssue(state, { issue, repo }, claim, {
           claims: () => context.claims(claim.config),
