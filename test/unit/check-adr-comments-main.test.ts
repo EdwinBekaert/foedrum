@@ -62,6 +62,22 @@ describe('node scripts/check-adr-comments.ts, its main', () => {
     ]);
   });
 
+  it('names a comment on the first line of a file by line 1', () => {
+    file('defaults/recipes/d.jsonc', '// A recipe (ADR 1893).\n{}\n');
+    file('scripts/tools/b.sh', '# A step (ADR 1893).\necho\n');
+    file('src/engine/f.ts', '// A rule (ADR 1893).\n');
+    const out: string[] = [];
+    assert.equal(
+      exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
+      1,
+    );
+    assert.deepEqual(named(out), [
+      'defaults/recipes/d.jsonc:1',
+      'scripts/tools/b.sh:1',
+      'src/engine/f.ts:1',
+    ]);
+  });
+
   it('leaves out Markdown, a snapshot, a file outside the five folders and a file of another kind', () => {
     file('src/notes.md', '// ADR 1893\n');
     file('test/unit/cli.test.ts.snapshot', '// printed (ADR 1893)\n');
