@@ -2,6 +2,7 @@
 // stocktake left open, numbered, and the files that changed since its commit. Both are lists that
 // grow with the repository, so each is cut at a size, whole lines only, and says how many it left out.
 
+import { flatLine } from '../brewers/input-text.ts';
 import type { ReportFinding } from './stocktake.ts';
 
 /** The most bytes of one list: a cut list names the lines it left out. */
@@ -20,9 +21,6 @@ const listed = (lines: readonly string[], leftOut: (count: number) => string): s
   return [...kept, ...(more > 0 ? [leftOut(more)] : [])].join('\n');
 };
 
-/** `text` on one line, so a line break in model text never starts a line of the list. */
-const oneLine = (text: string): string => text.replace(/\s+/gu, ' ').trim();
-
 /**
  * One line per open finding of the last stocktake, numbered from 1 in the order given: the number
  * is how the Stocktakers' and the sceptic's out docs name the finding.
@@ -33,7 +31,7 @@ export const earlierFindingsText = (findings: readonly ReportFinding[]): string 
     : listed(
         findings.map(
           ({ severity, file, line, lens, confidence, what, example }, at) =>
-            `${at + 1}. ${severity} ${oneLine(file)}:${line} (${oneLine(lens)}, confidence ${confidence}): ${oneLine(what)} Example: ${oneLine(example)}`,
+            `${at + 1}. ${severity} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}`,
         ),
         (count) =>
           `${count} more open findings, the last ones, are not listed: they stay open, unrechecked.`,

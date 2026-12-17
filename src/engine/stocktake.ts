@@ -370,10 +370,11 @@ const filed = (finding: ReportFinding): ReportFinding => {
  * The report of a stocktake: the kept findings ranked worst first, a blocker before a major before a
  * minor and the surest first among those of a severity, for the comment on the Brewery issue; and
  * every finding, kept, refuted and fixed, in the findings file, in the folder of the repository,
- * which the next stocktake of it reads back. The findings are a model's text: the comment shows each as one line of plain text, with a
- * fixed line for a field that looks like a secret, and never more than GitHub takes, the rest being
- * in the file. Where the findings file is not written (`written` false: the shell gives no clone of
- * the Brewery), the comment says so and names neither the file nor its branch.
+ * which the next stocktake of it reads back. The findings are a model's text: the comment shows each
+ * as one line of plain text, with a fixed line for a field that looks like a secret, and never more
+ * than GitHub takes, the rest being in the file. Where the findings file is not written (`written`
+ * false: the shell gives no clone of the Brewery), the comment says so and names neither the file
+ * nor its branch.
  */
 export const stocktakeReport = (input: StocktakeReportInput, written = true): StocktakeReport => {
   const { repo, commit, lenses, findings, isCommit } = input;
