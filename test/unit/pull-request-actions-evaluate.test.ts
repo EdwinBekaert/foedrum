@@ -102,12 +102,6 @@ const answered = (ending: Ending, evaluate: 'evaluate' | 'no', wait: 'yes' | 'no
         : assert.fail(`the batch did not stop: ${JSON.stringify(ending)}`),
   });
 
-/** What an ending that holds or fails the batch says. */
-const said = (ending: Ending): string => {
-  if (ending.kind === 'blocked') return ending.summary;
-  return ending.kind === 'failed' ? ending.reason : '';
-};
-
 describe('the openPullRequest action: a change of text and code', () => {
   it('stops before its pull request with two questions that name the text files, not the code', async () => {
     const { settle, opened, evaluations } = setup([CORRECTNESS, ACCEPTANCE, CODE]);
@@ -152,12 +146,8 @@ describe('the openPullRequest action: a change of text and code', () => {
     const stopped = await settle([]);
     const held = await settle([...stopped.events, answered(stopped.ending, 'evaluate', 'yes')]);
     assert.deepEqual(evaluations, [{ batchId: '12-1', textFiles: [CORRECTNESS], wait: true }]);
-    // The batch is held, not failed for good, and the line says which issue it waits for.
-    assert.ok(
-      held.ending.kind === 'blocked' || (held.ending.kind === 'failed' && held.ending.retryable),
-      JSON.stringify(held.ending),
-    );
-    assert.match(said(held.ending), /#31\b/);
+    // What the driver does while the issue is open (it says the wait, and the deadline ends it) is
+    // tested through the driver in driver-wiring-evaluate.test.ts; here only that nothing opens.
     assert.deepEqual(opened, []);
     // Once the evaluation issue is closed, the batch goes on, and the text is not handed over twice.
     state.evaluationOpen = false;
