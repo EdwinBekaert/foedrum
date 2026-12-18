@@ -24,6 +24,7 @@ import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
+import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
@@ -112,6 +113,13 @@ export const cliFromCheckout = async (
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
   // Brewery's folder: `status` fetches nothing.
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
+  // The client for the GitHub host `config` names, through the runner a test gives.
+  const ghClient = (config: BreweryConfig) =>
+    createGitHubClient({
+      ...(options?.exec === undefined ? {} : { exec: options.exec }),
+      hostname: githubHostname(config),
+      cwd,
+    });
   try {
     return await runCli(argv, {
       cwd,
@@ -183,28 +191,12 @@ export const cliFromCheckout = async (
         return worktree === undefined ? new Set() : archivedIds(worktree);
       },
       // gh's own login, never a token, through the runner a test gives.
-      claims: (config) =>
-        githubClaimHost(
-          createGitHubClient({
-            ...(options?.exec === undefined ? {} : { exec: options.exec }),
-            hostname: githubHostname(config),
-            cwd,
-          }),
-        ),
+      claims: (config) => githubClaimHost(ghClient(config)),
       // What `pr` reads of a pull request, through the same login.
-      pullRequests: (config) =>
-        githubPullRequestReads(
-          createGitHubReads(
-            createGitHubClient({ exec: options?.exec, hostname: githubHostname(config), cwd }),
-          ),
-        ),
+      pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),
       // The intake's reads, as serve makes them, through gh's own login.
       queue: (config) => {
-        const client = createGitHubClient({
-          ...(options?.exec === undefined ? {} : { exec: options.exec }),
-          hostname: githubHostname(config),
-          cwd,
-        });
+        const client = ghClient(config);
         return {
           tracker: githubTargetTracker(createGitHubReads(client)),
           login: (signal) => githubLogin(client, signal),
