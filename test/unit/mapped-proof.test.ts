@@ -1666,6 +1666,171 @@ describe('createMappedProof: a Gauger round on code that added a test (ADR 1798b
   });
 });
 
+// A round the Cellarman's findings sent back on code, whose job is to update older tests to new
+// texts, may edit a held test of a kind and a held helper outside every test area: a kind's run names
+// no test, so only a round that adds a test of a kind is proven by the kind failing. Batch #396's
+// gauge rounds 2 and 4 were refused for these two edits.
+describe('createMappedProof: a Gauger round on code that updated older tests, a kind and a helper (ADR 1968)', () => {
+  const integration = {
+    kind: 'integration',
+    paths: ['test/integration/**'],
+    coverage: { format: 'lcov' as const, path: 'it/lcov.info' },
+  };
+  const unit: TestMapModule = { ...web, tests: { paths: ['test/unit/**'] }, kinds: [integration] };
+  const kindTest = 'test/integration/demo.test.mjs';
+  const helper = 'test/helpers/stuck.mjs';
+  const line = `npm run integration -- ${kindTest}`;
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  const sentBackBy = (from: string, at = roundStart) => [
+    ...ordered,
+    ...firstRound,
+    ...attemptStartedAt('gauge', 2, at, { route: { from, why: 'findings' } }),
+    ...redStarted,
+  ];
+  const edit = (file: string, before: string, after: string): string =>
+    [
+      `diff --git a/${file} b/${file}`,
+      `--- a/${file}`,
+      `+++ b/${file}`,
+      '@@ -2 +2 @@',
+      `-${before}`,
+      `+${after}`,
+      '',
+    ].join('\n');
+  const unitEdit = edit(
+    'test/unit/old.test.mjs',
+    '  assert.equal(merge(1), 1);',
+    "  assert.equal(merge(1), 1, 'm');",
+  );
+  const kindEdit = edit(
+    kindTest,
+    '  assert.equal(ladder(1), 1);',
+    "  assert.equal(ladder(1), 1, 'l');",
+  );
+  const helperEdit = edit(helper, 'export const reason = 1;', 'export const reason = 2;');
+  const readmeEdit = edit('README.md', 'Old text.', 'New text.');
+  /** A line added to a held file of the kind that declares a new test. */
+  const kindWithNewTest = [
+    `diff --git a/${kindTest} b/${kindTest}`,
+    `--- a/${kindTest}`,
+    `+++ b/${kindTest}`,
+    '@@ -3,0 +4,3 @@',
+    "+test('climbs a second rung', () => {",
+    '+  assert.equal(ladder(2), 2);',
+    '+});',
+    '',
+  ].join('\n');
+  /** A passing run: the first round's test and the older test of the test check, each in its file. */
+  const passing = [
+    'TAP version 13',
+    'ok 1 - adds two numbers',
+    '  ---',
+    "  location: 'test/unit/add.test.mjs:1:1'",
+    '  ...',
+    'ok 2 - subtracts',
+    '  ---',
+    "  location: 'test/unit/old.test.mjs:1:1'",
+    '  ...',
+    '1..2',
+  ].join('\n');
+  const heldBy = nul('README.md', 'test/unit/old.test.mjs', kindTest, helper);
+  const around = (roundChange: string, from = 'implement', kindRuns = { exitCode: 0 }) => ({
+    ...wrote({ 'web.tap': passing, 'it/lcov.info': '' }),
+    maps: { [start]: mapOf(unit), [redStart]: mapOf(unit) },
+    checks: { ...repository, kinds: { integration: 'npm run integration -- {files}' } },
+    cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+    atBase: heldBy,
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/unit/add.test.mjs'),
+      [`${roundStart}..${tipOf(2)}`]: roundChange,
+      [`${start}..${tipOf(2)}`]: changing('test/unit/add.test.mjs') + roundChange,
+    },
+    runs: { 'npm test': { exitCode: 0 }, [line]: kindRuns },
+    events: sentBackBy(from),
+  });
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+  it("proves a round that updated an older test and a held test of a kind whose run passes, by passing, naming the first round's red tests", async () => {
+    const { end, order } = await prove(around(unitEdit + kindEdit));
+    assert.deepEqual(ran(order), ['run npm test', `run ${line}`]);
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves such a round that also updated a held helper outside every test area', async () => {
+    const { end } = await prove(around(unitEdit + kindEdit + helperEdit));
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves a round that updated an older test and a held helper outside every test area', async () => {
+    const { end } = await prove(around(unitEdit + helperEdit));
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves a round that only updated a held helper outside every test area', async () => {
+    const { end } = await prove(around(helperEdit));
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('refuses such a round that added a test file of the kind: regression test', async () => {
+    const added = 'test/integration/new.test.mjs';
+    const { end } = await prove({
+      ...around(unitEdit + changing(added)),
+      runs: { 'npm test': { exitCode: 0 }, [`npm run integration -- ${added}`]: { exitCode: 0 } },
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a round that declared a new test in a held test of the kind: regression test', async () => {
+    const { end } = await prove(around(unitEdit + kindWithNewTest));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a round that also changed code: regression test', async () => {
+    const { end } = await prove(around(unitEdit + kindEdit + changing('src/add.mjs')));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a round that also changed a held file of no test area and no code area, as a README: regression test', async () => {
+    const { end } = await prove(around(unitEdit + readmeEdit));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses a round the findings route of the mutants sent back that edited a held test of a kind: regression test', async () => {
+    const { end } = await prove(around(unitEdit + kindEdit, 'mutants'));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses a round the findings route of the mutants sent back that edited a held helper: regression test', async () => {
+    const { end } = await prove(around(unitEdit + helperEdit, 'mutants'));
+    assert.deepEqual(end.ending, green);
+  });
+
+  describe('where no code lay between it and the round before it', () => {
+    const where = (roundChange: string) => {
+      return {
+        ...around(roundChange),
+        events: sentBackBy('implement', tipOf(1)),
+        diffs: {
+          [`${start}..${tipOf(1)}`]: changing('test/unit/add.test.mjs'),
+          [`${tipOf(1)}..${tipOf(2)}`]: roundChange,
+        },
+      };
+    };
+
+    it('refuses a round that edited a held test of a kind: regression test', async () => {
+      const { end } = await prove(where(unitEdit + kindEdit));
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round that edited a held helper: regression test', async () => {
+      const { end } = await prove(where(unitEdit + helperEdit));
+      assert.deepEqual(end.ending, green);
+    });
+  });
+});
+
 // A Gauger round that committed nothing: its tip is the commit its worktree started at, so its range
 // is empty. The proof reads it so that a round the end of which settles done with no
 // commit reaches a proof that holds: on code it is proven by passing; where no code lay between it

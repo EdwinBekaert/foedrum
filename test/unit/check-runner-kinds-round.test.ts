@@ -172,11 +172,11 @@ const reasonOf = (end: { ending: { kind: string; reason?: string; summary?: stri
   end.ending.reason ?? end.ending.summary ?? assert.fail(JSON.stringify(end.ending));
 
 describe('createCheckRunner: a kind in the red proof of a round sent back (#1175)', () => {
-  it("refuses a round that only edited an older test of a kind when the kind's run passes", async () => {
+  it("proves a round that only edited an older test of a kind by passing when the kind's run passes", async () => {
     const { ended, ran } = setup({ kindExit: 0 });
     const end = await ended;
     assert.equal(ran.filter((line) => line.includes('test:integration')).length, 1, ran.join('|'));
-    assert.match(reasonOf(end), /no test fails, so none shows the behaviour missing/);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
   });
 
   it("proves a round that only edited an older test of a kind when the kind's run fails", async () => {
