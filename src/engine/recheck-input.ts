@@ -1,4 +1,4 @@
-// The text of the two inputs a rechecking stocktake's brewers read (ADR 1881a): the findings the last
+// The text of the two inputs a rechecking stocktake's brewers read: the findings the last
 // stocktake left open, numbered, and the files that changed since its commit. Both are lists that
 // grow with the repository, so each is cut at a size, whole lines only, and says how many it left out.
 

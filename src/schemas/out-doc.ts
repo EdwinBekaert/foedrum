@@ -274,7 +274,7 @@ const StocktakingFinding = z.strictObject({
 });
 
 /**
- * What a Stocktaker found of one earlier finding it rechecked (ADR 1881a): its number among the
+ * What a Stocktaker found of one earlier finding it rechecked: its number among the
  * earlier findings, whether it is fixed or still stands, and where it stands now.
  */
 const EarlierClaim = z.strictObject({

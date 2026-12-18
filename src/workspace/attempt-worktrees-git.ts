@@ -120,8 +120,7 @@ export interface AttemptWorktrees {
   /**
    * The full sha of the commit that the 12 hexadecimal characters `prefix` name in the clone, read
    * after the fetch of `create`; `undefined` when the clone holds no such commit or more than one.
-   * Throws for a `prefix` that is not 12 hexadecimal characters, so nothing else reaches git
-   * (ADR 1881a).
+   * Throws for a `prefix` that is not 12 hexadecimal characters, so nothing else reaches git.
    */
   resolveCommit?(prefix: string): Promise<string | undefined>;
   /**

@@ -95,7 +95,7 @@ const SHORT_COMMIT = /^[0-9a-f]{12}$/;
 
 /**
  * Whether `text` is the name of a commit in 12 lowercase hex characters, the form a stocktake's
- * findings file gives (ADR 1881a), and nothing else: it may reach git only after this check.
+ * findings file gives, and nothing else: it may reach git only after this check.
  */
 export const isShortCommit = (text: string): boolean => SHORT_COMMIT.test(text);
 

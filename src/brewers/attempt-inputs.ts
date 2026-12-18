@@ -138,7 +138,7 @@ const planInput = (
 };
 
 /**
- * What a rechecking stocktake's brewer reads of the last stocktake (ADR 1881a): its commit, its open
+ * What a rechecking stocktake's brewer reads of the last stocktake: its commit, its open
  * findings as text, and, for a Stocktaker, the names of the files changed between that commit and
  * `head`, the commit this stocktake reads.
  */

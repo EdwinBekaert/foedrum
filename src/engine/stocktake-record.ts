@@ -27,7 +27,7 @@ export const FiledFinding: z.ZodType<ReportFinding> = z.object({
 
 /**
  * The repository the batch's order names, the commit every step reads, and the lenses it runs, and
- * the last stocktake of the repository it rechecks (ADR 1881a): its commit in full and the findings
+ * the last stocktake of the repository it rechecks: its commit in full and the findings
  * still open, or null when there was none. A lens step's id is its lens's name.
  */
 export const StocktakeRecorded = z.strictObject({
@@ -57,7 +57,7 @@ export const recordedStocktake = (state: State, batchId: string): StocktakeRecor
 };
 
 /**
- * The earlier stocktake the batch recorded at its first attempt (ADR 1881a): the commit of the last
+ * The earlier stocktake the batch recorded at its first attempt: the commit of the last
  * stocktake of the repository, in full as the repository's clone resolved it, and the findings that
  * were still open. `undefined` when there was none to recheck, or the batch is of another recipe.
  */

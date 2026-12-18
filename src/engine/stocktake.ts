@@ -126,7 +126,7 @@ export interface ReportFinding {
   confidence: number;
   refuted: boolean;
   /**
-   * Whether a later stocktake found the finding fixed, and the sceptic confirmed it (ADR 1881a): a
+   * Whether a later stocktake found the finding fixed, and the sceptic confirmed it: a
    * fixed finding leaves the comment and the findings the next stocktake rechecks.
    */
   fixed: boolean;
@@ -143,7 +143,7 @@ export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 're
 const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
 
 /**
- * The last stocktake of a repository as its findings file left it (ADR 1881a): the commit it read,
+ * The last stocktake of a repository as its findings file left it: the commit it read,
  * as the file names it, and the findings that were still open.
  */
 export interface EarlierStocktake {
