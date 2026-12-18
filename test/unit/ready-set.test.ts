@@ -913,6 +913,42 @@ describe('releaseWaits (ADR 0223)', () => {
   });
 });
 
+describe("a person's entry that waits for a branch (issue #1940)", () => {
+  /** #3 is a person's entry, touching only `.claude/`, that waits for the branch of #2, in `repo`. */
+  const decomposedOn = (repo = web): Event[] => [
+    ordered1,
+    eventBuilders['order.decomposed']({
+      batchId: '1-1',
+      subOrders: [
+        { issue: 2, repo },
+        { issue: 3, repo: web, touches: ['.claude/rules/demo.md'] },
+      ],
+      dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'branch' }],
+    }),
+  ];
+  const merged = eventBuilders['pull_request.ended']({
+    batchId: '2-1',
+    pullRequest: pr(5),
+    state: 'merged',
+  });
+
+  it('is never ready, while its blocker is, and not once the blocker has merged', () => {
+    const branch = decomposedOn();
+    assert.deepStrictEqual(ready(...branch), [sub(1, 2)]);
+    assert.deepStrictEqual(ready(...branch, ordered2, onTap2), []);
+    assert.deepStrictEqual(ready(...branch, ordered2, onTap2, merged), []);
+  });
+
+  it('adds no release wait, where a brewed sub-order waiting for a release in the same state adds one', () => {
+    const start = [ordered2, onTap2, merged];
+    assert.deepStrictEqual(releaseWaits(fold([...decomposedOn(lib), ...start])), []);
+    const brewed = started(1, [[2, lib], 3], [[3, 2, 'release']]);
+    assert.deepStrictEqual(releaseWaits(fold([...brewed, ...start])), [
+      { repo: lib, blockers: [[pr(5)]] },
+    ]);
+  });
+});
+
 describe('the intake starts ready sub-orders (ADR 0211)', () => {
   let store: EventStore;
   let log: CommandLog;
