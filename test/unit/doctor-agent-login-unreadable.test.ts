@@ -25,8 +25,7 @@ const agentLine = (modelsUnreadable: string | undefined): string =>
     .split('\n')
     .find((line) => line.startsWith('Agent:')) ?? '';
 
-const bare =
-  'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
+const bare = 'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below)';
 
 describe('formatDiagnosis: the Agent line, with a models.jsonc that cannot be read (ADR 1671d)', () => {
   it('shows the last run’s agent, no source and no verdict', () => {

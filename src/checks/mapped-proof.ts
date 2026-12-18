@@ -274,7 +274,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if (trx !== undefined) {
       return blocked(
         'environment',
-        `module "${trx.module.name}" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map (ADR 0274)`,
+        `module "${trx.module.name}" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map`,
       );
     }
     return modules;

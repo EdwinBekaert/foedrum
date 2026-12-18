@@ -770,7 +770,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
             return unrefreshed('the brewer runner has no scratch tree or process runner for them');
           }
           // Which lockfiles a refresh finds is known only in its scratch tree.
-          const message = 'Refresh the lockfiles after the release bump (ADR 0412)';
+          const message = 'Refresh the lockfiles after the release bump';
           const run = { ...refresh, exec, now: deps.now, signal: stopping.signal };
           let readings: GravityReading[] = [];
           try {

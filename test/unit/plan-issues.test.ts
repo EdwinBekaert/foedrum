@@ -193,7 +193,7 @@ describe('planIssueEffects (ADR 0285)', () => {
   const failed = () => notices.filter(({ kind }) => kind === 'effect_failed');
   /** The line of a sub-issue's body that names the id its records take. */
   const adrLine = (id: string): string =>
-    `- ADR id \`${id}\`: a new record of this sub-order is \`docs/adr/${id}-<slug>.md\`, titled \`# ${id}. <title>\` (ADR 1455)`;
+    `- ADR id \`${id}\`: a new record of this sub-order is \`docs/adr/${id}-<slug>.md\`, titled \`# ${id}. <title>\``;
   const lines = (number: number): string[] => (api.issue(brewery, number)?.body ?? '').split('\n');
   /** What a whole run leaves on GitHub: three issues under order 7, each with its labels and links. */
   const created = [
@@ -386,10 +386,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     assert.equal(api.issue(brewery, 8)?.title, left);
     assert.ok(!JSON.stringify(api.issues).includes(token));
     const body = api.issue(brewery, 10)?.body ?? '';
-    assert.ok(
-      body.startsWith('Sub-order `cli` of #7, from the plan of batch `7-1` (ADR 0285).'),
-      body,
-    );
+    assert.ok(body.startsWith('Sub-order `cli` of #7, from the plan of batch `7-1`.'), body);
     for (const line of [
       '- Builds in acme/api: one endpoint, about 300 lines',
       '- Done when: cli answers 200',

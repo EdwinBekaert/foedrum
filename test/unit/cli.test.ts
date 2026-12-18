@@ -771,10 +771,10 @@ describe('foedrum status', () => {
         stdout: [
           '2 batches',
           '',
-          '  11-1  #11  done    cancelled by ann via terminal',
+          '  11-1  #11  done    cancelled',
           '  12-1  #12  queued  to be routed by 2026-12-31 00:00 UTC',
           '',
-          '1 kept branch: commits of ended batches that no push recorded (ADR 0084); take them, then drop the branch',
+          '1 kept branch: commits of ended batches that no push recorded; take them, then drop the branch',
           '',
           '  11-1  foedrum/11-1/brew/1  2 commits past the start  in /src/app: git branch -D foedrum/11-1/brew/1',
           '',
@@ -802,6 +802,23 @@ describe('foedrum status', () => {
       });
       assert.equal(none.exitCode, 0, none.stderr);
     });
+  });
+
+  it('names the agent only on the status line of a batch cancelled with --as: no person and no surface', async () => {
+    const result = await run(['status'], {
+      openStore: () =>
+        storeWith([
+          eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+          eventBuilders['batch.cancelled']({
+            batchId: '11-1',
+            by: 'ann as foedrum-consultant',
+            via: 'terminal',
+          }),
+        ]),
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /^ +11-1 +#11 +done +cancelled by foedrum-consultant$/m);
+    assert.doesNotMatch(result.stdout, /\bann\b|\bvia\b/);
   });
 
   it('closes the event store, and appends nothing to it (ADR 0030)', async () => {

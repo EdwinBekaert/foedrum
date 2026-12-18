@@ -83,7 +83,7 @@ describe('Recipe', () => {
         [
           {
             message:
-              'a recipe has no "match" any more: remove it, an order is routed by its recipe:<name> label or by foedrum mash (ADR 0068, ADR 0232, ADR 0253)',
+              'a recipe has no "match" any more: remove it, an order is routed by its recipe:<name> label or by foedrum mash',
             path: ['match'],
           },
         ],
@@ -99,7 +99,7 @@ describe('Recipe', () => {
       [
         {
           message:
-            'a recipe has no "budget" any more: remove it, each step\'s deadline, stall limit and attempts bound the batch (ADR 0194)',
+            'a recipe has no "budget" any more: remove it, each step\'s deadline, stall limit and attempts bound the batch',
           path: ['budget'],
         },
       ],
@@ -623,7 +623,7 @@ describe('a step a person chooses at gate 1 (ADR 0286, #589)', () => {
     assert.equal(result.success, false);
     assert.match(
       result.error?.issues.map(({ message }) => message).join('\n') ?? '',
-      /^Only an interactive step is chosen by a person \(ADR 0286\)$/m,
+      /^Only an interactive step is chosen by a person$/m,
     );
   });
 });
@@ -648,7 +648,7 @@ describe('Recipe: onPullRequestFail (ADR 0219)', () => {
       [
         [
           ['steps', 1, 'onPullRequestFail'],
-          'Only the openPullRequest action has onPullRequestFail (ADR 0219)',
+          'Only the openPullRequest action has onPullRequestFail',
         ],
       ],
     );
@@ -714,7 +714,7 @@ describe('a Taster step that names several lenses together (#560, ADR 0220)', ()
 
   it('refuses lenses beside lens, at its path', () => {
     assert.deepEqual(brewerIssues({ ...together, lens: 'diff/security' }), [
-      { path: ['lenses'], message: 'Name "lens" or "lenses", not both (ADR 0220)' },
+      { path: ['lenses'], message: 'Name "lens" or "lenses", not both' },
     ]);
   });
 

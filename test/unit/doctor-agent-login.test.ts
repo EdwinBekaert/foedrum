@@ -15,7 +15,7 @@ const at = new Date('2026-11-30T12:00:00.000Z');
 const ran = { ...modelUsed({ model: 'claude-haiku-5-5' }), apiKeySource: 'ANTHROPIC_API_KEY' };
 
 const bare = (agent: string): string =>
-  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below)`;
 // The run's agent is the helper's, claude_sub; the line ends with it and shows nothing of the login.
 const lastRun = (agent: string): string => `${bare(agent)}; last run: claude_sub`;
 

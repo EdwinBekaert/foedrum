@@ -128,7 +128,7 @@ export const openMergedTree = ({ git, clone, own }: MergeTreeOptions): MergedTre
       if (conflicts.length > 0) {
         throw new Error(`the merge with ${tip} conflicts in ${conflicts.join(', ')}`);
       }
-      const message = 'The merged tree the checks read (ADR 0203)';
+      const message = 'The merged tree the checks read';
       const commit = fullSha(
         (
           await dir.run(['commit-tree', fullSha(tree), '-p', head, '-p', tip, '-m', message], {

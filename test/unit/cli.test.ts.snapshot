@@ -10,9 +10,9 @@ Foedrum doctor
   socat        1.7.4.4  /usr/bin/socat
   slirp4netns  1.2.1    /usr/bin/slirp4netns
 
-Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400)
+Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user
 Isolation: sandboxed (bubblewrap and socat)
-  Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push (ADR 0079) and left out of the pull request and the status comment (ADR 0088) when it looks like one. Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login (ADR 0076).
+  Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one. Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login.
 
 Foedrum has everything it needs.
 
@@ -29,7 +29,7 @@ Foedrum doctor
 
 Isolation: permissions only (native Windows has no sandbox for shell commands)
   For untrusted repositories, run Foedrum inside WSL2, where shell commands are sandboxed.
-  A brewer or a check step runs as you here, so it can still read gh's login from the OS keyring or its hosts file. In WSL2, on the sandboxed level, Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push (ADR 0079) and left out of the pull request and the status comment (ADR 0088) when it looks like one. On native Windows, check steps run outside any sandbox, so they can still read gh's login (ADR 0076).
+  A brewer or a check step runs as you here, so it can still read gh's login from the OS keyring or its hosts file. In WSL2, on the sandboxed level, Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one. On native Windows, check steps run outside any sandbox, so they can still read gh's login.
 
 Foedrum has everything it needs.
 
@@ -47,9 +47,9 @@ Foedrum doctor
   socat        1.7.4.4  /usr/bin/socat
   slirp4netns  1.2.1    /usr/bin/slirp4netns
 
-Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400)
+Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user
 Isolation: permissions only (the sandbox needs bubblewrap and socat)
-  A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file. On the sandboxed level (bubblewrap and socat), Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push (ADR 0079) and left out of the pull request and the status comment (ADR 0088) when it looks like one. Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run (ADR 0076).
+  A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file. On the sandboxed level (bubblewrap and socat), Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing. A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one. Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run.
 
 Problems:
   claude not found (required): install Claude Code, https://code.claude.com/docs/en/setup
@@ -115,7 +115,7 @@ exports[`foedrum status > lists every batch with its issue, lane and what it wai
   14-1  #14  running          between steps
   15-1  #15  waiting for you  answer a question: needs input at plan: the brewer asked 1 question (foedrum stuck)
   16-1  #16  waiting for you  merge a pull request: https://github.com/acme/app/pull/7
-  17-1  #17  done             cancelled by bob via comment
+  17-1  #17  done             cancelled
   18-1  #18  queued           waiting for the merge of https://github.com/acme/app/pull/8; reminder 2026-10-17 09:00 UTC
   19-1  #19  queued           waiting for batch 13-1; reminder 2026-10-17 09:00 UTC
   20-1  #20  waiting for you  look at a failure: blocked at review (environment): denied Bash(curl) (foedrum stuck)

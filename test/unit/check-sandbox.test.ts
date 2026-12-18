@@ -166,7 +166,7 @@ describe('sandboxedChecks on Linux and WSL2: bwrap', () => {
     const { calls, exec } = fake({ exitCode: 1, stderr, output: stderr });
     const result = await sandboxedChecks(options(exec, { platform: 'linux' }))(line, [], call);
     assert.equal(calls.length, 1);
-    assert.equal(result.output, `${stderr.trim()} (ADR 0076)\n`);
+    assert.equal(result.output, `${stderr.trim()}\n`);
   });
 
   it('keeps a run the process runner killed as killed, whatever it printed', async () => {
@@ -204,7 +204,10 @@ describe('sandboxedChecks on Linux and WSL2: bwrap', () => {
     assert.deepEqual(calls, []);
     assert.equal(result.exitCode, null);
     assert.equal(result.killed, undefined);
-    assert.match(result.output, /bubblewrap \(bwrap\) is not on PATH.*\(ADR 0076\)/);
+    assert.match(
+      result.output,
+      /^bubblewrap \(bwrap\) is not on PATH: check steps run only in its sandbox here; install bubblewrap\n$/,
+    );
   });
 });
 
@@ -425,7 +428,10 @@ describe('sandboxedChecks on macOS: sandbox-exec', () => {
     assert.deepEqual(calls, []);
     assert.deepEqual(removed, []);
     assert.equal(result.exitCode, null);
-    assert.match(result.output, /\/usr\/bin\/sandbox-exec is not there.*\(ADR 0076\)/);
+    assert.match(
+      result.output,
+      /^\/usr\/bin\/sandbox-exec is not there: check steps run only in its sandbox here\n$/,
+    );
   });
 });
 
@@ -745,7 +751,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(result.exitCode, null);
     assert.match(
       result.output,
-      /^slirp4netns: \/usr\/bin\/slirp4netns: unrecognized option '--enable-seccomp' \(ADR 0218\)/,
+      /^slirp4netns: \/usr\/bin\/slirp4netns: unrecognized option '--enable-seccomp'\n$/,
     );
     assert.deepEqual(events, ['slirp4netns starts', 'bwrap stopped']);
   });
@@ -977,7 +983,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(result.exitCode, null);
     assert.match(
       result.output,
-      /^neither slirp4netns nor pasta \(passt\) is on PATH: a repository's setup runs only in a network namespace of its own here; install slirp4netns \(ADR 0218\)\n$/,
+      /^neither slirp4netns nor pasta \(passt\) is on PATH: a repository's setup runs only in a network namespace of its own here; install slirp4netns\n$/,
     );
   });
 
@@ -1000,7 +1006,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     const result = await linuxSetup(exec)(line, [], call);
     assert.equal(calls.length, 1);
     assert.equal(result.exitCode, null);
-    assert.match(result.output, /^bwrap: setting up uid map: Permission denied \(ADR 0076\)/);
+    assert.match(result.output, /^bwrap: setting up uid map: Permission denied\n$/);
   });
 
   it('stops bwrap, and reads as not started, when its pid cannot be read', async () => {
@@ -1020,7 +1026,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(calls.length, 1);
     assert.equal(result.exitCode, null);
     assert.equal(result.killed, undefined);
-    assert.match(result.output, /^bwrap: setting up uid map: Permission denied \(ADR 0076\)/);
+    assert.match(result.output, /^bwrap: setting up uid map: Permission denied\n$/);
   });
 
   // bwrap's loopback setup can lose a race with the stack bringing lo up, before the line runs,
@@ -1067,7 +1073,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(result.killed, undefined);
     assert.equal(
       result.output,
-      'bwrap: loopback: Failed RTM_NEWADDR: No child processes, twice: likely a race in which the network stack brought lo up first (ADR 0408)\n',
+      'bwrap: loopback: Failed RTM_NEWADDR: No child processes, twice: likely a race in which the network stack brought lo up first\n',
     );
     assert.ok(!events.includes('the line runs'));
   });
@@ -1084,7 +1090,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     const { calls, exec } = fakeSetup({ failsAfterPid: [LOOPBACK, proc] });
     const result = await linuxSetup(exec)(line, [], call);
     assert.equal(bwrapRuns(calls), 2);
-    assert.equal(result.output, `${proc.trim()} (ADR 0076)\n`);
+    assert.equal(result.output, `${proc.trim()}\n`);
   });
 
   // A line that ran can print the words and then be killed or end on a signal.
@@ -1113,7 +1119,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
       assert.equal(bwrapRuns(calls), 1, said);
       assert.ok(events.includes('bwrap fails'), said);
       assert.equal(result.exitCode, null, said);
-      assert.equal(result.output, `${said.trim()} (ADR 0076)\n`);
+      assert.equal(result.output, `${said.trim()}\n`);
     }
   });
 
@@ -1173,7 +1179,7 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
       call,
     );
     assert.equal(result.exitCode, null);
-    assert.match(result.output, /^slirp4netns: exit code 0 \(ADR 0218\)/);
+    assert.match(result.output, /^slirp4netns: exit code 0\n$/);
     assert.deepEqual(events, ['slirp4netns starts', 'bwrap stopped']);
   });
 

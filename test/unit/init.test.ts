@@ -1174,7 +1174,7 @@ const FIRST: Options = {
 };
 /** init's own shim, running another checkout's Foedrum. */
 const OTHER_SHIM = {
-  [`${SHIM_FOLDER}/foedrum`]: `#!/bin/sh\n# The foedrum command, written by foedrum init (ADR 0210)\nexec node '/home/ada/old/foedrum/src/cli/main.ts' "$@"\n`,
+  [`${SHIM_FOLDER}/foedrum`]: `#!/bin/sh\n# The foedrum command, written by foedrum init\nexec node '/home/ada/old/foedrum/src/cli/main.ts' "$@"\n`,
 };
 const without = (answers: InitAnswers, option: keyof InitAnswers): InitAnswers =>
   Object.fromEntries(Object.entries(answers).filter(([key]) => key !== option));

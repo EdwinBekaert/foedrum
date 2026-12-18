@@ -148,7 +148,7 @@ describe('foedrum status and replay on store files', () => {
     const { exitCode, stdout, stderr } = await foedrum('cancel', '12');
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);
-    assert.equal(stdout, `#12 cancelled: by ${userInfo().username} via terminal\n`);
+    assert.equal(stdout, '#12 cancelled\n');
     const reader = openSqliteEventStore(store, { readOnly: true });
     const recorded = reader.eventsAfter(1)[0]?.event;
     assert.equal(recorded?.type, 'batch.cancelled');
@@ -183,7 +183,7 @@ describe('foedrum status and replay on store files', () => {
     });
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);
-    assert.equal(stdout, `#12 cancelled: by ${user} via terminal\n`);
+    assert.equal(stdout, '#12 cancelled\n');
     const reader = openSqliteEventStore(store, { readOnly: true });
     const recorded = reader.eventsAfter(1)[0]?.event;
     assert.equal(recorded?.type, 'batch.cancelled');
@@ -375,7 +375,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
 
   it("is refused with doctor's line when a recipe file is not valid, and changes nothing", async () => {
     writeRecipe([brewerStep(undefined, 'roaster'), { id: 'split', fanOut: {} }]);
-    const line = `${INVALID_RECIPES}: recipes/pale.jsonc: step "split" is a fanOut step, which the engine does not brew yet (ADR 0053)`;
+    const line = `${INVALID_RECIPES}: recipes/pale.jsonc: step "split" is a fanOut step, which the engine does not brew yet`;
     const retry = await foedrum('retry', '12');
     assert.deepEqual(
       { exitCode: retry.exitCode, stdout: retry.stdout, stderr: retry.stderr },

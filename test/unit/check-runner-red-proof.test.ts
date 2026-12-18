@@ -301,7 +301,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'recipe nip proves its tests red, which needs a test map of acme/api: commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe (ADR 0297)',
+        'recipe nip proves its tests red, which needs a test map of acme/api: commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe',
     });
     assert.deepEqual(order, []);
   });
@@ -493,7 +493,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'recipe nip proves its tests red, which needs a test map of acme/api: commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe (ADR 0297)',
+        'recipe nip proves its tests red, which needs a test map of acme/api: commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe',
     });
     assert.deepEqual(order, []);
   });
@@ -505,7 +505,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'recipe nip proves its tests red, which needs a test map of acme/api: the Brewery keeps it and has none, so add test-maps/acme/api.jsonc to the Brewery (ADR 0297)',
+        'recipe nip proves its tests red, which needs a test map of acme/api: the Brewery keeps it and has none, so add test-maps/acme/api.jsonc to the Brewery',
     });
     assert.deepEqual(order, []);
   });
@@ -605,7 +605,7 @@ describe('createCheckRunner: the red proof and the test map (ADR 0274)', () => {
       retryable: false,
       reason:
         'the test map of acme/api is stale: its derivedFrom.globs match api/package.json (added); ' +
-        'update .foedrum/test-map.jsonc in this change (ADR 0274, ADR 0282)',
+        'update .foedrum/test-map.jsonc in this change',
     });
     assert.ok(!order.some((line) => line.startsWith('exec')), order.join('\n'));
   });
@@ -809,7 +809,7 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'the test report pattern api/* of module "api" names a folder, api/TestResults: name the report file in the test map, such as api/TestResults/<file>.xml (ADR 0274)',
+        'the test report pattern api/* of module "api" names a folder, api/TestResults: name the report file in the test map, such as api/TestResults/<file>.xml',
     });
   });
 
@@ -875,7 +875,7 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'module "billing" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map (ADR 0274)',
+        'module "billing" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map',
     });
     assert.ok(!order.some((line) => line.startsWith('exec')), order.join('\n'));
   });

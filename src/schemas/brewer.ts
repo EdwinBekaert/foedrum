@@ -37,7 +37,7 @@ const Input = z.strictObject({
       if (lens !== undefined)
         return lens.split(',').every((each) => LensName.safeParse(each).success);
       return file === undefined || RelativePath.safeParse(file).success;
-    }, 'Must name a path-safe step id, lenses as diff/<name> or plan/<name> (ADR 0143), joined by commas, or a relative path'),
+    }, 'Must name a path-safe step id, lenses as diff/<name> or plan/<name>, joined by commas, or a relative path'),
   // Untrusted input goes between per-prompt nonce tags, as data. Every source is
   // untrusted for now: out docs of earlier steps read the order, so they carry its text.
   trusted: z
@@ -62,10 +62,7 @@ const EnvName = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Must be letters, digits and "_", not starting with a digit')
   .refine((name) => !reservedEnv.test(name), 'Reserved: the brewer runner sets this variable')
-  .refine(
-    (name) => !gitHubToken.test(name),
-    'Reserved: a GitHub token, which a push could carry (ADR 0109)',
-  );
+  .refine((name) => !gitHubToken.test(name), 'Reserved: a GitHub token, which a push could carry');
 
 const Guard = z.enum([
   'requiresOutDoc',

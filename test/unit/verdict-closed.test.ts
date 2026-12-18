@@ -39,12 +39,21 @@ const stateOf = (one: Batch): State => ({ ...emptyState, batches: new Map([[one.
 describe('a batch closed by its verdict, in foedrum status and the status comment (ADR 1730)', () => {
   const answered = batch({ closed: { ...closed, by: 'ann', via: 'terminal' } });
 
-  it('reads done, closed by its verdict, with who answered', () => {
+  it('reads done, closed by its verdict, with no person and no surface', () => {
     const [state, detail] = statusRow(stateOf(answered), answered).slice(2);
     assert.equal(state, 'done');
     assert.match(detail ?? '', /closed/);
     assert.match(detail ?? '', /not_a_bug/);
-    assert.match(detail ?? '', /ann/);
+    assert.doesNotMatch(detail ?? '', /\bann\b|terminal|\bvia\b/);
+  });
+
+  it('reads done, closed by its verdict, naming the agent that answered with --as', () => {
+    const typed = batch({
+      closed: { ...closed, by: 'ann as foedrum-consultant', via: 'terminal' },
+    });
+    const [state, detail] = statusRow(stateOf(typed), typed).slice(2);
+    assert.equal(state, 'done');
+    assert.equal(detail, 'closed the report with the verdict not_a_bug by foedrum-consultant');
   });
 
   it('reads done with its verdict in the status comment', () => {

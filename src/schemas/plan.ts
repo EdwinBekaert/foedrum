@@ -341,7 +341,7 @@ export const unreadableBody = (
   { summary, assumptions }: { summary: string; assumptions: readonly string[] },
 ): string | undefined => {
   if (!collapsed(body).includes(collapsed(summary))) {
-    return 'its body does not hold its summary as written (ADR 0275)';
+    return 'its body does not hold its summary as written';
   }
   const items = new Set(
     body.split('\n').flatMap((line) => {
@@ -352,5 +352,5 @@ export const unreadableBody = (
   const missing = assumptions.findIndex((text) => !items.has(collapsed(text)));
   return missing < 0
     ? undefined
-    : `its body does not hold assumptions[${missing}] as a list item, as written (ADR 0275)`;
+    : `its body does not hold assumptions[${missing}] as a list item, as written`;
 };
