@@ -425,16 +425,20 @@ const revisions = commentRevisions('plan', 'plan comment');
 
 /**
  * The plan of the latest attempt of `batch` that succeeded with one, its step and attempt; of a
- * step `include` takes, when given.
+ * step `include` takes, when given. A step's latest succeeded attempt decides for the step: a
+ * walk-through planned again that files no order leaves no plan, never the one an attempt before it
+ * wrote.
  */
 export const latestPlan = (
   batch: Batch,
   include: (stepId: string) => boolean = () => true,
 ): { stepId: string; attempt: number; plan: PlanReport } | undefined => {
+  const decided = new Set<string>();
   for (const { stepId, attempt } of [...(batch.path ?? [])].reverse()) {
-    if (!include(stepId)) continue;
+    if (!include(stepId) || decided.has(stepId)) continue;
     const ended = batch.steps.get(stepId)?.attempts.get(attempt);
     if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') continue;
+    decided.add(stepId);
     const plan = planOf(ended.outcome.output);
     if (plan !== undefined) return { stepId, attempt, plan };
   }
