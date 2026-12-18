@@ -3,6 +3,7 @@
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders } from './events.ts';
+import { attemptOf } from './rewind-events.ts';
 
 /** The tip attempt `attempt` records when it succeeds: a sha unlike any start commit. */
 export const tipOf = (attempt: number): string => String(attempt).repeat(40);
@@ -43,3 +44,24 @@ export const attemptStartedAt = (
     }),
   ];
 };
+
+/** Attempt `attempt` of the Gauger, scheduled as a retry of the attempt before it. */
+export const retryStartedAt = (attempt: number, commit: string): Event[] =>
+  attemptStartedAt('gauge', attempt, commit).map((event) =>
+    event.type === 'step.scheduled' ? { ...event, retry: true } : event,
+  );
+
+/**
+ * Attempt `attempt` of the Gauger, which the `why` route of step `from` sent back, started in a
+ * worktree at `commit`.
+ */
+export const gaugeSentBack = (
+  attempt: number,
+  from: string,
+  why: 'findings' | 'failed',
+  commit: string,
+): Event[] => attemptStartedAt('gauge', attempt, commit, { route: { from, why } });
+
+/** Attempt `attempt` of the red step, which failed with `reason`: it refused the round before it. */
+export const redFailedAt = (attempt: number, reason: string): Event[] =>
+  attemptOf('red', attempt, {}, { kind: 'failed', retryable: false, reason });
