@@ -13,7 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, gaugeSentBack, redFailedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 /** The folder of attempt `attempt` of the red step, where its run writes the test report. */
@@ -1200,18 +1200,10 @@ const provenByPassing = {
 };
 
 /** Attempt `attempt` of the red step, which refused the round before it. */
-const redRefused = (attempt: number): Event[] =>
-  attemptOf('red', attempt, {}, { kind: 'failed', retryable: false, reason: refusal });
+const redRefused = (attempt: number): Event[] => redFailedAt(attempt, refusal);
 /** Attempt `attempt` of the red step, started and not ended: the one the proof runs for. */
 const redStartedAt = (attempt: number): Event[] =>
   attemptStartedAt('red', attempt, 'b'.repeat(40)).slice(0, 2);
-/** Attempt `attempt` of the Gauger, which the failed or findings route of step `from` sent back. */
-const gaugeSentBack = (
-  attempt: number,
-  from: string,
-  why: 'findings' | 'failed',
-  at: string,
-): Event[] => attemptStartedAt('gauge', attempt, at, { route: { from, why } });
 
 // The red proof refuses a Gauger round that updated an older test on code a findings round brought:
 // no test fails there, so the round the red proof's own failure sends back to the Gauger is the round

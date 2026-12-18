@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, retryStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { firstHead, fixPullRequest } from '../helpers/open-pull-request.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
@@ -16,12 +16,6 @@ const cellarman = (stepId: string) => stepId === 'implement';
 const findings = { from: 'implement', why: 'findings' } as const;
 const named = { tests: ['adds two numbers'], regressionTests: [] };
 const failed = { kind: 'failed', retryable: false, reason: 'no commit' } as const;
-
-/** Attempt `attempt` of the Gauger, scheduled as a retry of the attempt before it. */
-const retryStartedAt = (attempt: number, commit: string): Event[] =>
-  attemptStartedAt('gauge', attempt, commit).map((event) =>
-    event.type === 'step.scheduled' ? { ...event, retry: true } : event,
-  );
 
 describe('sentBackRound (ADR 0474)', () => {
   it("names where a round the Cellarman's findings route sent back started, and the first round's red tests", () => {

@@ -182,6 +182,7 @@ export function sentBackByCellarman(
   stepId: string,
   attempt: number,
   byCellarman: (stepId: string, recipe: string) => boolean,
+  _redStepId?: string,
 ): boolean {
   const step = batch.steps.get(stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
@@ -198,6 +199,7 @@ export function sentFromCellarman(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
+  _redStepId?: string,
 ): boolean {
   const step = batch.steps.get(stepId);
   const done = [...(step?.attempts.values() ?? [])].filter(succeeded).at(-1);
@@ -222,6 +224,7 @@ export function sentBackRound(
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
   withoutNote = false,
+  _redStepId?: string,
 ): { from: string; redTests: readonly string[]; first?: CommitRange; noted?: false } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
