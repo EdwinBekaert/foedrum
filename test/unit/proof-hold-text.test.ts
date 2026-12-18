@@ -1,4 +1,4 @@
-// The words a person reads at a held proof (ADR 1192f), in the order every stop's text has (ADR 0467):
+// The words a person reads at a held proof, in the order every stop's text has:
 // what happened, what you decide, each option, and that Foedrum cannot tell. Pure: a batch built by
 // hand, no store, no process.
 

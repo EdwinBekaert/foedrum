@@ -1,4 +1,4 @@
-// A review that asks for changes on a batch's open pull request (ADR 0382): the intake pass reads
+// A review that asks for changes on a batch's open pull request: the intake pass reads
 // the reviews through a fake reader and records those of someone in the Brewery's `users`, the
 // supervisor sends the batch back along its onPullRequestFail route, and the attempt it schedules
 // reads the review's words as untrusted input. The command log is the real one on a store in

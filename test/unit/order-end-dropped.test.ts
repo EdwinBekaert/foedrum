@@ -1,4 +1,4 @@
-// A sub-order a person dropped (ADR 1570) in the end of a split order (ADR 0293): it no longer keeps
+// A sub-order a person dropped in the end of a split order: it no longer keeps
 // the order open, the order's status comment and `foedrum status` show it as dropped with the
 // reason, and its Brewery issue is closed with a comment through the ledger. Recorded events, a
 // fake comments host and a fake GitHub, no network.

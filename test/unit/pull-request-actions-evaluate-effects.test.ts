@@ -1,4 +1,4 @@
-// The effects the openPullRequest action adds for the stop of a mixed change (ADR 1896): the read of
+// The effects the openPullRequest action adds for the stop of a mixed change: the read of
 // the change's files, which is kept per task tree, and when the action leaves the change alone: no
 // recorded start, a push already in the ledger, a later round. A fake push and host, no process.
 

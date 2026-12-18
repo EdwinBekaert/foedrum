@@ -176,7 +176,7 @@ export interface ServeShell {
     plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
   ) => BrewerRunner;
   /**
-   * The sanitizer that runs over the parts of a claimed issue the secret scan passed (ADR 1729);
+   * The sanitizer that runs over the parts of a claimed issue the secret scan passed;
    * absent, the sanitizer brewer runs on `runner`.
    */
   sanitize?: OrderSanitizer;
@@ -190,7 +190,7 @@ export interface ServeShell {
   git: Git;
   /**
    * One attempt of a measuring step on the tasting comparison of the checkout Foedrum's code runs
-   * from; absent, such a step is blocked on its environment (ADR 1770).
+   * from; absent, such a step is blocked on its environment.
    */
   textMeasure?: TextMeasure;
   /** How long an intake pass may take; default half the batch lease. */
@@ -327,7 +327,7 @@ export const formatIntakeNotice = (notice: IntakeNotice): string => {
 
 /**
  * The repositories whose open pull requests each intake pass checks against their base: every one
- * when the shell can merge-tree, which every git Foedrum runs on can (ADR 0200); else none.
+ * when the shell can merge-tree, which every git Foedrum runs on can; else none.
  */
 const baseChecks = (
   setup: ServeSetup,
@@ -391,7 +391,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
   // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
-  // says so once, waits a pass and goes again, never ends serve (ADR 1623); a spell that lasts says
+  // says so once, waits a pass and goes again, never ends serve; a spell that lasts says
   // so again every BUSY_REMINDER_MS. False when a stop ended the retry: the write is lost, and the
   // next serve finds it undone.
   const retried = async <T>(write: () => T | Promise<T>): Promise<{ done: T } | undefined> => {
@@ -472,7 +472,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
   const spent = new Map<string, LoopPart>();
   // The cleanups that ended since they were last said: one ends in a loop or in the pause between
-  // two, so none is part of a loop (ADR 1821).
+  // two, so none is part of a loop.
   const cleaned: LoopPart[] = [];
   const spend = (told: LoopPart): void => {
     if (told.part === 'cleanup') {

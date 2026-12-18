@@ -1,6 +1,6 @@
-// The Job Object helper's command (ADR 0039) as plain data: how a command becomes the
+// The Job Object helper's command as plain data: how a command becomes the
 // command line CreateProcess gets, how PowerShell is started with it, and the script it runs.
-// Windows running the script is the operating system's part, which no test runs (ADR 1631).
+// Windows running the script is the operating system's part, which no test runs.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

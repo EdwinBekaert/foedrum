@@ -51,8 +51,8 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
  * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
- * only with them, and so does each proposal of a learning list, which `check` also holds to the store
- * (ADR 0908e), and each rule of it to the Brewery or one of the `repositories` (ADR 1190a).
+ * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
+ * and each rule of it to the Brewery or one of the `repositories`.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,

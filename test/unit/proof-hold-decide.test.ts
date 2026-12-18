@@ -1,5 +1,5 @@
 // What decide does when the driver holds a prove attempt because the issue of its source changed since
-// its approval (ADR 1192f): the batch goes Stuck on that proof; a continue approves that proof alone
+// its approval: the batch goes Stuck on that proof; a continue approves that proof alone
 // with `proof.approved`, never the source with `order.approved`; a skip ends that proof alone and the
 // list is asked once the others ended. Also the fold and admission of `proof.approved`. Folded events,
 // admit and decide; no process starts.

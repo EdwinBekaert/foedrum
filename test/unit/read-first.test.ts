@@ -1,4 +1,4 @@
-// What a person reads first of a ready pull request, and the review effort (ADR 0422): from the
+// What a person reads first of a ready pull request, and the review effort: from the
 // push's recorded size and the files of the Tasters' findings, with no model.
 
 import assert from 'node:assert/strict';

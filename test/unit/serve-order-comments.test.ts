@@ -1,4 +1,4 @@
-// `foedrum serve` hands its brewers the maintainers' comments (ADR 0333): through the driver's wiring
+// `foedrum serve` hands its brewers the maintainers' comments: through the driver's wiring
 // and the fake host, with the Brewery's login, so Foedrum's own comments on the issue stay out.
 
 import assert from 'node:assert/strict';

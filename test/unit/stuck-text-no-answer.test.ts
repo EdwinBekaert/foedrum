@@ -1,4 +1,4 @@
-// The answer lines of every stop that offers no answer (ADR 0467): `stuckOptions` never offers one
+// The answer lines of every stop that offers no answer: `stuckOptions` never offers one
 // there, so the text writes none, whatever options it is given.
 
 import assert from 'node:assert/strict';

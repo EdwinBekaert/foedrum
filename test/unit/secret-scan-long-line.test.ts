@@ -1,5 +1,5 @@
 // The credential rule reads brewer-written text, so a long line with no value in it must not
-// make the scan quadratic (ADR 1742).
+// make the scan quadratic.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

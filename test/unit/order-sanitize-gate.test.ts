@@ -1,4 +1,4 @@
-// The sanitizer in the gate of a claimed issue (ADR 1729): after the secret scan passes, the parts not
+// The sanitizer in the gate of a claimed issue: after the secret scan passes, the parts not
 // yet checked at their last change go to the sanitizer brewer, and each part it changed is edited on
 // GitHub to the cleaned text. Plain data, a fake sanitizer and a fake edit; no brewer, no GitHub.
 

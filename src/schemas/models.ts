@@ -70,7 +70,7 @@ export const tastedKey = ({ brewer, recipe, level, effort }: TastedEntry): strin
   `${brewer} in ${recipe} on ${level} at ${effort}`;
 
 /**
- * One named agent of models.jsonc (ADR 1597): its kind, the extra settings its attempts get and
+ * One named agent of models.jsonc: its kind, the extra settings its attempts get and
  * its translations, a model per level and a Claude Code effort per effort.
  */
 export interface Agent {

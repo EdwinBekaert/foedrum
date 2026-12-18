@@ -1,4 +1,4 @@
-// The findings a person ignored in the pull request's description (ADR 0491):
+// The findings a person ignored in the pull request's description:
 // they are listed first in what the review left, which is cut from its end when it is long, so what
 // a person decided is not what a long list cuts first. Pure.
 

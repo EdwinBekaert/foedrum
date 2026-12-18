@@ -1,4 +1,4 @@
-// A time as a person reads it (ADR 0386): an ISO instant to the minute in UTC, any other text as it is.
+// A time as a person reads it: an ISO instant to the minute in UTC, any other text as it is.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

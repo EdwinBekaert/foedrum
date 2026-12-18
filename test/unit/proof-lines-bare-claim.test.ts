@@ -1,4 +1,4 @@
-// The merge brief's line for a claim the Lab tech gave no note and no file (ADR 1879).
+// The merge brief's line for a claim the Lab tech gave no note and no file.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// The Gauger's rounds as the checks read them (ADR 1798a): the places a rewind leaves a round whole,
+// The Gauger's rounds as the checks read them: the places a rewind leaves a round whole,
 // cuts it or drops it, and the readers that lay the rounds' files end to end.
 
 import assert from 'node:assert/strict';
@@ -211,7 +211,7 @@ describe('stepCommits: which rounds of the Gauger it gives (ADR 1798a)', () => {
 
 // Each row is a rewind of the batch at `commit` to `step`, after `twoRounds` and, when `cellarman`
 // says so, the Cellarman's second attempt, which ran after the last round and wrote the code
-// `AFTER` ends. `kept` is what the Gauger's commits are afterwards (ADR 1798a).
+// `AFTER` ends. `kept` is what the Gauger's commits are afterwards.
 describe('stepCommits: where a rewind put the batch, by ancestry (ADR 1798a)', () => {
   const rounds = {
     first: { from: START, to: T1 },

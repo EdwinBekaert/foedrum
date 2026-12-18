@@ -1,4 +1,4 @@
-// What the known-kind rule counts and names (ADR 1308c): only the resolutions of batches that brewed
+// What the known-kind rule counts and names: only the resolutions of batches that brewed
 // the recipe of this one when the stop was resolved, since a rewind goes back to a step its recipe
 // has, and only a command the batch's stop offers.
 

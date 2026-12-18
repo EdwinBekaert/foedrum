@@ -1,4 +1,4 @@
-// Writing one guidance line into a recipe's JSONC text (ADR 1190c): the line goes in as one JSON
+// Writing one guidance line into a recipe's JSONC text: the line goes in as one JSON
 // string value, the field or the guidance object is added when missing, and every other part of
 // the text, its comments above all, stays as it was. Pure: no process starts.
 

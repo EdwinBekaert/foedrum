@@ -1,4 +1,4 @@
-// A prove step in a loaded recipe (ADR 1192e): the batch never goes on into it as a normal next
+// A prove step in a loaded recipe: the batch never goes on into it as a normal next
 // step, and it comes right after the step whose list it proves. Recipe files only; no process starts.
 
 import assert from 'node:assert/strict';

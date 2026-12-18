@@ -1,4 +1,4 @@
-// What the code round reads of a Taster's findings that the Gauger already answered (ADR 0528): the
+// What the code round reads of a Taster's findings that the Gauger already answered: the
 // findings that name tests the guard keeps from it are the Gauger's, so it leaves them as they are.
 // The Gauger's own round reads them as its own, which guard-refusal.test.ts covers.
 

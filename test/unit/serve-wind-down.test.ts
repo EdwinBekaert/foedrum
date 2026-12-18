@@ -1,4 +1,4 @@
-// `foedrum serve` while the Brewery winds down (ADR 0472), through runServe: serve goes on while a
+// `foedrum serve` while the Brewery winds down, through runServe: serve goes on while a
 // batch brews, stops by itself once none does, and says so on its live line and its last line;
 // Ctrl+C still stops it at once. The wind-down is written to the store as another process writes
 // it, after serve began. In-memory store, fake worktrees and a fake GitHub.

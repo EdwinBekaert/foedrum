@@ -1,5 +1,5 @@
 // What `foedrum status` starts with when no serve drives the Brewery, or the checkout is behind
-// origin/main (ADR 1376): through runCli over an in-memory store whose heartbeat the test sets, and
+// origin/main: through runCli over an in-memory store whose heartbeat the test sets, and
 // a `behind` the test gives.
 
 import assert from 'node:assert/strict';

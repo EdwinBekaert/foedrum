@@ -1,5 +1,5 @@
 // Doctor's Agent line carries the last run's agent and no verdict on its login, whether the Brewery's
-// files hold Foedrum defaults that models.jsonc merges over or none (ADR 1671d, amending ADR 1671a).
+// files hold Foedrum defaults that models.jsonc merges over or none.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

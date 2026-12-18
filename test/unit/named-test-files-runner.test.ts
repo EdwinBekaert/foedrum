@@ -1,5 +1,5 @@
 // The language the testFiles command's runner gives a module whose test globs end with no
-// extension: in a map of one module, or to a module with a Python file in the change (ADR 1507).
+// extension: in a map of one module, or to a module with a Python file in the change.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,5 +1,5 @@
 // The tests the Gauger named, compared with the reports of a run narrowed to the change since the
-// passing green's tree (ADR 1506): which names live in the files the run ran, and what the record
+// passing green's tree: which names live in the files the run ran, and what the record
 // holds when a report, the Gauger's commits or a name's place cannot be read, through injected
 // module reports and git: no process, no file.
 

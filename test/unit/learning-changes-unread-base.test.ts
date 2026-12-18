@@ -1,5 +1,5 @@
 // What the plan of the accepted proposals does where a clone reads no files at its base, as under
-// `foedrum serve` (ADR 1906): a rule is written, since its path has nothing to be checked against,
+// `foedrum serve`: a rule is written, since its path has nothing to be checked against,
 // and a proposal that changes a file of the base is left out with a reason that says the base was
 // not read, never that the file is not there. Pure: no process starts.
 

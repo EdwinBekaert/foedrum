@@ -477,7 +477,7 @@ export const realCommentsOf = (
 
 /**
  * `today`'s pinned Taster text with the confidence the finding schema requires asked for: the text
- * was written before the field, so each finding it taught would be refused (ADR 0817).
+ * was written before the field, so each finding it taught would be refused.
  */
 export const askingConfidence = (text: string): string =>
   `${text.trimEnd()}\n\nEvery finding in your out doc also has a required "confidence": a number from 0 to 1 for how sure you are that it is a real problem, 1 certain and 0 a guess. It moves nothing: your verdict follows from severity alone.\n`;

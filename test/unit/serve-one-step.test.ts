@@ -1,4 +1,4 @@
-// `foedrum serve` (ADR 0063) brewing one step end to end, composed: a labelled Brewery issue the
+// `foedrum serve` brewing one step end to end, composed: a labelled Brewery issue the
 // intake orders and routes from the fake GitHub, the order's text from there into the brewer's
 // prompt, an attempt of the fake brewer runner in fake worktrees, the pull request, on tap, and the
 // batch's events pushed back to the state branch. Each part has tests of its own; this one holds

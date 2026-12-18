@@ -1,4 +1,4 @@
-// One number per piece of work (ADR 0329): every command on a claimed order takes its Brewery issue's
+// One number per piece of work: every command on a claimed order takes its Brewery issue's
 // number, through runCli with an in-memory event store. Its target issue's `<alias>#<n>` is refused
 // once that issue is alive, read from the fold alone. A batch id is refused the same way, with the
 // number to use, and no line Foedrum prints offers one.

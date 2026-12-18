@@ -455,7 +455,7 @@ describe('scoring a plan run', () => {
   describe('a scripted plan run', () => {
     /** A run's events: the plan step, each scripted Taster as it finished, and the review. */
     const eventsOf = (setup: PlanSetupName) => {
-      /** The fields of the end of `stepId`'s attempt that succeeded with `output` (ADR 1249m). */
+      /** The fields of the end of `stepId`'s attempt that succeeded with `output`. */
       const succeededWith = (stepId: string, output: unknown) => ({
         at: '2026-10-15T12:00:00.000Z',
         stepId,

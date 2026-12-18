@@ -1,4 +1,4 @@
-// A Lab tech's step on a machine without agent-browser (ADR 1879): it stops at once with one line
+// A Lab tech's step on a machine without agent-browser: it stops at once with one line
 // that names the install, and starts no brewer; every other attempt, and a machine that has the
 // tool, run as they did. Played on the fake brewer runner: no process starts.
 

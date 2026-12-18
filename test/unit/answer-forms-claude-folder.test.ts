@@ -1,5 +1,5 @@
-// The forms of `foedrum answer` at a findings stop whose findings are all under `.claude/` (#1756,
-// ADR 1266): `ignore` alone, since the engine refuses `fix` there. These are the forms a missing
+// The forms of `foedrum answer` at a findings stop whose findings are all under `.claude/` (#1756):
+// `ignore` alone, since the engine refuses `fix` there. These are the forms a missing
 // answer and the interactive prompt print.
 
 import assert from 'node:assert/strict';

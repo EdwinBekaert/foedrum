@@ -306,7 +306,7 @@ export function findingsRouteOf(
  * `not-this-changes` for the one finding of a round sent back for its failing checks, which the
  * engine then reruns, none when no rerun follows; `dismissed` and `pre-existing` for the findings
  * of any other route, which act on nothing a rerun reaches, and `fixed` too for the survivors of
- * a Brett step, when it names the test file that catches the mutant (ADR 1810).
+ * a Brett step, when it names the test file that catches the mutant.
  */
 export function noCommitAnswersOf(
   batch: Batch,

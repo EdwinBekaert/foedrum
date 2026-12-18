@@ -1,4 +1,4 @@
-// What the tests of a learning list's proofs share (ADR 1192h): the finished attempt a prove attempt
+// What the tests of a learning list's proofs share: the finished attempt a prove attempt
 // runs again, the Brewery batch whose crop proposes the one rule that attempt is the source of, and
 // the recipes of both.
 

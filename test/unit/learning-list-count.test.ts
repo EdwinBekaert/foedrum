@@ -1,4 +1,4 @@
-// The check of a learning list's proposals against the store (ADR 0908e): each proposal reaches a
+// The check of a learning list's proposals against the store: each proposal reaches a
 // person only when `lessonRepeats` distinct batches of the store cite it, counted through the shared
 // counter. A lesson a person left out counts only the batches after that list, found by its id or by
 // a source it cites; a guidance change counts only the batches a sign is on. Pure: plain facts in,

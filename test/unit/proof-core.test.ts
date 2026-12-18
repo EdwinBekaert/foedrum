@@ -1,4 +1,4 @@
-// The Lab tech's proof, the pure part (ADR 1879): where a batch's files are on the proof branch, the
+// The Lab tech's proof, the pure part: where a batch's files are on the proof branch, the
 // address of each, and the merge brief's section for a report. Plain data: no git, no files.
 
 import assert from 'node:assert/strict';

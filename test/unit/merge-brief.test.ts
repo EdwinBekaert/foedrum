@@ -1,4 +1,4 @@
-// The merge brief on a ready pull request (ADR 0225): the command log is the real one on a store in
+// The merge brief on a ready pull request: the command log is the real one on a store in
 // memory, a batch brews through a fake recipe to On tap, the intake's records are issued as it
 // issues them, and a fake code host takes the comments.
 

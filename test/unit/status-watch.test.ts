@@ -1,4 +1,4 @@
-// `foedrum status --watch` (ADR 0188): the board of the live batches, drawn on a fake terminal from
+// `foedrum status --watch`: the board of the live batches, drawn on a fake terminal from
 // a fake store with the shell's clock and wait, so no wall clock and no terminal is touched; and
 // how the command layer hands the flag to the terminal-side function it is given.
 
@@ -37,7 +37,7 @@ const ROUTED = 'to be routed by 2026-12-31 00:00 UTC';
 /** `ms` after the epoch as the store records a time. */
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-// The fields of an event, which a test passes to its builder (ADR 1249m).
+// The fields of an event, which a test passes to its builder.
 
 /** The order of `issue`'s first batch, ordered at `at` when it says so. */
 const orderOf = (issue: number, at?: string) => ({

@@ -191,7 +191,7 @@ describe('modelsUsed', () => {
   const succeeded = { kind: 'succeeded', output: null } as const;
   /** What claude's init event said of an attempt that ran on `model`. */
   const ranOn = (model: string) => ({ version: '2.1.301', model });
-  /** The start of an attempt: its session names the agent it ran as (ADR 1671c). */
+  /** The start of an attempt: its session names the agent it ran as. */
   const startedAs = (batchId: string, stepId: string, attempt: number, agent: string): Event =>
     eventBuilders['step.started']({
       at,

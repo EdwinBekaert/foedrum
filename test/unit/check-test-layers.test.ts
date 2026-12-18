@@ -180,7 +180,7 @@ describe('realGhFindings', () => {
     assert.deepEqual(lines(source), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.match(problemOf(source), /starts gh/);
     assert.match(problemOf(source), /GH_CONFIG_DIR/);
-    // It points at the canned answers, not at a fake GitHub file that is gone (ADR 1644).
+    // It points at the canned answers, not at a fake GitHub file that is gone.
     assert.doesNotMatch(problemOf(source), /fake-github-over-gh/);
   });
 

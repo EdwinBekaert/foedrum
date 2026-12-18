@@ -1,4 +1,4 @@
-// pause and continue (ADR 0202): a person's pause of an order, or of the whole Brewery, recorded
+// pause and continue: a person's pause of an order, or of the whole Brewery, recorded
 // with who and why; no new attempt of a paused batch starts, a scheduled attempt that has not
 // started waits without its deadline and gets a new one on continue, and an attempt the pause
 // stopped at its stopAt counts against no retry.

@@ -1,4 +1,4 @@
-// What counts as a full commit for the test map's memo, and what it shares (ADR 1390c).
+// What counts as a full commit for the test map's memo, and what it shares.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

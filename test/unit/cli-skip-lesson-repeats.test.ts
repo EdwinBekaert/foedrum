@@ -1,4 +1,4 @@
-// A person's skip of a stuck proof asks the list its other proofs ran for (ADR 1192h): the command
+// A person's skip of a stuck proof asks the list its other proofs ran for: the command
 // marks it by the `lessonRepeats` of foedrum.jsonc, as serve does, and asks it as the crop made it
 // while foedrum.jsonc cannot be read.
 

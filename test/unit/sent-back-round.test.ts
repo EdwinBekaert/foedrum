@@ -1,4 +1,4 @@
-// The round of a step the Cellarman's findings route sent back (ADR 0474), read from the events:
+// The round of a step the Cellarman's findings route sent back, read from the events:
 // where its worktree started and the red tests the first round named.
 
 import assert from 'node:assert/strict';

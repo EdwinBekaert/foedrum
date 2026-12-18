@@ -108,7 +108,7 @@ export function brewerForcedEnv(): Record<string, string> {
 
 /**
  * Whether the runner sets `name` on a brewer, its base or its forced layer or the two variables of
- * its test runs' slot (ADR 1788), in any case: claude applies a settings file's `env` over them, so
+ * its test runs' slot, in any case: claude applies a settings file's `env` over them, so
  * an agent may not set it. Derived from the layers, so a variable added to one cannot pass.
  */
 export function isRunnerSetName(name: string): boolean {

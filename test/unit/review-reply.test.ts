@@ -1,4 +1,4 @@
-// The reply on the pull request once a review round is done (ADR 0432): one comment with each
+// The reply on the pull request once a review round is done: one comment with each
 // remark's disposition and why, posted once through the ledger, found again after a kill. The host
 // is a fake of the code host's comments.
 

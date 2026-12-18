@@ -1,4 +1,4 @@
-// The status comment of a batch Stuck on findings that are all under `.claude/` (ADR 1266): they are
+// The status comment of a batch Stuck on findings that are all under `.claude/`: they are
 // left for a person, and no step-back advice follows, since no brewer can change those files.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Which step's route scheduled the round a step's latest success ends (ADR 1798f): only a route of
+// Which step's route scheduled the round a step's latest success ends: only a route of
 // the Cellarman's lets a Gauger round correct a line the first round added.
 
 import assert from 'node:assert/strict';

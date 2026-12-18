@@ -1,4 +1,4 @@
-// A batch whose issue changed after its approval asks the engineer (ADR 0368) through the surfaces a
+// A batch whose issue changed after its approval asks the engineer through the surfaces a
 // question already uses: `foedrum stuck`, `foedrum status`, the status comment, and `foedrum answer`
 // with continue or stop; each says what changed and links the issue.
 

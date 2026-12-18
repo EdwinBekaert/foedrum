@@ -1,4 +1,4 @@
-// What an option of a learning list says of the proof of its guidance change (ADR 1193): the prove
+// What an option of a learning list says of the proof of its guidance change: the prove
 // attempt asked the Innkeeper again for the same order, with only that recipe's guidance line changed,
 // and the Innkeeper's question names the recipe it suggests now. The option of a guidance change ends,
 // after its evidence, with

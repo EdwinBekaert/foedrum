@@ -1,5 +1,5 @@
 // The log file `foedrum serve` appends its lasting lines to, in the Brewery checkout's own
-// `.foedrum/` folder: one file per UTC day, the last seven days kept (ADR 1666).
+// `.foedrum/` folder: one file per UTC day, the last seven days kept.
 
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,6 +1,6 @@
 // The words `foedrum answer` takes for the open findings of a findings stop: `fix` and `ignore`,
 // each at most once, each with the numbers `foedrum stuck` lists, separated by commas, or one of
-// them with `all` for every open finding and no other list (ADR 0533).
+// them with `all` for every open finding and no other list.
 
 import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 
@@ -18,7 +18,7 @@ const FIX_ITEM = /^(\d+)(?::(context|call|engine))?$/;
 /**
  * The lists `words` give, in whatever order, or why they are not the form `fix 1,3 ignore 2` or
  * `fix all`, with the line to type for the batch `called`. A fix number may carry a word, as in
- * `fix 1:call,3:context` (ADR 0837). Whether each number is an open finding, and each open finding
+ * `fix 1:call,3:context`. Whether each number is an open finding, and each open finding
  * is in a list, is the engine's to check.
  */
 export const findingsWords = (

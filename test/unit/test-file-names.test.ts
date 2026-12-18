@@ -1,4 +1,4 @@
-// The test files a mutant's run names go on one command line (ADR 0489): a name that a test runner
+// The test files a mutant's run names go on one command line: a name that a test runner
 // would read as an option is no file name.
 
 import assert from 'node:assert/strict';

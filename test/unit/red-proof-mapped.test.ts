@@ -1,4 +1,4 @@
-// The red proof in a repository with a test map (ADR 0274): no test names. The run did not bail out,
+// The red proof in a repository with a test map: no test names. The run did not bail out,
 // shows no load error, the step changed a file in a test area, a test fails, where the report says
 // in a test file the step changed, and no skip lies in a line the step added.
 

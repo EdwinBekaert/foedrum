@@ -1,5 +1,5 @@
 // `foedrum replay` shows no login beside a finished attempt: the report holds claude's version and
-// model only, since the login its init named is not recorded (ADR 1671a, amending ADR 1637).
+// model only, since the login its init named is not recorded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

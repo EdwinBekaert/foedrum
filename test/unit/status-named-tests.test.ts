@@ -1,4 +1,4 @@
-// The status comment's line on the tests a Gauger named (ADR 0342): the latest run whose reports
+// The status comment's line on the tests a Gauger named: the latest run whose reports
 // were read decides it, a run of the same batch only. Rendered from folded events.
 
 import assert from 'node:assert/strict';

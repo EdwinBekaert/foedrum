@@ -41,7 +41,7 @@ const mayRead = (at: string, path: string): boolean => !(isDocs(path) && at.star
 const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/');
 
 // A source the generated schemas are written from: a change to it changes what the generator
-// writes, so it reaches their readers too, where a forgotten npm run schemas fails (ADR 1833).
+// writes, so it reaches their readers too, where a forgotten npm run schemas fails.
 const isSchemaSource = (path: string): boolean =>
   path.startsWith('src/schemas/') && path.endsWith('.ts');
 
@@ -51,7 +51,7 @@ const isSchemaSource = (path: string): boolean =>
 const READS_SCHEMAS = /(['"])schemas\1|(?<!src\/)\bschemas\/[\w.-]+\.json/;
 
 // A fixture, or a file that is not TypeScript outside the generated schemas, docs included: tests
-// read such a file by its path, so only a text that names it reaches them (ADR 1819, ADR 1828).
+// read such a file by its path, so only a text that names it reaches them.
 const isReadByName = (path: string): boolean =>
   path.startsWith('test/fixtures/') || (!path.endsWith('.ts') && !isGeneratedSchema(path));
 

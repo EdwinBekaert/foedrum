@@ -1,4 +1,4 @@
-// The docs that describe the Lab tech (ADR 1879): the defaults page names its brewer file and its
+// The docs that describe the Lab tech: the defaults page names its brewer file and its
 // browser, the testing page says M5 and not M6, the layout page names the proof branch, and a new
 // ADR records the decision. Pure: it reads the repository's Markdown, no process starts.
 

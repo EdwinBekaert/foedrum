@@ -1,4 +1,4 @@
-// The shell's decisions after a test-changed run (ADR 0541): the git call, the LCOV read and what a
+// The shell's decisions after a test-changed run: the git call, the LCOV read and what a
 // failure of either prints, which never changes the run's exit code.
 
 import assert from 'node:assert/strict';

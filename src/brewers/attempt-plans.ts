@@ -79,7 +79,7 @@ export interface AttemptPlans {
    * its handover, and the order's comments are those up to the attempt's `commentsHeard`. The
    * change, its round's change and the earlier findings are read from git and the batch as they
    * stood then. An input no copy holds any more is left out; it rejects for an attempt the store
-   * does not hold, and for what it cannot read (ADR 1797c).
+   * does not hold, and for what it cannot read.
    */
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
@@ -133,7 +133,7 @@ const heardIn = (inputs: readonly PromptInput[]): HeardComments[] | undefined =>
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /**
- * The digests of what the brewer reads (ADR 1192a): its file as loaded, each input by name, each
+ * The digests of what the brewer reads: its file as loaded, each input by name, each
  * comment by id and each rule by id, in the order the prompt holds them.
  */
 const readsOf = (
@@ -165,7 +165,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   // The brewer of an attempt's step in the recipe it was scheduled under, which the batch may have
   // left since; in its batch's recipe for an attempt that recorded none, undefined without one. A
-  // prove attempt (ADR 1192g) has the brewer of the attempt it proves, not of its own step.
+  // prove attempt has the brewer of the attempt it proves, not of its own step.
   const brewerOf = (ref: AttemptRef) => {
     const of = brewerRefOf(state(), ref);
     const recipe = attemptRecipeOf(state(), of);
@@ -471,7 +471,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           ? { findingsRoute: failedCheck, answers: ['not-this-changes' as const] }
           : {}),
         // The retry of a guard hand-over keeps the lines the Gauger's round committed, so it may have
-        // nothing left to commit, whichever brewer it is (ADR 1683).
+        // nothing left to commit, whichever brewer it is.
         ...((cellarman && startsAfterCommittedRound(cellarman, ref, gauger)) ||
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }

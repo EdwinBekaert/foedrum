@@ -1,4 +1,4 @@
-// The merged-tree slot of a batch that left tap (ADR 1468): a `waits` record counts for nothing,
+// The merged-tree slot of a batch that left tap: a `waits` record counts for nothing,
 // since no run takes its place, and a restarted serve frees the slot a killed serve left even when
 // a run of its own started first. The command log is the real one on a store in memory.
 

@@ -1,6 +1,6 @@
-// What a learning list's proposal keeps in the store beside its numbered line (ADR 0908e): its id and
+// What a learning list's proposal keeps in the store beside its numbered line: its id and
 // the attempts it cites, so a later list can tell a lesson a person left out by id or by source; and
-// where a rule is written and how, or which line of a recipe's guidance a change is to (ADR 1190a).
+// where a rule is written and how, or which line of a recipe's guidance a change is to.
 
 import { LensName, PathSafeId, Repo } from './ids.ts';
 import { z } from './zod.ts';
@@ -69,7 +69,7 @@ const curationRules = z.array(PathSafeId).min(1).max(MOST_CURATION_RULES);
 
 /**
  * A proposal as the store keeps it, by its kind: a rule its repository, scope and kind; a guidance
- * change its recipe and line; a curation (ADR 1189) the rules it is about, and a combine, which
+ * change its recipe and line; a curation the rules it is about, and a combine, which
  * writes a rule to the Brewery, that rule's scope and kind. A curation cites no attempt.
  */
 export const Lesson = z.discriminatedUnion('kind', [

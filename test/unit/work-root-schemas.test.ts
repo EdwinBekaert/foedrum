@@ -1,4 +1,4 @@
-// BreweryMarker and DriverHolder, the files of a work root (ADR 0037): a regression test of what
+// BreweryMarker and DriverHolder, the files of a work root: a regression test of what
 // each accepts and refuses, parsed from synthetic files.
 
 import assert from 'node:assert/strict';

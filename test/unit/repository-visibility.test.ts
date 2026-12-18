@@ -1,4 +1,4 @@
-// Whether each target repository is public, as GitHub answers (ADR 0300), through a fake `gh`: read
+// Whether each target repository is public, as GitHub answers, through a fake `gh`: read
 // once, and again only while it could not be read. No network.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // A repository names the step of its CI jobs that runs its tests, `checks.ciTestStep` in foedrum.jsonc
-// (#1758, amends ADR 0530): the schema takes it, and serve's setup carries it to the repository.
+// (#1758): the schema takes it, and serve's setup carries it to the repository.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

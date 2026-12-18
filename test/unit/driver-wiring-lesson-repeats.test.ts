@@ -1,4 +1,4 @@
-// The repeat setting the driver wiring gives its driver (ADR 1192h): a prove attempt the driver ends
+// The repeat setting the driver wiring gives its driver: a prove attempt the driver ends
 // unrun asks the list its rule was proved for, marked by the setup's `lessonRepeats`. Called on
 // serve's fixture through wireDriver; no process starts.
 

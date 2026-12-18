@@ -1,4 +1,4 @@
-// The mutants a `step.finished` holds (ADR 0441): up to a hundred, since an attempt after a Taster's
+// The mutants a `step.finished` holds: up to a hundred, since an attempt after a Taster's
 // round holds the verdicts it kept from the rounds before it beside its own.
 
 import assert from 'node:assert/strict';

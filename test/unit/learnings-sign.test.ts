@@ -1,4 +1,4 @@
-// Which Taught kinds are a sign of a wrong recipe (ADR 0908e): each kind has its own answer.
+// Which Taught kinds are a sign of a wrong recipe: each kind has its own answer.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

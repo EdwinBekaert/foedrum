@@ -1,5 +1,5 @@
 // The check of an open pull request's merged tree under the Brewery's cap on check steps
-// (ADR 0539): how the folded state counts it and queues it, and how the run takes its slot. The
+// how the folded state counts it and queues it, and how the run takes its slot. The
 // state is folded from events, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';

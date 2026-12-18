@@ -1,4 +1,4 @@
-// The note of a choice of proposals (ADR 0908a, amended) stays with the step after the choice when
+// The note of a choice of proposals stays with the step after the choice when
 // that step is retried or answered, and ends with its round. Through decide and the fold; no process
 // starts.
 

@@ -1,4 +1,4 @@
-// The test files Brett names that no run can use (ADR 0489), by why: a file git says is missing, a
+// The test files Brett names that no run can use, by why: a file git says is missing, a
 // folder, or a file git could not tell about, and where the step's summary names them, also when a
 // survivor blocks the step. A fake git, fake scratch trees and a fake test run.
 

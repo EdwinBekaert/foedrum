@@ -1,4 +1,4 @@
-// The writeLearnings action as the driver wiring builds it (ADR 1190f): a repitch batch whose list
+// The writeLearnings action as the driver wiring builds it: a repitch batch whose list
 // was answered is driven through wireDriver, so the action's routing and the process runner its
 // afterRules gets are the factory's own. No process starts.
 

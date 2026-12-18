@@ -1,4 +1,4 @@
-// What serve's shell gives the driver for a prove attempt's worktree (ADR 1192g): the manager of a
+// What serve's shell gives the driver for a prove attempt's worktree: the manager of a
 // repository's worktrees has `fromCommit`, which asks that repository's clone, through a fake git.
 
 import assert from 'node:assert/strict';

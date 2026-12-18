@@ -167,7 +167,7 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
 
 /**
  * How many findings of one step the merge brief lists, and so the most that an approval's mark
- * files as pre-existing (ADR 1755).
+ * files as pre-existing.
  */
 export const MOST_FINDINGS_LISTED = 10;
 
@@ -210,7 +210,7 @@ export const markedOnce = (rounds: readonly LensRound[]): boolean[][] => {
  * The rounds of `stepId`, the round of its latest attempt when that finished and succeeded (`latest`,
  * -1 when none), the marks of each round (`markedOnce`), and those of them the merge brief lists and
  * so files: the brief lists the findings of the latest round, then the marks of the others in round
- * order, ten in all, so a step files at most that many (ADR 1755).
+ * order, ten in all, so a step files at most that many.
  */
 export const markedFindings = (batch: Batch, stepId: string) => {
   const rounds = lensRounds(batch, stepId);

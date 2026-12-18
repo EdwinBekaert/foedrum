@@ -1,4 +1,4 @@
-// A repository's entry in the system map (ADR 0317): what its manifests at one base commit say it
+// A repository's entry in the system map: what its manifests at one base commit say it
 // publishes and depends on, its test map's modules, and each manifest that could not be read. Every
 // value is repository text, cut to a line and a length before it is recorded.
 

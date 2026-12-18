@@ -1,4 +1,4 @@
-// The recipe split-batch brewed through runBrew (ADR 1770): the Scrivener writes, the measuring step
+// The recipe split-batch brewed through runBrew: the Scrivener writes, the measuring step
 // measures the old and the new text on a fake tasting comparison, the cases the new text still
 // misses go back to the Scrivener once and only they are measured again, and the pull request opens with
 // the report. serve's shell with an in-memory store, fake worktrees, a fake GitHub and the scripted

@@ -1,6 +1,6 @@
 // How many marks of a Taster's step are filed across its rounds (`markedFindings`): the merge brief
 // lists ten findings of a step, the latest round's first and then the marks of the others, and a
-// step files no more marks than it lists (ADR 1755). Pure: events folded into a batch.
+// step files no more marks than it lists. Pure: events folded into a batch.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

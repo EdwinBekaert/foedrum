@@ -1,4 +1,4 @@
-// What each surface shows of a learning list's proposal evidence (ADR 1688): `foedrum stuck` and
+// What each surface shows of a learning list's proposal evidence: `foedrum stuck` and
 // the status comment show a proposal whole, then its first five distinct sources and how many more,
 // each handover line cut at 160 characters; serve's line and the status --watch board show none of it, only the
 // count of questions. Each surface reads the option the list's question holds, which is built here

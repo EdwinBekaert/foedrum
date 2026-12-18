@@ -639,7 +639,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       }
       rewrites = rewritesFirstRound(changed.files, firstChange.files);
       // Only a round the Cellarman's findings sent back, on code, may correct a line: its code ran
-      // it (ADR 1798f).
+      // it.
       corrects =
         onCode &&
         round.first !== undefined &&

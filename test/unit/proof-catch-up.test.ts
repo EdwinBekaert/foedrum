@@ -1,5 +1,5 @@
 // The proof branch beside a remote that moves on, a clone that never had the branch, and a worktree
-// a crash left behind (ADR 1879). Played on a fake git that records every call: no git starts.
+// a crash left behind. Played on a fake git that records every call: no git starts.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';

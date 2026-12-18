@@ -1,4 +1,4 @@
-// The fingerprint of a stop decide makes (ADR 1308a): decide stores none on the `batch.stuck`, and
+// The fingerprint of a stop decide makes: decide stores none on the `batch.stuck`, and
 // the fold gives the stop the fingerprint of the reason decide recorded, on the stop and after
 // each reminder of it.
 

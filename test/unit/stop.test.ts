@@ -1,4 +1,4 @@
-// stop (ADR 0205): a person's stop of an order makes each of its brewing batches Stuck with
+// stop: a person's stop of an order makes each of its brewing batches Stuck with
 // reason `stopped`, recorded with who, from where and why; its unfinished attempts are abandoned,
 // so the driver stops their runs at its next tick, and `retry` schedules the step again.
 

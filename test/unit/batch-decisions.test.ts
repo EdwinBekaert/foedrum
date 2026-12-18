@@ -1,4 +1,4 @@
-// Which prompts hold a person's decisions (ADR 1832): the note of an answer and of a rewind is kept
+// Which prompts hold a person's decisions: the note of an answer and of a rewind is kept
 // on the batch, and every later attempt of every step reads them all, in the order given, as one
 // input tagged as data. Brewery #322's shape: a fix answer's note reached its fix round alone, and
 // the next implement round and the taste rounds after it never saw it.

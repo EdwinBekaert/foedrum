@@ -1,4 +1,4 @@
-// What the Gauger's tests of green's rounds per pass leave to be shown (ADR 0461): a route's
+// What the Gauger's tests of green's rounds per pass leave to be shown: a route's
 // count where its attempt has not started, an onBlocked route's pass, and the branch a routed
 // attempt's kept merge names. The batches are folded from events, the recipes the loaded ones.
 

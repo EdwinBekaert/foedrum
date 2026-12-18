@@ -1,4 +1,4 @@
-// The pull requests of one order name each other and the merge order (ADR 0292): a section of each
+// The pull requests of one order name each other and the merge order: a section of each
 // sub-order pull request's body, revised through the ledger as its siblings open and end, and the
 // order's status comment, which lists them. Recorded events and a fake code host, no network.
 

@@ -1,4 +1,4 @@
-// A fake of the Brewery's issues for the evaluation of a mixed change (ADR 1896): it records what
+// A fake of the Brewery's issues for the evaluation of a mixed change: it records what
 // it is asked, in order, and answers with the issue 31 (REST id 9,031) for the one it opens.
 
 import type { BreweryIssue, SubIssues } from '../../src/engine/sub-issues.ts';

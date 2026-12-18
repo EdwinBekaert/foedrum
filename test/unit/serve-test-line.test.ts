@@ -1,5 +1,5 @@
-// `foedrum serve` hands a brewer that asks for it the Brewery's test line of its repository
-// (ADR 0376): through the driver's wiring, from foedrum.jsonc's test check.
+// `foedrum serve` hands a brewer that asks for it the Brewery's test line of its repository:
+// through the driver's wiring, from foedrum.jsonc's test check.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

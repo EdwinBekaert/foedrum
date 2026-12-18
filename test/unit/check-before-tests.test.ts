@@ -1,5 +1,5 @@
 // A failing check the record keeps as failed before the repository's named CI test step (`beforeTests`,
-// #1758, amends ADR 0530) never ran the tests, as a cancelled job with no log never did: the engine
+// #1758) never ran the tests, as a cancelled job with no log never did: the engine
 // runs it again and counts no fix round, and the same check failing before the tests twice in a row on
 // the same head stops the batch with `no_runner`. A check that failed in the test step, or whose steps
 // the record cannot tell, sends the batch back for a round as before. The command log is the real one

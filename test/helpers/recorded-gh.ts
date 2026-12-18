@@ -1,6 +1,6 @@
 // What gh printed to the GitHub client's calls, recorded once against the local fake GitHub
 // (test/fixtures/gh/client/, whose README says how), for the client's tests on gh's own output
-// without a process (ADR 0021, ADR 1620).
+// without a process.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,4 +1,4 @@
-// TAP as the red proof reads it (ADR 0078): each test point with its result, whether it has
+// TAP as the red proof reads it: each test point with its result, whether it has
 // subtests, its diagnostic block, and the text outside any test.
 
 import assert from 'node:assert/strict';

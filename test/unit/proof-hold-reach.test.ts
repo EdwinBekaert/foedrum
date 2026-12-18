@@ -1,4 +1,4 @@
-// The lines of the proof hold (ADR 1192f) that the held-proof tests do not reach: two held proofs one
+// The lines of the proof hold that the held-proof tests do not reach: two held proofs one
 // after the other, the approval a new round of proofs never inherits, the comments a source heard, the
 // later of two approvals, and a source whose attempt has not finished. Folded events, decide, the order
 // check and an in-memory driver; no process starts.

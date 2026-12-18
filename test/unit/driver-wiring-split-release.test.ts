@@ -1,5 +1,5 @@
 // The driver wiring gives a claimed split order's release the Brewery's repository visibilities
-// (ADR 0300): its comment on the target issue names a pull request by its place only where the
+// its comment on the target issue names a pull request by its place only where the
 // target issue's readers cannot read the repository. No process starts.
 
 import assert from 'node:assert/strict';

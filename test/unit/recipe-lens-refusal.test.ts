@@ -1,4 +1,4 @@
-// What a recipe step's lens in no folder of lenses/ says (ADR 0143): it names the two folders a
+// What a recipe step's lens in no folder of lenses/ says: it names the two folders a
 // lens may be in, whether the step names one lens or several.
 
 import assert from 'node:assert/strict';

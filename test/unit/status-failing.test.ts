@@ -1,4 +1,4 @@
-// A person sees a batch that keeps failing (ADR 0335): `foedrum status`, `foedrum stuck` and the
+// A person sees a batch that keeps failing: `foedrum status`, `foedrum stuck` and the
 // status comment show the mark, and a batch whose own rendering throws stops none of the others.
 
 import assert from 'node:assert/strict';

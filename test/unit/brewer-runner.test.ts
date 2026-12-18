@@ -42,8 +42,7 @@ const succeeded = {
 
 /**
  * A usage limit blocks the step on the environment for the engineer: its summary names the limit
- * and its reset, then says what the engineer does, which is to switch the agent or wait, then retry
- * (ADR 1597).
+ * and its reset, then says what the engineer does, which is to switch the agent or wait, then retry.
  */
 const assertUsageEnding = (
   ending: Ending,
@@ -127,7 +126,7 @@ describe('settleAttempt', () => {
   });
 
   // claude refuses every request until the window resets, so another attempt now would be refused
-  // too. The engineer decides: switch the agent, or wait for the reset, then retry (ADR 1597).
+  // too. The engineer decides: switch the agent, or wait for the reset, then retry.
   it('blocks on the environment when a usage window ran out, naming the limit, its reset and what the engineer does', () => {
     for (const { limit, resets } of documentedUsageLimits) {
       const ending = settleAttempt(

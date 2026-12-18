@@ -1,4 +1,4 @@
-// The system map commits an attempt.read names (ADR 1797a): optional, a repository and a full commit
+// The system map commits an attempt.read names: optional, a repository and a full commit
 // each, and nothing else.
 
 import assert from 'node:assert/strict';

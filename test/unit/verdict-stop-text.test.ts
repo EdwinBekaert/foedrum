@@ -1,4 +1,4 @@
-// The stop of a step that chooses a verdict (ADR 1730) reads in plain words wherever a person meets
+// The stop of a step that chooses a verdict reads in plain words wherever a person meets
 // it: `foedrum stuck`, the status comment, serve's line and `foedrum --help` say the verdict, each
 // line of its evidence, and the two lines to type, brew with its note and close without one. Pure:
 // no process starts.

@@ -1,4 +1,4 @@
-// A brewed sub-order never waits for a person's entry (ADR 1266): nothing marks that entry done, so
+// A brewed sub-order never waits for a person's entry: nothing marks that entry done, so
 // the brewed one would wait for it forever, holding its order's open slot. The plan schema refuses it
 // at the dependency. Pure.
 

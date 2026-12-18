@@ -1,4 +1,4 @@
-// The files of a commit for the uncovered-line check (ADR 0274), the shell, on a fake git that
+// The files of a commit for the uncovered-line check, the shell, on a fake git that
 // answers with git's own output, captured once from a real `ls-tree -z`.
 
 import assert from 'node:assert/strict';
@@ -27,7 +27,7 @@ const answering = (result: GitResult) => {
   return { git, calls };
 };
 
-// Which Gauger rounds the red proof may prove by passing (ADR 0528): those a findings
+// Which Gauger rounds the red proof may prove by passing: those a findings
 // route sent back, whichever step it came from; a failed route's round is proven red.
 describe('sentBackByCellarman (ADR 0474)', () => {
   const cellarman = (stepId: string) => stepId === 'implement';

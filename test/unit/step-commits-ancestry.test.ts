@@ -1,5 +1,5 @@
 // The places a rewind can put the batch that the Gauger's rounds tests leave out: on a line no round
-// is on, and before any attempt started (ADR 1798a).
+// is on, and before any attempt started.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

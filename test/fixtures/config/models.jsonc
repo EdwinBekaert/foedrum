@@ -1,4 +1,4 @@
-// What each level and effort is for each agent (ADR 1597).
+// What each level and effort is for each agent.
 {
   "$schema": "../../../schemas/models.json",
   "claude_sub": {

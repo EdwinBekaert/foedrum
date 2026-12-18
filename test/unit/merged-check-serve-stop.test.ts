@@ -1,4 +1,4 @@
-// A merged-tree run that serve's own stop ended (ADR 1448): it writes no record of its slot, which
+// A merged-tree run that serve's own stop ended: it writes no record of its slot, which
 // lapses with its deadline. The command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';

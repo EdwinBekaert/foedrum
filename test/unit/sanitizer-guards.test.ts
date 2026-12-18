@@ -1,4 +1,4 @@
-// What the engine holds the sanitizer to (ADR 1729): its text for a part may only remove some of the
+// What the engine holds the sanitizer to: its text for a part may only remove some of the
 // part's own text, a part with CRLF line ends is read as its LF form, one run reads a bounded amount
 // of text, its scratch folder goes through the platform's removal, and a drive waits for it only as
 // long as an effect may take. A fake sanitizer, edit and runner stand for the model, GitHub and claude.

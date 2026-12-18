@@ -24,7 +24,7 @@ export interface ChangeOptions {
   // The commit the change starts from, in place of the merge base with origin/main.
   base?: string;
   // The base of main the tip holds: a file main changed between the base it held at `base` and this
-  // one is left out when the tip holds it as main has it (ADR 1834).
+  // one is left out when the tip holds it as main has it.
   merged?: string;
 }
 

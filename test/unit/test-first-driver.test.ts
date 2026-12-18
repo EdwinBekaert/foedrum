@@ -1,4 +1,4 @@
-// A test-first recipe end to end through openDriver (ADR 0274), on fake worktrees and a git over
+// A test-first recipe end to end through openDriver, on fake worktrees and a git over
 // commits held in memory, with a committed test map, the fake brewer runner in place of claude and
 // the test run's TAP recorded once from a real `node --test` run (test/fixtures/node-test-tap/).
 // The Gauger's first commit does not
