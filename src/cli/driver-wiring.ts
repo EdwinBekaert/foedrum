@@ -40,6 +40,7 @@ import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
+import { createBumpCheck } from '../engine/guest-tasting.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
@@ -87,6 +88,7 @@ import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
 import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
 import {
+  githubBumpReads,
   githubPullRequestDrafts,
   githubPullRequestReads,
   githubPullRequests,
@@ -707,6 +709,8 @@ export const wireDriver = async (
     clone,
     env: setup.brewerEnv,
     clock,
+    // A claimed pull request's head runs only where the checks are sandboxed.
+    sandbox: setup.sandbox,
     ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
   });
   // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
@@ -912,6 +916,8 @@ export const wireDriver = async (
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
+    // And whether it is a Dependabot bump whose Tasters need not run.
+    bumpCheck: createBumpCheck(githubBumpReads(reads)),
     // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
     orderSecrets: createOrderSecretGate({
       parts: githubOrderParts(reads, client, { login, ...approvers }),
