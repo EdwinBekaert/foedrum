@@ -18,6 +18,7 @@ import { type Driver, type DriverOptions, openDriver } from '../../src/engine/dr
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { createBumpCheck } from '../../src/engine/guest-tasting.ts';
+import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { GitHubAnswer } from '../../src/github/client.ts';
@@ -179,6 +180,10 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
     assert.equal((await read('acme/web', 7)).headRepo, '');
   });
 
+  it('caps the lists it reads at the 250 commits GitHub gives of a pull request', () => {
+    assert.equal(MAX_BUMP_ITEMS, 250);
+  });
+
   it('reads the lists of a pull request with as many commits and files as the cap holds', async () => {
     const { read, asked } = over(pull({ commits: MAX_BUMP_ITEMS, changed_files: MAX_BUMP_ITEMS }));
     const facts = await read('acme/web', 7);
@@ -233,7 +238,8 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
 
 describe('the driver and the Dependabot skip', () => {
   const recipes = fakeRecipes({
-    guest: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
+    [PULL_REQUEST_RECIPE]: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
+    pint: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
   });
   const by = { by: 'ada', via: 'terminal' } as const;
   let store: EventStore;
@@ -251,15 +257,12 @@ describe('the driver and the Dependabot skip', () => {
       claimedPullRequest: claimOrigin(APPROVED_HEAD),
     } as const;
     assert.equal(log.issue(order, t0).kind, 'accepted');
-    const route = {
-      kind: 'route',
-      batchId,
-      recipe: 'guest',
-      reason: 'label',
-      source: 'label',
-    } as const;
-    assert.equal(log.issue(route, t0).kind, 'accepted');
   });
+  /** Brews the claimed batch with the recipe `recipe`. */
+  const routeTo = (recipe: string) => {
+    const route = { kind: 'route', batchId, recipe, reason: 'label', source: 'label' } as const;
+    assert.equal(log.issue(route, t0).kind, 'accepted');
+  };
   afterEach(() => {
     for (const driver of drivers.splice(0)) driver.close();
     store.close();
@@ -284,7 +287,12 @@ describe('the driver and the Dependabot skip', () => {
     return { runner, started };
   };
 
-  const open = async (runner: BrewerRunner, more: Partial<DriverOptions>) => {
+  const open = async (
+    runner: BrewerRunner,
+    more: Partial<DriverOptions>,
+    recipe = PULL_REQUEST_RECIPE,
+  ) => {
+    routeTo(recipe);
     const driver = await openDriver({
       store,
       runner,
@@ -324,6 +332,14 @@ describe('the driver and the Dependabot skip', () => {
   it('runs the Taster of a pull request that is no proven bump', async () => {
     const { runner, started } = instantRunner();
     const driver = await open(runner, { bumpCheck: async () => false });
+    await tickUntil(driver, () => started.includes('taste'));
+    assert.deepEqual(started, ['checks', 'taste']);
+    assert.equal(driver.state().batches.get(batchId)?.skipped, undefined);
+  });
+
+  it('runs the brewer of a claimed batch another recipe brews, though the pull request is a proven bump', async () => {
+    const { runner, started } = instantRunner();
+    const driver = await open(runner, { bumpCheck: async () => true }, 'pint');
     await tickUntil(driver, () => started.includes('taste'));
     assert.deepEqual(started, ['checks', 'taste']);
     assert.equal(driver.state().batches.get(batchId)?.skipped, undefined);

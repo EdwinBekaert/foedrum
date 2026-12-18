@@ -79,7 +79,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
-import type { PullRequestHeadCheck } from './pull-request-claims.ts';
+import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
 import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
@@ -1479,10 +1479,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /**
    * Whether the brewer attempt `ref` of a claimed pull request ended before it started: the pull
    * request is a proven Dependabot bump, which no Taster reads, so the step is skipped and ends
-   * with nothing to say. A read that fails throws, as the head check's does.
+   * with nothing to say. Only the guest recipe's Taster is skipped: a person may brew a claimed
+   * batch with another recipe, whose brewers still run. A read that fails throws, as the head
+   * check's does.
    */
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     if (bumpCheck === undefined || !brews(ref)) return false;
+    if (attemptRecipeOf(log.state(), ref) !== PULL_REQUEST_RECIPE) return false;
     let skips: boolean;
     try {
       skips = await bumpCheck(batch);

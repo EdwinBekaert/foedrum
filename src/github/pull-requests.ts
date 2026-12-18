@@ -142,9 +142,10 @@ export const githubPullRequestReads = (reads: GitHubReads): PullRequestReads => 
 
 /**
  * The most commits or files of a pull request the Dependabot skip reads: a bump has few, and past
- * either no list is read and nothing proves it a bump.
+ * either no list is read and nothing proves it a bump. GitHub's list of a pull request's commits
+ * stops at 250, so a higher cap would let commits it never gives go unread.
  */
-export const MAX_BUMP_ITEMS = 300;
+export const MAX_BUMP_ITEMS = 250;
 
 /**
  * What the Dependabot skip reads of a pull request: its author, the repositories of its head and
