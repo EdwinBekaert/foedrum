@@ -1,6 +1,7 @@
 // Brewer frontmatter: a reusable agent role. docs/design/recipes/brewers.md owns each field.
 
 import { LensName, PathSafeId } from './ids.ts';
+import { lineOf } from './out-doc.ts';
 import { BrewerAllowedTool, BrewerDeniedTool, Duration, RelativePath } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
@@ -71,6 +72,52 @@ const Guard = z.enum([
   'testMapOnly',
 ]);
 
+/** The most values a field that is a fixed list names, and the longest one. */
+const MOST_FIELD_VALUES = 50;
+const MAX_FIELD_VALUE = 100;
+
+const fieldValue = lineOf(MAX_FIELD_VALUE);
+
+/**
+ * One field a brewer declares for its out doc (`output.fields`): a fixed list of values, a number or
+ * yes/no, never free text. One with a `default` may be left out of the out doc; any other is
+ * required.
+ */
+const FieldDeclaration = z
+  .discriminatedUnion('type', [
+    z.strictObject({
+      type: z.literal('enum'),
+      values: z
+        .array(fieldValue)
+        .min(1)
+        .max(MOST_FIELD_VALUES)
+        .refine(
+          (values) => new Set(values).size === values.length,
+          'Each value may be listed once',
+        ),
+      default: fieldValue.exactOptional(),
+    }),
+    z.strictObject({ type: z.literal('number'), default: z.number().exactOptional() }),
+    z.strictObject({ type: z.literal('boolean'), default: z.boolean().exactOptional() }),
+  ])
+  .superRefine((field, ctx) => {
+    if (
+      field.type === 'enum' &&
+      field.default !== undefined &&
+      !field.values.includes(field.default)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'The default must be one of the values',
+        path: ['default'],
+      });
+    }
+  });
+export type FieldDeclaration = z.infer<typeof FieldDeclaration>;
+
+const FieldDeclarations = z.record(Identifier, FieldDeclaration);
+export type FieldDeclarations = z.infer<typeof FieldDeclarations>;
+
 // `setup` is not a brewer field: it depends on the repository, so it is in foedrum.jsonc.
 const shared = {
   name: PathSafeId,
@@ -86,7 +133,11 @@ const shared = {
     ),
   houseYeast: z.boolean().default(false),
   toolbox: NonEmpty.optional(),
-  output: z.strictObject({ doc: PathSafeId, schema: Identifier }),
+  output: z.strictObject({
+    doc: PathSafeId,
+    schema: Identifier,
+    fields: FieldDeclarations.exactOptional(),
+  }),
   produces: z.enum(['commits', 'report', 'comment', 'none']),
   // Role-level tools only; the repository adds its toolchain commands.
   tools: z.strictObject({
