@@ -80,6 +80,21 @@ export function interactiveArgs(call: InteractiveCall): string[] {
   return [firstMessage, '--session-id', sessionId, ...resumed.slice(resumed.indexOf('--model'))];
 }
 
+/** A tool the runner never gives a brewer: the flag of `guards` that removes it, and why. */
+export interface NeverGivenTool {
+  flag: string;
+  why: string;
+}
+
+/**
+ * The flag and the reason when `rule`, a brewer's allow rule, names a tool the runner never gives
+ * (`Skill`, an MCP tool); none when the runner can give it.
+ */
+export function neverGiven(rule: string): NeverGivenTool | undefined {
+  void rule;
+  throw new Error('not implemented');
+}
+
 // The checks every command line's values pass.
 const checkCall = (model: string, tools: readonly string[], sessionId: string): void => {
   if (!ModelId.safeParse(model).success) refuse('model', model);
