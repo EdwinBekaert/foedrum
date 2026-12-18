@@ -1,7 +1,7 @@
 // The walk-through of a stocktake, beyond what its input and its out doc schema pin: the most
 // findings it lists and decides, the input a brewer file names being left out when the engine has
 // none to give, and the out doc a walk-through attempt is read against, which holds the engineer to
-// deciding each finding the input listed (ADR 1881b). Fake runner and git: no process starts.
+// deciding each finding the input listed (docs/design/recipes/defaults.md). Fake runner and git: no process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

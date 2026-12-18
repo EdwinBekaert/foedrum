@@ -1,6 +1,6 @@
 // The text of the issue a stocktake's order opens as: held for a person to refine, whether or not
 // the plan marked it ready, with the reason its entry gives or else the one that every such order
-// shares (ADR 1881b). Pure: the body is built from the batch and the plan's entry.
+// shares (docs/design/recipes/defaults.md). Pure: the body is built from the batch and the plan's entry.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
