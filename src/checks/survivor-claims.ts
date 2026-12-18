@@ -94,10 +94,7 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
   ): Promise<string | undefined> => {
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     const attempt = step?.attempts.get(ref.attempt);
-    const branch =
-      step === undefined || attempt === undefined
-        ? undefined
-        : ranIn(step, attempt)?.worktree.branch;
+    const branch = (step && attempt && ranIn(step, attempt))?.worktree.branch;
     if (branch === undefined) return undefined;
     const read = await git(
       clone(repo),
