@@ -17,10 +17,10 @@ import { keptName } from './gravity.ts';
 import {
   baselineOf,
   DEADLINE_MARGIN_MS,
+  gitRead,
   lineEdit,
   type MutantRunOptions,
   nameOf,
-  READ_MS,
   readBlob,
   runInTree,
   unmutatedRuns,
@@ -47,9 +47,6 @@ interface Judging {
   treeRun: Parameters<typeof runInTree>[0];
   unmutatedOf: ReturnType<typeof unmutatedRuns>;
 }
-
-/** How a git read of a claim's commit or file is bounded: its answer is a line or none. */
-const gitRead = (signal: AbortSignal) => ({ maxOutputBytes: 1024, timeoutMs: READ_MS, signal });
 
 /** The finding stays open, for `why`. */
 const open = (why: string): Verdict => ({ kind: 'open', why: keptName(why, MAX_MUTANT_TEXT) });
