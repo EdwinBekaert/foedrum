@@ -4,6 +4,7 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { attemptRecipeOf, brewerRefOf, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
+import { afterRefusedOutDoc } from '../engine/session-resume.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { LAB_TECH, MUTANTS, SURVEY } from '../schemas/out-doc.ts';
 
@@ -49,10 +50,13 @@ export const attemptBrewers = ({ state, brewers }: AttemptBrewersOptions): Attem
   const brewerOf = brewerIn(state, brewers);
   return {
     reads: (ref) => brewerOf(ref)?.brewer.access === 'read',
-    // An interactive step's session opens anew, with the whole prompt.
+    // An interactive step's retry continues the session only when its out doc was refused; any
+    // other end opens a session anew, with the whole prompt.
     resumes: (ref) => {
       const found = brewerOf(ref);
-      return found?.interactive === undefined && found?.brewer.retryMode === 'resume';
+      return found?.interactive === undefined
+        ? found?.brewer.retryMode === 'resume'
+        : afterRefusedOutDoc(state().batches.get(ref.batchId), ref);
     },
     surveys: (ref) => brewerOf(ref)?.brewer.output.schema === SURVEY,
     labTechs: (ref) => brewerOf(ref)?.brewer.output.schema === LAB_TECH,

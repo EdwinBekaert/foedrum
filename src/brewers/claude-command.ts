@@ -51,12 +51,22 @@ export interface ResumeCall {
 
 /** The arguments of an interactive `claude` that resumes an attempt's session. */
 export function resumeArgs(call: ResumeCall): string[] {
-  const { model, effort, settingsFile, tools, sessionId, appendSystemPromptFile } = call;
+  const { model, effort, settingsFile, tools, sessionId, appendSystemPromptFile, firstMessage } =
+    call;
   checkCall(model, tools, sessionId);
+  // One line of the engine's own, never an option: it is the session's first message.
+  if (
+    firstMessage !== undefined &&
+    (firstMessage === '' || firstMessage.startsWith('-') || /[\r\n]/.test(firstMessage))
+  ) {
+    refuse('first message', firstMessage);
+  }
   // No print-mode flag and no permission mode: the engineer answers what the settings do not allow.
   return [
     '--resume',
     sessionId,
+    // Before any option, so none that takes several values reads it as one of them.
+    ...(firstMessage === undefined ? [] : [firstMessage]),
     '--model',
     model,
     '--effort',
@@ -75,12 +85,7 @@ export interface InteractiveCall extends ResumeCall {
 /** The arguments of an interactive `claude` that opens an interactive step's new session. */
 export function interactiveArgs(call: InteractiveCall): string[] {
   const { firstMessage, sessionId } = call;
-  // One line of the engine's own, never an option: it is the session's first message.
-  if (firstMessage === '' || firstMessage.startsWith('-') || /[\r\n]/.test(firstMessage)) {
-    refuse('first message', firstMessage);
-  }
   const resumed = resumeArgs(call);
-  // First, so no option that takes several values reads it as one of them.
   return [firstMessage, '--session-id', sessionId, ...resumed.slice(resumed.indexOf('--model'))];
 }
 

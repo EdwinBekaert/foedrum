@@ -156,7 +156,11 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
       : {
           interactive: {
             file: promptFile,
-            firstMessage: `Read ${promptFile}: it is your task in this session.`,
+            // A refused out doc's session holds its task already: its file says what to fix.
+            firstMessage:
+              resumes === 'refused'
+                ? `Read ${promptFile}: ${brewer.output.doc} was refused, and it says why.`
+                : `Read ${promptFile}: it is your task in this session.`,
           },
         }),
   };

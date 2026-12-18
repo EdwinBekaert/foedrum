@@ -13,6 +13,8 @@ flowchart LR
   W -->|"foedrum brew --take on a terminal:<br/>the person's retry"| O
   O -->|"closed with a valid out doc"| N["the recipe goes on"]
   O -->|"closed without one, or lost"| W
+  W -->|"the out doc was refused: the retry"| R["the same session resumes,<br/>told why it was refused"]
+  R -->|"closed with a valid out doc"| N
 ```
 
 - `interactive` is only `true`, and `prompt` is non-empty text of at most 4 KiB; each needs the other, and only a brewer step takes them.
@@ -23,11 +25,17 @@ flowchart LR
   The runner writes the whole prompt to `<attempt>.prompt.md` beside the attempt's settings file, the settings allow Read of that file alone (`Read(//<path in POSIX form>)`), and claude's first message is the engine's fixed line `Read <that file>: it is your task in this session.`
   What the person types is never recorded; only the out doc reaches the log.
 - Only `foedrum brew` on a terminal outside Claude Code opens the session ([foedrum brew and the plugin](../humans/brew.md)): `claude "<first message>" --session-id <the recorded id>` with resume's guards and no print-mode flag, in the foreground, while brew's lines wait and Ctrl+C is claude's.
-  Every other attempt of the batch runs headless, a `retryMode: resume` retry included, and a retry of an interactive step opens a fresh session with the whole prompt.
+  Every other attempt of the batch runs headless, a `retryMode: resume` retry included.
+  A retry of an interactive step opens a fresh session with the whole prompt, except after a session whose out doc was refused (below).
 - A driver that opens no session (`serve`, `resume`, brew without a terminal) does not start the step's attempt: it issues `await_session`, and the batch is Stuck `waiting_for_session` with its reminder and the usual options.
   The status lines name `foedrum brew <issue> --take`, to run in a terminal.
 - A session closed without a valid out doc, or an attempt lost when foedrum died, makes the batch wait for a session again, never a headless retry; with no attempt left the batch is Stuck `attempts_exhausted`.
   An attempt a Stuck abandoned before it started counts against no retry, for every step.
+- When the session exited and its out doc was missing or invalid, the retry continues that session in its worktree, whatever the brewer's `retryMode`, so what the person settled in it is kept ([ADR 1977](../../adr/1977-the-retry-of-an-interactive-session-whose-out-doc-was-refused-continues-that-session.md)).
+  The attempt's reason (`the out doc <file> is missing`, `is invalid: <reason>`) says it, and only the attempt right before the retry counts.
+  The session opens with `claude --resume <the recorded id> "<first message>"`, the first message a line that says the out doc was refused and points at the prompt file, which holds the words for a refused out doc and the exact reason.
+  It is told to fix the out doc and change nothing else unless the person says so.
+  When its session or worktree cannot be got back, or the attempt ended any other way, the retry opens a fresh session as above, and the attempt line says why when it could not resume.
 - The step's deadline, its own or its brewer's, holds until its session opens ([ADR 0222](../../adr/0222-a-recipe-s-brewer-step-may-be-interactive.md)).
   An open session has no deadline and no stall limit: the supervisor does not expire a started attempt of an interactive step, and its lease, renewed while foedrum runs, ends it when foedrum dies.
   `step.started` records `interactiveSince`, and the status comment says `session open since <time>` on the step's line, the time to the minute in UTC ([ADR 0386](../../adr/0386-findings-times-and-step-lines-read-in-plain-words.md)).

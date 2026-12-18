@@ -379,7 +379,8 @@ export function attemptPermissions(
 
 /**
  * Why an attempt resumes the session before it: a retry, an answer, a retry after the run before
- * ran out of turns, or a retry after Foedrum stopped while the run before it ran.
+ * ran out of turns, a retry after Foedrum stopped while the run before it ran, or a retry of an
+ * interactive session whose out doc was refused.
  */
 export type Resumed = 'retry' | 'answered' | 'turns' | 'stopped' | 'refused';
 
@@ -406,7 +407,7 @@ function goOnWith(doc: string, why: Resumed): string {
     case 'stopped':
       return `Foedrum was stopped while this step ran, so your last action may not have finished. Run \`git status\` to see what the worktree holds, then go on with the step where it stopped and write ${doc} as your instructions say.`;
     case 'refused':
-      throw new Error('not implemented');
+      return `Foedrum refused ${doc} when this session ended: the input named retry below says why. Fix ${doc} so its frontmatter is valid, as your instructions say, and change nothing else unless the engineer says so, then end.`;
     default: {
       const unhandled: never = why;
       throw new Error(`Unhandled resume ${JSON.stringify(unhandled)}`);

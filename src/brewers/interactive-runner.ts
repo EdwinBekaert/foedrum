@@ -167,10 +167,13 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
           sessionId: session.id,
           appendSystemPromptFile: systemPrompt?.file,
         };
+        // A session that already exists, an interactive step's too, opens with --resume.
         args =
           interactive === undefined
             ? resumeArgs(call)
-            : interactiveArgs({ ...call, firstMessage: interactive.firstMessage });
+            : session.kind === 'resume'
+              ? resumeArgs({ ...call, firstMessage: interactive.firstMessage })
+              : interactiveArgs({ ...call, firstMessage: interactive.firstMessage });
       } catch (error) {
         return unstartable(error);
       }
