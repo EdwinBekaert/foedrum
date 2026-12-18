@@ -591,9 +591,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines, or a rewind scheduled it with a
-   * note, or with none when it starts on code; else undefined.
+   * The round of step `of` its latest success ends, when a findings route, the Cellarman's
+   * hand-over or the red step `red`'s own failure sent it back and it kept the first round's lines,
+   * or a rewind scheduled it with a note, or with none when it starts on code; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -602,6 +602,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     rounds: Rounds,
     base: string | undefined,
     repo: string,
+    red: string,
     signal: AbortSignal,
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
@@ -611,6 +612,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       of,
       (id, scheduledUnder) => cellarman(scheduledUnder, id),
       true,
+      red,
     );
     if (round === undefined) return undefined;
     // The round starts on code when the round before it ended elsewhere: commits no Gauger round
@@ -643,7 +645,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       corrects =
         onCode &&
         round.first !== undefined &&
-        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id), red);
       // A round sent for survivors is judged by its kills, which a rewrite does not waive.
       if (rewrites && !corrects && survivors.length === 0) return undefined;
     }
@@ -724,6 +726,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rounds,
       maps.base?.commit,
       worktree.repo,
+      ref.stepId,
       signal,
     );
     if (sentBack !== undefined && 'ending' in sentBack) return sentBack;

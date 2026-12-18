@@ -14,7 +14,7 @@ import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
-import type { MutantRecord } from '../schemas/events.ts';
+import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
 
@@ -173,39 +173,71 @@ export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
 });
 
 /**
+ * The route that sent round attempt `attempt` of `step` back, with the attempt of the round it
+ * scheduled. A round the red step's failure sent back is the round red refused, with that round's
+ * sender: the walk goes back over such rounds to the latest success before each, and ends with no
+ * route when none is left.
+ */
+const senderOf = (
+  step: Step,
+  attempt: number,
+  redStepId: string | undefined,
+): { route: ScheduleRoute; attempt: number } | undefined => {
+  let at = attempt;
+  for (;;) {
+    const route = roundRouteOf(step, at);
+    if (route === undefined) return undefined;
+    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at };
+    const start = roundStartOf(step, at);
+    const refused = [...step.attempts.values()]
+      .filter(succeeded)
+      .findLast((each) => each.attempt < start);
+    if (refused === undefined) return undefined;
+    at = refused.attempt;
+  }
+};
+
+/**
  * Whether attempt `attempt`'s round was sent back by a findings route, or by the failed route of the
- * Cellarman's step, the tests guard's hand-over. `byCellarman` is asked with the recipe the round
- * was scheduled under, which the batch may have left since.
+ * Cellarman's step, the tests guard's hand-over; a round the red step `redStepId` sent back counts as
+ * the round red refused. `byCellarman` is asked with the recipe the round was scheduled under, which
+ * the batch may have left since.
  */
 export function sentBackByCellarman(
   batch: Batch,
   stepId: string,
   attempt: number,
   byCellarman: (stepId: string, recipe: string) => boolean,
-  _redStepId?: string,
+  redStepId?: string,
 ): boolean {
   const step = batch.steps.get(stepId);
-  const route = step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (step === undefined || route === undefined) return false;
-  if (route.why === 'findings') return true;
-  return route.why === 'failed' && byCellarman(route.from, scheduledUnder(batch, step, attempt));
+  const sent = step === undefined ? undefined : senderOf(step, attempt, redStepId);
+  if (step === undefined || sent === undefined) return false;
+  if (sent.route.why === 'findings') return true;
+  return (
+    sent.route.why === 'failed' &&
+    byCellarman(sent.route.from, scheduledUnder(batch, step, sent.attempt))
+  );
 }
 
 /**
  * Whether the route that scheduled the round step `stepId`'s latest success ends came from a step
- * of the Cellarman's: a Taster's or Brett's findings route does not.
+ * of the Cellarman's: a Taster's or Brett's findings route does not. A round the red step
+ * `redStepId` sent back has the sender of the round red refused.
  */
 export function sentFromCellarman(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
-  _redStepId?: string,
+  redStepId?: string,
 ): boolean {
   const step = batch.steps.get(stepId);
   const done = [...(step?.attempts.values() ?? [])].filter(succeeded).at(-1);
   if (step === undefined || done === undefined) return false;
-  const route = roundRouteOf(step, done.attempt);
-  return route !== undefined && byCellarman(route.from, scheduledUnder(batch, step, done.attempt));
+  const sent = senderOf(step, done.attempt, redStepId);
+  return (
+    sent !== undefined && byCellarman(sent.route.from, scheduledUnder(batch, step, sent.attempt))
+  );
 }
 
 /** The recipe the round of attempt `attempt` was scheduled under, which the batch may have left since. */
@@ -214,17 +246,19 @@ const scheduledUnder = (batch: Batch, step: Step, attempt: number): string =>
 
 /**
  * The round of step `stepId` its latest success ends, when it was sent back
- * (`sentBackByCellarman`), with the first round's red tests and commits; or the round a rewind with
- * a note scheduled, with the red tests of the run before and no first round, since it
+ * (`sentBackByCellarman`), with the first round's red tests and commits, which for the first round
+ * of a run after a rewind are those of the latest success of the run before; or the round a rewind
+ * with a note scheduled, with the red tests of the run before and no first round, since it
  * rewrites that run's tests; else undefined. A rewind's round with no note is named only when
- * `withoutNote` is set, and says `noted: false`: it is the caller's to prove.
+ * `withoutNote` is set, and says `noted: false`: it is the caller's to prove. `redStepId` names the
+ * red step, whose own failed route sends a round back as the round red refused.
  */
 export function sentBackRound(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
   withoutNote = false,
-  _redStepId?: string,
+  redStepId?: string,
 ): { from: string; redTests: readonly string[]; first?: CommitRange; noted?: false } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
@@ -233,10 +267,23 @@ export function sentBackRound(
   const first = wins.find(({ attempt }) => inCurrentRun(batch, stepId, attempt));
   const done = wins.at(-1);
   if (first === undefined || done === undefined) return undefined;
-  // A round that is its own first round has no red tests before it to keep, but a rewound one's run
-  // before.
-  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done, withoutNote);
-  if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
+  const sent = (from: Succeeded) =>
+    sentBackByCellarman(batch, stepId, done.attempt, byCellarman, redStepId)
+      ? roundAfter(step, done, from)
+      : undefined;
+  if (first.attempt !== done.attempt) return sent(first);
+  // A round that is its own first round is one a rewind to this step scheduled, which rewrites the
+  // run before's tests, or one a route sent back after a rewind to a later step, whose first round is
+  // the run before's latest success.
+  const before = wins.findLast(({ attempt }) => !inCurrentRun(batch, stepId, attempt));
+  if (before === undefined) return undefined;
+  return inRewindRound(batch, stepId, done.attempt)
+    ? rewoundRound(batch, step, before, done, withoutNote)
+    : sent(before);
+}
+
+/** The round `done` ends, with the red tests and the commits of `first`, the round it answers. */
+const roundAfter = (step: Step, done: Succeeded, first: Succeeded) => {
   const from = startOf(step, done.attempt);
   const firstFrom = startOf(step, first.attempt);
   // The tip it recorded, which outlives the branch the cleanup removes.
@@ -246,25 +293,23 @@ export function sentBackRound(
     redTests: gaugeOf(first.outcome.output)?.tests ?? [],
     first: { from: firstFrom, to: first.tip },
   };
-}
+};
 
 /**
- * The round `done` ends, when a rewind scheduled it with a note, or with none when `withoutNote`,
- * with the red tests of the latest success of the run before; else undefined.
+ * The round `done` a rewind scheduled, when that rewind has a note, or with none when `withoutNote`,
+ * with the red tests of `before`, the latest success of the run before; else undefined.
  */
 const rewoundRound = (
   batch: Batch,
   step: Step,
-  wins: readonly Succeeded[],
+  before: Succeeded,
   done: Succeeded,
   withoutNote: boolean,
 ): { from: string; redTests: readonly string[]; noted?: false } | undefined => {
-  const before = wins.findLast(({ attempt }) => !inCurrentRun(batch, step.id, attempt));
   const from = startOf(step, done.attempt);
-  if (before === undefined || from === undefined) return undefined;
+  if (from === undefined) return undefined;
   const noted = batch.rewinds.at(-1)?.note !== undefined;
   if (!noted && !withoutNote) return undefined;
-  if (!inRewindRound(batch, step.id, done.attempt)) return undefined;
   return {
     from,
     redTests: gaugeOf(before.outcome.output)?.tests ?? [],
