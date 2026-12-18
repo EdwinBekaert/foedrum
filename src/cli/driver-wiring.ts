@@ -896,8 +896,8 @@ export const wireDriver = async (
     // recipe its attempt was scheduled under.
     reads: attempts.reads,
     // A retry continues the session of a brewer that resumes, but an interactive step's: its
-    // session opens anew, with the whole prompt. An answer continues it for every brewer, with no
-    // say of this.
+    // session opens anew, with the whole prompt, unless its out doc was refused. An answer
+    // continues it for every brewer except an interactive step's, with no say of this.
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,

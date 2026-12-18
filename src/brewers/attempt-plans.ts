@@ -23,6 +23,7 @@ import {
   afterDriverStop,
   afterLimitStop,
   afterOverrun,
+  afterRefusedOutDoc,
   checkoutsOf,
   commentsHeardBy,
   heardKey,
@@ -259,7 +260,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               ? 'turns'
               : afterDriverStop(batch, ref)
                 ? 'stopped'
-                : 'retry';
+                : found.interactive !== undefined && afterRefusedOutDoc(batch, ref)
+                  ? 'refused'
+                  : 'retry';
       // So does a retry after a deadline, a hung process or a stopped driver, which killed the run.
       const outDocFrom =
         resumes === 'turns' ||
