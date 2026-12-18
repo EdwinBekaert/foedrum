@@ -58,6 +58,8 @@ export type StreamFacts = Pick<
   session?: SessionFacts;
   /** The result's tokens. */
   usage?: Usage;
+  /** Whether the API refused the prompt before the model replied, for being too long. */
+  promptRefusedAsTooLong?: true;
   /** How many lines came, empty ones included. */
   lines: number;
 };
@@ -173,6 +175,9 @@ const LASTING = new Set([
   'model_not_found',
 ]);
 
+/** What the API says when it refuses a prompt for its size, at the start of its text. */
+const TOO_LONG = /^prompt is too long/i;
+
 /**
  * A run-out usage window, only in the forms Claude Code's error reference gives: the whole text,
  * one line, such as `You've hit your weekly limit · resets Mon 12:00am`.
@@ -231,6 +236,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let streamError: string | undefined;
   let usageLimit: UsageLimit | undefined;
   let spendLimit: SpendLimit | undefined;
+  let promptRefusedAsTooLong = false;
   let garbage: string | undefined;
   let usage: Usage | undefined;
   let denials: Denials = { denials: 0, deniedTools: [] };
@@ -317,6 +323,11 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     if (event.error !== undefined) {
       if (!LASTING.has(event.error)) return;
       const text = textOf(event.message.content);
+      // The same prompt is refused again: settleAttempt names its size instead of an environment.
+      if (!replied && event.error === 'invalid_request' && TOO_LONG.test(text)) {
+        promptRefusedAsTooLong = true;
+        return;
+      }
       failBeforeReply(text === '' ? event.error : `${event.error}: ${text}`);
       return;
     }
@@ -451,6 +462,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(streamError === undefined ? {} : { streamError }),
       ...(usageLimit === undefined ? {} : { usageLimit }),
       ...(spendLimit === undefined ? {} : { spendLimit }),
+      ...(promptRefusedAsTooLong ? { promptRefusedAsTooLong } : {}),
       ...(garbage === undefined ? {} : { garbage }),
       ...denials,
       turns: messages.size,
