@@ -1,4 +1,4 @@
-// What the walk-through step of a stocktake is given (ADR 1881b): the findings the stocktake leaves
+// What the walk-through step of a stocktake is given: the findings the stocktake leaves
 // open, as the report's recheck settled them, worst first and numbered, in one untrusted input of
 // its own. A finding's text was written by a model, so it never stands among the brewer's
 // instructions and never closes the input's tag. The real default brewers on a fake git and fake

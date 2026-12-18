@@ -1,4 +1,4 @@
-// The walk-through of a stocktake (ADR 1881b): the open findings it is given, worst first and
+// The walk-through of a stocktake: the open findings it is given, worst first and
 // numbered, and the out doc it answers with, a plan plus one decision for each open finding. The
 // decisions are the engineer's: fix a finding in an order of the plan, fold it into an order of the
 // plan, leave it, or ask a question about it. Pure functions and schemas on plain data: no process

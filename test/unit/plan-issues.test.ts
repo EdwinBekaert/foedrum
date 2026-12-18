@@ -936,7 +936,7 @@ describe('planIssueEffects (ADR 0285)', () => {
   });
 
   // The plan the engineer and the walk-through of a stocktake end with: its orders, and a decision
-  // for each finding (ADR 1881b). Each order is filed as an issue a person refines first.
+  // for each finding. Each order is filed as an issue a person refines first.
   describe('the approved plan of a walk-through of a stocktake (ADR 1881b)', () => {
     const decided = (finding: number, action: string, order?: string) => ({
       finding,

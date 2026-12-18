@@ -230,7 +230,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
 
     it("writes the findings file in a worktree of the Brewery's managed clone and pushes foedrum/audits/stocktake from it, scanned from the Brewery's main", async () => {
       const { driver, calls, added } = await stocktaken({});
-      // The report is pushed before the walk-through, which serve opens no session for (ADR 1881b).
+      // The report is pushed before the walk-through, which serve opens no session for.
       const lane = driver.state().batches.get('12-1')?.lane;
       assert.deepStrictEqual(lane?.kind === 'stuck' ? lane.reason : lane, {
         kind: 'waiting_for_session',

@@ -3,7 +3,8 @@
 // design conformance, test design, necessity, cross-platform) on the standard level at larger
 // effort, with no findings route; then the sceptic, which reads each Stocktaker's out doc; then the
 // report action; then the walk-through, an interactive step that takes the findings through with the
-// engineer into a plan (ADR 1881b). No branch, no pull request, nothing changed in the repository.
+// engineer into a plan (docs/design/recipes/defaults.md). No branch, no pull request, nothing
+// changed in the repository.
 // These pin the recipe's shape, what the sceptic is given, and that a chosen set of lenses leaves
 // the rest out; no test can show a model takes good stock.
 
