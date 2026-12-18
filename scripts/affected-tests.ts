@@ -5,6 +5,7 @@
 // asks git and reads the files.
 
 import { join } from 'node:path';
+import { errorCode } from '../src/platform/errors.ts';
 import type { OkGit } from '../src/workspace/worktree-removal-git.ts';
 import {
   type Affected,
@@ -152,7 +153,7 @@ export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
         return (await lstat(path)).isCharacterDevice();
       } catch (error) {
         // An untracked file gone since git listed it is no placeholder.
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        if (errorCode(error) === 'ENOENT') return false;
         throw error;
       }
     },

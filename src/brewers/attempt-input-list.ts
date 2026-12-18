@@ -147,6 +147,81 @@ export function createInputsFor(
   };
 
   /**
+   * Where the batch's own change starts for attempt `ref` of `found` in the worktree `own`: `merged`,
+   * the base of the last merge of the base on the line to the attempt's head, and `start`, that or
+   * else where the change began. An attempt that commits has its branch for head, since it merges
+   * the base at its start, after the commit it starts at; any other reads that commit. A rebuild's
+   * branch is gone: its head is the tip the original ended at, else the base its own start merge
+   * brought in, else the commit it started at.
+   */
+  const changeBaseOf = async (
+    batch: Batch,
+    ref: AttemptRef,
+    found: StepBrewer,
+    own: WorktreeRef | undefined,
+    rebuilding?: Rebuilding,
+  ): Promise<{ merged: string | undefined; start: string | undefined }> => {
+    const commits = found.brewer.produces === 'commits';
+    const ownMerge =
+      rebuilding !== undefined && commits && rebuilding.tip === undefined
+        ? startMergeOf(state(), ref)
+        : undefined;
+    const merged =
+      own === undefined
+        ? undefined
+        : ownMerge?.merged !== undefined
+          ? ownMerge.base
+          : await mergedBaseOnLine(state(), batch.id, {
+              head:
+                rebuilding !== undefined
+                  ? (rebuilding.tip ?? own.commit)
+                  : commits
+                    ? `refs/heads/${attemptBranch(ref)}`
+                    : own.commit,
+              isAncestor: isAncestor(own.repo),
+            });
+    const claimed = batch.claimedPullRequest;
+    const start =
+      own === undefined
+        ? undefined
+        : (merged ??
+          (claimed === undefined
+            ? changeStart(batch, own.repo)
+            : await branchPoint(own.repo, own.commit, claimed.base)));
+    return { merged, start };
+  };
+
+  // The testChanged line from where the change starts, as a check step's first green runs it; a
+  // later green reads from the tree an earlier green passed.
+  const testChangedOf = (
+    found: StepBrewer,
+    own: WorktreeRef | undefined,
+    start: string | undefined,
+  ) => {
+    const asksChanged = found.brewer.inputs.some(({ from }) => from === 'test-changed');
+    const changed = asksChanged && own !== undefined ? options.repoChecks?.(own.repo) : undefined;
+    return own === undefined || start === undefined || changed?.testChanged === undefined
+      ? undefined
+      : {
+          repo: own.repo,
+          base: start,
+          line: testChangedLine(changed.testChanged, platform, start),
+        };
+  };
+
+  /**
+   * The testChanged line a resumed attempt's session was told, made again for the attempt `made`
+   * that began it: the session holds its inputs, so its shell needs the rule for that line.
+   */
+  const testChangedFor = async (
+    batch: Batch,
+    made: AttemptRef,
+    found: StepBrewer,
+    own: WorktreeRef,
+  ): Promise<string | undefined> =>
+    testChangedOf(found, own, (await changeBaseOf(batch, made, found, own)).start)?.line;
+
+  /**
    * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
    * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
    * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
@@ -220,50 +295,8 @@ export function createInputsFor(
       own === undefined || command === undefined || command === null
         ? undefined
         : { repo: own.repo, command };
-    // After a merge of the base on the line to the attempt's head, the batch's own change starts
-    // at the base it merged. An attempt that commits has its branch for head, since it merges the
-    // base at its start, after the commit it starts at; any other reads that commit. A rebuild's
-    // branch is gone: its head is the tip the original ended at, else the base its own start merge
-    // brought in, else the commit it started at.
-    const commits = found.brewer.produces === 'commits';
-    const ownMerge =
-      rebuilding !== undefined && commits && rebuilding.tip === undefined
-        ? startMergeOf(state(), ref)
-        : undefined;
-    const merged =
-      own === undefined
-        ? undefined
-        : ownMerge?.merged !== undefined
-          ? ownMerge.base
-          : await mergedBaseOnLine(state(), batch.id, {
-              head:
-                rebuilding !== undefined
-                  ? (rebuilding.tip ?? own.commit)
-                  : commits
-                    ? `refs/heads/${attemptBranch(ref)}`
-                    : own.commit,
-              isAncestor: isAncestor(own.repo),
-            });
-    const claimed = batch.claimedPullRequest;
-    const start =
-      own === undefined
-        ? undefined
-        : (merged ??
-          (claimed === undefined
-            ? changeStart(batch, own.repo)
-            : await branchPoint(own.repo, own.commit, claimed.base)));
-    // The testChanged line from where the change starts, as a check step's first green runs it; a
-    // later green reads from the tree an earlier green passed.
-    const asksChanged = found.brewer.inputs.some(({ from }) => from === 'test-changed');
-    const changed = asksChanged && own !== undefined ? options.repoChecks?.(own.repo) : undefined;
-    const testChanged =
-      own === undefined || start === undefined || changed?.testChanged === undefined
-        ? undefined
-        : {
-            repo: own.repo,
-            base: start,
-            line: testChangedLine(changed.testChanged, platform, start),
-          };
+    const { merged, start } = await changeBaseOf(batch, ref, found, own, rebuilding);
+    const testChanged = testChangedOf(found, own, start);
     // A step a findings route sent back corrects the plan they name, as a chosen step does, and a
     // fresh retry of it too.
     const routedStep = batch.steps.get(ref.stepId);
@@ -492,5 +525,5 @@ export function createInputsFor(
     };
   };
 
-  return { inputsFor };
+  return { inputsFor, testChangedFor };
 }

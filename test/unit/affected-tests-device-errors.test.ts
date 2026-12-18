@@ -16,11 +16,12 @@ describe('inCheckout isCharacterDevice errors', () => {
   });
   after(() => dir.remove());
 
-  it('rejects, not with ENOENT, for a path below a file', async () => {
+  // A NUL byte in a path is refused before any file system is asked, the same on every platform.
+  it('rejects, not with ENOENT, for a path lstat refuses', async () => {
     const { isCharacterDevice } = await inCheckout(dir.path);
     await assert.rejects(
-      isCharacterDevice?.(join(dir.path, 'there.json', 'below')) ?? Promise.resolve(),
-      (error: NodeJS.ErrnoException) => error.code === 'ENOTDIR',
+      isCharacterDevice?.(join(dir.path, 'there.json\0below')) ?? Promise.resolve(),
+      { code: 'ERR_INVALID_ARG_VALUE' },
     );
   });
 });

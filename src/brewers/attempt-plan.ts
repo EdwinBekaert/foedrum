@@ -48,6 +48,11 @@ export interface PlanFacts {
   /** Whether the isolation level relies on Claude Code's sandbox. */
   sandbox: boolean;
   settingsFile: string;
+  /**
+   * The repository's testChanged line the brewer is told to run, `{base}` and `{merged}` replaced:
+   * its shell is allowed exactly that line.
+   */
+  testChanged?: string;
   /** The id of the new session, which the driver chose and recorded. */
   sessionId: string;
   /**
@@ -84,14 +89,13 @@ export interface PlanFacts {
 /** The plan of one attempt; throws when its prompt cannot be assembled. */
 export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
   const { brewer, worktree, models, env, sessionId, resumes, outDocFrom } = facts;
-  const testChanged = facts.inputs.find(({ source }) => source.kind === 'test-changed')?.text;
   const granted = attemptPermissions(
     brewer,
     facts.repoTools,
     facts.sandbox,
     env.base,
     models,
-    testChanged,
+    facts.testChanged,
   );
   // An interactive session reads its prompt from its file beside the settings, and no other file
   // outside the worktree.
