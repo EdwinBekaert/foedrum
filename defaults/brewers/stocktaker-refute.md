@@ -2,7 +2,7 @@
 {
   "name": "stocktaker-refute",
   "description": "Tries to refute each finding of the Stocktakers against the code, and answers with each finding, whether it is refuted and why; read-only.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "earlierFindings", "from": "earlier-findings" },

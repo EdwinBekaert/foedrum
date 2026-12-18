@@ -16,7 +16,7 @@ const MAX_KEPT_RANGES = 8;
 interface RangeReads {
   change?: Promise<[string, string]>;
   files?: Promise<string>;
-  names?: Promise<string>;
+  names?: Promise<{ stdout: string; cut: boolean }>;
   rules?: Promise<RuleSource[]>;
 }
 
@@ -28,16 +28,29 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
    * was stopped for past its limit.
    */
   const gitIn = (repo: string, why: string) => {
+    const read = gitCutIn(repo, why);
+    return async (
+      args: readonly string[],
+      more?: GitOptions & { keepCut?: boolean },
+    ): Promise<string> => (await read(args, more)).stdout;
+  };
+
+  /**
+   * As `gitIn`, with whether git was stopped for printing past its limit: only git's own answer
+   * says so, since a stopped output can end where a whole one would.
+   */
+  const gitCutIn = (repo: string, why: string) => {
     if (options.git === undefined) throw new Error(`${why}: no git was given`);
     const git = inClone(options.git);
     const clone = options.clone(repo);
     return async (
       args: readonly string[],
       { keepCut = false, ...more }: GitOptions & { keepCut?: boolean } = {},
-    ): Promise<string> => {
+    ): Promise<{ stdout: string; cut: boolean }> => {
       const result = await git(clone, args, more);
-      if (result.code === 0 || (keepCut && result.killed === 'too-much-output')) {
-        return result.stdout;
+      if (result.code === 0) return { stdout: result.stdout, cut: false };
+      if (keepCut && result.killed === 'too-much-output') {
+        return { stdout: result.stdout, cut: true };
       }
       const [said = ''] = result.stderr.trim().split('\n');
       throw new Error(`${why}: git ${args.join(' ')} exited with code ${result.code}: ${said}`);
@@ -103,5 +116,5 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
       : `git merge-base was killed (${killed})`;
   };
 
-  return { gitIn, remembered, isAncestor, offLine };
+  return { gitIn, gitCutIn, remembered, isAncestor, offLine };
 }

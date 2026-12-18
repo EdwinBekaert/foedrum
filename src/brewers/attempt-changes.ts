@@ -30,6 +30,7 @@ const MAX_NAMES_BYTES = 1024 * 1024;
 
 export function createChangeReads({
   gitIn,
+  gitCutIn,
   remembered,
   isAncestor,
   offLine,
@@ -85,8 +86,8 @@ export function createChangeReads({
     since: string,
     head: string,
   ): Promise<{ names: string[]; cut: boolean }> => {
-    const read = gitIn(repo, `the files changed since commit ${since} were not read`);
-    const answer = await remembered(repo, [since, head], 'names', () =>
+    const read = gitCutIn(repo, `the files changed since commit ${since} were not read`);
+    const { stdout, cut } = await remembered(repo, [since, head], 'names', () =>
       read(
         [
           '-c',
@@ -104,9 +105,7 @@ export function createChangeReads({
         { maxOutputBytes: MAX_NAMES_BYTES, keepCut: true },
       ),
     );
-    // Every name ends with NUL, so an answer that does not was stopped inside a name.
-    const cut = answer !== '' && !answer.endsWith('\0');
-    const names = answer.split('\0');
+    const names = stdout.split('\0');
     // What follows the last NUL is empty or, in a cut answer, the start of a name.
     names.pop();
     return { names: names.filter((name) => name !== ''), cut };
