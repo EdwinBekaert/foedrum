@@ -181,11 +181,11 @@ export const AttemptSettings = z
   })
   .refine(
     ({ permissions: { allow, deny } }) => alwaysDenied(allow).every((rule) => deny.includes(rule)),
-    'Must deny AskUserQuestion, git push in every shell it allows, --pathspec-from-file of git add, rm, commit and restore, and --file and --template of git commit, in every shell that may start them (ADR 0487, ADR 0498)',
+    'Must deny AskUserQuestion, git push in every shell it allows, --pathspec-from-file of git add, rm, commit and restore, and --file and --template of git commit, in every shell that may start them',
   )
   .refine(
     ({ permissions, sandbox }) =>
       sandbox === undefined || permissions.blockReadsOutsideWorkingDirectories === true,
-    'A sandbox must come with permissions.blockReadsOutsideWorkingDirectories (ADR 0160)',
+    'A sandbox must come with permissions.blockReadsOutsideWorkingDirectories',
   );
 export type AttemptSettings = z.infer<typeof AttemptSettings>;

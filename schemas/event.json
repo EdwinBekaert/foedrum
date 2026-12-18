@@ -1397,7 +1397,7 @@
               "const": true
             },
             "costUsd": {
-              "description": "Recorded before ADR 0181, and never read",
+              "description": "Claude's list price, which older events hold, and which nothing reads",
               "type": "number",
               "minimum": 0
             },
@@ -1432,7 +1432,7 @@
                     "maximum": 9007199254740991
                   },
                   "costUsd": {
-                    "description": "Recorded before ADR 0181, and never read",
+                    "description": "Claude's list price, which older events hold, and which nothing reads",
                     "type": "number",
                     "minimum": 0
                   }

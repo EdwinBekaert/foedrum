@@ -66,7 +66,7 @@ describe("loadRecipes: a Stocktaker's step names one diff/ lens", () => {
     const problems = problemsOf(loadRecipes(files(taster, { lens: 'diff/security' }, [])));
     assert.ok(
       problems.includes(
-        'recipes/amber.jsonc: step "stock" reviews a plan, since no step before it commits, and names the lens "diff/security", which reviews a diff: name a lens of lenses/plan/ (ADR 0143)',
+        'recipes/amber.jsonc: step "stock" reviews a plan, since no step before it commits, and names the lens "diff/security", which reviews a diff: name a lens of lenses/plan/',
       ),
       problems.join('\n'),
     );
@@ -74,27 +74,27 @@ describe("loadRecipes: a Stocktaker's step names one diff/ lens", () => {
 
   it('refuses a step with no lens, naming the step, the Stocktaker and the folder', () => {
     assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, {}))), [
-      'recipes/amber.jsonc: step "stock" has the Stocktaker "stocktaker" and no "lens": name the diff/ lens it reads the code through (ADR 0143)',
+      'recipes/amber.jsonc: step "stock" has the Stocktaker "stocktaker" and no "lens": name the diff/ lens it reads the code through',
     ]);
   });
 
   it('refuses a plan/ lens, though the lens file exists, naming the step, the lens and the folder', () => {
     assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, { lens: 'plan/security' }))), [
-      'recipes/amber.jsonc: step "stock" names the lens "plan/security" for the Stocktaker "stocktaker", which reads through a lens of lenses/diff/ (ADR 0143)',
+      'recipes/amber.jsonc: step "stock" names the lens "plan/security" for the Stocktaker "stocktaker", which reads through a lens of lenses/diff/',
     ]);
   });
 
   it('refuses a plan/ lens where no step before it commits too', () => {
     assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, { lens: 'plan/security' }, []))), [
-      'recipes/amber.jsonc: step "stock" names the lens "plan/security" for the Stocktaker "stocktaker", which reads through a lens of lenses/diff/ (ADR 0143)',
+      'recipes/amber.jsonc: step "stock" names the lens "plan/security" for the Stocktaker "stocktaker", which reads through a lens of lenses/diff/',
     ]);
   });
 
   it('refuses several lenses together, which only a Taster reads', () => {
     const several = { lenses: ['diff/security', 'diff/necessity'] };
     assert.deepEqual(problemsOf(loadRecipes(files(stocktaking, several))), [
-      'recipes/amber.jsonc: step "stock" has "lenses", but its brewer "stocktaker" is no Taster: a lens step\'s brewer answers with the out doc schema "tasting" (ADR 0161, ADR 0220)',
-      'recipes/amber.jsonc: step "stock" has the Stocktaker "stocktaker" and no "lens": name the diff/ lens it reads the code through (ADR 0143)',
+      'recipes/amber.jsonc: step "stock" has "lenses", but its brewer "stocktaker" is no Taster: a lens step\'s brewer answers with the out doc schema "tasting"',
+      'recipes/amber.jsonc: step "stock" has the Stocktaker "stocktaker" and no "lens": name the diff/ lens it reads the code through',
     ]);
   });
 
@@ -115,7 +115,7 @@ describe("loadRecipes: a Stocktaker's step names one diff/ lens", () => {
   it('refuses a brewer that has the input lens already, which its step would give twice', () => {
     const own = { ...stocktaking, inputs: [{ name: 'lens', from: 'order' }] };
     assert.deepEqual(problemsOf(loadRecipes(files(own, { lens: 'diff/security' }))), [
-      'recipes/amber.jsonc: step "stock" gives the Stocktaker "stocktaker" its lens as the input "lens", which the brewer has already (ADR 0161)',
+      'recipes/amber.jsonc: step "stock" gives the Stocktaker "stocktaker" its lens as the input "lens", which the brewer has already',
     ]);
   });
 });

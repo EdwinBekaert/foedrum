@@ -269,7 +269,16 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
 
   it('a cancelled batch reads done, cancelled', () => {
     const cancelled = batch({ kind: 'cancelled', by: 'ann', via: 'terminal' });
-    assert.deepEqual(statusOf(cancelled), ['done', 'cancelled by ann via terminal']);
+    assert.deepEqual(statusOf(cancelled), ['done', 'cancelled']);
     assert.equal(stateBlockOf(cancelled)[0], '🚫 **Done**: cancelled by a person (terminal)');
+  });
+
+  it('a batch cancelled with --as reads done, cancelled by the name only', () => {
+    const cancelled = batch({
+      kind: 'cancelled',
+      by: 'ann as foedrum-consultant',
+      via: 'terminal',
+    });
+    assert.deepEqual(statusOf(cancelled), ['done', 'cancelled by foedrum-consultant']);
   });
 });

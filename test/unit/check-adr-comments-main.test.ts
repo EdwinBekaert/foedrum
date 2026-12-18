@@ -93,15 +93,37 @@ describe('node scripts/check-adr-comments.ts, its main', () => {
     assert.deepEqual(out, []);
   });
 
-  it('exits 0 for files whose comments name no ADR and whose strings do', () => {
+  it('exits 1 for files whose comments name no ADR and whose strings do, in src/ and defaults/', () => {
     file('src/a.ts', "// Says why.\nexport const a = 'see ADR 1893';\n");
     file('defaults/a.jsonc', '// Says why.\n{ "note": "see ADR 1893" }\n');
+    const out: string[] = [];
+    assert.equal(
+      exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
+      1,
+    );
+    assert.deepEqual(named(out), ['defaults/a.jsonc:2', 'src/a.ts:2']);
+  });
+
+  it('exits 0 for a string that names an ADR in scripts/ or test/', () => {
+    file('scripts/a.ts', "export const a = 'see ADR 1893';\n");
+    file('test/unit/a.test.ts', "it('a record (ADR 1893)', () => {});\n");
     const out: string[] = [];
     assert.equal(
       exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
       0,
     );
     assert.deepEqual(out, []);
+  });
+
+  it('reads a Markdown file under defaults/, folders below it too, and none under src/', () => {
+    file('defaults/brewers/a.md', '# A brewer\nNever raise it again (ADR 1893).\n');
+    file('src/notes.md', 'See ADR 1893.\n');
+    const out: string[] = [];
+    assert.equal(
+      exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
+      1,
+    );
+    assert.deepEqual(named(out), ['defaults/brewers/a.md:2']);
   });
 });
 

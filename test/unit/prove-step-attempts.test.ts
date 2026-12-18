@@ -823,7 +823,7 @@ describe("decide: the prove step's `when` and a rewind to it (ADR 1192e)", () =>
       assert.deepStrictEqual(decide(fold(events), rewind('prove'), context), {
         kind: 'refused',
         reason:
-          'step prove proves the list of step crop: rewind to crop, which asks the list again (ADR 1192e)',
+          'step prove proves the list of step crop: rewind to crop, which asks the list again',
       });
     });
 

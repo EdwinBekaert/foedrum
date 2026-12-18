@@ -341,10 +341,10 @@ const EARLIER_CHANGE_FINDINGS_TEXT = [
   '',
   "{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so. A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.",
   '',
-  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored (ADR 0469).',
+  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.',
   '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
-  '- After a rewrite, the code written again after a Gauger round, a fixed finding that is missing again is a regression: raise it once, name the old one and say it is missing again, not as new (ADR 0500).',
+  '- After a rewrite, the code written again after a Gauger round, a fixed finding that is missing again is a regression: raise it once, name the old one and say it is missing again, not as new.',
   '- Judge an open finding again, as you judge the rest of the change.',
 ].join('\n');
 
@@ -407,7 +407,7 @@ export function leftOutInput(
 export const WRITES_AGAIN_TEXT = [
   '## The code written again',
   '',
-  "A round of the Gauger left the commits of the attempts before this one off your branch, which starts at the Gauger's tests (ADR 0358). {leftOut} holds those commits, oldest first, each with its diff, or with its files alone when the diffs are too large. {earlierFindings}, when it is there, holds the Tasters' findings of the earlier rounds of this run, each with what was done with it.",
+  "A round of the Gauger left the commits of the attempts before this one off your branch, which starts at the Gauger's tests. {leftOut} holds those commits, oldest first, each with its diff, or with its files alone when the diffs are too large. {earlierFindings}, when it is there, holds the Tasters' findings of the earlier rounds of this run, each with what was done with it.",
   '',
   '- Each finding marked fixed must hold again in your code, whether or not a test asks for it: write its fix again.',
   '- Read the left-out commits for what they did, and write the code the order and the tests ask for; never rely on them being on the branch.',

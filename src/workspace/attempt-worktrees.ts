@@ -266,7 +266,7 @@ const LEASED = 'its attempt holds a live lease';
 
 /** Why the cleanup keeps the task tree's branch of `batchId` while its pull request is open. */
 export const openTaskTreeReason = (batchId: string): string =>
-  `it holds the task tree of batch ${batchId}, whose pull request is open (ADR 0219)`;
+  `it holds the task tree of batch ${batchId}, whose pull request is open`;
 
 /**
  * What a cleanup removes, from the facts of one clone and the claims. With `batchId`, only that
@@ -421,7 +421,7 @@ export const planClean = (
         : !claims.batches.has(batchId)
           ? `no batch ${batchId} in this Brewery`
           : holdsTaskTree(branch.name)
-            ? `it holds the task tree of batch ${batchId}, which no push recorded (ADR 0084)`
+            ? `it holds the task tree of batch ${batchId}, which no push recorded`
             : holdsOpen(branch.name)
               ? openTaskTreeReason(batchId)
               : at === undefined

@@ -207,7 +207,7 @@ describe('runServe', () => {
         stepId: 'gauge',
         blockerKind: 'environment',
         summary:
-          'recipe nip proves its tests red, which needs a test map of acme/web: commit .foedrum/test-map.jsonc to acme/web, or add a survey step to the recipe (ADR 0297)',
+          'recipe nip proves its tests red, which needs a test map of acme/web: commit .foedrum/test-map.jsonc to acme/web, or add a survey step to the recipe',
       });
     });
 
@@ -221,7 +221,7 @@ describe('runServe', () => {
         stepId: 'gauge',
         blockerKind: 'environment',
         summary:
-          'recipe nip proves its tests red, which needs a test map of acme/web: the Brewery keeps it and has none, so add test-maps/acme/web.jsonc to the Brewery (ADR 0297)',
+          'recipe nip proves its tests red, which needs a test map of acme/web: the Brewery keeps it and has none, so add test-maps/acme/web.jsonc to the Brewery',
       });
     });
 
@@ -247,7 +247,7 @@ describe('runServe', () => {
         stepId: 'survey',
         blockerKind: 'environment',
         summary:
-          'recipe nip proves its tests red, which needs a test map of acme/web: the Brewery keeps it and has none, so add test-maps/acme/web.jsonc to the Brewery (ADR 0297)',
+          'recipe nip proves its tests red, which needs a test map of acme/web: the Brewery keeps it and has none, so add test-maps/acme/web.jsonc to the Brewery',
       });
     });
 
@@ -290,7 +290,7 @@ describe('runServe', () => {
         stepId: 'survey',
         attempts: 1,
         lastReason:
-          'the guard testMapOnly: the attempt changed src/app.ts; it may change .foedrum/test-map.jsonc only (ADR 0298)',
+          'the guard testMapOnly: the attempt changed src/app.ts; it may change .foedrum/test-map.jsonc only',
       });
     });
 

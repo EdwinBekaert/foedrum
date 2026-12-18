@@ -241,9 +241,24 @@ for (const surface of surfaces) {
 
     const never = surface.neverNames;
     if (never === undefined) {
-      it('keeps the recorded user name of who stopped the step: regression test', () => {
-        const { happened = '' } = surface.read(caseOf('stopped')).parts;
-        assert.ok(happened.includes(`by ${surface.who} `), happened);
+      it('names no person and no surface for a step stopped by the user alone', () => {
+        const { happened } = surface.read(caseOf('stopped')).parts;
+        assert.equal(happened, 'stopped at implement: lunch');
+      });
+
+      it('names only the agent for a step stopped with --as, never the person or the surface', () => {
+        const batch = stuckBatch(
+          {
+            kind: 'stopped',
+            stepId: 'implement',
+            by: 'ann as foedrum-consultant',
+            via: 'terminal',
+            why: 'lunch',
+          },
+          ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        );
+        const { happened } = surface.read({ name: 'stopped', batch, facts: [], reads: '' }).parts;
+        assert.equal(happened, 'stopped at implement by foedrum-consultant: lunch');
       });
     } else {
       it('names the gh login of who stopped the step, never the recorded user name (ADR 0497)', () => {
