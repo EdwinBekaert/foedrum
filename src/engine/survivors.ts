@@ -25,16 +25,30 @@ const MOST_UNJUDGED = 10;
  * The mutants left unjudged, each as `not judged: file:line original → replacement: why`, at most
  * `MOST_UNJUDGED` and then a count of the rest: they never block, but a reader sees each.
  */
-export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] => {
-  const all = mutants.flatMap((mutant) =>
-    mutant.verdict.kind === 'notJudged' ? [{ mutant, why: mutant.verdict.why }] : [],
+export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] =>
+  mutantTexts(
+    mutants.flatMap((mutant) =>
+      mutant.verdict.kind === 'notJudged' ? [{ mutant, why: mutant.verdict.why }] : [],
+    ),
+    'not judged: ',
+    told,
   );
+
+/**
+ * Each of `all` as `<start>file:line original → replacement: why`, at most `MOST_UNJUDGED` and then
+ * a count of the rest, which ends as `start` does without its colon.
+ */
+const mutantTexts = (
+  all: readonly { mutant: MutantRecord; why: string }[],
+  start: string,
+  told: Told,
+): string[] => {
   const shown = all.slice(0, MOST_UNJUDGED).map(({ mutant, why }) => {
     const edit = `${told(mutant.original ?? '')} → ${told(mutant.replacement ?? '')}`;
-    return `not judged: ${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
+    return `${start}${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
   });
   const more = all.length - shown.length;
-  return more > 0 ? [...shown, `and ${more} more not judged`] : shown;
+  return more > 0 ? [...shown, `and ${more} more ${start.slice(0, -2)}`] : shown;
 };
 
 /** How the reason of a mutant a Gauger's round dismissed as equivalent starts, as the mutant step records it. */
@@ -45,19 +59,16 @@ export const DISMISSED_AS_EQUIVALENT = 'dismissed as equivalent: ';
  * → replacement: why`, at most `MOST_UNJUDGED` and then a count of the rest: red takes the reason on
  * trust, so a reader sees each.
  */
-export const dismissedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] => {
-  const all = mutants.flatMap((mutant) =>
-    mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
-      ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
-      : [],
+export const dismissedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] =>
+  mutantTexts(
+    mutants.flatMap((mutant) =>
+      mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
+        ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
+        : [],
+    ),
+    DISMISSED_AS_EQUIVALENT,
+    told,
   );
-  const shown = all.slice(0, MOST_UNJUDGED).map(({ mutant, why }) => {
-    const edit = `${told(mutant.original ?? '')} → ${told(mutant.replacement ?? '')}`;
-    return `${DISMISSED_AS_EQUIVALENT}${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
-  });
-  const more = all.length - shown.length;
-  return more > 0 ? [...shown, `and ${more} more dismissed as equivalent`] : shown;
-};
 
 /** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
 export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
