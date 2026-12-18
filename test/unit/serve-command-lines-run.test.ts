@@ -52,8 +52,9 @@ describe('runServe', () => {
     assert.equal(code, 0, f.lines.join('\n'));
     assert.equal(issued, Object.values(typed).flat().length, `serve waited ${waits} times`);
   };
-  /** The lasting lines about a person's command, which name who typed it and from where. */
-  const told = () => f.lines.filter((line) => / by [a-z]+ via [a-z]+\b/.test(line));
+  /** The lasting lines about a person's command: a pause, a continue or a wind-down. */
+  const told = () =>
+    f.lines.filter((line) => /^foedrum serve: (?:paused|continued|wind-down) /.test(line));
 
   describe('a command typed while it runs (#1680)', () => {
     it('prints the line of a pause within the tick that folds it', async () => {

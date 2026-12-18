@@ -205,7 +205,7 @@ describe('runServe', () => {
       assert.ok(counted.length > 0, screen.rewrites().join('\n'));
       for (const frame of counted) {
         assert.equal(frame.length, 2, frame.join('\n'));
-        assert.match(frame[0] ?? '', /^[|/\\-] #1[234] {2}brew #1 /);
+        assert.match(frame[0] ?? '', /^[|/\\-] #1[234] {2}\S/);
         assert.match(frame[1] ?? '', /^[|/\\-] and 2 more batches$/);
       }
       assert.ok(

@@ -135,8 +135,56 @@ type Layout = (
 /** All the batches on one line; brew has no wind-down to lead them, so `leading` is only for no batch. */
 const oneLine: Layout = (batches, _leading, columns) => [liveLine(batches, columns)];
 
-const columned = (_batches: readonly BatchParts[], _columns: number | undefined): string[] => {
-  throw new Error('not implemented');
+/**
+ * The batches' lines in columns: each batch's lead cells and its step, each column as wide as its
+ * widest on the lines drawn, an amount right-aligned so its unit lines up, a column no line has a
+ * value for left out; then what its attempts do now. A line longer than `columns` less one drops
+ * its parts from the end until it fits, its number last, and is cut only past that.
+ */
+const columned = (batches: readonly BatchParts[], columns: number | undefined): string[] => {
+  const rows = batches.map(({ lead, attempts }) => {
+    const [[step = '', ...now] = [], ...others] = attempts.map((parts) => parts.map(ascii));
+    const told = others.flatMap(([label = '', ...parts]) => [`; ${label}`, ...parts]);
+    const cells = lead.map((cell) =>
+      typeof cell === 'string'
+        ? ascii(cell)
+        : { amount: ascii(cell.amount), unit: ascii(cell.unit) },
+    );
+    return { cells, step, now: [...now, ...told] };
+  });
+  const count = Math.max(...rows.map(({ cells }) => cells.length));
+  const widths = Array.from({ length: count }, (_, i) => {
+    const column = rows.map(({ cells }) => cells[i] ?? '');
+    const amount = Math.max(
+      ...column.map((cell) => (typeof cell === 'string' ? 0 : cell.amount.length)),
+    );
+    const unit = Math.max(
+      ...column.map((cell) => (typeof cell === 'string' ? 0 : cell.unit.length)),
+    );
+    const words = Math.max(...column.map((cell) => (typeof cell === 'string' ? cell.length : 0)));
+    return { amount, unit, width: Math.max(words, unit === 0 ? 0 : amount + 1 + unit) };
+  });
+  const stepWidth = Math.max(...rows.map(({ step }) => step.length));
+  const room = (columns ?? UNKNOWN_COLUMNS) - 1;
+  return rows.map(({ cells, step, now }) => {
+    const padded = widths.flatMap(({ amount, unit, width }, i) => {
+      if (width === 0) return [];
+      const cell = cells[i] ?? '';
+      return [
+        typeof cell === 'string'
+          ? cell.padEnd(width)
+          : `${cell.amount.padStart(amount)} ${cell.unit.padEnd(unit)}`.padEnd(width),
+      ];
+    });
+    const parts = [...padded, step.padEnd(stepWidth)];
+    const joined = (keep: number): string => {
+      const doing = now.slice(0, Math.max(0, keep - parts.length)).join(' ');
+      return `${MARK_ROOM} ${parts.slice(0, keep).join('  ')}  ${doing}`.trimEnd();
+    };
+    let keep = parts.length + now.length;
+    while (keep > 1 && joined(keep).length > room) keep--;
+    return joined(keep);
+  });
 };
 
 /**
