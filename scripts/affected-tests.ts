@@ -26,6 +26,9 @@ export interface ChangeOptions {
   // The base of main the tip holds: a file main changed between the base it held at `base` and this
   // one is left out when the tip holds it as main has it.
   merged?: string;
+  // Whether the file at an absolute path is a character device, which the sandbox puts in place of
+  // a protected name the checkout lacks (`.mcp.json`, `.bashrc`): an untracked one is no change.
+  isCharacterDevice?: (path: string) => Promise<boolean>;
 }
 
 const paths = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
@@ -140,6 +143,9 @@ export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
     cwd,
     git: gitThrough(runGit),
     read: (path) => readFile(path, 'utf8'),
+    isCharacterDevice: async () => {
+      throw new Error('not implemented');
+    },
   };
 };
 
