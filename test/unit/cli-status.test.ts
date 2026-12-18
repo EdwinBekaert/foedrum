@@ -342,5 +342,6 @@ describe('foedrum status shows a time as a person reads it (ADR 0386)', () => {
       detail.endsWith('stopped at plan by foedrum-consultant: lunch (foedrum stuck)'),
       detail,
     );
+    assert.doesNotMatch(detail, /\bann\b|\bvia\b/);
   });
 });
