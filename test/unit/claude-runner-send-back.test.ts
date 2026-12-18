@@ -12,7 +12,6 @@ import {
   type ClaudeRunnerDeps,
   claudeBrewerRunnerWith,
 } from '../../src/brewers/claude-runner.ts';
-import { readClaudeStream } from '../../src/brewers/claude-stream.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import type { SendBackPlan } from '../../src/brewers/send-back.ts';
 import type { AttemptLimits, AttemptStart, CommitsSeen } from '../../src/engine/brewer-runner.ts';
@@ -285,24 +284,26 @@ describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
   it('adds the usage of both runs and keeps the resumed session', async () => {
     const once = await setup().runner.start(attempt).ended;
     const twice = await setup({ failing: () => true }).runner.start(attempt).ended;
-    // What the resumed run alone added to the session, read as the runner reads it: its result's
-    // modelUsage covers the first run too (#1946).
-    const resumed = readClaudeStream(
-      { sessionId, tools: ['Read'], resumes: true, earlier: once.usage },
-      new Date('2026-10-16T12:00:00.000Z'),
-    );
-    for (const line of plays[1] ?? []) resumed.read(line, new Date('2026-10-16T12:00:00.000Z'));
-    const [first, second] = [once.usage, resumed.facts().usage];
-    assert.ok(first !== undefined && second !== undefined);
+    // success.jsonl's modelUsage is the first run: 2 / 4 / 1670 / 2452. resumed.jsonl's modelUsage,
+    // 4 / 8 / 5399 / 2898, holds that session so far, so the resumed run added 2 / 4 / 3729 / 446
+    // (the fixture's own usage). Both runs count once: their sum is the resumed run's modelUsage.
+    assert.deepEqual(once.usage, {
+      inputTokens: 2,
+      outputTokens: 4,
+      cacheReadTokens: 1670,
+      cacheWriteTokens: 2452,
+    });
     assert.deepEqual(twice.usage, {
-      inputTokens: first.inputTokens + second.inputTokens,
-      outputTokens: first.outputTokens + second.outputTokens,
-      cacheReadTokens: first.cacheReadTokens + second.cacheReadTokens,
-      cacheWriteTokens: first.cacheWriteTokens + second.cacheWriteTokens,
+      inputTokens: 2 + 2,
+      outputTokens: 4 + 4,
+      cacheReadTokens: 1670 + 3729,
+      cacheWriteTokens: 2452 + 446,
     });
     assert.equal(twice.session?.sessionId, sessionId);
     assert.equal(twice.receipt?.resumed, true);
-    assert.equal(twice.receipt?.turns, (once.receipt?.turns ?? 0) + resumed.receipt().turns);
+    // Each fixture's result reports one turn.
+    assert.equal(once.receipt?.turns, 1);
+    assert.equal(twice.receipt?.turns, 2);
   });
 
   // The captured streams: resumed.jsonl's modelUsage is success.jsonl's plus the resumed run's own
