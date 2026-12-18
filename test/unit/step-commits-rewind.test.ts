@@ -206,6 +206,39 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
     ]);
   });
 
+  it('passes over a path entry that names no attempt or one that never started when it looks for where the next attempt started', async () => {
+    const batch = batchOf([
+      ...roundOne,
+      ...attempt('gauge', 2, CODE, cancelled),
+      ...attempt('implement', 1, FIRST_TIP, succeeded),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+        deadlineAt,
+      }),
+      rewoundTo('implement', undefined, LEFT),
+    ]);
+    const [roundA, cancelledRound, implement] = batch.path ?? [];
+    assert.ok(roundA !== undefined && cancelledRound !== undefined && implement !== undefined);
+    const crowded = {
+      ...batch,
+      path: [
+        roundA,
+        cancelledRound,
+        { stepId: 'brew', attempt: 1 },
+        { stepId: 'implement', attempt: 2 },
+        implement,
+      ],
+      runFrom: 5,
+    };
+    const commits = await stepCommits(crowded, 'gauge', isAncestorOf(line));
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
+    ]);
+  });
+
   it('ignores an attempt of the step that has not ended, and one that ended with no worktree', async () => {
     const ref = { batchId: '12-1', stepId: 'gauge', attempt: 3 };
     const commits = await commitsAfter(
