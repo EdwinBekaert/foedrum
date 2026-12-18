@@ -11,9 +11,13 @@ import { mutated } from '../../src/checks/mutant-run.ts';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { answeredSurvivorsBefore } from '../../src/engine/mutant-rounds.ts';
+import {
+  answeredSurvivorsBefore,
+  dismissedSurvivorsBefore,
+} from '../../src/engine/mutant-rounds.ts';
 import type { Event, MutantRecord, SurvivorAnswer } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import {
@@ -60,12 +64,37 @@ interface Round {
   mutants: MutantRecord[];
   /** What the Gauger's round after it found. */
   answers?: SurvivorAnswer[];
+  /** The out doc of the Gauger's round: what it did with each finding, in its dispositions. */
+  output?: Extract<StepOutcome, { kind: 'succeeded' }>['output'];
+  /** The step whose findings route scheduled the Gauger's round; Brett's unless told otherwise. */
+  from?: string;
 }
+
+/** The out doc of a Gauger's round that answered with `dispositions`. */
+const answering = (...dispositions: Record<string, string | number>[]) => ({
+  status: 'done',
+  summary: 'Answered',
+  dispositions,
+});
+
+const REASON = 'the edit changes no behaviour: the swapped operands give the same sum';
+
+/** A disposition of the Gauger at the survivor `file:line`; `fields` is written over it. */
+const disposition = (
+  kind: string,
+  fields: Record<string, string | number> = {},
+): Record<string, string | number> => ({
+  disposition: kind,
+  file: 'src/add.mjs',
+  line: 1,
+  why: REASON,
+  ...fields,
+});
 
 /** The batch: each round's Brett attempt blocked on its survivors, the Gauger's answers, and Brett again. */
 const batchOf = (rounds: readonly Round[]): Event[] => [
   ...brettEvents.slice(0, 5),
-  ...rounds.flatMap(({ mutants, answers = [] }, index): Event[] => {
+  ...rounds.flatMap(({ mutants, answers = [], output = null, from = 'brett' }, index): Event[] => {
     const attempt = index + 1;
     return [
       eventBuilders['step.scheduled']({ ...at('brett', attempt), deadlineAt }),
@@ -87,7 +116,7 @@ const batchOf = (rounds: readonly Round[]): Event[] => [
       eventBuilders['step.scheduled']({
         ...at('gauge', attempt),
         deadlineAt,
-        route: { from: 'brett', why: 'findings' },
+        route: { from, why: 'findings' },
       }),
       eventBuilders['step.started']({
         ...at('gauge', attempt),
@@ -97,7 +126,7 @@ const batchOf = (rounds: readonly Round[]): Event[] => [
       eventBuilders['step.finished']({
         ...at('gauge', attempt),
         at: T0,
-        outcome: { kind: 'succeeded', output: null },
+        outcome: { kind: 'succeeded', output },
         ...(answers.length === 0 ? {} : { survivorAnswers: answers }),
       }),
     ];
@@ -238,6 +267,143 @@ describe('answeredSurvivorsBefore, a path that holds a run not finished', () => 
   });
 });
 
+// A Gauger's round that dismisses a survivor as equivalent commits no test, so no later run can show
+// it killed: the dismissal and its reason are what the next Brett attempt keeps of it (#1965).
+describe('dismissedSurvivorsBefore', () => {
+  const other = survivor({ line: 2, replacement: 'export const add = (a, b) => a * b;' });
+  const dismissedOne = {
+    file: 'src/add.mjs',
+    line: 1,
+    original: survivedAdd.original,
+    replacement: survivedAdd.replacement,
+    why: REASON,
+  };
+  const keptFrom = (rounds: readonly Round[], attempt = rounds.length + 1) =>
+    dismissedSurvivorsBefore(fold(batchOf(rounds)), at('brett', attempt));
+
+  it('names a survivor the round after it dismissed, with the round’s reason', () => {
+    const output = answering(disposition('dismissed'));
+    assert.deepStrictEqual(keptFrom([{ mutants: [survivor()], output }]), [dismissedOne]);
+  });
+
+  it('names each survivor with the reason its own attempt’s round gave', () => {
+    const rounds = [
+      { mutants: [survivor()], output: answering(disposition('dismissed')) },
+      { mutants: [other], output: answering(disposition('dismissed', { line: 2, why: 'x' })) },
+    ];
+    assert.deepStrictEqual(keptFrom(rounds), [
+      dismissedOne,
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        original: other.original,
+        replacement: other.replacement,
+        why: 'x',
+      },
+    ]);
+  });
+
+  it('keeps a dismissal for every later attempt, not only the one after it', () => {
+    const rounds = [
+      { mutants: [survivor()], output: answering(disposition('dismissed')) },
+      { mutants: [{ ...survivedAdd, line: 9, verdict: { kind: 'killed' as const, by: 'adds' } }] },
+    ];
+    assert.deepStrictEqual(keptFrom(rounds), [dismissedOne]);
+  });
+
+  it('names a survivor of a step the disposition names as the finder', () => {
+    const output = answering(disposition('dismissed', { step: 'brett' }));
+    assert.deepStrictEqual(keptFrom([{ mutants: [survivor()], output }]), [dismissedOne]);
+  });
+
+  it('names no survivor when the disposition names another step as the finder', () => {
+    const output = answering(disposition('dismissed', { step: 'taste-tests' }));
+    assert.deepStrictEqual(keptFrom([{ mutants: [survivor()], output }]), []);
+  });
+
+  it('names no survivor for a dismissal in a round another step’s findings route sent', () => {
+    const output = answering(disposition('dismissed'));
+    assert.deepStrictEqual(
+      keptFrom([{ mutants: [survivor()], output, from: 'taste-tests' }], 2),
+      [],
+    );
+  });
+
+  for (const kind of ['pre-existing', 'not-this-changes', 'fixed']) {
+    it(`names no survivor for a ${kind} disposition at its place`, () => {
+      const output = answering(disposition(kind));
+      assert.deepStrictEqual(keptFrom([{ mutants: [survivor()], output }]), []);
+    });
+  }
+
+  it('names no survivor for a dismissal at another file or line than its place', () => {
+    const elsewhere = answering(
+      disposition('dismissed', { file: 'src/other.mjs' }),
+      disposition('dismissed', { line: 2 }),
+    );
+    assert.deepStrictEqual(keptFrom([{ mutants: [survivor()], output: elsewhere }]), []);
+  });
+
+  it('names no survivor for a dismissal at the place of a mutant that was killed', () => {
+    const killedAdd = { ...survivedAdd, verdict: { kind: 'killed' as const, by: 'adds' } };
+    const output = answering(disposition('dismissed'));
+    assert.deepStrictEqual(keptFrom([{ mutants: [killedAdd], output }]), []);
+  });
+
+  it('names no survivor whose edit was not recorded, which no later attempt can match', () => {
+    const bare: MutantRecord = {
+      file: 'src/add.mjs',
+      line: 1,
+      description: 'add subtracts',
+      verdict: { kind: 'survived' },
+      durationMs: 0,
+    };
+    const output = answering(disposition('dismissed'));
+    assert.deepStrictEqual(keptFrom([{ mutants: [bare], output }]), []);
+  });
+
+  it('takes a dismissal for the attempt it follows only, never for an earlier one at the same place', () => {
+    const rounds = [
+      { mutants: [survivor()] },
+      {
+        mutants: [{ ...survivedAdd, line: 9, verdict: { kind: 'killed' as const, by: 'adds' } }],
+        output: answering(disposition('dismissed')),
+      },
+    ];
+    assert.deepStrictEqual(keptFrom(rounds), []);
+  });
+
+  it('is empty for a round that dismissed nothing, and for an out doc that lists no dispositions', () => {
+    assert.deepStrictEqual(keptFrom([{ mutants: [survivor()] }]), []);
+    assert.deepStrictEqual(
+      keptFrom([{ mutants: [survivor()], output: { status: 'done', summary: 'Answered' } }]),
+      [],
+    );
+  });
+
+  it('takes no dismissal from a round not finished', () => {
+    const events = unfinished(
+      batchOf([{ mutants: [survivor()], output: answering(disposition('dismissed')) }]),
+      'gauge',
+      1,
+    );
+    assert.deepStrictEqual(dismissedSurvivorsBefore(fold(events), at('brett', 2)), []);
+  });
+
+  it('is empty for an attempt that is not on the batch’s path, and for a batch the state does not hold', () => {
+    const rounds = [{ mutants: [survivor()], output: answering(disposition('dismissed')) }];
+    assert.deepStrictEqual(keptFrom(rounds, 7), []);
+    assert.deepStrictEqual(
+      dismissedSurvivorsBefore(fold(batchOf(rounds)), {
+        batchId: '99-9',
+        stepId: 'brett',
+        attempt: 2,
+      }),
+      [],
+    );
+  });
+});
+
 const git: Git = async (_cwd, args) => {
   if (args.includes('diff')) return gitOk(DIFF);
   if (args.includes('cat-file') && args.includes('-t')) {
@@ -268,7 +434,11 @@ const brettProposing = (mutants: readonly Mutant[]): BrewerRunner => ({
 });
 
 /** Brett's second attempt after `rounds`, proposing `proposed`; a mutant dies only when `CLAIMED` runs. */
-const secondAttempt = async (rounds: readonly Round[], proposed: readonly Mutant[]) => {
+const secondAttempt = async (
+  rounds: readonly Round[],
+  proposed: readonly Mutant[],
+  blocking = false,
+) => {
   const edits = new Map<string, string | undefined>();
   const asked: (readonly string[] | undefined)[] = [];
   const tree: CommitTree = async (_commit, use, options = {}) => {
@@ -300,10 +470,14 @@ const secondAttempt = async (rounds: readonly Round[], proposed: readonly Mutant
     platform: 'linux',
     clock: () => new Date(T0),
   });
-  const limits = { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: false };
+  const limits = { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking };
   const ended: AttemptEnd = await wrapped.start({ ref: at('brett', rounds.length + 1), limits })
     .ended;
-  return { verdicts: ended.mutants?.map(({ verdict }) => verdict.kind), asked };
+  return {
+    verdicts: ended.mutants?.map(({ verdict }) => verdict.kind),
+    asked,
+    ending: ended.ending.kind,
+  };
 };
 
 const proposes = mutantEdit({ tests: [OWN] });
@@ -367,6 +541,93 @@ describe('mutated, a survivor an earlier round was found to kill', () => {
       const { verdicts, asked } = await secondAttempt([round], [proposes]);
       assert.deepStrictEqual(verdicts, ['survived']);
       assert.deepStrictEqual(asked, [[OWN], [OWN]]);
+    });
+  }
+});
+
+// The same survivor, proposed again by an attempt that tests the whole change afresh, must not come
+// back and block the batch once a round dismissed it (#1965): a blocking attempt that would end
+// blocked on it succeeds instead.
+describe('mutated, a survivor an earlier round dismissed as equivalent', () => {
+  const dismissed: Round = {
+    mutants: [survivor()],
+    output: answering(disposition('dismissed')),
+  };
+
+  it('does not block on the same mutant proposed again, and records no survivor of it', async () => {
+    const { verdicts, ending } = await secondAttempt([dismissed], [proposes], true);
+    assert.equal(ending, 'succeeded');
+    assert.ok(!(verdicts ?? []).includes('survived'), JSON.stringify(verdicts));
+  });
+
+  it('does not block on it in a later attempt either, after an attempt that left no survivor between', async () => {
+    const between: Round = {
+      mutants: [{ ...survivedAdd, line: 9, verdict: { kind: 'killed', by: 'adds' } }],
+    };
+    const { verdicts, ending } = await secondAttempt([dismissed, between], [proposes], true);
+    assert.equal(ending, 'succeeded');
+    assert.ok(!(verdicts ?? []).includes('survived'), JSON.stringify(verdicts));
+  });
+
+  it('still blocks on a mutant a round did not dismiss, beside the dismissed one', async () => {
+    // Another edit of the same line: a place is where the dismissal ends, the edit is what it covers.
+    const times = mutantEdit({
+      replacement: 'export const add = (a, b) => a * b;',
+      description: 'add multiplies',
+    });
+    const { verdicts, ending } = await secondAttempt([dismissed], [proposes, times], true);
+    assert.equal(ending, 'blocked');
+    assert.equal(verdicts?.filter((kind) => kind === 'survived').length, 1);
+  });
+
+  // The five parts of its place that must agree, one of them off at a time: the code at that line
+  // changed, or it is another mutant, so the dismissal does not hold for it.
+  const elsewhere: [string, Round][] = [
+    [
+      'a dismissal of a survivor in another file',
+      {
+        mutants: [survivor({ file: 'src/other.mjs' })],
+        output: answering(disposition('dismissed', { file: 'src/other.mjs' })),
+      },
+    ],
+    [
+      'a dismissal of a survivor on another line',
+      {
+        mutants: [survivor({ line: 2 })],
+        output: answering(disposition('dismissed', { line: 2 })),
+      },
+    ],
+    [
+      'a dismissal of a survivor of another original line, the line having changed since',
+      {
+        mutants: [survivor({ original: 'export const sub = (a, b) => a - b;' })],
+        output: answering(disposition('dismissed')),
+      },
+    ],
+    [
+      'a dismissal of a survivor of another replacement',
+      {
+        mutants: [survivor({ replacement: 'export const add = (a, b) => a * b;' })],
+        output: answering(disposition('dismissed')),
+      },
+    ],
+    [
+      'a disposition that is not a dismissal',
+      { mutants: [survivor()], output: answering(disposition('pre-existing')) },
+    ],
+    [
+      'a dismissal naming another step as the finder',
+      {
+        mutants: [survivor()],
+        output: answering(disposition('dismissed', { step: 'taste-tests' })),
+      },
+    ],
+  ];
+  for (const [what, round] of elsewhere) {
+    it(`still blocks on the mutant for ${what}: regression test`, async () => {
+      const { verdicts, ending } = await secondAttempt([round], [proposes], true);
+      assert.equal(ending, 'blocked');
+      assert.deepStrictEqual(verdicts, ['survived']);
     });
   }
 });

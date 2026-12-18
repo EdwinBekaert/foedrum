@@ -12,6 +12,7 @@ import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
@@ -147,24 +148,31 @@ const eventsOf = (
   route: ScheduleRoute,
   rewound = false,
   refused = false,
+  output: RoundOutput = null,
 ): Event[] => [
   ...ordered,
   ...firstRound,
   ...(rewound ? rewoundToGreen : []),
   ...brettFound(mutants),
-  ...attemptStartedAt('gauge', 2, roundStart, { route }),
+  ...attemptStartedAt('gauge', 2, roundStart, { route, output }),
   // Red refused the second round, which commits nothing more: its failure sent a third round back,
   // from the second round's tip, and the red step's second attempt proves that one.
   ...(refused
     ? [
         ...redFailedAt(1, refusal),
-        ...gaugeSentBack(3, 'red', 'failed', roundTip),
+        ...attemptStartedAt('gauge', 3, roundTip, {
+          route: { from: 'red', why: 'failed' },
+          output,
+        }),
         ...attemptStartedAt('red', 2, tipOf(3)).slice(0, 2),
       ]
     : redStarted),
 ];
 
 const fromBrett: ScheduleRoute = { from: 'mutants', why: 'findings' };
+
+/** What a round's out doc holds, as the event log keeps it. */
+type RoundOutput = Extract<StepOutcome, { kind: 'succeeded' }>['output'];
 
 /** The second round: tests it adds to the older test file, three lines each, from line 4. */
 const addedTests = (...names: string[]): string =>
@@ -294,6 +302,8 @@ const setup = ({
   rewound = false,
   /** Whether red refused the second round and its failure sent a third back, which red proves. */
   refused = false,
+  /** The out doc the proven round wrote: a round that answered its findings has dispositions. */
+  output = null as RoundOutput,
 } = {}): Promise<AttemptEnd> => {
   // The round the red step proves starts where the round before it ended, and red's tree is its own.
   const start = refused ? roundTip : roundStart;
@@ -356,7 +366,7 @@ const setup = ({
     return tapOf(added, failsOn(content));
   };
   const runner = createCheckRunner({
-    state: () => fold(eventsOf(mutants, route, rewound, refused)),
+    state: () => fold(eventsOf(mutants, route, rewound, refused, output)),
     checks,
     repositoryChecks: () => ({
       build: null,
@@ -636,6 +646,100 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     const end = await setup({ route: { from: 'mutants', why: 'failed' }, opened });
     assert.deepEqual(end.ending, failedWith(refusal));
     assert.equal(opened.length, 0);
+  });
+});
+
+// A survivor that is equivalent to the code (no test can tell the two apart) is answered by a
+// dismissal with its reason, which commits nothing: a round that dismisses every survivor the mutant
+// step sent it for and commits no test is proven by that, not refused for failing no test (#1965,
+// batch #399).
+describe('the red proof of a Gauger round that dismissed every survivor the mutant step sent it for (#1965)', () => {
+  // The first round's test file declares its test at the round's start, so no test counts as added.
+  const none = { roundDiff: '', added: [] as string[], declaresFirstTest: true };
+  const dismissing = (...places: Record<string, string | number>[]): RoundOutput => ({
+    status: 'done',
+    summary: 'Dismissed',
+    dispositions: places,
+  });
+  const dismissal = (
+    fields: Record<string, string | number> = {},
+  ): Record<string, string | number> => ({
+    disposition: 'dismissed',
+    file: 'src/add.mjs',
+    line: 1,
+    why: 'the swapped operands give the same sum, so no test can tell the two apart',
+    ...fields,
+  });
+  const twoSurvivors = [survivedAdd, survivedClamp];
+
+  it('proves a round that commits nothing and dismisses its only survivor', async () => {
+    const end = await setup({ ...none, output: dismissing(dismissal()) });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('proves a round that commits nothing and dismisses each of two survivors', async () => {
+    const end = await setup({
+      ...none,
+      mutants: twoSurvivors,
+      output: dismissing(dismissal(), dismissal({ line: 2 })),
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('proves a dismissal that names the mutant step as the finder', async () => {
+    const end = await setup({ ...none, output: dismissing(dismissal({ step: 'mutants' })) });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('proves the round red sent back after it refused the round that dismissed, and committed nothing again', async () => {
+    const end = await setup({ ...none, refused: true, output: dismissing(dismissal()) });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('refuses a round that commits nothing and dismisses nothing, as before: regression test', async () => {
+    const end = await setup({ ...none });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that dismisses one of two survivors and answers the other with nothing: regression test', async () => {
+    const end = await setup({ ...none, mutants: twoSurvivors, output: dismissing(dismissal()) });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose dismissal is at a place no survivor is at: regression test', async () => {
+    const end = await setup({ ...none, output: dismissing(dismissal({ line: 9 })) });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that left its survivor as there before the change, not dismissed: regression test', async () => {
+    const end = await setup({
+      ...none,
+      output: dismissing(dismissal({ disposition: 'pre-existing' })),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that dismissed a finding of another step at the survivor’s place: regression test', async () => {
+    const end = await setup({ ...none, output: dismissing(dismissal({ step: 'taste-tests' })) });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round a Taster sent whose out doc dismisses the place of a survivor: regression test', async () => {
+    const end = await setup({
+      ...none,
+      route: { from: 'taste-tests', why: 'findings' },
+      output: dismissing(dismissal()),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round the mutant step’s failed route sent whose out doc dismisses a survivor: regression test', async () => {
+    const end = await setup({
+      ...none,
+      route: { from: 'mutants', why: 'failed' },
+      output: dismissing(dismissal()),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 });
 

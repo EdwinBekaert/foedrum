@@ -155,6 +155,23 @@ export function answeredSurvivorsBefore(state: State, ref: AttemptRef): Answered
   });
 }
 
+/** A survivor of an earlier Brett attempt that a round dismissed as equivalent, with its reason. */
+export interface DismissedSurvivor {
+  file: string;
+  line: number;
+  original: string;
+  replacement: string;
+  why: string;
+}
+
+/**
+ * The survivors of the attempts of `ref`'s step before it that a round after each dismissed, by a
+ * `dismissed` disposition at the survivor's place in the round's out doc, with the round's reason.
+ */
+export function dismissedSurvivorsBefore(_state: State, _ref: AttemptRef): DismissedSurvivor[] {
+  throw new Error('not implemented');
+}
+
 /**
  * `round`, unless the base `merged` was merged in since it: the range from the commit it tested
  * then holds the lines the base brought in, which are not the batch's, so the attempt tests the
