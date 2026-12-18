@@ -17,6 +17,7 @@ import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { type Graph, type GraphCommit, graphGit } from '../helpers/attempt-graph-git.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { mergedHistoryGit } from '../helpers/merged-history-git.ts';
+import { renamePatch } from '../helpers/renamed-file-patch.ts';
 
 const START = 'c'.repeat(40);
 const clone = '/work/acme.api/clone.git';
@@ -558,6 +559,24 @@ describe('scanAttemptCommits (ADR 0187)', () => {
       reads.map(({ shown }) => shown),
       [[MERGE, OWN], [MERGE, OWN], [OWN]],
     );
+  });
+
+  it('does not refuse an attempt whose renamed file keeps a hexadecimal value the base had (Brewery #401)', async () => {
+    // Built at run time, so no scanner takes this file for one that holds a key.
+    const hex = '0123456789abcdef'.repeat(2);
+    const git: Git = async (_cwd, args) => {
+      if (args[0] === 'rev-parse') return ok(`${NEW}\n`);
+      if (args[0] === 'rev-list' || args[0] === 'cat-file') return ok();
+      if (args.includes('--format=raw')) return ok(header({ sha: NEW, file: 'x', added: 'x' }));
+      if (args.includes('--patch')) {
+        return ok(`\0${NEW}\n\n${renamePatch(args, 'const first = 2;', `const key = '${hex}';`)}`);
+      }
+      return args[0] === 'log' ? ok(`\0${NEW}\nRename\n`) : exited(2, 'unexpected call');
+    };
+    assert.deepEqual(await scanAttemptCommits(git)(clone, branch, START), {
+      kind: 'scanned',
+      findings: [],
+    });
   });
 
   it('says why when git fails, never throwing, and runs no git for a start or branch it would read as an option', async () => {
