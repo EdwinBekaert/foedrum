@@ -139,11 +139,9 @@ export async function stepCommits(
   const left: CommitRange[] = [];
   const after: CommitRange[] = [];
   for (const { at, ...range } of rounds) {
-    if (put === undefined || at >= runBefore) {
-      (at >= runBefore ? after : left).push(range);
-    } else {
-      left.push(...(await leftBy(range, put, earlier, isAncestor)));
-    }
+    if (at >= runBefore) after.push(range);
+    else if (put === undefined) left.push(range);
+    else left.push(...(await leftBy(range, put, earlier, isAncestor)));
   }
   // Commits of the step that no tip ends and the rewind kept, past the last tip of the run before the
   // rewind, are the step's too: each such round runs from its start to where the next attempt of the
