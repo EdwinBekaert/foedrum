@@ -111,6 +111,12 @@ export interface CheckRunnerOptions {
   /** Default this process's. */
   platform?: NodeJS.Platform;
   /**
+   * Whether this machine runs at the sandboxed isolation level (serve's `sandbox`). The batch of a
+   * claimed pull request runs a stranger's head: at the permissions-only level, or on native
+   * Windows, its check step ends blocked on the environment before the repository's setup runs.
+   */
+  sandbox?: boolean;
+  /**
    * One attempt of a measuring step in a worktree (`runTextMeasure` with the real files and
    * comparison); `before` is the measuring the attempt before it sent back to the brewer. Without
    * it, such a step is blocked on the environment.

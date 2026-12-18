@@ -85,16 +85,14 @@ describe('foedrum pr through the factory that wires its reads and its claim', ()
     };
   };
 
-  it('refuses when the Brewery has no recipe guest-tasting, claiming nothing on GitHub', async () => {
+  // The defaults ship guest-tasting (ADR 1208b), so a Brewery that writes none of its own has it.
+  it('claims the pull request with the default recipe guest-tasting when the Brewery writes none of its own', async () => {
     const { api, number, pr } = await github();
     const { exitCode, stdout, stderr } = await pr();
-    assert.equal(exitCode, 1);
-    assert.equal(stdout, '');
-    assert.equal(
-      stderr,
-      `foedrum pr: the Brewery has no recipe guest-tasting, which reviews a pull request: acme/web#${number} is not claimed\n`,
-    );
-    assert.deepStrictEqual(api.created, []);
+    assert.equal(stderr, '');
+    assert.equal(exitCode, 0);
+    assert.match(stdout, new RegExp(`^web#${number} ordered`));
+    assert.deepStrictEqual(api.created, [`acme/web refs/foedrum/claims/issues/${number}`]);
   });
 
   it('claims the pull request GitHub has and records its head, base and author', async () => {
