@@ -91,13 +91,12 @@ export async function stepCommits(
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const path = batch.path ?? [];
+  const indexOf = (attempt: number) =>
+    path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
   // Where the round of attempt `attempt` started, and where its first attempt lies in the batch's path.
   const placeOf = (attempt: number) => {
     const from = startOf(step, attempt);
-    const start = roundStartOf(step, attempt);
-    return from === undefined
-      ? undefined
-      : { from, at: path.findIndex((each) => each.stepId === stepId && each.attempt === start) };
+    return from === undefined ? undefined : { from, at: indexOf(roundStartOf(step, attempt)) };
   };
   const rounds: (CommitRange & { at: number })[] = [];
   for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
@@ -114,10 +113,7 @@ export async function stepCommits(
     if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined))
       return [];
     const place = placeOf(attempt.attempt);
-    const index = path.findIndex(
-      (each) => each.stepId === stepId && each.attempt === attempt.attempt,
-    );
-    return place === undefined ? [] : [{ ...place, index }];
+    return place === undefined ? [] : [{ ...place, index: indexOf(attempt.attempt) }];
   });
   /** The commit the attempt `ref` of the path started at. */
   const startedAt = ({ stepId: id, attempt }: { stepId: string; attempt: number }) => {
