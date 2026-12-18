@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { startedOnCode, survivorsSentBack } from '../../src/checks/step-commits.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import { ran } from '../helpers/brett-round-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   attemptStartedAt,
   gaugeSentBack,
@@ -166,6 +167,28 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
     ]);
     const all = [...rounds(codeStart), { from: tipOf(3), to: tipOf(4) }];
     assert.equal(startedOnCode(batch, 'gauge', all, tipOf(3), 'red'), true);
+  });
+
+  it('judges two rounds that leave a gap by themselves when the step is not in the batch', () => {
+    const two = [
+      { from: base, to: tipOf(1) },
+      { from: codeStart, to: tipOf(2) },
+    ];
+    assert.equal(startedOnCode(batchOf([]), 'gauge', two, codeStart, 'red'), true);
+  });
+
+  it('judges two rounds that leave a gap by themselves when the step has no success yet', () => {
+    const scheduled = eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 1,
+      deadlineAt: '2026-10-18T12:30:00.000Z',
+    });
+    const two = [
+      { from: base, to: tipOf(1) },
+      { from: codeStart, to: tipOf(2) },
+    ];
+    assert.equal(startedOnCode(batchOf([scheduled]), 'gauge', two, codeStart, 'red'), true);
   });
 
   it('does not look past the round the chain starts at: regression test', () => {
