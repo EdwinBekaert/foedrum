@@ -21,14 +21,30 @@ const hanging: BrewerRunner = {
 describe('runServe: a failed read of the commands beside the loop (#1939)', () => {
   const f = serveFixture();
 
-  it('says the command at the next read, and serve goes on', async () => {
+  // `passing` reads of the store go through before the next one throws: 0 fails the reader's own
+  // read of the commands, 1 the read of the state that follows it.
+  for (const [where, passing] of [
+    ['the read of the commands', 0],
+    ['the read of the state after it', 1],
+  ] as const) {
+    it(`says the command at the next read when ${where} fails, and serve goes on`, async () => {
+      await sayAtNextRead(passing);
+    });
+  }
+
+  const sayAtNextRead = async (passing: number): Promise<void> => {
     const timeline = virtualTimeline(t0, 600_000);
     const read = f.store.eventsAfter;
     let failing = false;
+    let passed = 0;
     f.store.eventsAfter = (...args) => {
       if (failing) {
-        failing = false;
-        throw new Error('database is locked');
+        if (passed < passing) {
+          passed += 1;
+        } else {
+          failing = false;
+          throw new Error('database is locked');
+        }
       }
       return read(...args);
     };
@@ -72,5 +88,5 @@ describe('runServe: a failed read of the commands beside the loop (#1939)', () =
     assert.deepStrictEqual(afterFailure, []);
     assert.deepStrictEqual(afterNext, ['foedrum serve: paused all: night']);
     assert.deepStrictEqual(told(), ['foedrum serve: paused all: night']);
-  });
+  };
 });

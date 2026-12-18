@@ -535,11 +535,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const sayTyped = (): void => {
       // Read before the state: the state holds every batch these events name.
       const typed = store.eventsAfter(typedThrough);
-      typedThrough = typed.at(-1)?.id ?? typedThrough;
       const lines = commandLines(
         driver.state(),
         typed.map(({ event }) => event),
       );
+      // Moved once the state is read: a read that throws leaves these events to the next one.
+      typedThrough = typed.at(-1)?.id ?? typedThrough;
       for (const line of lines) say(line);
     };
     stateOf = () => driver.state();
