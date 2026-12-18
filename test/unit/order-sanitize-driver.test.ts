@@ -1,6 +1,6 @@
-// The gate before each attempt of a claimed order, once Foedrum edits what the sanitizer cleaned (ADR
-// 1729): the driver parks the batch Stuck on `sanitize` after the edit, or when GitHub refused it, and
-// the engineer's answers continue or stop it. An in-memory store, a runner the test ends by hand and a
+// The gate before each attempt of a claimed order, once Foedrum edits what the sanitizer cleaned: the
+// driver parks the batch Stuck on `sanitize` after the edit, or when GitHub refused it, and the
+// engineer's answers continue or stop it. An in-memory store, a runner the test ends by hand and a
 // fake gate that edits nothing but its own parts; no GitHub, no git.
 
 import assert from 'node:assert/strict';
