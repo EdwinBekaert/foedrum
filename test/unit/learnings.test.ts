@@ -1,5 +1,6 @@
-// The `learnings` input of the brewer that proposes rules: one text built from the fold of every
-// batch the store holds, with no model. It quotes the handover lines of each attempt by batch,
+// The `learnings` input of the brewer that proposes rules: one text built from the fold of the
+// batches since the last answered list, within a budget of characters that keeps the newest lines
+// and names how many older ones it left out, with no model. It quotes the handover lines of each attempt by batch,
 // step and attempt, shows every attempt's receipt (with a handover or without), the three signs of a
 // wrong recipe (a person's choice that differs from the Innkeeper's suggestion, a recipe command,
 // a rounds-out Stuck), the earlier lists with the numbers a person accepted, and the rules the base
@@ -9,7 +10,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
-import { type BaseRule, learningsInput, recordedSources } from '../../src/engine/learnings.ts';
+import {
+  type BaseRule,
+  LEARNINGS_BUDGET,
+  learningsInput,
+  recordedSources,
+} from '../../src/engine/learnings.ts';
 import { receiptParts } from '../../src/engine/receipt.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
@@ -413,17 +419,25 @@ describe('learningsInput: earlier lists', () => {
     assert.ok(text.includes('accepted: none'), text);
   });
 
-  it('keeps the numbers of each earlier list, in the order of the batches that held them, not of the answers', () => {
-    // 909-2 was answered before 908-2, though the store holds 908-2 first.
-    const first = listed('908-2', 908, '2', [2]);
-    const second = listed('909-2', 909, '1,3', [1, 3]);
-    const text = textOf([...first.slice(0, 2), ...second, ...first.slice(2)]);
-    const earlier = text.indexOf('accepted: 2');
-    const later = text.indexOf('accepted: 1, 3');
-    assert.ok(earlier >= 0 && later > earlier, text);
+  // Since the last repitch whose list was answered (Brewery #386): what an earlier list and its
+  // batches taught was read by the Cropper that proposed that list.
+  it('leaves out an earlier list once a later one was answered, and keeps the later list and the batch after it', () => {
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...listed('908-2', 908, '2', [2]),
+      ...ordered('3-1', 3),
+      ...attempt('3-1', 'gauge', 1, { handover: ['Said between the two lists'] }),
+      ...listed('909-2', 909, '1,3', [1, 3]),
+      ...ordered('5-1', 5),
+      ...attempt('5-1', 'gauge', 1, { handover: ['Said after the last list'] }),
+    ]);
+    assert.ok(text.includes('accepted: 1, 3'), text);
+    assert.ok(lineWith(text, 'Said after the last list').includes('5-1'), text);
+    assert.doesNotMatch(text, /accepted: 2/);
+    assert.doesNotMatch(text, /Said between the two lists/);
   });
 
-  it('quotes a batch before a list, the list, and a batch after the last list, in the order of the store', () => {
+  it('leaves out a batch before the last answered list, and quotes the list and a batch after it, in the order of the store', () => {
     const text = textOf([
       ...ordered('1-1', 1),
       ...attempt('1-1', 'gauge', 1, { handover: ['Said before the list'] }),
@@ -431,11 +445,61 @@ describe('learningsInput: earlier lists', () => {
       ...ordered('3-1', 3),
       ...attempt('3-1', 'gauge', 1, { handover: ['Said after the last list'] }),
     ]);
-    const before = text.indexOf('Said before the list');
+    assert.doesNotMatch(text, /Said before the list/);
     const list = text.indexOf('accepted: 1');
     const after = text.indexOf('Said after the last list');
-    assert.ok(before >= 0 && list > before && after > list, text);
+    assert.ok(list >= 0 && after > list, text);
     assert.ok(lineWith(text, 'Said after the last list').includes('3-1'));
+  });
+
+  it('cuts at a list a person answered none to, as at one that accepted numbers', () => {
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'gauge', 1, { handover: ['Said before the list'] }),
+      ...listed('908-2', 908, 'none', []),
+      ...ordered('3-1', 3),
+      ...attempt('3-1', 'gauge', 1, { handover: ['Said after the last list'] }),
+    ]);
+    assert.ok(text.includes('Said after the last list'), text);
+    assert.doesNotMatch(text, /Said before the list/);
+  });
+
+  it('cuts at the last answered list and at the start of a rebuilt attempt both', () => {
+    const finishing = (batchId: string, when: string, lesson: string): Event[] => {
+      const ref = { batchId, stepId: 'gauge', attempt: 1 };
+      return [
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, at: when }),
+        eventBuilders['step.finished']({ ...ref, at: when, handover: [lesson] }),
+      ];
+    };
+    const state = fold([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'gauge', 1, { handover: ['Said before the list'] }),
+      ...listed('908-2', 908, '1', [1]),
+      ...ordered('3-1', 3),
+      ...finishing('3-1', '2026-10-15T12:10:00.000Z', 'Finished before the rebuild'),
+      ...ordered('4-1', 4),
+      ...finishing('4-1', '2026-10-15T12:50:00.000Z', 'Finished after the rebuild started'),
+    ]);
+    const { text } = learningsInput(state, [], Date.parse('2026-10-15T12:30:00.000Z'));
+    assert.ok(text.includes('Finished before the rebuild'), text);
+    assert.doesNotMatch(text, /Said before the list/);
+    assert.doesNotMatch(text, /Finished after the rebuild started/);
+  });
+
+  it('quotes every batch while no list was answered: a list that still waits for its answer cuts nothing (regression test)', () => {
+    // `listed` up to the Stuck that asks the question: no answer, no resume.
+    const asking = listed('908-2', 908, '1', [1]).slice(0, 6);
+    const text = textOf([
+      ...ordered('1-1', 1),
+      ...attempt('1-1', 'gauge', 1, { handover: ['Said before the question'] }),
+      ...asking,
+      ...ordered('3-1', 3),
+      ...attempt('3-1', 'gauge', 1, { handover: ['Said after the question'] }),
+    ]);
+    assert.ok(lineWith(text, 'Said before the question').includes('1-1'), text);
+    assert.ok(lineWith(text, 'Said after the question').includes('3-1'), text);
   });
 
   it("folds an answered list's batch as it did: brewing again, with the answer as its step's input (regression test)", () => {
@@ -479,5 +543,200 @@ describe('learningsInput: rules at base', () => {
       assert.ok(text.includes(each.id), text);
       assert.ok(text.includes(body), text);
     }
+  });
+});
+
+// The first scheduled repitch sent a prompt the API refused as too long (Brewery #380): the input
+// keeps the newest lines within a budget of characters and says how many older lines it left out.
+describe('learningsInput: the budget of characters', () => {
+  const noLimit = Number.POSITIVE_INFINITY;
+
+  /**
+   * `count` batches in a row, each with one finished attempt that handed over `perBatch` lessons of
+   * `width` characters, numbered 0000, 0001, ... in the order of the store: its events, and how many
+   * lessons there are.
+   */
+  const lessonBatches = (count: number, perBatch = 1, width = 60) => {
+    const events: Event[] = [];
+    let next = 0;
+    for (let issue = 1000; issue < 1000 + count; issue++) {
+      const batchId = `${issue}-1`;
+      const lessons = Array.from(
+        { length: perBatch },
+        () => `lesson ${String(next++).padStart(4, '0')} ${'x'.repeat(width)}`,
+      );
+      events.push(
+        ...ordered(batchId, issue),
+        ...attempt(batchId, 'gauge', 1, { handover: lessons }),
+      );
+    }
+    return { events, lessons: next };
+  };
+
+  const budgeted = (
+    events: readonly Event[],
+    budget: number,
+    rulesAtBase: readonly BaseRule[] = [],
+  ): string => learningsInput(fold([...events]), rulesAtBase, noLimit, budget).text;
+
+  /** The numbers of the lessons a text quotes, in its order. */
+  const quoted = (text: string): number[] =>
+    [...text.matchAll(/handover: lesson (\d{4})/g)].map(([, number = '']) => Number(number));
+
+  /** The line that says how many older lines were left out: the only line that names `older`. */
+  const noteOf = (text: string): string => lineWith(text, 'older');
+
+  /** The kept lessons are the newest ones: the last `kept` of `total`, in order. */
+  const assertNewestKept = (text: string, total: number): number => {
+    const kept = quoted(text);
+    assert.ok(kept.length > 0, text);
+    assert.ok(kept.length < total, `nothing was cut:\n${text}`);
+    assert.deepEqual(
+      kept,
+      Array.from({ length: kept.length }, (_, place) => total - kept.length + place),
+    );
+    return kept.length;
+  };
+
+  it('keeps the newest lines within the budget, fills it, and names how many older lines it left out', () => {
+    const { events, lessons } = lessonBatches(120);
+    const budget = 3_000;
+    const text = budgeted(events, budget);
+    assert.ok(text.length <= budget, `${text.length} characters:\n${text}`);
+    const kept = assertNewestKept(text, lessons);
+    // A line of a lesson is about 90 characters: the text leaves room for the header and the note
+    // only, so a cut that keeps far fewer lines than fit is wrong.
+    const line = lineWith(text, 'handover: lesson').length + 1;
+    assert.ok(kept >= Math.floor((budget - 600) / line), `${kept} lessons kept:\n${text}`);
+    assert.match(noteOf(text), new RegExp(`\\b${lessons - kept}\\b`), text);
+  });
+
+  it('counts the signs a person left among the lines, and keeps the newest of them', () => {
+    const { events, lessons } = lessonBatches(120);
+    const text = budgeted(
+      [
+        ...events,
+        ...ordered('2000-1', 2000, 'nip'),
+        recipeChosenBy.human({
+          batchId: '2000-1',
+          recipe: 'deep-brew',
+          reason: 'a person changed the recipe',
+        }),
+      ],
+      3_000,
+    );
+    assert.ok(text.length <= 3_000, text);
+    assert.ok(lineWith(text, 'deep-brew').includes('2000-1'), text);
+    const kept = assertNewestKept(text, lessons);
+    // The sign is the newest line of all: it is kept, and the lessons it displaced are counted.
+    assert.match(noteOf(text), new RegExp(`\\b${lessons - kept}\\b`), text);
+  });
+
+  it('keeps the rules the base holds and the header beside the cut', () => {
+    const rule: BaseRule = {
+      rule: {
+        id: 'poll-needs-a-deadline',
+        scope: { globs: ['src/**'] },
+        kind: 'semantic',
+        source: 'the review of pull request 12',
+        created: '2026-10-01',
+        status: 'active',
+      },
+      body: 'A poll names its deadline.',
+    };
+    const { events, lessons } = lessonBatches(120);
+    const text = budgeted(events, 3_000, [rule]);
+    assert.ok(text.length <= 3_000, text);
+    assertNewestKept(text, lessons);
+    assert.ok(lineWith(text, rule.rule.id).includes(rule.body), text);
+    assert.ok(text.startsWith('What the batches of the store handed over'), text);
+  });
+
+  it('stays within the budget when the newest line alone is longer than it, and counts that line as left out', () => {
+    const { events } = lessonBatches(1, 1, 5_000);
+    const text = budgeted(events, 1_000);
+    assert.ok(text.length <= 1_000, `${text.length} characters`);
+    assert.doesNotMatch(text, /handover: lesson/);
+    assert.match(noteOf(text), /\b1\b/, text);
+  });
+
+  it('applies a budget of its own to a text of many long lines, as the Cropper reads it', () => {
+    // Three lines of the most a handover line may hold, from enough batches to pass the budget twice.
+    const width = 250;
+    const perBatch = 3;
+    const count = Math.ceil((2 * LEARNINGS_BUDGET) / (perBatch * (width + 40))) + 1;
+    const { events, lessons } = lessonBatches(count, perBatch, width);
+    const text = learningsInput(fold([...events]), []).text;
+    assert.ok(text.length <= LEARNINGS_BUDGET, `${text.length} characters`);
+    assertNewestKept(text, lessons);
+    assert.ok(text.includes(`lesson ${String(lessons - 1).padStart(4, '0')}`), 'the newest lesson');
+    assert.ok(text.includes('older'), 'the cut is named');
+  });
+
+  it('keeps a text whose length is exactly the budget whole, and cuts it at one character less', () => {
+    const { events, lessons } = lessonBatches(5);
+    const whole = budgeted(events, noLimit);
+    const everyLesson = Array.from({ length: lessons }, (_, place) => place);
+
+    const exact = budgeted(events, whole.length);
+    assert.deepEqual(quoted(exact), everyLesson);
+    assert.equal(exact.length, whole.length);
+    assert.doesNotMatch(exact, /\bolder\b/);
+
+    const short = budgeted(events, whole.length - 1);
+    assert.ok(short.length <= whole.length - 1, `${short.length} characters:\n${short}`);
+    const kept = assertNewestKept(short, lessons);
+    assert.match(noteOf(short), new RegExp(`\\b${lessons - kept}\\b`), short);
+  });
+
+  it('keeps the oldest line the room holds when its characters fill the room but for one', () => {
+    const { events, lessons } = lessonBatches(120);
+    // A cut far enough that the note counts hundreds of lines, as the longest note the cut reserves
+    // room for does: the kept lines then fill all the room the cut allows.
+    const probe = budgeted(events, 1_500);
+    const kept = assertNewestKept(probe, lessons);
+    assert.ok(lessons - kept >= 100, `${lessons - kept} lines left out`);
+
+    const fitted = budgeted(events, probe.length + 1);
+    assert.equal(assertNewestKept(fitted, lessons), kept, fitted);
+    assert.equal(fitted, probe);
+  });
+
+  it('leaves a character of the budget unused when the next older line would fill it to the last one', () => {
+    const { events, lessons } = lessonBatches(120);
+    const probe = budgeted(events, 1_500);
+    const kept = assertNewestKept(probe, lessons);
+    // The note counts three digits before and after one more line is kept.
+    assert.ok(lessons - kept > 100, `${lessons - kept} lines left out`);
+
+    // Every lesson line has the same length, so one more line adds `step` characters.
+    const lengths = new Set(
+      probe
+        .split('\n')
+        .filter((each) => each.includes('handover: lesson'))
+        .map((each) => each.length),
+    );
+    assert.equal(lengths.size, 1, `lines of different lengths:\n${probe}`);
+    const step = lineWith(probe, 'handover: lesson').length + 1;
+
+    // A text with one more line is exactly the budget long: the cut keeps a character in reserve.
+    const brim = probe.length + step;
+    const atTheBrim = budgeted(events, brim);
+    assert.ok(atTheBrim.length <= brim, `${atTheBrim.length} characters`);
+    assert.equal(assertNewestKept(atTheBrim, lessons), kept, atTheBrim);
+
+    const pastTheBrim = budgeted(events, brim + 1);
+    assert.equal(assertNewestKept(pastTheBrim, lessons), kept + 1, pastTheBrim);
+    assert.equal(pastTheBrim.length, brim);
+  });
+
+  it('quotes every line, with no note, while the text fits the budget (regression test)', () => {
+    const { events, lessons } = lessonBatches(5);
+    const text = budgeted(events, 100_000);
+    assert.deepEqual(
+      quoted(text),
+      Array.from({ length: lessons }, (_, place) => place),
+    );
+    assert.doesNotMatch(text, /\bolder\b/);
   });
 });

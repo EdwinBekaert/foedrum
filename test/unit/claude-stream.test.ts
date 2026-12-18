@@ -351,6 +351,58 @@ describe('readClaudeStream', () => {
     }
   });
 
+  // The API refused the whole prompt (Brewery #380): the same prompt is refused again, and the cause
+  // is the prompt's size, which a session the runner did not get would hide.
+  it('reads a refusal of a prompt that is too long before the first reply as that, not as an environment', () => {
+    for (const text of [
+      'Prompt is too long',
+      'prompt is too long: 1700000 tokens > 1000000 maximum',
+    ]) {
+      const { facts } = readAll(
+        [
+          init(),
+          assistant('msg_1', [{ type: 'text', text }], { error: 'invalid_request' }),
+          result({ is_error: true, terminal_reason: 'api_error', result: text }),
+        ],
+        asked,
+      );
+      assert.equal(facts.promptRefusedAsTooLong, true, text);
+      assert.equal(facts.environment, undefined, text);
+      assert.notEqual(facts.streamError, undefined, text);
+    }
+  });
+
+  it('reads no too-long prompt from another invalid request, which stays the environment it was (regression test)', () => {
+    const { facts } = readAll(
+      [
+        init(),
+        assistant('msg_1', [{ type: 'text', text: 'It failed.' }], { error: 'invalid_request' }),
+        result({ is_error: true, terminal_reason: 'api_error', result: 'It failed.' }),
+      ],
+      asked,
+    );
+    assert.equal(facts.promptRefusedAsTooLong, undefined);
+    assert.equal(
+      facts.environment,
+      'claude failed before the model replied: invalid_request: It failed.',
+    );
+  });
+
+  it('reads no too-long prompt from an error after the model replied: the run failed, not its prompt (regression test)', () => {
+    const text = 'Prompt is too long';
+    const { facts } = readAll(
+      [
+        init(),
+        assistant('msg_1', [{ type: 'text', text: 'working' }]),
+        assistant('msg_2', [{ type: 'text', text }], { error: 'invalid_request' }),
+        result({ is_error: true, terminal_reason: 'api_error', result: text }),
+      ],
+      asked,
+    );
+    assert.equal(facts.promptRefusedAsTooLong, undefined);
+    assert.equal(facts.environment, undefined);
+  });
+
   it('reads nothing more after the denial that reaches maxDenials', () => {
     const denial = (tool: string): string =>
       JSON.stringify({ type: 'system', subtype: 'permission_denied', tool_name: tool });

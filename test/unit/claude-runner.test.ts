@@ -39,6 +39,7 @@ import {
   rejectedRateLimit,
 } from '../fixtures/claude-usage-limits.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
+import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { descheduled } from '../helpers/load.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -900,6 +901,36 @@ describe('claudeBrewerRunner', () => {
       end.ending.kind === 'blocked' ? end.ending.summary : '',
       /claude failed before the model replied: model_not_found/,
     );
+  });
+
+  // The same prompt is refused again (Brewery #380): the end names the step and what each input
+  // weighed, where it used to say claude did not set up the session.
+  it('blocks on a prompt the API refused as too long, naming the step and the size of each input, without a retry', async () => {
+    const text = 'Prompt is too long';
+    const lines = [
+      initLine(['Read']),
+      assistantLine('msg_1', [{ type: 'text', text }], { error: 'invalid_request' }),
+      resultLine({ is_error: true, terminal_reason: 'api_error', result: text }),
+    ];
+    const inputSizes = [
+      { name: 'learnings', chars: 6_790_000 },
+      { name: 'order', chars: 1_200 },
+    ];
+    const { calls, waits, runner } = setup(
+      { lines, result: exited(1) },
+      { plan: async () => ({ ...plan(1), inputSizes }), outDoc: undefined },
+    );
+    const end = await runner.start({ ...attempt, ref: { ...attempt.ref, stepId: 'crop' } }).ended;
+    assert.equal(end.ending.kind, 'blocked');
+    const summary = end.ending.kind === 'blocked' ? end.ending.summary : '';
+    // Sizes are plain digits, in characters; the whole prompt's size is named too.
+    for (const word of ['too long', 'crop', 'learnings', '6790000', 'order', '1200']) {
+      assert.ok(summary.includes(word), `${word} in: ${summary}`);
+    }
+    assert.ok(summary.includes(String(prompt.length)), summary);
+    assert.doesNotMatch(summary, /did not set up the session/);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(waits, []);
   });
 
   // A refusal claude says it will repeat is the environment at once, without a retry.
