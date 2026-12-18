@@ -59,7 +59,8 @@
           "cacheWrite": 42104,
           "input": 33
         },
-        "date": "2026-12-18"
+        "date": "2026-12-18",
+        "report": "https://github.com/EdwinBekaert/foedrum/pull/1995"
       }
     ]
   }
