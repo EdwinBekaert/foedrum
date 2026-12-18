@@ -533,6 +533,8 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
         draft: found.draft === true,
         node_id: pullNode(found),
         head: { ref: found.head, sha: headOf(found.number), repo: { full_name: found.repo } },
+        // As a read by number gives it: the branch it merges into.
+        base: { ref: found.base },
       });
     }
     // Only the open ones, as GitHub lists them unless asked for every state; a merged one is closed.

@@ -49,6 +49,7 @@ import {
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
+import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
@@ -78,6 +79,7 @@ import {
   OrderCommand,
   type OrderTarget,
   PauseCommand,
+  PrCommand,
   RankCommand,
   RecipeCommand,
   ReplayCommand,
@@ -91,7 +93,13 @@ import {
   TakeoverCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
-import type { Event, OpenFinding, OrderRef, Surface } from '../schemas/events.ts';
+import type {
+  Event,
+  OpenFinding,
+  OrderRef,
+  PullRequestOrigin,
+  Surface,
+} from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -861,12 +869,15 @@ export const orderIssue = async (
     now,
     issued,
     archived = new Set(),
+    claimedPullRequest,
   }: {
     claims: () => ClaimHost;
     now: Date;
     issued: Issued;
     /** The batch ids the archive holds, which no new batch takes. */
     archived?: ReadonlySet<string>;
+    /** The pull request `foedrum pr` claims, as it stood: the order records it. */
+    claimedPullRequest?: PullRequestOrigin;
   },
 ): Promise<HumanCommand | { refused: string }> => {
   const { issue } = order;
@@ -875,7 +886,17 @@ export const orderIssue = async (
   if (refused !== undefined) return { refused };
   if (claim === undefined)
     return { kind: 'order_again', ...issued(nextBatchId(state(), issue, archived)), order };
-  const { repo, brewery } = claim;
+  const { repo, brewery, alias } = claim;
+  // Only `foedrum pr` records the head a person approves, so no other order brews a pull request.
+  if (
+    claimedPullRequest === undefined &&
+    latestBatch(state().batches.values(), issue, repo)?.claimedPullRequest !== undefined
+  ) {
+    const name = `${alias}#${issue}`;
+    return {
+      refused: `${name} is a claimed pull request; foedrum pr ${name} orders it again at the head you approve`,
+    };
+  }
   const outcome = await claimIssue(claims(), { repo, issue, brewery, now: now.toISOString() });
   if (outcome.kind === 'taken') {
     const by = outcome.by ?? 'a ref whose record cannot be read';
@@ -885,6 +906,7 @@ export const orderIssue = async (
     kind: 'order_again',
     ...issued(targetBatchId(state(), claim.alias, issue, archived)),
     order,
+    ...(claimedPullRequest === undefined ? {} : { claimedPullRequest }),
   };
 };
 
@@ -1651,6 +1673,59 @@ export const commands: readonly RegisteredCommand[] = [
           archived: context.archived?.() ?? new Set(),
         });
       });
+    },
+  }),
+  define({
+    name: 'pr',
+    summary:
+      'Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given',
+    changesState: true,
+    positionals: ['pull-request'],
+    options: { head: 'sha' },
+    schema: PrCommand,
+    handler: async ({ 'pull-request': target, head }, context) => {
+      const { alias, issue } = target;
+      // A pull request is in a target repository, which only its alias names.
+      if (alias === undefined) {
+        return failed('pr', `name the pull request as <alias>#<n>, got ${givenName(target)}`);
+      }
+      const claim = claimOf(alias, context.config());
+      if ('refused' in claim) return failed('pr', claim.refused);
+      // Before anything is read, claimed or recorded.
+      const unready = await setupRefusal('pr', context);
+      if (unready !== undefined) return unready;
+      const { repo } = claim;
+      const named = `${repo}#${issue}`;
+      if (context.recipes().find(PULL_REQUEST_RECIPE) === undefined) {
+        return failed(
+          'pr',
+          `the Brewery has no recipe ${PULL_REQUEST_RECIPE}, which reviews a pull request: ${named} is not claimed`,
+        );
+      }
+      const { pullRequests } = context;
+      if (pullRequests === undefined) return failed('pr', 'cannot read a pull request here');
+      let facts: PullRequestFacts;
+      try {
+        facts = await pullRequests(context.config()).read(repo, issue);
+      } catch (error) {
+        return failed('pr', `cannot read ${named}: ${messageOf(error)}`);
+      }
+      if (facts.state !== 'open') return failed('pr', `${named} is ${facts.state}, not open`);
+      if (head !== undefined && head !== facts.head) {
+        return failed('pr', `${named} is at ${facts.head}, not at the head ${head} you gave`);
+      }
+      const { base, author } = facts;
+      const claimedPullRequest = { head: facts.head, base, author };
+      // `orderIssue` refuses a live batch and a claim another Brewery holds.
+      return changeBrewery('pr', context, (state, issued) =>
+        orderIssue(state, { issue, repo }, claim, {
+          claims: () => context.claims(claim.config),
+          now: context.now(),
+          issued,
+          archived: context.archived?.() ?? new Set(),
+          claimedPullRequest,
+        }),
+      );
     },
   }),
   define({
