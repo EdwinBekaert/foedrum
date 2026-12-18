@@ -39,7 +39,13 @@ import {
   type Timers,
 } from '../platform/processes.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
-import type { AttemptReads, GravityReading, HeardComments, Receipt } from '../schemas/events.ts';
+import type {
+  AttemptReads,
+  GravityReading,
+  HeardComments,
+  Receipt,
+  Usage,
+} from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import { z } from '../schemas/zod.ts';
 import {
@@ -134,6 +140,11 @@ export interface ClaudeAttemptPlan {
    * left. The runner keeps the out doc in the worktree, or puts this copy back there.
    */
   outDocFrom?: string;
+  /**
+   * For a run that resumes a session: the tokens the attempts before it recorded on that session,
+   * which the result's `modelUsage` covers too.
+   */
+  earlier?: Usage;
   /**
    * An interactive step's: the file the runner writes the prompt to, and claude's first
    * message, which points the session at it.

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude-stream.ts';
-import type { Receipt } from '../../src/schemas/events.ts';
+import { type Receipt, Usage } from '../../src/schemas/events.ts';
 
 const dir = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');
 const lines = (file: string): string[] =>
@@ -561,5 +561,123 @@ describe('the receipt of a stream it cannot read all of (review of #459)', () =>
   it('reads the prefix of a command that starts with whitespace', () => {
     const receipt = receiptOf([init, ...refused(1, 'Bash', '  git push origin')], asked);
     assert.deepEqual(receipt.denied, [{ tool: 'Bash', count: 1, refused: ['git push'] }]);
+  });
+});
+
+// The result's `usage` covers the main session alone; its `modelUsage` lists each model the run
+// used, subagents included (#1946).
+describe("an attempt's usage covers its subagents (#1946)", () => {
+  /** The result's `usage`, in its own snake_case keys. */
+  const mainUsage = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+    input_tokens: input,
+    output_tokens: output,
+    cache_read_input_tokens: cacheRead,
+    cache_creation_input_tokens: cacheWrite,
+  });
+  /** One model's entry of `modelUsage`, in its own camelCase keys. */
+  const modelUsed = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+    inputTokens: input,
+    outputTokens: output,
+    cacheReadInputTokens: cacheRead,
+    cacheCreationInputTokens: cacheWrite,
+  });
+  const resultOf = (more: Record<string, unknown>): string =>
+    JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, ...more });
+  const usageIn = (result: string, ask: StreamAsk = asked) => {
+    const reader = readClaudeStream(ask, at(0));
+    for (const [index, line] of [init, result].entries()) reader.read(line, at(index + 1));
+    return reader.facts().usage;
+  };
+  const tokens = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+    inputTokens: input,
+    outputTokens: output,
+    cacheReadTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
+  });
+
+  it('records the sum of modelUsage when the result usage is smaller: the main session plus its subagent', () => {
+    // Four different counts, so each of the four fields is summed on its own.
+    const result = resultOf({
+      usage: mainUsage(1000, 2000, 30000, 4000),
+      modelUsage: {
+        'claude-opus-5-5': modelUsed(1000, 2000, 30000, 4000),
+        'claude-haiku-5-5': modelUsed(10, 20, 300, 40),
+      },
+    });
+    assert.deepEqual(usageIn(result), tokens(1010, 2020, 30300, 4040));
+  });
+
+  it('adds up every model of modelUsage, past the ten the receipt names', () => {
+    const modelUsage = Object.fromEntries(
+      Array.from({ length: 12 }, (_, n) => [`claude-model-${n}`, modelUsed(1, 2, 3, 4)]),
+    );
+    const result = resultOf({ usage: mainUsage(1, 2, 3, 4), modelUsage });
+    assert.deepEqual(usageIn(result), tokens(12, 24, 36, 48));
+    // The receipt keeps naming at most ten models: its list is not the total.
+    assert.equal(receiptOf([init, result], asked).models?.length, 10);
+  });
+
+  it('records the sum of modelUsage when the result has no usage', () => {
+    const result = resultOf({
+      modelUsage: {
+        'claude-opus-5-5': modelUsed(5, 6, 7, 8),
+        'claude-haiku-5-5': modelUsed(1, 1, 1, 1),
+      },
+    });
+    assert.deepEqual(usageIn(result), tokens(6, 7, 8, 9));
+  });
+
+  it('records the sum of modelUsage for a run that ended in an error too', () => {
+    const result = resultOf({
+      subtype: 'error_max_turns',
+      is_error: true,
+      usage: mainUsage(2, 96, 3369, 763),
+      modelUsage: {
+        'claude-haiku-5-5': modelUsed(2, 96, 3369, 763),
+        'claude-sonnet-5-5': modelUsed(3, 4, 5, 6),
+      },
+    });
+    const reader = readClaudeStream(asked, at(0));
+    for (const [index, line] of [init, result].entries()) reader.read(line, at(index + 1));
+    assert.deepEqual(reader.facts().usage, tokens(5, 100, 3374, 769));
+    assert.match(reader.facts().streamError ?? '', /error_max_turns/);
+  });
+
+  // Regression: a result without modelUsage keeps its usage as it is.
+  it('records the result usage when the result has no modelUsage: regression test', () => {
+    const result = resultOf({ usage: mainUsage(3, 4, 5, 6) });
+    assert.deepEqual(usageIn(result), tokens(3, 4, 5, 6));
+  });
+
+  describe('a run that resumes a session', () => {
+    const resuming: StreamAsk = { ...asked, resumes: true };
+
+    it("records only what it added: its modelUsage sum minus what the session's earlier runs recorded", () => {
+      // The earlier runs recorded 12 / 24 / 1700 / 2492. The session so far, in this result's
+      // modelUsage, holds the main model and a subagent: 19 / 34 / 5436 / 2946.
+      const result = resultOf({
+        usage: mainUsage(2, 4, 3729, 446),
+        modelUsage: {
+          'claude-haiku-5-5': modelUsed(4, 8, 5399, 2898),
+          'claude-sonnet-5-5': modelUsed(15, 26, 37, 48),
+        },
+      });
+      const earlier = tokens(12, 24, 1700, 2492);
+      assert.deepEqual(usageIn(result, { ...resuming, earlier }), tokens(7, 10, 3736, 454));
+    });
+
+    it('never records a negative count when the session holds less than the earlier runs recorded', () => {
+      const result = resultOf({ modelUsage: { 'claude-haiku-5-5': modelUsed(10, 10, 10, 10) } });
+      const usage = usageIn(result, { ...resuming, earlier: tokens(100, 100, 100, 100) });
+      // The event schema takes counts of zero and more only.
+      assert.deepEqual(Usage.parse(usage), usage);
+    });
+
+    // Regression: usage alone covers this run, so nothing is taken from it.
+    it('records the result usage as it is when the result has no modelUsage: regression test', () => {
+      const result = resultOf({ usage: mainUsage(3, 4, 5, 6) });
+      const earlier = tokens(100, 100, 100, 100);
+      assert.deepEqual(usageIn(result, { ...resuming, earlier }), tokens(3, 4, 5, 6));
+    });
   });
 });

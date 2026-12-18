@@ -31,6 +31,11 @@ export interface StreamAsk extends AskedSession {
   maxDenials?: number | undefined;
   /** Whether claude resumes the session rather than start it. */
   resumes?: boolean | undefined;
+  /**
+   * For a run that resumes: the tokens the earlier runs of its session recorded, which the
+   * result's `modelUsage` covers too.
+   */
+  earlier?: Usage | undefined;
   /** The attempt's worktree, which a file path shown for display is made relative to. */
   worktree?: string | undefined;
 }
