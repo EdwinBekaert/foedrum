@@ -1,5 +1,6 @@
 // A brewer's answer to a survivor finding that names the test file which catches the mutant: the
-// engine runs that mutant again, its edit in a scratch tree at the commit Brett tested, against the
+// engine runs that mutant again, its edit in a scratch tree at the commit Brett tested (the round's
+// own commit for a file the round changed: survivor-claims-round-tests.test.ts), against the
 // named file alone and judged against an unmutated run of the same file, and the finding is
 // answered only when the mutant is killed (#1810). A fake git, fake scratch trees and a fake test
 // run, as the tests of Brett's own runs have.
@@ -26,9 +27,6 @@ import {
   survivedAdd,
   TEST,
 } from '../helpers/survivor-claims.ts';
-
-/** The commit of the Gauger's survivor round, which holds none of the code Brett mutated. */
-const ROUND_HEAD = 'd'.repeat(40);
 
 /** A second survivor, and a mutant Brett killed, beside `survivedAdd`. */
 const survivedClamp: MutantRecord = {
@@ -76,7 +74,7 @@ describe('claimed, a named test file that catches the survivor', () => {
   });
 
   it("runs the mutant's edit in a scratch tree at the commit Brett tested, against the named file only", async () => {
-    const { end, calls, opened, asked } = setup({
+    const { end, calls, opened } = setup({
       runner: gaugerAnswering([claim(TEST)]),
       runs: killsSubtraction,
     });
@@ -89,14 +87,10 @@ describe('claimed, a named test file that catches the survivor', () => {
     assert.equal(calls[0]?.edit, undefined);
     assert.equal(calls[1]?.edit?.file, 'src/add.mjs');
     assert.equal(calls[1]?.edit?.content, code.replace('a + b', 'a - b'));
-    // The Gauger's own commit holds none of the code, so every tree is Brett's.
+    // The round changed no test file, so every tree is Brett's.
     assert.deepStrictEqual(
       opened.map(({ commit }) => commit),
       [HEAD, HEAD],
-    );
-    assert.ok(
-      asked.every((args) => !args.some((arg) => arg.startsWith(`${ROUND_HEAD}:`))),
-      'git was asked about the Gauger’s commit',
     );
   });
 
