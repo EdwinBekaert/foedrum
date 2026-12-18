@@ -195,8 +195,9 @@ const omittedNote = (count: number): string =>
  * already holds: the batches from the list's own, and of an earlier batch the attempts that finished
  * after the list's Cropper started. The attempts' lines are those of the attempts that finished by
  * `until` (ms since the epoch), all of them without it, and a list whose Cropper finished asking
- * after `until` cuts nothing. The signs and lists a person left count as `state` holds them. The text holds at most `budget` characters: the newest lines that fit,
- * after a line that counts the older ones left out; the rules and the header stay.
+ * after `until` cuts nothing. The signs and lists a person left count as `state` holds them. The
+ * text holds at most `budget` characters: the newest lines that fit, after a line that counts the
+ * older ones left out; the rules and the header stay.
  */
 export const learningsInput = (
   state: State,
