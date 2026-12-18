@@ -46,6 +46,18 @@ describe('declaresMoreTests: a suite or an option that switches tests off', () =
     });
   }
 
+  it('counts a skip option after another option on the opening line as one more', () => {
+    assert.equal(
+      declaresMoreTests(
+        editing(
+          ["describe('ladder', { timeout: 5 }, () => {"],
+          ["describe('ladder', { timeout: 5, skip: true }, () => {"],
+        ),
+      ),
+      true,
+    );
+  });
+
   it('counts an option added on a line of its own as one more', () => {
     assert.equal(
       declaresMoreTests(
