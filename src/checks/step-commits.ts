@@ -176,18 +176,18 @@ export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
  * The route that sent round attempt `attempt` of `step` back, with the attempt of the round it
  * scheduled. A round the red step's failure sent back is the round red refused, with that round's
  * sender: the walk goes back over such rounds to the latest success before each, and ends with no
- * route when none is left. `refusals` counts the rounds red refused on the way back.
+ * route when none is left.
  */
 const senderOf = (
   step: Step,
   attempt: number,
   redStepId: string | undefined,
-): { route: ScheduleRoute; attempt: number; refusals: number } | undefined => {
+): { route: ScheduleRoute; attempt: number } | undefined => {
   let at = attempt;
-  for (let refusals = 0; ; refusals++) {
+  for (;;) {
     const route = roundRouteOf(step, at);
     if (route === undefined) return undefined;
-    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at, refusals };
+    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at };
     const start = roundStartOf(step, at);
     const refused = [...step.attempts.values()]
       .filter(succeeded)
