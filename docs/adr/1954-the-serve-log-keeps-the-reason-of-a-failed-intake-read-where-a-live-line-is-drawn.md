@@ -1,4 +1,4 @@
-# 1947. The serve log keeps the reason of a failed intake read where a live line is drawn
+# 1954. The serve log keeps the reason of a failed intake read where a live line is drawn
 
 Date: 2026-12-18 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (where the raw error follows a failed read), [1666](1666-foedrum-serve-appends-its-lasting-lines-to-a-daily-log-file.md) (a log line is the line as printed) and [0359](0359-the-intake-takes-an-issue-only-when-someone-in-users-added-its-labels.md) (the who-labelled failure line)
 
