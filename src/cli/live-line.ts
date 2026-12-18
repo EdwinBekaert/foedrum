@@ -235,7 +235,7 @@ export interface LiveBatch {
 
 /**
  * How brew's line leads its batch: `number` and the time its attempts brewed at `at`, from
- * `brewedMs`, which stands still between attempts (ADR 1210): `#34 brewed 24m 54s`.
+ * `brewedMs`, which stands still between attempts: `#34 brewed 24m 54s`.
  */
 export const brewedLead =
   (number: string, brewedMs: (at: number) => number) =>
