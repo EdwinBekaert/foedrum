@@ -73,6 +73,7 @@ import {
   openOf,
   testFirstOffText,
 } from './pull-request.ts';
+import { claimedPullRequestUrl } from './pull-request-claims.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
@@ -386,6 +387,9 @@ const stuckText = (
       const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
       return `${code(reason.stepId)}: ${where} changed after its approval: ${changesText(reason, plain)}. Run ${answer('continue')} to brew it as it is now, or ${answer('stop')} to end the batch`;
     }
+    // Two commits the code host gave; a person orders the pull request again at the head it has now.
+    case 'head_moved':
+      return `${code(reason.stepId)}: the head of ${link(claimedPullRequestUrl(repo ?? '', issue))} moved after its approval, from ${code(shortSha(reason.approved))} to ${code(shortSha(reason.now))}`;
     // What the scan found, never the text, and the logins GitHub gave, as plain text.
     case 'sanitize': {
       const where = labelled(`${repo ?? ''}#${issue}`, issueUrl(repo ?? '', issue));

@@ -157,6 +157,7 @@ Commands:
   wind-down                                               Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops
   concurrency <count> [--checks <count>]                  Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc
   order <issue>                                           Order an issue, or an ended one again: <alias>#<n> of a target repository, #<n> of the Brewery
+  pr <pull-request> [--head <sha>]                        Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given
   brew <issue> [--as <name>] [--take] [--new-window]      Brew an issue's batch here until it is on tap, Stuck or needs input
   mash <issue> [--as <name>] [--take] [--override]        Ask which recipe brews a Brewery issue, with a suggestion and its reason
   rank <order> [<place>] [--why <reason>]                 Move an order in the intake's queue to place <n>, or mark it to finish first

@@ -139,6 +139,8 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `stopped at ${reason.stepId} by ${reason.by} via ${reason.via}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
+    case 'head_moved':
+      return `the head of ${repo ?? ''}#${issue} moved at ${reason.stepId} after its approval: ${shortSha(reason.approved)} was approved, ${shortSha(reason.now)} is there now`;
     case 'sanitize':
       return reason.cleaning === undefined
         ? `the issue holds what looks like a secret at ${reason.stepId}: ${repo ?? ''}#${issue}: ${secretLines(reason).join('; ')}. ${SECRET_TO_DO}`
