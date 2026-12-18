@@ -182,7 +182,7 @@ describe('attemptBrewers (ADR 0310)', () => {
       assert.equal(lookups(events).resumes(third), true);
     });
 
-    it('opens anew when the attempt before refused its out doc but the one right before this retry failed otherwise', () => {
+    it('opens anew when the attempt before refused its out doc but the one right before this retry failed otherwise: regression test', () => {
       const third = { ...ref, attempt: 3 };
       const events = [
         ...retried('talk', refusal),
