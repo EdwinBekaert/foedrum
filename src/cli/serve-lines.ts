@@ -147,8 +147,15 @@ const after = (...texts: (string | undefined)[]): string => {
 const numbered = (what: string, list: readonly number[]): string | undefined =>
   list.length === 0 ? undefined : `${what} ${list.join(',')}`;
 
-/** Who did it and from where, as every command line ends. */
-const who = ({ by, via }: { by: string; via: string }): string => `by ${by} via ${via}`;
+/**
+ * Who typed it, as a command line ends: ` by <name>` for a command typed with `--as <name>`, whose
+ * `by` reads `<user> as <name>` and whose name is one word, and nothing without it, since a
+ * Brewery has one user.
+ */
+const who = ({ by }: { by: string }): string => {
+  const as = by.lastIndexOf(' as ');
+  return as < 0 ? '' : ` by ${by.slice(as + ' as '.length)}`;
+};
 
 /** An answer to a Stuck batch says what it answered by the event of its command before it. */
 const resumedLine = (
@@ -158,11 +165,11 @@ const resumedLine = (
 ): string | undefined => {
   switch (event.action) {
     case 'retry':
-      return `${name} retried ${who(event)}`;
+      return `${name} retried${who(event)}`;
     case 'skip':
-      return `${name} skipped ${who(event)}`;
+      return `${name} skipped${who(event)}`;
     case 'lauter':
-      return `${name} lauter's correction of the plan applied ${who(event)}`;
+      return `${name} lauter's correction of the plan applied${who(event)}`;
     case 'recipe':
       return undefined;
     case 'answer': {
@@ -170,17 +177,17 @@ const resumedLine = (
       if (findings !== undefined) {
         const { fix, ignore } = findings;
         const told = after(numbered('fix', fix), numbered('ignore', ignore), quoted(note));
-        return `${name} findings answered ${who(event)}${told}`;
+        return `${name} findings answered${who(event)}${told}`;
       }
       if (lead?.type === 'input.received') {
         const count = lead.answers.length;
         const answers = `(${count} answer${count === 1 ? '' : 's'})`;
-        return `${name} answered ${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
+        return `${name} answered${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
       }
       const resumes = ['order.approved', 'order.kept', 'push.allowed', 'batch.recipe_chosen'];
       return lead !== undefined && resumes.includes(lead.type)
         ? undefined
-        : `${name} answered ${who(event)}`;
+        : `${name} answered${who(event)}`;
     }
     default: {
       const unhandled: never = event.action;
@@ -203,44 +210,44 @@ const commandLine = (state: State, event: Event, lead: Event | undefined): strin
     case 'batch.ordered':
       return event.by === undefined || event.via === undefined
         ? undefined
-        : `${named(event.batchId)} ordered ${who({ by: event.by, via: event.via })}`;
+        : `${named(event.batchId)} ordered${who({ by: event.by })}`;
     case 'batch.recipe_chosen':
       return event.source === 'human'
-        ? `${named(event.batchId)} recipe set to ${event.recipe} ${who(event)}`
+        ? `${named(event.batchId)} recipe set to ${event.recipe}${who(event)}`
         : undefined;
     case 'batch.resumed':
       return resumedLine(named(event.batchId), event, lead);
     case 'batch.approved':
-      return `${named(event.batchId)} plan approved ${who(event)}`;
+      return `${named(event.batchId)} plan approved${who(event)}`;
     case 'order.ranked': {
       const { place } = event;
       const where = place.kind === 'first' ? 'first' : `to position ${place.position}`;
-      return `${ofOrder('ranked', event.order)} ${where} ${who(event)}${after(plain(event.why))}`;
+      return `${ofOrder('ranked', event.order)} ${where}${who(event)}${after(plain(event.why))}`;
     }
     case 'batch.rewound':
-      return `${named(event.batchId)} rewound to ${event.toStepId} ${who(event)}${after(quoted(event.note))}`;
+      return `${named(event.batchId)} rewound to ${event.toStepId}${who(event)}${after(quoted(event.note))}`;
     case 'batch.cancelled':
-      return `${named(event.batchId)} cancelled ${who(event)}`;
+      return `${named(event.batchId)} cancelled${who(event)}`;
     case 'order.approved':
-      return `${named(event.batchId)} changes to its issue approved ${who(event)}`;
+      return `${named(event.batchId)} changes to its issue approved${who(event)}`;
     case 'order.kept':
-      return `${named(event.batchId)} what the scan found in its issue kept as no secret ${who(event)}`;
+      return `${named(event.batchId)} what the scan found in its issue kept as no secret${who(event)}`;
     case 'proof.approved':
-      return `${named(event.batchId)} changes to the source issue of proof ${event.stepId} #${event.attempt} approved ${who(event)}`;
+      return `${named(event.batchId)} changes to the source issue of proof ${event.stepId} #${event.attempt} approved${who(event)}`;
     case 'push.allowed':
-      return `${named(event.batchId)} refused push allowed ${who(event)}${after(plain(event.why))}`;
+      return `${named(event.batchId)} refused push allowed${who(event)}${after(plain(event.why))}`;
     case 'batch.taken_over':
-      return `${named(event.batchId)} taken over from ${event.from} to ${event.to} ${who(event)}`;
+      return `${named(event.batchId)} taken over from ${event.from} to ${event.to}${who(event)}`;
     case 'sub_order.merged':
-      return `${named(event.batchId)} sub-order #${event.issue} recorded as merged ${who(event)}`;
+      return `${named(event.batchId)} sub-order #${event.issue} recorded as merged${who(event)}`;
     case 'sub_order.dropped':
-      return `${named(event.batchId)} sub-order #${event.issue} dropped ${who(event)}${after(plain(event.reason))}`;
+      return `${named(event.batchId)} sub-order #${event.issue} dropped${who(event)}${after(plain(event.reason))}`;
     case 'order.paused':
-      return `${ofOrder('paused', event.order)} ${who(event)}${after(plain(event.why))}`;
+      return `${ofOrder('paused', event.order)}${who(event)}${after(plain(event.why))}`;
     case 'order.continued':
-      return `${ofOrder('continued', event.order)} ${who(event)}`;
+      return `${ofOrder('continued', event.order)}${who(event)}`;
     case 'wind_down.started':
-      return `wind-down started ${who(event)}`;
+      return `wind-down started${who(event)}`;
     // What the engine, serve or a brewer wrote, or what a command's other event already said.
     case 'effect.applied':
     case 'bottle.opened':
