@@ -1,8 +1,8 @@
 // Stocktake: a person's order to take stock of one repository as it stands. A Brewery issue labelled
 // recipe:stocktake names the repository on its first line and, optionally, the lenses to run on a
 // line `lenses: <name>, <name>`. The Stocktakers read the repository at one commit, the sceptic tries
-// to refute each finding, and the engine reports what stands. No branch, no pull request, nothing
-// changed in the repository. A lens step's id is its lens's name, which is how the order's choice
+// to refute each finding, the engine reports what stands, and the walk-through takes the engineer
+// through what stands into a plan. No branch, no pull request, nothing changed in the repository. A lens step's id is its lens's name, which is how the order's choice
 // leaves a lens out. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
@@ -61,6 +61,16 @@
     { "id": "refute", "brewer": "stocktaker-refute", "model": "standard", "effort": "larger" },
     // The engine commits the findings file to the Brewery's foedrum/audits/stocktake and comments the report on
     // the Brewery issue; no brewer, no model.
-    { "id": "report", "action": "writeReport" }
+    { "id": "report", "action": "writeReport" },
+    // The engineer and the walk-through take the open findings one by one into a plan of orders that
+    // waits for its review; no pull request, since the plan's orders are filed as issues a person refines.
+    {
+      "id": "walk-through",
+      "brewer": "stocktake-walkthrough",
+      "model": "strong",
+      "effort": "moderate",
+      "interactive": true,
+      "prompt": "The person in this session takes the stocktake's open findings in {findings} through with you. Greet them, say how many findings are open, then go through them worst first, one by one: explain each in plain words, from the code, and propose fix, fold, leave or a question. Settle each with them, then end with the plan and a decision for every finding as your out doc."
+    }
   ]
 }

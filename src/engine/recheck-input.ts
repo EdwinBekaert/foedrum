@@ -21,6 +21,12 @@ const listed = (lines: readonly string[], leftOut: (count: number) => string): s
   return [...kept, ...(more > 0 ? [leftOut(more)] : [])].join('\n');
 };
 
+/** A finding as one numbered line: the model's text in it never starts a line of its own. */
+export const findingLine = (finding: ReportFinding, number: number): string => {
+  const { severity, file, line, lens, confidence, what, example } = finding;
+  return `${number}. ${severity} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}`;
+};
+
 /**
  * One line per open finding of the last stocktake, numbered from 1 in the order given: the number
  * is how the Stocktakers' and the sceptic's out docs name the finding.
@@ -29,10 +35,7 @@ export const earlierFindingsText = (findings: readonly ReportFinding[]): string 
   findings.length === 0
     ? 'No finding of the last stocktake is still open.'
     : listed(
-        findings.map(
-          ({ severity, file, line, lens, confidence, what, example }, at) =>
-            `${at + 1}. ${severity} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}`,
-        ),
+        findings.map((finding, at) => findingLine(finding, at + 1)),
         (count) =>
           `${count} more open findings, the last ones, are not listed: they stay open, unrechecked.`,
       );

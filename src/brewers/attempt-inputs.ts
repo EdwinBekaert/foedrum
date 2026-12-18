@@ -165,6 +165,12 @@ export interface RecheckInputs {
   changedFiles?: string;
 }
 
+/** The findings a stocktake left open, for its walk-through: the commit it read and them as text. */
+export interface WalkThroughInput {
+  commit: string;
+  findings: string;
+}
+
 /** The test line `foedrum.jsonc` gives an attempt's repository. */
 export interface TestLineInput {
   repo: string;
@@ -264,6 +270,7 @@ export function inputsOf(
   orders?: OrdersInput,
   openPullRequests?: OpenPullRequestsInput,
   recheck?: RecheckInputs,
+  walkThrough?: WalkThroughInput,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -285,6 +292,7 @@ export function inputsOf(
     (from === 'open-pull-requests' && openPullRequests === undefined) ||
     (from === 'earlier-findings' && recheck === undefined) ||
     (from === 'changed-files' && recheck?.changedFiles === undefined) ||
+    (from === 'stocktake-findings' && walkThrough === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -367,6 +375,10 @@ export function inputsOf(
           commit: recheck.head,
         } as const;
         return { name, source, read: { kind: 'text', text: recheck.changedFiles } };
+      }
+      if (from === 'stocktake-findings' && walkThrough !== undefined) {
+        const source = { kind: 'stocktake-findings', commit: walkThrough.commit } as const;
+        return { name, source, read: { kind: 'text', text: walkThrough.findings } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

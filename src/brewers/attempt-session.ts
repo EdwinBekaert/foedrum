@@ -39,7 +39,7 @@ import {
   TastingOutDoc,
   tastingOutDocOf,
 } from '../schemas/out-doc.ts';
-import { PLAN, planOutDocOf } from '../schemas/plan.ts';
+import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
@@ -53,7 +53,8 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
  * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
- * and each rule of it to the Brewery or one of the `repositories`.
+ * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
+ * of the `open` findings it was given.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -63,6 +64,7 @@ export function attemptLimits(
   choices: readonly string[] = [],
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
   repositories: readonly string[] = [],
+  open = 0,
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -86,31 +88,33 @@ export function attemptLimits(
                 ? GaugeOutDoc
                 : name === PLAN
                   ? planOutDocOf(choices)
-                  : name === RECIPE_CHOICE
-                    ? recipeChoiceOutDocOf(choices)
-                    : name === LEARNING_LIST
-                      ? learningListOutDocOf(choices, check, repositories)
-                      : name === INFECTION_VERDICT
-                        ? infectionVerdictOutDoc()
-                        : name === SURVEY
-                          ? SurveyOutDoc
-                          : name === MUTANTS
-                            ? MutantsOutDoc
-                            : name === LAB_TECH
-                              ? LabTechOutDoc
-                              : name === STOCKTAKING
-                                ? StocktakingOutDoc
-                                : name === REFUTATION
-                                  ? RefutationOutDoc
-                                  : name === SANITIZED
-                                    ? SanitizedOutDoc
-                                    : brewer.output.fields === undefined
-                                      ? OutDocFrontmatter
-                                      : declaredOutDoc(brewer.output.fields);
+                  : name === STOCKTAKE_PLAN
+                    ? stocktakePlanOutDocOf(choices, open)
+                    : name === RECIPE_CHOICE
+                      ? recipeChoiceOutDocOf(choices)
+                      : name === LEARNING_LIST
+                        ? learningListOutDocOf(choices, check, repositories)
+                        : name === INFECTION_VERDICT
+                          ? infectionVerdictOutDoc()
+                          : name === SURVEY
+                            ? SurveyOutDoc
+                            : name === MUTANTS
+                              ? MutantsOutDoc
+                              : name === LAB_TECH
+                                ? LabTechOutDoc
+                                : name === STOCKTAKING
+                                  ? StocktakingOutDoc
+                                  : name === REFUTATION
+                                    ? RefutationOutDoc
+                                    : name === SANITIZED
+                                      ? SanitizedOutDoc
+                                      : brewer.output.fields === undefined
+                                        ? OutDocFrontmatter
+                                        : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
-    ...(name === PLAN ? { readableBody: true as const } : {}),
+    ...(name === PLAN || name === STOCKTAKE_PLAN ? { readableBody: true as const } : {}),
     ...(brewer.output.fields === undefined ? {} : { declaresFields: true as const }),
     ...(maxTurns === undefined ? {} : { maxTurns }),
     ...(maxDenials === undefined ? {} : { maxDenials }),
