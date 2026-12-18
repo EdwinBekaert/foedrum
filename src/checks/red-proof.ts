@@ -220,9 +220,11 @@ export function judgeMapped(
   // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
-  // A helper in a code area is code, so only one in no area counts as test support.
+  // A helper in a code area is code, so only one in no area counts as test support, and only one
+  // the batch holds: a new one is code the round wrote.
   const supports = (path: string): boolean =>
     run.round?.corrects === true &&
+    heldKeys.has(keyOf(path, foldCase)) &&
     inSupportFolder(path) &&
     areaOf(modules, path, foldCase) === undefined;
   const updatesOlderTests =
@@ -405,13 +407,20 @@ const nameLiterals = (text: string): string[] =>
 /** A line that opens a test call, with a modifier such as `.only` or `.skip` or none. */
 const TEST_OPENING = /^\s*(?:test|it)(?:\.\w+)?\(/;
 
+/** A line that opens a test call skipped, left to run alone or marked as to do, by modifier or option. */
+const NARROWED_OPENING = /^\s*(?:test|it)(?:\.(?:skip|only|todo)\(|\(.*[{,]\s*(?:skip|todo)\s*:)/;
+
+const countOf = (lines: readonly string[], opening: RegExp): number =>
+  lines.filter((line) => opening.test(line)).length;
+
 /**
- * Whether `file`'s change adds more lines that open a test call than it removes: a kind's run names
- * no test, so this tells a test added to an older file from one edited or renamed there.
+ * Whether `file`'s change adds more lines that open a test call than it removes, or more that skip
+ * or narrow one: a kind's run names no test and passes on a skipped one, so this tells a test added
+ * or switched off in an older file from one edited or renamed there.
  */
 export const declaresMoreTests = ({ added, removed }: DiffFile): boolean =>
-  added.filter((line) => TEST_OPENING.test(line)).length >
-  removed.filter((line) => TEST_OPENING.test(line)).length;
+  countOf(added, TEST_OPENING) > countOf(removed, TEST_OPENING) ||
+  countOf(added, NARROWED_OPENING) > countOf(removed, NARROWED_OPENING);
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
 export const declarations = (text: string, name: string): number =>

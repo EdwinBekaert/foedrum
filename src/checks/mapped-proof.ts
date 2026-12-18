@@ -555,8 +555,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ? undefined
         : {
             ...sentBack,
-            // A kind's run names no test: a round that changed a test file of a kind, even an older
-            // one, is proven by the kind failing, never taken on trust, started on code or not.
+            // A kind's run names no test, so a round that added or changed one is proven by the kind
+            // failing, never taken on trust; only an edit of a held file that `changesKind` lets
+            // through is proven by passing.
             onCode: sentBack.onCode && !changesKind,
             addsTest: changesKind || added.length > 0,
             ...(kills === undefined ? {} : { kills }),
