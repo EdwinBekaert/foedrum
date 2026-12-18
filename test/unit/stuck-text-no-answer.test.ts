@@ -11,6 +11,7 @@ const WITH_ANSWER: StuckReason['kind'][] = [
   'needs_input',
   'order_changed',
   'push_refused',
+  'guest_brief',
   'sanitize',
 ];
 

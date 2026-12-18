@@ -28,6 +28,7 @@ import {
   type Rank,
   type State,
 } from '../engine/fold.ts';
+import { GUEST_BRIEF_QUESTION } from '../engine/guest-brief.ts';
 import { type Handover, handoverLines, handoversOf } from '../engine/handover.ts';
 import {
   intakeQueue,
@@ -790,6 +791,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane.reason.kind === 'order_changed') return [ORDER_CHANGED_QUESTION];
   if (lane.reason.kind === 'proof_changed') return [PROOF_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
+  if (lane.reason.kind === 'guest_brief') return [GUEST_BRIEF_QUESTION];
   if (lane.reason.kind === 'sanitize') {
     return [lane.reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION];
   }

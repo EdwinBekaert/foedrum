@@ -11,6 +11,7 @@ import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { GUEST_BRIEF_QUESTION } from '../../src/engine/guest-brief.ts';
 import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
@@ -49,9 +50,17 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
    * The pull request of acme/web that `author` opened, claimed at its own head and brewed with
    * guest-tasting, served at the isolation level `sandbox` says, with checks that all pass. GitHub's
    * commits and files of it are `commits` and `files`. Serve stops once the batch is stuck, its
-   * Taster is skipped or a brewer is planned; what the checks ran, and the batch, are returned.
+   * Taster is skipped or a brewer is planned; what the checks ran, and the batch, are returned. With
+   * `post`, a person answers post at the stop of the brief, and serve stops once the pull request
+   * has a comment: those comments are returned too.
    */
-  const serve = async (author: string, sandbox: boolean, commits: unknown[], files: unknown[]) => {
+  const serve = async (
+    author: string,
+    sandbox: boolean,
+    commits: unknown[],
+    files: unknown[],
+    post = false,
+  ) => {
     const empty = openSqliteEventStore(':memory:');
     const store: EventStore = { ...empty, close: () => {} };
     f.store = store;
@@ -94,7 +103,16 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
       return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
     };
     const batch = () => state().batches.get(batchId);
-    const done = () => batch()?.lane.kind === 'stuck' || batch()?.skipped?.has('taste') === true;
+    const comments = () => github.comments.get(`acme/web#${number}`) ?? [];
+    const done = () =>
+      post
+        ? comments().length > 0
+        : batch()?.lane.kind === 'stuck' || batch()?.skipped?.has('taste') === true;
+    const atBrief = () => {
+      const lane = batch()?.lane;
+      return lane?.kind === 'stuck' && lane.reason.kind === 'guest_brief';
+    };
+    let answered = false;
     let now = t0.getTime();
     const code = await runServe(
       f.setup,
@@ -104,6 +122,20 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
         clock: () => new Date(now),
         wait: async () => {
           f.calls.push('wait');
+          if (post && !answered && atBrief()) {
+            answered = true;
+            const answer = createCommandLog({ store, recipes: f.setup.recipes }).issue(
+              {
+                kind: 'answer',
+                batchId,
+                by: 'ann',
+                via: 'terminal',
+                answers: [{ q: GUEST_BRIEF_QUESTION, answer: 'post' }],
+              },
+              t0,
+            );
+            assert.equal(answer.kind, 'accepted', JSON.stringify(answer));
+          }
           now += 5000;
           await new Promise((resolve) => setTimeout(resolve, 1));
           if (done() || f.calls.length > 200) f.controller.abort();
@@ -111,7 +143,7 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
       }),
     );
     assert.equal(code, 0);
-    return { batch: batch(), ran };
+    return { batch: batch(), ran, comments: comments() };
   };
 
   const commit = (committer: string) => ({
@@ -133,6 +165,24 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
     assert.ok(ran.length > 0, f.lines.join('\n'));
     assert.equal(batch?.skipped?.has('taste'), true, f.lines.join('\n'));
     assert.doesNotMatch(f.lines.join('\n'), /taste #1 failed/);
+  });
+
+  it('ends the batch of a Dependabot bump at its brief, and comments it once on the pull request when a person answers post', {
+    skip: sandboxed,
+  }, async () => {
+    // The lock file is no change a person reads, so the brief counts the manifest's four lines.
+    const changed = [
+      { filename: 'package.json', additions: 3, deletions: 1 },
+      { filename: 'package-lock.json', additions: 40, deletions: 30 },
+    ];
+    const { comments } = await serve(DEPENDABOT, true, [commit(WEB_FLOW)], changed, true);
+    assert.equal(comments.length, 1, f.lines.join('\n'));
+    const [comment] = comments;
+    assert.match(
+      comment?.body ?? '',
+      /\*\*Read first:\*\* package\.json · effort 1 of 5 \(4 changed lines in 1 file\)\./,
+    );
+    assert.ok(comment?.body.includes('Bump'), comment?.body);
   });
 
   // The fixture's git cannot plan a Taster's attempt, so it ends failed: it was started, not skipped.

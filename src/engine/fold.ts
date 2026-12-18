@@ -2483,6 +2483,7 @@ const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'sanitize',
   'proof_changed',
   'waiting_for_session',
+  'guest_brief',
 ]);
 
 const stepOfReason = (reason: StuckReason): string | undefined =>
