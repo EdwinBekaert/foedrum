@@ -608,7 +608,7 @@ describe('foedrum: commands that change state', () => {
       waiting();
       assert.deepStrictEqual(
         await run(['approve', '27'], { user: () => 'grace', surface: 'plugin' }),
-        ok('#27 on tap\n'),
+        ok('#27 on tap: plan approved\n'),
       );
       assert.deepStrictEqual(appended(2), [
         eventBuilders['batch.approved']({

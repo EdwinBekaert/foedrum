@@ -119,7 +119,7 @@ describe('runServe', () => {
               'removed batch folder 12-1',
             ],
             kept: [
-              'kept branch foedrum/12-1/brew/2: it holds the task tree of batch 12-1, whose pull request is open (ADR 0219)',
+              'kept branch foedrum/12-1/brew/2: it holds the task tree of batch 12-1, whose pull request is open',
             ],
             failed: [],
           }),

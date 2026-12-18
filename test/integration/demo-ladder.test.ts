@@ -155,7 +155,7 @@ describe('npm run demo -- ladder', () => {
         /`plan #1` ✅ → `coverage #1` ✅ → `sizing #1` ✅ → `naive-reader #1` ✅/,
         /\| `bump`:\s.* \| `ladder` \| `greet` \(release\) \| yes \|/,
       ],
-      approve: [/\$ foedrum approve 1\n +#1 on tap(?:\n|$)/],
+      approve: [/\$ foedrum approve 1\n +#1 on tap: plan approved(?:\n|$)/],
       'sub-issues': [
         /sub-issue #3 of #1: .*\n +labels: foedrum:sub-order, recipe:ladder\n +blocked by: #2\n/,
       ],

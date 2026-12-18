@@ -206,7 +206,7 @@ describe('agreed: a survey check that disagrees with the map the survey proposed
     };
     const { ending } = agreed(sentBack(), ref, worktree, survey, many);
     assert.equal(
-      ending.kind === 'failed' ? ending.reason.includes(': a, b and 3 more (') : null,
+      ending.kind === 'failed' ? ending.reason.endsWith(': a, b and 3 more') : null,
       true,
     );
   });

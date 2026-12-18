@@ -539,7 +539,7 @@ describe('cleanedLine', () => {
           'removed attempt settings foedrum-1156',
         ],
         [
-          'kept branch foedrum/foedrum-1156/brew/20: it holds the task tree of batch foedrum-1156, whose pull request is open (ADR 0219)',
+          'kept branch foedrum/foedrum-1156/brew/20: it holds the task tree of batch foedrum-1156, whose pull request is open',
         ],
       ),
       state,
