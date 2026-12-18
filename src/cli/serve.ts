@@ -580,33 +580,23 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // for the next pause to write again: it never retries, so it neither outlasts `runs` nor says the
     // busy line the loop's own writes say.
     const timer = shell.timer;
-    beating =
+    const beside = (ms: number, work: () => void): Promise<void> | undefined =>
       timer === undefined
         ? undefined
         : (async () => {
             while (!runs.aborted) {
-              await timer(HEARTBEAT_MS, runs);
+              await timer(ms, runs);
               if (runs.aborted) continue;
               try {
-                store.withTransaction((tx) => tx.putServeSeen(clock()));
+                work();
               } catch {}
             }
           })();
+    beating = beside(HEARTBEAT_MS, () => store.withTransaction((tx) => tx.putServeSeen(clock())));
     // Also beside the loop: a command typed while a poll or a tick runs is said within a few
     // seconds, not at the end of the pass. A read that fails leaves the cursor where it was: the
     // next read, this one's or the pass's, says what it missed.
-    typing =
-      timer === undefined
-        ? undefined
-        : (async () => {
-            while (!runs.aborted) {
-              await timer(COMMAND_LINES_MS, runs);
-              if (runs.aborted) continue;
-              try {
-                sayTyped();
-              } catch {}
-            }
-          })();
+    typing = beside(COMMAND_LINES_MS, sayTyped);
     merged =
       shell.mergedTree === undefined
         ? undefined
