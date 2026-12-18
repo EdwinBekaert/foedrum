@@ -56,17 +56,17 @@ describe('runServe: the live line of a batch keeps its attempt while the driver 
     return screen.frames();
   };
   const lineOf = (frame: readonly string[], number: number): string | undefined =>
-    frame.find((line) => line.slice(2).startsWith(`#${number} brewed `));
+    frame.find((line) => line.slice(2).startsWith(`#${number} `));
 
   it('says that the pull request opens on the line of the batch it opens for, and its attempt on the other', async () => {
     const frames = await served();
     const opening = frames.filter((frame) =>
-      /\/ opening the pull request$/.test(lineOf(frame, 12) ?? ''),
+      / opening the pull request$/.test(lineOf(frame, 12) ?? ''),
     );
     assert.ok(opening.length > 0, f.lines.join('\n'));
     for (const frame of opening) {
       const other = lineOf(frame, 13) ?? '';
-      assert.match(other, /^\S #13 brewed .* \/ brew #1 \//, frame.join('\n'));
+      assert.match(other, /^\S #13 .* brew #1 /, frame.join('\n'));
       assert.doesNotMatch(other, /opening the pull request/);
     }
   });
@@ -79,7 +79,7 @@ describe('runServe: the live line of a batch keeps its attempt while the driver 
     );
     const drawn = frames.map((frame) => lineOf(frame, 13) ?? '');
     assert.ok(
-      drawn.some((line) => / \/ brew #1 \//.test(line)),
+      drawn.some((line) => / brew #1 /.test(line)),
       drawn.join('\n'),
     );
     assert.deepStrictEqual(

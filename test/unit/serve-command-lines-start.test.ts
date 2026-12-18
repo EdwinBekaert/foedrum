@@ -34,8 +34,8 @@ describe('runServe at its start', () => {
     );
     assert.equal(code, 0, f.lines.join('\n'));
     assert.deepStrictEqual(
-      f.lines.filter((line) => / by [a-z]+ via [a-z]+\b/.test(line)),
-      ['foedrum serve: paused all by ada via terminal: during the fetch'],
+      f.lines.filter((line) => line.startsWith('foedrum serve: paused ')),
+      ['foedrum serve: paused all: during the fetch'],
       f.lines.join('\n'),
     );
   });

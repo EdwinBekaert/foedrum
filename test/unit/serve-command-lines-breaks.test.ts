@@ -29,7 +29,7 @@ describe("a command line's note", () => {
   it('comes out with an escape character shown as an escape', () => {
     assert.equal(
       printed(`clear${String.fromCharCode(0x1b)}[2J`),
-      '#12 rewound to gauge by ada via terminal: "clear\\u001b[2J"',
+      '#12 rewound to gauge: "clear\\u001b[2J"',
     );
   });
 
@@ -40,21 +40,28 @@ describe("a command line's note", () => {
     for (const char of [lineSeparator, paragraphSeparator, '\r', '\n']) {
       assert.ok(!line.includes(char), JSON.stringify(line));
     }
-    assert.equal(line, '#12 rewound to gauge by ada via terminal: "first second third"');
+    assert.equal(line, '#12 rewound to gauge: "first second third"');
   });
 });
 
-describe("a command line's by (ADR 1873)", () => {
-  it('shows a by that names who typed the command for the user, with no other change', () => {
+describe("a command line's by (#1908)", () => {
+  it('ends with by and the name a command typed with --as gives, and neither the user nor the surface', () => {
     const lines = commandLines(state, [
       eventBuilders['batch.rewound']({
         batchId: '12-1',
         toStepId: 'green',
-        by: 'edwin as foedrum-consultant',
+        by: 'ada as foedrum-consultant',
+        via: 'plugin',
       }),
     ]);
-    assert.deepStrictEqual(lines, [
-      '#12 rewound to green by edwin as foedrum-consultant via terminal',
+    assert.deepStrictEqual(lines, ['#12 rewound to green by foedrum-consultant']);
+  });
+
+  it('ends with no name when the command was typed without --as', () => {
+    const lines = commandLines(state, [
+      eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'green', by: 'ada' }),
+      eventBuilders['order.continued']({ by: 'ada', via: 'terminal' }),
     ]);
+    assert.deepStrictEqual(lines, ['#12 rewound to green', 'continued all']);
   });
 });
