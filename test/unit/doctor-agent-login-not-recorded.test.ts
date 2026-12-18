@@ -10,8 +10,7 @@ import { agentsFile } from '../helpers/models.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
 
 const at = new Date('2026-11-30T12:00:00.000Z');
-const bare =
-  'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below, ADR 1597)';
+const bare = 'Agent: claude_sub (every brewer step runs on it; its tasted list is the one below)';
 
 const agentLineOf = (apiKeySource: string | undefined): string => {
   // Built apart from the helper's own fields: a run whose report holds a source, or none.

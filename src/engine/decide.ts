@@ -2339,11 +2339,11 @@ function answerFindings(
   }
   if (wordProblems.length > 0) {
     throw new Refusal(
-      `${wordProblems.join('; ')}: a word goes with a finding marked fix, once, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER} (ADR 0837)`,
+      `${wordProblems.join('; ')}: a word goes with a finding marked fix, once, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
     );
   }
   if (note !== undefined && !/\S/.test(note)) {
-    throw new Refusal('answer --note takes text: the note is blank (ADR 0469)');
+    throw new Refusal('answer --note takes text: the note is blank');
   }
   if (note !== undefined && fix.length === 0) {
     throw new Refusal(
@@ -2672,7 +2672,7 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   const batch = draft.batch(batchId);
   stuckLane(batch, 'rewind');
   if (note !== undefined && !/\S/.test(note)) {
-    throw new Refusal('rewind --note takes text: the note is blank (ADR 0470)');
+    throw new Refusal('rewind --note takes text: the note is blank');
   }
   // A step of an earlier recipe: the current one could not tell its deadline or what follows it.
   if (batch.recipe !== undefined && !recipeOf(draft, batch).has(toStepId)) {
@@ -2681,7 +2681,7 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   // No attempt runs a group: the batch rewinds to one of its children.
   if (batch.recipe !== undefined && recipeOf(draft, batch).children(toStepId) !== undefined) {
     throw new Refusal(
-      `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again (ADR 0168)`,
+      `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again`,
     );
   }
   const recipe = recipeOf(draft, batch);
@@ -2689,13 +2689,13 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   const proved = listProvedBy(recipe, toStepId);
   if (proved !== undefined) {
     throw new Refusal(
-      `step ${toStepId} proves the list of step ${proved}: rewind to ${proved}, which asks the list again (ADR 1192e)`,
+      `step ${toStepId} proves the list of step ${proved}: rewind to ${proved}, which asks the list again`,
     );
   }
   // A check step or an action has no brewer to give a note to.
   if (note !== undefined && (recipe.check(toStepId) || recipe.action(toStepId) !== undefined)) {
     throw new Refusal(
-      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
+      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it`,
     );
   }
   draft.push({

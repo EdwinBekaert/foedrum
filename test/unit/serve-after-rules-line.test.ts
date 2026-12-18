@@ -10,7 +10,7 @@ import { serveFixture } from '../helpers/serve-fixture.ts';
 describe('runServe: the afterRules of a repository', () => {
   const f = serveFixture();
   const outside =
-    "foedrum serve: acme/web's afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access (ADR 1190f)";
+    "foedrum serve: acme/web's afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access";
 
   /** The fixture's setup with `afterRules` on its repository. */
   const withAfterRules = (): ServeSetup => {

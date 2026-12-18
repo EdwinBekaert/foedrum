@@ -33,7 +33,7 @@ const context: Context = {
 const by = { by: 'ada', via: 'terminal' } as const;
 const step = { batchId: 'b1', stepId: 'open-pull-request', attempt: 1 } as const;
 const summary =
-  'the push of batch b1 stopped before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079): ' +
+  'the push of batch b1 stopped before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read: ' +
   `commit ${tip}, AWS access key id in notes/aws.txt; and 11 more`;
 
 /** Batch b1 brewing ale, its openPullRequest step's attempt started. */
@@ -166,7 +166,7 @@ describe('a refused push, as people see it (ADR 0418)', () => {
     const text = renderStatus(batch);
     assert.ok(
       text.includes(
-        '🔔 **Waiting for you**: answer a question: `open-pull-request`: the push of `cccccccc` was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079)\n' +
+        '🔔 **Waiting for you**: answer a question: `open-pull-request`: the push of `cccccccc` was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read\n' +
           lines.map((line) => `- ${line}`).join('\n'),
       ),
       text,

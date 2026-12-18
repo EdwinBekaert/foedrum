@@ -291,7 +291,7 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
     ]);
     assert.equal(
       reasonOf(ending),
-      'the out doc plan.md is invalid: its body does not hold assumptions[1] as a list item, as written (ADR 0275)',
+      'the out doc plan.md is invalid: its body does not hold assumptions[1] as a list item, as written',
     );
   });
 
@@ -299,7 +299,7 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
     const ending = written('Notes.\n\n- Port 8080 is free.\n');
     assert.equal(
       reasonOf(ending),
-      'the out doc plan.md is invalid: its body does not hold its summary as written (ADR 0275)',
+      'the out doc plan.md is invalid: its body does not hold its summary as written',
     );
   });
 

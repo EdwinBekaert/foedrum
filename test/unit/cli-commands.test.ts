@@ -584,10 +584,7 @@ describe('foedrum: commands that change state', () => {
 
   describe('cancel', () => {
     it('cancels a batch in any lane but the terminal ones', async () => {
-      assert.deepStrictEqual(
-        await run(['cancel', '23']),
-        ok('#23 cancelled: by ada via terminal\n'),
-      );
+      assert.deepStrictEqual(await run(['cancel', '23']), ok('#23 cancelled\n'));
       assert.deepStrictEqual(appended(1), [
         eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
@@ -611,7 +608,7 @@ describe('foedrum: commands that change state', () => {
       waiting();
       assert.deepStrictEqual(
         await run(['approve', '27'], { user: () => 'grace', surface: 'plugin' }),
-        ok('#27 on tap: plan approved by grace via plugin\n'),
+        ok('#27 on tap: plan approved\n'),
       );
       assert.deepStrictEqual(appended(2), [
         eventBuilders['batch.approved']({
@@ -816,7 +813,7 @@ describe('foedrum: commands that change state', () => {
         /order\.paused +\{"order":\{"issue":23\},"by":"ada","via":"terminal","why":"lunch"\}/,
       );
       assert.doesNotMatch(replay, /"issue":21/);
-      assert.match(replay, / {2}paused {2}by ada via terminal: lunch\n/);
+      assert.match(replay, / {2}paused {2}by ada: lunch\n/);
       await run(['continue', '23']);
       const after = (await run(['replay', '23'])).stdout;
       assert.match(after, /order\.continued/);
@@ -1275,11 +1272,11 @@ describe('foedrum: commands that change state', () => {
 
     it('shows a stopped batch in stuck, status and replay, with who and why', async () => {
       await run(['stop', '23', '--why', 'lunch'], { surface: 'plugin' });
-      const said = /stopped at plan by ada via plugin: lunch/;
+      const said = /stopped at plan: lunch/;
       const { stdout: stuck } = await run(['stuck']);
       assert.match(stuck, /^23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\)$/m);
       const { happened, options } = partsOf(blockOf(stuck, '23-1'));
-      assert.match(happened ?? '', /at plan[^\n]*via plugin: lunch/);
+      assert.match(happened ?? '', /at plan: lunch/);
       assert.deepStrictEqual(
         options.map((line) => line.split(' ').slice(0, 3).join(' ')),
         [
@@ -1292,9 +1289,21 @@ describe('foedrum: commands that change state', () => {
       );
       assert.match(
         (await run(['status'])).stdout,
-        /23-1 +#23 +waiting for you +stopped by ada \(retry or cancel\): [^\n]*at plan[^\n]*via plugin: lunch[^\n]* \(foedrum stuck\)\n/,
+        /23-1 +#23 +waiting for you +stopped by ada \(retry or cancel\): [^\n]*at plan: lunch[^\n]* \(foedrum stuck\)\n/,
       );
       assert.match((await run(['replay', '23'])).stdout, said);
+    });
+
+    it('names the agent only in the line of a stopped batch typed with --as: no person and no surface', async () => {
+      await run(['stop', '23', '--why', 'lunch', '--as', 'foedrum-consultant'], {
+        surface: 'plugin',
+      });
+      const { stdout: stuck } = await run(['stuck']);
+      assert.match(
+        partsOf(blockOf(stuck, '23-1')).happened ?? '',
+        /stopped at plan by foedrum-consultant: lunch/,
+      );
+      assert.doesNotMatch(stuck, /\bvia\b/);
     });
 
     it('is continued by retry, from the step it stopped', async () => {
@@ -1326,17 +1335,14 @@ describe('foedrum: commands that change state', () => {
       );
       assert.match(
         (await run(['stuck'])).stdout,
-        /23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\)\n(?:.*\n)*? {2}what happened: [^\n]*at plan[^\n]*via terminal/,
+        /23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\)\n(?:.*\n)*? {2}what happened: [^\n]*at plan\n/,
       );
     });
   });
 
   describe('--via (ADR 0125)', () => {
     it('records the plugin as the surface of a command the plugin runs', async () => {
-      assert.deepStrictEqual(
-        await run(['cancel', '23', '--via', 'plugin']),
-        ok('#23 cancelled: by ada via plugin\n'),
-      );
+      assert.deepStrictEqual(await run(['cancel', '23', '--via', 'plugin']), ok('#23 cancelled\n'));
       assert.deepStrictEqual(appended(1), [
         eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
@@ -1412,7 +1418,7 @@ describe('foedrum: commands that change state', () => {
     it('records by as the user and the name, on the line and in the event', async () => {
       assert.deepStrictEqual(
         await run(['cancel', '23', '--as', consultant]),
-        ok(`#23 cancelled: by ada as ${consultant} via terminal\n`),
+        ok(`#23 cancelled: by ${consultant}\n`),
       );
       assert.deepStrictEqual(appended(1), [
         eventBuilders['batch.cancelled']({
@@ -1427,8 +1433,15 @@ describe('foedrum: commands that change state', () => {
     it('takes --as=<name> beside --via, each changing only its own half', async () => {
       assert.deepStrictEqual(
         await run(['cancel', '23', `--as=${consultant}`, '--via', 'plugin']),
-        ok(`#23 cancelled: by ada as ${consultant} via plugin\n`),
+        ok(`#23 cancelled: by ${consultant}\n`),
       );
+    });
+
+    it('names the agent only in the reply of a cancel: no person and no surface', async () => {
+      const reply = await run(['cancel', '23', '--as', consultant, '--via', 'plugin']);
+      assert.equal(reply.exitCode, 0);
+      assert.equal(reply.stdout, '#23 cancelled: by foedrum-consultant\n');
+      assert.doesNotMatch(reply.stdout, /\bada\b|\bvia\b|terminal|plugin/);
     });
 
     it('records the name on an answer, and leaves the answers as they were typed', async () => {
@@ -1467,7 +1480,7 @@ describe('foedrum: commands that change state', () => {
     it('takes letters of either case, digits, -, _ and .', async () => {
       assert.deepStrictEqual(
         await run(['cancel', '23', '--as', 'Night-Shift_2.0']),
-        ok('#23 cancelled: by ada as Night-Shift_2.0 via terminal\n'),
+        ok('#23 cancelled: by Night-Shift_2.0\n'),
       );
     });
 
@@ -1475,7 +1488,7 @@ describe('foedrum: commands that change state', () => {
       const name = 'a'.repeat(40);
       assert.deepStrictEqual(
         await run(['cancel', '23', '--as', name]),
-        ok(`#23 cancelled: by ada as ${name} via terminal\n`),
+        ok(`#23 cancelled: by ${name}\n`),
       );
     });
 
@@ -1516,10 +1529,7 @@ describe('foedrum: commands that change state', () => {
     });
 
     it('records by as the user alone without --as', async () => {
-      assert.deepStrictEqual(
-        await run(['cancel', '23']),
-        ok('#23 cancelled: by ada via terminal\n'),
-      );
+      assert.deepStrictEqual(await run(['cancel', '23']), ok('#23 cancelled\n'));
       assert.deepStrictEqual(appended(1), [
         eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
@@ -2172,7 +2182,7 @@ describe('foedrum: commands that change state', () => {
   describe("the Brewery's own files, checked before recipe and order record anything (#1174)", () => {
     const problems = [
       'models.jsonc: not valid JSON',
-      'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
+      'foedrum.jsonc: list the GitHub users who may order work under "users"',
     ];
     const broken = { setupProblems: async () => problems };
     const refusedWithEach = (command: string): CliResult => ({
@@ -2227,10 +2237,7 @@ describe('foedrum: commands that change state', () => {
         await run(['retry', '22'], looksAtNothing),
         ok('#22 brewing: plan #2 scheduled\n'),
       );
-      assert.deepStrictEqual(
-        await run(['cancel', '23'], looksAtNothing),
-        ok('#23 cancelled: by ada via terminal\n'),
-      );
+      assert.deepStrictEqual(await run(['cancel', '23'], looksAtNothing), ok('#23 cancelled\n'));
     });
   });
 
@@ -3331,7 +3338,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       const before = lastId();
       const problems = [
         'models.jsonc: not valid JSON',
-        'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
+        'foedrum.jsonc: list the GitHub users who may order work under "users"',
       ];
       const setupProblems = async () => problems;
       const applyEffects = async () => assert.fail('nothing was chosen');
@@ -3385,7 +3392,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       const { brewery: _, ...nameless } = config;
       assert.deepStrictEqual(
         await run(['order', 'web#7'], { config: () => nameless }),
-        refused('foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>" (ADR 0063)'),
+        refused('foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>"'),
       );
     });
 

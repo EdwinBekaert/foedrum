@@ -216,7 +216,7 @@ describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 041
         clone: '/work/clone.git',
         own,
         branch: 'foedrum/12-1/implement/1',
-        message: 'Refresh the lockfiles after the release bump (ADR 0412)',
+        message: 'Refresh the lockfiles after the release bump',
         files: ['web/package-lock.json'],
       },
     ]);
@@ -244,7 +244,7 @@ describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 041
       opened.map(({ message, files }) => ({ message, files })),
       [
         {
-          message: 'Refresh the lockfiles after the release bump (ADR 0412)',
+          message: 'Refresh the lockfiles after the release bump',
           files: ['Cargo.lock'],
         },
       ],

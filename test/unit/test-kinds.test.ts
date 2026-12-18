@@ -120,12 +120,12 @@ describe('planKinds: the runs of the kinds a change added test files of (ADR 043
       planKinds([api, web], { integration: commands.integration }, 'linux', [], false),
       {
         blocked:
-          'the test map lists the test kind "e2e", and checks.kinds of foedrum.jsonc gives it no command (ADR 0430)',
+          'the test map lists the test kind "e2e", and checks.kinds of foedrum.jsonc gives it no command',
       },
     );
     assert.deepEqual(planKinds([api], commands, 'linux', [], false), {
       blocked:
-        'checks.kinds of foedrum.jsonc gives a command to the test kind "e2e", which no module of the test map lists (ADR 0430)',
+        'checks.kinds of foedrum.jsonc gives a command to the test kind "e2e", which no module of the test map lists',
     });
   });
 
@@ -159,7 +159,7 @@ describe('planKinds: the runs of the kinds a change added test files of (ADR 043
       );
     const expected = {
       blocked:
-        'the test map lists the test kind "integration" with two coverage entries, and its one command writes one report (ADR 0430)',
+        'the test map lists the test kind "integration" with two coverage entries, and its one command writes one report',
     };
     assert.deepEqual(plan({ format: 'lcov', path: 'b.lcov' }), expected);
     assert.deepEqual(plan({ format: 'cobertura', path: 'a.lcov' }), expected);

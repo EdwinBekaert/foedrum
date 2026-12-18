@@ -78,7 +78,7 @@
         "-p",
         "efcd33cb4ed8fb379a5b7e24de058e8ec1b7de7c",
         "-m",
-        "The merged tree the checks read (ADR 0203)"
+        "The merged tree the checks read"
       ],
       "code": 0,
       "stdout": "487d08005eb48ea8b86ad431c0be2d3d2a45d90a\n",

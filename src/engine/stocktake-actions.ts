@@ -187,7 +187,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
         return {
           kind: 'blocked',
           blockerKind: 'environment',
-          summary: `the push to ${AUDITS_BRANCH} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read (ADR 0079): ${list}`,
+          summary: `the push to ${AUDITS_BRANCH} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read: ${list}`,
         };
       }
       if (answer?.rejected !== undefined) {

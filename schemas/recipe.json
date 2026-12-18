@@ -16,7 +16,7 @@
         "mash",
         "brew"
       ],
-      "description": "mash: chooses a recipe or makes a plan, and builds nothing; brew: builds. A sub-order runs a brew recipe (ADR 0365)"
+      "description": "mash: chooses a recipe or makes a plan, and builds nothing; brew: builds. A sub-order runs a brew recipe"
     },
     "description": {
       "type": "string",
@@ -71,7 +71,7 @@
         "bestUsed"
       ],
       "additionalProperties": false,
-      "description": "What a model choosing a recipe reads beside its description; required for every recipe offered as a choice, each one line of at most 300 characters (ADR 0375)"
+      "description": "What a model choosing a recipe reads beside its description; required for every recipe offered as a choice, each one line of at most 300 characters"
     },
     "match": {
       "not": {}
@@ -80,7 +80,7 @@
       "not": {}
     },
     "testFirst": {
-      "description": "Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off (ADR 0017)",
+      "description": "Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off",
       "type": "boolean"
     },
     "guest": {
@@ -88,7 +88,7 @@
       "type": "boolean"
     },
     "concurrency": {
-      "description": "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default (ADR 0217)",
+      "description": "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default",
       "type": "integer",
       "minimum": 1,
       "maximum": 20
@@ -129,12 +129,12 @@
               "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "lens": {
-              "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker (ADR 0143, ADR 0161)",
+              "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker",
               "type": "string",
               "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
             },
             "lenses": {
-              "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens (ADR 0220)",
+              "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens",
               "minItems": 2,
               "type": "array",
               "items": {
@@ -143,7 +143,7 @@
               }
             },
             "blocking": {
-              "description": "Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict",
+              "description": "Taster: a changes verdict blocks the step; Brett: surviving mutants block the verdict",
               "type": "boolean"
             },
             "onBlocked": {
@@ -175,12 +175,12 @@
               "additionalProperties": false
             },
             "onlyWhenSent": {
-              "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+              "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order",
               "type": "boolean",
               "const": true
             },
             "onFindings": {
-              "description": "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
+              "description": "A Taster's step on its own: where its findings send the batch back, and how often",
               "type": "object",
               "properties": {
                 "goto": {
@@ -200,7 +200,7 @@
               "additionalProperties": false
             },
             "everyRound": {
-              "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
+              "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
               "type": "boolean"
             },
             "deadline": {
@@ -209,7 +209,7 @@
               "pattern": "^[1-9][0-9]*[smhd]$"
             },
             "model": {
-              "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)",
+              "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",
               "type": "string",
               "enum": [
                 "light",
@@ -219,7 +219,7 @@
               ]
             },
             "effort": {
-              "description": "Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)",
+              "description": "Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",
               "type": "string",
               "enum": [
                 "small",
@@ -229,25 +229,25 @@
               ]
             },
             "interactive": {
-              "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt (ADR 0222)",
+              "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt",
               "type": "boolean",
               "const": true
             },
             "prompt": {
-              "description": "An interactive step's first message to its session (ADR 0222)",
+              "description": "An interactive step's first message to its session",
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
             },
             "chosenBy": {
-              "description": "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step (ADR 0286)",
+              "description": "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step",
               "type": "string",
               "enum": [
                 "lauter"
               ]
             },
             "chooses": {
-              "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there (ADR 0232, ADR 0908a, ADR 1730)",
+              "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there",
               "type": "string",
               "enum": [
                 "recipe",
@@ -424,7 +424,7 @@
               "const": "pass"
             },
             "of": {
-              "description": "The survey whose test map this check reads against one run: a step whose brewer answers with the out doc schema \"survey\" (ADR 0298)",
+              "description": "The survey whose test map this check reads against one run: a step whose brewer answers with the out doc schema \"survey\"",
               "type": "string",
               "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
             },
@@ -453,7 +453,7 @@
               "additionalProperties": false
             },
             "onConflict": {
-              "description": "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds (ADR 1402)",
+              "description": "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds",
               "type": "object",
               "properties": {
                 "goto": {
@@ -617,12 +617,12 @@
                     "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
                   },
                   "lens": {
-                    "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker (ADR 0143, ADR 0161)",
+                    "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker",
                     "type": "string",
                     "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                   },
                   "lenses": {
-                    "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens (ADR 0220)",
+                    "description": "Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens",
                     "minItems": 2,
                     "type": "array",
                     "items": {
@@ -631,7 +631,7 @@
                     }
                   },
                   "blocking": {
-                    "description": "Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict",
+                    "description": "Taster: a changes verdict blocks the step; Brett: surviving mutants block the verdict",
                     "type": "boolean"
                   },
                   "onBlocked": {
@@ -663,12 +663,12 @@
                     "additionalProperties": false
                   },
                   "onlyWhenSent": {
-                    "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+                    "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order",
                     "type": "boolean",
                     "const": true
                   },
                   "onFindings": {
-                    "description": "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
+                    "description": "A Taster's step on its own: where its findings send the batch back, and how often",
                     "type": "object",
                     "properties": {
                       "goto": {
@@ -688,7 +688,7 @@
                     "additionalProperties": false
                   },
                   "everyRound": {
-                    "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
+                    "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
                     "type": "boolean"
                   },
                   "deadline": {
@@ -697,7 +697,7 @@
                     "pattern": "^[1-9][0-9]*[smhd]$"
                   },
                   "model": {
-                    "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)",
+                    "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",
                     "type": "string",
                     "enum": [
                       "light",
@@ -707,7 +707,7 @@
                     ]
                   },
                   "effort": {
-                    "description": "Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)",
+                    "description": "Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",
                     "type": "string",
                     "enum": [
                       "small",
@@ -717,25 +717,25 @@
                     ]
                   },
                   "interactive": {
-                    "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt (ADR 0222)",
+                    "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt",
                     "type": "boolean",
                     "const": true
                   },
                   "prompt": {
-                    "description": "An interactive step's first message to its session (ADR 0222)",
+                    "description": "An interactive step's first message to its session",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4096
                   },
                   "chosenBy": {
-                    "description": "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step (ADR 0286)",
+                    "description": "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step",
                     "type": "string",
                     "enum": [
                       "lauter"
                     ]
                   },
                   "chooses": {
-                    "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there (ADR 0232, ADR 0908a, ADR 1730)",
+                    "description": "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there",
                     "type": "string",
                     "enum": [
                       "recipe",
@@ -752,7 +752,7 @@
               "description": "Brewers that run side by side"
             },
             "onFindings": {
-              "description": "Where its Tasters' findings send the batch back once every child ended, and how often, the rounds shared by its children (ADR 0354)",
+              "description": "Where its Tasters' findings send the batch back once every child ended, and how often, the rounds shared by its children",
               "type": "object",
               "properties": {
                 "goto": {
@@ -886,7 +886,7 @@
               ]
             },
             "olderThan": {
-              "description": "deleteArchives and deleteTemporary only: how old what the step deletes is (ADR 0383)",
+              "description": "deleteArchives and deleteTemporary only: how old what the step deletes is",
               "type": "string",
               "pattern": "^[1-9][0-9]*[smhd]$"
             },
@@ -896,7 +896,7 @@
               "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "onPullRequestFail": {
-              "description": "openPullRequest only: where a failing check on the open pull request sends the batch, and how often (ADR 0219)",
+              "description": "openPullRequest only: where a failing check on the open pull request sends the batch, and how often",
               "type": "object",
               "properties": {
                 "goto": {
@@ -916,7 +916,7 @@
               "additionalProperties": false
             },
             "onConflict": {
-              "description": "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds (ADR 1402)",
+              "description": "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds",
               "type": "object",
               "properties": {
                 "goto": {
@@ -995,7 +995,7 @@
             "prove": {
               "type": "string",
               "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$",
-              "description": "The earlier step that chooses proposals: each rule of its list is proved before the list is asked (ADR 1192e)"
+              "description": "The earlier step that chooses proposals: each rule of its list is proved before the list is asked"
             },
             "when": {
               "description": "Run the step only when this expression is true",
