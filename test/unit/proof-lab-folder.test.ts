@@ -1,4 +1,4 @@
-// The Lab tech's folder in its worktree (ADR 1879) is cleared whatever way the attempt ends, so that
+// The Lab tech's folder in its worktree is cleared whatever way the attempt ends, so that
 // worktree cleanup finds nothing untracked to keep. Played on a fake runner, a fake git and folders
 // in the checkout: no git starts.
 

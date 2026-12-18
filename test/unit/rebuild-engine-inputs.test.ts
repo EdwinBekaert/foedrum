@@ -1,5 +1,5 @@
 // A past attempt's inputs the engine adds to its brewer's list, made again (`rebuildInputs` of
-// createAttemptPlans, ADR 1797b): the change of a Taster of a diff, of Brett and of the two Finers,
+// createAttemptPlans): the change of a Taster of a diff, of Brett and of the two Finers,
 // the change since the round before and the findings of the rounds before of a Taster, and the plan
 // a Taster of a plan reviewed. Each test plans a fresh attempt, records the digests it read, lets
 // the batch move on, and rebuilds the attempt in plans of its own, as a driver that started since

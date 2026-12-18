@@ -1,4 +1,4 @@
-// A `batch.stuck` stores no fingerprint (ADR 1308a): the fold works it out from the stored reason,
+// A `batch.stuck` stores no fingerprint: the fold works it out from the stored reason,
 // so a stop recorded before fingerprints existed loads as it is, and the strict schema refuses one
 // that carries a `fingerprint`.
 

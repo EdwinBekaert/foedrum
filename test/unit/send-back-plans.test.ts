@@ -1,4 +1,4 @@
-// The checks before a brewer's end in an attempt's plan (ADR 0381): the default Cellarman and Finer
+// The checks before a brewer's end in an attempt's plan: the default Cellarman and Finer
 // ask for them, the plan holds the repository's checks, the red step's test files through the
 // test map, the attempt's deadline and the checks' environment, and no other brewer's plan holds
 // them. A fake git and test map, and the defaults as they ship.

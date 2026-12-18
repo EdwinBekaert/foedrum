@@ -1,5 +1,5 @@
 // What the summary of a Brett attempt after a Taster's round says of a verdict it dropped because the
-// round deleted the whole file the verdict was on (ADR 0488). A fake git, no test run.
+// round deleted the whole file the verdict was on. A fake git, no test run.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

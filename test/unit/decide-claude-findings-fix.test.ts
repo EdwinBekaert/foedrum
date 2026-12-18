@@ -1,4 +1,4 @@
-// A person's `fix` on a finding under `.claude/` (#1756, ADR 1266): no brewer can change a file
+// A person's `fix` on a finding under `.claude/` (#1756): no brewer can change a file
 // there, so the fix round would hand the finding to a brewer whose edit Claude Code refuses, and
 // the Taster would raise it again. The answer is refused with the one thing to type instead:
 // `ignore`. Played through `decide` on the findings stop of a recipe whose steps are implement,

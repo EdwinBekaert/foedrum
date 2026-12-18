@@ -1,5 +1,5 @@
 // The clones `foedrum serve`'s shell gives the writeLearnings action and the stocktake's findings
-// file (#1906, amending ADR 1190f): a managed clone of the Brewery's repository beside the target
+// file (#1906): a managed clone of the Brewery's repository beside the target
 // clones, fetched before a worktree is opened, a worktree of its own for each branch written, and
 // a push from the same clone. A fake git holds the remote; no process starts.
 

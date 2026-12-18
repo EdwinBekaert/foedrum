@@ -1,6 +1,6 @@
 // The test runs a brewer makes inside its own session (the `testChanged` line of the Cellarman and
 // the Gauger) take a check slot of the Brewery's cap while they run, and wait for one when the cap
-// is reached (ADR 1788). A run holds its slot with a lock file in the work root, which the
+// is reached. A run holds its slot with a lock file in the work root, which the
 // operating system releases when its process dies; `foedrum status` counts the locks held.
 
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';

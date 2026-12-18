@@ -1,4 +1,4 @@
-// The options of a learning list as a person reads them (ADR 0908a): each option is one line, its
+// The options of a learning list as a person reads them: each option is one line, its
 // number and its proposal, then each source the proposal cites as evidence from the store: the
 // handover line the attempt left, JSON-quoted after a fixed prefix so no line of a model passes for
 // an option, and the counts of its receipt. Folded events and parsed out docs; no process starts.

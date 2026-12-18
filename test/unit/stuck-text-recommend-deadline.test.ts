@@ -1,5 +1,5 @@
-// An attempt killed at the step's deadline is not counted by the recommendation of a stop
-// (ADR 0511): its reason reads the same each time, though a retry with a new deadline can pass. The
+// An attempt killed at the step's deadline is not counted by the recommendation of a stop:
+// its reason reads the same each time, though a retry with a new deadline can pass. The
 // recommendation reads the `timedOut` mark its failed outcome records, not its readings.
 
 import assert from 'node:assert/strict';

@@ -101,7 +101,7 @@ export const baseMergeTarget = (
   find: async (_key, signal) => {
     // A merge found in the worktree is the base's only when the base's tip, fetched by the engine,
     // holds what it merged: a resumed session's worktree may hold a merge the brewer made itself,
-    // which the tests guard must never take for the base's (ADR 1798c).
+    // which the tests guard must never take for the base's.
     const ofBase = async (commit: string): Promise<boolean> => {
       const tip = await push.baseTip(base, signal);
       return commit === tip || (await push.isAncestor(commit, tip, signal));

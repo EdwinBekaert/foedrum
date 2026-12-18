@@ -1,4 +1,4 @@
-// A Brewery recipe's Brett step through `foedrum serve`'s wiring (ADR 0313): Brett's mutants run
+// A Brewery recipe's Brett step through `foedrum serve`'s wiring: Brett's mutants run
 // in scratch trees of the attempt's commit, and its step.finished records each verdict, which
 // `foedrum replay` prints. Fake scratch trees in a test folder and a fake test command that writes
 // a TAP report there.

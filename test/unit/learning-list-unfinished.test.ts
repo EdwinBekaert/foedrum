@@ -1,4 +1,4 @@
-// The count of `and <k> more sources` in an option of a learning list (ADR 1688): <k> is the distinct
+// The count of `and <k> more sources` in an option of a learning list: <k> is the distinct
 // sources the proposal cites minus the sources the option shows, so a source with no finished
 // attempt (one that never ended, or that the store does not hold) is counted, not dropped; one more
 // reads `and 1 more source`. The sources shown are the first five that have evidence. Folded events;

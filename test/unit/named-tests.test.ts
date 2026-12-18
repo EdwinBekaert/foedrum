@@ -1,4 +1,4 @@
-// The tests a Gauger named against what a run's reports hold (ADR 0342): a name a report holds in
+// The tests a Gauger named against what a run's reports hold: a name a report holds in
 // any of the forms runners write counts as reported, and what a step's record keeps of the rest.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// What the attempt a rewind schedules gets (ADR 0470): the note a person gave the rewind, as one
+// What the attempt a rewind schedules gets: the note a person gave the rewind, as one
 // tagged input of its own, as a route's input is. Pure: the events are folded.
 
 import assert from 'node:assert/strict';

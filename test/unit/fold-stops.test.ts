@@ -1,4 +1,4 @@
-// The stops the fold keeps of a batch for its fingerprints (ADR 1308a): each one with its fold
+// The stops the fold keeps of a batch for its fingerprints: each one with its fold
 // order and the fingerprint the fold works out from its stored reason, and no reminder of a stop
 // among them.
 
@@ -147,7 +147,7 @@ describe('the stops the fold keeps of a batch (ADR 1308a)', () => {
   });
 });
 
-// The command of a person that resolved each stop, and whether it worked (ADR 1308b).
+// The command of a person that resolved each stop, and whether it worked.
 
 const resolutionOf = (events: readonly Event[], order = 1, batchId = 'b1') =>
   stopsOf(events, batchId)?.[order - 1]?.resolution;

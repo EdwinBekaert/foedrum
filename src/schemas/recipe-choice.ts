@@ -1,4 +1,4 @@
-// The recipe choice out doc (ADR 0232): the question of a step that chooses the batch's recipe,
+// The recipe choice out doc: the question of a step that chooses the batch's recipe,
 // whose options are among the Brewery's recipes it may offer. Built per step from those names, as
 // a Taster's is from its lenses.
 

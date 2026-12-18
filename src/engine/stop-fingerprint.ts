@@ -1,7 +1,7 @@
 import type { StuckReason } from '../schemas/events.ts';
 
 /**
- * The structure of a stop: what recurs when a batch stops the same way again (ADR 1308a). It holds
+ * The structure of a stop: what recurs when a batch stops the same way again. It holds
  * the kind, the step and the sub-kind, and leaves out what differs each time (summaries, times,
  * heads, people). A blocked stop is `blocked:<step>:<blockerKind>:<open|rounds-out>`, with
  * `:push-rejected` after it when the remote refused its push or another pull request holds its

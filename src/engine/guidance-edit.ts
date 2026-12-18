@@ -1,4 +1,4 @@
-// Writes one guidance line into a recipe's JSONC text, keeping its comments (ADR 1190c). The
+// Writes one guidance line into a recipe's JSONC text, keeping its comments. The
 // text is spliced, never parsed and printed again, and the line goes in as one JSON string value,
 // so it cannot end its string, open a comment or add a member.
 

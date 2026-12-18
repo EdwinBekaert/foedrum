@@ -1,5 +1,5 @@
 // `foedrum replay` shows no login part for a finished attempt, whether or not its claude report
-// holds a source (ADR 1671a, which amends ADR 1637 and ADR 1657).
+// holds a source.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

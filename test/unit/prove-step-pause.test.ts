@@ -1,4 +1,4 @@
-// A prove attempt a pause stopped runs again with the proof it had (ADR 1192e), though a later prove
+// A prove attempt a pause stopped runs again with the proof it had, though a later prove
 // attempt runs beside it. Folded events and decide; no process starts.
 
 import assert from 'node:assert/strict';

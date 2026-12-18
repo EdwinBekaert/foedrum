@@ -1,4 +1,4 @@
-// What a stop on cleaned text shows (ADR 1729): the lines of a part that changed, cut to what a stop
+// What a stop on cleaned text shows: the lines of a part that changed, cut to what a stop
 // holds, and the surfaces that say it: `foedrum stuck`, `foedrum status` and the status comment. A
 // stranger's lines are shown as plain text on one line, with no secret and no mention in them. Pure:
 // batches and states built by hand; no store, no process.

@@ -1,4 +1,4 @@
-// The stop of a claimed issue whose text Foedrum cleaned (ADR 1729), in the schema and in decide: the
+// The stop of a claimed issue whose text Foedrum cleaned, in the schema and in decide: the
 // Stuck reason holds either a secret or cleaned text; the command that parks the batch writes the
 // stop before the edits and again once they are done; and the answers are continue and stop, where
 // continue records the parts that passed. Through the schema, decide and the fold; no store, no process.

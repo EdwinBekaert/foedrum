@@ -1,5 +1,5 @@
 // The changes the answered list of a learning batch makes, as the driver wiring plans them for the
-// writeLearnings action (ADR 1190f): the batch's latest list, its accepted numbers, the date of the
+// writeLearnings action: the batch's latest list, its accepted numbers, the date of the
 // clock and the files each destination holds at its base. Recorded events folded, no process.
 
 import assert from 'node:assert/strict';

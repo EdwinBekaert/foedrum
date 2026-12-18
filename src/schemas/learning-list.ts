@@ -1,5 +1,5 @@
-// The learning list out doc (ADR 0908a): the proposals of a step that chooses proposals, each a
-// rule, a guidance change or a curation of the rules (ADR 1189) a person accepts by its number.
+// The learning list out doc: the proposals of a step that chooses proposals, each a
+// rule, a guidance change or a curation of the rules a person accepts by its number.
 // Built per step from the names of the recipes and the repositories the Brewery has, as a recipe
 // choice's is from the recipes it may offer.
 
@@ -35,7 +35,7 @@ const proposalLines = {
 /** The scope of a guidance change and of a curation: one line of text. */
 const scopeLine = lineOf(MAX_PROPOSAL_LINE);
 
-/** A rule: it names the repository it is written to, the scope it holds in and its kind (ADR 1190a). */
+/** A rule: it names the repository it is written to, the scope it holds in and its kind. */
 const Rule = z.strictObject({
   ...proposalLines,
   kind: z.literal('rule'),
@@ -62,7 +62,7 @@ const Guidance = z.strictObject({
 export type LearningProposal = z.infer<typeof Rule> | z.infer<typeof Guidance>;
 
 /**
- * A curation (ADR 1189): it names the rules it is about, by id, and cites no attempt. A combine
+ * A curation: it names the rules it is about, by id, and cites no attempt. A combine
  * writes a new rule to the Brewery, so it names that rule's scope and kind and no repository.
  */
 const Curation = z.discriminatedUnion('kind', [
@@ -109,7 +109,7 @@ const Listed = z.discriminatedUnion('status', [
  * `failed` as for any brewer. A rule is written to `brewery` or to one of the Brewery's
  * `repositories`, and no other, since the repository a rule names decides where it is later pushed.
  * It reads as the contract's `needs_input` with that question, of the proposals `check` keeps (all of
- * them without one), or as `done` when it keeps none (ADR 0908e).
+ * them without one), or as `done` when it keeps none.
  */
 export const learningListOutDocOf = (
   recipes: readonly string[],

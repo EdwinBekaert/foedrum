@@ -1,4 +1,4 @@
-// The Lab tech's out doc (ADR 1879): per claim of the change's description, seen or not seen, with
+// The Lab tech's out doc: per claim of the change's description, seen or not seen, with
 // the files that show it, and at most one video of at most 60 seconds. Pure: plain documents.
 
 import assert from 'node:assert/strict';

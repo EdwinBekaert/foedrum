@@ -1,4 +1,4 @@
-// The Brett attempt a later round is read from (ADR 0441): the latest earlier attempt of the step,
+// The Brett attempt a later round is read from: the latest earlier attempt of the step,
 // when it succeeded and a Taster's round lies between it and the attempt. Played on folded events.
 
 import assert from 'node:assert/strict';

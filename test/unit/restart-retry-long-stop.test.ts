@@ -1,5 +1,5 @@
-// What the next serve does with the attempts a stop longer than their deadline cut off (ADR 1613,
-// amending ADR 0529): the start expired their leases, so they are lost like those of a short stop,
+// What the next serve does with the attempts a stop longer than their deadline cut off:
+// the start expired their leases, so they are lost like those of a short stop,
 // not Stuck on their deadline, and started again with a deadline from the start without a person
 // and without spending an attempt. Drivers on one in-memory store, with the fake brewer runner.
 

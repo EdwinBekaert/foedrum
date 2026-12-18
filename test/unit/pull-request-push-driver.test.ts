@@ -1,4 +1,4 @@
-// The openPullRequest push, the driver's side (ADR 0071): a batch brewed through openDriver on fake
+// The openPullRequest push, the driver's side: a batch brewed through openDriver on fake
 // worktrees and a fake branch push, whose task tree is scanned, pushed to the bottle branch and
 // opened as a pull request, or stopped. git's own answers to the push are tested in
 // branch-push-recorded-git.test.ts.

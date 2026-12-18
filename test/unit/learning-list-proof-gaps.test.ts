@@ -1,4 +1,4 @@
-// What the mark of a rule's proof does with a store that leaves out what it compares (ADR 1192h):
+// What the mark of a rule's proof does with a store that leaves out what it compares:
 // a proof that handed nothing over, and a source that recorded no digests.
 
 import assert from 'node:assert/strict';

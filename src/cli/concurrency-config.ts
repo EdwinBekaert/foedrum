@@ -1,4 +1,4 @@
-// The counts `concurrency` and `checkConcurrency` of foedrum.jsonc as text (ADR 1758): edited in place
+// The counts `concurrency` and `checkConcurrency` of foedrum.jsonc as text: edited in place
 // with the file's comments and layout kept, read, and followed by serve at every tick.
 
 import type { HolderCounts } from '../engine/driver-lock.ts';

@@ -1,4 +1,4 @@
-// How the input of a rewind's note says where it comes from (ADR 1638): a later round's source
+// How the input of a rewind's note says where it comes from: a later round's source
 // names an earlier rewind, the rewind's own round and a fix answer's note do not.
 
 import assert from 'node:assert/strict';

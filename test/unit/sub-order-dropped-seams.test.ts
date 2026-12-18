@@ -1,5 +1,5 @@
-// Where a sub-order a person dropped (ADR 1570) meets the record that a sub-order merged by hand
-// (ADR 1496) and the claim of a split order (ADR 0545): a dropped sub-order takes no merge record,
+// Where a sub-order a person dropped meets the record that a sub-order merged by hand
+// and the claim of a split order: a dropped sub-order takes no merge record,
 // and the claim waits for the sub-orders that are neither merged nor dropped.
 
 import assert from 'node:assert/strict';

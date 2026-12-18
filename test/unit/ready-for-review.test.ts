@@ -1,5 +1,5 @@
 // Which draft on the code host is a person's, read from the marks of ready and of a draft that the
-// ledger holds (ADR 1818): the command log is the real one on a store in memory.
+// ledger holds: the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// `foedrum drop` (ADR 1570): a person records that sub-orders are not built. decide refuses the
+// `foedrum drop`: a person records that sub-orders are not built. decide refuses the
 // whole command when one sub-order cannot take the record; the fold then keeps it from keeping its
 // order open and from being ordered.
 

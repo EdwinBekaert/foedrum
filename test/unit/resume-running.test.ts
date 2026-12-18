@@ -1,4 +1,4 @@
-// `foedrum resume` on a running batch (ADR 0127): runResumeRunning on serve's shell with an
+// `foedrum resume` on a running batch: runResumeRunning on serve's shell with an
 // in-memory store, fake worktrees, a fake GitHub and the scripted runner. The Cellar runs brew#1;
 // resume takes the batch over for that step, the Cellar stops its run (as the driver tests show),
 // and resume continues its session as brew#2, then lets the batch go once brew#2 ended.

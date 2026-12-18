@@ -1,4 +1,4 @@
-// The owner a brewer's test runs hold their check slot under (ADR 1788): one path segment made of
+// The owner a brewer's test runs hold their check slot under: one path segment made of
 // the attempt's step, batch and number, so two attempts never share a lock file.
 
 import assert from 'node:assert/strict';

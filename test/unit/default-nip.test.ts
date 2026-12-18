@@ -316,7 +316,7 @@ describe('nip in the docs and the decision record (#1877)', () => {
     assert.match(text, /^# 1877\. /m);
     assert.match(text, /^Date: .* · Status: /m);
     assert.match(text, /nipper/);
-    // ADR 1876 left the name free; a Brewery's own recipes/nip.jsonc still shadows the default.
+    // The name is free; a Brewery's own recipes/nip.jsonc still shadows the default.
     assert.match(text, /recipes\/nip\.jsonc/);
     const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
     const linked = [...status.matchAll(/\]\((\d{4}-[^)]+\.md)\)/g)].map((match) => match[1] ?? '');

@@ -1,4 +1,4 @@
-// What the deps:sync script does only when it is the file run (ADR 0021), with fake files, a fake
+// What the deps:sync script does only when it is the file run, with fake files, a fake
 // process runner and a fake stop signal: the wiring the main block would otherwise hold.
 
 import assert from 'node:assert/strict';

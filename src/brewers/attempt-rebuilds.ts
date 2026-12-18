@@ -131,7 +131,7 @@ export function createRebuilds(
    * The inputs a finished attempt read, made again where something still holds them, with the batch,
    * the brewer and the worktree they were made for. A resumed attempt is made again from the first
    * attempt of its session, which made its worktree, with the answers and the comments its session
-   * was given up to it (ADR 1797c). `proofTree` is the worktree of a prove attempt, which reads the
+   * was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
    * files the original read at its commit and makes the house-yeast rules a brewer reads; with none,
    * a brewer that reads rules is refused.
    */
@@ -194,10 +194,10 @@ export function createRebuilds(
   };
 
   /**
-   * The inputs of a prove attempt (ADR 1192g): those the attempt it proves read, made again; the
+   * The inputs of a prove attempt: those the attempt it proves read, made again; the
    * rules that attempt was given, read at the start of its batch's change; and the proposal, as its
    * list's lesson says it, which no person accepted yet and no file holds: a rule as an input of its
-   * own, a guidance change as the one line it changes in the recipes input (ADR 1193).
+   * own, a guidance change as the one line it changes in the recipes input.
    */
   const proofInputs = async (
     batch: Batch,

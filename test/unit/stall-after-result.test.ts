@@ -1,4 +1,4 @@
-// What a run is judged by while it runs and after claude's result (ADR 0457): the stall
+// What a run is judged by while it runs and after claude's result: the stall
 // reads the last line of claude's stream and nothing else, and the runner compares no count of
 // turns of its own with maxTurns. Each test reads a stream through the real reader and judges its
 // progress with the supervisor and its facts with settleAttempt.

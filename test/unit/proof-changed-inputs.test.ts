@@ -1,6 +1,6 @@
 // A proof runs with the inputs it can make, and its rule's option names each input whose digest
-// differs from its source's (ADR 1797c, which amends ADR 1192c and ADR 1784): an input no state holds
-// any more (a state copy that is gone, the placeholder of ADR 1784, one the engine added to the
+// differs from its source's: an input no state holds
+// any more (a state copy that is gone, a placeholder, one the engine added to the
 // source's list) is left out, not a throw; a resumed source is rebuilt from the first attempt of its
 // session, with the answers its session was given and the comments its attempts heard. Only a source
 // the store does not hold fails the plan. The files, the order's text and its comments are fakes;

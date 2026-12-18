@@ -63,7 +63,7 @@ const mergedOf = (argv: string[]): string | undefined => {
 
 /**
  * The plan for the change since `--base`, a full commit id, which `affected` reads, the files only
- * main changed left out when `--merged` names the base the tip holds (ADR 1834); it throws, before
+ * main changed left out when `--merged` names the base the tip holds; it throws, before
  * reading anything, when `--base` is missing or either is not a full commit id.
  */
 export const planTestChanged = async (
@@ -73,7 +73,7 @@ export const planTestChanged = async (
   const base = baseOf(argv);
   const merged = mergedOf(argv);
   // The test files closest to the change; the pull request's checks run every one.
-  // Files past the command-line limit run as every test file (ADR 1856).
+  // Files past the command-line limit run as every test file.
   const reached = withinCommandLine(await affected(base, 'direct', merged), OPTIONS);
   if (reached.kind === 'all') {
     return {
@@ -110,7 +110,7 @@ export const runPlannedTests = async ({
   run: (args: string[]) => Promise<number>;
 }): Promise<number> => {
   write(plan.says);
-  // A brewer's session holds a check slot while it runs the tests (ADR 1788).
+  // A brewer's session holds a check slot while it runs the tests.
   const release = await gate();
   try {
     return await run(plan.args);

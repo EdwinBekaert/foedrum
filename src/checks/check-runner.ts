@@ -113,7 +113,7 @@ export interface CheckRunnerOptions {
   /**
    * One attempt of a measuring step in a worktree (`runTextMeasure` with the real files and
    * comparison); `before` is the measuring the attempt before it sent back to the brewer. Without
-   * it, such a step is blocked on the environment (ADR 1770).
+   * it, such a step is blocked on the environment.
    */
   textMeasure?: (
     worktree: TreeIn,
@@ -307,8 +307,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
    * place of the test, `merged` the base its tip holds, and its `kinds` right after it; a scratch
    * tree's run may run its own `testLine`; a `mergedTree` run takes the
-   * repository's `testMerged` when it has one, since nothing reads the coverage of that run
-   * (ADR 1818).
+   * repository's `testMerged` when it has one, since nothing reads the coverage of that run.
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -417,7 +416,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   // attempt of the run it was made in. An attempt that read no result (the comparison failed, the
   // step was cancelled) leaves it for the retry; an end that read a result and has no `next` forgets
   // it, and so does the first attempt of a later run (a rewind or a recipe choice), so that run
-  // measures the text as it is then (ADR 1770).
+  // measures the text as it is then.
   const sentBack = new Map<string, { measuring: MeasuredText; runStart: number }>();
 
   /** One attempt of a measuring step: no command of the repository's runs. */
@@ -530,7 +529,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       of !== undefined || survey !== undefined ? undefined : passedTree(batch, ref, worktree);
     const since = passing === undefined ? undefined : await passing;
     // The base the tip holds: testChanged's {merged}, from which a change since the passing green's
-    // tree leaves out the files only main changed (ADR 1834).
+    // tree leaves out the files only main changed.
     const held =
       of !== undefined || survey !== undefined
         ? undefined

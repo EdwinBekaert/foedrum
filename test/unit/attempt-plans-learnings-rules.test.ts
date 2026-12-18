@@ -1,4 +1,4 @@
-// The rules the base holds in the learnings input of a cropper (ADR 1189): it lists each rule of the
+// The rules the base holds in the learnings input of a cropper: it lists each rule of the
 // Brewery layer with its text, so it can propose merging, combining or retiring them, and only a
 // brewer that asks for the learnings reads them. No process runs.
 

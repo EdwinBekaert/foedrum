@@ -1,4 +1,4 @@
-// A later tasting round reviews the change since the round before (ADR 0196): a
+// A later tasting round reviews the change since the round before: a
 // lens step's attempt after an earlier attempt of it that reviewed (a verdict, or blocked by
 // findings, whatever sent the batch back) gets the change from the commit that round reviewed to
 // HEAD beside the whole change, and the engine's fixed text says to review only that. The first
@@ -59,8 +59,7 @@ const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, atte
 const NOON = '2026-10-15T12:00:00.000Z';
 
 /**
- * The fields of an attempt that started at `commit`, in a worktree and session of its own
- * (ADR 1249m).
+ * The fields of an attempt that started at `commit`, in a worktree and session of its own.
  */
 const inTree = (stepId: string, attempt: number, commit: string) => ({
   at: NOON,

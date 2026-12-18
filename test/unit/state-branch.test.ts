@@ -89,16 +89,16 @@ const stops = (fn: () => unknown, message: RegExp): void => {
 describe('logPathOf', () => {
   // Typed as a record so that a new event type fails the typecheck until it is placed; the events of
   // the secret scan of a claimed issue are placed by test/unit/order-secret-events.test.ts.
-  // An attempt's digests go with its batch (ADR 1192a); spread in so that the record type-checks
+  // An attempt's digests go with its batch; spread in so that the record type-checks
   // before and after the union holds the event.
   const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
     'attempt.read': [attemptReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
-  // A proof's choice goes with its batch too (ADR 1192e), spread in the same way.
+  // A proof's choice goes with its batch too, spread in the same way.
   const proofChosenPlaced: { 'proof.chosen': [Event, string] } = {
     'proof.chosen': [proofChosenEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
-  // A proof's approval goes with its batch as well (ADR 1192f), spread in the same way.
+  // A proof's approval goes with its batch as well, spread in the same way.
   const proofApprovedPlaced: { 'proof.approved': [Event, string] } = {
     'proof.approved': [proofApprovedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
@@ -576,7 +576,7 @@ describe('planFlush', () => {
   });
 
   // A crashed flush of an older Foedrum can leave a receipt with its cost, which the store reads
-  // without it (ADR 0181).
+  // without it.
   it('replaces a line a crashed flush left that differs from its pending event only in what the schema drops', () => {
     const receipt = { complete: true, turns: 1, edits: 0, toolErrors: [], denied: [] };
     const recorded = { ...finishedB1, receipt: { ...receipt, costUsd: 0.82 } };

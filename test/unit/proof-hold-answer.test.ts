@@ -1,4 +1,4 @@
-// `foedrum answer` at the stop of a held proof (ADR 1192f): the one question it asks is known to the
+// `foedrum answer` at the stop of a held proof: the one question it asks is known to the
 // command, so a typed `continue` reaches the engine as the answer to it. Through runCli with an
 // in-memory event store; no process starts.
 

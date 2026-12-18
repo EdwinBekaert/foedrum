@@ -124,8 +124,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   };
   // A repository's setup installs, so its sandbox keeps the network.
   const setupExec = sandboxedChecks({ exec: execProcess, ...sandbox, network: true });
-  // A check step's command lines and those before a brewer's end run in the same OS sandbox
-  // (ADR 0381).
+  // A check step's command lines and those before a brewer's end run in the same OS sandbox.
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
   // The managed clone of a repository, made first when it is not there; a local clone of the user's
   // is its reference.
@@ -258,7 +257,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     gh: execProcess,
     git,
     // The script of the checkout runs on the machine's own claude login, so its process is no
-    // sandboxed check (ADR 1770).
+    // sandboxed check.
     ...(code === undefined
       ? {}
       : {

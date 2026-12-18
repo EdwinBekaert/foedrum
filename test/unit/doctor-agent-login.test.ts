@@ -1,5 +1,5 @@
 // Doctor's Agent line shows the last run's agent and no login of it, and judges no mismatch, whatever
-// the agent models.jsonc defines or leaves undefined (ADR 1671d, amending ADR 1671a).
+// the agent models.jsonc defines or leaves undefined.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

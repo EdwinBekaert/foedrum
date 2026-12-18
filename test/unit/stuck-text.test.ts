@@ -1,4 +1,4 @@
-// What a person reads of a Stuck batch in full (ADR 0467), in `foedrum stuck` and in the Brewery
+// What a person reads of a Stuck batch in full, in `foedrum stuck` and in the Brewery
 // issue's status comment: for every reason the engine records, in this order, what happened and why
 // in one sentence, what the person decides, each option the stop offers with what it does and its
 // line with the arguments Foedrum knows filled in, and that Foedrum cannot tell which option is

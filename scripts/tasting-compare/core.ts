@@ -1,7 +1,6 @@
 // The decisions of node scripts/tasting-compare.ts's seeded comparison, and what its other modes
 // share: the setups and their recipes, how a run's Tasters are scored against the key, which run
-// is next, and the table. Nothing here starts a process. The comparison and its choice rule:
-// ADR 0224.
+// is next, and the table. Nothing here starts a process.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -300,7 +299,7 @@ export interface FinishedAttempt {
 
 /**
  * A finding of a run. A Taster blocked by its findings is read from the event's record, which the
- * engine keeps without the confidence (ADR 0817): it has one only when the Taster's out doc gives it.
+ * engine keeps without the confidence: it has one only when the Taster's out doc gives it.
  */
 export type RecordedFinding = KeptFinding & { confidence?: number };
 
@@ -381,7 +380,7 @@ const findingsOf = <Finding extends RecordedFinding>(
 
 /**
  * `kept` with the confidence the Taster's out doc `doc` gave each of them, which the engine's record
- * of a Taster blocked by its findings lacks (ADR 0817). The record cuts a finding's text, so the doc's
+ * of a Taster blocked by its findings lacks. The record cuts a finding's text, so the doc's
  * is cut the same way to find it; a finding the doc does not hold stays without one.
  */
 const withConfidences = (kept: readonly RecordedFinding[], doc: string): RecordedFinding[] => {
@@ -572,7 +571,7 @@ export const scoreRun = (record: RunRecord, key: Key) =>
 
 /**
  * The confidence of each finding of a run that is on a planted defect of its setup's lenses, in the
- * order the attempts report them; a finding with none (ADR 0817) is left out.
+ * order the attempts report them; a finding with none is left out.
  */
 export const plantedConfidences = (record: RunRecord, key: Key): number[] => {
   const planted = defectsOf(key, SETUPS[record.setup].lenses);

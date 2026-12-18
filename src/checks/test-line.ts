@@ -1,4 +1,4 @@
-// What a Brewery's test line saves, read from the line alone and never run (ADR 0376), for
+// What a Brewery's test line saves, read from the line alone and never run, for
 // `foedrum init` to write the line and `foedrum doctor` to warn.
 
 import { win32 } from 'node:path';

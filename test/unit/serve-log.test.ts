@@ -1,4 +1,4 @@
-// The log file `foedrum serve` appends its lasting lines to (ADR 1666): one file per UTC day in
+// The log file `foedrum serve` appends its lasting lines to: one file per UTC day in
 // the checkout's `.foedrum/serve-log/`, one line per event with its UTC time, a start line naming
 // the version, and the last seven days kept. Real files in a folder of the checkout's own tmp.
 

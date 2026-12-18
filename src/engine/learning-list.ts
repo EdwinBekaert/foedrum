@@ -1,4 +1,4 @@
-// The question of a step that chooses proposals, and a person's answer to it (ADR 0908a): the
+// The question of a step that chooses proposals, and a person's answer to it: the
 // engine builds the numbered question from the proposals, and reads the answer as the numbers
 // accepted. Pure: no process starts.
 
@@ -16,7 +16,7 @@ import { counted, receiptParts } from './receipt.ts';
 /** The answer that accepts no proposal. */
 const NONE = 'none';
 
-/** The attempts `proposal` cites: none for a curation (ADR 1189). */
+/** The attempts `proposal` cites: none for a curation. */
 const sourcesOf = (proposal: Proposed): readonly LessonSource[] =>
   'sources' in proposal ? proposal.sources : [];
 
@@ -26,7 +26,7 @@ export const leftOutLine = (refused: ProposalCheck['refused'], total: number): s
 
 /**
  * How many sources an option quotes, and how long a handover line may be: a proposal cites up to 50
- * sources, and an option reaches a terminal and a comment whole (ADR 1688).
+ * sources, and an option reaches a terminal and a comment whole.
  */
 const MOST_SOURCES_SHOWN = 5;
 const LONGEST_LINE = 160;
@@ -109,7 +109,7 @@ const scopeShown = (proposal: Proposed): string => {
   }
 };
 
-/** What the store keeps of `proposal` (ADR 1190a), whole, by its kind. */
+/** What the store keeps of `proposal`, whole, by its kind. */
 const lessonOf = (proposal: Proposed): Lesson => {
   const { id, text } = proposal;
   switch (proposal.kind) {
@@ -137,7 +137,7 @@ type RuleLesson = Extract<Lesson, { kind: 'rule' }>;
 type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
 
 /**
- * Whether a prove attempt can run `source` again for a rule of `recipe` (ADR 1192e): an attempt of
+ * Whether a prove attempt can run `source` again for a rule of `recipe`: an attempt of
  * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
  * A cropper's model wrote the source: only what the store holds counts.
  */
@@ -158,8 +158,8 @@ const runnable = (state: State, { batch, step, attempt }: LessonSource): Finishe
 };
 
 /**
- * The Innkeeper's attempt of each batch among `sources` that has one, in the order they are cited
- * (ADR 1193): the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
+ * The Innkeeper's attempt of each batch among `sources` that has one, in the order they are cited:
+ * the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
  * runnable one that ended with a question, in a step `chooses` says chooses the recipe.
  */
 export const innkeeperSources = (
@@ -295,7 +295,7 @@ const latestProof = (
 
 /**
  * What the source `ran` of `step` read: a resumed attempt's session holds what the attempts of it
- * before read, so their reads count with its own, each once (ADR 1797c). None when the attempt that
+ * before read, so their reads count with its own, each once. None when the attempt that
  * began the session recorded no read, as a limit stop leaves it: what the session first read is unknown.
  */
 const readBy = (step: Step, ran: Finished): AttemptReads | undefined => {
@@ -402,7 +402,7 @@ const suggestionOf = (outcome: Finished['outcome']): string | undefined =>
   outcome.kind === 'needs_input' ? outcome.questions[0]?.recommended : undefined;
 
 /**
- * What an option says of the latest proof of its guidance change (ADR 1193): no Innkeeper attempt
+ * What an option says of the latest proof of its guidance change: no Innkeeper attempt
  * when none a source cites can be asked again; else, after the proof asked the Innkeeper again, the
  * recipe it suggests now, against the recipe a person switched the batch to, or against what its
  * attempt suggested before, then what the proof read that its source did not, but for the `recipes`
@@ -445,7 +445,7 @@ const guidanceMarkOf = (
 /**
  * `question` with the mark of each rule's and each guidance change's proof among `proofs`, the prove
  * attempts of this round of its list, after its option, and, with a repeat setting of 1, the line
- * that a proof of a single run may be luck (ADR 1192h, ADR 1193).
+ * that a proof of a single run may be luck.
  */
 export const withProofMarks = (
   question: Question,
@@ -535,10 +535,10 @@ const sameSource = (a: LessonSource, b: LessonSource) =>
 
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
- * shared counter of ADR 0908b. A proposal a person left out counts only the batches the store gained
+ * shared counter. A proposal a person left out counts only the batches the store gained
  * after the latest answer of a list that left out its id or a source it cites, never a batch that list
  * cited, and a guidance change only batches with a sign. A curation cites no batch: it is kept unless
- * a person left it out, and then it counts every batch after that answer (ADR 1189).
+ * a person left it out, and then it counts every batch after that answer.
  */
 export const checkProposals = (
   proposals: readonly Proposed[],

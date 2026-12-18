@@ -1,4 +1,4 @@
-// What the code round reads of a Taster's findings under `.claude/` (ADR 1266): a round that mixes
+// What the code round reads of a Taster's findings under `.claude/`: a round that mixes
 // them with others still goes back, and its route input lists them as left for a person, so the
 // Cellarman does not try the edit Claude Code refuses; the findings it must answer leave them out,
 // whether the Taster stands alone or in a parallel group.

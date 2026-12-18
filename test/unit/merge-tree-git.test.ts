@@ -1,4 +1,4 @@
-// The merge-tree of an open pull request's head and its base's tip (ADR 0198), the shell: it runs
+// The merge-tree of an open pull request's head and its base's tip, the shell: it runs
 // in a git directory of Foedrum's own with the clone's objects, and reads git's exit code and
 // NUL-separated output. On a fake git and on git's answers recorded once in
 // test/fixtures/git/commit-reads/ (docs/design/testing/unit.md).

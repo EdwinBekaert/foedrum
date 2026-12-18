@@ -1,4 +1,4 @@
-// The rack issue (ADR 0387), through the schedule alone: it reads the rack and the learning issues at
+// The rack issue, through the schedule alone: it reads the rack and the learning issues at
 // its first poll and then at most once an hour. Once the newest learning issue's batch has asked its
 // list, it opens the rack issue. With no rack issue open, the rack issue also comes when the newest
 // learning issue is closed or 28 days old, asked or not: skipping the learning never skips the

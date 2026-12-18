@@ -1,5 +1,5 @@
 // A catch clause's value cast to an object shape (`error as { code?: unknown }`) reads a field
-// nothing checks (ADR 0299).
+// nothing checks.
 `$value as $type` where {
   $type <: contains TsObjectType(),
   $value <: within `try { $_ } catch ($caught) { $_ }` where { $value <: $caught },

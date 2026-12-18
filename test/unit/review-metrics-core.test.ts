@@ -52,7 +52,7 @@ describe('parseSummary', () => {
     });
     assert.equal(rowOf(summary, '3').end, 'fixed');
     assert.equal(rowOf(summary, '8').severity, 'major');
-    // "first recorded in ADR 0262 …": neither fixed nor dismissed.
+    // A "first recorded in …" disposition: neither fixed nor dismissed.
     assert.equal(rowOf(summary, '2').end, 'other');
     assert.deepStrictEqual(rowOf(summary, '12').lenses, ['design-conformance']);
     assert.deepStrictEqual(rowOf(summary, '13').lenses, ['design-conformance', 'test-design']);

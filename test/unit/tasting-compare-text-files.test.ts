@@ -1,4 +1,4 @@
-// The lens files a text run of --escaped puts in each scratch Brewery (ADR 1770).
+// The lens files a text run of --escaped puts in each scratch Brewery.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

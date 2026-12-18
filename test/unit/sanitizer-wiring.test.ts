@@ -1,4 +1,4 @@
-// Where the sanitizer brewer comes from and how the wiring runs it (ADR 1729): serve's setup finds it
+// Where the sanitizer brewer comes from and how the wiring runs it: serve's setup finds it
 // among the Brewery's brewers and Foedrum's defaults though no recipe names it, and the driver wiring
 // runs it on the shell's brewer runner when the shell gives no sanitizer of its own. Fakes stand for
 // GitHub and for claude; no process starts.

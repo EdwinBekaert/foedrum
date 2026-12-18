@@ -1,4 +1,4 @@
-// The testsUnchanged guard and the base merges on an attempt's line (ADR 0501): a line of
+// The testsUnchanged guard and the base merges on an attempt's line: a line of
 // the Gauger's tests that main changed or removed through a merge of the base is not the attempt's
 // to keep, whether green made the merge before the attempt or a fix round made it inside; a line
 // the attempt itself drops, or that a kept merge's own resolution drops, still is. Runs with the

@@ -1256,7 +1256,7 @@ describe('claudeBrewerRunner', () => {
   });
 
   // claude refuses every request until the window resets, so retrying now would spend the step's
-  // attempts on the same refusal. The engineer decides: switch the agent, or wait (ADR 1597).
+  // attempts on the same refusal. The engineer decides: switch the agent, or wait.
   it('blocks on the environment when claude’s stream says a usage window ran out, naming the limit, its reset and what the engineer does', async () => {
     const [initLine] = fixture('success.jsonl');
     for (const { text, limit, resets } of documentedUsageLimits) {

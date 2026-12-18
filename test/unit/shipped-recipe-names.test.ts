@@ -1,5 +1,5 @@
 // The shipped recipe that was named nip is named pint, a recipe follows what a change can reach and
-// not its size (ADR 0366), and a test of a brewer finds the brewer by its file, never through a
+// not its size, and a test of a brewer finds the brewer by its file, never through a
 // recipe's step. A sample recipe a test writes under a name of its own stays as it is.
 
 import assert from 'node:assert/strict';

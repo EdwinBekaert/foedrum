@@ -4,7 +4,7 @@
 import type { LoopPart, SlowLoop } from '../engine/event-store.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 
-/** A loop is slow past this; serve's heartbeat reads as no serve at twice this (ADR 1376). */
+/** A loop is slow past this; serve's heartbeat reads as no serve at twice this. */
 const SLOW_LOOP_MS = 60_000;
 const NAMED_PARTS = 3;
 

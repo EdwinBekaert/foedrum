@@ -1,4 +1,4 @@
-// An approved plan as Brewery sub-issues (ADR 0285): the driver applies each issue, its place under
+// An approved plan as Brewery sub-issues: the driver applies each issue, its place under
 // the order and its "blocked by" links through the ledger, once, also after a kill, and records
 // `order.decomposed` after the last; the GitHub adapter against the fake GitHub API.
 

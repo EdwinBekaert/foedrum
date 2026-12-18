@@ -1,5 +1,5 @@
-// The edges of `foedrum answer --note` and of the lines that name the form of an answer (ADR 0469,
-// ADR 0908a, amended): where a note is refused because no brewer reads it, the forms of each stop,
+// The edges of `foedrum answer --note` and of the lines that name the form of an answer:
+// where a note is refused because no brewer reads it, the forms of each stop,
 // what a missing answer says when the stop cannot be read, and the notes of two rounds of answers.
 // Through decide, runCli with an in-memory event store, and the fold; no process starts.
 

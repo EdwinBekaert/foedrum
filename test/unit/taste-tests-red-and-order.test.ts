@@ -1,4 +1,4 @@
-// The Taster that reads the Gauger's tests before any code is written knows two things (ADR 0493):
+// The Taster that reads the Gauger's tests before any code is written knows two things:
 // a new test that fails at HEAD is the red step working, never a finding by itself, and a test is
 // judged against the order, never against an ADR or design page the batch itself added. Read from
 // the default recipes as loaded.

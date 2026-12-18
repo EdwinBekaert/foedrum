@@ -1,4 +1,4 @@
-// What scripts/precheck.ts loads before the gate needs a module (ADR 0252, #41): the hook runs
+// What scripts/precheck.ts loads before the gate needs a module (#41): the hook runs
 // before every Bash and PowerShell call, so a call that does not name git or gh may cost no more
 // than node, this file and the pre-filter. Read from the import statements, since a unit test
 // starts no process to trace the loads.

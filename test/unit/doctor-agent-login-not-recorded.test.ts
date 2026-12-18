@@ -1,5 +1,5 @@
 // Doctor's Agent line says nothing of the last run's login, recorded or not: no "last run: login
-// not recorded" and no source; its "last run" part is the run's agent (ADR 1671d, amending ADR 1671a).
+// not recorded" and no source; its "last run" part is the run's agent.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// Whether a stop is of a kind never seen (ADR 1308e). Across batches the fold keeps no sequence, so any
+// Whether a stop is of a kind never seen. Across batches the fold keeps no sequence, so any
 // stop of another batch in the store counts as earlier; only the stops of the same batch compare by their
 // order. The mark shows what the store knows now: a kind is new only until another stop shares it. The
 // stop itself and a reminder of it are no earlier stop.

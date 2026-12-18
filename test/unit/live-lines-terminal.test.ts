@@ -1,4 +1,4 @@
-// The terminal `foedrum serve` keeps its live lines on (#1667, amending ADR 0427): when it is given,
+// The terminal `foedrum serve` keeps its live lines on (#1667): when it is given,
 // what it does to the stream, which is Node's `tty.WriteStream`, and how a lasting line goes over
 // the lines, a burst of them with one redraw after it (#1771). A fake stream records the calls, a fake
 // screen keeps the rows and cued timers end a burst: no terminal is touched.

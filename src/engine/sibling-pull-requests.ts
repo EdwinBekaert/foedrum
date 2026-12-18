@@ -39,7 +39,7 @@ export type VisibilityOf = (repo: string) => Visibility;
 
 /**
  * Where a sub-order's pull request is: not opened yet, open, or how it ended; `dropped`: a person
- * decided it is not built, so it has none (ADR 1570).
+ * decided it is not built, so it has none.
  */
 export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed' | 'dropped';
 
@@ -52,7 +52,7 @@ export interface SubOrderPullRequest {
   state: SubOrderPullRequestState;
   /** Who recorded that its work merged in `pullRequest`, and from where, when a person did. */
   byHand?: { by: string; via: Surface };
-  /** Why, who and from where, when a person dropped it (ADR 1570). */
+  /** Why, who and from where, when a person dropped it. */
   dropped?: { reason: string; by: string; via: Surface };
 }
 

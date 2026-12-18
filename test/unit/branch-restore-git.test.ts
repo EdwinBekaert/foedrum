@@ -1,4 +1,4 @@
-// Putting files of an attempt's branch back as the base has them (ADR 1896), the shell: the git
+// Putting files of an attempt's branch back as the base has them, the shell: the git
 // commands it builds, as a fake git records them, on answers of the shapes git prints. No process
 // starts.
 

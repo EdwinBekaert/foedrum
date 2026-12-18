@@ -1,7 +1,7 @@
 // A real intake pass while a claim opens its Brewery issue: the pass leaves the claimed target
 // issue out of its queue, since a claimed batch holds it, but still reads its title from the
 // listing, so a Brewery issue of the claimant with another title is ordered and one titled as the
-// target issue is held back (ADR 1381). Recorded events and a fake tracker, no network.
+// target issue is held back. Recorded events and a fake tracker, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

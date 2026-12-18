@@ -1,4 +1,4 @@
-// What Foedrum's edit of a part of a claimed issue (ADR 1729) makes of each answer of GitHub: a status
+// What Foedrum's edit of a part of a claimed issue makes of each answer of GitHub: a status
 // that says the login may not make the edit, or does not take its text, is a refusal for the
 // engineer; any other status fails the check, for the issue's part as for a comment's. A fake `gh`
 // over a fake `fetch`, with synthetic answers; no network.

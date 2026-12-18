@@ -1,4 +1,4 @@
-// The system map (ADR 0317): the npm and .NET readers, an entry from their reads, and the lines
+// The system map: the npm and .NET readers, an entry from their reads, and the lines
 // the planners' repositories input and doctor show.
 
 import assert from 'node:assert/strict';

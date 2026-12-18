@@ -1,5 +1,5 @@
 // A file of a test area is named by its folder unless it is a helper, a fixture, a mock or a data
-// file, told by the part of its path below the test area's root (ADR 1345).
+// file, told by the part of its path below the test area's root.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

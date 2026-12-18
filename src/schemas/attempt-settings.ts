@@ -1,5 +1,5 @@
-// The settings file the brewer runner writes for each attempt and passes as `claude --settings`
-// (ADR 0046). claude drops a file that fails its own validation silently, deny rules
+// The settings file the brewer runner writes for each attempt and passes as `claude --settings`.
+// claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
 import { isRunnerSetName } from '../engine/brewer-env.ts';
@@ -101,7 +101,7 @@ const ScopedAllowedTool = BrewerAllowedTool.superRefine((rule, ctx) => {
 });
 
 /**
- * The login an agent adds to an attempt's settings, as the Brewery wrote it (ADR 1597). Its `env`
+ * The login an agent adds to an attempt's settings, as the Brewery wrote it. Its `env`
  * names no variable the runner forces or sets on a brewer or a push could carry, which claude would apply
  * over the brewer's minimal environment; the `ANTHROPIC_*` login variables pass, the model does not.
  */

@@ -1,4 +1,4 @@
-// A Taster's out doc stored before the confidence field existed still reads (#817, ADR 0817); the
+// A Taster's out doc stored before the confidence field existed still reads (#817); the
 // out doc a Taster writes now must give one.
 
 import assert from 'node:assert/strict';

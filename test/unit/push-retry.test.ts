@@ -1,4 +1,4 @@
-// A person's retry of a push the remote refused (ADR 0543): the Stuck reason keeps the mark, the
+// A person's retry of a push the remote refused: the Stuck reason keeps the mark, the
 // retry counts it, each retry's push has a key of its own, and the readers take the latest push.
 
 import assert from 'node:assert/strict';

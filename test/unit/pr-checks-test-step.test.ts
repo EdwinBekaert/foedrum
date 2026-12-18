@@ -1,6 +1,6 @@
 // A failed Actions job whose first failed step comes before the repository's named CI test step never
 // ran the tests: the pass reads the job's steps and records the check as such, so it reruns with no
-// round (#1758, amends ADR 0530). A fake reader answers the head, its checks and each job's steps, and
+// round (#1758). A fake reader answers the head, its checks and each job's steps, and
 // the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// The Maltster's survey around the brewer runner (ADR 0298): a survey needs no session when the
+// The Maltster's survey around the brewer runner: a survey needs no session when the
 // base's test map is fresh or the Brewery keeps it, and the Maltster's commits may change the test
 // map only, through injected maps, manifests, git and an inner runner.
 

@@ -1,4 +1,4 @@
-// The Brewery's cap on check steps through `foedrum serve`'s own wiring (ADR 0539): a check of an
+// The Brewery's cap on check steps through `foedrum serve`'s own wiring: a check of an
 // open pull request's merged tree takes a check slot as a check step does, and a Brett step holds
 // one too. An in-memory store, fake worktrees, a fake GitHub and a fake check command.
 

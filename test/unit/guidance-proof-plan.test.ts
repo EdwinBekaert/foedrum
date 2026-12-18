@@ -1,4 +1,4 @@
-// The plan of a prove attempt that asks the Innkeeper again (ADR 1193): it runs the Innkeeper's brewer
+// The plan of a prove attempt that asks the Innkeeper again: it runs the Innkeeper's brewer
 // with the inputs of the attempt it proves made again, and one change to its `recipes` input: the
 // guidance line the proposal is to, of the recipe it names, says the proposal's text. Every other
 // line of every recipe is what the Brewery offers now. The proposal is no rule, so it is given as no

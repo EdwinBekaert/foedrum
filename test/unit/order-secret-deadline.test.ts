@@ -1,6 +1,6 @@
 // The gate before an attempt of a claimed order runs the sanitizer and edits GitHub while the drive
 // waits for it, so the driver renews its leases while the gate runs and aborts the gate when it
-// cannot (ADR 0044, ADR 1729). An in-memory store, a runner that starts nothing and a fake gate.
+// cannot. An in-memory store, a runner that starts nothing and a fake gate.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

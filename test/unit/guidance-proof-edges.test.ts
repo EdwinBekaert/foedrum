@@ -1,4 +1,4 @@
-// The edges of the proof of a guidance change (ADR 1193) that its other tests leave out: which
+// The edges of the proof of a guidance change that its other tests leave out: which
 // attempts count as the Innkeeper's, and the proofs that tell nothing of what the Innkeeper suggests
 // now. Folded events; no process starts.
 
