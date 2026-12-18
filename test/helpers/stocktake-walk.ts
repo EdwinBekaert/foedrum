@@ -41,6 +41,24 @@ export const reported = (what: string, more: Partial<ReportFinding> = {}): Repor
   ...more,
 });
 
+/** A plan entry the plan schema reads: ready, built by `nip` in acme/api, unless `more` says otherwise. */
+export const plannedOrder = (
+  id: string,
+  more: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  id,
+  title: `Fix ${id}`,
+  repo: 'acme/api',
+  size: { lines: 100, mechanism: 'one guard' },
+  doneWhen: 'the guard holds',
+  touches: [{ path: 'src/a.ts' }],
+  dependencies: [],
+  recipe: 'nip',
+  why: 'one line',
+  ready: true,
+  ...more,
+});
+
 // Built at run time: a commit is hexadecimal, and a literal of that length reads as a key.
 const COMMIT = ['0123456789ab', 'cdef'.repeat(7)].join('');
 const at = '2026-10-15T12:00:00.000Z';

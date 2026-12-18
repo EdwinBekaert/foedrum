@@ -128,6 +128,12 @@ const checkPlan = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     ctx.addIssue({ code: 'custom', message: 'A done plan has sub-orders', path: ['subOrders'] });
     return;
   }
+  checkOrders(doc, ctx);
+};
+
+/** The rules of a plan's sub-orders among themselves: unique ids, and dependencies that can be met. */
+const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+  const { subOrders = [] } = doc;
   const ids = new Set<string>();
   subOrders.forEach(({ id }, at) => {
     if (ids.has(id)) {
@@ -185,11 +191,15 @@ export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
 
 /** The rule of a plan whose sub-orders may run with `recipes`, the Brewery's recipes of type `brew`. */
 const checkRecipes =
-  (recipes: readonly string[]) =>
+  (recipes: readonly string[], mayBrewNone = false) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     const { subOrders = [] } = doc;
     // A person's entry is no row of its order, so a plan of those alone would never end.
-    if (doc.status === 'done' && subOrders.every(isPersons)) {
+    if (
+      doc.status === 'done' &&
+      !(mayBrewNone && subOrders.length === 0) &&
+      subOrders.every(isPersons)
+    ) {
       ctx.addIssue({
         code: 'custom',
         message:
@@ -233,11 +243,13 @@ export type StocktakeDecision = z.infer<typeof StocktakeDecision>;
 /**
  * A stocktake plan's out doc whatever its findings: the plan's, with the decisions on every status.
  * It sets no cap on them, since the open findings it was given bound them (`stocktakePlanOutDocOf`).
+ * A done one may have no sub-order: every finding left or put as a question files nothing, and
+ * `planOf` then reads no plan, so nothing waits for an approval.
  */
 export const StocktakePlanOutDoc = outDocFrontmatter({
   ...planKeys,
   decisions: z.array(StocktakeDecision).exactOptional(),
-}).superRefine(checkPlan);
+}).superRefine(checkOrders);
 export type StocktakePlanOutDoc = z.infer<typeof StocktakePlanOutDoc>;
 
 /**
@@ -249,7 +261,7 @@ export const stocktakePlanOutDocOf = (
   recipes: readonly string[],
   open: number,
 ): z.ZodType<StocktakePlanOutDoc> =>
-  StocktakePlanOutDoc.superRefine(checkRecipes(recipes)).superRefine((doc, ctx) => {
+  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true)).superRefine((doc, ctx) => {
     if (doc.status !== 'done') return;
     const { decisions = [], subOrders = [] } = doc;
     const orders = new Set(subOrders.map(({ id }) => id));
@@ -265,12 +277,16 @@ export const stocktakePlanOutDocOf = (
       if (message !== undefined) {
         ctx.addIssue({ code: 'custom', message, path: ['decisions', at, 'finding'] });
       }
-      if ((action === 'fix' || action === 'fold') && (order === undefined || !orders.has(order))) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `A ${action} names an order of this plan`,
-          path: ['decisions', at, 'order'],
-        });
+      const files = action === 'fix' || action === 'fold';
+      const wrong = files
+        ? order === undefined || !orders.has(order)
+          ? `A ${action} names an order of this plan`
+          : undefined
+        : order === undefined
+          ? undefined
+          : `A ${action} names no order: nothing is filed for it`;
+      if (wrong !== undefined) {
+        ctx.addIssue({ code: 'custom', message: wrong, path: ['decisions', at, 'order'] });
       }
     });
     const undecided = Array.from({ length: open }, (_, at) => at + 1).filter(
@@ -294,15 +310,15 @@ export interface PlanReport {
 
 /**
  * The plan of an attempt's `output` when a `plan` or a `stocktake-plan` brewer wrote it and was
- * done; else undefined. The decisions of a stocktake plan are the walk-through's alone: the plan
- * the engine reads is its sub-orders.
+ * done with a sub-order; else undefined. The decisions of a stocktake plan are the walk-through's
+ * alone: the plan the engine reads is its sub-orders, and a walk-through that files none has no
+ * plan to approve.
  */
 export const planOf = (output: unknown): PlanReport | undefined => {
   const read = StocktakePlanOutDoc.safeParse(output);
-  if (!read.success || read.data.status !== 'done' || read.data.subOrders === undefined) {
-    return undefined;
-  }
+  if (!read.success || read.data.status !== 'done') return undefined;
   const { subOrders, alternatives } = read.data;
+  if (subOrders === undefined || subOrders.length === 0) return undefined;
   return alternatives === undefined ? { subOrders } : { subOrders, alternatives };
 };
 

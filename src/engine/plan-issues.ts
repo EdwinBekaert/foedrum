@@ -12,11 +12,13 @@ import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { attemptRecipeOf, type Batch, type State } from './fold.ts';
+import type { Batch, State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
+  asHeld,
+  isHeld,
   issueKey,
   linkKey,
   OpenedIssue,
@@ -25,10 +27,9 @@ import {
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
 import { plain } from './status-comment.ts';
-import { STOCKTAKE_RECIPE } from './stocktake-record.ts';
 import type { SubIssues } from './sub-issues.ts';
 
-export { openedSubIssues } from './plan-applied.ts';
+export { heldEntry, openedSubIssues } from './plan-applied.ts';
 
 /** The label of a sub-order the plan marked not ready: the intake leaves it to a person. */
 export const NEEDS_REFINEMENT = 'needs-refinement';
@@ -38,18 +39,6 @@ export const NEEDS_REFINEMENT = 'needs-refinement';
  * before `order.decomposed` names it.
  */
 export const SUB_ORDER = 'foedrum:sub-order';
-
-/**
- * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
- * its entry gives or else that a person refines it first.
- */
-export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
-  ...subOrder,
-  ready: false,
-  refinement:
-    subOrder.refinement ??
-    "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
-});
 
 export interface PlanIssueEffectsOptions {
   /** The Brewery's issues and their links. */
@@ -169,8 +158,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
           ? [SUB_ORDER, NEEDS_REFINEMENT]
           : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
-      const entry = held ? heldEntry(subOrder) : subOrder;
-      const body = `${bodyOf(batch, order, stepId, entry, place)}\n\n${effectMarker(key)}`;
+      const body = `${bodyOf(batch, order, stepId, subOrder, place)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
     },
   });
@@ -198,9 +186,11 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, order, stepId, attempt, plan } = applied;
+    const { batch, order, stepId, attempt } = applied;
     // A stocktake's walk-through plans orders for a person to refine before anything brews them.
-    const held = attemptRecipeOf(state, { batchId, stepId, attempt }) === STOCKTAKE_RECIPE;
+    const ref = { batchId, stepId, attempt };
+    const held = isHeld(state, ref);
+    const plan = asHeld(state, ref, applied.plan);
     const issues = new Map(
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
     );

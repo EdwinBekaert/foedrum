@@ -27,7 +27,7 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
-import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
+import { asHeld, type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
@@ -501,8 +501,9 @@ const planDue = (
   }
   const { next, latest: own } = revisions.latest(state, batchId);
   const previous = own ?? orderRevision(state, batch, issue);
-  const { stepId, attempt, plan } = latest;
+  const { stepId, attempt } = latest;
   const ref = { batchId, stepId, attempt };
+  const plan = asHeld(state, ref, latest.plan);
   const fullPlan =
     stateBranchUrl === undefined
       ? undefined

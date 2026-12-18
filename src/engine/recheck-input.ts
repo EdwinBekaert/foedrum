@@ -6,7 +6,7 @@ import { flatLine } from '../brewers/input-text.ts';
 import type { ReportFinding } from './stocktake.ts';
 
 /** The most bytes of one list: a cut list names the lines it left out. */
-const MAX_LIST_BYTES = 256 * 1024;
+export const MAX_LIST_BYTES = 256 * 1024;
 
 /** `lines` joined, whole lines up to `MAX_LIST_BYTES`, then `leftOut(count)` for the lines past it. */
 const listed = (lines: readonly string[], leftOut: (count: number) => string): string => {

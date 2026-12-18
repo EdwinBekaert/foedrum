@@ -2,12 +2,37 @@
 // its effects, and the issues opened so far, which the plan comment and the status comment show.
 
 import { isDeepStrictEqual } from 'node:util';
-import { type PlanReport, planOf } from '../schemas/plan.ts';
+import { type PlannedSubOrder, type PlanReport, planOf } from '../schemas/plan.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
+import type { AttemptRef } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
-import type { Batch, State } from './fold.ts';
+import { attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
+import { STOCKTAKE_RECIPE } from './stocktake-record.ts';
+
+/**
+ * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
+ * its entry gives or else that a person refines it first.
+ */
+export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
+  ...subOrder,
+  ready: false,
+  refinement:
+    subOrder.refinement ??
+    "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
+});
+
+/** Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person. */
+export const isHeld = (state: State, ref: AttemptRef): boolean =>
+  attemptRecipeOf(state, ref) === STOCKTAKE_RECIPE;
+
+/**
+ * `plan` as everything that reads it must show it: a stocktake's orders all not ready, as their
+ * issues are, so the plan comment and the order's status say a person must act.
+ */
+export const asHeld = (state: State, ref: AttemptRef, plan: PlanReport): PlanReport =>
+  isHeld(state, ref) ? { ...plan, subOrders: plan.subOrders.map(heldEntry) } : plan;
 
 /** Whether attempt `attempt` of `stepId` is a human gate's, which waits for a go, not a plan. */
 export const atGate = (

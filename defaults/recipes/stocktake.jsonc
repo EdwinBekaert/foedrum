@@ -9,7 +9,7 @@
   "$schema": "../../schemas/recipe.json",
   "name": "stocktake",
   "type": "brew",
-  "description": "Takes stock of one repository as it stands, through the lenses the order names or all of them, and reports the findings that survive a sceptic",
+  "description": "Takes stock of one repository as it stands, through the lenses the order names or all of them, and reports the findings that survive a sceptic, then walks them through with the engineer into a plan of orders",
   "steps": [
     // No findings route: nobody's findings go back, since no step fixes what a stocktaking finds.
     {
