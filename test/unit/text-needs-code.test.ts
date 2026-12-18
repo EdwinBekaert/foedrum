@@ -192,6 +192,40 @@ describe('textNeedingCode: a file the change adds', () => {
   });
 });
 
+describe('textNeedingCode: a file the change adds that its tip cannot give', () => {
+  // The file is absent at the base, which alone would name it: what the tip holds of it decides.
+  it('names no added recipe whose tip text it cannot read', async () => {
+    const { fileAt } = repository({ [R]: { unread: 'too large' } }, undefined, { added: [R] });
+    assert.deepEqual(await textNeedingCode([R], SINCE, COMMIT, fileAt), []);
+  });
+
+  it('names no added recipe whose tip text it cannot parse', async () => {
+    const { fileAt } = repository({ [R]: { text: '{ "guest": true,' } }, undefined, {
+      added: [R],
+    });
+    assert.deepEqual(await textNeedingCode([R], SINCE, COMMIT, fileAt), []);
+  });
+
+  it('names no added brewer file whose tip text it cannot read', async () => {
+    const { fileAt } = repository({ [A]: { unread: 'too large' } }, undefined, { added: [A] });
+    assert.deepEqual(await textNeedingCode([A], SINCE, COMMIT, fileAt), []);
+  });
+
+  it('names no added brewer file whose frontmatter it cannot parse', async () => {
+    const { fileAt } = repository({ [A]: { text: 'no frontmatter at all' } }, undefined, {
+      added: [A],
+    });
+    assert.deepEqual(await textNeedingCode([A], SINCE, COMMIT, fileAt), []);
+  });
+
+  it('names no added file the tip lacks, and still names the one it holds beside it', async () => {
+    const { fileAt } = repository({ [B]: { text: brewer('order') } }, undefined, {
+      added: [R, B],
+    });
+    assert.deepEqual(await textNeedingCode([R, B], SINCE, COMMIT, fileAt), [B]);
+  });
+});
+
 describe('textNeedingCode: a recipe file the base had', () => {
   it('a recipe whose top-level field the base’s recipe schema lacks needs the code of its change', async () => {
     // The base's schema is read at the base: the tip's lists `guest`, and must not decide.
