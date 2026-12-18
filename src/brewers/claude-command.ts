@@ -88,7 +88,7 @@ const skillsOff = '--disable-slash-commands';
 const mcpOnly = '--strict-mcp-config';
 
 /** A tool the runner never gives a brewer: the flag of `guards` that removes it, and why. */
-export interface NeverGivenTool {
+interface NeverGivenTool {
   flag: string;
   why: string;
 }
