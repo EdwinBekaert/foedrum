@@ -10,12 +10,12 @@ import {
   roundStartOf,
   type Step,
 } from '../engine/fold.ts';
-import { survivorRoundOf } from '../engine/mutant-rounds.ts';
+import { dismissalsOf, survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
-import { dispositionsOf, type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
+import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
 
 /**
@@ -399,15 +399,9 @@ export function dismissedSurvivorsSentBack(
   if (done === undefined || sent === undefined) return false;
   const round = survivorRoundOf(batch, { batchId: batch.id, stepId, attempt: sent.attempt });
   if (round === undefined) return false;
-  const given = dispositionsOf(done.outcome.output);
+  const given = dismissalsOf(done.outcome.output, round.from);
   return round.survivors.every(({ file, line }) =>
-    given.some(
-      (each) =>
-        each.disposition === 'dismissed' &&
-        each.file === file &&
-        each.line === line &&
-        (each.step === undefined || each.step === round.from),
-    ),
+    given.some((each) => each.file === file && each.line === line),
   );
 }
 

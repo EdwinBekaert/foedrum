@@ -611,15 +611,20 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
+      // A survivor an earlier round answered is the same file, line, original and replacement.
+      const sameEdit = (each: {
+        file: string;
+        line: number;
+        original: string;
+        replacement: string;
+      }) =>
+        each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
+        each.line === verdict.line &&
+        each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
+        each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT);
       // The same edit at the same line that a round dismissed as equivalent is no mutant: it ran
       // no test, so it never blocks.
-      const dismissal = dismissed.find(
-        (each) =>
-          each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
-          each.line === verdict.line &&
-          each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
-          each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT),
-      );
+      const dismissal = dismissed.find(sameEdit);
       if (dismissal !== undefined) {
         const reason = keptName(`dismissed as equivalent: ${dismissal.why}`, MAX_MUTANT_TEXT);
         records.push(recordOf(mutant, verdict.line, { kind: 'invalid', reason }));
@@ -632,14 +637,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       // The test files Brett names, and those a round was found to kill this survivor with,
       // sorted and without repeats, with the batch's. A mutant with none is not covered: no run is
       // spent on it, and it never blocks.
-      const claimedTests = answered.flatMap((each) =>
-        each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
-        each.line === verdict.line &&
-        each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
-        each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT)
-          ? [each.test]
-          : [],
-      );
+      const claimedTests = answered.flatMap((each) => (sameEdit(each) ? [each.test] : []));
       const named: string[] = [];
       for (const file of [...mutant.tests, ...claimedTests]) {
         if (await usableTest(file)) named.push(file);

@@ -3,7 +3,7 @@
 // keeps; none when the base was merged in since.
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
-import { dispositionsOf } from '../schemas/out-doc.ts';
+import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, latestAttempt, roundRouteOf, type State } from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
@@ -150,6 +150,17 @@ export interface DismissedSurvivor {
 }
 
 /**
+ * The `dismissed` dispositions in a round's out doc that answer the findings of step `from`: those
+ * that name it or no step.
+ */
+export function dismissalsOf(output: unknown, from: string) {
+  return dispositionsOf(output).filter(
+    (each): each is Extract<Disposition, { disposition: 'dismissed' }> =>
+      each.disposition === 'dismissed' && (each.step === undefined || each.step === from),
+  );
+}
+
+/**
  * The survivors of the attempts of `ref`'s step before it that a round after each dismissed, by a
  * `dismissed` disposition at the survivor's place in the out doc of a round the step's findings
  * route sent, with the round's reason. The same edit proposed again is equivalent again, so a later
@@ -159,12 +170,7 @@ export function dismissedSurvivorsBefore(state: State, ref: AttemptRef): Dismiss
   return roundsAfterEarlierAttempts(state, ref).flatMap(({ survivors, rounds }) => {
     const dismissals = rounds.flatMap(({ attempt, route }) =>
       route?.why === 'findings' && route.from === ref.stepId && attempt.outcome.kind === 'succeeded'
-        ? dispositionsOf(attempt.outcome.output).flatMap((each) =>
-            each.disposition === 'dismissed' &&
-            (each.step === undefined || each.step === ref.stepId)
-              ? [each]
-              : [],
-          )
+        ? dismissalsOf(attempt.outcome.output, ref.stepId)
         : [],
     );
     return survivors.flatMap(({ file, line, original, replacement }) => {
