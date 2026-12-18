@@ -97,8 +97,8 @@ export interface LiveLinesTerminal extends Omit<LiveTerminal, 'clear' | 'rewrite
 
 /** What serve needs from the machine. */
 export interface ServeShell {
-  /** Prints one line. */
-  out: (line: string) => void;
+  /** Prints one line; `logged`, when it differs from the printed line, is what the serve log keeps. */
+  out: (line: string, logged?: string) => void;
   /** Aborts on Ctrl+C: serve stops after the tick underway. */
   signal: AbortSignal;
   clock: () => Date;
@@ -384,11 +384,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     lead: () => leading(),
   });
   // Notices may carry text a model wrote: never a control character on the terminal. A lasting
-  // line goes over the live line.
+  // line goes over the live line. The log may keep a longer line than the screen shows.
   let saidAt = startedAt;
-  const say = (line: string): void => {
+  const say = (line: string, logged = line): void => {
     saidAt = clock().getTime();
-    drawing.over(() => out(printable(`foedrum serve: ${line}`)));
+    drawing.over(() =>
+      out(printable(`foedrum serve: ${line}`), printable(`foedrum serve: ${logged}`)),
+    );
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
@@ -650,11 +652,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           const state = log.state();
           return say(`${leadingCells(state)(foldedBatch(state, notice.batchId))}routed`);
         }
-        say(
-          notice.kind === 'failed'
-            ? readFailureLine(notice, liveLines !== undefined)
-            : formatIntakeNotice(notice),
-        );
+        if (notice.kind === 'failed') {
+          say(readFailureLine(notice, liveLines !== undefined), readFailureLine(notice, false));
+        } else {
+          say(formatIntakeNotice(notice));
+        }
       },
       queued: holding.keep,
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),

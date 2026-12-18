@@ -10,7 +10,8 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type ServeHost, serveReady } from '../../src/cli/serve-main.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
-import { serveInputs } from '../helpers/serve-brewery.ts';
+import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
@@ -222,5 +223,84 @@ describe('serveReady with its log', () => {
     assert.deepStrictEqual(logLines(checkout).slice(1), [
       '2026-12-08T10:15:30Z foedrum serve: a slow loop',
     ]);
+  });
+});
+
+// An intake read that fails, through the real serveReady: serve's shell is the fixture's (a fake
+// GitHub whose issue listing answers 500, a virtual clock, a runner that never ends), except that
+// its `out` and live lines are the ones serveReady wires, so the log file holds what serve logs.
+describe('serveReady with its log, an intake read that fails', () => {
+  const f = serveFixture();
+  const hanging: BrewerRunner = {
+    start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
+    progress: () => undefined,
+  };
+
+  const served = async (tty: boolean): Promise<string[]> => {
+    const checkout = checkoutOf(tty ? 'read-terminal' : 'read-plain');
+    const { host } = hostOf(tty);
+    const ready = serveSetup(
+      serveInputs({
+        files: {
+          ...serveInputs().files,
+          config: config({ concurrency: 2 }),
+          local: local({ workRoot: f.dir.path }),
+        },
+      }),
+    );
+    f.setup = ready.kind === 'ready' ? ready.setup : assert.fail(JSON.stringify(ready));
+    const github = fakeGitHubApi({
+      login: 'ann',
+      issues: {},
+      instead: (_method, url) =>
+        url.pathname.endsWith('/issues')
+          ? { status: 500, body: { message: 'a flaky wire' } }
+          : undefined,
+    });
+    const timeline = virtualTimeline(t0, 30_000);
+    await serveReady(
+      f.setup,
+      checkout,
+      undefined,
+      host,
+      async (given, shell) => {
+        const { out: _screen, ...fixture } = f.shell({
+          fetch: github.fetch,
+          clock: timeline.clock,
+          wait: timeline.wait,
+          signal: timeline.controller.signal,
+          runner: () => hanging,
+        });
+        // The real shell's own `out` and live lines stay; every other part is the fixture's. Its
+        // `behind` would start git to fetch the checkout's origin, so a fake says nothing is behind,
+        // and its `awake` would start a keep-awake helper when a batch is driven, so it is left out.
+        const { awake: _awake, ...real } = shell;
+        return runServe(given, { ...real, ...fixture, behind: async () => undefined });
+      },
+      { clock, version: '1.2.3' },
+    );
+    return logLines(checkout).filter((line) => line.includes('listing Acme/Brewery'));
+  };
+
+  it('keeps the reason gh gave in the log line, where a live line is drawn', async () => {
+    const told = await served(true);
+    assert.ok(told.length > 0, 'the failed read is logged');
+    for (const line of told) {
+      assert.match(
+        line,
+        /^2026-12-08T10:15:30Z foedrum serve: the intake failed listing Acme\/Brewery: .*a flaky wire/,
+      );
+    }
+  });
+
+  it('keeps the reason in the log line where no live line is drawn: regression test', async () => {
+    const told = await served(false);
+    assert.ok(told.length > 0, 'the failed read is logged');
+    for (const line of told) {
+      assert.match(
+        line,
+        /^2026-12-08T10:15:30Z foedrum serve: the intake failed listing Acme\/Brewery: .*a flaky wire/,
+      );
+    }
   });
 });
