@@ -101,6 +101,52 @@ describe('OutDocFrontmatter', () => {
   }
 });
 
+describe("the envelope's fields, a brewer's own values (#1927)", () => {
+  const own = { depth: 'detailed', rounds: 2, risky: true };
+
+  it('takes fields of text, numbers and yes/no with every status', () => {
+    const shared = { summary: 'Surveyed', assumptions: [], fields: own };
+    const docs = [
+      { status: 'done', ...shared },
+      { status: 'needs_input', ...shared, questions: [question] },
+      { status: 'blocked', ...shared, blockerKind: 'environment' },
+      { status: 'failed', ...shared },
+    ];
+    for (const doc of docs) assert.deepEqual(OutDocFrontmatter.parse(doc), doc, doc.status);
+  });
+
+  it('keeps the fields when an out doc is read, beside a handover that it takes out', () => {
+    const text = outDoc({
+      status: 'done',
+      summary: 'Surveyed',
+      fields: own,
+      handover: ['Start here'],
+    });
+    assert.deepEqual(readOutDoc(text, OutDocFrontmatter), {
+      valid: true,
+      frontmatter: { status: 'done', summary: 'Surveyed', assumptions: [], fields: own },
+      body: '# Report\n',
+    });
+  });
+
+  it('is invalid for a field that holds a list, naming the field', () => {
+    const text = outDoc({ status: 'done', summary: 'Surveyed', fields: { depth: ['a', 'b'] } });
+    const result = readOutDoc(text, OutDocFrontmatter);
+    assert.equal(result.valid, false);
+    assert.match(result.valid ? '' : result.reason, /fields\.depth/);
+  });
+
+  it('is invalid for fields that are no object, naming fields', () => {
+    const result = readOutDoc(
+      outDoc({ status: 'done', summary: 'Surveyed', fields: 'detailed' }),
+      OutDocFrontmatter,
+    );
+    assert.equal(result.valid, false);
+    assert.match(result.valid ? '' : result.reason, /fields/);
+    assert.match(result.valid ? '' : result.reason, /object|record/i);
+  });
+});
+
 describe('outDocFrontmatter with brewer-specific fields', () => {
   const Review = outDocFrontmatter({ verdict: z.enum(['approve', 'changes']).optional() });
 
@@ -134,7 +180,7 @@ describe('outDocFrontmatter with brewer-specific fields', () => {
     );
   });
 
-  for (const field of ['status', 'summary', 'assumptions', 'questions', 'blockerKind']) {
+  for (const field of ['status', 'summary', 'assumptions', 'questions', 'blockerKind', 'fields']) {
     it(`refuses a brewer-specific field that replaces ${field}`, () => {
       assert.throws(() => outDocFrontmatter({ [field]: z.string().optional() }), {
         message: new RegExp(field),

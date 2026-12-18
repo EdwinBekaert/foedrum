@@ -38,7 +38,7 @@ describe('runServe: the live line says what the driver does (#1661)', () => {
   it('says that it writes the status comment, as the batch it belongs to, while it is written', async () => {
     const drawn = await served();
     assert.ok(
-      drawn.some((line) => /^#12 brewed .* \/ writing the status comment$/.test(line)),
+      drawn.some((line) => /^#12 .* writing the status comment$/.test(line)),
       lines(drawn),
     );
   });
@@ -46,7 +46,7 @@ describe('runServe: the live line says what the driver does (#1661)', () => {
   it('says that it opens the pull request while the effects that open it are applied', async () => {
     const drawn = await served();
     assert.ok(
-      drawn.some((line) => /^#12 brewed .* \/ opening the pull request$/.test(line)),
+      drawn.some((line) => /^#12 .* opening the pull request$/.test(line)),
       lines(drawn),
     );
   });

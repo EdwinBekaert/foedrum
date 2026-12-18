@@ -12,7 +12,6 @@ import {
   type ClaudeRunnerDeps,
   claudeBrewerRunnerWith,
 } from '../../src/brewers/claude-runner.ts';
-import { readClaudeStream } from '../../src/brewers/claude-stream.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import type { SendBackPlan } from '../../src/brewers/send-back.ts';
 import type { AttemptLimits, AttemptStart, CommitsSeen } from '../../src/engine/brewer-runner.ts';
@@ -100,6 +99,8 @@ const setup = (
     /** The out docs claude leaves, one per start. */
     outDocs?: string[];
     withChecks?: boolean;
+    /** What the first start of claude plays; default success.jsonl. */
+    first?: string[];
     /** What the second start of claude plays; default resumed.jsonl. */
     resumed?: string[];
     /** Runs while a check runs, before it answers. */
@@ -127,7 +128,7 @@ const setup = (
       if (starts.length === 2 && options.resumeThrows !== undefined) {
         throw new Error(options.resumeThrows);
       }
-      const played = [plays[0], options.resumed ?? plays[1]];
+      const played = [options.first ?? plays[0], options.resumed ?? plays[1]];
       for (const line of played[Math.min(starts.length, played.length) - 1] ?? []) {
         streamOptions.onLine(line);
       }
@@ -283,23 +284,119 @@ describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
   it('adds the usage of both runs and keeps the resumed session', async () => {
     const once = await setup().runner.start(attempt).ended;
     const twice = await setup({ failing: () => true }).runner.start(attempt).ended;
-    // What the resumed run alone reported, read as the runner reads it.
-    const resumed = readClaudeStream(
-      { sessionId, tools: ['Read'], resumes: true },
-      new Date('2026-10-16T12:00:00.000Z'),
-    );
-    for (const line of plays[1] ?? []) resumed.read(line, new Date('2026-10-16T12:00:00.000Z'));
-    const [first, second] = [once.usage, resumed.facts().usage];
-    assert.ok(first !== undefined && second !== undefined);
+    // success.jsonl's modelUsage is the first run: 2 / 4 / 1670 / 2452. resumed.jsonl's modelUsage,
+    // 4 / 8 / 5399 / 2898, holds that session so far, so the resumed run added 2 / 4 / 3729 / 446
+    // (the fixture's own usage). Both runs count once: their sum is the resumed run's modelUsage.
+    assert.deepEqual(once.usage, {
+      inputTokens: 2,
+      outputTokens: 4,
+      cacheReadTokens: 1670,
+      cacheWriteTokens: 2452,
+    });
     assert.deepEqual(twice.usage, {
-      inputTokens: first.inputTokens + second.inputTokens,
-      outputTokens: first.outputTokens + second.outputTokens,
-      cacheReadTokens: first.cacheReadTokens + second.cacheReadTokens,
-      cacheWriteTokens: first.cacheWriteTokens + second.cacheWriteTokens,
+      inputTokens: 2 + 2,
+      outputTokens: 4 + 4,
+      cacheReadTokens: 1670 + 3729,
+      cacheWriteTokens: 2452 + 446,
     });
     assert.equal(twice.session?.sessionId, sessionId);
     assert.equal(twice.receipt?.resumed, true);
-    assert.equal(twice.receipt?.turns, (once.receipt?.turns ?? 0) + resumed.receipt().turns);
+    // Each fixture's result reports one turn.
+    assert.equal(once.receipt?.turns, 1);
+    assert.equal(twice.receipt?.turns, 2);
+  });
+
+  // The captured streams: resumed.jsonl's modelUsage is success.jsonl's plus the resumed run's own
+  // usage, so the session's tokens are the resumed result's modelUsage.
+  it("counts the session's tokens once when the resumed run's modelUsage covers the first run: regression test", async () => {
+    const twice = await setup({ failing: () => true }).runner.start(attempt).ended;
+    assert.deepEqual(twice.usage, {
+      inputTokens: 4,
+      outputTokens: 8,
+      cacheReadTokens: 5399,
+      cacheWriteTokens: 2898,
+    });
+  });
+
+  describe("a subagent's tokens (#1946)", () => {
+    /** The model entry of a result's modelUsage. */
+    const spent = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+      inputTokens: input,
+      outputTokens: output,
+      cacheReadInputTokens: cacheRead,
+      cacheCreationInputTokens: cacheWrite,
+    });
+    /** A captured stream with its result's modelUsage replaced: its usage stays the main session's. */
+    const withModels = (
+      lines: string[],
+      modelUsage: Record<string, ReturnType<typeof spent>>,
+    ): string[] =>
+      lines.map((line) => {
+        const event: { type?: string } = JSON.parse(line);
+        return event.type === 'result' ? JSON.stringify({ ...event, modelUsage }) : line;
+      });
+    const tokens = (input: number, output: number, cacheRead: number, cacheWrite: number) => ({
+      inputTokens: input,
+      outputTokens: output,
+      cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
+    });
+    // The first run: the main model of success.jsonl and a subagent.
+    const firstRun = withModels(plays[0] ?? [], {
+      'claude-haiku-5-5': spent(2, 4, 1670, 2452),
+      'claude-sonnet-5-5': spent(10, 20, 30, 40),
+    });
+    // The resumed run: its modelUsage holds the session so far, the first run's tokens and its own.
+    const resumedRun = withModels(plays[1] ?? [], {
+      'claude-haiku-5-5': spent(4, 8, 5399, 2898),
+      'claude-sonnet-5-5': spent(15, 26, 37, 48),
+    });
+
+    it('records a run with the tokens of its subagent', async () => {
+      const end = await setup({ first: firstRun }).runner.start(attempt).ended;
+      assert.deepEqual(end.usage, tokens(12, 24, 1700, 2492));
+    });
+
+    it('counts the first run and the send-back once each, the earlier part of the session not again', async () => {
+      const end = await setup({
+        failing: () => true,
+        first: firstRun,
+        resumed: resumedRun,
+      }).runner.start(attempt).ended;
+      // The session at the end of the resumed run: 19 / 34 / 5436 / 2946.
+      assert.deepEqual(end.usage, tokens(19, 34, 5436, 2946));
+    });
+
+    it('counts only what an attempt added to the session it resumes, the attempts before it left out', async () => {
+      // An earlier attempt of this session recorded 12 / 24 / 1700 / 2492; this attempt's first run
+      // ends the session at 19 / 34 / 5436 / 2946.
+      const resuming = plan({
+        call: { ...plan().call, session: { kind: 'resume', id: sessionId } },
+        earlier: tokens(12, 24, 1700, 2492),
+      });
+      const end = await setup({ plan: resuming, first: resumedRun }).runner.start(attempt).ended;
+      assert.deepEqual(end.usage, tokens(7, 10, 3736, 454));
+    });
+
+    it('takes the send-back of a resumed attempt from the session after its first run, not from the attempts before', async () => {
+      const resuming = plan({
+        call: { ...plan().call, session: { kind: 'resume', id: sessionId } },
+        earlier: tokens(12, 24, 1700, 2492),
+      });
+      // The send-back's modelUsage: the session at its end, 26 / 42 / 9100 / 3620.
+      const sentBack = withModels(plays[1] ?? [], {
+        'claude-haiku-5-5': spent(6, 12, 9000, 3500),
+        'claude-sonnet-5-5': spent(20, 30, 100, 120),
+      });
+      const end = await setup({
+        plan: resuming,
+        failing: () => true,
+        first: resumedRun,
+        resumed: sentBack,
+      }).runner.start(attempt).ended;
+      // What both runs added to the session of the attempts before: 26 / 42 / 9100 / 3620 less 12 / 24 / 1700 / 2492.
+      assert.deepEqual(end.usage, tokens(14, 18, 7400, 1128));
+    });
   });
   it('runs no checks for a plan without them, nor without a process runner for them', async () => {
     const { sendBack: _, ...withoutChecks } = plan();

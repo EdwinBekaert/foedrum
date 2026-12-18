@@ -89,6 +89,11 @@ export interface AttemptLimits {
    */
   readableBody?: true;
   /**
+   * For a brewer whose file declares `output.fields`: its out doc's schema holds them to the
+   * declaration. A brewer without it has no `fields`, so an out doc that has any is invalid.
+   */
+  declaresFields?: true;
+  /**
    * For a blocking step: a Taster's `done` with the verdict `changes` is blocked by findings, as
    * its step has a findings route, and a Brett attempt with a surviving mutant is.
    */
@@ -222,6 +227,22 @@ export type SpendLimit =
     }
   | { kind: 'credit' };
 
+/** One input of a prompt and its size in characters. */
+export interface InputSize {
+  name: string;
+  chars: number;
+}
+
+/**
+ * The API refused the prompt before the model replied, for being too long: the step it was for and
+ * how long it was, in all and by input.
+ */
+export interface PromptTooLong {
+  step: string;
+  chars: number;
+  inputs: readonly InputSize[];
+}
+
 /** How the failure of an attempt that claude could not resume begins. */
 export const UNRESUMED_REASON = 'claude could not resume the session: ';
 
@@ -257,6 +278,8 @@ export interface AttemptFacts {
   deniedTools: readonly string[];
   /** Turns the brewer took. */
   turns: number;
+  /** Set when the API refused the prompt before the model replied, for being too long. */
+  promptTooLong?: PromptTooLong | undefined;
   /** Whether claude's init report came, so the session it set up can be resumed. */
   sessionStarted?: boolean;
   /** The commits since the limits' `commitsSince`, when they name one. */
@@ -404,6 +427,13 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     const summary = `claude did not set up the session the runner asked for: ${facts.environment}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
+  // The same prompt is refused again, so a retry fails the same way: a human shortens an input.
+  if (facts.promptTooLong !== undefined) {
+    const { step, chars, inputs } = facts.promptTooLong;
+    const sizes = inputs.map((input) => `${input.name} ${input.chars}`).join(', ');
+    const summary = `the API refused the prompt of step ${step} as too long: ${chars} characters${sizes === '' ? '' : ` (${sizes})`}; shorten the longest input, then retry the step`;
+    return { kind: 'blocked', blockerKind: 'environment', summary };
+  }
   // claude refuses every request until the window resets: another attempt now would be refused
   // too, so the engineer decides, as for a spend limit.
   if (facts.usageLimit !== undefined) {
@@ -467,6 +497,12 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   const read = readOutDoc(facts.outDoc, outDoc.schema);
   if (!read.valid) return failed(true, `the out doc ${outDoc.file} is invalid: ${read.reason}`);
   const frontmatter = read.frontmatter;
+  if (frontmatter.fields !== undefined && limits.declaresFields !== true) {
+    return failed(
+      true,
+      `the out doc ${outDoc.file} is invalid: fields: its brewer declares no fields (output.fields)`,
+    );
+  }
   switch (frontmatter.status) {
     case 'done':
       // The engine reads the verdict; the Taster does not choose to block. One that approves goes

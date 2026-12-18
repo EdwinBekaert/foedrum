@@ -11,6 +11,7 @@ import {
   type UsageLimit,
 } from '../engine/brewer-runner.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
+import { addUsage, minusUsage, NO_USAGE } from '../engine/usage.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import {
   ClaudeAssistant,
@@ -31,6 +32,11 @@ export interface StreamAsk extends AskedSession {
   maxDenials?: number | undefined;
   /** Whether claude resumes the session rather than start it. */
   resumes?: boolean | undefined;
+  /**
+   * For a run that resumes: the tokens the earlier runs of its session recorded, which the
+   * result's `modelUsage` covers too.
+   */
+  earlier?: Usage | undefined;
   /** The attempt's worktree, which a file path shown for display is made relative to. */
   worktree?: string | undefined;
 }
@@ -52,6 +58,8 @@ export type StreamFacts = Pick<
   session?: SessionFacts;
   /** The result's tokens. */
   usage?: Usage;
+  /** Whether the API refused the prompt before the model replied, for being too long. */
+  promptRefusedAsTooLong?: true;
   /** How many lines came, empty ones included. */
   lines: number;
 };
@@ -167,6 +175,9 @@ const LASTING = new Set([
   'model_not_found',
 ]);
 
+/** What the API says when it refuses a prompt for its size, at the start of its text. */
+const TOO_LONG = /^prompt is too long/i;
+
 /**
  * A run-out usage window, only in the forms Claude Code's error reference gives: the whole text,
  * one line, such as `You've hit your weekly limit · resets Mon 12:00am`.
@@ -225,6 +236,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let streamError: string | undefined;
   let usageLimit: UsageLimit | undefined;
   let spendLimit: SpendLimit | undefined;
+  let promptRefusedAsTooLong = false;
   let garbage: string | undefined;
   let usage: Usage | undefined;
   let denials: Denials = { denials: 0, deniedTools: [] };
@@ -256,7 +268,21 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
 
   const readResult = (result: ClaudeResult): void => {
     took = ClaudeResultReceipt.parse(result);
-    if (result.usage !== undefined) {
+    // `usage` is the main session alone; `modelUsage` holds every model the run used, subagents
+    // included, and the whole session when the run resumes one.
+    if (took.modelUsage !== undefined) {
+      const session = Object.values(took.modelUsage).reduce(
+        (sum, used) =>
+          addUsage(sum, {
+            inputTokens: used.inputTokens,
+            outputTokens: used.outputTokens,
+            cacheReadTokens: used.cacheReadInputTokens,
+            cacheWriteTokens: used.cacheCreationInputTokens,
+          }),
+        NO_USAGE,
+      );
+      usage = minusUsage(session, asked.earlier ?? NO_USAGE);
+    } else if (result.usage !== undefined) {
       usage = {
         inputTokens: result.usage.input_tokens,
         outputTokens: result.usage.output_tokens,
@@ -297,6 +323,11 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     if (event.error !== undefined) {
       if (!LASTING.has(event.error)) return;
       const text = textOf(event.message.content);
+      // The same prompt is refused again: settleAttempt names its size instead of an environment.
+      if (!replied && event.error === 'invalid_request' && TOO_LONG.test(text)) {
+        promptRefusedAsTooLong = true;
+        return;
+      }
       failBeforeReply(text === '' ? event.error : `${event.error}: ${text}`);
       return;
     }
@@ -431,6 +462,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(streamError === undefined ? {} : { streamError }),
       ...(usageLimit === undefined ? {} : { usageLimit }),
       ...(spendLimit === undefined ? {} : { spendLimit }),
+      ...(promptRefusedAsTooLong ? { promptRefusedAsTooLong } : {}),
       ...(garbage === undefined ? {} : { garbage }),
       ...denials,
       turns: messages.size,

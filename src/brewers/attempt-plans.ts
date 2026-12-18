@@ -26,6 +26,7 @@ import {
   checkoutsOf,
   commentsHeardBy,
   heardKey,
+  usageRecordedOn,
 } from '../engine/session-resume.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -329,9 +330,16 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         env: { ...options.env, platform },
         ...(options.random === undefined ? {} : { random: options.random }),
       });
+      // A resumed run's modelUsage covers its whole session: the runner takes from it what the
+      // attempts before already recorded.
+      const earlier =
+        session.resumes === undefined || step === undefined
+          ? undefined
+          : usageRecordedOn(step, session.id);
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,
+        ...(earlier === undefined ? {} : { earlier }),
         ...(houseYeast === undefined ? {} : { houseYeast }),
         ...(commentsHeard === undefined ? {} : { commentsHeard }),
         read: { ...readsOf(found, inputs), ...(maps === undefined ? {} : { maps }) },

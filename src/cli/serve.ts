@@ -7,9 +7,7 @@ import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
 import type { TextMeasure } from '../checks/check-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
-import { brewedMs } from '../engine/brewed-time.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
-import { saidAs } from '../engine/claim-orders.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import type { EngineCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
@@ -46,6 +44,7 @@ import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
 import { type Counts, liveCounts } from './concurrency-config.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
+import { liveLead } from './live-lead.ts';
 import {
   createLiveLines,
   doingBatch,
@@ -528,17 +527,25 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
     let typedThrough = store.lastEventId();
     stateOf = () => driver.state();
-    // The batches it drives are those it holds that brew; each is led by its Brewery number and the
-    // time its attempts brewed.
+    // The batches it drives are those it holds that brew; each is led by its Brewery number, its
+    // issue, its pull request and its batch total.
+    const names = {
+      brewery: setup.brewery,
+      aliases: new Map(
+        setup.repositories.flatMap(({ repo, alias }) =>
+          alias === undefined ? [] : [[repo.toLowerCase(), alias] as const],
+        ),
+      ),
+    };
     driving = () =>
       driver.held().flatMap((id) => {
-        const batch = foldedBatch(driver.state(), id);
+        const state = driver.state();
+        const batch = foldedBatch(state, id);
         if (batch.lane.kind !== 'brewing') return [];
         return [
           {
             id,
-            number: saidAs(driver.state(), batch),
-            brewedMs: (at) => brewedMs(batch, at, store.expiredLeases(new Date(at))) ?? 0,
+            lead: (at) => liveLead(state, batch, new Date(at), names),
             running: runningAttempts(batch),
             progressOf: (ref) => driver.progress(ref),
           },

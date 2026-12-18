@@ -1047,6 +1047,36 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
     }
     assert.deepEqual(diagnose(linux()).problems, []);
   });
+
+  const surveying = (fields: unknown) => ({
+    recipes: [
+      { path: 'recipes/pale.jsonc', text: recipeText('pale', [brewerStep(undefined, 'surveyor')]) },
+    ],
+    brewers: [
+      {
+        path: 'brewers/surveyor.md',
+        text: brewerText('surveyor', {
+          output: { doc: 'survey.md', schema: 'depthReview', fields },
+        }),
+      },
+    ],
+  });
+
+  it('is ok for a brewer file whose output.fields declaration is well formed (#1927)', () => {
+    const depth = { type: 'enum', values: ['quick', 'detailed'], default: 'quick' };
+    assert.deepEqual(diagnose({ ...linux(), brewery: surveying({ depth }) }).problems, []);
+  });
+
+  it('is not ok for a brewer file whose output.fields declaration is malformed, naming the file and the field (#1927)', () => {
+    const diagnosis = diagnose({
+      ...linux(),
+      brewery: surveying({ depth: { type: 'enum', values: ['quick'], default: 'deep' } }),
+    });
+    assert.equal(diagnosis.ok, false);
+    const problem = diagnosis.problems.find(({ what }) => what === INVALID_RECIPES);
+    assert.match(problem?.fix ?? '', /brewers\/surveyor\.md/);
+    assert.match(problem?.fix ?? '', /output\.fields\.depth/);
+  });
 });
 
 describe("formatDiagnosis: the local gate's denylist (ADR 0114)", () => {

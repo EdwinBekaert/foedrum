@@ -105,24 +105,31 @@ const issueOf = (state: State, batch: Batch, names: BoardNames | undefined): str
 };
 
 /**
- * The lines under a batch's row that name the issue it builds and its pull requests:
- * `  sub-order of #105 | foedrum #1385`, then `  PR foedrum #1438`, each only when it has
- * something to name. A pull request in the batch's own repository, the Brewery's for a Brewery
- * issue, is `PR #<n>`; several are on the one line, in the order they opened.
+ * A batch's pull requests, in the order they opened: one in the batch's own repository, the
+ * Brewery's for a Brewery issue, is `PR #<n>`, one in another `PR <repo> #<n>`.
  */
-export const issueLine = (state: State, batch: Batch, names?: BoardNames): string[] => {
-  const issue = issueOf(state, batch, names);
+export const pullRequestsSaid = (state: State, batch: Batch, names?: BoardNames): string[] => {
   const { lane } = batch;
   const opened = openedPullRequest(state, batch.id);
   const urls = lane.kind === 'on_tap' ? lane.pullRequests : opened === undefined ? [] : [opened];
   const own = batch.repo ?? names?.brewery;
-  const pullRequests = urls.map((url) => {
+  return urls.map((url) => {
     const [, repo, number] = PULL_REQUEST_URL.exec(url) ?? [];
     if (repo === undefined || number === undefined) return `PR ${url}`;
     return own !== undefined && sameRepo(repo, own)
       ? `PR #${number}`
       : `PR ${repoSaid(repo, names)} #${number}`;
   });
+};
+
+/**
+ * The lines under a batch's row that name the issue it builds and its pull requests:
+ * `  sub-order of #105 | foedrum #1385`, then `  PR foedrum #1438`, each only when it has
+ * something to name; several pull requests are on the one line.
+ */
+export const issueLine = (state: State, batch: Batch, names?: BoardNames): string[] => {
+  const issue = issueOf(state, batch, names);
+  const pullRequests = pullRequestsSaid(state, batch, names);
   return [
     ...(issue === undefined ? [] : [`  ${issue}`]),
     ...(pullRequests.length === 0 ? [] : [`  ${pullRequests.join('  ')}`]),
