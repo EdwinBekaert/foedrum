@@ -147,6 +147,19 @@ describe('guest-tasting in the docs and the decision record (ADR 1208b)', () => 
     assert.match(text, /native Windows/);
   });
 
+  it('names web-flow as the committer of a Dependabot commit in that record', () => {
+    const adrs = readdirSync(join(root, 'docs', 'adr'));
+    const name = adrs.find((file) => file.startsWith('1208b-')) ?? assert.fail('no 1208b');
+    assert.match(read('docs', 'adr', name), /web-flow/);
+  });
+
+  it('is in the security design page, which names the guest-tasting recipe, the Dependabot skip and web-flow', () => {
+    const text = read('docs', 'design', 'security.md');
+    assert.match(text, /guest-tasting/);
+    assert.match(text, /Dependabot/);
+    assert.match(text, /web-flow/);
+  });
+
   it('is in the default recipes page, in its table row with the file that ships it and the seven diff lenses', () => {
     const text = read('docs', 'design', 'recipes', 'defaults.md');
     const row = text.split('\n').find((line) => line.startsWith('| Guest tasting |')) ?? '';

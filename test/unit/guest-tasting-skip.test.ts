@@ -17,7 +17,7 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import { type BumpFacts, createBumpCheck } from '../../src/engine/guest-tasting.ts';
+import { createBumpCheck } from '../../src/engine/guest-tasting.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { GitHubAnswer } from '../../src/github/client.ts';
@@ -26,6 +26,7 @@ import { type GitHubReads, pageSize } from '../../src/github/reads.ts';
 import type { ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { bumpFacts, DEPENDABOT, WEB_FLOW } from '../helpers/bump-facts.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -33,7 +34,7 @@ import { APPROVED_HEAD, claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const t0 = new Date('2026-12-18T12:00:00.000Z');
 const batchId = 'web-7';
-const BOT = 'dependabot[bot]';
+const BOT = DEPENDABOT;
 
 /** A batch of acme/web#7, with the pull request claimed or not. */
 const batchOf = (claimed: boolean): Batch => {
@@ -51,13 +52,7 @@ const batchOf = (claimed: boolean): Batch => {
 };
 
 /** What GitHub says of a bump that meets every condition. */
-const bump: BumpFacts = {
-  author: BOT,
-  headRepo: 'acme/web',
-  baseRepo: 'acme/web',
-  commits: [{ committer: BOT, verified: true }],
-  files: ['package.json'],
-};
+const bump = bumpFacts({ files: ['package.json'] });
 
 describe('createBumpCheck: the claim of a batch and what GitHub says of its pull request', () => {
   it('reads nothing and skips nothing for a batch that claimed no pull request', async () => {
@@ -105,9 +100,27 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
     changed_files: 2,
     ...more,
   });
+  // GitHub gives a commit Dependabot made its own author and web-flow as committer; a commit it
+  // links to no account has no author and no committer.
   const commits = [
-    { sha: 'x', committer: { login: BOT }, commit: { verification: { verified: true } } },
-    { sha: 'y', committer: null, commit: { verification: { verified: false } } },
+    {
+      sha: 'x',
+      author: { login: BOT },
+      committer: { login: WEB_FLOW },
+      commit: { verification: { verified: true } },
+    },
+    {
+      sha: 'y',
+      author: null,
+      committer: null,
+      commit: { verification: { verified: false } },
+    },
+    {
+      sha: 'z',
+      author: { login: 'mallory' },
+      committer: { login: WEB_FLOW },
+      commit: { verification: { verified: true } },
+    },
   ];
   const files = [{ filename: 'package.json' }, { filename: 'package-lock.json' }];
   const answer = (status: number, body: unknown): GitHubAnswer => ({
@@ -136,15 +149,16 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
     return { read: githubBumpReads(reads), asked };
   };
 
-  it('reads the author, both repositories, who committed and whether GitHub verified each commit, and each file', async () => {
-    const { read, asked } = over(pull());
+  it('reads the author, both repositories, who wrote and who committed and whether GitHub verified each commit, and each file', async () => {
+    const { read, asked } = over(pull({ commits: 3 }));
     assert.deepEqual(await read('acme/web', 7), {
       author: BOT,
       headRepo: 'Acme/web',
       baseRepo: 'acme/web',
       commits: [
-        { committer: BOT, verified: true },
-        { committer: '', verified: false },
+        { author: BOT, committer: WEB_FLOW, verified: true },
+        { author: '', committer: '', verified: false },
+        { author: 'mallory', committer: WEB_FLOW, verified: true },
       ],
       files: ['package.json', 'package-lock.json'],
     });
@@ -195,6 +209,25 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
   it('rejects a commit or a file GitHub gave in a shape it does not read', async () => {
     await assert.rejects(over(pull(), { commits: [{ sha: 'x' }] }).read('acme/web', 7), /commit/);
     await assert.rejects(over(pull(), { files: [{}] }).read('acme/web', 7), /file/);
+  });
+
+  it('rejects a commit GitHub gave with no author key, which it gives as null for a commit it links to no account', async () => {
+    const withAuthor = {
+      sha: 'x',
+      author: { login: BOT },
+      committer: { login: WEB_FLOW },
+      commit: { verification: { verified: true } },
+    };
+    const withoutAuthor = {
+      sha: 'x',
+      committer: { login: WEB_FLOW },
+      commit: { verification: { verified: true } },
+    };
+    await over(pull(), { commits: [withAuthor] }).read('acme/web', 7);
+    await assert.rejects(
+      over(pull(), { commits: [withoutAuthor] }).read('acme/web', 7),
+      /a commit of the pull request acme\/web#7/,
+    );
   });
 });
 
