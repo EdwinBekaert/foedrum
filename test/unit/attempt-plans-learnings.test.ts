@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { LEARNINGS_BUDGET } from '../../src/engine/learnings.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -133,6 +134,47 @@ describe('the learnings input of an attempt', () => {
     const first = learnings.text.indexOf('Name every stub in the order');
     const second = learnings.text.indexOf('Build a key at run time');
     assert.ok(first >= 0 && second > first, learnings.text);
+  });
+
+  // A prompt the API refuses as too long is reported with what each input weighed (Brewery #380).
+  it("gives the plan the size of each input in characters, in the prompt's order, the learnings among them", async () => {
+    const events = [
+      ...earlier('1-1', 1, ['Name every stub in the order']),
+      ...earlier('2-1', 2, ['Build a key at run time']),
+      ...proposing,
+    ];
+    const { prompt, inputSizes } = await plansOf(events, learningsAsked).plan(start);
+    const inputs = inputsIn(prompt);
+    assert.deepEqual(
+      inputSizes,
+      inputs.map(({ name, text }) => ({ name, chars: text.length })),
+    );
+    assert.deepEqual(
+      inputSizes?.map(({ name }) => name),
+      ['order', 'learnings'],
+    );
+  });
+
+  it('keeps the learnings input within the budget of characters, the newest lines first, from a store that holds more', async () => {
+    // Three lines of about 290 characters from enough batches to hold the budget twice over.
+    const batches = Math.ceil((2 * LEARNINGS_BUDGET) / (3 * 290)) + 1;
+    const lessons = (batch: number) =>
+      [0, 1, 2].map(
+        (line) => `lesson ${String(batch).padStart(4, '0')}-${line} ${'x'.repeat(250)}`,
+      );
+    const events = [
+      ...Array.from({ length: batches }, (_, batch) =>
+        earlier(`${1000 + batch}-1`, 1000 + batch, lessons(batch)),
+      ).flat(),
+      ...proposing,
+    ];
+    const { prompt } = await plansOf(events, learningsAsked).plan(start);
+    const [learnings] = inputsIn(prompt).filter(({ name }) => name === 'learnings');
+    assert.ok(learnings !== undefined, 'the learnings input');
+    assert.ok(learnings.text.length <= LEARNINGS_BUDGET, `${learnings.text.length} characters`);
+    assert.ok(learnings.text.includes(`lesson ${String(batches - 1).padStart(4, '0')}-2`));
+    assert.ok(!learnings.text.includes('lesson 0000-0 '), 'the oldest lesson is left out');
+    assert.ok(learnings.text.includes('older'), 'the cut is named');
   });
 
   it('refuses the plan, naming the input, when a handover line holds the prompt nonce', async () => {
