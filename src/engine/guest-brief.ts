@@ -43,7 +43,7 @@ export interface GuestBriefHost extends Pick<MergeBriefHost, 'find' | 'create' |
   changedFiles(repo: string, number: number, signal?: AbortSignal): Promise<readonly ChangedFile[]>;
 }
 
-export type GuestBriefEffectsOptions = Omit<MergeBriefEffectsOptions, 'host'> & {
+export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' | 'proofUrl'> & {
   host: GuestBriefHost;
 };
 

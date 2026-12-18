@@ -458,7 +458,6 @@ export const wireDriver = async (
       changedFiles: githubPullRequestFiles(reads),
     },
     recipes: setup.recipes,
-    login,
     proofUrl,
   });
   // What a review round did with each remark, replied on the pull request.
