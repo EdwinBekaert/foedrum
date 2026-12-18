@@ -359,11 +359,14 @@ export const PullRequestOrigin = z.strictObject({
 export type PullRequestOrigin = z.infer<typeof PullRequestOrigin>;
 export type SubOrderRef = z.infer<typeof SubOrderRef>;
 
-/** `subOrder` waits for `blockedBy`'s branch (`code`) or for its release (`release`). */
+/**
+ * `subOrder` waits for `blockedBy`'s code once it merged (`code`), for its release (`release`), or
+ * is done on its open pull request's branch (`branch`, a person's entry only).
+ */
 export const Dependency = z.strictObject({
   subOrder: IssueNumber,
   blockedBy: IssueNumber,
-  kind: z.enum(['code', 'release']),
+  kind: z.enum(['code', 'release', 'branch']),
 });
 export type Dependency = z.infer<typeof Dependency>;
 

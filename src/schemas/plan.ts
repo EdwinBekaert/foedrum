@@ -37,7 +37,7 @@ export const Touch = z.strictObject({
 });
 export type Touch = z.infer<typeof Touch>;
 
-/** A sub-order of the plan waits for another's code or for its release, as `Dependency` does. */
+/** A sub-order of the plan waits for another's code, its release or its branch, as `Dependency` does. */
 export const PlanDependency = z.strictObject({ on: PlanId, kind: Dependency.shape.kind });
 export type PlanDependency = z.infer<typeof PlanDependency>;
 
@@ -142,7 +142,7 @@ const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     ids.add(id);
   });
   const waits = subOrders.flatMap(({ id, dependencies }, at) =>
-    dependencies.map(({ on }, each) => ({ subOrder: id, blockedBy: on, at, each })),
+    dependencies.map(({ on, kind }, each) => ({ subOrder: id, blockedBy: on, kind, at, each })),
   );
   if (waits.length > MOST_PLAN_DEPENDENCIES) {
     ctx.addIssue({
@@ -156,7 +156,7 @@ const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
   // would wait forever.
   const persons = new Set(subOrders.filter(isPersons).map(({ id }) => id));
   const named = new Set<string>();
-  for (const { subOrder, blockedBy, at, each } of waits) {
+  for (const { subOrder, blockedBy, kind, at, each } of waits) {
     // A NUL is in no id, so no two pairs share a key.
     const pair = `${subOrder}\0${blockedBy}`;
     const message =
@@ -168,7 +168,9 @@ const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
             ? 'Must not be named twice'
             : persons.has(blockedBy) && !persons.has(subOrder)
               ? 'Must not be a sub-order for a person (it touches only .claude/): no brewer builds it, so this sub-order would wait for it forever'
-              : undefined;
+              : kind === 'branch' && !persons.has(subOrder)
+                ? "Only a person's entry may wait for a branch: a brewed sub-order starts from merged code"
+                : undefined;
     named.add(pair);
     if (message === undefined) continue;
     ctx.addIssue({ code: 'custom', message, path: ['subOrders', at, 'dependencies', each, 'on'] });
