@@ -14,7 +14,7 @@ import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
-import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
 import type { BaseFiles } from '../engine/learning-changes.ts';
 import type { LearningDestination } from '../engine/learning-pull-requests.ts';
@@ -64,6 +64,7 @@ import {
   lastingLines,
   leadingCells,
   readFailureLine,
+  stopsIn,
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
@@ -747,7 +748,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     }
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
-    const announced = announcedIn(store.eventsAfter(0).map(({ event }) => event));
+    const history = store.eventsAfter(0);
+    const announced = announcedIn(history.map(({ event }) => event));
+    // What each pass says a batch got Stuck for comes from the events stored since the pass before,
+    // not from the lane at its end, which a command that resumed the batch meanwhile has changed.
+    // Its own fold and cursor, from the same events: the state of `driver` may hold more.
+    let stopped = fold(history.map(({ event }) => event));
+    let stoppedThrough = history.at(-1)?.id ?? 0;
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.
@@ -822,7 +829,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       sayTyped();
       const now = driver.state();
-      const lines = [...lastingLines(seen, now, announced), ...cleanups.splice(0)];
+      const stored = store.eventsAfter(stoppedThrough);
+      const told = stopsIn(
+        stopped,
+        stored.map(({ event }) => event),
+      );
+      stopped = told.state;
+      stoppedThrough = stored.at(-1)?.id ?? stoppedThrough;
+      const lines = [...lastingLines(seen, now, announced, told.stops), ...cleanups.splice(0)];
       for (const line of lines) say(line);
       await sayLongCleanups();
       seen = now;

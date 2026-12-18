@@ -4,11 +4,11 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
-import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { messageOf } from '../platform/errors.ts';
-import { type Event, type OrderRef, pullRequestOf } from '../schemas/events.ts';
+import { type Event, type OrderRef, pullRequestOf, type StuckReason } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
@@ -95,33 +95,66 @@ export const announcedIn = (events: readonly Event[]): Set<string> =>
     ),
   );
 
+/** What follows `is stuck: ` for `batch`, which `state` holds Stuck for `reason`. */
+const stuckText = (state: State, batch: Batch, reason: StuckReason): string =>
+  [
+    markNewKind(state, batch, stuckOneLine(stuckOn(reason, calledAs(state, batch), batch))),
+    ...numberedFindings(state, batch),
+  ].join('; ');
+
+/**
+ * The `events` folded onto `state`, and what each batch got Stuck for among them, in order, as
+ * `lastingLines` takes it: a stop is told from its event, so a batch a command resumed before the
+ * events end still has its line. A `batch.stuck` that finds its batch Stuck is a reminder of that
+ * stop and tells nothing.
+ */
+export const stopsIn = (
+  state: State,
+  events: readonly Event[],
+): { state: State; stops: Map<string, string[]> } => {
+  const stops = new Map<string, string[]>();
+  // One set for the pass, so each map of the state is copied once, not for every event.
+  const owned = new WeakSet<ReadonlyMap<unknown, unknown>>();
+  let current = state;
+  for (const event of events) {
+    const reminder =
+      event.type === 'batch.stuck' && current.batches.get(event.batchId)?.lane.kind === 'stuck';
+    current = fold([event], current, 0, owned);
+    if (event.type !== 'batch.stuck' || reminder) continue;
+    const batch = foldedBatch(current, event.batchId);
+    stops.set(batch.id, [...(stops.get(batch.id) ?? []), stuckText(current, batch, event.reason)]);
+  }
+  return { state: current, stops };
+};
+
 /**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
  * a step that ended, a batch that got Stuck, a pull request that opened, merged or closed. No line
  * for a batch that stays as it was. `announced` is the memory of the pull requests said opened,
- * which the caller keeps from tick to tick.
+ * which the caller keeps from tick to tick. A caller that has the `stops` between the two ticks
+ * (`stopsIn`) gets a line for each; without them a batch is Stuck when `after` has it so.
  */
 export const lastingLines = (
   before: State,
   after: State,
   announced: Set<string> = new Set(),
+  stops?: ReadonlyMap<string, readonly string[]>,
 ): string[] => {
   const leading = leadingCells(after);
   return [...after.batches.values()].flatMap((batch) => {
     const earlier = before.batches.get(batch.id);
     const lead = leading(batch);
-    const called = calledAs(after, batch);
     const { lane } = batch;
     // A batch that was Stuck, moved on and got Stuck again for the same reason started an attempt
     // between the two ticks; a reminder of the same stop started none.
     const known = attemptNames(earlier);
     const movedOn = [...attemptNames(batch)].some((attempt) => !known.has(attempt));
     const stuck =
-      lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
-        ? []
-        : [
-            `${lead}is stuck: ${[markNewKind(after, batch, stuckOneLine(stuckOn(lane.reason, called, batch))), ...numberedFindings(after, batch)].join('; ')}`,
-          ];
+      stops !== undefined
+        ? (stops.get(batch.id) ?? []).map((text) => `${lead}is stuck: ${text}`)
+        : lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
+          ? []
+          : [`${lead}is stuck: ${stuckText(after, batch, lane.reason)}`];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
     for (const url of onTap(earlier)) announced.add(announcedKey(batch.id, url));
