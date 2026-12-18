@@ -38,9 +38,17 @@ export const NEEDS_REFINEMENT = 'needs-refinement';
  */
 export const SUB_ORDER = 'foedrum:sub-order';
 
-/** Why a stocktake's order is held, when its plan entry gives no reason of its own. */
-const HELD_REFINEMENT =
-  "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off";
+/**
+ * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
+ * its entry gives or else that a person refines it first.
+ */
+export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
+  ...subOrder,
+  ready: false,
+  refinement:
+    subOrder.refinement ??
+    "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
+});
 
 export interface PlanIssueEffectsOptions {
   /** The Brewery's issues and their links. */
@@ -160,9 +168,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
           ? [SUB_ORDER, NEEDS_REFINEMENT]
           : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
-      const entry = held
-        ? { ...subOrder, ready: false, refinement: subOrder.refinement ?? HELD_REFINEMENT }
-        : subOrder;
+      const entry = held ? heldEntry(subOrder) : subOrder;
       const body = `${bodyOf(batch, order, stepId, entry, place)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
     },
