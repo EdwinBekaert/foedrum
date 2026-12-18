@@ -13,6 +13,7 @@ import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-
 import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
+  declaredOutDoc,
   FINING,
   FiningOutDoc,
   GAUGE,
@@ -65,7 +66,8 @@ export function attemptLimits(
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
-  // (docs/design/recipes/out-doc.md); every other out doc against the contract's schema.
+  // (docs/design/recipes/out-doc.md); every other out doc against the contract's schema, with
+  // `fields` checked against the declaration of its brewer file, when it has one.
   const { schema: name } = brewer.output;
   const schema =
     name === TASTING
@@ -102,11 +104,14 @@ export function attemptLimits(
                                   ? RefutationOutDoc
                                   : name === SANITIZED
                                     ? SanitizedOutDoc
-                                    : OutDocFrontmatter;
+                                    : brewer.output.fields === undefined
+                                      ? OutDocFrontmatter
+                                      : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
     ...(name === PLAN ? { readableBody: true as const } : {}),
+    ...(brewer.output.fields === undefined ? {} : { declaresFields: true as const }),
     ...(maxTurns === undefined ? {} : { maxTurns }),
     ...(maxDenials === undefined ? {} : { maxDenials }),
     ...(brewer.produces === 'commits' && start !== undefined ? { commitsSince: start } : {}),

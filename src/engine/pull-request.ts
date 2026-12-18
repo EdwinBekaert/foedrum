@@ -10,27 +10,19 @@ import {
   type Disposition,
   dispositionsOf,
   type FiningChange,
-  FiningOutDoc,
   type FiningReport,
   finingOf,
-  GaugeOutDoc,
   type GaugeReport,
   gaugeOf,
   type KeptFinding,
   lensFirst,
-  MeasurementOutDoc,
-  MutantsOutDoc,
   measurementOf,
   missingNote,
-  NipOutDoc,
-  OutDocFrontmatter,
-  PolishingOutDoc,
-  PullRequestOutDoc,
+  OutDocEnvelope,
   type PullRequestSections,
   placeOf,
   type RemovedCheck,
   removedChecksOf,
-  StoredTastingOutDoc,
   type TastingReport,
   tastingOf,
   type UnfixedFinding,
@@ -488,21 +480,11 @@ export const stepReports = (batch: Batch): StepReport[] => {
       .filter((attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded')
       .at(-1);
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
-    // A check's success has no out doc; a Taster's has its verdict and findings too, a
-    // pullRequest brewer's the pull request's sections, a Finer's its changes, a polish's its
-    // changes, removed checks and the sections, a nip's the sections and its unfixed findings, a
-    // Gauger's its tests, and Brett's its mutants.
+    // A check's success has no out doc. The report reads the envelope; what a Taster, a Finer, a
+    // polish, a nip, a Gauger or Brett add to it is read below by its own reader.
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
-    const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
-      .or(PullRequestOutDoc)
-      .or(FiningOutDoc)
-      .or(PolishingOutDoc)
-      .or(NipOutDoc)
-      .or(GaugeOutDoc)
-      .or(MutantsOutDoc)
-      .or(MeasurementOutDoc)
-      .safeParse(output);
+    const doc = OutDocEnvelope.safeParse(output);
     if (!doc.success) return none;
     const { summary, assumptions } = doc.data;
     const leftOpen = blockedByFindings(one?.attempt);

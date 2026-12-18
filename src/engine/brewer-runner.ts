@@ -89,6 +89,11 @@ export interface AttemptLimits {
    */
   readableBody?: true;
   /**
+   * For a brewer whose file declares `output.fields`: its out doc's schema holds them to the
+   * declaration. A brewer without it has no `fields`, so an out doc that has any is invalid.
+   */
+  declaresFields?: true;
+  /**
    * For a blocking step: a Taster's `done` with the verdict `changes` is blocked by findings, as
    * its step has a findings route, and a Brett attempt with a surviving mutant is.
    */
@@ -492,6 +497,12 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   const read = readOutDoc(facts.outDoc, outDoc.schema);
   if (!read.valid) return failed(true, `the out doc ${outDoc.file} is invalid: ${read.reason}`);
   const frontmatter = read.frontmatter;
+  if (frontmatter.fields !== undefined && limits.declaresFields !== true) {
+    return failed(
+      true,
+      `the out doc ${outDoc.file} is invalid: fields: its brewer declares no fields (output.fields)`,
+    );
+  }
   switch (frontmatter.status) {
     case 'done':
       // The engine reads the verdict; the Taster does not choose to block. One that approves goes

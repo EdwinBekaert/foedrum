@@ -221,6 +221,19 @@
               }
             ]
           }
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
         }
       },
       "required": [
@@ -447,6 +460,19 @@
               {
                 "pattern": "^[^\\r\\n]*$"
               }
+            ]
+          }
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
             ]
           }
         },
@@ -715,6 +741,19 @@
             ]
           }
         },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
         "blockerKind": {
           "type": "string",
           "enum": [
@@ -950,6 +989,19 @@
               {
                 "pattern": "^[^\\r\\n]*$"
               }
+            ]
+          }
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
             ]
           }
         }
