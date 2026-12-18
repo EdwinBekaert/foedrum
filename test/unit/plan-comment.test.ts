@@ -967,6 +967,66 @@ describe('planEntryText (ADR 0290)', () => {
     assert.match(text, /- Done when: .*\[left out: a text of step plan that looks like a secret/);
   });
 
+  // Each text a brewer wrote reaches the entry through the secret filter, not only the Done-when.
+  const leakyLines: [string, Partial<PlannedSubOrder>, RegExp][] = [
+    [
+      'mechanism',
+      { size: { lines: 300, mechanism: `use ${token}` } },
+      /- Builds in acme\/api: .*left out: a text of step plan/,
+    ],
+    ['recipe why', { why: `use ${token}` }, /- Recipe `tdd`: .*left out: a text of step plan/],
+    [
+      'test-first-off reason',
+      { testFirst: false, testFirstOff: `use ${token}` },
+      /test-first steps: .*left out: a text of step plan/,
+    ],
+    [
+      'security line',
+      { securityMark: `use ${token}` },
+      /- Security: .*left out: a text of step plan/,
+    ],
+    [
+      'not-ready note',
+      { ready: false, refinement: `use ${token}` },
+      /- Not ready: .*left out: a text of step plan/,
+    ],
+    [
+      'touched path',
+      { touches: [{ path: `src/${token}` }] },
+      /<\/summary>\n\n- .*left out: a text of step plan/,
+    ],
+  ];
+  for (const [name, change, expected] of leakyLines) {
+    it(`leaves a secret out of the entry's ${name}`, () => {
+      const text = planEntryText(fold(events({ subOrders: [subOrder('ui', change)] })), origin);
+      assert.doesNotMatch(text, new RegExp(token));
+      assert.match(text, expected);
+    });
+  }
+
+  it('leaves a secret out of each alternative, and of why this one, in the plan entry input', () => {
+    const leaky = {
+      considered: [{ cut: `cut ${token}`, whyNot: `why ${token}` }],
+      whyThis: `because ${token}`,
+    };
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui')], alternatives: leaky })),
+      origin,
+    );
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /\n- .*left out: a text of step plan.*: .*left out: a text of step plan/);
+    assert.match(text, /Chosen because: .*left out: a text of step plan/);
+  });
+
+  it("leaves a secret out of the plan comment's mechanism, too", () => {
+    const leaky = {
+      subOrders: [subOrder('ui', { size: { lines: 300, mechanism: `use ${token}` } })],
+    };
+    const text = renderPlan('7-1', 'plan', leaky);
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /- Builds in acme\/api: .*left out: a text of step plan/);
+  });
+
   it("throws, naming the entry, when the parent's plan holds no such entry", () => {
     assert.throws(
       () => planEntryText(fold(events(three)), { ...origin, entry: 'docs' }),
