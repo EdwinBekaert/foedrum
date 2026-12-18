@@ -53,6 +53,7 @@ const WAITS: Readonly<Record<StuckCase['name'], string>> = {
   order_changed: 'answer a question',
   head_moved: 'look at a failure',
   push_refused: 'answer a question',
+  guest_brief: 'answer a question',
   sanitize: 'answer a question',
 };
 

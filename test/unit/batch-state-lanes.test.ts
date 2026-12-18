@@ -292,6 +292,7 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
       },
       { kind: 'answer' },
     ],
+    guest_brief: [{ kind: 'guest_brief', stepId: 'taste' }, { kind: 'answer' }],
     waiting_for_session: [{ kind: 'waiting_for_session', stepId: 'plan' }, { kind: 'session' }],
     stopped: [
       { kind: 'stopped', stepId: 'plan', by: 'ann', via: 'terminal' },

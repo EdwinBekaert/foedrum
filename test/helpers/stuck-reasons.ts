@@ -244,6 +244,17 @@ export const stuckCases: StuckCase[] = [
     facts: ['open-pull-request', 'cccccccc', 'refused'],
     reads: 'findings',
   },
+  {
+    name: 'guest_brief',
+    batch: reason({ kind: 'guest_brief', stepId: 'taste' }, ['answer', 'cancel'], {
+      id: 'web-12',
+      issue: 12,
+      repo: 'acme/web',
+    }),
+    // The step the tasting ended at, and the brief that waits for the person's say.
+    facts: ['taste', 'brief'],
+    reads: 'brief',
+  },
 ];
 
 /** The case of `name`. */
