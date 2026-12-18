@@ -691,6 +691,25 @@ describe('the red proof of a Gauger round that dismissed every survivor the muta
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 
+  it('proves a round that dismisses its only survivor and also adds a test no mutant fails, running no survivor', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ failsOn: () => [], output: dismissing(dismissal()), opened });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.equal(editedIn(opened).length, 0, JSON.stringify(opened));
+  });
+
+  it('proves a round that dismisses a survivor no run could judge and also adds a test, instead of stopping', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({
+      mutants: [survivedMultiply],
+      unmakable: 'a * b',
+      output: dismissing(dismissal()),
+      opened,
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.equal(editedIn(opened).length, 0, JSON.stringify(opened));
+  });
+
   it('proves the round red sent back after it refused the round that dismissed, and committed nothing again', async () => {
     const end = await setup({ ...none, refused: true, output: dismissing(dismissal()) });
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
