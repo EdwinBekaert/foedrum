@@ -201,7 +201,9 @@ const senderOf = (
  * Whether the latest round of `rounds`, which starts at `from`, started on code: commits no Gauger
  * round wrote lie between it and the round before it. A round the red step `redStepId` sent back
  * starts where the round red refused ended, since red commits nothing, so the code that round
- * started on counts too: the walk goes back over each round red refused to the round it follows.
+ * started on counts too: the walk goes back over each round red refused to the round it follows,
+ * which is found by where it started, since a round that commits nothing has no range when the round
+ * after it starts at the same commit. No range for it means no round on code.
  */
 export function startedOnCode(
   batch: Batch,
@@ -212,11 +214,13 @@ export function startedOnCode(
 ): boolean {
   const step = batch.steps.get(stepId);
   const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
-  const refusals =
-    step === undefined || done === undefined
-      ? 0
-      : (senderOf(step, done.attempt, redStepId)?.refusals ?? 0);
-  const window = rounds.slice(-(refusals + 2));
+  const sent =
+    step === undefined || done === undefined ? undefined : senderOf(step, done.attempt, redStepId);
+  const chainFrom =
+    (step === undefined || sent === undefined ? undefined : startOf(step, sent.attempt)) ?? from;
+  const at = rounds.findIndex((round) => round.from === chainFrom);
+  // From the round before the chain's first round, which the chain's first round is compared with.
+  const window = at === -1 ? [] : rounds.slice(Math.max(at - 1, 0));
   const starts = [...window.slice(1, -1).map((round) => round.from), from];
   return window.slice(0, -1).some(({ to }, index) => to !== starts[index]);
 }
