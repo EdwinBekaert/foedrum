@@ -1739,6 +1739,89 @@ describe('createAttemptPlans: plan', () => {
       });
     });
 
+    // A resumed run's modelUsage covers its session so far (#1946): the runner takes from it what
+    // the attempts before it recorded on that session, which the plan carries.
+    describe('the tokens its session already recorded (#1946)', () => {
+      const usage = (n: number) => ({
+        inputTokens: n,
+        outputTokens: 2 * n,
+        cacheReadTokens: 3 * n,
+        cacheWriteTokens: 4 * n,
+      });
+      const finishedWith = (attempt: number, tokens: ReturnType<typeof usage>): Event => ({
+        ...failed,
+        attempt,
+        usage: tokens,
+      });
+      const third = { ...ref, attempt: 3 };
+      const resumedThird: Event = eventBuilders['step.started']({
+        ...third,
+        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree: recreated },
+      });
+
+      it('holds what the attempt before recorded on the session it resumes', async () => {
+        const events: Event[] = [
+          ...ordered,
+          started,
+          finishedWith(1, usage(1)),
+          eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+          resumed,
+        ];
+        const plan = await setup(events).plans.plan({ ...start, ref: second });
+        assert.deepEqual(plan.earlier, usage(1));
+      });
+
+      it('adds what every earlier attempt recorded on that session, each once', async () => {
+        const events: Event[] = [
+          ...ordered,
+          started,
+          finishedWith(1, usage(1)),
+          eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+          resumed,
+          finishedWith(2, usage(5)),
+          eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
+          resumedThird,
+        ];
+        const plan = await setup(events).plans.plan({ ...start, ref: third });
+        assert.deepEqual(plan.earlier, usage(6));
+      });
+
+      it('leaves out an attempt that ran a session of its own', async () => {
+        const other = 'b1b2c3d4-0000-4000-8000-000000000002';
+        const fresh: Event = eventBuilders['step.started']({
+          ...second,
+          session: { id: other, agent: 'claude_sub', worktree: recreated },
+          worktree: {
+            repo: 'acme/api',
+            path: recreated,
+            branch: 'foedrum/12-1/brew/2',
+            commit: 'c'.repeat(40),
+          },
+        });
+        const events: Event[] = [
+          ...ordered,
+          started,
+          finishedWith(1, usage(1)),
+          eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+          fresh,
+          finishedWith(2, usage(5)),
+          eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
+          eventBuilders['step.started']({
+            ...third,
+            session: { id: other, agent: 'claude_sub', resumes: other, worktree: recreated },
+          }),
+        ];
+        const plan = await setup(events).plans.plan({ ...start, ref: third });
+        // Only the attempt that ran the resumed session counts, not the one of the other session.
+        assert.deepEqual(plan.earlier, usage(5));
+      });
+
+      it('holds nothing for an attempt that starts its session: regression test', async () => {
+        const plan = await setup().plans.plan(start);
+        assert.equal(plan.earlier, undefined);
+      });
+    });
+
     // Whatever the brewer's retryMode, the driver resumed it; the plan says why.
     it('tells a retry after a turn overrun to finish and end, and names the copy of the out doc it left', async () => {
       const overran: Event = {

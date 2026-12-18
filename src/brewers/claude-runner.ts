@@ -28,6 +28,7 @@ import type { Ending } from '../engine/decide.ts';
 import { placesChecked, type ReadFiles, type ReviewedTree } from '../engine/finding-places.ts';
 import { type PlanRepository, type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
+import { addUsage, NO_USAGE } from '../engine/usage.ts';
 import { type BoundedRead, readOutDocFile } from '../platform/bounded-read.ts';
 import { errorCode, lastLine, messageOf } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
@@ -40,7 +41,13 @@ import {
   type Timers,
 } from '../platform/processes.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
-import type { AttemptReads, GravityReading, HeardComments, Receipt } from '../schemas/events.ts';
+import type {
+  AttemptReads,
+  GravityReading,
+  HeardComments,
+  Receipt,
+  Usage,
+} from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import { z } from '../schemas/zod.ts';
 import {
@@ -137,6 +144,11 @@ export interface ClaudeAttemptPlan {
    * left. The runner keeps the out doc in the worktree, or puts this copy back there.
    */
   outDocFrom?: string;
+  /**
+   * For a run that resumes a session: the tokens the attempts before it recorded on that session,
+   * which the result's `modelUsage` covers too.
+   */
+  earlier?: Usage;
   /**
    * An interactive step's: the file the runner writes the prompt to, and claude's first
    * message, which points the session at it.
@@ -547,9 +559,18 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         resumes = session.kind === 'resume',
         // When the stall clock starts: claude's first start, or a send-back's resume.
         from = claudeFrom,
+        // What the session already recorded, which a resumed run's modelUsage covers too.
+        earlier = plan.earlier,
       ): Promise<{ stream: StreamReader; result: StreamResult }> => {
         const stream = readClaudeStream(
-          { sessionId: session.id, tools, maxDenials: limits.maxDenials, resumes, worktree: cwd },
+          {
+            sessionId: session.id,
+            tools,
+            maxDenials: limits.maxDenials,
+            resumes,
+            earlier,
+            worktree: cwd,
+          },
           from,
         );
         reader = stream;
@@ -794,7 +815,11 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           settingsFile: plan.settingsFile,
           appendSystemPromptFile: plan.systemPrompt?.file,
         });
-        const again = await once(resume, sendBackMessage(failure), true, deps.now()).catch(
+        // The session now holds what the attempts before it and its first run recorded.
+        const sofar = [plan.earlier, first.facts.usage]
+          .filter((recorded) => recorded !== undefined)
+          .reduce(addUsage, NO_USAGE);
+        const again = await once(resume, sendBackMessage(failure), true, deps.now(), sofar).catch(
           () => undefined,
         );
         const second = again === undefined ? undefined : again.stream.facts();

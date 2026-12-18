@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { SAFE_PATH } from '../checks/setup.ts';
 import type { Env } from '../engine/brewer-env.ts';
+import { addUsage } from '../engine/usage.ts';
 import { type GravityReading, MOST_REFUSED, type Receipt, type Usage } from '../schemas/events.ts';
 import { CheckName } from '../schemas/primitives.ts';
 import type { Family, StreamFacts } from './claude-stream.ts';
@@ -171,15 +172,10 @@ const familiesOf = <K extends 'refused' | 'prefixes'>(
   return families;
 };
 
-/** The tokens of two runs added: on `--resume`, `usage` covers that run alone. */
+/** The tokens of two runs added: a resumed run's `usage` is only what it added to the session. */
 const usageOf = (first: Usage | undefined, second: Usage | undefined): Usage | undefined => {
   if (first === undefined || second === undefined) return first ?? second;
-  return {
-    inputTokens: first.inputTokens + second.inputTokens,
-    outputTokens: first.outputTokens + second.outputTokens,
-    cacheReadTokens: first.cacheReadTokens + second.cacheReadTokens,
-    cacheWriteTokens: first.cacheWriteTokens + second.cacheWriteTokens,
-  };
+  return addUsage(first, second);
 };
 
 /**
