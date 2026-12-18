@@ -407,8 +407,12 @@ const nameLiterals = (text: string): string[] =>
 /** A line that opens a test call, with a modifier such as `.only` or `.skip` or none. */
 const TEST_OPENING = /^\s*(?:test|it)(?:\.\w+)?\(/;
 
-/** A line that opens a test call skipped, left to run alone or marked as to do, by modifier or option. */
-const NARROWED_OPENING = /^\s*(?:test|it)(?:\.(?:skip|only|todo)\(|\(.*[{,]\s*(?:skip|todo)\s*:)/;
+/**
+ * A line that skips a test or a suite, leaves it to run alone or marks it as to do: by a modifier or
+ * an option on the line that opens the call, or an option on a line of its own.
+ */
+const NARROWED_OPENING =
+  /^\s*(?:(?:describe|suite|test|it)(?:\.(?:skip|only|todo)\(|\(.*[{,]\s*(?:skip|todo)\s*:)|\{?\s*(?:skip|todo)\s*:)/;
 
 const countOf = (lines: readonly string[], opening: RegExp): number =>
   lines.filter((line) => opening.test(line)).length;

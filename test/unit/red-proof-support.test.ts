@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { judgeMapped } from '../../src/checks/red-proof.ts';
+import { declaresMoreTests, judgeMapped } from '../../src/checks/red-proof.ts';
 import type { EffectiveModule } from '../../src/checks/test-map.ts';
 import { parseTap } from '../../src/formats/tap.ts';
 import type { DiffFile } from '../../src/formats/unified-diff.ts';
@@ -24,6 +24,68 @@ const changed = (path: string): DiffFile => ({
   added: ['added'],
   addedAt: [1],
   removed: [],
+});
+
+describe('declaresMoreTests: a suite or an option that switches tests off', () => {
+  const editing = (removed: string[], added: string[]): DiffFile => ({
+    oldPath: 'test/integration/ladder.test.ts',
+    newPath: 'test/integration/ladder.test.ts',
+    added,
+    addedAt: added.map((_, at) => at + 1),
+    removed,
+  });
+
+  for (const [before, after] of [
+    ["describe('ladder', () => {", "describe.skip('ladder', () => {"],
+    ["describe('ladder', () => {", "describe.only('ladder', () => {"],
+    ["  suite('ladder', () => {", "  suite.skip('ladder', () => {"],
+    ["describe('ladder', () => {", "describe('ladder', { skip: true }, () => {"],
+  ] as const) {
+    it(`counts a suite switched off as one more, from ${before.trim()} to ${after.trim()}`, () => {
+      assert.equal(declaresMoreTests(editing([before], [after])), true);
+    });
+  }
+
+  it('counts an option added on a line of its own as one more', () => {
+    assert.equal(
+      declaresMoreTests(
+        editing(
+          ["test('climbs', {", '}, () => {'],
+          ["test('climbs', {", '  skip: true,', '}, () => {'],
+        ),
+      ),
+      true,
+    );
+  });
+
+  it('counts a todo option added on a line of its own as one more', () => {
+    assert.equal(declaresMoreTests(editing([], ["  { todo: 'later' },"])), true);
+  });
+
+  it('counts a suite that was skipped before and stays skipped as no more', () => {
+    assert.equal(
+      declaresMoreTests(
+        editing(["describe.skip('ladder', () => {"], ["describe.skip('rungs', () => {"]),
+      ),
+      false,
+    );
+  });
+
+  it('counts an option line that was there before and stays as no more', () => {
+    assert.equal(
+      declaresMoreTests(
+        editing(['  skip: true,', "  name: 'a',"], ['  skip: true,', "  name: 'b',"]),
+      ),
+      false,
+    );
+  });
+
+  it('counts a plain suite renamed as no more', () => {
+    assert.equal(
+      declaresMoreTests(editing(["describe('ladder', () => {"], ["describe('rungs', () => {"])),
+      false,
+    );
+  });
 });
 
 describe('judgeMapped: a helper in a round that added a test on the Cellarman code', () => {
