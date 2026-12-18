@@ -113,13 +113,10 @@ export const cliFromCheckout = async (
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
   // Brewery's folder: `status` fetches nothing.
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
-  // The client for the GitHub host `config` names, through the runner a test gives.
+  // The client for the GitHub host `config` names, through the runner a test gives. The client reads
+  // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
-    createGitHubClient({
-      ...(options?.exec === undefined ? {} : { exec: options.exec }),
-      hostname: githubHostname(config),
-      cwd,
-    });
+    createGitHubClient({ ...options, hostname: githubHostname(config), cwd });
   try {
     return await runCli(argv, {
       cwd,
