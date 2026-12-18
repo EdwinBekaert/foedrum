@@ -17,17 +17,20 @@ const question = learningQuestion([
   ]),
 ]);
 
-/** Batch `batchId` of the learning recipe, asking its list: stuck on the question, no answer yet. */
-const asking = (batchId: string, issue: number): Event[] => {
+/**
+ * Batch `batchId` of the learning recipe, asking its list at `when`: stuck on the question, no answer
+ * yet.
+ */
+const asking = (batchId: string, issue: number, when = at): Event[] => {
   const ref = { batchId, stepId: 'crop', attempt: 1 };
   return [
     eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
     recipeChosenBy.label({ batchId, recipe: 'learn', reason: 'label' }),
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    eventBuilders['step.started']({ ...ref, at }),
+    eventBuilders['step.started']({ ...ref, at: when }),
     eventBuilders['step.finished']({
       ...ref,
-      at,
+      at: when,
       outcome: { kind: 'needs_input', questions: [question] },
     }),
     eventBuilders['batch.stuck']({
@@ -91,5 +94,79 @@ describe('learningsInput: the last answered list', () => {
     assert.match(text, /Said between the two lists/);
     assert.match(text, /909-2 list crop accepted: 1/);
     assert.doesNotMatch(text, /Said before both lists/);
+  });
+});
+
+describe('learningsInput: what a batch before the list handed over after its Cropper started', () => {
+  /** One attempt of `stepId` in `batchId`, finished at `when` with `lesson`. */
+  const handing = (batchId: string, n: number, when: string, lesson: string): Event[] => {
+    const ref = { batchId, stepId: 'gauge', attempt: n };
+    return [
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, at: when }),
+      eventBuilders['step.finished']({ ...ref, at: when, handover: [lesson] }),
+    ];
+  };
+  const ordered = (batchId: string, issue: number): Event[] => [
+    eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe: 'pint', reason: 'label' }),
+  ];
+  const later = '2026-10-15T14:00:00.000Z';
+
+  it('keeps a line a batch ordered before the list handed over after the list’s Cropper started, and leaves out the one it handed over before', () => {
+    const { text } = learningsInput(
+      fold([
+        ...ordered('1-1', 1),
+        ...handing('1-1', 1, at, 'Said before the Cropper started'),
+        ...asking('908-2', 908),
+        ...handing('1-1', 2, later, 'Said after the Cropper started'),
+        ...answering('908-2', '1', [1]),
+      ]),
+      [],
+    );
+    assert.match(text, /1-1 gauge#2 handover: Said after the Cropper started/);
+    assert.doesNotMatch(text, /Said before the Cropper started/);
+  });
+
+  it('cuts at the list whose Cropper finished asking by `until`, not at one answered after it, as a rebuild reads the state', () => {
+    const state = fold([
+      ...ordered('1-1', 1),
+      ...handing('1-1', 1, at, 'Said before both lists'),
+      ...asking('908-2', 908),
+      ...answering('908-2', 'none', []),
+      ...ordered('3-1', 3),
+      ...handing('3-1', 1, '2026-10-15T12:10:00.000Z', 'Said between the two lists'),
+      ...asking('909-2', 909, later),
+      ...answering('909-2', '1', [1]),
+    ]);
+    const now = learningsInput(state, []).text;
+    assert.doesNotMatch(now, /Said between the two lists/);
+    assert.match(now, /909-2 list crop accepted: 1/);
+    const then = learningsInput(state, [], Date.parse('2026-10-15T12:30:00.000Z')).text;
+    assert.match(then, /Said between the two lists/);
+    assert.match(then, /908-2 list crop accepted: none/);
+    assert.doesNotMatch(then, /Said before both lists/);
+  });
+
+  it('cuts at no list whose Cropper never finished asking: its attempt only started', () => {
+    const ref = { batchId: '908-2', stepId: 'crop', attempt: 1 };
+    const state = fold([
+      ...ordered('1-1', 1),
+      ...handing('1-1', 1, at, 'Said before the list'),
+      ...ordered('908-2', 908),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, at }),
+      eventBuilders['batch.stuck']({
+        batchId: '908-2',
+        reason: { kind: 'needs_input', stepId: 'crop', questions: [question] },
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+        at,
+      }),
+      ...answering('908-2', '1', [1]),
+    ]);
+    const { text } = learningsInput(state, []);
+    assert.match(text, /Said before the list/);
+    assert.match(text, /908-2 list crop accepted: 1/);
   });
 });
