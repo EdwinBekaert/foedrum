@@ -475,6 +475,7 @@ const secondAttempt = async (
     .ended;
   return {
     verdicts: ended.mutants?.map(({ verdict }) => verdict.kind),
+    records: ended.mutants ?? [],
     reasons: (ended.mutants ?? []).flatMap(({ verdict }) =>
       verdict.kind === 'invalid' ? [verdict.reason] : [],
     ),
@@ -578,6 +579,24 @@ describe('mutated, a survivor an earlier round dismissed as equivalent', () => {
     assert.deepStrictEqual(verdicts, ['invalid']);
     assert.equal(reasons.length, 1);
     assert.ok(reasons[0]?.includes(REASON), reasons[0]);
+  });
+
+  // The merge brief names a dismissed mutant by its edit, which only the record can carry.
+  it('keeps the edit of the mutant it records invalid from a dismissal', async () => {
+    const { records } = await secondAttempt([dismissed], [proposes], true);
+    assert.equal(records.length, 1);
+    assert.equal(records[0]?.verdict.kind, 'invalid');
+    assert.equal(records[0]?.original, survivedAdd.original);
+    assert.equal(records[0]?.replacement, survivedAdd.replacement);
+  });
+
+  it('keeps no edit for a mutant invalid for another reason than a dismissal: regression test', async () => {
+    const stray = mutantEdit({ file: 'src/other.mjs', tests: [OWN] });
+    const { records } = await secondAttempt([dismissed], [stray], true);
+    assert.equal(records.length, 1);
+    assert.equal(records[0]?.verdict.kind, 'invalid');
+    assert.equal(records[0]?.original, undefined);
+    assert.equal(records[0]?.replacement, undefined);
   });
 
   it('still blocks on a mutant a round did not dismiss, beside the dismissed one', async () => {
