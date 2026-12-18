@@ -1,4 +1,4 @@
-// The default recipe guest-tasting (ADR 1208b): the recipe a claimed pull request is brewed with, which
+// The default recipe guest-tasting: the recipe a claimed pull request is brewed with, which
 // only reviews it. It loads from the defaults, builds nothing from what a stranger wrote, has its
 // Tasters read the change through all seven diff lenses and sends no finding anywhere that writes;
 // the docs and the decision record say so. Pure: the defaults as files, no process.

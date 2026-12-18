@@ -85,7 +85,7 @@ describe('foedrum pr through the factory that wires its reads and its claim', ()
     };
   };
 
-  // The defaults ship guest-tasting (ADR 1208b), so a Brewery that writes none of its own has it.
+  // The defaults ship guest-tasting, so a Brewery that writes none of its own has it.
   it('claims the pull request with the default recipe guest-tasting when the Brewery writes none of its own', async () => {
     const { api, number, pr } = await github();
     const { exitCode, stdout, stderr } = await pr();
