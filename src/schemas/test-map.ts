@@ -66,7 +66,7 @@ export const TestMapModule = z.strictObject({
   kinds: z
     .array(TestKind)
     .optional()
-    .describe('Other kinds of tests of the module that the test check does not run'),
+    .describe('Other kinds of tests of the module that the test check does not run (ADR 0430)'),
 });
 export type TestMapModule = z.infer<typeof TestMapModule>;
 

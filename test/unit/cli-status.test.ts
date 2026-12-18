@@ -241,7 +241,7 @@ describe('foedrum status of a batch on tap, by how its pull requests ended', () 
     assert.equal(row[3], `merge a pull request: ${first}`);
   });
 
-  it('keeps what a plan a person signed off says, with no pull request (regression test)', () => {
+  it('says a plan a person signed off with no pull request, with no person and no surface', () => {
     const approval = {
       stepId: 'plan',
       attempt: 1,

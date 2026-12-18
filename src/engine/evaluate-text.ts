@@ -187,7 +187,7 @@ export const evaluationOf = (changes: readonly TextChange[], original: number): 
       ? `Evaluate the text of ${oneLine(only.path).slice(0, MAX_NAME)}`
       : `Evaluate ${changes.length} changes to text a model reads`,
   ).slice(0, TITLE_MAX);
-  const intro = `The batch of order #${original} changed text a model reads and also code. Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.`;
+  const intro = `The batch of order #${original} changed text a model reads and also code (ADR 1896). Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.`;
   // Every file is named while its heading fits; what is left is shared out by the files after it.
   let used = intro.length + 200;
   const shown: { change: TextChange; heading: string }[] = [];
@@ -238,7 +238,7 @@ export const evaluateText = async (
       place: { kind: 'first' },
       by: 'foedrum',
       via: 'terminal',
-      why: `the text of order #${original} to evaluate`,
+      why: `the text of order #${original} to evaluate (ADR 1896)`,
     },
     now(),
   );

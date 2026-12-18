@@ -37,7 +37,7 @@ export interface ShimTerminal {
 }
 
 /** The comment line by which init knows a shim it wrote. */
-const MARK = 'The foedrum command, written by foedrum init';
+const MARK = 'The foedrum command, written by foedrum init (ADR 0210)';
 const QUESTION = 'Write the foedrum command into which folder? [1, or n for none]: ';
 /** Said from the installed package when no foedrum is on the PATH. */
 const FROM_PACKAGE =

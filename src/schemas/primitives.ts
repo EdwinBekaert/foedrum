@@ -105,11 +105,11 @@ export const AllowedTool = ToolRule.refine(
  */
 export const BrewerAllowedTool = AllowedTool.refine(
   (rule) => !reachesAnyGitCommand(rule),
-  'Must not allow git with no fixed subcommand, such as "Bash(git *)": a push with options before it gets past every deny rule',
+  'Must not allow git with no fixed subcommand, such as "Bash(git *)": a push with options before it gets past every deny rule (ADR 0062)',
 )
   .refine(
     (rule) => !reachesGh(rule),
-    'Must not allow gh, or a rule that may start it, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
+    'Must not allow gh, or a rule that may start it, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login (ADR 0082)',
   )
   .superRefine(unconsultedPathRule);
 
@@ -120,7 +120,7 @@ export const BrewerAllowedTool = AllowedTool.refine(
  */
 export const CeilingTool = AllowedTool.refine(
   (rule) => !namesGh(rule),
-  'Must not name gh, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
+  'Must not name gh, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login (ADR 0082)',
 );
 
 // git subcommands that update a remote, and `submodule` (`submodule foreach` runs a command). Not

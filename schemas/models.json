@@ -79,7 +79,7 @@
       },
       "tasted": {
         "default": [],
-        "description": "The latest Flight of each brewer, recipe, level and effort",
+        "description": "The latest Flight of each brewer, recipe, level and effort (ADR 0416)",
         "type": "array",
         "items": {
           "type": "object",
@@ -226,6 +226,6 @@
       "kind"
     ],
     "additionalProperties": false,
-    "description": "An agent: its kind, its login settings and its levels"
+    "description": "An agent: its kind, its login settings and its levels (ADR 1597)"
   }
 }

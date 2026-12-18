@@ -126,7 +126,6 @@ import {
   formatStatus,
   orderBatches,
   uncappedLine,
-  who,
 } from './status.ts';
 import { formatStuck } from './stuck.ts';
 import { readFolded, reading } from './wait-mark.ts';
@@ -764,9 +763,9 @@ const notQueued = (
 /** How `rank` shows an order's rank, or that it has none. */
 const rankText = (rank: Rank | undefined): string => {
   if (rank === undefined) return 'by its arrival';
-  const { place, why } = rank;
+  const { place, by, via, why } = rank;
   const what = place.kind === 'first' ? 'marked to finish first' : `ranked ${place.position}`;
-  return `${what}${who(rank)}${why === undefined ? '' : `: ${why}`}`;
+  return `${what} by ${by} via ${via}${why === undefined ? '' : `: ${why}`}`;
 };
 
 /**

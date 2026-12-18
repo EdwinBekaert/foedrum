@@ -101,7 +101,7 @@ export const planKinds = (
   );
   if (unlisted !== undefined) {
     return {
-      blocked: `checks.kinds of foedrum.jsonc gives a command to the test kind "${unlisted}", which no module of the test map lists`,
+      blocked: `checks.kinds of foedrum.jsonc gives a command to the test kind "${unlisted}", which no module of the test map lists (ADR 0430)`,
     };
   }
   // Modules that list one kind share its command and its report: one run holds the files of all of
@@ -114,7 +114,7 @@ export const planKinds = (
       (have.coverage.format !== each.coverage.format || have.coverage.path !== each.coverage.path)
     ) {
       return {
-        blocked: `the test map lists the test kind "${each.kind}" with two coverage entries, and its one command writes one report`,
+        blocked: `the test map lists the test kind "${each.kind}" with two coverage entries, and its one command writes one report (ADR 0430)`,
       };
     }
     byKind.set(
@@ -127,7 +127,7 @@ export const planKinds = (
     const command: Command | undefined = commands?.[kind];
     if (command === undefined) {
       return {
-        blocked: `the test map lists the test kind "${kind}", and checks.kinds of foedrum.jsonc gives it no command`,
+        blocked: `the test map lists the test kind "${kind}", and checks.kinds of foedrum.jsonc gives it no command (ADR 0430)`,
       };
     }
     if (files.length === 0) continue;

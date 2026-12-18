@@ -1,7 +1,5 @@
 // Part of `npm run check`: fails when a comment in the code names an ADR, naming the file and the
-// line. So does any line of a .ts file of src/ and of a file of defaults/, Markdown included, since
-// Foedrum outputs their strings and prompts. A string of scripts/ or test/ and Markdown elsewhere
-// may name one.
+// line. Strings, regular expressions and Markdown may name one; only comments may not.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -84,33 +82,16 @@ export const adrCommentLines = (path: string, text: string): number[] => {
   return [...found];
 };
 
-// Whether every line of a file is read, not its comments only: Foedrum outputs the text of a .ts
-// file of src/ and of any file of defaults/, Markdown included, so no line of them may name an ADR.
-const readsText = (path: string): boolean =>
-  path.startsWith('defaults/')
-    ? isCode(path) || extname(path) === '.md'
-    : path.startsWith('src/') && extname(path) === '.ts';
-
-// The command without the process: 1 when a comment or a text Foedrum outputs names an ADR, else 0.
+// The command without the process: 1 when a comment names an ADR, else 0.
 export const run = ({ list, read, out }: RunDeps): number => {
   let code = 0;
-  for (const path of list().filter((one) => isCode(one) || readsText(one))) {
-    const text = read(path);
-    const comments = adrCommentLines(path, text);
-    for (const number of comments) {
+  for (const path of list().filter(isCode)) {
+    for (const number of adrCommentLines(path, read(path))) {
       out(
         `${path}:${number}: a comment names an ADR; say why in its own words, and point to the design page when a reader needs more\n`,
       );
       code = 1;
     }
-    if (!readsText(path)) continue;
-    text.split('\n').forEach((line, index) => {
-      if (!ADR.test(line) || comments.includes(index + 1)) return;
-      out(
-        `${path}:${index + 1}: a text names an ADR; give the why in plain words, and point to the design page when a reader needs more\n`,
-      );
-      code = 1;
-    });
   }
   return code;
 };

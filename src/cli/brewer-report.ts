@@ -201,7 +201,7 @@ export const formatBrewerReport = ({ brewers, gone }: BrewerReport): string => {
       ? []
       : [
           '',
-          'Steps the recipe files no longer have:',
+          'Steps the recipe files no longer have (ADR 0059):',
           ...gone.flatMap((step) => [`${step.recipe}/${step.stepId}`, ...tallyLines(step)]),
         ]),
   ];

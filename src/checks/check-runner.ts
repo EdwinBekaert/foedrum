@@ -704,7 +704,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         `module "${name}" of the test map is new in this batch, and no confirmed line reaches it:`,
         `the test check wrote no test report at ${testReport.path};`,
         `make "checks"."test" of ${repo} in foedrum.jsonc, now "${test.command}", also run its tests,`,
-        `whatever the tests before them give.`,
+        `whatever the tests before them give (ADR 0023, ADR 0274).`,
         `The test check's output ended: ${test.tail}`,
       ].join(' ');
       return stuck(why);

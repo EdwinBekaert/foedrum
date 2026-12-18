@@ -430,7 +430,7 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
       ? []
       : [
           '',
-          'Lenses together, their tokens not split:',
+          'Lenses together, their tokens not split (ADR 0220):',
           ...shared.flatMap(({ lenses: names, rounds, usage }) => [
             names.join(' + '),
             `  ${counted(rounds, 'round', 'rounds')}`,
@@ -441,7 +441,7 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
       ? []
       : [
           '',
-          'Lens steps the recipe files no longer have:',
+          'Lens steps the recipe files no longer have (ADR 0059):',
           ...gone.flatMap((step) => [`${step.recipe}/${step.stepId}`, ...tallyLines(step)]),
         ]),
   ];
@@ -523,7 +523,7 @@ export const formatLensModels = ({ lenses, gone, shared }: LensModels): string =
       ? []
       : [
           '',
-          'Lenses together, their tokens not split:',
+          'Lenses together, their tokens not split (ADR 0220):',
           ...joint.flatMap(({ lenses: names, models }) => [
             names.join(' + '),
             ...models.flatMap(({ model, rounds, usage }) => [
@@ -537,7 +537,7 @@ export const formatLensModels = ({ lenses, gone, shared }: LensModels): string =
       ? []
       : [
           '',
-          'Lens steps the recipe files no longer have:',
+          'Lens steps the recipe files no longer have (ADR 0059):',
           ...gone.flatMap((step) => [`${step.recipe}/${step.stepId}`, ...modelLines(step.models)]),
         ]),
   ];

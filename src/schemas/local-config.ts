@@ -19,7 +19,7 @@ const AbsolutePath = z
 
 export const LocalConfig = z.strictObject({
   workRoot: AbsolutePath.optional().describe(
-    "The work root; default <home>/.foedrum/<owner>.<name> of the Brewery's name",
+    "The work root (ADR 0037); default <home>/.foedrum/<owner>.<name> of the Brewery's name",
   ),
   clones: z
     .record(Repo, AbsolutePath)
@@ -29,7 +29,7 @@ export const LocalConfig = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "Whether brew and serve keep this machine awake while an attempt runs; before foedrum.jsonc's, default true",
+      "Whether brew and serve keep this machine awake while an attempt runs; before foedrum.jsonc's, default true (ADR 0195)",
     ),
 });
 export type LocalConfig = z.infer<typeof LocalConfig>;

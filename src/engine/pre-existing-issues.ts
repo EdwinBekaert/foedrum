@@ -134,12 +134,12 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
     return `${repo}#${number}`;
   });
   const body = [
-    `A finding there before the change, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')}.`,
+    `A finding there before the change, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')} (ADR 0356).`,
     '',
     `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(`${lensFirst(finding)}${finding.severity}`, stepId, longest)} in ${where}`,
     `- The Taster: ${told(finding.why, stepId, longestWhy)}`,
     left === undefined
-      ? '- Marked by the Taster as there before the change, so it sent no round.'
+      ? '- Marked by the Taster as there before the change, so it sent no round (ADR 1434).'
       : `- Left as pre-existing: ${told(left.why, by, longestWhy)}`,
     '',
     'It has no recipe label, so the intake does not order it.',

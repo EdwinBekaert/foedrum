@@ -45,7 +45,7 @@ const Checks = z
     )
       .optional()
       .describe(
-        "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out; setting it says the pull request's checks run the full test",
+        "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out (ADR 1834); setting it says the pull request's checks run the full test (ADR 0242)",
       ),
     testFiles: Command.refine(
       holds('{files}'),
@@ -53,10 +53,10 @@ const Checks = z
     )
       .optional()
       .describe(
-        "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed",
+        "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
       ),
     testMerged: Command.optional().describe(
-      "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test",
+      "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test (ADR 1818)",
     ),
     kinds: z
       .record(
@@ -68,14 +68,14 @@ const Checks = z
       )
       .optional()
       .describe(
-        "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind",
+        "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
       ),
     ciTestStep: z
       .string()
       .refine((name) => name.trim() !== '', 'Must not be empty')
       .optional()
       .describe(
-        "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round",
+        "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
       ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {
@@ -208,10 +208,10 @@ const RepositoryConfig = z
     checks: Checks,
     testReport: TestReport.optional(),
     setup: RepositorySetup.optional().describe(
-      "Runs in the worktree of a brewer attempt with a shell before the brewer and in a check step's before its checks, in the check sandbox with the network kept",
+      "Runs in the worktree of a brewer attempt with a shell before the brewer and in a check step's before its checks, in the check sandbox with the network kept (ADR 0158, ADR 0163)",
     ),
     afterRules: RepositoryAfterRules.optional().describe(
-      'Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed',
+      'Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed (ADR 1190b)',
     ),
     tools: z
       .array(CeilingTool)
@@ -220,31 +220,31 @@ const RepositoryConfig = z
     houseYeast: z
       .enum(['repo', 'brewery'])
       .default('repo')
-      .describe('Where repository-layer house-yeast rules are kept'),
+      .describe('Where repository-layer house-yeast rules are kept (ADR 0018)'),
     testMap: z
       .enum(['repo', 'brewery'])
       .default('repo')
       .describe(
-        "Where the test map is kept: the repository's .foedrum/test-map.jsonc, or the Brewery's test-maps/<owner>/<name>.jsonc",
+        "Where the test map is kept: the repository's .foedrum/test-map.jsonc, or the Brewery's test-maps/<owner>/<name>.jsonc (ADR 0018, ADR 0274)",
       ),
     alias: RepositoryAlias.optional().describe(
       'The short name that starts the batch ids of its claimed issues; required with an intake',
     ),
     intake: IntakeFilter.optional(),
     source: RepositorySource.optional().describe(
-      "Where attempt worktrees come from: the user's clone (local, the default) or a managed clone",
+      "Where attempt worktrees come from: the user's clone (local, the default) or a managed clone (ADR 0012)",
     ),
     base: BranchName.optional().describe(
-      'The branch attempts start from, at origin/<base> after a fetch; default main',
+      'The branch attempts start from, at origin/<base> after a fetch; default main (ADR 0063)',
     ),
     sensitivePaths: z
       .array(SensitivePath)
       .optional()
       .describe(
-        "Path globs whose files a batch's status comment names when its change touches them; never an approval or a block",
+        "Path globs whose files a batch's status comment names when its change touches them; never an approval or a block (ADR 0201)",
       ),
     description: RepositoryDescription.optional().describe(
-      'What the repository is for, in one line, which the system map shows the planners and foedrum doctor',
+      'What the repository is for, in one line, which the system map shows the planners and foedrum doctor (ADR 0317)',
     ),
   })
   .refine((repository) => repository.intake === undefined || repository.alias !== undefined, {
@@ -291,7 +291,7 @@ export const BreweryConfig = z
   .strictObject({
     $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
     brewery: Repo.optional().describe(
-      "The Brewery's own owner/name on GitHub; foedrum serve needs it",
+      "The Brewery's own owner/name on GitHub; foedrum serve needs it (ADR 0063)",
     ),
     githubApi: GitHubApi.optional().describe(
       "The GitHub REST API's base URL; default https://api.github.com",
@@ -307,21 +307,21 @@ export const BreweryConfig = z
       .min(1)
       .max(20)
       .optional()
-      .describe('How many batches may be Ordered or Brewing at once; default 1'),
+      .describe('How many batches may be Ordered or Brewing at once; default 1 (ADR 0068)'),
     checkConcurrency: z
       .int()
       .min(1)
       .max(20)
       .optional()
       .describe(
-        'How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap',
+        'How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap (ADR 0526)',
       ),
     lessonRepeats: z
       .int()
       .min(1)
       .optional()
       .describe(
-        'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2',
+        'How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)',
       ),
     planning: z
       .strictObject({
@@ -330,13 +330,13 @@ export const BreweryConfig = z
           .min(1)
           .optional()
           .describe(
-            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES}`,
+            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES} (ADR 1802)`,
           ),
       })
       .optional()
       .describe('How plans are cut into sub-orders'),
     agent: PathSafeId.optional().describe(
-      'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch',
+      'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)',
     ),
     openOrders: z
       .int()
@@ -344,16 +344,16 @@ export const BreweryConfig = z
       .max(20)
       .optional()
       .describe(
-        'How many orders may be in progress at once: a new order waits while that many are open; default 3',
+        'How many orders may be in progress at once: a new order waits while that many are open; default 3 (ADR 0217)',
       ),
     pollEvery: PollEvery.optional().describe(
-      'How often the intake polls GitHub, from "30s" to "1h"; default "60s"',
+      'How often the intake polls GitHub, from "30s" to "1h"; default "60s" (ADR 0052)',
     ),
     isolation: z
       .strictObject({
         minimum: z
           .enum(['sandboxed', 'permissions only'])
-          .describe('The lowest isolation level the Brewery runs at'),
+          .describe('The lowest isolation level the Brewery runs at (ADR 0010, ADR 0076)'),
       })
       .optional()
       .describe('The isolation the Brewery needs; for now only check steps refuse to run below it'),
@@ -361,20 +361,20 @@ export const BreweryConfig = z
       .boolean()
       .optional()
       .describe(
-        'Whether brew and serve keep the machine from sleeping on its idle timer while an attempt runs; default true',
+        'Whether brew and serve keep the machine from sleeping on its idle timer while an attempt runs; default true (ADR 0195)',
       ),
     permissionCeiling: z
       .array(CeilingTool)
       .default([])
       .describe('The most any repository may add to its brewers; a rule covers narrower ones'),
     defaultRecipe: PathSafeId.optional().describe(
-      'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in',
+      'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in (ADR 0370)',
     ),
     schedules: z
       .array(Schedule)
       .optional()
       .describe(
-        'The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d',
+        'The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d (ADR 1893)',
       ),
     repositories: z
       .record(Repo, RepositoryConfig)

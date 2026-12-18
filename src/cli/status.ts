@@ -71,16 +71,6 @@ const waitingFor = (on: WaitCondition): string => {
 const sinceText = (iso: string, now?: Date): string =>
   now === undefined ? utcMinute(iso) : withAge(iso, now);
 
-/**
- * Who typed a command, as a line of text ends: ` by <name>` for a command typed with `--as <name>`,
- * whose `by` reads `<user> as <name>` and whose name is one word, and nothing without it, since a
- * Brewery has one user. Never the person and never the surface.
- */
-export const who = ({ by }: { by: string }): string => {
-  const as = by.lastIndexOf(' as ');
-  return as < 0 ? '' : ` by ${by.slice(as + ' as '.length)}`;
-};
-
 export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?: Date): string => {
   const { repo, issue } = batch;
   switch (reason.kind) {
@@ -146,7 +136,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       if (atGate(batch, reason)) return `${reason.stepId} waits for your go`;
       return `the plan of ${reason.stepId} #${reason.attempt} is ready for your review`;
     case 'stopped':
-      return `stopped at ${reason.stepId}${who(reason)}${reason.why === undefined ? '' : `: ${reason.why}`}`;
+      return `stopped at ${reason.stepId} by ${reason.by} via ${reason.via}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
     case 'head_moved':
@@ -296,11 +286,12 @@ export const describeLane = (
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
       const { approval } = batch;
-      const approved = approval === undefined ? [] : [`plan approved${who(approval)}`];
+      const approved =
+        approval === undefined ? [] : [`plan approved by ${approval.by} via ${approval.via}`];
       return { lane: 'on tap', detail: [...lane.pullRequests, ...approved].join(' ') };
     }
     case 'cancelled':
-      return { lane: 'cancelled', detail: who(lane).trim() };
+      return { lane: 'cancelled', detail: `by ${lane.by} via ${lane.via}` };
     default: {
       const unhandled: never = lane;
       throw new Error(`Unhandled lane ${JSON.stringify(unhandled)}`);
@@ -321,9 +312,9 @@ const doneText = (how: DoneHow): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled${who(how)}`;
+      return `cancelled by ${how.by} via ${how.via}`;
     case 'closed':
-      return `closed the report by its verdict ${how.verdict}, answered${who(how)}`;
+      return `closed the report by its verdict ${how.verdict}, answered by ${how.by} via ${how.via}`;
     default:
       return how satisfies never;
   }
@@ -425,11 +416,11 @@ export const describeState = (
 };
 
 /**
- * Who paused a batch, and why, and when what still runs is stopped.
+ * Who paused a batch, with the surface when `via`, and why, and when what still runs is stopped.
  */
-export const pauseLine = ({ by, why, stopAt }: Pause): string =>
+export const pauseLine = ({ by, via, why, stopAt }: Pause, withVia = false): string =>
   [
-    `by ${by}${why === undefined ? '' : `: ${why}`}`,
+    `by ${by}${withVia ? ` via ${via}` : ''}${why === undefined ? '' : `: ${why}`}`,
     ...(stopAt === undefined ? [] : [`what still runs is stopped at ${stopAtText(stopAt)}`]),
   ].join('; ');
 

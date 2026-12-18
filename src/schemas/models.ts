@@ -107,7 +107,7 @@ const AgentBlock = z.strictObject({
         seen.add(key);
       }
     })
-    .describe('The latest Flight of each brewer, recipe, level and effort'),
+    .describe('The latest Flight of each brewer, recipe, level and effort (ADR 0416)'),
 });
 
 /** A models.jsonc: Foedrum's own, or a Brewery's that merges over it agent by agent. */
@@ -115,7 +115,7 @@ export const ModelsConfig = z
   .object({
     $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
   })
-  .catchall(AgentBlock.describe('An agent: its kind, its login settings and its levels'))
+  .catchall(AgentBlock.describe('An agent: its kind, its login settings and its levels (ADR 1597)'))
   .superRefine((models, context) => {
     for (const name of Object.keys(models)) {
       const named = PathSafeId.safeParse(name);

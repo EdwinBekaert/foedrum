@@ -302,7 +302,7 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
           return {
             kind: 'blocked',
             blockerKind: 'environment',
-            summary: `the push for ${repo} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read: ${[
+            summary: `the push for ${repo} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read (ADR 0079): ${[
               ...named,
               ...(more > 0 ? [`and ${more} more`] : []),
             ].join('; ')}`,

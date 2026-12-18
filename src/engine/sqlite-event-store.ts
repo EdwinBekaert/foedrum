@@ -75,13 +75,13 @@ const migrations = [
     BEGIN SELECT RAISE(ABORT, 'effects are append-only'); END;
   CREATE TRIGGER effects_no_delete BEFORE DELETE ON effects
     BEGIN SELECT RAISE(ABORT, 'effects are append-only'); END;
-  -- The database, not a code path, keeps the index: a duplicate key fails the INSERT
+  -- The database, not a code path, keeps the index (ADR 0002): a duplicate key fails the INSERT
   -- of its event, which leaves no row behind.
   CREATE TRIGGER events_index_effects AFTER INSERT ON events WHEN NEW.type = 'effect.applied'
     BEGIN INSERT INTO effects (key, event_id) VALUES (json_extract(NEW.body, '$.key'), NEW.id); END;
   `,
   `
-  -- How far the state branch has the log: one row once something was pushed.
+  -- How far the state branch has the log (ADR 0024): one row once something was pushed.
   CREATE TABLE pushed (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     event_id INTEGER NOT NULL,
@@ -89,7 +89,7 @@ const migrations = [
   ) STRICT;
   `,
   `
-  -- Which driver drives each batch until when; mutable, like the attempt leases.
+  -- Which driver drives each batch until when (ADR 0019); mutable, like the attempt leases.
   CREATE TABLE batch_leases (
     batch_id TEXT PRIMARY KEY,
     owner TEXT NOT NULL,
@@ -97,7 +97,7 @@ const migrations = [
   ) STRICT;
   `,
   `
-  -- The out doc text of each attempt until a flush puts it on the state branch.
+  -- The out doc text of each attempt until a flush puts it on the state branch (ADR 0103).
   CREATE TABLE out_docs (
     batch_id TEXT NOT NULL,
     step_id TEXT NOT NULL,
@@ -107,7 +107,7 @@ const migrations = [
   ) STRICT;
   `,
   `
-  -- Rack's archive deletes a batch's rows: the triggers still refuse every delete but
+  -- Rack's archive deletes a batch's rows (ADR 0383): the triggers still refuse every delete but
   -- one made while this table has its row, which forget writes and takes away in its transaction.
   CREATE TABLE forgetting (singleton INTEGER PRIMARY KEY CHECK (singleton = 1)) STRICT;
   DROP TRIGGER events_no_delete;
@@ -120,7 +120,7 @@ const migrations = [
     BEGIN SELECT RAISE(ABORT, 'effects are append-only'); END;
   `,
   `
-  -- When a serve last recorded that it was alive: one row, mutable like the leases, no event.
+  -- When a serve last recorded that it was alive (ADR 1376): one row, mutable like the leases, no event.
   CREATE TABLE serve_seen (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     seen_at INTEGER NOT NULL
