@@ -2698,6 +2698,19 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
     );
   }
+  if (!batch.steps.has(toStepId)) {
+    const before = pathBefore(recipe, batch, recipe.group(toStepId) ?? toStepId);
+    // A step the batch skipped never runs: the rewind has nothing to go back to.
+    if (before === undefined || batch.skipped?.has(toStepId) === true) {
+      throw new Refusal(`step ${toStepId} of batch ${batchId} was never scheduled`);
+    }
+    const unfinished = before.find((stepId) => !finishedWork(batch, recipe, stepId));
+    if (unfinished !== undefined) {
+      throw new Refusal(
+        `step ${toStepId} was never reached and step ${unfinished}, before it, is unfinished: rewind to ${unfinished} or an earlier step`,
+      );
+    }
+  }
   draft.push({
     type: 'batch.rewound',
     batchId,
@@ -2711,6 +2724,35 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   const group = recipe.group(toStepId);
   const children = group === undefined ? undefined : recipe.children(group);
   for (const stepId of children ?? [toStepId]) schedule(draft, batchId, stepId);
+}
+
+/**
+ * The steps the recipe's line runs through before `goal`, a step or a parallel group, in order;
+ * `undefined` when the line never reaches it.
+ */
+function pathBefore(recipe: Recipe, batch: Batch, goal: string): string[] | undefined {
+  const before: string[] = [];
+  let at = recipe.firstStep;
+  while (at !== goal) {
+    before.push(at);
+    const next = recipe.after(batch, at);
+    if (next.kind !== 'step') return undefined;
+    at = next.stepId;
+  }
+  return before;
+}
+
+/**
+ * Whether the batch holds finished work of `stepId`: it was skipped, or an attempt of it succeeded,
+ * though a later one failed. A parallel group is finished once each child is.
+ */
+function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
+  const done = (id: string) =>
+    batch.skipped?.has(id) === true ||
+    [...(batch.steps.get(id)?.attempts.values() ?? [])].some(
+      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    );
+  return done(stepId) || (recipe.children(stepId)?.every(done) ?? false);
 }
 
 /**

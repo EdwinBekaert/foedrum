@@ -4,7 +4,13 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/decide.ts';
 import { attemptBefore, type Batch } from '../engine/fold.ts';
-import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
+import {
+  type LensRound,
+  lensRounds,
+  reviewed,
+  roundFindings,
+  withDispositions,
+} from '../engine/lens-rounds.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
@@ -162,6 +168,67 @@ export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
 export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
   roundsOf(batch, stepIds, undefined);
 
+/** `round` of the lens step `stepId` as an earlier round: its findings as the attempt recorded them. */
+function earlierRoundOf(
+  stepId: string,
+  { attempt, ran, dispositions }: LensRound,
+  ignored: NonNullable<EarlierRound['ignored']>,
+): EarlierRound {
+  const step = `${stepId}#${attempt}`;
+  if (ran.outcome.kind === 'succeeded') {
+    return { step, dispositions, ignored, findings: roundFindings(ran) };
+  }
+  // A blocked round's findings as its event records them, with the engine's marks.
+  return ran.findings === undefined
+    ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+    : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
+}
+
+/**
+ * The latest round of the lens steps `stepIds` before the latest rewind that ended with findings,
+ * with the rounds of the steps next to it on the path (a parallel group's children) that did too,
+ * each with the dispositions given so far. It reads across the run the rewind started: the rewind is
+ * what brings these findings back; `from` is the step of the latest one. None when no round before
+ * the rewind ended with findings.
+ */
+export function roundsBeforeRewind(
+  batch: Batch,
+  stepIds: readonly string[],
+): { from: string; rounds: EarlierRound[] } | undefined {
+  const rewound = batch.rewindAttempt;
+  const path = batch.path ?? [];
+  // The rewound attempt is on the path once it starts: until then every round counts.
+  const cut = path.findIndex(
+    ({ stepId, attempt }) => stepId === rewound?.stepId && attempt === rewound.attempt,
+  );
+  const before = cut < 0 ? path : path.slice(0, cut);
+  const found = stepIds
+    .flatMap((stepId) =>
+      lensRounds(batch, stepId).map((round) => ({
+        stepId,
+        round,
+        at: before.findIndex((each) => each.stepId === stepId && each.attempt === round.attempt),
+      })),
+    )
+    // A round that approved with no findings is no round that ended with findings.
+    .filter(
+      ({ round, at }) =>
+        at >= 0 && (round.ran.outcome.kind !== 'succeeded' || roundFindings(round.ran).length > 0),
+    )
+    .sort((a, b) => a.at - b.at);
+  const last = found.at(-1);
+  if (last === undefined) return undefined;
+  let first = last.at;
+  while (stepIds.includes(before[first - 1]?.stepId ?? '')) first -= 1;
+  const ignored = batch.ignored ?? [];
+  return {
+    from: last.stepId,
+    rounds: found
+      .filter(({ at }) => at >= first)
+      .map(({ stepId, round }) => earlierRoundOf(stepId, round, ignored)),
+  };
+}
+
 /**
  * The rounds of `stepIds` before the attempt `before`; without one, those of the current run.
  */
@@ -183,19 +250,10 @@ function roundsOf(
   const lens = stepIds.flatMap((stepId) =>
     lensRounds(batch, stepId, before?.attempt)
       .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
-      .map(({ attempt, ran, dispositions }) => {
-        const step = `${stepId}#${attempt}`;
-        const at = placeOf(stepId, attempt);
-        if (ran.outcome.kind === 'succeeded') {
-          return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
-        }
-        // A blocked round's findings as its event records them, with the engine's marks.
-        const round =
-          ran.findings === undefined
-            ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
-            : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
-        return { at, round };
-      }),
+      .map((round) => ({
+        at: placeOf(stepId, round.attempt),
+        round: earlierRoundOf(stepId, round, ignored),
+      })),
   );
   const reviews = reviewAnswers(batch)
     .filter(({ at }) => (here < 0 || at < here) && at >= from)
@@ -296,22 +354,48 @@ export function earlierFindingsInput(
   rounds: readonly EarlierRound[],
   of: Reviewed = 'change',
 ): PromptInput {
+  return {
+    name: 'earlierFindings',
+    source: { kind: 'findings', step: stepId },
+    text: bounded(roundsText(rounds, of), MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
+  };
+}
+
+/** The rounds, each under its heading, its findings each with its disposition or open. */
+function roundsText(rounds: readonly EarlierRound[], of: Reviewed): string {
   const linesOf = (round: EarlierRound): string[] => {
     if ('unread' in round) return [`Its findings could not be read: ${flatLine(round.unread)}.`];
     if ('remarks' in round) return remarkLines(round.remarks);
     return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round.ignored ?? []);
   };
-  const text = rounds
+  return rounds
     .map((round) =>
       [`${'remarks' in round ? 'Review round' : 'Round'} ${round.step}:`, ...linesOf(round)].join(
         '\n',
       ),
     )
     .join('\n\n');
+}
+
+/**
+ * The route input of the attempt a person's rewind scheduled for `stepId`, after a taste round with
+ * findings: the findings of that round of step `from`, each with what the batch did with it since,
+ * held to the route input's limit; the batch has no findings route to give them.
+ */
+export function rewoundFindingsInput(
+  stepId: string,
+  from: string,
+  rounds: readonly EarlierRound[],
+): PromptInput {
+  const head = `A person rewound the batch to step ${stepId}, after step ${from} ended with findings. Each is below with what was done with it so far. Answer each one still open in the \`dispositions\` of your out doc: fix it with a commit, or dismiss it with a \`why\` that names the evidence. A finding already fixed or dismissed stays as it was settled.`;
   return {
-    name: 'earlierFindings',
-    source: { kind: 'findings', step: stepId },
-    text: bounded(text, MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
+    name: 'route',
+    source: { kind: 'route', step: stepId, from, why: 'findings' },
+    text: bounded(
+      `${head}\n\n${roundsText(rounds, 'change')}`,
+      MAX_ROUTE_INPUT_BYTES,
+      'route input',
+    ),
   };
 }
 
