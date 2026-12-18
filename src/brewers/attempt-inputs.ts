@@ -15,6 +15,7 @@ import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
+import { OutDocFields } from '../schemas/out-doc.ts';
 import type { Command } from '../schemas/primitives.ts';
 import type { InputSource } from './prompt.ts';
 
@@ -57,6 +58,18 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
     stepId: step,
     attempt: succeededIn(batch, step)?.attempt ?? 0,
   });
+
+/**
+ * The `fields` the engine stored for the latest attempt of `step` that succeeded: the brewer's
+ * values with each default filled in, which its out doc file may leave out. None when the output
+ * has no fields.
+ */
+export const storedFieldsOf = (batch: Batch, step: string): Record<string, unknown> | undefined => {
+  const done = succeededIn(batch, step);
+  if (done?.phase !== 'finished' || done.outcome.kind !== 'succeeded') return undefined;
+  const read = OutDocFields.safeParse(done.outcome.output);
+  return read.success ? read.data.fields : undefined;
+};
 
 /**
  * The Brewery's repositories and their bases, and the one an attempt's worktree holds: none for a

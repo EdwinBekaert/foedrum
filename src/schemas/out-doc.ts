@@ -69,7 +69,7 @@ const shared = {
   // schema reads it, so it fails no attempt, and no `output` holds it.
   handover: z.array(lineOf(MAX_HANDOVER_LINE)).max(MOST_HANDOVER_LINES).exactOptional(),
   // The brewer's own values. This reads their shape only: `declaredOutDoc` checks them against what
-  // the brewer file declares.
+  // the brewer file declares, and the runner refuses them for a brewer that declares none.
   fields: z.record(z.string(), FieldValue).exactOptional(),
 };
 
@@ -119,30 +119,44 @@ export const OutDocEnvelope = z.looseObject({
   fields: shared.fields,
 });
 
-const fieldOf = (field: FieldDeclaration): z.ZodType<string | number | boolean> => {
+/** The `fields` of a stored output, whatever else it holds. */
+export const OutDocFields = OutDocEnvelope.pick({ fields: true });
+
+const baseOf = (field: FieldDeclaration): z.ZodType<string | number | boolean> => {
   switch (field.type) {
     case 'enum':
-      return field.default === undefined
-        ? z.enum(field.values)
-        : z.enum(field.values).default(field.default);
+      return z.enum(field.values);
     case 'number':
-      return field.default === undefined ? z.number() : z.number().default(field.default);
+      return z.number();
     case 'boolean':
-      return field.default === undefined ? z.boolean() : z.boolean().default(field.default);
+      return z.boolean();
   }
 };
 
+/** A declared field as a `done` out doc holds it: with its default when it has one, else required. */
+const requiredOf = (field: FieldDeclaration) =>
+  field.default === undefined ? baseOf(field) : baseOf(field).default(field.default);
+
+const fieldsOf = (
+  declared: FieldDeclarations,
+  of: (field: FieldDeclaration) => z.ZodType<string | number | boolean>,
+) => z.strictObject(Object.fromEntries(Object.entries(declared).map(([name, f]) => [name, of(f)])));
+
 /**
  * The out doc of a brewer whose file declares `output.fields`: its `fields` hold exactly the
- * declared ones. A value outside its declaration or a missing required one makes the doc invalid,
- * naming the field, and a missing one with a default gets it.
+ * declared ones. A value outside its declaration, or a missing required one in a `done` doc, makes
+ * the doc invalid, naming the field, and a missing one with a default gets it. Another status
+ * (blocked, asking, failed) ends the step without the brewer's values, so it needs none of them.
  */
-export const declaredOutDoc = (declared: FieldDeclarations) =>
-  extended({
-    fields: z
-      .strictObject(Object.fromEntries(Object.entries(declared).map(([n, f]) => [n, fieldOf(f)])))
-      .prefault({}),
-  });
+export const declaredOutDoc = (declared: FieldDeclarations) => {
+  const optional = fieldsOf(declared, (field) => baseOf(field).exactOptional()).exactOptional();
+  return z.discriminatedUnion('status', [
+    variants[0].extend({ fields: fieldsOf(declared, requiredOf).prefault({}) }),
+    variants[1].extend({ fields: optional }),
+    variants[2].extend({ fields: optional }),
+    variants[3].extend({ fields: optional }),
+  ]);
+};
 
 /**
  * An out doc as a step reads it: the contract's, whose question may also hold the lessons the engine

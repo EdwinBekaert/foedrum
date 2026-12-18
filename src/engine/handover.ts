@@ -2,6 +2,7 @@
 // holds. The out doc's field stays out of `output`, so no reader of `output` can pass it on, and out
 // of the out doc as a later prompt reads it. Pure.
 
+import { isDeepStrictEqual } from 'node:util';
 import { parseFrontmatter } from '../formats/frontmatter.ts';
 import { MAX_HANDOVER_LINE, MOST_HANDOVER_LINES, withinLimit } from '../schemas/out-doc.ts';
 import type { Batch } from './fold.ts';
@@ -52,15 +53,18 @@ export const UNREADABLE_FRONTMATTER = 'its frontmatter does not read';
  * no spelling of the key gets past. With no handover it is the same text, byte for byte. A text
  * with no frontmatter has no field. One that opens a frontmatter this cannot read is refused,
  * rather than passed on with the field in it: an out doc that passed the reader reads again, so only
- * a changed file, or one its attempt was refused for, comes here.
+ * a changed file, or one its attempt was refused for, comes here. The `fields` the engine stored
+ * for the attempt, when it has some, stand in the text as they were stored: a default the brewer
+ * left out is in them, though not in the file.
  */
-export const withoutHandover = (text: string): string => {
+export const withoutHandover = (text: string, fields?: Record<string, unknown>): string => {
   if (!/^﻿?---(?:\r?\n|$)/.test(text)) return text;
   const doc = frontmatterOf(text);
   if (doc === undefined) throw new Error(UNREADABLE_FRONTMATTER);
-  if (!('handover' in doc.data)) return text;
+  const filled = fields !== undefined && !isDeepStrictEqual(doc.data.fields, fields);
+  if (!('handover' in doc.data) && !filled) return text;
   const { handover: _, ...rest } = doc.data;
-  return `---\n${JSON.stringify(rest)}\n---\n${doc.body}`;
+  return `---\n${JSON.stringify(filled ? { ...rest, fields } : rest)}\n---\n${doc.body}`;
 };
 
 /**

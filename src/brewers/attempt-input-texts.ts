@@ -8,7 +8,7 @@ import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
 import { MAX_INPUT_BYTES } from '../engine/recipe-files.ts';
 import { heardKey } from '../engine/session-resume.ts';
 import { LEFT_OUT, outDocPath } from '../engine/state-branch.ts';
-import { keptOutDocOf, type PlannedInput } from './attempt-inputs.ts';
+import { keptOutDocOf, type PlannedInput, storedFieldsOf } from './attempt-inputs.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
 import type { OutDocRead } from './claude-runner.ts';
 import type { PromptInput } from './prompt.ts';
@@ -19,11 +19,14 @@ export function createInputTexts(
 ) {
   const { state } = options;
 
-  /** An out doc as a later prompt reads it: without its handover, or why it cannot. */
-  const laterRead = (found: OutDocRead): OutDocRead => {
+  /**
+   * An out doc as a later prompt reads it: without its handover and with the `fields` the engine
+   * stored for it, when it has some, or why it cannot.
+   */
+  const laterRead = (found: OutDocRead, fields?: Record<string, unknown>): OutDocRead => {
     if (found.kind !== 'text') return found;
     try {
-      return { kind: 'text', text: withoutHandover(found.text) };
+      return { kind: 'text', text: withoutHandover(found.text, fields) };
     } catch {
       return { kind: 'unread', reason: UNREADABLE_FRONTMATTER };
     }
@@ -77,7 +80,12 @@ export function createInputTexts(
       file = { kind: 'unread', reason: 'the state branch kept only a placeholder' };
     }
     if (rebuilding && file.kind === 'missing') return undefined;
-    const found = source.kind === 'out-doc' || source.kind === 'plan' ? laterRead(file) : file;
+    const found =
+      source.kind === 'out-doc'
+        ? laterRead(file, storedFieldsOf(batch, source.step))
+        : source.kind === 'plan'
+          ? laterRead(file)
+          : file;
     switch (found.kind) {
       case 'text':
         return found.text;

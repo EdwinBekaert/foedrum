@@ -7,7 +7,19 @@ import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
-import { MUTANTS, STOCKTAKING, SURVEY, TASTING } from '../schemas/out-doc.ts';
+import {
+  FINING,
+  GAUGE,
+  LAB_TECH,
+  MUTANTS,
+  NIP,
+  POLISHING,
+  PULL_REQUEST,
+  REFUTATION,
+  STOCKTAKING,
+  SURVEY,
+  TASTING,
+} from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readDoc, readJsonc } from '../schemas/read.ts';
@@ -26,6 +38,7 @@ import {
   walk,
 } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
+import { SANITIZED } from '../schemas/sanitized.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
 import { MASH_IN } from './recipe-label.ts';
@@ -1618,6 +1631,26 @@ function readLenses(files: readonly BreweryFile[]): {
   return { lenses, unreported, problems };
 }
 
+/** The out-doc schemas Foedrum reads with keys of its own: none takes a brewer's `output.fields`. */
+const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
+  TASTING,
+  PULL_REQUEST,
+  FINING,
+  POLISHING,
+  NIP,
+  GAUGE,
+  PLAN,
+  RECIPE_CHOICE,
+  LEARNING_LIST,
+  INFECTION_VERDICT,
+  SURVEY,
+  MUTANTS,
+  LAB_TECH,
+  STOCKTAKING,
+  REFUTATION,
+  SANITIZED,
+]);
+
 /**
  * The brewers of `files`, each with the lenses its inputs name, and the problems of the files: an
  * input from a lens `lenses` lacks, unless that lens is reported as its own file or folder.
@@ -1635,6 +1668,12 @@ function readBrewers(
       const doc = readDoc(text, BrewerFrontmatter);
       if (!doc.valid) return doc;
       const { frontmatter: brewer, body: instructions } = doc;
+      if (brewer.output.fields !== undefined && BUILT_IN_OUT_DOCS.has(brewer.output.schema)) {
+        return {
+          valid: false,
+          reason: `the brewer "${brewer.name}" declares output.fields under the out-doc schema "${brewer.output.schema}", which Foedrum reads with fields of its own: use a name Foedrum does not know`,
+        };
+      }
       const named = new Map<string, Lens>();
       const unknown: string[] = [];
       for (const input of brewer.inputs) {
