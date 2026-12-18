@@ -118,7 +118,7 @@ export const moduleReports =
       if (isFolder(file)) {
         const extension = testReport.format === 'tap' ? 'tap' : 'xml';
         return {
-          stuck: `the test report pattern ${testReport.path} of module "${name}" names a folder, ${shown}: name the report file in the test map, such as ${shown}/<file>.${extension} (ADR 0274)`,
+          stuck: `the test report pattern ${testReport.path} of module "${name}" names a folder, ${shown}: name the report file in the test map, such as ${shown}/<file>.${extension}`,
         };
       }
       const text = reports.read(file, worktree.path);

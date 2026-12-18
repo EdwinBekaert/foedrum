@@ -14,7 +14,7 @@ import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
-import { cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
+import { byName, cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -147,15 +147,8 @@ const after = (...texts: (string | undefined)[]): string => {
 const numbered = (what: string, list: readonly number[]): string | undefined =>
   list.length === 0 ? undefined : `${what} ${list.join(',')}`;
 
-/**
- * Who typed it, as a command line ends: ` by <name>` for a command typed with `--as <name>`, whose
- * `by` reads `<user> as <name>` and whose name is one word, and nothing without it, since a
- * Brewery has one user.
- */
-const who = ({ by }: { by: string }): string => {
-  const as = by.lastIndexOf(' as ');
-  return as < 0 ? '' : ` by ${by.slice(as + ' as '.length)}`;
-};
+/** Who typed it, as a command line ends: the by-line `foedrum status` and the replies share. */
+const who = ({ by }: { by: string }): string => byName(by);
 
 /** An answer to a Stuck batch says what it answered by the event of its command before it. */
 const resumedLine = (

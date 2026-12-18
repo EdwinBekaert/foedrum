@@ -244,14 +244,14 @@ const WSL2_ADVICE =
 const SANDBOX_DOCS =
   "Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing.";
 const WRITTEN_DOWN =
-  'A login a brewer did read is stopped at the push (ADR 0079) and left out of the pull request and the status comment (ADR 0088) when it looks like one.';
+  'A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one.';
 /** Where check steps run: bwrap or sandbox-exec, and outside one on native Windows. */
 const CHECKS_SANDBOXED =
-  "Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login (ADR 0076).";
+  "Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login.";
 const CHECKS_IN_BUBBLEWRAP =
-  "Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run (ADR 0076).";
+  "Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run.";
 const CHECKS_ON_WINDOWS =
-  "On native Windows, check steps run outside any sandbox, so they can still read gh's login (ADR 0076).";
+  "On native Windows, check steps run outside any sandbox, so they can still read gh's login.";
 const permissionsOnlyAdvice = (sandbox: string | undefined, windows = false) =>
   [
     `${windows ? 'A brewer or a check step runs' : 'A brewer runs'} as you here, so it can still read gh's login from the OS keyring or its hosts file.`,
@@ -347,15 +347,15 @@ const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
       return undefined;
     case 'pasta':
       if (gap !== undefined) {
-        return `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; ${LINK_ADVICE}, or else install slirp4netns, which is not isolated (ADR 0218, ADR 0400, ADR 1889)`;
+        return `Setup network: pasta, isolated, but ${gap}: a setup cannot look names up; ${LINK_ADVICE}, or else install slirp4netns, which is not isolated`;
       }
       return upstream === undefined
-        ? 'Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400)'
-        : `Setup network: pasta, isolated (a mount namespace of its own on an empty root, ADR 0400; names looked up through systemd-resolved's upstream ${upstream})`;
+        ? 'Setup network: pasta, isolated (a mount namespace of its own on an empty root)'
+        : `Setup network: pasta, isolated (a mount namespace of its own on an empty root; names looked up through systemd-resolved's upstream ${upstream})`;
     case 'slirp4netns': {
       const passedOver =
         facts.tools.pasta === undefined ? '' : `; pasta is here, but ${gap}: ${LINK_ADVICE}`;
-      return `Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user (ADR 0400)${passedOver}`;
+      return `Setup network: slirp4netns, not isolated: a taken-over slirp4netns reaches the home folder and /run/user${passedOver}`;
     }
     default: {
       const never: never = stack;
@@ -372,10 +372,9 @@ const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
 const modelTrafficLine = (address: string | undefined): string | undefined => {
   if (address === undefined || address === '') return undefined;
   const url = URL.parse(address);
-  const cited = '(ADR 0063, ADR 0087)';
   return url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')
-    ? `Model traffic: ANTHROPIC_BASE_URL is set, but not to an http or https address doctor can read; every brewer started from this terminal is given it ${cited}`
-    : `Model traffic: ${url.origin} (ANTHROPIC_BASE_URL); every brewer started from this terminal sends its prompts and the code it reads there ${cited}`;
+    ? 'Model traffic: ANTHROPIC_BASE_URL is set, but not to an http or https address doctor can read; every brewer started from this terminal is given it'
+    : `Model traffic: ${url.origin} (ANTHROPIC_BASE_URL); every brewer started from this terminal sends its prompts and the code it reads there`;
 };
 
 /** A setup does not start on Linux without a stack; a Brewery without one needs neither. */
@@ -385,7 +384,7 @@ const stackProblems = ({ platform, tools }: DoctorFacts): Problem[] =>
         {
           required: false,
           what: 'slirp4netns or pasta (passt) not found',
-          fix: "a repository's setup does not start without it; install slirp4netns (Debian and Ubuntu: sudo apt install slirp4netns; Fedora and Arch usually have slirp4netns or passt with Podman) (ADR 0218)",
+          fix: "a repository's setup does not start without it; install slirp4netns (Debian and Ubuntu: sudo apt install slirp4netns; Fedora and Arch usually have slirp4netns or passt with Podman)",
         },
       ]
     : [];
@@ -643,7 +642,7 @@ const marksOf = (text: string): { what: string; text: string }[] => {
 const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
   const replaces = `${own.path} replaces ${replaced.path}`;
   // A copy doctor could not read is compared with nothing: its problem line says why.
-  if (!('text' in own)) return `${replaces} (ADR 0141)`;
+  if (!('text' in own)) return `${replaces}`;
   const marks = 'text' in replaced ? marksOf(replaced.text) : [];
   // A heading is kept only by a heading, and a marked line only by a marked line.
   const key = (mark: { what: string; text: string }) => `${mark.what}: ${normal(mark.text)}`;
@@ -655,10 +654,10 @@ const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
         .map(({ what, text }) => `${what} "${text.trim()}"`),
     ),
   ];
-  if (marks.length === 0) return `${replaces} (ADR 0141)`;
+  if (marks.length === 0) return `${replaces}`;
   return dropped.length === 0
-    ? `${replaces} and keeps every heading and marked line of it (ADR 0141)`
-    : `${replaces} and drops: ${dropped.join(', ')} (ADR 0141)`;
+    ? `${replaces} and keeps every heading and marked line of it`
+    : `${replaces} and drops: ${dropped.join(', ')}`;
 };
 
 /** Costly prompts, then the Brewery's brewers and lenses nothing names. */
@@ -671,16 +670,14 @@ const catalogNotices = (
     .filter(({ tokens }) => tokens > COSTLY_PROMPT_TOKENS)
     .map(
       ({ brewer, path, tokens }) =>
-        `${path}: the brewer "${brewer}" has a prompt of about ${tokens} tokens before its other inputs, above ${COSTLY_PROMPT_TOKENS} (ADR 0141)`,
+        `${path}: the brewer "${brewer}" has a prompt of about ${tokens} tokens before its other inputs, above ${COSTLY_PROMPT_TOKENS}`,
     ),
   ...catalog.brewers
     .filter(({ name, path }) => !defaults.includes(path) && !catalog.named.brewers.has(name))
-    .map(({ name, path }) => `${path}: no recipe names the brewer "${name}" (ADR 0141)`),
+    .map(({ name, path }) => `${path}: no recipe names the brewer "${name}"`),
   ...catalog.lenses
     .filter(({ name, path }) => !defaults.includes(path) && !catalog.named.lenses.has(name))
-    .map(
-      ({ name, path }) => `${path}: no recipe step or brewer names the lens "${name}" (ADR 0141)`,
-    ),
+    .map(({ name, path }) => `${path}: no recipe step or brewer names the lens "${name}"`),
 ];
 
 /**
@@ -703,7 +700,7 @@ const testLinesOf = (
     const read = readTestLine(line);
     if (read.runner === undefined) {
       notices.push(
-        `the test line of ${repo} (${line}): Foedrum does not know its test runner, so it cannot tell whether it saves a test report; the survey of the first test-first order checks it (ADR 0376)`,
+        `the test line of ${repo} (${line}): Foedrum does not know its test runner, so it cannot tell whether it saves a test report; the survey of the first test-first order checks it`,
       );
     } else if (!read.saves) {
       const use = read.withReport === undefined ? [] : [`use the test line "${read.withReport}"`];
@@ -928,8 +925,8 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   const checkConcurrency = !read?.valid
     ? undefined
     : read.value.checkConcurrency === undefined
-      ? 'Check steps at once: no cap (checkConcurrency unset, ADR 0526)'
-      : `Check steps at once: at most ${read.value.checkConcurrency} (checkConcurrency, ADR 0526)`;
+      ? 'Check steps at once: no cap (checkConcurrency unset)'
+      : `Check steps at once: at most ${read.value.checkConcurrency} (checkConcurrency)`;
   return {
     tools: [
       { name: 'node', version: facts.node, path: undefined },
@@ -970,11 +967,11 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
 const denylistLine = (denylist: DenylistFact): string => {
   switch (denylist.kind) {
     case 'set':
-      return `Denylist: ${denylist.path} (the local gate blocks its words in what git push and gh send, ADR 0114, ADR 0132)`;
+      return `Denylist: ${denylist.path} (the local gate blocks its words in what git push and gh send)`;
     case 'none':
-      return `Denylist: none (optional; the local gate reads FOEDRUM_DENYLIST or ${denylist.path}, ADR 0114)`;
+      return `Denylist: none (optional; the local gate reads FOEDRUM_DENYLIST or ${denylist.path})`;
     case 'unreadable':
-      return `Denylist: ${denylist.path} cannot be read (${denylist.why}); the local gate blocks every push and every gh text until it can (ADR 0114, ADR 0132)`;
+      return `Denylist: ${denylist.path} cannot be read (${denylist.why}); the local gate blocks every push and every gh text until it can`;
     default: {
       const unknown: never = denylist;
       throw new Error(`unknown denylist state ${JSON.stringify(unknown)}`);
@@ -987,7 +984,7 @@ const denylistLine = (denylist: DenylistFact): string => {
  * can differ right after a switch; it never shows claude's login.
  */
 const agentLine = (agent: string, lastRun: string | undefined): string =>
-  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)${
+  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below)${
     lastRun === undefined ? '' : `; last run: ${lastRun}`
   }`;
 
@@ -1065,7 +1062,7 @@ const suggestionWords = ({ untasted, cheaper }: TastingSuggestions): string => {
 };
 
 const keepAwakeLine = (mechanism: AwakeMechanism): string => {
-  const off = 'while an attempt runs (keepAwake: false turns it off, ADR 0195)';
+  const off = 'while an attempt runs (keepAwake: false turns it off)';
   switch (mechanism.kind) {
     case 'SetThreadExecutionState':
       return `Keep awake: SetThreadExecutionState through ${mechanism.program} ${off}`;
@@ -1073,7 +1070,7 @@ const keepAwakeLine = (mechanism: AwakeMechanism): string => {
     case 'systemd-inhibit':
       return `Keep awake: ${mechanism.kind} at ${mechanism.program} ${off}`;
     case 'none':
-      return `Keep awake: none (${mechanism.why}); the machine may sleep while an attempt runs (ADR 0195)`;
+      return `Keep awake: none (${mechanism.why}); the machine may sleep while an attempt runs`;
     default: {
       const unknown: never = mechanism;
       throw new Error(`unknown keep-awake mechanism ${JSON.stringify(unknown)}`);
@@ -1138,7 +1135,7 @@ export const formatDiagnosis = ({
   ];
   if (prompts.length > 0) {
     lines.push(
-      'Brewer prompts (instructions and lens inputs, ADR 0141):',
+      'Brewer prompts (instructions and lens inputs):',
       ...columns(
         prompts.map(({ brewer, path, bytes, tokens }) => [
           brewer,
@@ -1151,10 +1148,10 @@ export const formatDiagnosis = ({
     );
   }
   if (systemMap.length > 0) {
-    lines.push("System map (the planners' repositories input, ADR 0317):", ...systemMap, '');
+    lines.push("System map (the planners' repositories input):", ...systemMap, '');
   }
   if (testGates.length > 0) {
-    lines.push('Tests (the check step and the full gate, ADR 0242):', ...testGates, '');
+    lines.push('Tests (the check step and the full gate):', ...testGates, '');
   }
   if (problems.length > 0) {
     lines.push(

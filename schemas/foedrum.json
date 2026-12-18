@@ -7,7 +7,7 @@
       "type": "string"
     },
     "brewery": {
-      "description": "The Brewery's own owner/name on GitHub; foedrum serve needs it (ADR 0063)",
+      "description": "The Brewery's own owner/name on GitHub; foedrum serve needs it",
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
     },
@@ -25,19 +25,19 @@
       }
     },
     "concurrency": {
-      "description": "How many batches may be Ordered or Brewing at once; default 1 (ADR 0068)",
+      "description": "How many batches may be Ordered or Brewing at once; default 1",
       "type": "integer",
       "minimum": 1,
       "maximum": 20
     },
     "checkConcurrency": {
-      "description": "How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap (ADR 0526)",
+      "description": "How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap",
       "type": "integer",
       "minimum": 1,
       "maximum": 20
     },
     "lessonRepeats": {
-      "description": "How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2 (ADR 0908e)",
+      "description": "How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2",
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
@@ -47,7 +47,7 @@
       "type": "object",
       "properties": {
         "subOrderLines": {
-          "description": "The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default 1500 (ADR 1802)",
+          "description": "The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default 1500",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -56,18 +56,18 @@
       "additionalProperties": false
     },
     "agent": {
-      "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch (ADR 1597)",
+      "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch",
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
     "openOrders": {
-      "description": "How many orders may be in progress at once: a new order waits while that many are open; default 3 (ADR 0217)",
+      "description": "How many orders may be in progress at once: a new order waits while that many are open; default 3",
       "type": "integer",
       "minimum": 1,
       "maximum": 20
     },
     "pollEvery": {
-      "description": "How often the intake polls GitHub, from \"30s\" to \"1h\"; default \"60s\" (ADR 0052)",
+      "description": "How often the intake polls GitHub, from \"30s\" to \"1h\"; default \"60s\"",
       "type": "string",
       "pattern": "^[1-9][0-9]*[smhd]$"
     },
@@ -81,7 +81,7 @@
             "sandboxed",
             "permissions only"
           ],
-          "description": "The lowest isolation level the Brewery runs at (ADR 0010, ADR 0076)"
+          "description": "The lowest isolation level the Brewery runs at"
         }
       },
       "required": [
@@ -90,7 +90,7 @@
       "additionalProperties": false
     },
     "keepAwake": {
-      "description": "Whether brew and serve keep the machine from sleeping on its idle timer while an attempt runs; default true (ADR 0195)",
+      "description": "Whether brew and serve keep the machine from sleeping on its idle timer while an attempt runs; default true",
       "type": "boolean"
     },
     "permissionCeiling": {
@@ -103,12 +103,12 @@
       }
     },
     "defaultRecipe": {
-      "description": "The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in (ADR 0370)",
+      "description": "The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in",
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
     "schedules": {
-      "description": "The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d (ADR 1893)",
+      "description": "The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d",
       "type": "array",
       "items": {
         "type": "object",
@@ -566,7 +566,7 @@
                 ]
               },
               "testChanged": {
-                "description": "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out (ADR 1834); setting it says the pull request's checks run the full test (ADR 0242)",
+                "description": "The test of the changed code a check step runs in place of test, from {base}; {merged}, when it holds it, is the base of main the checked tip holds, so the files only main changed since {base} can be left out; setting it says the pull request's checks run the full test",
                 "anyOf": [
                   {
                     "type": "string",
@@ -639,7 +639,7 @@
                 ]
               },
               "testFiles": {
-                "description": "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
+                "description": "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed",
                 "anyOf": [
                   {
                     "type": "string",
@@ -712,7 +712,7 @@
                 ]
               },
               "testMerged": {
-                "description": "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test (ADR 1818)",
+                "description": "The test line the checks of an open pull request's merged tree run in place of test, usually test without its coverage flags, since nothing reads the coverage of that run; a check step's own run keeps test",
                 "anyOf": [
                   {
                     "type": "string",
@@ -785,7 +785,7 @@
                 ]
               },
               "kinds": {
-                "description": "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
+                "description": "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind",
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
@@ -865,7 +865,7 @@
                 }
               },
               "ciTestStep": {
-                "description": "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round (ADR 1758)",
+                "description": "The name of the step of the repository's CI jobs that runs its tests: a failed job whose first failed step comes before it never ran the tests, so it runs again and counts no round",
                 "type": "string"
               }
             },
@@ -920,7 +920,7 @@
             ]
           },
           "setup": {
-            "description": "Runs in the worktree of a brewer attempt with a shell before the brewer and in a check step's before its checks, in the check sandbox with the network kept (ADR 0158, ADR 0163)",
+            "description": "Runs in the worktree of a brewer attempt with a shell before the brewer and in a check step's before its checks, in the check sandbox with the network kept",
             "type": "object",
             "properties": {
               "command": {
@@ -1008,7 +1008,7 @@
             "additionalProperties": false
           },
           "afterRules": {
-            "description": "Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed (ADR 1190b)",
+            "description": "Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed",
             "type": "object",
             "properties": {
               "command": {
@@ -1106,7 +1106,7 @@
           },
           "houseYeast": {
             "default": "repo",
-            "description": "Where repository-layer house-yeast rules are kept (ADR 0018)",
+            "description": "Where repository-layer house-yeast rules are kept",
             "type": "string",
             "enum": [
               "repo",
@@ -1115,7 +1115,7 @@
           },
           "testMap": {
             "default": "repo",
-            "description": "Where the test map is kept: the repository's .foedrum/test-map.jsonc, or the Brewery's test-maps/<owner>/<name>.jsonc (ADR 0018, ADR 0274)",
+            "description": "Where the test map is kept: the repository's .foedrum/test-map.jsonc, or the Brewery's test-maps/<owner>/<name>.jsonc",
             "type": "string",
             "enum": [
               "repo",
@@ -1152,7 +1152,7 @@
             "description": "Polls the repository for issues to claim and brew; without it, none are"
           },
           "source": {
-            "description": "Where attempt worktrees come from: the user's clone (local, the default) or a managed clone (ADR 0012)",
+            "description": "Where attempt worktrees come from: the user's clone (local, the default) or a managed clone",
             "type": "string",
             "enum": [
               "local",
@@ -1160,19 +1160,19 @@
             ]
           },
           "base": {
-            "description": "The branch attempts start from, at origin/<base> after a fetch; default main (ADR 0063)",
+            "description": "The branch attempts start from, at origin/<base> after a fetch; default main",
             "type": "string",
             "pattern": "^(?![-./])(?!.*\\.\\.)(?!.*\\/\\/)(?!.*\\/\\.)(?!.*\\.lock$)[A-Za-z0-9._/-]{1,200}(?<![/.])$"
           },
           "sensitivePaths": {
-            "description": "Path globs whose files a batch's status comment names when its change touches them; never an approval or a block (ADR 0201)",
+            "description": "Path globs whose files a batch's status comment names when its change touches them; never an approval or a block",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "description": {
-            "description": "What the repository is for, in one line, which the system map shows the planners and foedrum doctor (ADR 0317)",
+            "description": "What the repository is for, in one line, which the system map shows the planners and foedrum doctor",
             "type": "string",
             "maxLength": 200,
             "allOf": [

@@ -1,5 +1,6 @@
 // Part of `npm run check`: fails when a comment in the code names an ADR, naming the file and the
-// line. Strings, regular expressions and Markdown may name one; only comments may not.
+// line. In src/ and defaults/ no text at all may name one (strings, regular expressions and
+// Markdown too), since Foedrum outputs it; scripts/ and test/ may name one in a string.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -82,13 +83,23 @@ export const adrCommentLines = (path: string, text: string): number[] => {
   return [...found];
 };
 
-// The command without the process: 1 when a comment names an ADR, else 0.
+// What Foedrum prints and ships is read whole: a string, a template, a regular expression or a
+// Markdown line of src/ or defaults/ names no ADR either.
+const readsWhole = (path: string): boolean =>
+  (path.startsWith('src/') && extname(path) === '.ts') ||
+  (path.startsWith('defaults/') && (isCode(path) || extname(path) === '.md'));
+
+const wholeLines = (text: string): number[] =>
+  text.split('\n').flatMap((part, index) => (ADR.test(part) ? [index + 1] : []));
+
+// The command without the process: 1 when a comment, or text Foedrum outputs, names an ADR, else 0.
 export const run = ({ list, read, out }: RunDeps): number => {
   let code = 0;
-  for (const path of list().filter(isCode)) {
-    for (const number of adrCommentLines(path, read(path))) {
+  for (const path of list().filter((name) => isCode(name) || readsWhole(name))) {
+    const text = read(path);
+    for (const number of readsWhole(path) ? wholeLines(text) : adrCommentLines(path, text)) {
       out(
-        `${path}:${number}: a comment names an ADR; say why in its own words, and point to the design page when a reader needs more\n`,
+        `${path}:${number}: names an ADR; give the why in plain words, and point to the design page when a reader needs more\n`,
       );
       code = 1;
     }

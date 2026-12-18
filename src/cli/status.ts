@@ -136,7 +136,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       if (atGate(batch, reason)) return `${reason.stepId} waits for your go`;
       return `the plan of ${reason.stepId} #${reason.attempt} is ready for your review`;
     case 'stopped':
-      return `stopped at ${reason.stepId} by ${reason.by} via ${reason.via}${reason.why === undefined ? '' : `: ${reason.why}`}`;
+      return `stopped at ${reason.stepId}${byName(reason.by)}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
     case 'head_moved':
@@ -159,6 +159,21 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
 
 /** How long the sentence of a Stuck batch's one line is, its ellipsis included. */
 const ONE_LINE_LONGEST = 120;
+
+/** The name a `by` of a command typed with `--as <name>` ends with: it reads `<user> as <name>`. */
+const typedAs = (by: string): string | undefined => {
+  const as = by.lastIndexOf(' as ');
+  return as < 0 ? undefined : by.slice(as + ' as '.length);
+};
+
+/**
+ * Who typed a command, as a line ends: ` by <name>` for a command typed with `--as <name>`, and
+ * nothing without it, since a Brewery has one user. Never the user, never the surface.
+ */
+export const byName = (by: string): string => {
+  const name = typedAs(by);
+  return name === undefined ? '' : ` by ${name}`;
+};
 
 /**
  * A text on one line, cut at `ONE_LINE_LONGEST` code points with its ellipsis, never inside a
@@ -286,12 +301,11 @@ export const describeLane = (
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
       const { approval } = batch;
-      const approved =
-        approval === undefined ? [] : [`plan approved by ${approval.by} via ${approval.via}`];
+      const approved = approval === undefined ? [] : [`plan approved${byName(approval.by)}`];
       return { lane: 'on tap', detail: [...lane.pullRequests, ...approved].join(' ') };
     }
     case 'cancelled':
-      return { lane: 'cancelled', detail: `by ${lane.by} via ${lane.via}` };
+      return { lane: 'cancelled', detail: byName(lane.by).trimStart() };
     default: {
       const unhandled: never = lane;
       throw new Error(`Unhandled lane ${JSON.stringify(unhandled)}`);
@@ -312,9 +326,9 @@ const doneText = (how: DoneHow): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled by ${how.by} via ${how.via}`;
+      return `cancelled${byName(how.by)}`;
     case 'closed':
-      return `closed the report by its verdict ${how.verdict}, answered by ${how.by} via ${how.via}`;
+      return `closed the report with the verdict ${how.verdict}${byName(how.by)}`;
     default:
       return how satisfies never;
   }
@@ -416,11 +430,12 @@ export const describeState = (
 };
 
 /**
- * Who paused a batch, with the surface when `via`, and why, and when what still runs is stopped.
+ * Who paused a batch, by the name it was typed for when there is one, and why, and when what still
+ * runs is stopped.
  */
-export const pauseLine = ({ by, via, why, stopAt }: Pause, withVia = false): string =>
+export const pauseLine = ({ by, why, stopAt }: Pause): string =>
   [
-    `by ${by}${withVia ? ` via ${via}` : ''}${why === undefined ? '' : `: ${why}`}`,
+    `by ${typedAs(by) ?? by}${why === undefined ? '' : `: ${why}`}`,
     ...(stopAt === undefined ? [] : [`what still runs is stopped at ${stopAtText(stopAt)}`]),
   ].join('; ');
 
