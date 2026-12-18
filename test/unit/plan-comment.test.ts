@@ -960,6 +960,20 @@ describe('planEntryText (ADR 0290)', () => {
     assert.ok(!text.includes('x'.repeat(200)));
   });
 
+  it('shows the security line escaped for GitHub, in the plan comment and in the plan entry input: regression test', () => {
+    const securityMark = 'the @team <b>title</b> reaches [a path](x)';
+    const escaped = '- Security: the &#64;team &lt;b&gt;title&lt;/b&gt; reaches \\[a path\\](x)\n';
+    const plan = { subOrders: [subOrder('ui', { securityMark })] };
+    for (const text of [
+      renderPlan('7-1', 'plan', plan),
+      planEntryText(fold(events(plan)), origin),
+    ]) {
+      assert.ok(text.includes(escaped), text);
+      assert.ok(!text.includes('@team'));
+      assert.ok(!text.includes('<b>'));
+    }
+  });
+
   it('a secret past the old 200-character cut is still left out of the plan entry input: regression test', () => {
     const leaky = { subOrders: [subOrder('ui', { doneWhen: `${'x'.repeat(250)} ${token}` })] };
     const text = planEntryText(fold(events(leaky)), origin);

@@ -146,6 +146,23 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
     assert.ok(body.includes('- Done when: file at &lt;owner&gt;/&#64;team'));
   });
 
+  it('a 40-character hexadecimal run in a plan line is left out of the body, as no commit of this repository: regression test', () => {
+    // Built at run time, so no scanner takes this file for one that holds a key.
+    const hex = 'deadbeef'.repeat(5);
+    const body = bodyOf(
+      batch,
+      100,
+      'plan',
+      { ...entry(['src/a.ts']), doneWhen: `fixed in ${hex} for good` },
+      0,
+    );
+    assert.ok(!body.includes(hex));
+    assert.match(
+      body,
+      /- Done when: \\\[left out: a text of step plan that looks like a secret\\\]/,
+    );
+  });
+
   it('a secret past the old 200-character cut is still left out of the body: regression test', () => {
     const body = bodyOf(
       batch,
