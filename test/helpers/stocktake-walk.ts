@@ -74,6 +74,20 @@ const ran = (stepId: string, output: unknown): Event[] => [
   }),
 ];
 
+/** What a batch of two lenses and an earlier stocktake adds to `walkEvents`' one lens and no earlier one. */
+export interface Walked {
+  /** What the Stocktaker of the necessity lens found; given, the batch ran that lens too. */
+  necessity?: readonly Stocked[] | undefined;
+  /** The earlier stocktake the batch recorded. */
+  earlier?: { findings: readonly object[] } | undefined;
+  /** What the Stocktaker of the security lens said of the earlier findings. */
+  claims?: readonly object[] | undefined;
+  /** What the sceptic said of the earlier findings. */
+  answers?: readonly object[] | undefined;
+}
+
+const EARLIER = ['abcdef012345', '6789'.repeat(7)].join('');
+
 /**
  * The batch's events once the report is out and the walk-through has started: the Stocktaker of the
  * security lens found `findings`, and the sceptic refuted those named in `refuted`.
@@ -81,28 +95,52 @@ const ran = (stepId: string, output: unknown): Event[] => [
 export const walkEvents = (
   findings: readonly Stocked[],
   refuted: readonly string[] = [],
-): Event[] => [
-  eventBuilders['batch.ordered']({
-    batchId: WALK_BATCH,
-    order: { issue: 12 },
-    routeBy: deadlineAt,
-  }),
-  recipeChosenBy.label({ batchId: WALK_BATCH, recipe: 'stocktake', reason: 'label' }),
-  eventBuilders['effect.applied']({
-    key: effectKey.encode(recordedKey(WALK_BATCH)),
-    result: { repo: 'acme/api', commit: COMMIT, lenses: ['diff/security'], earlier: null },
-  }),
-  ...ran('security', { status: 'done', summary: 'Took stock', assumptions: [], findings }),
-  ...ran('refute', {
-    status: 'done',
-    summary: 'Tried to refute',
-    assumptions: [],
-    findings: findings.map((each) => ({
-      ...each,
-      refuted: refuted.includes(each.what),
-      reason: `REASON-${each.what}`,
-    })),
-  }),
-  ...ran('report', { findingsPath: 'acme.api/findings.json' }),
-  ...started('walk-through'),
-];
+  { necessity, earlier, claims, answers }: Walked = {},
+): Event[] => {
+  const all = [...findings, ...(necessity ?? [])];
+  return [
+    eventBuilders['batch.ordered']({
+      batchId: WALK_BATCH,
+      order: { issue: 12 },
+      routeBy: deadlineAt,
+    }),
+    recipeChosenBy.label({ batchId: WALK_BATCH, recipe: 'stocktake', reason: 'label' }),
+    eventBuilders['effect.applied']({
+      key: effectKey.encode(recordedKey(WALK_BATCH)),
+      result: {
+        repo: 'acme/api',
+        commit: COMMIT,
+        lenses: necessity === undefined ? ['diff/security'] : ['diff/security', 'diff/necessity'],
+        earlier: earlier === undefined ? null : { commit: EARLIER, ...earlier },
+      },
+    }),
+    ...ran('security', {
+      status: 'done',
+      summary: 'Took stock',
+      assumptions: [],
+      findings,
+      ...(claims === undefined ? {} : { earlier: claims }),
+    }),
+    ...(necessity === undefined
+      ? []
+      : ran('necessity', {
+          status: 'done',
+          summary: 'Took stock',
+          assumptions: [],
+          findings: necessity,
+        })),
+    ...ran('refute', {
+      status: 'done',
+      summary: 'Tried to refute',
+      assumptions: [],
+      findings: all.map((each) => ({
+        ...each,
+        refuted: refuted.includes(each.what),
+        reason: `REASON-${each.what}`,
+      })),
+      ...(answers === undefined ? {} : { earlier: answers }),
+    }),
+    ...ran('report', { findingsPath: 'acme.api/findings.json' }),
+    ...started('walk-through'),
+  ];
+};

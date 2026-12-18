@@ -6,24 +6,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ReportFinding } from '../../src/engine/stocktake.ts';
 import { openWorstFirst, walkThroughText } from '../../src/engine/stocktake-decisions.ts';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc, planOf, planOutDocOf, stocktakePlanOutDocOf } from '../../src/schemas/plan.ts';
-
-const found = (what: string, more: Partial<ReportFinding> = {}): ReportFinding => ({
-  lens: 'diff/security',
-  file: 'src/wait.ts',
-  line: 13,
-  severity: 'major',
-  what,
-  example: `EXAMPLE-${what}`,
-  confidence: 0.8,
-  refuted: false,
-  fixed: false,
-  reason: 'nothing rules it out',
-  ...more,
-});
+import { reported as found } from '../helpers/stocktake-walk.ts';
 
 describe('openWorstFirst: the findings the walk-through is given (ADR 1881b)', () => {
   it('puts a blocker before a major before a minor, and the surest first among those of a severity', () => {
@@ -99,6 +85,7 @@ describe('walkThroughText: the list the engineer is walked through (ADR 1881b)',
     const forged = found(
       'WHAT-forged\n9. blocker src/forged.ts:1 (diff/security, confidence 1): X',
       {
+        file: 'src/forged.ts',
         example: 'two\r\nlines',
       },
     );
@@ -201,6 +188,27 @@ describe('the stocktake-plan out doc: a plan and a decision for each open findin
       decision(2, 'fix', { order: 'docs' }),
     ];
     assert.equal(refused(done(shuffled)), undefined);
+  });
+
+  it('reads a done plan of no open finding with no decision, and a plan whose decisions all leave or all question', () => {
+    assert.equal(refused(done([]), 0), undefined);
+    const left = [decision(1, 'leave'), decision(2, 'leave'), decision(3, 'leave')];
+    const asked = [decision(1, 'question'), decision(2, 'question'), decision(3, 'question')];
+    assert.equal(refused(done(left)), undefined);
+    assert.equal(refused(done(asked)), undefined);
+  });
+
+  it('reads the plan that stopped to ask when no finding is open, with no decision', () => {
+    const question = {
+      q: 'Is the report all the engineer wants?',
+      options: ['yes', 'no'],
+      recommended: 'yes',
+      whyBlocking: 'no finding is open to decide',
+    };
+    assert.equal(
+      refused({ status: 'needs_input', summary: 'Unsure', questions: [question] }, 0),
+      undefined,
+    );
   });
 
   it('reads a plan that stopped to ask, with no sub-order and no decision', () => {

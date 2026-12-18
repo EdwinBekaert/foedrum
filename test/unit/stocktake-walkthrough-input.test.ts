@@ -9,15 +9,18 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import { recordedKey } from '../../src/engine/stocktake-record.ts';
-import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
+import {
+  reported,
+  type Stocked,
+  stocked,
+  WALK_BATCH,
+  walkEvents,
+} from '../helpers/stocktake-walk.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 const loaded = () => {
@@ -26,92 +29,16 @@ const loaded = () => {
   return result;
 };
 
-// Built at run time: a prompt's nonce and a commit are hexadecimal, and a literal of that length
-// reads as a key.
+// Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
 const nonce = 'ab'.repeat(16);
-const COMMIT = ['0123456789ab', 'cdef'.repeat(7)].join('');
-const EARLIER = ['abcdef012345', '6789'.repeat(7)].join('');
-const at = '2026-10-15T12:00:00.000Z';
-const deadlineAt = '2026-10-15T13:00:00.000Z';
-const sessionId = ['00000000', '0000', '4000', '8000', '000000000005'].join('-');
-const batchId = '12-1';
-const treeOf = (stepId: string) => join('/work', stepId);
-const at1 = (stepId: string) => ({ batchId, stepId, attempt: 1 });
-
-interface Found {
-  file: string;
-  line: number;
-  severity: 'blocker' | 'major' | 'minor';
-  what: string;
-  example: string;
-  confidence: number;
-}
-
-const finding = (what: string, more: Partial<Found> = {}): Found => ({
-  file: `src/${what.toLowerCase()}.ts`,
-  line: 7,
-  severity: 'major',
-  what,
-  example: `EXAMPLE-${what}`,
-  confidence: 0.8,
-  ...more,
-});
-
-const earlierFinding = (what: string, more: Record<string, unknown> = {}) => ({
-  ...finding(what, { file: `src/${what}.ts`, line: 40 }),
-  lens: 'diff/security',
-  refuted: false,
-  fixed: false,
-  reason: 'nothing rules it out',
-  ...more,
-});
-
-/** One step that ran and succeeded with `output`, in its own worktree. */
-const ran = (stepId: string, output: unknown): Event[] => [
-  eventBuilders['step.scheduled']({ ...at1(stepId), deadlineAt }),
-  eventBuilders['step.started']({
-    ...at1(stepId),
-    at,
-    session: { id: sessionId, agent: 'claude_sub', worktree: treeOf(stepId) },
-    worktree: {
-      repo: 'acme/api',
-      path: treeOf(stepId),
-      branch: `foedrum/${batchId}/${stepId}/1`,
-      commit: COMMIT,
-    },
-  }),
-  // Through JSON, as the event log keeps an outcome.
-  eventBuilders['step.finished']({
-    ...at1(stepId),
-    outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
-  }),
-];
-
-const started = (stepId: string): Event[] => ran(stepId, null).slice(0, 2);
-
-const stocktaking = (findings: readonly Found[], more: Record<string, unknown> = {}) => ({
-  status: 'done',
-  summary: 'Took stock',
-  assumptions: [],
-  findings,
-  ...more,
-});
-
-const refutation = (
-  findings: readonly (Found & { refuted: boolean })[],
-  more: Record<string, unknown> = {},
-) => ({
-  status: 'done',
-  summary: 'Tried to refute',
-  assumptions: [],
-  findings: findings.map((each) => ({ ...each, reason: `REASON-${each.what}` })),
-  ...more,
-});
+const finding = stocked;
+const earlierFinding = (what: string, more: Parameters<typeof reported>[1] = {}) =>
+  reported(what, { line: 40, reason: 'nothing rules it out', ...more });
 
 interface Stocktake {
   /** The findings of the Stocktaker of the security lens and of the necessity lens. */
-  security: readonly Found[];
-  necessity: readonly Found[];
+  security: readonly Stocked[];
+  necessity: readonly Stocked[];
   /** The `what` of each finding the sceptic refuted. */
   refuted?: readonly string[];
   /** The earlier stocktake the batch recorded, and what the Stocktaker and the sceptic said of it. */
@@ -125,31 +52,7 @@ const fakeGit: Git = async () => ({ code: 0, stdout: '', stderr: '' });
 /** The plan of the walk-through step of a stocktake that ran as `stocktake` says. */
 const walking = async (stocktake: Stocktake) => {
   const { security, necessity, refuted = [], earlier, claims, answers } = stocktake;
-  const answered = (each: Found) => ({ ...each, refuted: refuted.includes(each.what) });
-  const events = [
-    eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
-    recipeChosenBy.label({ batchId, recipe: 'stocktake', reason: 'label' }),
-    eventBuilders['effect.applied']({
-      key: effectKey.encode(recordedKey(batchId)),
-      result: {
-        repo: 'acme/api',
-        commit: COMMIT,
-        lenses: ['diff/security', 'diff/necessity'],
-        earlier: earlier === undefined ? null : { commit: EARLIER, ...earlier },
-      },
-    }),
-    ...ran('security', stocktaking(security, claims === undefined ? {} : { earlier: claims })),
-    ...ran('necessity', stocktaking(necessity)),
-    ...ran(
-      'refute',
-      refutation(
-        [...security, ...necessity].map(answered),
-        answers === undefined ? {} : { earlier: answers },
-      ),
-    ),
-    ...ran('report', { findingsPath: 'acme.api/findings.json' }),
-    ...started('walk-through'),
-  ];
+  const events = walkEvents(security, refuted, { necessity, earlier, claims, answers });
   const step = loaded().brewers.find('stocktake', 'walk-through');
   assert.ok(step !== undefined, 'the stocktake recipe has no walk-through step with a brewer');
   const plans = createAttemptPlans({
@@ -174,7 +77,7 @@ const walking = async (stocktake: Stocktake) => {
     random: () => Buffer.from(nonce, 'hex'),
   });
   return plans.plan({
-    ref: at1('walk-through'),
+    ref: { batchId: WALK_BATCH, stepId: 'walk-through', attempt: 1 },
     limits: { outDoc: { file: 'out.md', schema: OutDocFrontmatter } },
   });
 };
