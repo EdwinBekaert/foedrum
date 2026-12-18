@@ -18,4 +18,9 @@ describe('dismissedSurvivorsSentBack', () => {
     );
     assert.equal(dismissedSurvivorsSentBack(batch, 'gauge', 'red'), false);
   });
+
+  it('is false for a round that succeeded and that no route sent back', () => {
+    const batch = batchOf(attemptOf('gauge', 1));
+    assert.equal(dismissedSurvivorsSentBack(batch, 'gauge', 'red'), false);
+  });
 });
