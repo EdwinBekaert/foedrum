@@ -83,6 +83,17 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
     ]);
   });
 
+  it('keeps a round that succeeded but recorded no tip from where it started to where the rewind put the batch', async () => {
+    const commits = await commitsAfter(
+      [...roundOne, ...attempt('gauge', 2, CODE, succeeded), ...rewoundAt(LEFT)],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
+    ]);
+  });
+
   it('starts the range at the last round of the step when the round with no tip started at its tip', async () => {
     const commits = await commitsAfter(
       [...roundOne, ...attempt('gauge', 2, FIRST_TIP, cancelled), ...rewoundAt(LEFT)],
