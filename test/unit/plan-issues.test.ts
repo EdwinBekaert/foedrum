@@ -517,6 +517,90 @@ describe('planIssueEffects (ADR 0285)', () => {
       assert.deepStrictEqual(readySubOrders(log.state()), []);
     });
 
+    describe("what a person's entry waits on (issue #1940)", () => {
+      const body = (number: number): string => api.issue(brewery, number)?.body ?? '';
+      const PUSH = /push to the branch of its pull request/i;
+      // Typed as the kinds the plan has, so this file typechecks before and after `branch` is one.
+      const branch = 'branch' as PlannedSubOrder['dependencies'][number]['kind'];
+
+      it("a person's entry with a branch dependency gets a blocked-by link and a body that names the blocker's branch", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: branch }] })],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.match(body(9), PUSH);
+        assert.deepStrictEqual(log.state().orders.get(7)?.dependencies, [
+          { subOrder: 9, blockedBy: 8, kind: 'branch' },
+        ]);
+      });
+
+      it("a person's entry with a code dependency names the blocker's issue and no branch to push to", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: 'code' }] })],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.doesNotMatch(body(9), PUSH);
+      });
+
+      it("names the blocker's issue and links it also when the entry is listed before its blocker", async () => {
+        approve({
+          subOrders: [page({ dependencies: [{ on: 'api', kind: branch }] }), subOrder('api')],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        // The entry is #8 and the blocker #9.
+        assert.deepStrictEqual(api.issue(brewery, 8)?.blockedBy, [9]);
+        assert.match(body(8), /#9\b/);
+        assert.match(body(8), PUSH);
+      });
+
+      it('names each blocker of an entry that waits for two, one by code and one by branch', async () => {
+        approve({
+          subOrders: [
+            subOrder('api'),
+            subOrder('lib'),
+            page({
+              dependencies: [
+                { on: 'api', kind: 'code' },
+                { on: 'lib', kind: branch },
+              ],
+            }),
+          ],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 10)?.blockedBy, [8, 9]);
+        assert.match(body(10), /#8\b/);
+        assert.match(body(10), /#9\b/);
+        assert.match(body(10), PUSH);
+      });
+
+      it("a person's entry that waits on nothing names no blocker and no branch: regression test", async () => {
+        approve(withPage);
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.match(body(9), /Why a person: no brewer may change a file under `\.claude\/`/);
+        assert.doesNotMatch(body(9), PUSH);
+        assert.doesNotMatch(body(9), /#8\b/);
+        assert.equal(api.issue(brewery, 9)?.blockedBy, undefined);
+      });
+
+      it("the blocker's own body does not tell it to push to a branch: regression test", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: 'code' }] })],
+        });
+        await (await open()).applyEffects();
+        assert.match(body(8), /Sub-order `api` of #7/);
+        assert.doesNotMatch(body(8), PUSH);
+      });
+    });
+
     it('opens an entry that touches only a path that starts like .claude/ as a brewed sub-order: regression test', async () => {
       approve({ subOrders: [page({ touches: [{ path: '.claude-plugin/plugin.json' }] })] });
       await (await open()).applyEffects();

@@ -58,6 +58,34 @@ describe('a dependency on a person’s entry (ADR 1266)', () => {
   });
 });
 
+describe('a branch dependency (issue #1940)', () => {
+  const onBranch = (on: string) => ({ dependencies: [{ on, kind: 'branch' }] });
+
+  it('a brewed sub-order with a branch dependency is refused by the plan schema', () => {
+    const reason = refused([subOrder('lib'), subOrder('api', onBranch('lib'))]);
+    assert.match(reason ?? '', /subOrders\[1\]\.dependencies\[0\]/);
+    assert.match(reason ?? '', /only a person.s entry/i);
+  });
+
+  it('refuses only the brewed sub-order: the person’s entry beside it keeps its branch dependency', () => {
+    const reason = refused([
+      subOrder('lib'),
+      page('page', onBranch('lib')),
+      subOrder('api', onBranch('lib')),
+    ]);
+    assert.match(reason ?? '', /subOrders\[2\]\.dependencies\[0\]/);
+    assert.doesNotMatch(reason ?? '', /subOrders\[1\]/);
+  });
+
+  it('is accepted for a person’s entry that waits for a brewed sub-order’s branch', () => {
+    assert.equal(refused([subOrder('api'), page('page', onBranch('api'))]), undefined);
+  });
+
+  it('is accepted for a person’s entry listed before the brewed sub-order it waits for', () => {
+    assert.equal(refused([page('page', onBranch('api')), subOrder('api')]), undefined);
+  });
+});
+
 describe('a plan of person’s entries only (ADR 1266)', () => {
   /** Why the brewer's plan is invalid, as the plan step reads it, or undefined when it reads. */
   const refusedAtTheStep = (subOrders: unknown[], status = 'done'): string | undefined => {
