@@ -152,6 +152,47 @@ describe('resumeArgs', () => {
     assert.deepEqual(args.slice(0, -2), resumeArgs(call));
     assert.ok(!resumeArgs(call).includes('--append-system-prompt-file'));
   });
+
+  // The first message of a session resumed after its out doc was refused (#1977).
+  describe('a first message', () => {
+    const firstMessage =
+      'Read /work/attempt-settings/12-1/plan/2.prompt.md: the out doc plan.md was refused.';
+
+    it('goes right after the session id, before any option that takes several values', () => {
+      assert.deepEqual(resumeArgs({ ...call, firstMessage }), [
+        '--resume',
+        call.sessionId,
+        firstMessage,
+        ...resumeArgs(call).slice(2),
+      ]);
+    });
+
+    it("keeps the attempt's system prompt file last, as without it", () => {
+      const file = '/work/attempt-settings/12-1/plan/2.system.md';
+      const args = resumeArgs({ ...call, firstMessage, appendSystemPromptFile: file });
+      assert.deepEqual(args.slice(-2), ['--append-system-prompt-file', file]);
+      assert.equal(args[2], firstMessage);
+    });
+
+    it('is refused when it has two lines, reads as an option, or is empty', () => {
+      const twoLines = ['Read it.', 'Then more.'].join(String.fromCodePoint(10));
+      for (const bad of [twoLines, '--dangerously-skip-permissions', '']) {
+        assert.throws(
+          () => resumeArgs({ ...call, firstMessage: bad }),
+          /claude first message is not valid/,
+        );
+      }
+    });
+
+    it('is left out when the call has none: regression test', () => {
+      assert.deepEqual(resumeArgs(call).slice(0, 4), [
+        '--resume',
+        call.sessionId,
+        '--model',
+        call.model,
+      ]);
+    });
+  });
 });
 
 describe('interactiveArgs (ADR 0222)', () => {

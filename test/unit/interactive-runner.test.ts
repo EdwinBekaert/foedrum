@@ -512,6 +512,67 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       assert.equal(ending.kind, 'succeeded');
     });
 
+    // The retry of a session whose out doc was refused continues it (#1977): claude --resume with
+    // the id, and a first message of the engine's, in the foreground, as for a new session.
+    describe('a session resumed after its out doc was refused (#1977)', () => {
+      const refusedMessage = `Read ${promptFile}: the out doc brew.md was refused.`;
+      const resumedPlan = (): ClaudeAttemptPlan => ({
+        ...plan('resume'),
+        systemPrompt,
+        interactive: { file: promptFile, firstMessage: refusedMessage },
+      });
+      const reopened = (overrides: Partial<InteractiveRunnerDeps> = {}) =>
+        runner('resume', { plan: async () => resumedPlan(), ...overrides });
+
+      it('opens it in the foreground with --resume, the recorded id, the first message and its guards, never a new session', async () => {
+        const { ending } = await reopened().start(attempt).ended;
+        const planned = resumedPlan();
+        assert.deepEqual(
+          foreground.map(({ args }) => args),
+          [
+            resumeArgs({
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+              settingsFile: planned.settingsFile,
+              tools: ['Read', 'Write'],
+              sessionId: id,
+              appendSystemPromptFile: systemPrompt.file,
+              firstMessage: refusedMessage,
+            }),
+          ],
+        );
+        const [{ args }] = foreground as [(typeof foreground)[number]];
+        assert.deepEqual(args.slice(0, 3), ['--resume', id, refusedMessage]);
+        assert.ok(!args.includes('--session-id'), args.join(' '));
+        assert.deepEqual(headlessPlans, []);
+        assert.equal(ending.kind, 'succeeded');
+      });
+
+      it("writes the prompt file the first message points at, with the plan's whole prompt, before claude opens: regression test", async () => {
+        await reopened().start(attempt).ended;
+        const planned = resumedPlan();
+        const wrote = calls.indexOf(`prompt ${promptFile} ${JSON.stringify(planned.prompt)}`);
+        assert.ok(wrote !== -1 && wrote < calls.indexOf('claude'), calls.join('\n'));
+      });
+
+      it("opens it in brew's runner too, which opens only interactive steps", async () => {
+        await reopened({ opensResumed: false }).start(attempt).ended;
+        assert.equal(foreground.length, 1);
+        assert.deepEqual(foreground[0]?.args.slice(0, 3), ['--resume', id, refusedMessage]);
+        assert.deepEqual(headlessPlans, []);
+      });
+
+      it('ends by the out doc the resumed session wrote: one that is still refused fails retryably, as any run: regression test', async () => {
+        written = { kind: 'text', text: outDoc({ status: 'finished', summary: 'Brewed by hand' }) };
+        const { ending } = await reopened().start(attempt).ended;
+        assert.equal(ending.kind, 'failed');
+        assert.match(
+          ending.kind === 'failed' ? ending.reason : '',
+          /^the out doc brew\.md is invalid: /,
+        );
+      });
+    });
+
     it('fails retryably when the session closes without an out doc', async () => {
       written = { kind: 'missing' };
       const { ending } = await opened().start(attempt).ended;

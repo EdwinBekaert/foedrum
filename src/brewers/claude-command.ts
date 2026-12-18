@@ -45,6 +45,8 @@ export interface ResumeCall {
   sessionId: string;
   /** The attempt's system prompt file. */
   appendSystemPromptFile?: string | undefined;
+  /** The first message of the resumed session: one line of the engine's own, never an option. */
+  firstMessage?: string | undefined;
 }
 
 /** The arguments of an interactive `claude` that resumes an attempt's session. */

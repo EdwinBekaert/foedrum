@@ -605,6 +605,187 @@ describe('openDriver', () => {
       assert.equal((implement as { stepId: string }).stepId, 'implement');
       assert.equal((implement as { interactiveSince?: string }).interactiveSince, undefined);
     });
+
+    // The session of an interactive step is the engineer's own claude: its end has no claude report.
+    // One that exited normally and left an out doc its schema refuses is continued by the retry,
+    // with the whole conversation; any other end opens a new session (#1977).
+    describe('the retry of a session whose out doc was refused (#1977)', () => {
+      const ids = () => {
+        let next = 0;
+        return () => `0f8fad5b-d9cb-469f-a165-70867728950${next++}`;
+      };
+      const first = '0f8fad5b-d9cb-469f-a165-708677289500';
+      const second = '0f8fad5b-d9cb-469f-a165-708677289501';
+      const refusal =
+        'the out doc plan.md is invalid: Unrecognized key: alternatives at subOrders[0]';
+      const retry = { kind: 'retry', batchId: 'b1', by: 'ada', via: 'terminal' } as const;
+      // The lauter recipe with a third attempt, so a resumed attempt can end badly too.
+      const thrice = fakeRecipes({
+        lauter: fakeRecipe({ steps: ['plan', 'implement'], interactive: ['plan'], maxAttempts: 3 }),
+      });
+      const folder = (attempt: number) =>
+        join('work', 'acme.app', 'attempts', 'b1', 'plan', String(attempt));
+      const failedWith = (reason: string, retryable = true): Ending => ({
+        kind: 'failed',
+        retryable,
+        reason,
+      });
+      const started = () =>
+        store
+          .eventsAfter(0)
+          .flatMap(({ event }) =>
+            event.type === 'step.started' && event.stepId === 'plan' ? [event] : [],
+          );
+      /** A driver of the interactive recipe whose brewer resumes, over fake worktrees. */
+      const openInteractive = (manager: FakeWorktrees, runner: BrewerRunner) =>
+        open({
+          runner,
+          recipes: thrice,
+          sessions: true,
+          worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
+          sessionId: ids(),
+          resumes: () => true,
+        });
+      /** Ends attempt `n` with `ending`, and has a person retry the batch, which starts attempt n + 1. */
+      const endAndRetry = async (
+        driver: Driver,
+        end: ReturnType<typeof handRunner>['end'],
+        n: number,
+        ending: Ending,
+      ): Promise<void> => {
+        end(plan('b1', n), ending);
+        await driver.drive();
+        assert.deepStrictEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
+        assert.equal(intake.issue(retry, now).kind, 'accepted');
+        await driver.drive();
+      };
+
+      for (const [what, reason] of [
+        ['invalid', refusal],
+        ['missing', 'the out doc plan.md is missing'],
+      ] as const) {
+        it(`starts the retry in the session of the attempt whose out doc was ${what}, in the worktree it made`, async () => {
+          const { runner, end, started: ran } = handRunner();
+          const manager = fakeWorktrees();
+          orderLauter('b1');
+          const driver = await openInteractive(manager, runner);
+          await driver.drive();
+          await endAndRetry(driver, end, 1, failedWith(reason));
+          const resumed = started().at(-1);
+          assert.equal(resumed?.attempt, 2);
+          assert.deepStrictEqual(resumed.session, {
+            id: first,
+            agent: 'claude_sub',
+            resumes: first,
+            worktree: folder(1),
+          });
+          assert.equal(resumed.worktree, undefined);
+          assert.equal(resumed.interactiveSince, t0.toISOString());
+          assert.deepStrictEqual(
+            manager.calls.flatMap((call) => (call.kind === 'clean' ? [] : [[call.kind, call.ref]])),
+            [
+              ['create', plan('b1')],
+              ['recreate', plan('b1')],
+            ],
+          );
+          assert.deepStrictEqual(ran, [plan('b1'), plan('b1', 2)]);
+        });
+      }
+
+      it('goes on in the same session when the attempt that continued it was refused too', async () => {
+        const { runner, end, started: ran } = handRunner();
+        const manager = fakeWorktrees();
+        orderLauter('b1');
+        const driver = await openInteractive(manager, runner);
+        await driver.drive();
+        await endAndRetry(driver, end, 1, failedWith(refusal));
+        await endAndRetry(driver, end, 2, failedWith('the out doc plan.md is missing'));
+        const third = started().at(-1);
+        assert.equal(third?.attempt, 3);
+        assert.deepStrictEqual(third.session, {
+          id: first,
+          agent: 'claude_sub',
+          resumes: first,
+          worktree: folder(1),
+        });
+        assert.deepStrictEqual(ran, [plan('b1'), plan('b1', 2), plan('b1', 3)]);
+      });
+
+      it('goes on to the next step once the retry of a refused session ends with an out doc: regression test', async () => {
+        const { runner, end } = handRunner();
+        orderLauter('b1');
+        const driver = await openInteractive(fakeWorktrees(), runner);
+        await driver.drive();
+        await endAndRetry(driver, end, 1, failedWith(refusal));
+        end(plan('b1', 2));
+        await driver.drive();
+        const finished = driver.state().batches.get('b1')?.steps.get('plan')?.attempts.get(2);
+        assert.equal(finished?.phase, 'finished');
+        assert.equal(finished.outcome.kind, 'succeeded');
+        const next = store
+          .eventsAfter(0)
+          .flatMap(({ event }) =>
+            event.type === 'step.started' && event.stepId === 'implement' ? [event.attempt] : [],
+          );
+        assert.deepStrictEqual(next, [1]);
+      });
+
+      it('starts the retry fresh, saying why, when the worktree of the session cannot be recreated', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees({ refuseRecreate: () => 'The commit is no commit in clone' });
+        orderLauter('b1');
+        const driver = await openInteractive(manager, runner);
+        await driver.drive();
+        await endAndRetry(driver, end, 1, failedWith(refusal));
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.deepStrictEqual(fresh.session, {
+          id: second,
+          agent: 'claude_sub',
+          worktree: folder(2),
+          fallback:
+            'the worktree of plan#1 could not be recreated: The commit is no commit in clone',
+        });
+        assert.equal(fresh.worktree?.path, folder(2));
+      });
+
+      it('starts the retry of an attempt that could not start fresh, with a new session, saying why: regression test', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees();
+        orderLauter('b1');
+        const driver = await openInteractive(manager, runner);
+        await driver.drive();
+        const unstartable = failedWith(
+          'the brewer could not start: claude was not found on PATH',
+          false,
+        );
+        await endAndRetry(driver, end, 1, unstartable);
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.deepStrictEqual(fresh.session, {
+          id: second,
+          agent: 'claude_sub',
+          worktree: folder(2),
+          fallback: 'plan#1 has no session claude started',
+        });
+        assert.ok(!manager.calls.some((call) => call.kind === 'recreate'));
+      });
+
+      it('starts the retry of a session that ended with another failure fresh, with a new session: regression test', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees();
+        orderLauter('b1');
+        const driver = await openInteractive(manager, runner);
+        await driver.drive();
+        await endAndRetry(driver, end, 1, failedWith('the brewer process exited with code 3'));
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.equal(fresh.session?.id, second);
+        assert.equal(fresh.session?.resumes, undefined);
+        assert.equal(fresh.worktree?.path, folder(2));
+        assert.ok(!manager.calls.some((call) => call.kind === 'recreate'));
+      });
+    });
   });
 
   // The events of a step say when the engine started and ended it, by the driver's clock.
