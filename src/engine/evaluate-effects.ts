@@ -42,14 +42,19 @@ export const Evaluated = z.strictObject({ issue: z.int().positive() });
 export type Evaluated = z.infer<typeof Evaluated>;
 
 /**
- * The batch whose handover opened the evaluation issue `issue`, or undefined when the ledger
- * records none. The key's text is tested before its result is read, so the scan stays cheap.
+ * Each handover the ledger records, as the batch that made it and the evaluation issue it opened.
+ * The key's text is tested before its result is read, so the scan stays cheap.
  */
-export const handedOverBy = (state: State, issue: number): string | undefined => {
+export function* handovers(state: State): Generator<{ batchId: string; issue: number }> {
   for (const [key, result] of state.effects) {
     if (!key.includes('"evaluate.')) continue;
     const handed = Evaluated.safeParse(result);
-    if (handed.success && handed.data.issue === issue) return effectKey.decode(key).batchId;
+    if (handed.success) yield { batchId: effectKey.decode(key).batchId, issue: handed.data.issue };
   }
+}
+
+/** The batch whose handover opened the evaluation issue `issue`, or undefined when the ledger records none. */
+export const handedOverBy = (state: State, issue: number): string | undefined => {
+  for (const handover of handovers(state)) if (handover.issue === issue) return handover.batchId;
   return undefined;
 };

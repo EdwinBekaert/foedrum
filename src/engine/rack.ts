@@ -12,6 +12,7 @@ import { claimStandingOf } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
+import { handovers } from './evaluate-effects.ts';
 import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
 import type { ProofShelf } from './proof.ts';
@@ -114,8 +115,8 @@ const lastDeadline = (batch: Batch): number =>
   );
 
 /**
- * The batches that go together, in the state's order: every batch of an issue, and a split order
- * with its sub-orders'. Only a group whose batches are all finished is listed, and only once its
+ * The batches that go together, in the state's order: every batch of an issue, a split order
+ * with its sub-orders', and a batch with the batches of the evaluation issue it handed over. Only a group whose batches are all finished is listed, and only once its
  * newest attempt's deadline is `TASTING_DAYS` days old, so the tasting suggestions read that many
  * days of attempts.
  */
@@ -135,6 +136,12 @@ export const finishedGroups = (state: State, now: Date): Batch[][] => {
     join(byIssue.get(issue) ?? batch.id, batch.id);
     byIssue.set(issue, find(batch.id));
     if (batch.parentBatchId !== undefined) join(batch.parentBatchId, batch.id);
+  }
+  // The batch that handed its text to an evaluation issue goes with the evaluation issue's batches:
+  // its `evaluate` effect is how `ownRepoOf` finds the repository of an evaluation batch.
+  for (const { batchId, issue } of handovers(state)) {
+    const evaluation = byIssue.get(`#${issue}`);
+    if (evaluation !== undefined) join(evaluation, batchId);
   }
   const groups = new Map<string, Batch[]>();
   for (const batch of state.batches.values()) {
