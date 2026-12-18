@@ -17,6 +17,8 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
+  asHeld,
+  isHeld,
   issueKey,
   linkKey,
   OpenedIssue,
@@ -27,7 +29,7 @@ import {
 import { plain } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
-export { openedSubIssues } from './plan-applied.ts';
+export { heldEntry, openedSubIssues } from './plan-applied.ts';
 
 /** The label of a sub-order the plan marked not ready: the intake leaves it to a person. */
 export const NEEDS_REFINEMENT = 'needs-refinement';
@@ -140,6 +142,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     stepId: string,
     subOrder: PlannedSubOrder,
     place: number,
+    held: boolean,
   ): EffectTarget => ({
     find: async (key, signal) => {
       const found = await subIssues.findIssue(effectMarker(key), signal);
@@ -147,10 +150,13 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     },
     apply: async (key, signal) => {
       const recipe = `recipe:${subOrder.recipe}`;
-      // A person's entry opens with no label, so the intake never reads it.
+      // A person's entry opens with no label, so the intake never reads it. A held one has no
+      // recipe label either: its person adds it once they have refined the order.
       const labels = isPersons(subOrder)
         ? []
-        : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
+        : held
+          ? [SUB_ORDER, NEEDS_REFINEMENT]
+          : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
       const body = `${bodyOf(batch, order, stepId, subOrder, place)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
@@ -180,7 +186,11 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, order, stepId, plan } = applied;
+    const { batch, order, stepId, attempt } = applied;
+    // A stocktake's walk-through plans orders for a person to refine before anything brews them.
+    const ref = { batchId, stepId, attempt };
+    const held = isHeld(state, ref);
+    const plan = asHeld(state, ref, applied.plan);
     const issues = new Map(
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
     );
@@ -188,7 +198,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     for (const [place, subOrder] of plan.subOrders.entries()) {
       due.push({
         key: issueKey(batchId, subOrder.id),
-        target: () => issueTarget(batch, order, stepId, subOrder, place),
+        target: () => issueTarget(batch, order, stepId, subOrder, place, held),
       });
     }
     for (const { id } of plan.subOrders) {

@@ -28,12 +28,14 @@ import {
   heardKey,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
+import { stocktakePlan } from '../engine/stocktake.ts';
+import { walkedFindings } from '../engine/stocktake-decisions.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
-import { PLAN } from '../schemas/plan.ts';
+import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { createChangeReads } from './attempt-changes.ts';
@@ -374,7 +376,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const reviewsHead =
         found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
       const checked =
-        found.brewer.output.schema === PLAN
+        found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN
           ? {
               ...prepared,
               touches: await planRepositories(own, own === undefined ? checkouts : []),
@@ -471,6 +473,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const routedStep = batch?.steps.get(ref.stepId);
       const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
       const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
+      // The walk-through decides each finding it was listed, so its out doc is read against them.
+      const open =
+        found.brewer.output.schema === STOCKTAKE_PLAN
+          ? walkedFindings(stocktakePlan(state(), ref).findings).length
+          : undefined;
       return {
         ...attemptLimits(
           found.brewer,
@@ -480,6 +487,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           choices,
           checkOfList,
           options.repositories?.map(({ repo }) => repo),
+          open,
         ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

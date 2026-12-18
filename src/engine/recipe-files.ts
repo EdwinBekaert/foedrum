@@ -20,7 +20,7 @@ import {
   SURVEY,
   TASTING,
 } from '../schemas/out-doc.ts';
-import { PLAN } from '../schemas/plan.ts';
+import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readDoc, readJsonc } from '../schemas/read.ts';
 import {
@@ -1650,6 +1650,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   NIP,
   GAUGE,
   PLAN,
+  STOCKTAKE_PLAN,
   RECIPE_CHOICE,
   LEARNING_LIST,
   INFECTION_VERDICT,
@@ -1873,7 +1874,8 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
       if (chooses.includes(id)) return [id, { ...found, choices }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
-      const plans = found.brewer.output.schema === PLAN;
+      const plans =
+        found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN;
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       return names || plans || tastesPlan ? [id, { ...found, choices: building }] : [id, found];
     });

@@ -140,7 +140,13 @@ export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'fixed' | 'r
 export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
 
 /** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
-const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
+export const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
+
+const SEVERITIES = ['blocker', 'major', 'minor'];
+
+/** The order of findings worst first: a blocker before a major before a minor, the surest first among those of a severity. */
+export const worstFirst = (a: ReportFinding, b: ReportFinding): number =>
+  SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.confidence - a.confidence;
 
 /**
  * The last stocktake of a repository as its findings file left it: the commit it read,
@@ -331,8 +337,6 @@ const FOOTER_ROOM = 512;
 /** The longest text of one field of a finding that the comment shows. */
 const FIELD_LIMIT = 600;
 
-const SEVERITIES = ['blocker', 'major', 'minor'];
-
 /** One kept finding as a line of the comment; a field that looks like a secret is a fixed line. */
 const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): string => {
   const { lens, file, line, severity, what, example, confidence } = finding;
@@ -381,13 +385,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   const { repo, commit, lenses, findings, isCommit } = input;
   const short = shortCommit(commit);
   const findingsPath = findingsPathOf(repo);
-  const kept = findings
-    .filter(stands)
-    .sort(
-      (a, b) =>
-        SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
-        b.confidence - a.confidence,
-    );
+  const kept = findings.filter(stands).sort(worstFirst);
   const fixed = findings.filter((finding) => finding.fixed).length;
   const tally = `${findings.length - kept.length - fixed} refuted by the sceptic, ${fixed} found fixed`;
   const says =
