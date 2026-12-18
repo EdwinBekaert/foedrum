@@ -5,21 +5,27 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createLiveLines, type LiveBatch } from '../../src/cli/live-line.ts';
+import { createLiveLines, type LeadCell, type LiveBatch } from '../../src/cli/live-line.ts';
 import type { AttemptProgress } from '../../src/engine/supervisor.ts';
 import { aborted, fakeScreen } from '../helpers/fake-screen.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 
 const BRAILLE = [...'⣾⣽⣻⢿⡿⣟⣯⣷'];
 
-/** A batch brewed for 5 s, with each of `labels` running as its attempt `1`. */
+/** A number of the batch total with its unit, as the line's columns take it. */
+const amount = (value: string, unit: string): LeadCell => ({ amount: value, unit });
+
+/**
+ * A batch led by its number and the cells of `lead`, with each of `labels` running as its
+ * attempt `1`.
+ */
 const batch = (
   number: number,
   labels: readonly string[] = ['brew #1'],
   progress?: AttemptProgress,
+  lead: readonly LeadCell[] = [],
 ): LiveBatch => ({
-  number: `#${number}`,
-  brewedMs: () => 5000,
+  lead: () => [`#${number}`, ...lead],
   running: labels.map((label) => ({
     label,
     ref: { batchId: `${number}-1`, stepId: label.slice(0, label.indexOf(' ')), attempt: 1 },
@@ -28,7 +34,7 @@ const batch = (
 });
 
 interface Drawn {
-  columns?: number;
+  columns?: number | 'unknown';
   rows?: number;
   marks?: readonly string[];
   lead?: string;
@@ -53,17 +59,15 @@ const lines = async (
 };
 
 describe('createLiveLines: one line for each batch (#1667)', () => {
-  it('draws a line for each batch, in the order it holds them, each led by the mark, its number and its brewed time', async () => {
+  it('draws a line for each batch, in the order it holds them, each led by the mark and its number', async () => {
     const { screen } = await lines([batch(12), batch(13)]);
-    assert.deepStrictEqual(screen.frames(), [
-      ['| #12 brewed 5s / brew #1 / 0s', '| #13 brewed 5s / brew #1 / 0s'],
-    ]);
+    assert.deepStrictEqual(screen.frames(), [['| #12  brew #1  0s', '| #13  brew #1  0s']]);
   });
 
   it('keeps the attempts of one batch on its line, side by side', async () => {
     const { screen } = await lines([batch(12, ['brew #1', 'taste #1']), batch(13)]);
     assert.deepStrictEqual(screen.frames(), [
-      ['| #12 brewed 5s / brew #1 / 0s ; taste #1 / 0s', '| #13 brewed 5s / brew #1 / 0s'],
+      ['| #12  brew #1  0s ; taste #1 0s', '| #13  brew #1  0s'],
     ]);
   });
 
@@ -76,16 +80,16 @@ describe('createLiveLines: one line for each batch (#1667)', () => {
     };
     const { screen } = await lines([batch(12, ['brew #1'], progress), batch(13)]);
     assert.deepStrictEqual(screen.frames()[0], [
-      '| #12 brewed 5s / brew #1 / 0s / turn 14 / Edit src/a.ts',
-      '| #13 brewed 5s / brew #1 / 0s',
+      '| #12  brew #1  0s turn 14 Edit src/a.ts',
+      '| #13  brew #1  0s',
     ]);
   });
 
-  it('says that a batch between two steps is, on its own line', async () => {
+  it('says that a batch between two steps is, on its own line, in the column of the step', async () => {
     const { screen } = await lines([batch(12, []), batch(13)]);
     assert.deepStrictEqual(screen.frames()[0], [
-      '| #12 brewed 5s / between steps',
-      '| #13 brewed 5s / brew #1 / 0s',
+      '| #12  between steps',
+      '| #13  brew #1        0s',
     ]);
   });
 
@@ -93,8 +97,8 @@ describe('createLiveLines: one line for each batch (#1667)', () => {
     const { screen, line } = await lines([batch(12), batch(13)]);
     line.doing('writing the status comment');
     assert.deepStrictEqual(screen.frames().at(-1), [
-      '| #12 brewed 5s / writing the status comment',
-      '| #13 brewed 5s / writing the status comment',
+      '| #12  writing the status comment',
+      '| #13  writing the status comment',
     ]);
   });
 
@@ -114,8 +118,8 @@ describe('createLiveLines: one line for each batch (#1667)', () => {
     now += 100_000;
     await line.pause(1000);
     assert.deepStrictEqual(screen.frames().at(-1), [
-      '| #12 brewed 5s / brew #1 / 1m 40s',
-      '| #13 brewed 5s / brew #1 / 0s',
+      '| #12  brew #1  1m 40s',
+      '| #13  brew #1  0s',
     ]);
   });
 
@@ -125,15 +129,103 @@ describe('createLiveLines: one line for each batch (#1667)', () => {
   });
 });
 
+describe('createLiveLines: the columns of the lines (#1908)', () => {
+  const progress: AttemptProgress = {
+    lastProgressAt: t0,
+    turnsWithoutProgress: 0,
+    turn: 12,
+    lastTool: { name: 'Edit', word: 'src/a.ts' },
+  };
+
+  it('starts each column at the same place on every line: its issue, pull request, batch total and step, with the amounts right-aligned so their units line up and a value a batch lacks left blank', async () => {
+    const wide = batch(362, ['fine #9'], progress, [
+      'foedrum#1770',
+      '',
+      amount('62', 'attempts'),
+      amount('14h 31m', 'wall'),
+      amount('624', 'turns'),
+      amount('78.3M', 'tokens'),
+      amount('12', 'denied'),
+    ]);
+    const narrow = batch(64, ['implement #5'], undefined, [
+      'app#7',
+      'PR #1904',
+      amount('1', 'attempt'),
+      amount('2m 4s', 'wall'),
+      amount('9', 'turns'),
+      amount('812', 'tokens'),
+      '',
+    ]);
+    const { screen } = await lines([wide, narrow]);
+    const [first = '', second = ''] = screen.frames()[0] ?? [];
+    assert.equal(
+      first,
+      '| #362  foedrum#1770            62 attempts  14h 31m wall  624 turns  78.3M tokens  12 denied  fine #9       0s turn 12 Edit src/a.ts',
+    );
+    assert.equal(
+      second,
+      '| #64   app#7         PR #1904   1 attempt     2m 4s wall    9 turns    812 tokens             implement #5  0s',
+    );
+    for (const [one, other] of [
+      ['foedrum#1770', 'app#7'],
+      [' attempts', ' attempt'],
+      [' wall', ' wall'],
+      [' turns', ' turns'],
+      [' tokens', ' tokens'],
+      ['fine #9', 'implement #5'],
+    ] as const) {
+      assert.equal(first.indexOf(one), second.indexOf(other), `${one} and ${other}`);
+    }
+  });
+
+  it('drops what a line has no room for from its end: what the attempt does now, then the step, then the batch total, the issue and pull request last', async () => {
+    const reading: AttemptProgress = {
+      lastProgressAt: t0,
+      turnsWithoutProgress: 0,
+      turn: 4,
+      lastTool: { name: 'Read' },
+    };
+    const one = [batch(12, ['implement #5'], reading, ['app#7', 'PR #3', amount('2', 'attempts')])];
+    const at = async (columns: number) => (await lines(one, { columns })).screen.frames()[0];
+    assert.deepStrictEqual(await at(200), [
+      '| #12  app#7  PR #3  2 attempts  implement #5  0s turn 4 Read',
+    ]);
+    assert.deepStrictEqual(await at(58), [
+      '| #12  app#7  PR #3  2 attempts  implement #5  0s turn 4',
+    ]);
+    assert.deepStrictEqual(await at(40), ['| #12  app#7  PR #3  2 attempts']);
+    assert.deepStrictEqual(await at(20), ['| #12  app#7  PR #3']);
+    assert.deepStrictEqual(await at(15), ['| #12  app#7']);
+  });
+
+  it('leaves blank the columns of a batch led by fewer cells than another, so its step lines up', async () => {
+    const { screen } = await lines([
+      batch(12, ['brew #1'], undefined, ['app#7', 'PR #3']),
+      batch(13),
+    ]);
+    assert.deepStrictEqual(screen.frames()[0], [
+      '| #12  app#7  PR #3  brew #1  0s',
+      `| #13${' '.repeat(16)}brew #1  0s`,
+    ]);
+  });
+
+  it('drops parts to fit a line in 79 columns on a terminal that does not say its width', async () => {
+    const long: AttemptProgress = {
+      lastProgressAt: t0,
+      turnsWithoutProgress: 0,
+      turn: 14,
+      lastTool: { name: 'Edit', word: 'a'.repeat(60) },
+    };
+    const { screen } = await lines([batch(12, ['brew #1'], long)], { columns: 'unknown' });
+    assert.deepStrictEqual(screen.frames()[0], ['| #12  brew #1  0s turn 14']);
+  });
+});
+
 describe('createLiveLines: what the Brewery winding down leads with', () => {
   it('is a line of its own above the lines of the batches', async () => {
     const { screen } = await lines([batch(12), batch(13)], { lead: 'winding down: 2 batches' });
     assert.deepStrictEqual(screen.frames(), [
-      [
-        '| winding down: 2 batches',
-        '| #12 brewed 5s / brew #1 / 0s',
-        '| #13 brewed 5s / brew #1 / 0s',
-      ],
+      ['| winding down: 2 batches', '| #12  brew #1  0s', '| #13  brew #1  0s'],
     ]);
   });
 
@@ -151,28 +243,31 @@ describe('createLiveLines: each line is fitted to the width on its own', () => {
     lastTool: { name: 'Edit', word: 'src/schemas/primitives.ts' },
   };
 
-  it('cuts a line from its end at the width less one, and leaves a shorter line of the same frame whole', async () => {
+  it('drops the last part of a line that does not fit the width less one, and leaves a shorter line of the same frame whole', async () => {
     const { screen } = await lines([batch(12, ['brew #1'], long), batch(13)], { columns: 50 });
     const [first, second] = screen.frames()[0] ?? [];
-    const whole = '| #12 brewed 5s / brew #1 / 0s / turn 14 / Edit src/schemas/primitives.ts';
-    assert.equal(first, whole.slice(0, 49));
-    assert.equal(second, '| #13 brewed 5s / brew #1 / 0s');
+    assert.equal(first, '| #12  brew #1  0s turn 14');
+    assert.equal(second, '| #13  brew #1  0s');
   });
 
-  it('keeps the last part of a line that fits, though another line must be cut', async () => {
+  it('keeps the last part of a line that fits, though another line must drop its own', async () => {
     const { screen } = await lines(
       [
         batch(12, ['brew #1'], long),
         batch(13, ['brew #1'], { ...long, lastTool: { name: 'Grep' } }),
       ],
       {
-        columns: 60,
+        columns: 40,
       },
     );
     const [first, second] = screen.frames()[0] ?? [];
-    assert.equal(first?.length, 59);
-    assert.ok(first?.startsWith('| #12 brewed 5s / brew #1 / 0s / turn 14 / Edit'), first);
-    assert.equal(second, '| #13 brewed 5s / brew #1 / 0s / turn 14 / Grep');
+    assert.equal(first, '| #12  brew #1  0s turn 14');
+    assert.equal(second, '| #13  brew #1  0s turn 14 Grep');
+  });
+
+  it('cuts from its end a line that holds only its number and still does not fit', async () => {
+    const { screen } = await lines([batch(123456789, [])], { columns: 8 });
+    assert.deepStrictEqual(screen.frames()[0], ['| #1234']);
   });
 
   it('writes a character outside ASCII in the line that has it as an escape, as the live line does', async () => {
@@ -183,19 +278,27 @@ describe('createLiveLines: each line is fitted to the width on its own', () => {
     };
     const { screen } = await lines([batch(12, ['brew #1'], tool), batch(13)]);
     const [first, second] = screen.frames()[0] ?? [];
-    assert.equal(first, '| #12 brewed 5s / brew #1 / 0s / Caf\\u00e9');
-    assert.equal(second, '| #13 brewed 5s / brew #1 / 0s');
+    assert.equal(first, '| #12  brew #1  0s Caf\\u00e9');
+    assert.equal(second, '| #13  brew #1  0s');
   });
 
   it('leaves one more column free of every line where the mark is braille, which can take two', async () => {
-    const { screen } = await lines([batch(12, ['brew #1'], long), batch(13, ['brew #1'], long)], {
+    // 39 characters: whole on a terminal of 40 columns with an ASCII mark, one part less with braille.
+    const short: AttemptProgress = { ...long, lastTool: { name: 'Edit', word: 'ab/c.ts' } };
+    const whole = '| #12  brew #1  0s turn 14 Edit ab/c.ts';
+    const ascii = await lines([batch(12, ['brew #1'], short)], { columns: 40 });
+    assert.deepStrictEqual(ascii.screen.frames()[0], [whole]);
+    const { screen } = await lines([batch(12, ['brew #1'], short)], {
       columns: 40,
       marks: BRAILLE,
     });
-    for (const line of screen.frames()[0] ?? []) assert.equal(line.length, 38, line);
+    assert.deepStrictEqual(
+      screen.frames()[0]?.map((line) => line.slice(1)),
+      [' #12  brew #1  0s turn 14'],
+    );
   });
 
-  it('cuts to the width of the terminal now, as it is resized', async () => {
+  it('fits to the width of the terminal now, as it is resized', async () => {
     const screen = fakeScreen(200);
     const controller = new AbortController();
     const line = createLiveLines({
@@ -211,8 +314,8 @@ describe('createLiveLines: each line is fitted to the width on its own', () => {
     const [first, second] = screen.frames().at(-1) ?? [];
     controller.abort();
     await line.stop();
-    assert.equal(first?.length, 29, first);
-    assert.equal(second?.length, 29, second);
+    assert.equal(first, '| #12  brew #1  0s turn 14');
+    assert.equal(second, '| #13  brew #1  0s');
   });
 });
 
@@ -222,26 +325,21 @@ describe('createLiveLines: more batches than the terminal has lines for', () => 
   it('ends the lines with how many more batches there are, and leaves the last row of the terminal free', async () => {
     // A terminal of 3 rows: two lines, of which the last is the count.
     const { screen } = await lines(five, { rows: 3 });
-    assert.deepStrictEqual(screen.frames(), [
-      ['| #12 brewed 5s / brew #1 / 0s', '| and 4 more batches'],
-    ]);
+    assert.deepStrictEqual(screen.frames(), [['| #12  brew #1  0s', '| and 4 more batches']]);
   });
 
   it('shows every batch when its lines are as many as the rows less one', async () => {
     const { screen } = await lines([batch(12), batch(13), batch(14)], { rows: 4 });
     assert.deepStrictEqual(screen.frames()[0], [
-      '| #12 brewed 5s / brew #1 / 0s',
-      '| #13 brewed 5s / brew #1 / 0s',
-      '| #14 brewed 5s / brew #1 / 0s',
+      '| #12  brew #1  0s',
+      '| #13  brew #1  0s',
+      '| #14  brew #1  0s',
     ]);
   });
 
   it('turns the last line into the count when the batches are one more than the rows less one', async () => {
     const { screen } = await lines([batch(12), batch(13), batch(14)], { rows: 3 });
-    assert.deepStrictEqual(screen.frames()[0], [
-      '| #12 brewed 5s / brew #1 / 0s',
-      '| and 2 more batches',
-    ]);
+    assert.deepStrictEqual(screen.frames()[0], ['| #12  brew #1  0s', '| and 2 more batches']);
   });
 
   it('shows every batch while the height of the terminal is not known', async () => {
@@ -252,7 +350,7 @@ describe('createLiveLines: more batches than the terminal has lines for', () => 
 
   it('fits the count line to the width like every other', async () => {
     const { screen } = await lines(five, { rows: 3, columns: 12 });
-    assert.deepStrictEqual(screen.frames()[0], ['| #12 brewe', '| and 4 mor']);
+    assert.deepStrictEqual(screen.frames()[0], ['| #12', '| and 4 mor']);
   });
 
   it('counts again when the terminal is resized to another height', async () => {
@@ -272,8 +370,8 @@ describe('createLiveLines: more batches than the terminal has lines for', () => 
     controller.abort();
     await line.stop();
     assert.deepStrictEqual(last, [
-      '| #12 brewed 5s / brew #1 / 0s',
-      '| #13 brewed 5s / brew #1 / 0s',
+      '| #12  brew #1  0s',
+      '| #13  brew #1  0s',
       '| and 3 more batches',
     ]);
   });
@@ -298,12 +396,12 @@ describe('createLiveLines: the redraw and the lasting lines over it', () => {
     const { screen, line } = await lines([batch(12), batch(13)]);
     line.over(() => screen.print('foedrum serve: #14 opened pull request #3'));
     assert.deepStrictEqual(screen.events, [
-      'rewrite: | #12 brewed 5s / brew #1 / 0s',
-      'rewrite: | #13 brewed 5s / brew #1 / 0s',
+      'rewrite: | #12  brew #1  0s',
+      'rewrite: | #13  brew #1  0s',
       'clear',
       'out: foedrum serve: #14 opened pull request #3',
-      'rewrite: | #12 brewed 5s / brew #1 / 0s',
-      'rewrite: | #13 brewed 5s / brew #1 / 0s',
+      'rewrite: | #12  brew #1  0s',
+      'rewrite: | #13  brew #1  0s',
     ]);
     assert.deepStrictEqual(screen.printedOver, []);
   });

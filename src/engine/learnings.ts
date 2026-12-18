@@ -1,10 +1,11 @@
-// The `learnings` input of a brewer that proposes what the Brewery learns: every batch the store
-// holds, as the engine counts it and the model text it quoted, built from the fold with no model.
-// Every value a model wrote stays on its own line, so none can forge a line of ours.
+// The `learnings` input of a brewer that proposes what the Brewery learns: the batches of the store
+// since its last answered list, within a budget of characters, as the engine counts them and the
+// model text they quoted, built from the fold with no model. Every value a model wrote stays on its
+// own line, so none can forge a line of ours.
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import type { Batch, State, Taught } from './fold.ts';
+import type { Attempt, Batch, State, Taught } from './fold.ts';
 import type { LessonFacts } from './learning-list.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
@@ -20,6 +21,9 @@ export interface LearningsInput {
   text: string;
 }
 
+/** The most characters the text of a `learnings` input may hold, its note of the lines left out included. */
+export const LEARNINGS_BUDGET = 200_000;
+
 /** `items` joined by commas, or `none` for no item. */
 const listOrNone = (items: readonly (string | number)[]): string =>
   items.length === 0 ? 'none' : items.join(', ');
@@ -27,22 +31,18 @@ const listOrNone = (items: readonly (string | number)[]): string =>
 /**
  * The lines of what an attempt of `batch` took and handed over, by step and then attempt number. A
  * prove attempt has none: what it hands over proves a rule and teaches no later list.
- * Only the attempts that finished by `until` (ms since the epoch) have one.
+ * Only the attempts that finished after `since` and by `until` (ms since the epoch) have one.
  */
-const attemptLines = (batch: Batch, until: number): string[] =>
+const attemptLines = (batch: Batch, since: number, until: number): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
     // A session resumed after a turn overrun hands over the same line again: it counts once.
     const seen = new Set<string>();
     return [...attempts.values()]
       .sort((a, b) => a.attempt - b.attempt)
       .flatMap((attempt) => {
-        if (
-          attempt.phase !== 'finished' ||
-          attempt.proof !== undefined ||
-          Date.parse(attempt.finishedAt) > until
-        ) {
-          return [];
-        }
+        if (attempt.phase !== 'finished' || attempt.proof !== undefined) return [];
+        const finished = Date.parse(attempt.finishedAt);
+        if (finished <= since || finished > until) return [];
         const place = `${batch.id} ${stepId}#${attempt.attempt}`;
         const { receipt, usage, houseYeast } = attempt;
         const lines = (attempt.handover ?? []).filter((line) => !seen.has(line));
@@ -149,26 +149,88 @@ export const lessonFactsOf = (state: State): LessonFacts => {
   };
 };
 
+/** Where the list answered last cuts: its batch's place in the store, and when its Cropper started (ms). */
+interface Cut {
+  from: number;
+  read: number;
+}
+
+/** The first attempt of `stepId` in `batch` that finished: the one that asked a list's question. */
+const askingAttempt = (
+  batch: Batch,
+  stepId: string,
+): Extract<Attempt, { phase: 'finished' }> | undefined =>
+  [...batch.steps.values()]
+    .filter(({ id }) => id === stepId)
+    .flatMap(({ attempts }) => [...attempts.values()])
+    .flatMap((attempt) => (attempt.phase === 'finished' ? [attempt] : []))
+    .sort((a, b) => a.attempt - b.attempt)[0];
+
 /**
- * The learnings of every batch in `state`, with the rules `rulesAtBase` the base already holds; the
- * attempts' lines are those of the attempts that finished by `until` (ms since the epoch), all of
- * them without it. The signs and lists a person left count as `state` holds them.
+ * The cut at the list answered last (by `answeredAt`, the earlier batch on a tie): an earlier list's
+ * proposals were made from what came before its Cropper started. Only a list whose Cropper finished
+ * asking by `until` counts, since a later one did not exist then; none while no list was answered.
+ */
+const lastAnswered = (batches: readonly Batch[], until: number): Cut | undefined => {
+  let cut: Cut | undefined;
+  let latest = -1;
+  batches.forEach((batch, at) => {
+    for (const each of batch.taught ?? []) {
+      if (each.kind !== 'list' || each.answeredAt <= latest) continue;
+      const asked = askingAttempt(batch, each.stepId);
+      if (asked === undefined || Date.parse(asked.finishedAt) > until) continue;
+      latest = each.answeredAt;
+      cut = { from: at, read: Date.parse(asked.startedAt) };
+    }
+  });
+  return cut;
+};
+
+/** The line that says how many older lines the budget left out. */
+const omittedNote = (count: number): string =>
+  `Lines left out to fit this input, all older than those below: ${count}.`;
+
+/**
+ * The learnings of `state` since its last answered list, with the rules `rulesAtBase` the base
+ * already holds: the batches from the list's own, and of an earlier batch the attempts that finished
+ * after the list's Cropper started. The attempts' lines are those of the attempts that finished by
+ * `until` (ms since the epoch), all of them without it, and a list whose Cropper finished asking
+ * after `until` cuts nothing. The signs and lists a person left count as `state` holds them. The
+ * text holds at most `budget` characters: the newest lines that fit, after a line that counts the
+ * older ones left out; the rules and the header stay.
  */
 export const learningsInput = (
   state: State,
   rulesAtBase: readonly BaseRule[],
   until = Number.POSITIVE_INFINITY,
+  budget = LEARNINGS_BUDGET,
 ): LearningsInput => {
   const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
-  const batches = [...state.batches.values()].flatMap((batch) => [
-    ...attemptLines(batch, until),
-    ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
-  ]);
-  const text = [
+  const batches = [...state.batches.values()];
+  const cut = lastAnswered(batches, until);
+  // A batch before the list's keeps the lines it handed over after that list's Cropper started.
+  const lines = batches.flatMap((batch, at) =>
+    cut === undefined || at >= cut.from
+      ? [
+          ...attemptLines(batch, Number.NEGATIVE_INFINITY, until),
+          ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
+        ]
+      : attemptLines(batch, cut.read, until),
+  );
+  const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
     ...(rules.length === 0 ? [] : ['', 'Rules the base already holds:', ...rules]),
     '',
-    ...batches,
-  ].join('\n');
-  return { text };
+  ];
+  const whole = [...head, ...lines].join('\n');
+  if (whole.length <= budget) return { text: whole };
+  // Room for the newest lines, each with its line break, after the head and the longest note.
+  let room = budget - head.join('\n').length - 1 - omittedNote(lines.length).length - 1;
+  let first = lines.length;
+  for (const line of [...lines].reverse()) {
+    room -= line.length + 1;
+    if (room < 0) break;
+    first -= 1;
+  }
+  return { text: [...head, omittedNote(first), ...lines.slice(first)].join('\n') };
 };

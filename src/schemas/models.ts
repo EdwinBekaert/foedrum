@@ -2,7 +2,7 @@
 // (docs/design/recipes/configuration.md).
 
 import { AgentSettings } from './attempt-settings.ts';
-import { PathSafeId } from './ids.ts';
+import { ModelId, PathSafeId } from './ids.ts';
 import { z } from './zod.ts';
 
 /** How strong a model a brewer step runs on, which models.jsonc names a model for. */
@@ -16,15 +16,6 @@ export type Effort = z.infer<typeof Effort>;
 /** Claude Code's effort words, which models.jsonc translates Foedrum's into (`claude --effort`). */
 export const ClaudeEffort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 export type ClaudeEffort = z.infer<typeof ClaudeEffort>;
-
-// Passed to `claude --model`, which on Windows runs through a shell: no spaces, quotes or
-// operators, and no leading dash that could read as an option.
-export const ModelId = z
-  .string()
-  .regex(
-    /^[a-z0-9][a-z0-9._:-]{0,127}(?:\[1m\])?$/,
-    'Must be a model id or family such as "claude-sonnet-5-5" or "sonnet"',
-  );
 
 /** How many orders a Flight passed every run of, out of the orders both Flights measured. */
 const OrderCount = z.number().int().nonnegative();

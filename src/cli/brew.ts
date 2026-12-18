@@ -45,7 +45,14 @@ import type { OrderTarget } from '../schemas/commands.ts';
 import type { Surface } from '../schemas/events.ts';
 import { type OrderClaim, orderIssue } from './commands.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
-import { createLiveLine, doingWords, elapsed, type Running, runningAttempts } from './live-line.ts';
+import {
+  brewedLead,
+  createLiveLine,
+  doingWords,
+  elapsed,
+  type Running,
+  runningAttempts,
+} from './live-line.ts';
 import { oneLine, printable } from './printable.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
@@ -197,16 +204,13 @@ export const runBrew = async (
   const { target, owner, by, via } = request;
   // The live line, drawn only with a terminal, from this command's first second: the number it was
   // asked to brew until the batch says its own, and the time its attempts brewed.
-  let lead = {
-    number: `${target.alias ?? ''}#${target.issue}`,
-    brewedMs: (_at: number): number => 0,
-  };
+  let lead = brewedLead(`${target.alias ?? ''}#${target.issue}`, () => 0);
   /** The live line leads `batch` by its number and the time its attempts brewed in `state`. */
   const leadBy = (state: () => State, batch: Batch): void => {
-    lead = {
-      number: saidAs(state(), batch),
-      brewedMs: (at) => brewedMs(foldedBatch(state(), batch.id), at) ?? 0,
-    };
+    lead = brewedLead(
+      saidAs(state(), batch),
+      (at) => brewedMs(foldedBatch(state(), batch.id), at) ?? 0,
+    );
   };
   let brewingNow: () => Running[] = () => [];
   let progressOf: (ref: AttemptRef) => AttemptProgress | undefined = () => undefined;
@@ -215,7 +219,7 @@ export const runBrew = async (
     signal,
     clock,
     wait,
-    batches: () => [{ ...lead, running: brewingNow(), progressOf }],
+    batches: () => [{ lead, running: brewingNow(), progressOf }],
   });
   // Notices and questions may carry text a model wrote: never a control character on the
   // terminal, and never a line break, which would forge a line the session acts on.

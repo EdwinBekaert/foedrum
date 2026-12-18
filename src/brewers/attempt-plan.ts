@@ -123,6 +123,10 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
     cwd: worktree,
     env: buildBrewerEnv({ ...env, brewer: brewer.env }),
     prompt: assembled.prompt,
+    inputSizes: facts.inputs.map(({ name, source, text }) => ({
+      name: name ?? source.kind,
+      chars: text.length,
+    })),
     call: {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),

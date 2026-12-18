@@ -1,5 +1,6 @@
 // Brewer frontmatter: a reusable agent role. docs/design/recipes/brewers.md owns each field.
 
+import { neverGiven } from '../brewers/claude-command.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { lineOf } from './out-doc.ts';
 import { BrewerAllowedTool, BrewerDeniedTool, Duration, RelativePath } from './primitives.ts';
@@ -205,5 +206,14 @@ export const BrewerFrontmatter = z
         path: ['guards'],
       });
     }
+    brewer.tools.allow.forEach((rule, index) => {
+      const never = neverGiven(rule);
+      if (never === undefined) return;
+      ctx.addIssue({
+        code: 'custom',
+        message: `The brewer "${brewer.name}" allows "${rule}", which its session never has: ${never.why} (${never.flag})`,
+        path: ['tools', 'allow', index],
+      });
+    });
   });
 export type BrewerFrontmatter = z.infer<typeof BrewerFrontmatter>;
