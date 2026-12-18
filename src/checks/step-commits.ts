@@ -117,11 +117,6 @@ export async function stepCommits(
     if (place === undefined) continue;
     unended.set(roundStartOf(step, attempt.attempt), { ...place, index: indexOf(attempt.attempt) });
   }
-  /** The commit the attempt `ref` of the path started at. */
-  const startedAt = ({ stepId: id, attempt }: { stepId: string; attempt: number }) => {
-    const each = batch.steps.get(id)?.attempts.get(attempt);
-    return each === undefined || each.phase === 'scheduled' ? undefined : each.worktree?.commit;
-  };
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
   // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
   const shaOf = ({ shas }: Batch['rewinds'][number]) =>
@@ -158,7 +153,7 @@ export async function stepCommits(
       if (!(await isAncestor(end, from)) || !(await isAncestor(from, put))) continue;
       const next = path
         .slice(index + 1, runBefore)
-        .map(startedAt)
+        .map(({ stepId: id, attempt }) => startedAt(batch.steps.get(id)?.attempts.get(attempt)))
         .find((commit) => commit !== undefined);
       const bounded =
         next !== undefined && (await isAncestor(from, next)) && (await isAncestor(next, put));
@@ -274,11 +269,13 @@ const rewoundRound = (
   };
 };
 
+/** The commit `attempt` started at; undefined when it has not started or has no worktree. */
+const startedAt = (attempt: Attempt | undefined): string | undefined =>
+  attempt === undefined || attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit;
+
 /** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
-const startOf = (step: Step, attempt: number): string | undefined => {
-  const started = step.attempts.get(roundStartOf(step, attempt));
-  return started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
-};
+const startOf = (step: Step, attempt: number): string | undefined =>
+  startedAt(step.attempts.get(roundStartOf(step, attempt)));
 
 /**
  * The tests step `stepId` named in the out doc of its latest attempt that succeeded, the one whose
