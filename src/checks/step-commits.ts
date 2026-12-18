@@ -176,18 +176,18 @@ export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
  * The route that sent round attempt `attempt` of `step` back, with the attempt of the round it
  * scheduled. A round the red step's failure sent back is the round red refused, with that round's
  * sender: the walk goes back over such rounds to the latest success before each, and ends with no
- * route when none is left.
+ * route when none is left. `refusals` counts the rounds red refused on the way back.
  */
 const senderOf = (
   step: Step,
   attempt: number,
   redStepId: string | undefined,
-): { route: ScheduleRoute; attempt: number } | undefined => {
+): { route: ScheduleRoute; attempt: number; refusals: number } | undefined => {
   let at = attempt;
-  for (;;) {
+  for (let refusals = 0; ; refusals++) {
     const route = roundRouteOf(step, at);
     if (route === undefined) return undefined;
-    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at };
+    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at, refusals };
     const start = roundStartOf(step, at);
     const refused = [...step.attempts.values()]
       .filter(succeeded)
@@ -196,6 +196,30 @@ const senderOf = (
     at = refused.attempt;
   }
 };
+
+/**
+ * Whether the latest round of `rounds`, which starts at `from`, started on code: commits no Gauger
+ * round wrote lie between it and the round before it. A round the red step `redStepId` sent back
+ * starts where the round red refused ended, since red commits nothing, so the code that round
+ * started on counts too: the walk goes back over each round red refused to the round it follows.
+ */
+export function startedOnCode(
+  batch: Batch,
+  stepId: string,
+  rounds: readonly CommitRange[],
+  from: string,
+  redStepId?: string,
+): boolean {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
+  const refusals =
+    step === undefined || done === undefined
+      ? 0
+      : (senderOf(step, done.attempt, redStepId)?.refusals ?? 0);
+  const window = rounds.slice(-(refusals + 2));
+  const starts = [...window.slice(1, -1).map((round) => round.from), from];
+  return window.slice(0, -1).some(({ to }, index) => to !== starts[index]);
+}
 
 /**
  * Whether attempt `attempt`'s round was sent back by a findings route, or by the failed route of the
@@ -336,13 +360,21 @@ export function stepTests(batch: Batch, stepId: string): GaugeReport | undefined
 
 /**
  * The survivors of the mutant step whose findings route sent back the round step `stepId`'s latest
- * success ends; none for a round any other route sent.
+ * success ends, or the round the red step `redStepId` refused that one follows; none for a round
+ * any other route sent.
  */
-export function survivorsSentBack(batch: Batch, stepId: string): readonly MutantRecord[] {
-  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(succeeded);
-  if (done === undefined) return [];
-  const { attempt } = done;
-  return survivorRoundOf(batch, { batchId: batch.id, stepId, attempt })?.survivors ?? [];
+export function survivorsSentBack(
+  batch: Batch,
+  stepId: string,
+  redStepId?: string,
+): readonly MutantRecord[] {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
+  if (step === undefined || done === undefined) return [];
+  const sent = senderOf(step, done.attempt, redStepId);
+  if (sent === undefined) return [];
+  const ref = { batchId: batch.id, stepId, attempt: sent.attempt };
+  return survivorRoundOf(batch, ref)?.survivors ?? [];
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */

@@ -65,6 +65,7 @@ import {
   sentBackRound,
   sentFromCellarman,
   spanOf,
+  startedOnCode,
   stepCommits,
   stepTests,
   survivorsSentBack,
@@ -615,9 +616,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       red,
     );
     if (round === undefined) return undefined;
-    // The round starts on code when the round before it ended elsewhere: commits no Gauger round
-    // wrote lie between. A rewind with no note asked for nothing, so only such a round is proven here.
-    const onCode = rounds.slice(-2, -1).some(({ to }) => to !== round.from);
+    // A rewind with no note asked for nothing, so only a round that starts on code is proven here.
+    const onCode = startedOnCode(batch, of, rounds, round.from, red);
     if (round.noted === false && !onCode) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
@@ -628,7 +628,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
-    const survivors = survivorsSentBack(batch, of);
+    const survivors = survivorsSentBack(batch, of, red);
     let rewrites = false;
     let corrects = false;
     if (firstRound !== undefined) {
