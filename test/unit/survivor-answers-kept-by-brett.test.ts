@@ -475,6 +475,9 @@ const secondAttempt = async (
     .ended;
   return {
     verdicts: ended.mutants?.map(({ verdict }) => verdict.kind),
+    reasons: (ended.mutants ?? []).flatMap(({ verdict }) =>
+      verdict.kind === 'invalid' ? [verdict.reason] : [],
+    ),
     asked,
     ending: ended.ending.kind,
   };
@@ -554,19 +557,27 @@ describe('mutated, a survivor an earlier round dismissed as equivalent', () => {
     output: answering(disposition('dismissed')),
   };
 
-  it('does not block on the same mutant proposed again, and records no survivor of it', async () => {
-    const { verdicts, ending } = await secondAttempt([dismissed], [proposes], true);
+  it('does not block on the same mutant proposed again, and records it invalid with the dismissal’s reason', async () => {
+    const { verdicts, reasons, ending } = await secondAttempt([dismissed], [proposes], true);
     assert.equal(ending, 'succeeded');
-    assert.ok(!(verdicts ?? []).includes('survived'), JSON.stringify(verdicts));
+    assert.deepStrictEqual(verdicts, ['invalid']);
+    assert.equal(reasons.length, 1);
+    assert.ok(reasons[0]?.includes(REASON), reasons[0]);
   });
 
   it('does not block on it in a later attempt either, after an attempt that left no survivor between', async () => {
     const between: Round = {
       mutants: [{ ...survivedAdd, line: 9, verdict: { kind: 'killed', by: 'adds' } }],
     };
-    const { verdicts, ending } = await secondAttempt([dismissed, between], [proposes], true);
+    const { verdicts, reasons, ending } = await secondAttempt(
+      [dismissed, between],
+      [proposes],
+      true,
+    );
     assert.equal(ending, 'succeeded');
-    assert.ok(!(verdicts ?? []).includes('survived'), JSON.stringify(verdicts));
+    assert.deepStrictEqual(verdicts, ['invalid']);
+    assert.equal(reasons.length, 1);
+    assert.ok(reasons[0]?.includes(REASON), reasons[0]);
   });
 
   it('still blocks on a mutant a round did not dismiss, beside the dismissed one', async () => {
