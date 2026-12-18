@@ -1,4 +1,4 @@
-// The merge brief names the test files Brett named that no run used (ADR 0489): the engine says so
+// The merge brief names the test files Brett named that no run used: the engine says so
 // at the end of the step's summary, and the brief's Risk left repeats it for a step with mutants.
 
 import assert from 'node:assert/strict';

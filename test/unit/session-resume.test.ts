@@ -1,4 +1,4 @@
-// Which session a retry resumes (ADR 0117), from plain events: the one of the attempt before it,
+// Which session a retry resumes, from plain events: the one of the attempt before it,
 // when claude started it and an attempt of it has a worktree; otherwise none, or fresh and why.
 
 import assert from 'node:assert/strict';

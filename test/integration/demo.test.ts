@@ -1,4 +1,4 @@
-// npm run demo (ADR 0097, ADR 0139), as the program: a scratch Brewery whose order is brewed with
+// npm run demo, as the program: a scratch Brewery whose order is brewed with
 // Nip through serve's Cellar, killed mid-attempt and started again, until the batch is on tap with
 // one pull request and one status comment on the in-process code host; then a second order brewed
 // by foedrum brew, foedrum resume's line for the Cellarman's attempt, and a third order mashed to a
@@ -67,9 +67,9 @@ describe('npm run demo', () => {
     result = await execProcess(process.execPath, [demo, '--in', scratch, '--no-pause'], {
       cwd: root,
       env: { ...env, GIT_CONFIG_GLOBAL: noIdentity, GIT_CONFIG_NOSYSTEM: '1' },
-      // Only a guard against a hang (ADR 0075): two runs of the demo's recipe and the mash's
+      // Only a guard against a hang: two runs of the demo's recipe and the mash's
       // Innkeeper, Brewmaster and three Tasters, counted by the attempts its script plays in a
-      // batch, the tasting loop's second round too (ADR 0193).
+      // batch, the tasting loop's second round too.
       timeoutMs: scriptedAttempts * hangGuardMs,
     });
     at = STEPS.map((_, index) => result.stdout.indexOf(headingOf(index)));
@@ -151,7 +151,7 @@ describe('npm run demo', () => {
       1,
     );
     assert.ok(!result.stdout.includes('<!--'), result.stdout);
-    // A cleanup counts the working copies it removed, and names the batch's pull request (#662, ADR 0434).
+    // A cleanup counts the working copies it removed, and names the batch's pull request (#662).
     assert.match(result.stdout, /#1 opened pull request #1; cleaned its \d+ working copies/);
     assert.doesNotMatch(result.stdout, /cleaned batch 1-1/);
     assert.doesNotMatch(result.stdout, /removed worktree /);
@@ -163,7 +163,7 @@ describe('npm run demo', () => {
     // foedrum lenses, through the real loader: correctness's finding the round it blocked
     // recorded, fixed; the other three's round 1 findings went back with it, dismissed, and
     // security's round 2 minor finding ended the round, left open; a lens of Nip's the demo's
-    // recipe never runs, with no rounds (ADR 0221, ADR 0547).
+    // recipe never runs, with no rounds.
     const report = part('lenses');
     assert.match(
       report,
@@ -179,7 +179,7 @@ describe('npm run demo', () => {
     );
     assert.match(
       report,
-      // Its first round is the Taster's of the Gauger's test (ADR 0463).
+      // Its first round is the Taster's of the Gauger's test.
       /diff\/test-design .*\n +3 rounds, 1 finding: 1 minor\n +ended: 1 dismissed\n/,
     );
     assert.match(
@@ -251,15 +251,15 @@ describe('npm run demo', () => {
       if (outcome !== '') inOrder.push(outcome);
     }
     assert.deepStrictEqual(inOrder, [
-      // The Maltster proposes demo/web's map, and its check runs the tests against it (ADR 0298).
+      // The Maltster proposes demo/web's map, and its check runs the tests against it.
       'survey#1 succeeded',
       'survey-check#1 succeeded',
-      // The Maltster maps the code the order touches, read-only (ADR 0395).
+      // The Maltster maps the code the order touches, read-only.
       'map#1 succeeded',
       'gauge#1 failed',
       'gauge#2 succeeded',
       'red#1 succeeded',
-      // The test-design Taster reads the Gauger's test before the code is written (ADR 0463).
+      // The test-design Taster reads the Gauger's test before the code is written.
       'taste-tests#1 succeeded',
       'implement#1 succeeded',
       'fine#1 succeeded',
@@ -268,8 +268,7 @@ describe('npm run demo', () => {
       'fine#2 succeeded',
       'green#2 succeeded',
       // Round 1: correctness's major finding sends the batch back to implement once, the other
-      // three's minor findings with it; they approved, so their attempts succeeded (ADR 0354,
-      // ADR 0547).
+      // three's minor findings with it; they approved, so their attempts succeeded.
       'correctness#1 failed',
       'design-conformance#1 succeeded',
       'security#1 succeeded',
@@ -281,12 +280,12 @@ describe('npm run demo', () => {
       ...['correctness', 'design-conformance', 'security', 'test-design'].map(
         (lens) => `${lens}#2 succeeded`,
       ),
-      // Brett's mutants run after the group, advisory (ADR 0319).
+      // Brett's mutants run after the group, advisory.
       'mutants#1 succeeded',
       'open-pull-request#1 succeeded',
     ]);
     // In each round, the parallel group's four lens attempts all started before any of them
-    // ended (ADR 0168).
+    // ended.
     const lenses = new Set(['correctness', 'security', 'test-design', 'design-conformance']);
     const group = events.flatMap((event) =>
       (event.type === 'step.started' || event.type === 'step.finished') &&
@@ -304,8 +303,8 @@ describe('npm run demo', () => {
       /running +correctness #1 started, security #1 started, test-design #1 started, design-conformance #1 started/,
     );
     // Correctness's finding sends the batch back to implement, with its out doc as the route
-    // input (ADR 0128), and round 2 is told the change since round 1 and that finding marked
-    // fixed, by the Cellarman's disposition (ADR 0190, ADR 0191, ADR 0193).
+    // input, and round 2 is told the change since round 1 and that finding marked
+    // fixed, by the Cellarman's disposition.
     assert.match(
       part('checks'),
       /demo: implement #3 is told why step implement runs again: the findings of step correctness/,
@@ -330,7 +329,7 @@ describe('npm run demo', () => {
     // The status comment's path has both rounds, the four lenses side by side in each and a line
     // where the batch went back to implement (#662), and each failed attempt with why (#656); only
     // correctness blocked in round 1, the other three approved with a minor finding that went back
-    // with it, and round 2 ended with every lens approving (ADR 0354, ADR 0547).
+    // with it, and round 2 ended with every lens approving.
     const comment = host.comments(BREWERY, ORDER.number)[0]?.body ?? '';
     assert.match(comment, /Recipe \*\*nip-parallel\*\*/);
     assert.match(
@@ -338,7 +337,7 @@ describe('npm run demo', () => {
       /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ✅[^→]*→ `test-design #1` ✅[^→]*→ `design-conformance #1` ✅[^→]*→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅[^→]*→ `test-design #2` ✅[^→]*→ `design-conformance #2` ✅[^→]*→ `mutants #1` ✅ → `open-pull-request #1` ✅/,
     );
     // The round that ended on a minor finding the change introduced lists it in the pull request's
-    // leftovers, once: it went on with no round (ADR 0547), and the round-1 minors the Cellarman
+    // leftovers, once: it went on with no round, and the round-1 minors the Cellarman
     // dismissed are not listed as open.
     const [leftover] = (DEMO_SCRIPT.security?.[1]?.tasting?.findings ?? []) as {
       file?: string;
@@ -355,7 +354,7 @@ describe('npm run demo', () => {
     );
     assert.doesNotMatch(left, /there before the change/);
     // Brett's mutants ran in scratch trees: the one no test reaches survived, listed with its edit
-    // under Findings, and the other was killed (ADR 0319).
+    // under Findings, and the other was killed.
     assert.match(
       comment,
       /^- `mutants`: survived: greet\.mjs:2: - return .*name\.trim\(\) === .* \/ \+ return .*\(name === .*: greet greets a name of only spaces as itself$/m,
@@ -395,8 +394,8 @@ describe('npm run demo', () => {
     );
   });
 
-  // Step 12: an issue mashed (ADR 0232): the Innkeeper's question, an answer, and the Brewmaster's
-  // plan waiting Stuck for its review (ADR 0275).
+  // Step 12: an issue mashed: the Innkeeper's question, an answer, and the Brewmaster's
+  // plan waiting Stuck for its review.
   it("step 12 prints the Innkeeper's question with its two choices", () => {
     const mash = part('mash');
     assert.ok(mash.includes('$ foedrum mash 3 --as ann\n'), mash);
@@ -450,7 +449,7 @@ describe('npm run demo', () => {
 
   it("step 12's recipe is the demo user's, who mashed the order, not the machine's account, and the status comment names the code host's login for the answer (ADR 0497)", () => {
     const mash = part('mash');
-    // With the reason the answer recorded (ADR 0355).
+    // With the reason the answer recorded.
     assert.match(
       mash,
       /^ +Recipe \*\*mash\*\*, chosen by ann \(terminal\): the answer at innkeep: mash, /m,
@@ -469,7 +468,7 @@ describe('npm run demo', () => {
       ),
       mash,
     );
-    // Only the naive reader, whose note sent the plan back, reads plan 2 (ADR 0357).
+    // Only the naive reader, whose note sent the plan back, reads plan 2.
     assert.ok(mash.includes('`plan #2` ✅ → `naive-reader #2` ✅'), mash);
   });
 
@@ -493,8 +492,7 @@ describe('npm run demo', () => {
           ? [event]
           : [],
       );
-    // demo/web has no map on main, so the Maltster's session proposes one: only it says new
-    // (ADR 0298).
+    // demo/web has no map on main, so the Maltster's session proposes one: only it says new.
     const [survey] = finished('survey');
     const map =
       survey?.outcome.kind === 'succeeded' ? surveyOf(survey.outcome.output)?.map : undefined;

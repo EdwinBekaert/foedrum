@@ -37,8 +37,7 @@ const BREW = `brew ${NOTE}`;
 /**
  * What a person types after `foedrum answer <n>` at each stop that takes typed words, each with the
  * note: a quoted answer for each of `count` questions, in order; the open findings by number or all
- * of them; the proposals to accept by number, or none (ADR 0908a); brew a bug report or close it
- * (ADR 1730).
+ * of them; the proposals to accept by number, or none; brew a bug report or close it.
  */
 export const answerForms = {
   questions: (count: number): string =>
@@ -49,7 +48,7 @@ export const answerForms = {
   recipe: '"<recipe>"',
   // The answers to a stop on a secret take no note: no brewer reads them.
   sanitize: ['continue', 'keep', 'stop'],
-  // So do those to a stop on text Foedrum cleaned (ADR 1729): there is no secret to keep.
+  // So do those to a stop on text Foedrum cleaned: there is no secret to keep.
   cleaned: ['continue', 'stop'],
   // A close takes no note: it ends the batch, and no brewer is left to read it.
   verdict: [BREW, 'close'],
@@ -201,7 +200,7 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
 };
 
-/** What the person decides at a stop on text Foedrum cleaned, or could not edit (ADR 1729). */
+/** What the person decides at a stop on text Foedrum cleaned, or could not edit. */
 const DECIDES_CLEANED =
   'whether the issue as it is now, with the text aimed at an AI agent out of it, is the one to brew, or the batch ends';
 
@@ -386,7 +385,7 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
  * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
  * shows one. The rules, in order: retry is not recommended when the step's last two attempts failed
  * for the same reason, since it runs the same step on the same code; else the retry or rewind the
- * stop offers that most often resolved the stops of its fingerprint, from `remedies` (ADR 1308c).
+ * stop offers that most often resolved the stops of its fingerprint, from `remedies`.
  */
 export const cannotTellText = (
   batch: Batch,

@@ -1,4 +1,4 @@
-// What the Brewery does for `evaluate` (ADR 1896): reads the old and the new text of the batch's
+// What the Brewery does for `evaluate`: reads the old and the new text of the batch's
 // text files from the clone, opens the evaluation issue, takes the text off the branch, and tells
 // whether the order still waits. The batch's state is folded from events; the clone, the code host
 // and the command log are fakes, so no process starts.

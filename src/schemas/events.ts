@@ -219,10 +219,10 @@ export type HeardComments = z.infer<typeof HeardComments>;
 const Digest = z.string().regex(/^[0-9a-f]{64}$/, 'Must be 64 lowercase hex characters');
 
 /**
- * The SHA-256 digests of what a brewer attempt read, never the text (ADR 1192a): its brewer file,
+ * The SHA-256 digests of what a brewer attempt read, never the text: its brewer file,
  * each input by name, each comment of the order by id, and each house-yeast rule by id. `maps` names
  * the base commit of each system map entry its repositories input held, so a rebuild finds the
- * entries (ADR 1797a); an attempt that read no map has none.
+ * entries; an attempt that read no map has none.
  */
 export const AttemptReads = z.strictObject({
   brewer: Digest,
@@ -399,7 +399,7 @@ export const Receipt = z
     turns: Count,
     /**
      * The run resumed its session: its API duration and tokens per model are then the session's
-     * so far, not the run's alone (ADR 0042).
+     * so far, not the run's alone.
      */
     resumed: z.literal(true).optional(),
     costUsd: RecordedCost,
@@ -617,7 +617,7 @@ export const BaselineRecord = z.strictObject({ durationMs: Count });
 export type BaselineRecord = z.infer<typeof BaselineRecord>;
 
 /**
- * What the engine found of a brewer's claim that a test file catches a survivor (ADR 1810): the
+ * What the engine found of a brewer's claim that a test file catches a survivor: the
  * survivor's place, the file named, and whether it killed the mutant, by the first test that failed,
  * or left the finding open, with why.
  */
@@ -706,7 +706,7 @@ export const MAX_CLEANED_REASON = 300;
 export const MAX_CLEANED_REFUSAL = 1000;
 
 /**
- * A part of a claimed issue the sanitizer changed (ADR 1729): who wrote it (`by` absent for a
+ * A part of a claimed issue the sanitizer changed: who wrote it (`by` absent for a
  * deleted account), the lines it changed as they were and as they are cleaned, never more, and why.
  * `refusal` is what GitHub said when it refused the edit, and only then.
  */
@@ -739,7 +739,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     questions: z.array(Question).min(1),
     // Only when the answer chooses the batch's recipe: it takes no note.
     choosesRecipe: z.literal(true).optional(),
-    // Only when the answer is the verdict of a check of a bug report: close or brew (ADR 1730).
+    // Only when the answer is the verdict of a check of a bug report: close or brew.
     choosesVerdict: z.literal(true).optional(),
   }),
   z.strictObject({
@@ -771,7 +771,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: FailingSummary,
     since: Timestamp,
   }),
-  // No line from the brewer's stream since `lastProgressAt` (ADR 0457); the stall judges no turns,
+  // No line from the brewer's stream since `lastProgressAt`; the stall judges no turns,
   // so `turnsWithoutProgress` is 0 for a brewer's attempt.
   z.strictObject({
     kind: z.literal('stalled'),
@@ -857,7 +857,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
       stepId: StepId,
       found: z.array(OrderSecret).max(MOST_ORDER_SECRETS),
       more: Count,
-      // Only when the sanitizer changed text, never with a secret found (ADR 1729).
+      // Only when the sanitizer changed text, never with a secret found.
       cleaning: Cleaning.optional(),
     })
     .refine(({ found, cleaning }) => found.length > 0 !== (cleaning !== undefined), {
@@ -865,7 +865,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
       path: ['found'],
     }),
   // The issue `repo`#`issue` that the prove attempt `attempt` of `stepId` runs again changed after
-  // its approval, as `order_changed` lists it (ADR 1192f).
+  // its approval, as `order_changed` lists it.
   z.strictObject({
     kind: z.literal('proof_changed'),
     stepId: StepId,
@@ -1181,7 +1181,7 @@ export const Event = z.discriminatedUnion('type', [
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           gauger: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
-          // The fix numbers a person gave each word, which says where the fix goes (ADR 0837).
+          // The fix numbers a person gave each word, which says where the fix goes.
           words: z
             .strictObject({
               context: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
@@ -1191,9 +1191,9 @@ export const Event = z.discriminatedUnion('type', [
             .optional(),
         })
         .optional(),
-      // An answer to a list of proposals (ADR 0908a): their numbers in the list, none for `none`.
+      // An answer to a list of proposals: their numbers in the list, none for `none`.
       accepted: z.array(FindingNumber).max(MOST_PROPOSALS).optional(),
-      // An answer that closed the bug report a check said does not stand (ADR 1730): the verdict and
+      // An answer that closed the bug report a check said does not stand: the verdict and
       // the evidence of the question it answered.
       closed: z
         .strictObject({ verdict: InfectionVerdict, evidence: z.array(NonEmpty).min(1) })
@@ -1367,7 +1367,7 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
-  // A person's record that a sub-order is not built (`foedrum drop`, ADR 1570): it no longer keeps
+  // A person's record that a sub-order is not built (`foedrum drop`): it no longer keeps
   // its order open, and its dependants stay held. `batchId`: its order's latest batch when it was
   // recorded, as `sub_order.merged`'s is.
   z.strictObject({
@@ -1519,7 +1519,7 @@ export const Event = z.discriminatedUnion('type', [
     ...AttemptReads.shape,
   }),
   // The proposal a scheduled prove attempt proves, and the attempt of an earlier batch it runs
-  // again, recorded before the attempt starts (ADR 1192e).
+  // again, recorded before the attempt starts.
   z.strictObject({
     type: z.literal('proof.chosen'),
     ...step,
@@ -1527,7 +1527,7 @@ export const Event = z.discriminatedUnion('type', [
     source: ProposalSource,
   }),
   // A person's "continue" approved the source issue of the scheduled prove attempt as it was up to
-  // `upTo`, for that proof alone: the source's own approval is unchanged (ADR 1192f).
+  // `upTo`, for that proof alone: the source's own approval is unchanged.
   z.strictObject({
     type: z.literal('proof.approved'),
     ...step,

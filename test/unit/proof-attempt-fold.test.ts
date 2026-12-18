@@ -1,6 +1,6 @@
 // A prove attempt's worktree is made at its source's commit and removed with its batch: its success
 // is no task tree and no start of its batch, so no later attempt continues from it and the cleanup
-// never keeps its branch as work nobody pushed (ADR 1192g).
+// never keeps its branch as work nobody pushed.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

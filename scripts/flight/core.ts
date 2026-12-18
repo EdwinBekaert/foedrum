@@ -106,7 +106,7 @@ interface BrewerStep {
   brewer: string;
   model: ModelLevel;
   effort: Effort;
-  /** Runs only when a route sends the batch to it, which no Flight order does (ADR 1402). */
+  /** Runs only when a route sends the batch to it, which no Flight order does. */
   onlyWhenSent?: true;
 }
 

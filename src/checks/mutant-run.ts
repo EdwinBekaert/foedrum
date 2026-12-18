@@ -606,7 +606,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const place = records.length;
       const record = (judged: MutantVerdict) =>
         records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));
-      // The test files Brett names, and those a round was found to kill this survivor with (ADR 1810),
+      // The test files Brett names, and those a round was found to kill this survivor with,
       // sorted and without repeats, with the batch's. A mutant with none is not covered: no run is
       // spent on it, and it never blocks.
       const claimedTests = answered.flatMap((each) =>
@@ -652,7 +652,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const run = await runInTree(treeRun, until, edit, files);
       ranFor[place] = Math.max(0, clock().getTime() - now);
       // A mutant its own test files do not catch survives: a test further off that would catch it is
-      // no test of this code (ADR 1808).
+      // no test of this code.
       record(verdictOfRun(run, { until, lastEnd }, baseline.run.reports, module));
     }
     // The verdicts kept from earlier rounds are cut, oldest first, to what the step's event holds.

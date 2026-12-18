@@ -1,4 +1,4 @@
-// The testsUnchanged guard around the brewer runner (ADR 0274): once an attempt of a guarded step
+// The testsUnchanged guard around the brewer runner: once an attempt of a guarded step
 // succeeded, it reads from git what the proven step committed and the test files at the attempt's
 // branch, and fails the attempt when it changed or removed a line the step added to a test file of
 // the test map. Runs with the fake brewer runner and a fake git.

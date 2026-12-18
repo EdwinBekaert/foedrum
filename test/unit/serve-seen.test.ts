@@ -1,5 +1,5 @@
-// The line `foedrum status` and the watch board start with when no serve drives the Brewery
-// (ADR 1376), from the time a serve last recorded that it was alive. No process list is read, no
+// The line `foedrum status` and the watch board start with when no serve drives the Brewery,
+// from the time a serve last recorded that it was alive. No process list is read, no
 // process starts.
 
 import assert from 'node:assert/strict';

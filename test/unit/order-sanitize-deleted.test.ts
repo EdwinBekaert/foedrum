@@ -1,4 +1,4 @@
-// The sanitizer in the gate of a claimed issue (ADR 1729): a part of a deleted account, which names
+// The sanitizer in the gate of a claimed issue: a part of a deleted account, which names
 // nobody, is cleaned and edited as any other and shown with no author.
 
 import assert from 'node:assert/strict';

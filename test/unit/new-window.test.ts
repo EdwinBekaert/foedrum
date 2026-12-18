@@ -1,4 +1,4 @@
-// `foedrum brew --new-window` (ADR 0222): the command line that opens a new terminal window running
+// `foedrum brew --new-window`: the command line that opens a new terminal window running
 // `foedrum brew <issue> --take`, built per platform with argument arrays, and its start through a
 // fake process runner. No window opens and no process starts.
 

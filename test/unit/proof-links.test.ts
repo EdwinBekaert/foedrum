@@ -1,4 +1,4 @@
-// The Lab tech's proof, linked (ADR 1879): the status comment's line of the step names the proof
+// The Lab tech's proof, linked: the status comment's line of the step names the proof
 // folder and how many claims were not seen, and the merge brief lists each claim as seen or not seen
 // with its files, filtered as every model text is. Rendered from plain batches and the command log:
 // nothing reaches GitHub.

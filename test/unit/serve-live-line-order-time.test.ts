@@ -1,5 +1,5 @@
-// What leads a batch in `foedrum serve`'s live line: its Brewery number and its brewed time
-// (ADR 0456), through runServe over a fake screen and a virtual clock.
+// What leads a batch in `foedrum serve`'s live line: its Brewery number and its brewed time,
+// through runServe over a fake screen and a virtual clock.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

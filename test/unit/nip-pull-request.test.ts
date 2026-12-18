@@ -1,6 +1,6 @@
 // A nip batch's pull request lists the review findings its brewer did not fix, each with one line on
 // why (#1877): the nipper's out doc holds them as `unfixed`, beside the pull request's sections.
-// Plain events folded, no process (ADR 0021).
+// Plain events folded, no process.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

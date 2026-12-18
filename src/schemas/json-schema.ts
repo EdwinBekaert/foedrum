@@ -1,4 +1,4 @@
-// JSON Schema files generated from the zod schemas, for editors and other tools (ADR 0007).
+// JSON Schema files generated from the zod schemas, for editors and other tools.
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';

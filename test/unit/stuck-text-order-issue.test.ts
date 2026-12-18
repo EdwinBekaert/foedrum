@@ -1,4 +1,4 @@
-// What a stop of a changed order says to read when its batch has no repository (ADR 0467): an order
+// What a stop of a changed order says to read when its batch has no repository: an order
 // of the Brewery's own issues has no link the engine can build, so it names the issue alone, while
 // one of a target repository links it.
 

@@ -1,4 +1,4 @@
-// The plan out doc (ADR 0233): an order broken into sub-orders, one repository each, with what each
+// The plan out doc: an order broken into sub-orders, one repository each, with what each
 // touches, how they depend on each other, and the recipe each should run with.
 
 import { forAPerson, inClaudeFolder } from './claude-folder.ts';

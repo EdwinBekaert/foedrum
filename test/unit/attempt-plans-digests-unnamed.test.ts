@@ -1,5 +1,5 @@
 // A plan records a digest of each engine input that has a name, such as a retry's reason, and none
-// of one that has not, such as the scan retry (ADR 1192a). No process runs.
+// of one that has not, such as the scan retry. No process runs.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

@@ -1,4 +1,4 @@
-// Foedrum's edit of a part of a claimed issue the sanitizer changed (ADR 1729): the comment's body, or
+// Foedrum's edit of a part of a claimed issue the sanitizer changed: the comment's body, or
 // the issue's title and body from the part's first line and the rest, through a fake `gh` over a fake
 // `fetch` with synthetic answers in the shape GitHub's REST API gives; no network.
 

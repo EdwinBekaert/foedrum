@@ -1,4 +1,4 @@
-// The one line a Stuck batch gets where the full text does not fit (ADR 0467): on the
+// The one line a Stuck batch gets where the full text does not fit: on the
 // `foedrum status` row, in serve's lasting line and on the `status --watch` board. It is the
 // sentence of what happened, cut at about 120 characters, then `(foedrum stuck)`, where the rest is.
 
@@ -32,7 +32,7 @@ const sentenceOf = (state: State, batch: Batch): string => {
   return happened;
 };
 
-// The line of a proof held because its source issue changed (ADR 1192f), spread in so that the
+// The line of a proof held because its source issue changed, spread in so that the
 // record type-checks before and after the union holds the kind.
 const proofChangedWaits = { proof_changed: 'answer a question' };
 

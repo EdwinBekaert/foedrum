@@ -1,6 +1,6 @@
 // realPath on the real file system: links and junctions are made with node:fs, so no process
 // starts (docs/design/testing/unit.md). Short names need PowerShell to find them, so no test
-// resolves a real one (ADR 1595).
+// resolves a real one.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';

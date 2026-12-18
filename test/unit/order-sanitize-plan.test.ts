@@ -1,4 +1,4 @@
-// The stop before Foedrum's edits (ADR 1729): the gate tells the driver what it is about to edit before
+// The stop before Foedrum's edits: the gate tells the driver what it is about to edit before
 // it edits anything, and the driver parks the batch on it, so a driver that ends between an edit and
 // the stop still shows the text as it was; the stop is written again once the edits are done. Plain
 // data, a fake sanitizer and a fake edit for the gate; an in-memory store and a fake gate for the driver.

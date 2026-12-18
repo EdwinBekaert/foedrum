@@ -127,7 +127,7 @@ describe('the default stocktake recipe (#1888)', () => {
 });
 
 // The sceptic is given each Stocktaker's out doc as an input of its own, and every input is
-// untrusted: a finding's text is data to it (ADR 0625b, ADR 0041).
+// untrusted: a finding's text is data to it.
 describe("the sceptic's prompt (#1888)", () => {
   // Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
   const nonce = 'ab'.repeat(16);

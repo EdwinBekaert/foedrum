@@ -1,4 +1,4 @@
-// A prove attempt that fails for good ran no proof (ADR 1192g): its commit is gone or its source's
+// A prove attempt that fails for good ran no proof: its commit is gone or its source's
 // inputs cannot be made again. The batch never sticks on it: its rule goes to the next source the
 // rule cites that a prove attempt can run, and the list is asked once none is left. Folded events
 // and decide; no process starts.

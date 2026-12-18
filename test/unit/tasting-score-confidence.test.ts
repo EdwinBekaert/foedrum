@@ -1,4 +1,4 @@
-// tasting-score's confidence spread (#817, ADR 0817): the planted hits of a seeded comparison and the
+// tasting-score's confidence spread (#817): the planted hits of a seeded comparison and the
 // scorer's real and noise findings of a real one, as the table after the scored table.
 
 import assert from 'node:assert/strict';

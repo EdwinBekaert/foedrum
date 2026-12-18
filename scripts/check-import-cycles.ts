@@ -1,6 +1,6 @@
 // Part of `npm run check`: fails on a ring of modules in src/ that load each other, since node runs
 // one module of a ring before an import of it has finished, and an `export const` read at load
-// time then throws (ADR 1861). An import that loads code is any static `import … from`,
+// time then throws. An import that loads code is any static `import … from`,
 // `export … from` or `import '…'` but `import type` and `export type`: `import { type A } from`
 // still loads the module, as an empty `import {} from` after type stripping. `import()` loads only
 // when it is called, so it closes no ring at load time. No ring is excepted: each is broken.

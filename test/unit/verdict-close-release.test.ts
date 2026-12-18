@@ -1,4 +1,4 @@
-// The release of a claimed batch that the answer `close` put on tap (order #1731, ADR 1730): the
+// The release of a claimed batch that the answer `close` put on tap (order #1731): the
 // comment on the report says what the check found in plain words per verdict, then the evidence as
 // the person read it, then how to reopen; it mentions nobody, closes nothing by keyword and stays
 // within its limits. The report and the Brewery issue are closed once each through the ledger, the

@@ -1,4 +1,4 @@
-// The slot of a merged-tree run whose batch a person cancelled while the run ran (ADR 1468): a
+// The slot of a merged-tree run whose batch a person cancelled while the run ran: a
 // cancelled batch's slot counts for nothing at once, so its run's stop writes no release, and the
 // log refuses one. The command log is the real one on a store in memory.
 

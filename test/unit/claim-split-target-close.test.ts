@@ -1,4 +1,4 @@
-// The target issue of a claimed order that was split into sub-orders (ADR 1717, amending ADR 0545):
+// The target issue of a claimed order that was split into sub-orders:
 // no sub-order's pull request closes it, so the release of the claim closes it once every
 // sub-order merged, through the ledger, with one comment naming the merged pull requests. An order
 // with a sub-order dropped, cancelled or not built leaves it open for a person. Recorded events in a

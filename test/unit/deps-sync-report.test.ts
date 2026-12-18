@@ -1,4 +1,4 @@
-// What `npm run deps:sync` prints (ADR 0021), with fake files and a fake process runner: the prefix
+// What `npm run deps:sync` prints, with fake files and a fake process runner: the prefix
 // on each line syncDeps returns, and the one line a failure prints. The script's own main block only
 // prints these lines; deps-sync-shell.test.ts holds what syncDeps decides.
 

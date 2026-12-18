@@ -1,4 +1,4 @@
-// Which prompt holds the note of a proposal choice (ADR 0908a, amended): the attempt of the step
+// Which prompt holds the note of a proposal choice: the attempt of the step
 // after the choice, as one input tagged as data, and no later round of that step and no later step.
 // The attempt plans plan each attempt from the events folded; the files, the order's text and the
 // random bytes are fakes, and no process starts.
@@ -189,7 +189,7 @@ describe('createAttemptPlans: the note of a proposal choice (ADR 0908a)', () => 
   it('gives the attempt of the step after the choice the note, as an input tagged as data', async () => {
     const prompt = await promptOf(chosen(note), 'act', 1);
     assert.ok(inAnInput(prompt, note), prompt);
-    // In its own input, and among the batch's decisions (ADR 1832).
+    // In its own input, and among the batch's decisions.
     assert.match(prompt, /name="answer-note">\nPrefer the poll rule/);
     assert.match(prompt, /name="decisions">\n[^<]*Prefer the poll rule/);
     // The brewer's own inputs come as they always do.

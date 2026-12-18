@@ -1,4 +1,4 @@
-// The default Lab tech (ADR 1879): a brewer that walks through what a change claims, with
+// The default Lab tech: a brewer that walks through what a change claims, with
 // agent-browser on the base and on the head, and reports each claim as seen or not seen. Played on
 // the files alone: no model, no browser.
 

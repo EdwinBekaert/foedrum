@@ -1,5 +1,5 @@
 // How `foedrum status` and `foedrum brew` describe a batch's lane (status.ts): a batch that waits for
-// a session names the command that opens it (ADR 0222).
+// a session names the command that opens it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

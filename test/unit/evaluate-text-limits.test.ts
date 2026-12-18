@@ -1,4 +1,4 @@
-// The limits of the evaluation issue and of the stop's questions (ADR 1896): what an issue may
+// The limits of the evaluation issue and of the stop's questions: what an issue may
 // hold, a path that holds a backtick or looks like a secret, and the files that do not fit.
 
 import assert from 'node:assert/strict';

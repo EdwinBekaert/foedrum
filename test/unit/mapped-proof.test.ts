@@ -1,4 +1,4 @@
-// The red proof of a repository with a test map (ADR 0274), through createMappedProof alone on
+// The red proof of a repository with a test map, through createMappedProof alone on
 // fakes: what the factory reads and runs before it judges, and what it ends the step with.
 // judgeMapped's own cases are red-proof-mapped.test.ts's.
 
@@ -1366,7 +1366,7 @@ describe('createMappedProof: a Gauger round a rewind to the gauge step scheduled
     assert.deepEqual(ran(order), []);
   });
 
-  // A rewind with no note scheduled the round: ADR 1639 has none to prove by passing, but the round
+  // A rewind with no note scheduled the round: it has no test to prove by passing, but the round
   // started on code, so its tests that only update older tests, or nothing, have none to make fail.
   describe('with no note, on code', () => {
     const firstNamed = attemptStartedAt('gauge', 1, start, {
@@ -1671,7 +1671,7 @@ describe('createMappedProof: a Gauger round on code that added a test (ADR 1798b
 });
 
 // A Gauger round that committed nothing: its tip is the commit its worktree started at, so its range
-// is empty. The proof reads it as ADR 1798b says, so a round the end of which settles done with no
+// is empty. The proof reads it so that a round the end of which settles done with no
 // commit reaches a proof that holds: on code it is proven by passing; where no code lay between it
 // and the round before, it is proven red as any round that changed nothing.
 describe('createMappedProof: a Gauger round that committed nothing', () => {

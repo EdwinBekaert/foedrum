@@ -1,5 +1,5 @@
 // The red proof of a Gauger round on the Cellarman's code that replaced a line the first round
-// added (ADR 1798f), through the check runner: which step's findings route sent the round decides
+// added, through the check runner: which step's findings route sent the round decides
 // whether the correction is proven by passing, on an injected process runner and git.
 
 import assert from 'node:assert/strict';

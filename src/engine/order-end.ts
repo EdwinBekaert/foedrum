@@ -116,7 +116,7 @@ export const splitMerged = (state: State, batch: Batch): boolean | undefined => 
 
 /**
  * Whether a person dropped every sub-order of the breakdown of `batch`, so nothing of it merged, or
- * only some (ADR 1570); undefined when none was dropped.
+ * only some; undefined when none was dropped.
  */
 export const splitDropped = (state: State, batch: Batch): 'all' | 'some' | undefined => {
   const rows = batchRows(state, batch);

@@ -1,4 +1,4 @@
-// The branches of serve's lasting lines (ADR 0434) that a plain brew, a plain cleanup or a
+// The branches of serve's lasting lines that a plain brew, a plain cleanup or a
 // single pull request does not reach. Pure: states folded from events.
 
 import assert from 'node:assert/strict';

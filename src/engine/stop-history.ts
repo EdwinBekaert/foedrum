@@ -54,7 +54,7 @@ export interface Remedy {
  * What resolved the stops that had the fingerprint of `batch`'s latest stop, per command and rewind
  * step, in the order the log holds their first resolutions: only the resolutions known to have
  * worked or failed count, so no open stop does, and only those of batches that brewed the recipe of
- * `batch` when they were resolved, since a rewind goes back to a step its recipe has (ADR 1308c).
+ * `batch` when they were resolved, since a rewind goes back to a step its recipe has.
  */
 export function remediesFor(state: State, batch: Batch): Remedy[] {
   const fingerprint = batch.stops?.at(-1)?.fingerprint;

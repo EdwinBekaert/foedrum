@@ -64,7 +64,7 @@ const scanned = 1_000;
 
 /**
  * The longest reply text: GitHub refuses a comment body past 65,536 characters, and the rest is
- * room for the marker and the line that counts the remarks left out (ADR 1755).
+ * room for the marker and the line that counts the remarks left out.
  */
 const MOST_TEXT = 65_536 - 1_000;
 

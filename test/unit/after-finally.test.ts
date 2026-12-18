@@ -1,4 +1,4 @@
-// The branch V8 adds after a `try` whose every path returns or throws (ADR 1696), on LCOV that
+// The branch V8 adds after a `try` whose every path returns or throws, on LCOV that
 // node's test runner wrote for the two shapes below, through withoutAfterFinally and then
 // judgeCoverage: the unreachable branch on the `finally` line is not an untaken one, every other
 // untaken branch still is.

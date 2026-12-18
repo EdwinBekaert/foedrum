@@ -1,5 +1,5 @@
-// The stop of a mixed change reads the answers recorded on the step the action is asked about
-// (ADR 1896): a step the batch has no record of has no answers, so the batch asks again.
+// The stop of a mixed change reads the answers recorded on the step the action is asked about.
+// A step the batch has no record of has no answers, so the batch asks again.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// `foedrum answer --note` on every answer (ADR 0469, ADR 0908a, amended): a question's answers and a
+// `foedrum answer --note` on every answer: a question's answers and a
 // proposal choice take the note as a findings answer does, a refused answer names the line to type,
 // and nothing is recorded for it. Through runCli with an in-memory event store and through decide;
 // no process starts.

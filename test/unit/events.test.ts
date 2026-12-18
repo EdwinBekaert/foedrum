@@ -48,7 +48,7 @@ const without = (value: object, key: string): unknown =>
   Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
 // What a brewer attempt read: its brewer file, an input of its own, the order's comments by id and
-// the rules it was given (ADR 1192a), each as a digest. Spread into `valid` so that the record
+// the rules it was given, each as a digest. Spread into `valid` so that the record
 // type-checks before and after the union holds the event.
 const digest = (letter: string): string => letter.repeat(64);
 const attemptRead = attemptReadEvent({
@@ -69,7 +69,7 @@ const attemptRead = attemptReadEvent({
 });
 const attemptReadValid = { 'attempt.read': attemptRead };
 
-// The proposal a prove attempt proves, and the attempt of an earlier batch it runs again (ADR 1192e),
+// The proposal a prove attempt proves, and the attempt of an earlier batch it runs again,
 // spread into `valid` as the digests are.
 const proofChosen = proofChosenEvent({
   batchId: 'b1',
@@ -80,7 +80,7 @@ const proofChosen = proofChosenEvent({
 });
 const proofChosenValid = { 'proof.chosen': proofChosen };
 
-// A person's continue approved the source issue of a prove attempt as it was up to `upTo` (ADR 1192f),
+// A person's continue approved the source issue of a prove attempt as it was up to `upTo`,
 // spread into `valid` in the same way.
 const proofApproved = proofApprovedEvent({
   batchId: 'b1',
@@ -1373,7 +1373,7 @@ describe('Surface', () => {
 });
 
 describe('StuckReason', () => {
-  // A proof whose source issue changed after its approval (ADR 1192f), spread in so that the record
+  // A proof whose source issue changed after its approval, spread in so that the record
   // type-checks before and after the union holds the kind.
   const proofChangedReasons = {
     proof_changed: {

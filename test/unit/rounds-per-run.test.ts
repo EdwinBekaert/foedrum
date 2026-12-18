@@ -1,4 +1,4 @@
-// A route's rounds per run of the recipe (ADR 0369): an `onFindings` or `onFail` route counts the
+// A route's rounds per run of the recipe: an `onFindings` or `onFail` route counts the
 // attempts it scheduled since the batch's latest recipe choice or rewind, so a later run gets its
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
 // belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its

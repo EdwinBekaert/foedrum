@@ -95,7 +95,7 @@ export const cliFromCheckout = async (
     process,
   );
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
-  // The Brett steps the driver counts toward the cap on check steps (ADR 1399), as `foedrum status`
+  // The Brett steps the driver counts toward the cap on check steps, as `foedrum status`
   // counts them.
   const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
   const workRoot = () => workRootOfFiles(configFiles(), homedir());
@@ -103,7 +103,7 @@ export const cliFromCheckout = async (
   // with no cap, undefined when none runs.
   const servedCheckConcurrency = (root: string | undefined): number | 'none' | undefined =>
     root === undefined ? undefined : driverRecordedCap(root, CELLAR_OWNER);
-  // The brewers' test runs that hold a check slot in the work root (ADR 1788).
+  // The brewers' test runs that hold a check slot in the work root.
   const testRuns = (root: string | undefined): number =>
     root === undefined ? 0 : testRunsHeld(root);
   // Never creates or changes a store: a read in the wrong folder says so instead of

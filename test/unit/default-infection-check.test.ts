@@ -1,7 +1,7 @@
 // Infection check and the Microbiologist, Foedrum's default recipe and brewers for a bug report
 // nobody has confirmed: a claimed report is validated, a red test proves the bug, the smallest fix
 // follows in the same batch, and the pull request closes the report. Its steps are the recipe's
-// own; the verdict stop (ADR 1730) and the Cellarman's second tests input are what this order adds.
+// own; the verdict stop and the Cellarman's second tests input are what this order adds.
 // Pure: the default recipes under the fake brewer runner, no process starts.
 
 import assert from 'node:assert/strict';

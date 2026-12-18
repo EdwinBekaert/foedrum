@@ -1,4 +1,4 @@
-// The intake in `foedrum serve`'s loop (ADR 0068): what it orders from each repository's issues and
+// The intake in `foedrum serve`'s loop: what it orders from each repository's issues and
 // what it says when it cannot. An in-memory store, fake worktrees and a fake GitHub.
 
 import assert from 'node:assert/strict';

@@ -1,6 +1,6 @@
 // The exact line `foedrum stuck` shows for the stop a batch waits at, each with --note: a question's
 // answers one quoted answer each in order, the open findings by number with fix and ignore, and a list
-// of proposals by number or none (ADR 0469 and ADR 0908a, amended). A stop of another kind keeps its
+// of proposals by number or none. A stop of another kind keeps its
 // lines.
 
 import assert from 'node:assert/strict';

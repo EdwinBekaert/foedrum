@@ -17,7 +17,7 @@ type OverrideTable = {
   [Type in keyof EventBuilders]: NonNullable<Parameters<EventBuilders[Type]>[0]>;
 };
 // The overrides of attempt.read, spread in so that the table type-checks before and after the
-// `Event` union holds the event (ADR 1192a).
+// `Event` union holds the event.
 const attemptReadOverrides = {
   'attempt.read': {
     batchId: 'b-over',
@@ -30,7 +30,7 @@ const attemptReadOverrides = {
     rules: [{ id: 'waits', digest: '6'.repeat(64) }],
   },
 };
-// The overrides of proof.chosen, spread in the same way (ADR 1192e).
+// The overrides of proof.chosen, spread in the same way.
 const proofChosenOverrides = {
   'proof.chosen': {
     batchId: 'b-over',
@@ -40,7 +40,7 @@ const proofChosenOverrides = {
     source: { batch: '2-1', step: 'gauge', attempt: 3 },
   },
 };
-// The overrides of proof.approved, spread in the same way (ADR 1192f).
+// The overrides of proof.approved, spread in the same way.
 const proofApprovedOverrides = {
   'proof.approved': {
     batchId: 'b-over',

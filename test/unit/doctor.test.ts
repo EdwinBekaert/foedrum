@@ -815,7 +815,7 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.equal(result.kind, 'refused', 'the setup refuses these files');
     return result.kind === 'refused' ? [...result.problems].sort() : [];
   };
-  // The old form: a claude block, which names no kind (ADR 1597).
+  // The old form: a claude block, which names no kind.
   const unrecognized = '{ "claude": { "models": { "standard": "claude-sonnet-5-5" } } }';
   const at = new Date('2026-11-30T12:00:00.000Z');
 
@@ -2105,7 +2105,7 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
 });
 
 // The Agent line ends with the agent of the last run the event log holds: its session's agent, never
-// the run's login, and judges no fit (ADR 1671d, amending ADR 1671a). Foedrum handles no billing.
+// the run's login, and judges no fit. Foedrum handles no billing.
 describe('formatDiagnosis: the agent of the last run (ADR 1671d, ADR 1597)', () => {
   const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
   const agents = agentsFile({

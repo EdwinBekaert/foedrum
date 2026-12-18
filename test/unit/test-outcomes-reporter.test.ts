@@ -117,7 +117,7 @@ describe('outcomesReporter', () => {
   });
 });
 
-// The events the real runner sent, recorded once (ADR 1528): the tests above write them by hand,
+// The events the real runner sent, recorded once: the tests above write them by hand,
 // so these check that the runner still emits what they assume: the file on every event, suites
 // marked as suites, nesting per file, and a file that fails to load as a failed test named after
 // the file.

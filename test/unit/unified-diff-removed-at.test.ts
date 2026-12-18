@@ -1,5 +1,5 @@
-// The line before the change of each line a round removed, which a kept verdict is mapped by
-// (ADR 0488): read from the hunks' numbers, over several removed lines, several hunks and context.
+// The line before the change of each line a round removed, which a kept verdict is mapped by:
+// read from the hunks' numbers, over several removed lines, several hunks and context.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

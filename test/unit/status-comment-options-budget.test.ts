@@ -1,4 +1,4 @@
-// How long an option of a question is in the status comment (ADR 1688): one option up to 3,000
+// How long an option of a question is in the status comment: one option up to 3,000
 // characters, but the options shown of all its questions share 30,000, so the comment stays within
 // GitHub's limit when a brewer asks ten questions of ten long options. The expected lines are
 // written out here, not read back from the code under test.

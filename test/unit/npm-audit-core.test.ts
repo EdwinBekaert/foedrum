@@ -1,4 +1,4 @@
-// What CI's advisory audit reads from npm audit --omit=dev --json and does next (ADR 0119). The
+// What CI's advisory audit reads from npm audit --omit=dev --json and does next. The
 // fixtures are npm 11.19.0's own output: a clean tree, a tree with findings, the endpoint answering
 // 503 and 404, and no answer at all; the registry is never called here.
 

@@ -1,4 +1,4 @@
-// The writeLearnings action (ADR 1190e): the changes the accepted proposals make are written to a
+// The writeLearnings action: the changes the accepted proposals make are written to a
 // worktree of each destination, the repository's afterRules run over them, and the result is
 // committed, pushed and opened as one pull request per destination, the Brewery's among them, each
 // step a ledger effect found by its key. Through the driver's own loop on a fake worktree, a fake

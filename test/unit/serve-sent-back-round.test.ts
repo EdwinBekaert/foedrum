@@ -1,4 +1,4 @@
-// A Gauger round the Cellarman's findings route sent back, through `foedrum serve` (ADR 0474): the
+// A Gauger round the Cellarman's findings route sent back, through `foedrum serve`: the
 // serve wiring tells the red proof which step is the Cellarman's, so the round that only updated an
 // older test is proven by passing. An in-memory store, fake worktrees, a fake GitHub and a fake
 // test command.

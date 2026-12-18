@@ -130,7 +130,7 @@ export type ProofWritten =
 let queue: Promise<unknown> = Promise.resolve();
 
 // The proof worktree is the engine's own, in a clone the person also works in: no hook of the clone
-// runs there and no auto gc outlives a write, as on the state branch (ADR 0024).
+// runs there and no auto gc outlives a write, as on the state branch.
 const QUIET = { 'core.hooksPath': devNull, 'gc.auto': '0', 'maintenance.auto': 'false' };
 
 const quietly =

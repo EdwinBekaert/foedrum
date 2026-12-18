@@ -29,7 +29,7 @@ export interface AttemptBrewers {
 }
 
 // In its batch's recipe for an attempt that recorded none; a prove attempt has the brewer of the
-// attempt it proves (ADR 1192g).
+// attempt it proves.
 const brewerIn = (state: () => State, brewers: StepBrewers) => (ref: AttemptRef) => {
   const of = brewerRefOf(state(), ref);
   const recipe = attemptRecipeOf(state(), of);
@@ -38,8 +38,7 @@ const brewerIn = (state: () => State, brewers: StepBrewers) => (ref: AttemptRef)
 
 /**
  * Whether the attempt's brewer proposes mutants, which the engine runs: the attempts besides a
- * check step's that take a check slot, which the driver and `foedrum status` both count by
- * (ADR 1399).
+ * check step's that take a check slot, which the driver and `foedrum status` both count.
  */
 export const mutatesIn =
   (state: () => State, brewers: StepBrewers) =>

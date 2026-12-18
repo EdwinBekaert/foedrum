@@ -1,4 +1,4 @@
-// Evaluating the text of a mixed change (ADR 1896): when a batch's change holds text a model reads
+// Evaluating the text of a mixed change: when a batch's change holds text a model reads
 // and also code, the stop asks two questions; the answers say what happens; the evaluation issue
 // asks, per file, to change the old text into the new one, evaluate it and make it better; and
 // Foedrum opens it once, puts the text back as the base has it, claims it first and, when the

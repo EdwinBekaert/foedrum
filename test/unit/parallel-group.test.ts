@@ -1,4 +1,4 @@
-// A recipe's parallel group in the state machine (ADR 0168): its children run side by side, and
+// A recipe's parallel group in the state machine: its children run side by side, and
 // the group ends, with its verdict, once every child has ended.
 
 import assert from 'node:assert/strict';

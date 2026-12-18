@@ -1403,7 +1403,7 @@ describe('foedrum: commands that change state', () => {
     });
   });
 
-  // `--as` of brew, mash, lauter and takeover names the driver (ADR 1873 leaves it as it is): these
+  // `--as` of brew, mash, lauter and takeover names the driver, which stays as it is: these
   // tests use the commands that have no option of that name.
   describe('--as, who typed the command for the user (ADR 1873)', () => {
     const consultant = 'foedrum-consultant';

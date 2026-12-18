@@ -1,4 +1,4 @@
-// Why a curation a person left out is held back (ADR 1189): it cites no batch, so the line says how
+// Why a curation a person left out is held back: it cites no batch, so the line says how
 // many batches came after the answer, where a rule's says how many cite it.
 
 import assert from 'node:assert/strict';

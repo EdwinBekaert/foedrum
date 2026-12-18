@@ -1,4 +1,4 @@
-// The issues serve says it holds are the ones the latest pass held (#1753, ADR 0456), through
+// The issues serve says it holds are the ones the latest pass held (#1753), through
 // runServe: an issue that is closed or loses its label is no longer held, though no order was
 // made for it. serve's shell of serve.test.ts over a fake GitHub and a clock that each wait moves by
 // one pass.

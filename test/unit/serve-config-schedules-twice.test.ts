@@ -1,4 +1,4 @@
-// An entry's issues are found among its label's by their title (ADR 1893), which names the recipe and
+// An entry's issues are found among its label's by their title, which names the recipe and
 // the repository: so serve's setup refuses two entries that share both (#1893), and takes every
 // pair that differs in one of them.
 

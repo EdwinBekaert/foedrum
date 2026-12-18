@@ -221,7 +221,7 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
   };
   const question = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'unclear' };
 
-  // A proof held because its source issue changed (ADR 1192f), spread in so that the record
+  // A proof held because its source issue changed, spread in so that the record
   // type-checks before and after the union holds the kind.
   const proofChangedRows: Record<'proof_changed', [StuckReason, WaitingFor]> = {
     proof_changed: [

@@ -230,7 +230,7 @@ export const learningPlan = (
 };
 
 /**
- * The sanitizer that runs the Brewery's sanitizer brewer on the shell's brewer runner (ADR 1729); a
+ * The sanitizer that runs the Brewery's sanitizer brewer on the shell's brewer runner; a
  * Brewery whose files hold no such brewer fails the check of each claimed issue, naming it.
  */
 export const sanitizerOf = (
@@ -700,7 +700,7 @@ export const wireDriver = async (
     ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
   });
   // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
-  // under its attempt's owner (ADR 1788).
+  // under its attempt's owner.
   const planWithSlots = async (start: Parameters<typeof plans.plan>[0]) => {
     const plan = await plans.plan(start);
     const env = {
@@ -835,7 +835,7 @@ export const wireDriver = async (
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: attempts.mutates,
-    // So does a brewer's own test run, which holds a lock in the work root (ADR 1788).
+    // So does a brewer's own test run, which holds a lock in the work root.
     testRuns: () => testRunsHeld(setup.workRoot),
     serveRuns: () => {
       try {

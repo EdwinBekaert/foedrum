@@ -1,5 +1,5 @@
 // The brewer the default recipes have write How it works, which the line of a pull request body
-// without it names (#1531). Pure: the defaults as files, no process (ADR 0021).
+// without it names (#1531). Pure: the defaults as files, no process.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

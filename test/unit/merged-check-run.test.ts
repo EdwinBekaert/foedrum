@@ -1,4 +1,4 @@
-// One run of the checks on an open pull request's merged tree (ADR 0203): a fake tree and a fake
+// One run of the checks on an open pull request's merged tree: a fake tree and a fake
 // check runner, and the command log on a store in memory.
 
 import assert from 'node:assert/strict';

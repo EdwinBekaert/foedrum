@@ -1,4 +1,4 @@
-// The sanitizer brewer run over the parts of a claimed issue (ADR 1729): outside any batch, in a
+// The sanitizer brewer run over the parts of a claimed issue: outside any batch, in a
 // scratch folder of the work root, on the claude runner. Each part is an input named by its id, and
 // the out doc answers for each. A failed run throws, so the gate fails and no attempt is spent; the
 // next run waits a minute, so a brewer that keeps failing is not started on every tick.

@@ -1,4 +1,4 @@
-// git's unified diff as the red proof and the testsUnchanged guard read it (ADR 0078): the lines
+// git's unified diff as the red proof and the testsUnchanged guard read it: the lines
 // each file gained and lost, by its path before and after.
 
 import assert from 'node:assert/strict';

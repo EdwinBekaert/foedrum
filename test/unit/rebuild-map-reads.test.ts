@@ -1,5 +1,5 @@
-// The system map commits a plan records in `attempt.read` and the entries a rebuild finds by them
-// (ADR 1797a): a plan names the commit of each entry its repositories input held, none for a brewer
+// The system map commits a plan records in `attempt.read` and the entries a rebuild finds by them:
+// a plan names the commit of each entry its repositories input held, none for a brewer
 // that reads no repositories, and a rebuild never takes another entry for one the log does not hold.
 
 import assert from 'node:assert/strict';

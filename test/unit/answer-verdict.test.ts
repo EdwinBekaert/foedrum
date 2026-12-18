@@ -1,4 +1,4 @@
-// A step that chooses a verdict (ADR 1730): the check of a bug report that says it does not stand
+// A step that chooses a verdict: the check of a bug report that says it does not stand
 // stops with its verdict and evidence, `foedrum answer <n> brew` goes on to the step after with the
 // note it was given, and `foedrum answer <n> close` records the close and puts the batch on tap with
 // no pull request. Through decide, the fold, the event and `foedrum answer`; no process starts.

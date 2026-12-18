@@ -1,4 +1,4 @@
-// The openPullRequest action's effects (ADR 0071): the push of the task tree to the bottle branch,
+// The openPullRequest action's effects: the push of the task tree to the bottle branch,
 // then the pull request, each found by being there before it is applied, through a fake push and a
 // fake code host; and how the attempt ends.
 
@@ -580,7 +580,7 @@ describe('pullRequestActions: a retry of a push the remote refused', () => {
     assert.match(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
   });
 
-  // A push held by a branch another holds (ADR 0507) is checked again at a person's retry (#1758):
+  // A push held by a branch another holds is checked again at a person's retry (#1758):
   // deleting the branch and one retry is enough, with no cancel and no new order.
   const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
   const openAt = (commit: string) => ({ url: openUrl, open: true, commit });

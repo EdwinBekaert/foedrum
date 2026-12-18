@@ -1,4 +1,4 @@
-// The proof of a guidance change (ADR 1193): when the step that asks a list of proposals ends, each
+// The proof of a guidance change: when the step that asks a list of proposals ends, each
 // guidance change that cites an attempt of the Innkeeper gets one prove attempt, which asks the
 // Innkeeper again for the same order. A change cites the Innkeeper's attempt itself (a person
 // switched the batch's recipe) or a later attempt of that batch (it went Stuck with its rounds used

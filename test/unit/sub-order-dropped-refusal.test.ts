@@ -1,4 +1,4 @@
-// Why `foedrum drop` is refused (ADR 1570), read off a folded state with no command log: the first
+// Why `foedrum drop` is refused, read off a folded state with no command log: the first
 // refusal of the command, the reason and the names before each sub-order's own.
 
 import assert from 'node:assert/strict';

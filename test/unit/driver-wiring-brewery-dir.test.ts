@@ -1,4 +1,4 @@
-// The environment wireDriver gives a brewer's session (ADR 1788): the Brewery's folder, found from
+// The environment wireDriver gives a brewer's session: the Brewery's folder, found from
 // the store beside which `.foedrum` sits, and the owner of the attempt, over the setup's forced
 // variables. A batch is driven through the factory, so the variables are the wiring's own. No
 // process starts.

@@ -991,8 +991,8 @@ describe('budgetReporter with readings it cannot use', () => {
   });
 });
 
-// The events and TAP of a file run under npm test's preload by the real runner, recorded once
-// (ADR 1528): each test process reports its CPU time through scripts/test-cpu-time.ts, the runner
+// The events and TAP of a file run under npm test's preload by the real runner, recorded once:
+// each test process reports its CPU time through scripts/test-cpu-time.ts, the runner
 // passes it on with the file, the spec reporter hides it, and a file over the budget fails the run.
 describe('npm test reporters on a recorded node --test run', () => {
   const events = () => recordedEvents<TestEvent>('cpu-time', cwd);

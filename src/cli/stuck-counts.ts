@@ -1,6 +1,6 @@
 // The counts block that ends `foedrum stuck`: for each fingerprint the store holds stops of, how
 // many stops, in how many batches, how many a person resolved and how many of those worked, and
-// under it each batch with its stops there (ADR 1308d).
+// under it each batch with its stops there.
 
 import { orderName } from '../engine/claim-orders.ts';
 import { foldedBatch, type State } from '../engine/fold.ts';

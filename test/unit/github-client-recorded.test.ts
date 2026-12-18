@@ -1,6 +1,6 @@
 // The GitHub client on what the real gh printed to its calls, recorded once against the local fake
 // GitHub (test/fixtures/gh/client/): how it reads a status, headers and a body as gh prints them,
-// where gh exits 1, and gh's answer when it has no login. No process starts (ADR 1620).
+// where gh exits 1, and gh's answer when it has no login. No process starts.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

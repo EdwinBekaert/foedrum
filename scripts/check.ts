@@ -44,7 +44,7 @@ export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
 // Windows refuses a command line past 32,767 characters before node starts (spawn ENAMETOOLONG);
 // the limit leaves room for node's own path and quotes, and holds on every platform, so a run
-// behaves the same everywhere (ADR 1856).
+// behaves the same everywhere.
 const COMMAND_LINE_LIMIT = 30_000;
 
 /** Whether node's arguments, joined by spaces, fit a command line on every platform. */
@@ -128,6 +128,7 @@ export const checkSteps = (
     args: ['scripts/check-house-yeast-rules.ts'],
   },
   { label: 'node scripts/check-sentence-lines.ts', args: ['scripts/check-sentence-lines.ts'] },
+  { label: 'node scripts/check-adr-comments.ts', args: ['scripts/check-adr-comments.ts'] },
 ];
 
 // The line that says which tests run, before the steps' output.

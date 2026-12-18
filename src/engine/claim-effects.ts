@@ -108,7 +108,7 @@ export interface ClaimEffectsOptions {
   intakeLabel: (repo: string) => string;
   /**
    * Which repositories the release comment of a split order may name a pull request in, on the
-   * target issue (ADR 0300); every one when left out.
+   * target issue; every one when left out.
    */
   visibility?: VisibilityOf;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */

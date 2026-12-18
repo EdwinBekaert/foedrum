@@ -1,4 +1,4 @@
-// The two variables the driver gives a brewer's session for its test runs' slot (ADR 1788) are
+// The two variables the driver gives a brewer's session for its test runs' slot are
 // names the runner sets: an agent's settings `env` is applied over the session's, so it may not
 // set them.
 

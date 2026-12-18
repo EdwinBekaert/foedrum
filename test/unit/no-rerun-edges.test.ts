@@ -1,5 +1,5 @@
 // The edges of a failing check no rerun reaches and of a remark a later round answered again
-// (ADR 0508): how the stop that says so reads on the command line and in the status comment, the
+// how the stop that says so reads on the command line and in the status comment, the
 // retry of it, which asks for no rerun either, and what a later findings round may change of a
 // review's reply. The command log is the real one on a store in memory.
 

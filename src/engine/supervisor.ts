@@ -307,7 +307,7 @@ type Running = AttemptRef & { phase: 'scheduled' | 'started'; deadlineAt: string
 
 /**
  * The attempts of a brewing batch that run: each the latest of its step, or a prove attempt (they
- * run side by side, ADR 1192e), neither finished nor abandoned.
+ * run side by side), neither finished nor abandoned.
  */
 function running(batch: Batch): Running[] {
   if (batch.lane.kind !== 'brewing') return [];

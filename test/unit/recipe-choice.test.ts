@@ -1,4 +1,4 @@
-// The recipe choice (ADR 0232): the out doc of a step that chooses the batch's recipe, held to the
+// The recipe choice: the out doc of a step that chooses the batch's recipe, held to the
 // Brewery's recipes it may offer, and the input that names them. Pure: no process starts.
 
 import assert from 'node:assert/strict';

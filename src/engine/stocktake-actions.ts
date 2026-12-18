@@ -2,7 +2,7 @@
 // to the Brewery's branch `foedrum/audits/stocktake` and pushed, and the report is commented on the Brewery
 // issue, each a ledger effect found by its key, so a kill between them never pushes or comments
 // twice (I4). Where the shell gives no clone of the Brewery the comment alone is made, and says the
-// findings file is not written (ADR 1888). Nothing is written to the repository the stocktake read.
+// findings file is not written. Nothing is written to the repository the stocktake read.
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';

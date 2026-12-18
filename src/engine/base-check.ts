@@ -152,7 +152,7 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
     // A clean merge with checks to run is the merged-check run's to record, except while a person
-    // holds its pull request as a draft (ADR 1818): that one is neither run nor recorded, so the
+    // holds its pull request as a draft: that one is neither run nor recorded, so the
     // pass that finds it ready hands it on. A draft Foedrum made is run, which can clear it.
     if (merged.kind === 'clean' && repository.checks?.wants(batch) === true) {
       const { checks } = repository;

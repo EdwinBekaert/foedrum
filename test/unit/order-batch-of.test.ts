@@ -1,4 +1,4 @@
-// The batch a person's record of a sub-order goes under (ADR 1496, ADR 1570): its order's latest
+// The batch a person's record of a sub-order goes under: its order's latest
 // batch, and a broken state that has none is refused loudly.
 
 import assert from 'node:assert/strict';

@@ -328,7 +328,7 @@ function reordered(
 
 /**
  * Only an attempt that no later attempt replaced, and that Stuck did not abandon, may start or
- * finish; the prove attempts of a step run side by side, none replacing another (ADR 1192e).
+ * finish; the prove attempts of a step run side by side, none replacing another.
  */
 function replacedOrAbandoned(
   state: State,

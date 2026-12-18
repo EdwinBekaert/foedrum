@@ -288,7 +288,7 @@ export interface ClaimedBatch {
    */
   claimedPullRequest?: (PullRequestOrigin & { url: string }) | undefined;
   /**
-   * The verdict and evidence of the answer that closed the bug report (ADR 1730): the release
+   * The verdict and evidence of the answer that closed the bug report: the release
    * comments them on the target issue and closes it.
    */
   closed?: { verdict: InfectionVerdict; evidence: readonly string[] } | undefined;
@@ -524,7 +524,7 @@ export const claimEffectsDue = (
   // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
   // recorded, and takes the intake label off the target issue; otherwise both stay open. A split
   // batch's sub-orders close nothing there, so its release closes the target issue once none was
-  // dropped (ADR 1717); a report closed by its check's verdict closes both (ADR 1730). A release
+  // dropped; a report closed by its check's verdict closes both. A release
   // whose ref is gone owes no close, whatever its ledger lacks.
   const { closed } = batch;
   const closing: DueClaimEffect[] = [];

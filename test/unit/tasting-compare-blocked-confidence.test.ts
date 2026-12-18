@@ -1,4 +1,4 @@
-// A Taster blocked by its findings keeps the confidence its out doc gave each finding (#817, ADR 0817):
+// A Taster blocked by its findings keeps the confidence its out doc gave each finding (#817):
 // the engine's record of it holds none, so the comparison reads it from the doc in the transcript.
 
 import assert from 'node:assert/strict';

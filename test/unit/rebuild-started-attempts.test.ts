@@ -1,4 +1,4 @@
-// The batch a rebuild reads as it stood when the original started (ADR 1797a): an attempt that had
+// The batch a rebuild reads as it stood when the original started: an attempt that had
 // started and not finished is a started attempt there, whatever became of it since, and one that
 // was only scheduled, or started later, is not there. The checks input shows which: it holds the
 // latest attempt of each step that finished on the commit the original started at.

@@ -1,4 +1,4 @@
-// The edges of a prove step (ADR 1192e) that a list of rules does not reach: a question that holds no
+// The edges of a prove step that a list of rules does not reach: a question that holds no
 // list, and a list that was never asked when its last prove attempt ends. Folded events and decide;
 // no process starts.
 

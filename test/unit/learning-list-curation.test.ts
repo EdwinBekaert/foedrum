@@ -1,4 +1,4 @@
-// The three kinds of curation a learning list proposes beside rules and guidance changes (ADR 1189):
+// The three kinds of curation a learning list proposes beside rules and guidance changes:
 // merging duplicate rules, combining similar ones and retiring one that no attempt was given or that
 // every reviewer cut. A curation names the rules it is about and no recipe or sources; it has no proof
 // run, so no count of batches holds it back until a person has left it out; a person decides it by its
@@ -48,7 +48,7 @@ interface Curation {
 
 /**
  * A combine writes a new rule from the rules it joins, so its scope is the object of a rule and it
- * names the kind of the rule (ADR 1190a); it names no repository, since it is written to the Brewery.
+ * names the kind of the rule; it names no repository, since it is written to the Brewery.
  */
 interface Combine {
   id: string;

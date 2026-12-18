@@ -78,14 +78,14 @@
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
       // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
-      // checks share the machine; a killed check starts again from zero (ADR 0511).
+      // checks share the machine; a killed check starts again from zero.
       "deadline": "60m",
       "onFail": { "goto": "implement", "maxRounds": 2 },
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     {
       // A survivor round starts at the task tree, the latest code: it adds the tests that catch the
-      // survivors, and Cellarman writes the code again from the red proof's tip (ADR 1798d).
+      // survivors, and Cellarman writes the code again from the red proof's tip.
       "id": "mutants",
       "brewer": "brett",
       "model": "standard",

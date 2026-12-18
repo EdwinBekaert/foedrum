@@ -123,7 +123,7 @@ export interface CliContext {
    * calls it; a context without it cannot write the file.
    */
   configFile?: { read: () => string; write: (text: string) => void };
-  /** How many brewer test runs hold a check slot now (ADR 1788); `foedrum status` counts them. */
+  /** How many brewer test runs hold a check slot now; `foedrum status` counts them. */
   testRunsHeld?: () => number;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
@@ -243,7 +243,7 @@ const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stde
 const VIA: readonly Surface[] = ['plugin', 'terminal'];
 
 /**
- * The name `--as` may give, of who typed the command for the user (ADR 1873): one word, so the `by`
+ * The name `--as` may give, of who typed the command for the user: one word, so the `by`
  * it extends stays one line. brew, mash, lauter and takeover declare an `as` of their own, the
  * driver's, which this leaves as it is.
  */

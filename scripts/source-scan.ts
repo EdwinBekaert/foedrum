@@ -12,10 +12,13 @@ export interface Literal {
 
 // The source with comments and the contents of strings, templates and regular expressions blanked
 // (newlines and the quotes themselves kept, so offsets and lines stay), and its string literals.
-// A template's `${…}` stays code.
-export const scan = (source: string): { code: string; literals: Literal[] } => {
+// A template's `${…}` stays code. `comments` holds each comment's start and end offsets.
+export const scan = (
+  source: string,
+): { code: string; literals: Literal[]; comments: [number, number][] } => {
   const code = source.split('');
   const literals: Literal[] = [];
+  const comments: [number, number][] = [];
   const blank = (from: number, to: number) => {
     for (let i = from; i < to; i++) if (code[i] !== '\n') code[i] = ' ';
   };
@@ -42,11 +45,13 @@ export const scan = (source: string): { code: string; literals: Literal[] } => {
     if (source.startsWith('//', i)) {
       const end = source.indexOf('\n', i);
       const to = end === -1 ? source.length : end;
+      comments.push([i, to]);
       blank(i, to);
       i = to;
     } else if (source.startsWith('/*', i)) {
       const end = source.indexOf('*/', i + 2);
       const to = end === -1 ? source.length : end + 2;
+      comments.push([i, to]);
       blank(i, to);
       i = to;
     } else if (char === "'" || char === '"' || char === '`') {
@@ -87,5 +92,5 @@ export const scan = (source: string): { code: string; literals: Literal[] } => {
       i += 1;
     }
   }
-  return { code: code.join(''), literals };
+  return { code: code.join(''), literals, comments };
 };

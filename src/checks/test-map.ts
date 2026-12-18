@@ -98,7 +98,7 @@ export interface StartRefusalSources {
 /**
  * Why an attempt of a test-first batch may not start, as the step runner's `refuse` takes it: a
  * batch whose red proof would run needs a test map from the start, or a survey that proposes one,
- * so no brewer spends tokens on a batch that cannot prove its tests red (ADR 0297).
+ * so no brewer spends tokens on a batch that cannot prove its tests red.
  */
 export const startRefusal =
   (sources: StartRefusalSources) =>
@@ -151,7 +151,7 @@ const MEMO_ENTRIES = 64;
 
 /**
  * Reads a repository's test map at a commit, from where it is kept. A read at a full commit is kept,
- * since its tree cannot change; two reads in flight at once each ask git (ADR 1390c).
+ * since its tree cannot change; two reads in flight at once each ask git.
  */
 export const testMaps = ({ git: once, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt => {
   const git = rereadingGit(once);

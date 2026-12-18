@@ -1,4 +1,4 @@
-// `foedrum serve` on the real machine (ADR 0063), with a fake git and fake signals: which signals
+// `foedrum serve` on the real machine, with a fake git and fake signals: which signals
 // stop it, and where each repository's attempt worktrees come from (a local clone, or a managed
 // clone made from GitHub that borrows the local clone's objects).
 

@@ -1,4 +1,4 @@
-// The openPullRequest action and a mixed change (ADR 1896): a change of text a model reads and code
+// The openPullRequest action and a mixed change: a change of text a model reads and code
 // stops before its pull request with two questions; `no` goes on as it always did; `evaluate` hands
 // the text to the Brewery, and the pull request opens at once, or once the evaluation issue is
 // closed when the order waits. A fake push, host and evaluation host; the driver's loop is played

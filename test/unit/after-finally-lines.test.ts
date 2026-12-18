@@ -1,4 +1,4 @@
-// Which finally lines and which files withoutAfterFinally reads (ADR 1696): V8 writes the
+// Which finally lines and which files withoutAfterFinally reads: V8 writes the
 // unreachable branch only when the finally line holds nothing but the catch's `}`, `finally` and the
 // `{`, and only for JavaScript and TypeScript. The recorded answerHint shape is after-finally.test.ts's.
 

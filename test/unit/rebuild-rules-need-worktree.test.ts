@@ -1,5 +1,5 @@
-// A prove attempt reads the house-yeast rules at the commit its source's own worktree started at
-// (ADR 1192g, ADR 1797a): a source that ran in a folder of checkouts has none, so a brewer that reads
+// A prove attempt reads the house-yeast rules at the commit its source's own worktree started at:
+// a source that ran in a folder of checkouts has none, so a brewer that reads
 // rules is refused, where a brewer that reads none is rebuilt there.
 
 import assert from 'node:assert/strict';

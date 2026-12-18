@@ -1,7 +1,7 @@
 // A Brewery's cap on the check steps that run at once: `checkConcurrency` in foedrum.jsonc. Counted
 // from the folded state across every batch, so each driver and the status board read the same
 // count; brewer steps and actions are not counted and never wait for it, but a brewer's own test
-// run takes a slot (ADR 1788). The check of an open pull request's merged tree takes a slot too
+// run takes a slot. The check of an open pull request's merged tree takes a slot too
 // (docs/design/intake/limits.md).
 
 import type { AttemptRef } from './attempt-key.ts';

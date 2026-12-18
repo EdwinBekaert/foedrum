@@ -31,7 +31,7 @@ export function createInputTexts(
 
   /**
    * The text of one input, untrusted. A rebuild has none for an input no copy holds any more or only
-   * the state branch's left-out line holds: a proof runs with what it can make (ADR 1797c).
+   * the state branch's left-out line holds: a proof runs with what it can make.
    */
   const textOf = async (
     batch: Batch,
@@ -59,7 +59,7 @@ export function createInputTexts(
         MAX_INPUT_BYTES,
         stateRoot,
       );
-      // The branch keeps a fixed line for an out doc it holds no more of; it is no input (ADR 1755).
+      // The branch keeps a fixed line for an out doc it holds no more of; it is no input.
       if (file.kind === 'text' && file.text.startsWith(LEFT_OUT)) {
         file = {
           kind: 'unread',

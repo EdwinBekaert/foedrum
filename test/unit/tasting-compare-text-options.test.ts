@@ -1,5 +1,5 @@
-// The options with which --escaped runs the cases of a text a model reads with the text of a folder
-// (ADR 1770): which cases, which folder of lens files, and which folder of records the run keeps.
+// The options with which --escaped runs the cases of a text a model reads with the text of a folder:
+// which cases, which folder of lens files, and which folder of records the run keeps.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

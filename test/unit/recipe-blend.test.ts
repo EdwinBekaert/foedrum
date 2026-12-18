@@ -1,5 +1,4 @@
-// A recipe with a Blender step as the engine loads it, and one without it, which keeps its routes
-// (ADR 1402).
+// A recipe with a Blender step as the engine loads it, and one without it, which keeps its routes.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

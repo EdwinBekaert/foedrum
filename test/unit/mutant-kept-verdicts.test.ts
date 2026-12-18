@@ -1,5 +1,5 @@
 // Which verdicts of the round before a Brett attempt after a Taster's round keeps, and what it does
-// when git cannot read a file it needs to find them (ADR 0441). A fake git, no test run: the
+// when git cannot read a file it needs to find them. A fake git, no test run: the
 // attempts here propose no mutant that runs.
 
 import assert from 'node:assert/strict';

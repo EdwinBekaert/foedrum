@@ -1,7 +1,7 @@
 // The worktree of a step's first attempt that started (`firstWorktree`): an attempt only scheduled
 // has none yet, so it is passed over. The guard reads the step's commits and the test map it
 // committed in the clone the worktrees were added to, on git's answers recorded once in
-// test/fixtures/git/tests-guard/ (ADR 0556).
+// test/fixtures/git/tests-guard/.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

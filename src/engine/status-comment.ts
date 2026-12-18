@@ -132,14 +132,14 @@ export interface StatusComments {
 }
 
 /**
- * How much of such a text is read for secrets (ADR 0088): what can be shown, and room past it for
+ * How much of such a text is read for secrets: what can be shown, and room past it for
  * a match that starts there, so a token cut at `longest` is still found whole.
  */
 const scanned = 1_000;
 /**
  * How long an option of a question may be in the comment, after escaping: a learning list's proposal
  * whole (up to 620 characters), its five sources with up to three handover lines each cut at 160
- * characters, and the count of more sources, about 3,400 characters (ADR 1688).
+ * characters, and the count of more sources, about 3,400 characters.
  * The options shown of all its questions share `optionsBudget`, so the comment stays within GitHub's
  * limit however many there are: at most 100, each with at least 300 characters.
  */
@@ -154,12 +154,12 @@ const mostOptions = 10;
 /** `text` as `plainWithin` shows it, within the longest a text may be. */
 export const plain = (text: string): string => plainWithin(text, longest);
 
-/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497). */
+/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text. */
 export const person = (login: string | undefined): string => plain(answerer(login));
 
 /**
  * What the status comment and `foedrum stuck` recommend when a findings route ran out of rounds,
- * until the analyse recipe can plan the order again itself (ADR 0192).
+ * until the analyse recipe can plan the order again itself.
  */
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
 
@@ -290,7 +290,7 @@ const waitText = (on: WaitCondition): string => {
 };
 
 /**
- * The command that opens the session a batch waits for (ADR 0222): `foedrum brew` of its issue, as
+ * The command that opens the session a batch waits for: `foedrum brew` of its issue, as
  * `calledAs` names it, in a terminal, taking the batch from the driver that parked it.
  */
 export const sessionCommand = (called: string): string => `foedrum brew ${called} --take`;
@@ -450,7 +450,7 @@ const happenedText = (
 };
 
 /**
- * What a Stuck batch says in full after its first block (ADR 0494): what happened, what the person
+ * What a Stuck batch says in full after its first block: what happened, what the person
  * decides, each option with its command and what it does, and what Foedrum recommends, or that it
  * cannot tell which is right.
  */
@@ -508,8 +508,8 @@ const openLines = (
 export const shortSha = (sha: string): string => sha.slice(0, 8);
 
 /**
- * Each finding of a refused push as `<kind> on line <n> of <commit> in <place>`, the place last as
- * ADR 0088 has it, so a path like an assignment key never makes the line read as one; then how many more:
+ * Each finding of a refused push as `<kind> on line <n> of <commit> in <place>`, the place last,
+ * so a path like an assignment key never makes the line read as one; then how many more:
  * at least that many when the ledger's list is full, since the push keeps no more.
  */
 export const refusedLines = ({
@@ -709,7 +709,7 @@ const checkLine = (batch: Batch, url: string): string | undefined => {
 /**
  * A sub-order of the batch's order: its pull request by its state, and the release after its
  * merge; before it has one, its state, or that its plan entry needs refinement; or why a person
- * dropped it (ADR 1570), never who: the terminal's user name stays out of public text.
+ * dropped it, never who: the terminal's user name stays out of public text.
  */
 const subOrderPullLine = (row: SubOrderRow, login: string | undefined): string => {
   const { subOrder, repo, pullRequest, state, now, release, left, byHand, dropped } = row;
@@ -1050,8 +1050,7 @@ const pullRequestsNext = (
 
 /**
  * What a batch on tap with a plan and no pull request says: the plan comment shows it. A batch is
- * on tap with one when a person approved it, or when its log put it on tap with no review
- * (ADR 0275).
+ * on tap with one when a person approved it, or when its log put it on tap with no review.
  */
 const PLANNED =
   'No pull request: the plan is in its own comment on this issue, and nothing is built from it yet.';
@@ -1377,7 +1376,7 @@ const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
 
 /**
  * The pull requests the writeLearnings step opened, as its output lists them: a learning batch goes
- * on tap with none to follow (ADR 1190f).
+ * on tap with none to follow.
  */
 const learnedPullRequests = (batch: Batch): string[] =>
   [...batch.steps.keys()].flatMap((stepId) => {
@@ -1594,7 +1593,7 @@ const mostReceipts = 30;
 
 /**
  * One line per attempt with a receipt, in the order they ran, with a line beside it for each part
- * of the engine's own work in the attempt, and the batch's total last (ADR 0436). A
+ * of the engine's own work in the attempt, and the batch's total last. A
  * tool's name and a refused prefix came from the stream, so they are told as a brewer's text.
  */
 const receiptLines = (batch: Batch, told: Told): string[] => {
@@ -1819,10 +1818,10 @@ export const renderStatus = (
   }
   const risksLeft = riskLeftLines(batch, stepIds, told);
   if (risksLeft.length > 0) sections.push(['**Risk left**', ...risksLeft]);
-  // How many, never what they say: ADR 0333 lets an earlier login's comment back into an order.
+  // How many, never what they say: an earlier login's comment may be let back into an order.
   const handed = handoversOf(batch).length;
   if (handed > 0) {
-    // What a handover is, and that it is a proposal (ADR 0340).
+    // What a handover is, and that it is a proposal.
     const notes =
       handed === 1
         ? '1 note the brewers left (a proposal, not used by this batch): read it'
@@ -1973,7 +1972,7 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
 /**
  * The status comment of every batch of a Brewery issue, a claimed batch's order included, for the
  * driver: a revision whenever its text changed, at most one a minute per batch, except its first
- * and one that shows it ended or Stuck, which are due at once (ADR 0330).
+ * and one that shows it ended or Stuck, which are due at once.
  */
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   const { brewery, comments, recipes, clock, stateBranchUrl, proofUrl, planComment, login } =

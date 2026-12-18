@@ -1,5 +1,5 @@
 // Which words of an issue's text are commits of the target repository's clone, for the secret scan of
-// a claimed issue: a 40-character hexadecimal word that is one is no key (ADR 0079).
+// a claimed issue: a 40-character hexadecimal word that is one is no key.
 
 import { devNull } from 'node:os';
 import { aborts, gitOutput, inClone } from './clone-git.ts';

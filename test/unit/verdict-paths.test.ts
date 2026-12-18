@@ -1,4 +1,4 @@
-// The paths of a step that chooses a verdict (ADR 1730) that no other test of it reaches: a
+// The paths of a step that chooses a verdict that no other test of it reaches: a
 // verdict recipe is still one a person may choose, a stop with no verdict to read, a close without
 // one, and what the release of a closed report says and owes when its text is a model's. Pure: no
 // process starts.

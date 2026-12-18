@@ -1,4 +1,4 @@
-// Which run of a measuring step may read the first measuring a round sent back (ADR 1770): the
+// Which run of a measuring step may read the first measuring a round sent back: the
 // run since the batch's latest rewind or recipe choice, never one before it.
 
 import assert from 'node:assert/strict';

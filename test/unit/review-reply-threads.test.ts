@@ -1,4 +1,4 @@
-// The reply in the thread of each remark a review round answered (#1794, ADR 0432, ADR 0508): a
+// The reply in the thread of each remark a review round answered (#1794): a
 // remark answered `fixed` gets its disposition, why and the commit that fixed it, and its thread is
 // resolved; a remark that stays open gets its disposition and why as one inert line, and its thread
 // stays unresolved. Both go through the ledger, one effect per remark. The summary comment stays.

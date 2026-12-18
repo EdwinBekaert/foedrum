@@ -282,7 +282,7 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
 
 /**
  * The commits the state records for `batchId`, which a 40-character hexadecimal word may name
- * without being a key (ADR 0088): where its attempts' worktrees started, its rewinds' commits, and
+ * without being a key: where its attempts' worktrees started, its rewinds' commits, and
  * the commit each push recorded, the commits it refused, the commit it found the branch moved to,
  * and the tip it found held by a pull request or replaced. Read from the folded state, never from
  * git.
@@ -368,8 +368,8 @@ const BLANK = /^[ \t]*$/;
 const BEFORE_SPANS = /[<\]$]/;
 
 /**
- * Where `text`'s code spans start and end, paired as CommonMark pairs them but within one line
- * (ADR 0184): a run of backticks no backslash escapes, and the next run as long. Where GitHub could
+ * Where `text`'s code spans start and end, paired as CommonMark pairs them but within one line:
+ * a run of backticks no backslash escapes, and the next run as long. Where GitHub could
  * read a span as text, there is none: after a span that holds a `|`, which a table splits first,
  * on a line with what GitHub may read before a span, and on the lines after a run left open, such
  * a line or a `|` until a blank line, since a span or a tag can go on over them.
@@ -621,7 +621,7 @@ export const findingText = (finding: KeptFinding): string => {
 
 /**
  * Who answered, as public text names them: the GitHub login gh uses, else "a person", never the
- * terminal's user name an answer records (ADR 0497).
+ * terminal's user name an answer records.
  */
 export const answerer = (login: string | undefined): string => login ?? 'a person';
 

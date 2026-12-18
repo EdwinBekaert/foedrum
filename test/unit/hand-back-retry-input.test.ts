@@ -1,4 +1,4 @@
-// What the retry that follows a guard hand-over is told (ADR 0552, ADR 0248): the Gauger's round in
+// What the retry that follows a guard hand-over is told: the Gauger's round in
 // between, as an input of its own, and the refused attempt's reason as the hand-over's, not as lines
 // to restore. Any other retry keeps the input it had.
 

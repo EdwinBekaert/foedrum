@@ -2,7 +2,7 @@
 // (learning-changes.ts) are written to a worktree of each destination at its base, the repository's
 // afterRules run over them, and the result is committed, pushed and opened as one pull request, each
 // step a ledger effect found by its key, so a kill between them never pushes twice or opens two pull
-// requests (I4) (ADR 1190e).
+// requests (I4).
 
 import { win32 } from 'node:path';
 import { runAfterRules } from '../checks/setup.ts';
