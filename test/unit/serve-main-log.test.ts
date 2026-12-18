@@ -226,8 +226,10 @@ describe('serveReady with its log, an intake read that fails', () => {
           runner: () => hanging,
         });
         // The real shell's own `out` and live lines stay; every other part is the fixture's. Its
-        // `behind` would start git to fetch the checkout's origin, so a fake says nothing is behind.
-        return runServe(given, { ...shell, ...fixture, behind: async () => undefined });
+        // `behind` would start git to fetch the checkout's origin, so a fake says nothing is behind,
+        // and its `awake` would start a keep-awake helper when a batch is driven, so it is left out.
+        const { awake: _awake, ...real } = shell;
+        return runServe(given, { ...real, ...fixture, behind: async () => undefined });
       },
       { clock, version: '1.2.3' },
     );
