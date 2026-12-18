@@ -1461,6 +1461,7 @@ describe('StuckReason', () => {
       ],
       more: 2,
     },
+    guest_brief: { kind: 'guest_brief', stepId: 'taste' },
   };
   for (const [kind, reason] of Object.entries(reasons)) {
     it(`accepts ${kind}`, () => accepts(StuckReason, reason));

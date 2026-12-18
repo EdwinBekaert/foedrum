@@ -164,6 +164,12 @@ export const GitHubPullCommit = z.object({
 /** One item of `GET /repos/{owner}/{repo}/pulls/{n}/files`. */
 export const GitHubPullFile = z.object({ filename: z.string() });
 
+/** One item of the same list as a change: the lines it adds and deletes. */
+export const GitHubPullFileChange = GitHubPullFile.extend({
+  additions: z.int().min(0),
+  deletions: z.int().min(0),
+});
+
 /** `GET /repos/{owner}/{repo}/releases/latest`: its tag and when it was published. */
 export const GitHubLatestRelease = z.object({
   tag_name: z.string(),

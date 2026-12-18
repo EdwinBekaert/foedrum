@@ -40,6 +40,7 @@ import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
+import { guestBriefEffects } from '../engine/guest-brief.ts';
 import { createBumpCheck } from '../engine/guest-tasting.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
@@ -90,6 +91,7 @@ import { githubOrderComments, githubOrderText, githubOrderTitle } from '../githu
 import {
   githubBumpReads,
   githubPullRequestDrafts,
+  githubPullRequestFiles,
   githubPullRequestReads,
   githubPullRequests,
 } from '../github/pull-requests.ts';
@@ -447,6 +449,17 @@ export const wireDriver = async (
     login,
     proofUrl,
   });
+  // A claimed pull request's guest brief, posted on it once a person answers post.
+  const guestBriefs = guestBriefEffects({
+    host: {
+      find: comments.find,
+      create: comments.create,
+      title: marks.title,
+      changedFiles: githubPullRequestFiles(reads),
+    },
+    recipes: setup.recipes,
+    proofUrl,
+  });
   // What a review round did with each remark, replied on the pull request.
   const replies = reviewReplyEffects({
     host: { find: comments.find, create: comments.create },
@@ -498,6 +511,7 @@ export const wireDriver = async (
     recipeLabels,
     conflicts,
     briefs,
+    guestBriefs,
     replies,
     reruns,
     drafts,
