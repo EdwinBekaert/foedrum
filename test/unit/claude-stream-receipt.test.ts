@@ -666,6 +666,18 @@ describe("an attempt's usage covers its subagents (#1946)", () => {
       assert.deepEqual(usageIn(result, { ...resuming, earlier }), tokens(7, 10, 3736, 454));
     });
 
+    it('records the whole modelUsage sum when no earlier run of the session recorded tokens', () => {
+      // No `earlier` in the ask: nothing is taken from the sum, subagent included.
+      const result = resultOf({
+        usage: mainUsage(2, 4, 3729, 446),
+        modelUsage: {
+          'claude-haiku-5-5': modelUsed(4, 8, 5399, 2898),
+          'claude-sonnet-5-5': modelUsed(15, 26, 37, 48),
+        },
+      });
+      assert.deepEqual(usageIn(result, resuming), tokens(19, 34, 5436, 2946));
+    });
+
     it('never records a negative count when the session holds less than the earlier runs recorded', () => {
       const result = resultOf({ modelUsage: { 'claude-haiku-5-5': modelUsed(10, 10, 10, 10) } });
       const usage = usageIn(result, { ...resuming, earlier: tokens(100, 100, 100, 100) });
