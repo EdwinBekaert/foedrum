@@ -118,6 +118,17 @@ describe('liveLead (#1908)', () => {
     ]);
   });
 
+  it("names a Brewery issue's pull request in the Brewery by its number alone", () => {
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: ROUTE_BY }),
+      effectOf('12-1', 'pull_request', 'https://github.com/acme/brewery/pull/40'),
+    ]);
+    assert.deepStrictEqual(
+      liveLead(state, batchOf(state, '12-1'), new Date(T0), names).slice(0, 3),
+      ['#12', '', 'PR #40'],
+    );
+  });
+
   it('names a claimed issue once, as the number, while its Brewery issue is not open', () => {
     const state = fold([claimed[0] as Event]);
     assert.deepStrictEqual(
