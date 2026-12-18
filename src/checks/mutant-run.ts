@@ -8,6 +8,7 @@ import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-ru
 import type { State } from '../engine/fold.ts';
 import {
   answeredSurvivorsBefore,
+  dismissedSurvivorsBefore,
   judgedMutant,
   type MutantRound,
   mutantRoundBefore,
@@ -547,6 +548,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       },
     };
     const answered = answeredSurvivorsBefore(state(), ref);
+    const dismissed = dismissedSurvivorsBefore(state(), ref);
     const checked = proposed.map((mutant) => {
       const read = change.contents.get(mutant.file);
       // A file git could not read is neither changed nor unchanged: its mutant is not judged.
@@ -607,6 +609,20 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       if (!verdict.ok) {
         const reason = keptName(verdict.reason, MAX_MUTANT_TEXT);
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
+        continue;
+      }
+      // The same edit at the same line that a round dismissed as equivalent is no mutant: it ran
+      // no test, so it never blocks.
+      const dismissal = dismissed.find(
+        (each) =>
+          each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
+          each.line === verdict.line &&
+          each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
+          each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT),
+      );
+      if (dismissal !== undefined) {
+        const reason = keptName(`dismissed as equivalent: ${dismissal.why}`, MAX_MUTANT_TEXT);
+        records.push(recordOf(mutant, verdict.line, { kind: 'invalid', reason }));
         continue;
       }
       // Its place among the records, where its run's time goes.

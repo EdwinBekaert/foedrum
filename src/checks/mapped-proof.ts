@@ -56,6 +56,7 @@ import {
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
+  dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
   readDiff,
@@ -511,9 +512,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           );
     const survivors = sentBack?.survivors ?? [];
     // Each new test of a round sent back for survivors passes on the round's code, so a failing test
-    // leaves nothing to run the survivors for: the verdict refuses the round.
+    // leaves nothing to run the survivors for: the verdict refuses the round. A round that dismissed
+    // every survivor owes no kill.
     let kills: RoundKills | undefined;
-    if (added.length > 0 && survivors.length > 0) {
+    if (added.length > 0 && survivors.length > 0 && sentBack?.dismissed !== true) {
       const found = judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
         ? { killing: [], unjudged: [] }
         : await killedSurvivors(survivors, added, worktree, modules, {
@@ -677,6 +679,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites,
       corrects,
       survivors,
+      dismissed: dismissedSurvivorsSentBack(batch, of, red),
     };
   };
 

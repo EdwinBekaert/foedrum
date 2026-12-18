@@ -15,7 +15,7 @@ import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
-import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
+import { dispositionsOf, type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
 
 /**
@@ -379,6 +379,36 @@ export function survivorsSentBack(
   if (sent === undefined) return [];
   const ref = { batchId: batch.id, stepId, attempt: sent.attempt };
   return survivorRoundOf(batch, ref)?.survivors ?? [];
+}
+
+/**
+ * Whether the round step `stepId`'s latest success ends dismissed every survivor the mutant step's
+ * findings route sent it back for (as `survivorsSentBack` finds them): its out doc has a `dismissed`
+ * disposition at each survivor's place, for the mutant step or with no step named. A survivor no
+ * test can tell from the code is answered by that reason alone, so the round commits no test.
+ */
+export function dismissedSurvivorsSentBack(
+  batch: Batch,
+  stepId: string,
+  redStepId?: string,
+): boolean {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
+  const sent =
+    step === undefined || done === undefined ? undefined : senderOf(step, done.attempt, redStepId);
+  if (done === undefined || sent === undefined) return false;
+  const round = survivorRoundOf(batch, { batchId: batch.id, stepId, attempt: sent.attempt });
+  if (round === undefined) return false;
+  const given = dispositionsOf(done.outcome.output);
+  return round.survivors.every(({ file, line }) =>
+    given.some(
+      (each) =>
+        each.disposition === 'dismissed' &&
+        each.file === file &&
+        each.line === line &&
+        (each.step === undefined || each.step === round.from),
+    ),
+  );
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */
