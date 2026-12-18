@@ -548,16 +548,18 @@ describe('planIssueEffects (ADR 0285)', () => {
         assert.doesNotMatch(body(9), PUSH);
       });
 
-      it("names the blocker's issue and links it also when the entry is listed before its blocker", async () => {
+      it("opens the entry after the blocker it is listed before, so its body names the blocker's issue", async () => {
         approve({
           subOrders: [page({ dependencies: [{ on: 'api', kind: branch }] }), subOrder('api')],
         });
         await (await open()).applyEffects();
         assert.deepStrictEqual(failed(), []);
-        // The entry is #8 and the blocker #9.
-        assert.deepStrictEqual(api.issue(brewery, 8)?.blockedBy, [9]);
-        assert.match(body(8), /#9\b/);
-        assert.match(body(8), PUSH);
+        // The blocker opens first as #8, so the entry is #9 and can name it.
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.match(body(9), PUSH);
+        assert.match(body(8), /Sub-order `api` of #7/);
+        assert.doesNotMatch(body(8), PUSH);
       });
 
       it('names each blocker of an entry that waits for two, one by code and one by branch', async () => {
