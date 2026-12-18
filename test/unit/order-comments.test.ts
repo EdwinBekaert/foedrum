@@ -201,6 +201,10 @@ describe('the comments an order holds', () => {
       ['close.comment', 'Closed: its pull requests merged.'],
       ['brief.1', '### Merge? A title\n\n<!-- foedrum:brief https://x/pull/1 abc def -->', '\n'],
       [
+        'guest-brief',
+        '### Guest tasting: A title @ `abc1234`\n\n**Findings**\nNo finding was recorded.',
+      ],
+      [
         'reply',
         'Foedrum went through the remarks of review 7 by ada:\n\n- `src/cli.ts:12`: fixed',
         undefined,
@@ -245,6 +249,7 @@ describe('the comments an order holds', () => {
         'engine/brewery-closes.ts',
         'engine/claim-effects.ts',
         'engine/comment-revisions.ts',
+        'engine/guest-brief.ts',
         'engine/merge-brief-post.ts',
         'engine/review-reply.ts',
         'engine/stocktake-actions.ts',
