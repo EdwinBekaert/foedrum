@@ -66,6 +66,23 @@ describe('the most findings the walk-through lists (ADR 1881b)', () => {
     const last = walkThroughText(given).split('\n').at(-1) ?? '';
     assert.match(last, /^1 more open findings/);
   });
+
+  it('lists five hundred open findings and leaves the five hundred and first out', () => {
+    const given = minors(501);
+    const lines = walkThroughText(given).split('\n');
+    assert.equal(walkedFindings(given).length, 500);
+    assert.equal(lines.length, 501);
+    assert.match(lines[499] ?? '', /^500\. minor .*m499 /);
+    assert.match(lines[500] ?? '', /^1 more open findings, the least severe, are not listed/);
+    assert.ok(
+      !lines.some((text) => text.includes('m500')),
+      'the five hundred and first was listed',
+    );
+  });
+
+  it('is set to five hundred findings', () => {
+    assert.equal(MOST_WALKED, 500);
+  });
 });
 
 describe('an input from the stocktake findings (ADR 1881b)', () => {
