@@ -167,9 +167,9 @@ export const serveReady = async (
     const shell = serveShell(setup, {
       root: cwd,
       git: runGit,
-      out: (line) => {
+      out: (line, logged = line) => {
         print(line);
-        serveLog.write(line);
+        serveLog.write(logged);
       },
       listen: listening.listen,
       keepAwake: thisMachineAwake(options),
