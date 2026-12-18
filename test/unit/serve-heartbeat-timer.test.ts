@@ -23,6 +23,8 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
       clock: timeline.clock,
       wait: timeline.wait,
       timer: (ms, signal) => {
+        // The timer of the command lines (#1939) asks for pauses of its own beside the heartbeat's.
+        if (ms < HEARTBEAT_MS) return timeline.wait(ms, signal);
         asked.push(ms);
         return timeline.wait(ms, signal);
       },
@@ -78,6 +80,8 @@ describe('runServe: the heartbeat timer beside the loop (#1753)', () => {
       wait: timeline.wait,
       // The pause that ends in the timer's write: the next write is its own.
       timer: async (ms, signal) => {
+        // The timer of the command lines (#1939) asks for pauses of its own beside the heartbeat's.
+        if (ms < HEARTBEAT_MS) return timeline.wait(ms, signal);
         pauses += 1;
         await timeline.wait(ms, signal);
         failing = slow;
