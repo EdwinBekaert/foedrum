@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cleanedLine, lastingLines, readFailureLine } from '../../src/cli/serve-lines.ts';
+import { cleanedLine, lastingLines, readFailureLine, stopsIn } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -293,6 +293,42 @@ describe('lastingLines', () => {
         [resumed, ...running('12-1', 'brew', 2), eventBuilders['batch.stuck'](stuck('12-1'))],
       );
       assert.equal(lines.filter((line) => line.includes('is stuck')).length, 1, lines.join('\n'));
+    });
+
+    it('tells each stop of a batch that got Stuck twice between two ticks, in order, beside the stop of another batch (#1983)', () => {
+      const resumed = eventBuilders['batch.resumed']({
+        batchId: '12-1',
+        by: 'ann',
+        via: 'terminal',
+        action: 'retry',
+      });
+      const stopFor = (batchId: string, summary: string): Event => {
+        const base = stuck(batchId);
+        return eventBuilders['batch.stuck']({
+          ...base,
+          reason: { kind: 'blocked', stepId: 'brew', blockerKind: 'environment', summary },
+        });
+      };
+      const before = fold([...brewing, ...ordered('13-1', 13), ...running('13-1', 'brew')]);
+      // The stops of the two batches are interleaved, and batch 12 is resumed between its own two.
+      const events = [
+        stopFor('12-1', 'first stop of twelve'),
+        stopFor('13-1', 'only stop of thirteen'),
+        resumed,
+        ...running('12-1', 'brew', 2),
+        stopFor('12-1', 'second stop of twelve'),
+      ];
+      const { state, stops } = stopsIn(before, events);
+      const lines = lastingLines(before, state, new Set(), stops).filter((line) =>
+        line.includes('is stuck'),
+      );
+      const twelve = lines.filter((line) => line.startsWith('#12 '));
+      const thirteen = lines.filter((line) => line.startsWith('#13 '));
+      assert.equal(twelve.length, 2, lines.join('\n'));
+      assert.match(twelve[0] ?? '', /first stop of twelve/);
+      assert.match(twelve[1] ?? '', /second stop of twelve/);
+      assert.equal(thirteen.length, 1, lines.join('\n'));
+      assert.match(thirteen[0] ?? '', /only stop of thirteen/);
     });
   });
 
