@@ -702,6 +702,34 @@ describe('learningsInput: the budget of characters', () => {
     assert.equal(fitted, probe);
   });
 
+  it('leaves a character of the budget unused when the next older line would fill it to the last one', () => {
+    const { events, lessons } = lessonBatches(120);
+    const probe = budgeted(events, 1_500);
+    const kept = assertNewestKept(probe, lessons);
+    // The note counts three digits before and after one more line is kept.
+    assert.ok(lessons - kept > 100, `${lessons - kept} lines left out`);
+
+    // Every lesson line has the same length, so one more line adds `step` characters.
+    const lengths = new Set(
+      probe
+        .split('\n')
+        .filter((each) => each.includes('handover: lesson'))
+        .map((each) => each.length),
+    );
+    assert.equal(lengths.size, 1, `lines of different lengths:\n${probe}`);
+    const step = lineWith(probe, 'handover: lesson').length + 1;
+
+    // A text with one more line is exactly the budget long: the cut keeps a character in reserve.
+    const brim = probe.length + step;
+    const atTheBrim = budgeted(events, brim);
+    assert.ok(atTheBrim.length <= brim, `${atTheBrim.length} characters`);
+    assert.equal(assertNewestKept(atTheBrim, lessons), kept, atTheBrim);
+
+    const pastTheBrim = budgeted(events, brim + 1);
+    assert.equal(assertNewestKept(pastTheBrim, lessons), kept + 1, pastTheBrim);
+    assert.equal(pastTheBrim.length, brim);
+  });
+
   it('quotes every line, with no note, while the text fits the budget (regression test)', () => {
     const { events, lessons } = lessonBatches(5);
     const text = budgeted(events, 100_000);
