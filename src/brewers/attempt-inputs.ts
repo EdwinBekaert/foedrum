@@ -39,11 +39,16 @@ export interface PlannedInput {
 const worktreeOf = (ran: Attempt | undefined): string | undefined =>
   ran?.phase === 'finished' ? (ran.worktree?.path ?? ran.session?.worktree) : undefined;
 
+type SucceededAttempt = Extract<Attempt, { phase: 'finished' }> & {
+  outcome: { kind: 'succeeded' };
+};
+
 /** The latest attempt of `stepId` in `batch` that succeeded. */
-const succeededIn = (batch: Batch, stepId: string): Attempt | undefined => {
+const succeededIn = (batch: Batch, stepId: string): SucceededAttempt | undefined => {
   const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].reverse();
   return attempts.find(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    (attempt): attempt is SucceededAttempt =>
+      attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
   );
 };
 
@@ -66,7 +71,7 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
  */
 export const storedFieldsOf = (batch: Batch, step: string): Record<string, unknown> | undefined => {
   const done = succeededIn(batch, step);
-  if (done?.phase !== 'finished' || done.outcome.kind !== 'succeeded') return undefined;
+  if (done === undefined) return undefined;
   const read = OutDocFields.safeParse(done.outcome.output);
   return read.success ? read.data.fields : undefined;
 };
