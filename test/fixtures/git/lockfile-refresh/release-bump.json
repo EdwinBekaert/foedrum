@@ -263,7 +263,7 @@
         "-p",
         "7e6084087b8ee5a537d3d96649245131c7a7c1a3",
         "-m",
-        "Refresh the lockfiles after the release bump (ADR 0412)"
+        "Refresh the lockfiles after the release bump"
       ],
       "code": 0,
       "stdout": "6a9a8f8b07ad1ae4ced16d7db378c2f543e40698\n",

@@ -316,7 +316,7 @@ const stuckText = (
     case 'deadline_passed':
       return `${code(reason.stepId)} passed its deadline of ${utcMinute(reason.deadlineAt)}`;
     case 'waiting_for_session':
-      return `${code(reason.stepId)} waits for its session: run ${code(sessionCommand(called))} in a terminal (ADR 0222)`;
+      return `${code(reason.stepId)} waits for its session: run ${code(sessionCommand(called))} in a terminal`;
     // What failed and since when, never blaming the batch: an outage fails it too.
     case 'failing':
       return `${code(reason.stepId)} could not go on: the ${reason.pass} pass has failed since ${utcMinute(reason.since)}: ${told(reason.summary, reason.stepId)}`;
@@ -413,7 +413,7 @@ const stuckText = (
     }
     // Its findings follow, a line each.
     case 'push_refused':
-      return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079)`;
+      return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read`;
     default:
       return reason satisfies never;
   }

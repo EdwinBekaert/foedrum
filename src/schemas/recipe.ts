@@ -48,7 +48,7 @@ const when = Expression.optional().describe('Run the step only when this express
 export const ChosenBy = z.enum(['lauter']);
 export type ChosenBy = z.infer<typeof ChosenBy>;
 
-const CHOSEN_INTERACTIVE = 'Only an interactive step is chosen by a person (ADR 0286)';
+const CHOSEN_INTERACTIVE = 'Only an interactive step is chosen by a person';
 
 /** The longest prompt of an interactive step, in UTF-16 units: about 4 KiB. */
 const MAX_PROMPT_LENGTH = 4096;
@@ -59,7 +59,7 @@ const BrewerStep = z
     brewer: PathSafeId,
     when,
     lens: LensName.optional().describe(
-      'Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker (ADR 0143, ADR 0161)',
+      'Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker',
     ),
     lenses: z
       .array(LensName)
@@ -67,13 +67,13 @@ const BrewerStep = z
       .refine((lenses) => new Set(lenses).size === lenses.length, 'Each lens may be named once')
       .optional()
       .describe(
-        'Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens (ADR 0220)',
+        'Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens',
       ),
     blocking: z
       .boolean()
       .optional()
       .describe(
-        'Taster: a changes verdict blocks the step (ADR 0161); Brett: surviving mutants block the verdict',
+        'Taster: a changes verdict blocks the step; Brett: surviving mutants block the verdict',
       ),
     // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds.
     onBlocked: z.strictObject({ findings: Route }).optional(),
@@ -81,55 +81,53 @@ const BrewerStep = z
       .literal(true)
       .optional()
       .describe(
-        "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+        "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order",
       ),
     onFindings: Route.optional().describe(
-      "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
+      "A Taster's step on its own: where its findings send the batch back, and how often",
     ),
     everyRound: z
       .boolean()
       .optional()
       .describe(
-        "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
+        "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
       ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
     // and the field, which a union of step kinds cannot.
     model: ModelLevel.optional().describe(
-      'Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)',
+      'Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none',
     ),
     effort: Effort.optional().describe(
-      'Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)',
+      'Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none',
     ),
     interactive: z
       .literal(true)
       .optional()
-      .describe(
-        "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt (ADR 0222)",
-      ),
+      .describe("Runs as a person's session in `foedrum brew`'s terminal; needs a prompt"),
     prompt: z
       .string()
       .min(1)
       .max(MAX_PROMPT_LENGTH)
       .optional()
-      .describe("An interactive step's first message to its session (ADR 0222)"),
+      .describe("An interactive step's first message to its session"),
     chosenBy: ChosenBy.optional().describe(
-      "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step (ADR 0286)",
+      "Only a person's choice of this option schedules the step, and no step continues to it; for an interactive step",
     ),
     chooses: z
       .enum(['recipe', 'proposals', 'verdict'])
       .optional()
       .describe(
-        "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there (ADR 0232, ADR 0908a, ADR 1730)",
+        "The answer to the step's question chooses the batch's recipe (`recipe`, for a brewer whose out doc schema is recipeChoice), accepts proposals by their numbers (`proposals`, for learningList) or closes a bug report or brews it anyway (`verdict`, for infectionVerdict); required there",
       ),
   })
   .refine(({ lens, lenses }) => lens === undefined || lenses === undefined, {
-    message: 'Name "lens" or "lenses", not both (ADR 0220)',
+    message: 'Name "lens" or "lenses", not both',
     path: ['lenses'],
   })
   .refine(
     (step) => (step.interactive === undefined) === (step.prompt === undefined),
-    'An interactive step needs a prompt, and only an interactive step has one (ADR 0222)',
+    'An interactive step needs a prompt, and only an interactive step has one',
   )
   .refine((step) => step.chosenBy === undefined || step.interactive === true, CHOSEN_INTERACTIVE);
 
@@ -149,12 +147,12 @@ const CheckStep = z.strictObject({
     ),
   expect: z.literal('pass').default('pass'),
   of: StepId.optional().describe(
-    'The survey whose test map this check reads against one run: a step whose brewer answers with the out doc schema "survey" (ADR 0298)',
+    'The survey whose test map this check reads against one run: a step whose brewer answers with the out doc schema "survey"',
   ),
   when,
   onFail: Route.optional(),
   onConflict: Route.optional().describe(
-    "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds (ADR 1402)",
+    "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds",
   ),
   deadline: Duration.optional(),
 });
@@ -189,7 +187,7 @@ const RedProofStep = z.strictObject({
 const ProveStep = z.strictObject({
   id: StepId,
   prove: StepId.describe(
-    'The earlier step that chooses proposals: each rule of its list is proved before the list is asked (ADR 1192e)',
+    'The earlier step that chooses proposals: each rule of its list is proved before the list is asked',
   ),
   when,
 });
@@ -198,7 +196,7 @@ const ParallelStep = z.strictObject({
   id: StepId,
   parallel: z.array(BrewerStep).min(1).describe('Brewers that run side by side'),
   onFindings: Route.optional().describe(
-    "Where its Tasters' findings send the batch back once every child ended, and how often, the rounds shared by its children (ADR 0354)",
+    "Where its Tasters' findings send the batch back once every child ended, and how often, the rounds shared by its children",
   ),
   when,
 });
@@ -232,14 +230,14 @@ const ActionStep = z.strictObject({
     'writeReport',
   ]),
   olderThan: Duration.optional().describe(
-    'deleteArchives and deleteTemporary only: how old what the step deletes is (ADR 0383)',
+    'deleteArchives and deleteTemporary only: how old what the step deletes is',
   ),
   when,
   onPullRequestFail: Route.optional().describe(
-    'openPullRequest only: where a failing check on the open pull request sends the batch, and how often (ADR 0219)',
+    'openPullRequest only: where a failing check on the open pull request sends the batch, and how often',
   ),
   onConflict: Route.optional().describe(
-    "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds (ADR 1402)",
+    "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds",
   ),
 });
 
@@ -289,11 +287,11 @@ export const Step = z
     {
       error: (issue) => {
         if (retiredSession(issue.input)) {
-          return 'The session step is gone: write a brewer step with "interactive": true and a "prompt" (ADR 0222)';
+          return 'The session step is gone: write a brewer step with "interactive": true and a "prompt"';
         }
         if (unchosen(issue.input)) return CHOSEN_INTERACTIVE;
         return unfolderedLens(issue.input)
-          ? 'A "lens", and each of "lenses", must be diff/<name> or plan/<name> (ADR 0143)'
+          ? 'A "lens", and each of "lenses", must be diff/<name> or plan/<name>'
           : undefined;
       },
     },
@@ -450,7 +448,7 @@ export const RecipeGuidance = z
     bestUsed: GuidanceLine.describe('How it is best used'),
   })
   .describe(
-    'What a model choosing a recipe reads beside its description; required for every recipe offered as a choice, each one line of at most 300 characters (ADR 0375)',
+    'What a model choosing a recipe reads beside its description; required for every recipe offered as a choice, each one line of at most 300 characters',
   );
 export type RecipeGuidance = z.infer<typeof RecipeGuidance>;
 
@@ -461,11 +459,11 @@ const RecipeFields = z.strictObject({
     .enum(RecipeType.options, {
       error: (issue) =>
         issue.input === undefined
-          ? 'a recipe needs a "type": add "type": "mash" when it chooses a recipe or makes a plan and builds nothing, or "type": "brew" when it builds (ADR 0365)'
-          : 'Must be "mash", for a recipe that chooses a recipe or makes a plan and builds nothing, or "brew", for one that builds (ADR 0365)',
+          ? 'a recipe needs a "type": add "type": "mash" when it chooses a recipe or makes a plan and builds nothing, or "type": "brew" when it builds'
+          : 'Must be "mash", for a recipe that chooses a recipe or makes a plan and builds nothing, or "brew", for one that builds',
     })
     .describe(
-      'mash: chooses a recipe or makes a plan, and builds nothing; brew: builds. A sub-order runs a brew recipe (ADR 0365)',
+      'mash: chooses a recipe or makes a plan, and builds nothing; brew: builds. A sub-order runs a brew recipe',
     ),
   description: NonEmpty,
   guidance: RecipeGuidance.optional(),
@@ -473,13 +471,13 @@ const RecipeFields = z.strictObject({
   match: z
     .never({
       error:
-        'a recipe has no "match" any more: remove it, an order is routed by its recipe:<name> label or by foedrum mash (ADR 0068, ADR 0232, ADR 0253)',
+        'a recipe has no "match" any more: remove it, an order is routed by its recipe:<name> label or by foedrum mash',
     })
     .optional(),
   budget: z
     .never({
       error:
-        'a recipe has no "budget" any more: remove it, each step\'s deadline, stall limit and attempts bound the batch (ADR 0194)',
+        'a recipe has no "budget" any more: remove it, each step\'s deadline, stall limit and attempts bound the batch',
     })
     .optional(),
   // No default here: it defaults to true for recipes that write code, which depends on the
@@ -488,7 +486,7 @@ const RecipeFields = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      'Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off (ADR 0017)',
+      'Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off',
     ),
   concurrency: z
     .int()
@@ -496,7 +494,7 @@ const RecipeFields = z.strictObject({
     .max(20)
     .optional()
     .describe(
-      "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default (ADR 0217)",
+      "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default",
     ),
   steps: z.array(Step).min(1),
 });
@@ -534,7 +532,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
     if ('action' in step && step.onPullRequestFail && step.action !== 'openPullRequest') {
       ctx.addIssue({
         code: 'custom',
-        message: 'Only the openPullRequest action has onPullRequestFail (ADR 0219)',
+        message: 'Only the openPullRequest action has onPullRequestFail',
         path: [...path, 'onPullRequestFail'],
       });
       continue;
@@ -543,8 +541,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
     if ('action' in step && step.onConflict && step.action !== 'openPullRequest') {
       ctx.addIssue({
         code: 'custom',
-        message:
-          "Only the openPullRequest action has onConflict, of its pull request's conflict (ADR 1402)",
+        message: "Only the openPullRequest action has onConflict, of its pull request's conflict",
         path: [...path, 'onConflict'],
       });
       continue;

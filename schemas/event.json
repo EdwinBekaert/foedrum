@@ -1397,7 +1397,7 @@
               "const": true
             },
             "costUsd": {
-              "description": "Recorded before ADR 0181, and never read",
+              "description": "Recorded in older events, and never read",
               "type": "number",
               "minimum": 0
             },
@@ -1432,7 +1432,7 @@
                     "maximum": 9007199254740991
                   },
                   "costUsd": {
-                    "description": "Recorded before ADR 0181, and never read",
+                    "description": "Recorded in older events, and never read",
                     "type": "number",
                     "minimum": 0
                   }

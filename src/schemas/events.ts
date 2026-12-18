@@ -387,7 +387,7 @@ const RecordedCost = z
   .number()
   .nonnegative()
   .optional()
-  .describe('Recorded before ADR 0181, and never read');
+  .describe('Recorded in older events, and never read');
 
 /** What an attempt took, from its stream, never its cost; its tokens are on `usage`. */
 export const Receipt = z

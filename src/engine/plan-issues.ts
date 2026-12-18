@@ -83,7 +83,7 @@ export const bodyOf = (
   // No brewer builds a person's entry: it names no recipe and no ADR id.
   if (isPersons(subOrder)) {
     return [
-      `Entry ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}, for a person (ADR 1266).`,
+      `Entry ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}, for a person.`,
       '',
       `- Changes in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
       `- Done when: ${told(doneWhen)}`,
@@ -91,7 +91,7 @@ export const bodyOf = (
     ].join('\n');
   }
   return [
-    `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)} (ADR 0285).`,
+    `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}.`,
     '',
     `- Builds in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
     `- Done when: ${told(doneWhen)}`,
@@ -103,7 +103,7 @@ export const bodyOf = (
     ...(adrId === undefined
       ? []
       : [
-          `- ADR id ${code(adrId)}: a new record of this sub-order is ${code(`docs/adr/${adrId}-<slug>.md`)}, titled ${code(`# ${adrId}. <title>`)} (ADR 1455)`,
+          `- ADR id ${code(adrId)}: a new record of this sub-order is ${code(`docs/adr/${adrId}-<slug>.md`)}, titled ${code(`# ${adrId}. <title>`)}`,
         ]),
   ].join('\n');
 };

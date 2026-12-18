@@ -102,10 +102,10 @@ export const agreed = (
   ).length;
   const { repo } = worktree;
   if (back < survey.maxRounds) {
-    const reason = `the test map the survey proposed disagrees with a run of ${repo}: ${why} (ADR 0298)`;
+    const reason = `the test map the survey proposed disagrees with a run of ${repo}: ${why}`;
     return { ...rest, ending: { kind: 'failed', retryable: false, reason } };
   }
-  const summary = `no test map the survey proposed agrees with a run of ${repo}: ${why} (ADR 0298)`;
+  const summary = `no test map the survey proposed agrees with a run of ${repo}: ${why}`;
   return { ...rest, ending: blocked('environment', summary).ending };
 };
 
@@ -171,7 +171,7 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
       if (changed.paths.length > 0) {
         const reason = [
           `the test map of ${repo} is stale: its derivedFrom.globs match ${listOf(named)};`,
-          `update ${TEST_MAP_PATH} in this change (ADR 0274, ADR 0282)`,
+          `update ${TEST_MAP_PATH} in this change`,
         ].join(' ');
         return { end: { ending: { kind: 'failed', retryable: false, reason } } };
       }
