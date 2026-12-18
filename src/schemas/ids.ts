@@ -18,6 +18,16 @@ export const PathSafeId = z
     'Must be 1 to 64 lower-case letters, digits, ".", "_" or "-", start and end with a letter or digit, and not be a Windows device name',
   );
 
+// Passed to `claude --model`, which on Windows runs through a shell: no spaces, quotes or
+// operators, and no leading dash that could read as an option. Here and not in models.ts, which
+// imports the schemas that import the command line module.
+export const ModelId = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9._:-]{0,127}(?:\[1m\])?$/,
+    'Must be a model id or family such as "claude-sonnet-5-5" or "sonnet"',
+  );
+
 /** `owner/name` of a GitHub repository; neither part may be `.`, `..` or start with `-`. */
 export const Repo = z
   .string()

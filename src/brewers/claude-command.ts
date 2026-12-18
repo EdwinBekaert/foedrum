@@ -2,7 +2,8 @@
 // the line stays short enough for the Job Object helper. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
-import { type ClaudeEffort, ModelId } from '../schemas/models.ts';
+import { ModelId } from '../schemas/ids.ts';
+import type { ClaudeEffort } from '../schemas/models.ts';
 import { parseRule } from '../schemas/primitives.ts';
 
 /** A session the attempt starts with the id the runner chose, or one it resumes. */

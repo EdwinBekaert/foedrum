@@ -7,9 +7,9 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { checkedInput, parseJsonc } from '../../src/formats/jsonc.ts';
+import { ModelId } from '../../src/schemas/ids.ts';
 import {
   DEFAULT_AGENT,
-  ModelId,
   ModelsConfig,
   type TastedEntry,
   tastedKey,
