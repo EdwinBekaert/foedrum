@@ -167,7 +167,7 @@ function describeSource(source: InputSource): string {
     case 'older-tests':
       return `the older test files of ${source.repo} at commit ${source.base}, which the ${source.reaches === 'map' ? 'code map' : 'plan entry'} reaches`;
     case 'learnings':
-      return 'what every batch in the store handed over, took and was taught';
+      return 'what the batches of the store since its last answered list handed over, took and were taught, the newest lines that fit';
     case 'orders':
       return "the Brewery's other orders of this repository, older ones first: each issue as it passed the sanitize check, its lane and its pull request";
     case 'open-pull-requests':

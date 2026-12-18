@@ -63,7 +63,7 @@ import type { PromptInput } from './prompt.ts';
 
 /** What a rebuild of a finished attempt reads from the state as it stood when that attempt started. */
 interface Rebuilding {
-  /** When the attempt started, ms since the epoch: the learnings are cut there. */
+  /** When the attempt started, ms since the epoch: the learnings hold only what finished by then, and the lists answered by then. */
   startedAt: number;
   /** The highest comment id per issue it heard, by `heardKey`. */
   until: ReadonlyMap<string, number>;
@@ -300,8 +300,8 @@ export function createInputsFor(
       earlierSections,
       testLine,
       testChanged,
-      // Only a brewer that asks for it reads every batch's model text and the Brewery's
-      // rules a curation is about.
+      // Only a brewer that asks for it reads the model text of the batches since the last
+      // answered list, within a budget, and the Brewery's rules a curation is about.
       found.brewer.inputs.some(({ from }) => from === 'learnings')
         ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
         : undefined,

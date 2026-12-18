@@ -80,12 +80,14 @@ describe('claimed, a survivor whose edit cannot be applied again', () => {
 });
 
 describe('claimed, a refused named file', () => {
-  it('says the commit it was looked for at is the one Brett tested, not the round’s', async () => {
+  it('refuses a file neither Brett’s commit nor the round’s holds, without calling the commit Brett’s alone', async () => {
     const { end } = claimsOver({ runner: gaugerAnswering([claim('test/unit/missing.test.ts')]) });
+    const why = whyOf(await end());
     assert.match(
-      whyOf(await end()),
-      /not in the attempt's commit \(the commit is the one Brett tested, not this round's\)$/,
+      why,
+      /^"test\/unit\/missing\.test\.ts" cannot be run: not in the attempt's commit/,
     );
+    assert.doesNotMatch(why, /Brett tested/);
   });
 
   it('adds no such words to a file that is usable', async () => {
