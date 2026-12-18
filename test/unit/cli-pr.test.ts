@@ -231,7 +231,7 @@ describe('foedrum pr: claim a pull request and order it', () => {
     const before = lastId();
     const problems = [
       'models.jsonc: not valid JSON',
-      'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
+      'foedrum.jsonc: list the GitHub users who may order work under "users"',
     ];
     assert.deepStrictEqual(await run(['pr', 'web#7'], { setupProblems: async () => problems }), {
       exitCode: 1,

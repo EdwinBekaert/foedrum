@@ -730,7 +730,7 @@ describe('claudeBrewerRunner', () => {
           kind: 'failed',
           retryable: true,
           reason:
-            "the attempt's commits hold what looks like a secret, or what the scan cannot read (ADR 0187): commit 0123456789ab, GitHub token in test/keys.test.ts",
+            "the attempt's commits hold what looks like a secret, or what the scan cannot read: commit 0123456789ab, GitHub token in test/keys.test.ts",
           secrets: true,
         });
       });

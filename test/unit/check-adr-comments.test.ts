@@ -1,6 +1,8 @@
 // scripts/check-adr-comments.ts without a process: the files' paths and texts are injected. A
-// comment that names an ADR is refused, in each kind of file the guard reads; a string, a regular
-// expression or a Markdown file that names one passes.
+// comment that names an ADR is refused, in each kind of file the guard reads (adrCommentLines reads
+// comments only). run refuses more: a string, a template or a regular expression of src/ that names
+// one, and any line of a defaults/ file, Markdown included. A string of scripts/ or test/ and a
+// Markdown file elsewhere pass.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -325,14 +327,88 @@ describe('node scripts/check-adr-comments.ts', () => {
     );
   });
 
-  it('exits 0 and prints nothing for a string literal that names an ADR', () => {
+  it('exits 0 and prints nothing for a test title that names an ADR in test/', () => {
+    assert.deepEqual(
+      runWith({ 'test/unit/a.test.ts': lines("it('a record (ADR 1455)', () => {});") }),
+      { code: 0, out: '' },
+    );
+  });
+
+  it('exits 0 and prints nothing for a string that names an ADR in scripts/', () => {
+    assert.deepEqual(runWith({ 'scripts/a.ts': lines("export const a = 'see ADR 1893';") }), {
+      code: 0,
+      out: '',
+    });
+  });
+
+  it('exits 1 naming a string of src/ and a line of a Markdown file of defaults/ that name an ADR, and says to give the why in plain words', () => {
+    const { code, out } = runWith({
+      'src/a.ts': lines('const a = 1;', "export const text = 'see ADR 1893';"),
+      'defaults/brewers/b.md': lines('# A brewer', 'Never raise it again (ADR 1893).'),
+    });
+    assert.equal(code, 1);
+    const printed = out.split('\n').filter((line) => line !== '');
+    assert.deepEqual(printed.map((line) => line.slice(0, line.indexOf(': '))).sort(), [
+      'defaults/brewers/b.md:2',
+      'src/a.ts:2',
+    ]);
+    for (const line of printed) assert.match(line, /plain words/, line);
+  });
+
+  it('exits 1 for a double-quoted string, a template and a regular expression of src/ that name an ADR, each on its own line', () => {
+    const { code, out } = runWith({
+      'src/a.ts': lines(
+        'const a = 1;',
+        'const b = "the rule of ADR 1893";',
+        'const c = `ADR 1893 for ${a}`;',
+        'const d = /ADR 1893/.test(text);',
+        'const e = 2;',
+      ),
+    });
+    assert.equal(code, 1);
+    const named = out
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => line.slice(0, line.indexOf(': ')))
+      .sort();
+    assert.deepEqual(named, ['src/a.ts:2', 'src/a.ts:3', 'src/a.ts:4']);
+  });
+
+  it('exits 1 for a string value of a .jsonc file of defaults/ that names an ADR', () => {
+    const { code, out } = runWith({
+      'defaults/a.jsonc': lines('// Says why.', '{ "note": "see ADR 1893" }'),
+    });
+    assert.equal(code, 1);
+    assert.match(out, /^defaults\/a\.jsonc:2: [^\n]*plain words[^\n]*\n$/);
+  });
+
+  it('exits 1 for each line of a Markdown file of defaults/ that names an ADR, whatever the line starts with', () => {
+    const { code, out } = runWith({
+      'defaults/lenses/diff/a.md': lines(
+        '// ADR 1893 owns this.',
+        'Fine.',
+        '# ADR 1893',
+        '* ADR-1893',
+      ),
+    });
+    assert.equal(code, 1);
+    const named = out
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => line.slice(0, line.indexOf(': ')));
+    assert.deepEqual(named, [
+      'defaults/lenses/diff/a.md:1',
+      'defaults/lenses/diff/a.md:3',
+      'defaults/lenses/diff/a.md:4',
+    ]);
+  });
+
+  it('exits 0 and prints nothing for a string of src/ and a Markdown file of defaults/ that name no ADR', () => {
     assert.deepEqual(
       runWith({
-        'src/a.ts': lines(
-          "export const a = 'see ADR 1893';",
-          "it('a record (ADR 1455)', () => {});",
-        ),
-        'defaults/a.jsonc': lines('{ "note": "see ADR 1893" }'),
+        'src/a.ts': lines("export const a = 'say why in plain words';", 'const n = 12;'),
+        'defaults/brewers/b.md': lines('# A brewer', 'Never raise it again, since it was said.'),
+        'defaults/a.jsonc': lines('{ "note": "a number like 1893 is no record" }'),
       }),
       { code: 0, out: '' },
     );

@@ -253,7 +253,23 @@ describe('foedrum status of a batch on tap, by how its pull requests ended', () 
     const batch: Batch = { ...onTap([]), approval };
     assert.deepStrictEqual(describeLane(batch, '7'), {
       lane: 'on tap',
-      detail: 'plan approved by ada via terminal',
+      detail: 'plan approved',
+    });
+  });
+
+  it('names the agent only in what a plan signed off with --as says: no person and no surface', () => {
+    const approval = {
+      stepId: 'plan',
+      attempt: 1,
+      plan: 'a'.repeat(64),
+      by: 'ada as foedrum-consultant',
+      via: 'terminal',
+      at: '2026-11-06T10:00:00.000Z',
+    } as const;
+    const batch: Batch = { ...onTap([]), approval };
+    assert.deepStrictEqual(describeLane(batch, '7'), {
+      lane: 'on tap',
+      detail: 'plan approved by foedrum-consultant',
     });
   });
 
@@ -303,7 +319,28 @@ describe('foedrum status shows a time as a person reads it (ADR 0386)', () => {
     });
     const state: State = { ...emptyState, batches: new Map([[stopped.id, stopped]]) };
     const { detail } = describeState(state, stopped);
-    assert.ok(detail.endsWith('via terminal (foedrum stuck)'), detail);
+    assert.ok(detail.endsWith('stopped at plan (foedrum stuck)'), detail);
     assert.ok(!detail.includes('reminder') && !detail.includes('.517Z'), detail);
+  });
+
+  it('foedrum status names the agent only in a stopped batch typed with --as', () => {
+    const stopped = batch({
+      kind: 'stuck',
+      reason: {
+        kind: 'stopped',
+        stepId: 'plan',
+        by: 'ann as foedrum-consultant',
+        via: 'terminal',
+        why: 'lunch',
+      },
+      options: ['retry', 'cancel'],
+      remindAt: '2026-11-14T09:05:42.517Z',
+    });
+    const state: State = { ...emptyState, batches: new Map([[stopped.id, stopped]]) };
+    const { detail } = describeState(state, stopped);
+    assert.ok(
+      detail.endsWith('stopped at plan by foedrum-consultant: lunch (foedrum stuck)'),
+      detail,
+    );
   });
 });

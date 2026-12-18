@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import { commandLines } from '../../src/cli/serve-lines.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import {
   type EvaluateDeps,
@@ -21,6 +22,7 @@ import { orderKey } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeIssuesOptions, fakeIssues } from '../helpers/fake-evaluation-issues.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { ACCEPTANCE, CORRECTNESS } from '../helpers/text-comparison.ts';
@@ -332,6 +334,36 @@ describe('evaluating the text of a mixed change', () => {
     // Only the new issue is ranked: the original is not moved.
     assert.equal(placeOf(log, 12), undefined);
     assert.equal(log.state().ranks.size, 1);
+  });
+
+  it('gives the rank a serve line that says why in plain words: the text of the order to evaluate, with no ADR number', async () => {
+    const { deps, log } = harness();
+    await evaluateText(deps, input(false));
+    const rank = log.state().ranks.get(orderKey({ issue: 31 }));
+    assert.ok(rank !== undefined, 'the new issue was not ranked');
+    const event = eventBuilders['order.ranked']({
+      order: rank.order,
+      place: rank.place,
+      by: rank.by,
+      via: rank.via,
+      ...(rank.why === undefined ? {} : { why: rank.why }),
+    });
+    assert.deepEqual(commandLines(log.state(), [event]), [
+      '#31 ranked first: the text of order #12 to evaluate',
+    ]);
+  });
+
+  it('opens an issue whose first sentence names the order and no ADR number', async () => {
+    const { deps, opened } = harness();
+    await evaluateText(deps, input(false));
+    const body = opened[0]?.body ?? '';
+    assert.ok(
+      body.startsWith(
+        'The batch of order #12 changed text a model reads and also code. Foedrum took',
+      ),
+      body,
+    );
+    assert.doesNotMatch(body, /\bADRs?[ -]?\d{3,4}/);
   });
 
   it('marks the original as blocked by the new issue when the order waits', async () => {

@@ -285,7 +285,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     assert.equal(loaded.valid, false);
     const problems = loaded.valid ? [] : loaded.problems;
     const line = (path: string, step: string, brewer: string, field: string) =>
-      `${path}: step "${step}" of the brewer "${brewer}" names no "${field}": every brewer step names its model level and its effort (ADR 0397)`;
+      `${path}: step "${step}" of the brewer "${brewer}" names no "${field}": every brewer step names its model level and its effort`;
     for (const expected of [
       line('recipes/stout.jsonc', 'brew', 'cellarman', 'model'),
       line('recipes/porter.jsonc', 'one', 'taster', 'effort'),

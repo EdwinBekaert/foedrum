@@ -149,7 +149,7 @@ describe('surveyNeedsNoRun: whether the latest survey left a map no run need jud
   });
 });
 
-describe('agreed: a survey check that disagrees with the map the survey proposed (ADR 0298)', () => {
+describe('agreed: a survey check that disagrees with the map the survey proposed', () => {
   const ref = { batchId, stepId: 'check', attempt: 1 };
   const survey = { of: 'survey', maxRounds: 2 };
   const back: ScheduleRoute = { from: 'check', why: 'failed' };
@@ -182,8 +182,7 @@ describe('agreed: a survey check that disagrees with the map the survey proposed
       ending: {
         kind: 'failed',
         retryable: false,
-        reason:
-          'the test map the survey proposed disagrees with a run of acme/api: the run is red (ADR 0298)',
+        reason: 'the test map the survey proposed disagrees with a run of acme/api: the run is red',
       },
     });
   });
@@ -195,7 +194,7 @@ describe('agreed: a survey check that disagrees with the map the survey proposed
         kind: 'failed',
         retryable: false,
         reason:
-          'the test map the survey proposed disagrees with a run of acme/api: a/A.csproj (added) (ADR 0298)',
+          'the test map the survey proposed disagrees with a run of acme/api: a/A.csproj (added)',
       },
     });
   });
@@ -235,8 +234,7 @@ describe('agreed: a survey check that disagrees with the map the survey proposed
       ending: {
         kind: 'blocked',
         blockerKind: 'environment',
-        summary:
-          'no test map the survey proposed agrees with a run of acme/api: the run is red (ADR 0298)',
+        summary: 'no test map the survey proposed agrees with a run of acme/api: the run is red',
       },
     });
   });
@@ -248,7 +246,7 @@ describe('agreed: a survey check that disagrees with the map the survey proposed
         kind: 'blocked',
         blockerKind: 'environment',
         summary:
-          'no test map the survey proposed agrees with a run of acme/api: a/A.csproj (added) (ADR 0298)',
+          'no test map the survey proposed agrees with a run of acme/api: a/A.csproj (added)',
       },
     });
   });
@@ -406,7 +404,7 @@ describe('createStaleMap: the test map before a run, by its manifests (ADR 0282)
           reason:
             'the test map of acme/api is stale: its derivedFrom.globs match ' +
             'svc/Billing.csproj (added), old/Old.csproj (removed); ' +
-            'update .foedrum/test-map.jsonc in this change (ADR 0274, ADR 0282)',
+            'update .foedrum/test-map.jsonc in this change',
         },
       },
     });

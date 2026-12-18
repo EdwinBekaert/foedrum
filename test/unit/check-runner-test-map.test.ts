@@ -254,7 +254,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
     assert.match(summary, /no test report at svc\/test\/\*\/TestResults/);
     assert.match(
       summary,
-      /make "checks"\."test" of acme\/api in foedrum\.jsonc, now "npm test", also run its tests, whatever the tests before them give/,
+      /make "checks"\."test" of acme\/api in foedrum\.jsonc, now "npm test", also run its tests, whatever the tests before them give\. The test check's output ended: /,
     );
     // The check's recorded output tail.
     assert.ok(summary.includes(compileError), summary);
@@ -658,7 +658,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       reason:
         'the test map of acme/api is stale: its derivedFrom.globs match ' +
         'svc/test/Billing.Tests/Billing.Tests.csproj (added), old/Old.csproj (removed); ' +
-        'update .foedrum/test-map.jsonc in this change (ADR 0274, ADR 0282)',
+        'update .foedrum/test-map.jsonc in this change',
     });
     // Before the run: no check ran.
     assert.equal(end.readings, undefined);

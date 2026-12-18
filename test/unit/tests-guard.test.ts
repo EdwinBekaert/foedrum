@@ -1072,7 +1072,7 @@ describe('guardTests: regression tests', () => {
       kind: 'blocked',
       blockerKind: 'environment',
       summary:
-        'the guard testsUnchanged finds no test map of acme/api where the batch started or at the tip of step gauge (ADR 0297)',
+        'the guard testsUnchanged finds no test map of acme/api where the batch started or at the tip of step gauge',
     });
   });
 
@@ -1152,7 +1152,7 @@ describe('guardTests on an attempt blocked on its findings (ADR 1798d)', () => {
       kind: 'failed',
       retryable: true,
       reason:
-        "the guard testsUnchanged: the attempt changed a test file the batch's base holds, test/older.test.mjs: a test that must change goes back to the Gauger as a finding (ADR 0358)",
+        "the guard testsUnchanged: the attempt changed a test file the batch's base holds, test/older.test.mjs: a test that must change goes back to the Gauger as a finding",
     });
   });
 
@@ -1197,7 +1197,7 @@ describe('guardTests on the test files the base holds (ADR 0358)', () => {
       kind: 'failed',
       retryable: true,
       reason:
-        "the guard testsUnchanged: the attempt changed a test file the batch's base holds, test/older.test.mjs: a test that must change goes back to the Gauger as a finding (ADR 0358)",
+        "the guard testsUnchanged: the attempt changed a test file the batch's base holds, test/older.test.mjs: a test that must change goes back to the Gauger as a finding",
     });
     const asked = calls.map(({ args }) => args.join(' '));
     // Its own change, from where it started to its branch, in the clone.
@@ -1215,7 +1215,7 @@ describe('guardTests on the test files the base holds (ADR 0358)', () => {
     const end = await runner.start({ ref, limits: defaultLimits }).ended;
     assert.equal(
       end.ending.kind === 'failed' && end.ending.reason,
-      "the guard testsUnchanged: the attempt changed 2 test files the batch's base holds, test/older.test.mjs (and 1 more): a test that must change goes back to the Gauger as a finding (ADR 0358)",
+      "the guard testsUnchanged: the attempt changed 2 test files the batch's base holds, test/older.test.mjs (and 1 more): a test that must change goes back to the Gauger as a finding",
     );
   });
 

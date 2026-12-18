@@ -427,9 +427,7 @@ describe('createMappedProof: what a red proof is refused before its run (ADR 027
       end.ending,
       blockedOn(
         'environment',
-        needs(
-          'commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe (ADR 0297)',
-        ),
+        needs('commit .foedrum/test-map.jsonc to acme/api, or add a survey step to the recipe'),
       ),
     );
     assert.deepEqual(order, []);
@@ -444,9 +442,7 @@ describe('createMappedProof: what a red proof is refused before its run (ADR 027
       end.ending,
       blockedOn(
         'environment',
-        needs(
-          'the Brewery keeps it and has none, so add test-maps/acme/api.jsonc to the Brewery (ADR 0297)',
-        ),
+        needs('the Brewery keeps it and has none, so add test-maps/acme/api.jsonc to the Brewery'),
       ),
     );
   });
@@ -527,7 +523,7 @@ describe('createMappedProof: what a red proof is refused before its run (ADR 027
       end.ending,
       blockedOn(
         'environment',
-        'module "billing" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map (ADR 0274)',
+        'module "billing" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map',
       ),
     );
     assert.deepEqual(ran(order), []);
@@ -784,7 +780,7 @@ describe("createMappedProof: each module's reports after the run (ADR 0274)", ()
       end.ending,
       blockedOn(
         'environment',
-        'the test report pattern web.tap of module "web" names a folder, web.tap: name the report file in the test map, such as web.tap/<file>.tap (ADR 0274)',
+        'the test report pattern web.tap of module "web" names a folder, web.tap: name the report file in the test map, such as web.tap/<file>.tap',
       ),
     );
   });
@@ -884,7 +880,7 @@ describe('createMappedProof: the kinds of tests the test check does not run (ADR
       end.ending,
       blockedOn(
         'environment',
-        'checks.kinds of foedrum.jsonc gives a command to the test kind "fast", which no module of the test map lists (ADR 0430)',
+        'checks.kinds of foedrum.jsonc gives a command to the test kind "fast", which no module of the test map lists',
       ),
     );
     assert.deepEqual(ran(order), []);
