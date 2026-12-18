@@ -648,7 +648,7 @@ export const openSqliteEventStore = (
       ),
 
     // The log is read and parsed before the write lock is taken; inside it only the events added
-    // meanwhile are, so a command typed during an archive does not wait on the whole log (ADR 1750).
+    // meanwhile are, so a command typed during an archive does not wait on the whole log.
     forget: (batchIds) => {
       const gone = new Set<string>(batchIds);
       const doomed: number[] = [];

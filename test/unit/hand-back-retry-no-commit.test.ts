@@ -1,4 +1,4 @@
-// A retry that follows a guard hand-over may end done with no commit, whichever brewer it is (ADR 1683):
+// A retry that follows a guard hand-over may end done with no commit, whichever brewer it is:
 // the Gauger's round in between committed the lines it keeps, so it has nothing left to change. Each
 // condition of the hand-back rejects on its own. The limits are the plan's real ones on the default
 // deep-brew recipe.

@@ -1,4 +1,4 @@
-// What the mark of a rule's proof leaves out or picks when the store is not tidy (ADR 1192h): the
+// What the mark of a rule's proof leaves out or picks when the store is not tidy: the
 // proof that ended last, not the one numbered last; a proof whose source the store no longer
 // holds; a proof that recorded no digests.
 

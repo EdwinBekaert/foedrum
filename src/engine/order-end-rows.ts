@@ -3,13 +3,13 @@
 
 import type { OrderEnd, SubOrderRow } from './order-end.ts';
 
-/** The sub-orders among `rows` a person dropped (ADR 1570). */
+/** The sub-orders among `rows` a person dropped. */
 export const droppedOf = (rows: readonly SubOrderRow[]): number[] =>
   rows.filter(({ state }) => state === 'dropped').map(({ subOrder }) => subOrder);
 
 /**
  * The end of an order with `rows`, or undefined for one with none. Done needs every pull request
- * merged, or its sub-order dropped (ADR 1570), and no release: a release a sub-order waited for is
+ * merged, or its sub-order dropped, and no release: a release a sub-order waited for is
  * behind its merge already.
  */
 export const orderEnd = (rows: readonly SubOrderRow[]): OrderEnd | undefined => {

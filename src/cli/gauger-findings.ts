@@ -1,6 +1,6 @@
 // Which of a findings stop's open findings are about a test file the batch's Gauger committed, read
 // in the repository's clone as the red proof reads them, so `foedrum answer` marks the fixes the
-// Gauger takes before the engine, which runs no git, sends them there (ADR 0506).
+// Gauger takes before the engine, which runs no git, sends them there.
 
 import { redTestFiles } from '../checks/red-tests.ts';
 import { firstWorktree, spanOf, stepCommits } from '../checks/step-commits.ts';

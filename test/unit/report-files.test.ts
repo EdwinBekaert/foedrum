@@ -1,4 +1,4 @@
-// The test report files of the real file system (ADR 0078): cleared through the platform's
+// The test report files of the real file system: cleared through the platform's
 // removal, only inside the worktree, before the test check runs.
 
 import assert from 'node:assert/strict';

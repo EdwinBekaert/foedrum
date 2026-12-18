@@ -1,4 +1,4 @@
-// Whether a line ran in the V8 coverage of one test file's process (ADR 0303): runsLine reads a
+// Whether a line ran in the V8 coverage of one test file's process: runsLine reads a
 // source's lines against the ranges V8 reports, in UTF-16 offsets. Pure: no file, no process.
 
 import assert from 'node:assert/strict';

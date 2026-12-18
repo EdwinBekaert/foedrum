@@ -1,4 +1,4 @@
-// The tasting comparison of a measuring step on the real machine (ADR 1770): the commands it builds
+// The tasting comparison of a measuring step on the real machine: the commands it builds
 // for the script of the checkout, the files of the old text it writes, the records it reads back and
 // the scratch it removes. No process starts: exec and git are fakes that record the calls.
 

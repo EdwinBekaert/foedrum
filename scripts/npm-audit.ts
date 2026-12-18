@@ -1,5 +1,5 @@
-// `npm run audit:advisories`: npm audit --omit=dev against the advisory endpoint, once per CI run
-// (ADR 0119). npm-audit/core.ts reads npm's JSON and decides; this shell runs npm and waits before
+// `npm run audit:advisories`: npm audit --omit=dev against the advisory endpoint, once per CI run.
+// npm-audit/core.ts reads npm's JSON and decides; this shell runs npm and waits before
 // the one retry a failing endpoint gets. It exits 0 only on a clean report.
 
 import { setTimeout as delay } from 'node:timers/promises';

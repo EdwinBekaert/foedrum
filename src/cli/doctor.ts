@@ -219,8 +219,8 @@ export interface Diagnosis {
 
 // package.json's engines.
 const MIN_NODE = [24, 15] as const;
-// `git merge-tree --write-tree`, which the base check of open pull requests runs, came in 2.38.0
-// (ADR 0200); GIT_CONFIG_COUNT, which a brewer's forced configuration rests on, in 2.31.0.
+// `git merge-tree --write-tree`, which the base check of open pull requests runs, came in 2.38.0;
+// GIT_CONFIG_COUNT, which a brewer's forced configuration rests on, in 2.31.0.
 const MIN_GIT = [2, 38, 0] as const;
 const GIT_INSTALL = 'install git 2.38.0 or later, https://git-scm.com/downloads';
 // gh keeps its login in the OS keyring by default from 2.26.0, and from 2.97.0 prints an answer
@@ -562,7 +562,7 @@ const configProblems = ({ config, configUnreadable }: DoctorFacts): Problem[] =>
   return [{ required: true, what: 'foedrum.jsonc is not valid', fix }];
 };
 
-/** Above this many tokens (estimated), a brewer's prompt gets a notice (ADR 0141). */
+/** Above this many tokens (estimated), a brewer's prompt gets a notice. */
 export const COSTLY_PROMPT_TOKENS = 8_000;
 /** The estimate's bytes per token, with no tokenizer: only the order of magnitude matters. */
 const BYTES_PER_TOKEN = 4;
@@ -752,7 +752,7 @@ const recipesOf = ({
     const lines = read?.valid
       ? testLinesOf(read.value, loaded.testFirst, platform)
       : { problems: [], notices: [] };
-    // No built-in timer opens the learning issue, nor so the rack issue after it: an entry does (ADR 1893).
+    // No built-in timer opens the learning issue, nor so the rack issue after it: an entry does.
     const unscheduled: Problem[] =
       read?.valid &&
       loaded.recipes.find('repitch') !== undefined &&
@@ -984,7 +984,7 @@ const denylistLine = (denylist: DenylistFact): string => {
 
 /**
  * The agent every brewer step runs on, then the agent of the last run the event log holds, which
- * can differ right after a switch; it never shows claude's login (ADR 1671d).
+ * can differ right after a switch; it never shows claude's login.
  */
 const agentLine = (agent: string, lastRun: string | undefined): string =>
   `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)${

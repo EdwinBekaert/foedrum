@@ -1,4 +1,4 @@
-// The stop of a recipe choice takes no note (ADR 1679), so its lines show none and a refused note
+// The stop of a recipe choice takes no note, so its lines show none and a refused note
 // names the line to type; and a note nobody took reaches no later attempt. Through decide, the
 // stop's text and the fold; no process starts.
 

@@ -110,7 +110,7 @@ export function survivorRoundOf(
   return { from: found.id, repo, commit, survivors, deadlineAt: attempt.deadlineAt };
 }
 
-/** A survivor of an earlier Brett attempt, with the test file a round answered it with (ADR 1810). */
+/** A survivor of an earlier Brett attempt, with the test file a round answered it with. */
 export interface AnsweredSurvivor {
   file: string;
   line: number;

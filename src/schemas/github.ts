@@ -1,5 +1,5 @@
 // What Foedrum reads of GitHub's answers: only the fields it uses, checked, since they come from
-// outside the process (ADR 0052). Unknown fields are ignored; GitHub adds them freely.
+// outside the process. Unknown fields are ignored; GitHub adds them freely.
 
 import { CommitSha } from './store.ts';
 import { z } from './zod.ts';

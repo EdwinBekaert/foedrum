@@ -245,11 +245,8 @@ describe('the nipper, the default brewer of nip (#1877)', () => {
     for (const tool of ['Read', 'Edit', 'Write', 'Grep', 'Glob']) {
       assert.ok(allowed.includes(tool), `${tool} is not allowed: ${allowed.join(', ')}`);
     }
-    // Claude Code names the tool that starts a subagent Agent, and Task before it.
-    assert.ok(
-      allowed.some((tool) => tool === 'Agent' || tool === 'Task'),
-      allowed.join(', '),
-    );
+    // Claude Code's init event reports the subagent tool as Task, and the start check compares names exactly.
+    assert.ok(allowed.includes('Task'), allowed.join(', '));
     assert.ok(!allowed.some((tool) => tool.startsWith('Bash')), allowed.join(', '));
   });
 
@@ -319,7 +316,7 @@ describe('nip in the docs and the decision record (#1877)', () => {
     assert.match(text, /^# 1877\. /m);
     assert.match(text, /^Date: .* · Status: /m);
     assert.match(text, /nipper/);
-    // ADR 1876 left the name free; a Brewery's own recipes/nip.jsonc still shadows the default.
+    // The name is free; a Brewery's own recipes/nip.jsonc still shadows the default.
     assert.match(text, /recipes\/nip\.jsonc/);
     const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
     const linked = [...status.matchAll(/\]\((\d{4}-[^)]+\.md)\)/g)].map((match) => match[1] ?? '');

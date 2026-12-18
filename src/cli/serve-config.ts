@@ -158,7 +158,7 @@ export interface ServeSetup {
   /** The state branch's worktree: `<workRoot>/state`. */
   stateWorktree: string;
   repositories: readonly ServeRepository[];
-  /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc (ADR 1597). */
+  /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc. */
   agent: string;
   /** That agent as models.jsonc defines it, read once here: a restart is the switch. */
   models: Agent;
@@ -167,7 +167,7 @@ export interface ServeSetup {
   defaultRecipe: string;
   brewers: StepBrewers;
   /**
-   * The sanitizer brewer that cleans the text of a claimed issue (ADR 1729): the Brewery's own file
+   * The sanitizer brewer that cleans the text of a claimed issue: the Brewery's own file
    * or Foedrum's default, which no recipe names; absent when the Brewery's files hold none.
    */
   sanitizer?: Pick<ShelvedBrewer, 'brewer' | 'instructions'>;

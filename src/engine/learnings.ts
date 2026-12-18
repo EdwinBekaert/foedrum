@@ -1,7 +1,7 @@
 // The `learnings` input of a brewer that proposes what the Brewery learns: the batches of the store
 // since its last answered list, within a budget of characters, as the engine counts them and the
-// model text they quoted, built from the fold with no model (ADR 1925). Every value a model wrote
-// stays on its own line, so none can forge a line of ours.
+// model text they quoted, built from the fold with no model. Every value a model wrote stays on its
+// own line, so none can forge a line of ours.
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
@@ -30,7 +30,7 @@ const listOrNone = (items: readonly (string | number)[]): string =>
 
 /**
  * The lines of what an attempt of `batch` took and handed over, by step and then attempt number. A
- * prove attempt has none: what it hands over proves a rule and teaches no later list (ADR 1192e).
+ * prove attempt has none: what it hands over proves a rule and teaches no later list.
  * Only the attempts that finished by `until` (ms since the epoch) have one.
  */
 const attemptLines = (batch: Batch, until: number): string[] =>
@@ -97,8 +97,8 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
 
 /**
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
- * attempt of that step, so a model cannot cite what never ran (ADR 0908e), and the attempt is no
- * prove attempt (ADR 1192e).
+ * attempt of that step, so a model cannot cite what never ran, and the attempt is no
+ * prove attempt.
  */
 export const recordedSources = (state: State, proposals: readonly Proposed[]): Proposed[] =>
   proposals.map((proposal) =>
@@ -126,7 +126,7 @@ export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list'
 };
 
 /**
- * What `state` records for the check of a list's proposals (ADR 0908e): its batches in the store's
+ * What `state` records for the check of a list's proposals: its batches in the store's
  * order, those with a sign on them, and each proposal an answered list offered and left out.
  */
 export const lessonFactsOf = (state: State): LessonFacts => {
@@ -180,8 +180,8 @@ const omittedNote = (count: number): string =>
  * The learnings of the batches of `state` since its last answered list, with the rules
  * `rulesAtBase` the base already holds; the attempts' lines are those of the attempts that finished
  * by `until` (ms since the epoch), all of them without it. The signs and lists a person left count
- * as `state` holds them (ADR 1797a). The text holds at most `budget` characters: the newest lines
- * that fit, after a line that counts the older ones left out; the rules and the header stay.
+ * as `state` holds them. The text holds at most `budget` characters: the newest lines that fit,
+ * after a line that counts the older ones left out; the rules and the header stay.
  */
 export const learningsInput = (
   state: State,

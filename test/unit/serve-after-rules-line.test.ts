@@ -1,4 +1,4 @@
-// What `foedrum serve` says at its start of a repository's afterRules on native Windows (ADR 1190f):
+// What `foedrum serve` says at its start of a repository's afterRules on native Windows:
 // it runs where its setup runs, without an OS sandbox there.
 
 import assert from 'node:assert/strict';

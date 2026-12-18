@@ -1,4 +1,4 @@
-// The counts a driver records in its holder file while it runs (#1758, amends ADR 1399): `concurrency`
+// The counts a driver records in its holder file while it runs (#1758): `concurrency`
 // beside `checkConcurrency`, written when the lock is taken and again at each change of foedrum.jsonc
 // serve follows, so `foedrum status` names the counts serve runs with now. Two locks in one process
 // stand for two Foedrum processes, as in driver-lock-check-concurrency.test.ts.

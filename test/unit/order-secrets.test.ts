@@ -1,4 +1,4 @@
-// The secret scan of a claimed issue (ADR 0359, ADR 0368): the parts its brewers read, a scan of each
+// The secret scan of a claimed issue: the parts its brewers read, a scan of each
 // part not yet checked at its last change, and the record of what passed per target issue. Pure: plain
 // data, a fake `commits` and a fake reader; no git, no GitHub.
 

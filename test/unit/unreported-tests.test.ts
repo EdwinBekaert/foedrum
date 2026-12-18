@@ -1,4 +1,4 @@
-// The tests a Gauger named that a test run's reports hold under no name (ADR 0342): which run's
+// The tests a Gauger named that a test run's reports hold under no name: which run's
 // word counts, and the line that says it.
 
 import assert from 'node:assert/strict';

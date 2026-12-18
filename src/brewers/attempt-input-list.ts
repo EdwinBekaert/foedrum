@@ -146,7 +146,7 @@ export function createInputsFor(
    * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
    * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
    * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
-   * started, and the list ends with the change and the earlier findings (ADR 1797b).
+   * started, and the list ends with the change and the earlier findings.
    */
   const inputsFor = async (
     batch: Batch,
@@ -275,8 +275,8 @@ export function createInputsFor(
       earlierSections,
       testLine,
       testChanged,
-      // Only a brewer that asks for it reads every batch's model text (ADR 0908d) and the Brewery's
-      // rules a curation is about (ADR 1189).
+      // Only a brewer that asks for it reads every batch's model text and the Brewery's
+      // rules a curation is about.
       found.brewer.inputs.some(({ from }) => from === 'learnings')
         ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
         : undefined,
@@ -285,7 +285,7 @@ export function createInputsFor(
       lists?.pulls,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
-    // its diff/ lens, so it gets no change (ADR 0625b).
+    // its diff/ lens, so it gets no change.
     const diffLens =
       stepLenses[0]?.startsWith('diff/') === true && found.brewer.output.schema !== STOCKTAKING;
     const inputs: PromptInput[] = [];

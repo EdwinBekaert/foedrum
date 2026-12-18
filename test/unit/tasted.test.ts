@@ -1,6 +1,6 @@
 // models.jsonc's tasted list: the latest Flight of each brewer, recipe, level and effort, in each
-// agent's block, which a Brewery's list merges over Foedrum's by that combination (ADR 0416, ADR
-// 1597). Pure: the schema and serveSetup over the files' text.
+// agent's block, which a Brewery's list merges over Foedrum's by that combination.
+// Pure: the schema and serveSetup over the files' text.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

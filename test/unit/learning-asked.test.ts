@@ -1,6 +1,6 @@
 // Whether the learning batch of a Brewery issue has asked its list: the batch brews the repitch
 // recipe and is Stuck with the question of its cropper step, which is what lets serve open the rack
-// issue (ADR 0387). Over a folded state built from batches: no store, no process.
+// issue. Over a folded state built from batches: no store, no process.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

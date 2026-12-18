@@ -1,4 +1,4 @@
-// The limits of withoutAfterFinally (ADR 1696): its work grows with the file's size, and a path is
+// The limits of withoutAfterFinally: its work grows with the file's size, and a path is
 // looked up in the case the file system holds it.
 
 import assert from 'node:assert/strict';
@@ -30,7 +30,7 @@ const explains = (source: string, line = FINALLY): boolean => {
 
 /**
  * `explains` of a large `source`, with the CPU time it used: which a loaded machine leaves alone
- * (ADR 0070). A linear scan takes tens of ms; a quadratic one minutes. The timeout of each test
+ * A linear scan takes tens of ms; a quadratic one minutes. The timeout of each test
  * only ends a hang.
  */
 const scanned = (source: string): { explained: boolean; used: number } => {

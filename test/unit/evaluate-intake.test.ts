@@ -1,4 +1,4 @@
-// The intake and the evaluation issue of a mixed change (ADR 1896): once `evaluateText` has ranked
+// The intake and the evaluation issue of a mixed change: once `evaluateText` has ranked
 // the issue it opened, the intake's own queue claims it before any older waiting issue, and an
 // original that GitHub lists as blocked by it is held by the intake until it is closed. The real
 // command log and intake over a fake tracker and a fake GitHub, no network.

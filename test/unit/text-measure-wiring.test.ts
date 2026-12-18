@@ -1,4 +1,4 @@
-// What joins the measuring of a change to text a model reads to the engine (ADR 1770): the
+// What joins the measuring of a change to text a model reads to the engine: the
 // `measureText` check in a recipe, the check runner's dispatch of such a step, and the report the
 // pull request reads from the step's end. The measuring's own decisions are
 // tasting-compare-text.test.ts's, and how its step ends text-measure-step.test.ts's.

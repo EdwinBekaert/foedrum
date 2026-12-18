@@ -373,7 +373,7 @@ describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 041
 
 // The same refresh through the real runner's own git dependencies (realRunnerDeps): the changed
 // paths and the scratch tree of the attempt's branch, on git's answers recorded once in
-// test/fixtures/git/lockfile-refresh/ (ADR 1614). Only claude's stream, the attempt's files and
+// test/fixtures/git/lockfile-refresh/. Only claude's stream, the attempt's files and
 // npm are fakes.
 describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (ADR 1614)", () => {
   it("commits the refreshed lockfile on the brewer's bump through the runner's own scratch tree", async () => {

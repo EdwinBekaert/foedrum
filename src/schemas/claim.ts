@@ -1,5 +1,5 @@
 // The record of a claim on a target-repository issue: the message of the commit that the claim
-// ref points at (ADR 0043).
+// ref points at.
 
 import { Repo } from './events.ts';
 import { z } from './zod.ts';

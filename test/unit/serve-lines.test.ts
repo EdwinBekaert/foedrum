@@ -1,4 +1,4 @@
-// The lasting lines `foedrum serve` prints for what a person must know (ADR 0434): what a batch did
+// The lasting lines `foedrum serve` prints for what a person must know: what a batch did
 // between two ticks, its cleanup and a failed read of GitHub, in a person's words. Pure: states
 // folded from events, no store, no process.
 

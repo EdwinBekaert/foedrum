@@ -1,4 +1,4 @@
-// JSONC reader (ADR 0007): JSON with comments and trailing commas.
+// JSONC reader: JSON with comments and trailing commas.
 
 /** Malformed input; `line` and `column` are 1-based and point at the offending character. */
 export class ParseError extends SyntaxError {

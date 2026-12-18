@@ -1,6 +1,6 @@
-// A parallel group of Stocktakers has no route (ADR 0625b): the batch goes on once every child
+// A parallel group of Stocktakers has no route: the batch goes on once every child
 // succeeded, and a child that ends any other way ends the batch for a person, never hangs the group
-// (ADR 1752). Pure: the group runs through the decider.
+// Pure: the group runs through the decider.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

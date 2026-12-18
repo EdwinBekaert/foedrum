@@ -1,4 +1,4 @@
-// What a lane label revision records in the ledger (ADR 0316): the label it left on the issue, or
+// What a lane label revision records in the ledger: the label it left on the issue, or
 // null when it took the lane labels off.
 
 import { z } from './zod.ts';

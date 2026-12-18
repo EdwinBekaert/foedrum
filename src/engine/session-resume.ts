@@ -73,7 +73,7 @@ export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, num
 /**
  * The comment marks that the finished attempt `ref` of `batch` read, for a prove attempt that runs
  * it again: its own, and for a resumed attempt those of the attempts of its session up to it, never
- * a later one's; none for an attempt that has not finished (ADR 1797c).
+ * a later one's; none for an attempt that has not finished.
  */
 export function commentsReadBy(batch: Batch, ref: AttemptRef): readonly HeardComments[] {
   const step = batch.steps.get(ref.stepId);
@@ -92,7 +92,7 @@ export function commentsReadBy(batch: Batch, ref: AttemptRef): readonly HeardCom
 /**
  * When the supervisor stopped the attempt that began the session the finished attempt `ref` of
  * `batch` resumes, ms since the epoch: it recorded no comment mark, so each comment made by then
- * counts as read; undefined when it finished, or `ref` began its own session (ADR 1797c).
+ * counts as read; undefined when it finished, or `ref` began its own session.
  */
 export function commentsReadBefore(batch: Batch, ref: AttemptRef): number | undefined {
   const began = batch.steps.get(ref.stepId)?.attempts.get(startedBy(batch, ref).attempt);

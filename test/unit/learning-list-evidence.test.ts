@@ -1,5 +1,5 @@
-// The corners of the evidence an option quotes (ADR 0908a): a count of one, a line break JSON keeps,
-// and an attempt that never finished (counted as a source not shown, ADR 1688). Folded events; no process starts.
+// The corners of the evidence an option quotes: a count of one, a line break JSON keeps,
+// and an attempt that never finished (counted as a source not shown). Folded events; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -21,7 +21,7 @@ const receipt: Receipt = {
   denied: [],
 };
 
-// The engine's proposal type has no repository, scope object or kind of a rule until ADR 1190a.
+// A proposal names the repository, the scope object and the kind of its rule, spread in from RULE_PLACE.
 const proposalOf = (attempts: number[]): LearningProposal =>
   ({
     id: 'one',

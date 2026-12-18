@@ -1,5 +1,5 @@
 // The Flight report writes its tasted entry into the default agent of defaults/models.jsonc, and
-// leaves every other agent as it is (ADR 1597).
+// leaves every other agent as it is.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

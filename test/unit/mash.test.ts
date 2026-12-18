@@ -1,4 +1,4 @@
-// The Brewmaster and the `mash` recipe (ADR 0234): `foedrum brew` on an issue labelled recipe:mash
+// The Brewmaster and the `mash` recipe: `foedrum brew` on an issue labelled recipe:mash
 // plans it and shows the plan on the issue, with the default Brewmaster and a mash of the test's own
 // without lenses, which mash-lenses.test.ts covers, with serve's shell over an in-memory store, fake
 // worktrees, a fake GitHub and the scripted runner.

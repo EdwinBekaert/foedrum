@@ -149,7 +149,7 @@ export interface AttemptEnd {
 
 /**
  * Whether `ending` is one that leaves the code its attempt committed to the Gauger's next round: a
- * success, or an end blocked on findings (ADR 1798d). The tests guard reads such an end, and the
+ * success, or an end blocked on findings. The tests guard reads such an end, and the
  * driver records its branch tip.
  */
 export const leavesCode = (ending: Ending): boolean =>
@@ -305,9 +305,9 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 /**
  * Whether `output` answers each finding of `route` with its own disposition of `answers` (any but
  * `fixed` without it) at its place, in the step that found it; a route with no finding is
- * answered by none. A `fixed` answers it only when it names the `test` that catches the survivor
- * (ADR 1810). An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
- * route, the first in the order its prompt names them, need one (ADR 1755).
+ * answered by none. A `fixed` answers it only when it names the `test` that catches the survivor.
+ * An out doc holds at most MOST_DISPOSITIONS, so only that many findings of the
+ * route, the first in the order its prompt names them, need one.
  */
 function dismissesEvery(
   output: OutDocFrontmatter,
@@ -430,7 +430,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // claude refuses every request until the window resets: another attempt now would be refused
-  // too, so the engineer decides, as for a spend limit (ADR 1597).
+  // too, so the engineer decides, as for a spend limit.
   if (facts.usageLimit !== undefined) {
     const { limit, resets } = facts.usageLimit;
     const summary = `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`;

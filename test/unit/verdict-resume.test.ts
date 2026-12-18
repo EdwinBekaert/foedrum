@@ -1,4 +1,4 @@
-// `foedrum resume` at a batch Stuck at a step that chooses a verdict (ADR 1730): it opens the
+// `foedrum resume` at a batch Stuck at a step that chooses a verdict: it opens the
 // check's session as for any attempt that ended, appends no event, and leaves the batch Stuck at its
 // verdict, so the person still answers brew or close. An in-memory store, fake worktrees and a fake
 // claude: no process starts.

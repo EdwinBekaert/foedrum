@@ -1,5 +1,5 @@
 // The round after the brewer tightened the text, when the brewer also edited a lens the first round
-// did not measure, or undid the edit that steered the first round's cases (ADR 1770). Pure: the
+// did not measure, or undid the edit that steered the first round's cases. Pure: the
 // tasting comparison is a fake that answers with scripted findings.
 
 import assert from 'node:assert/strict';

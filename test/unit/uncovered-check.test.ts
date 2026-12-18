@@ -1,4 +1,4 @@
-// The uncovered-line check of a check step (ADR 0274), through createUncoveredCheck alone on
+// The uncovered-line check of a check step, through createUncoveredCheck alone on
 // fakes: what the factory reads and how it ends the step. judgeCoverage's own cases are
 // empty-report-judgement.test.ts's and uncovered-reason.test.ts's.
 

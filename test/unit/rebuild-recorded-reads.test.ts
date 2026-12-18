@@ -1,5 +1,5 @@
-// The inputs a rebuild cannot make as they were (`rebuildInputs` of createAttemptPlans, ADR 1192g,
-// ADR 1797c): it leaves out an input the batch has no state for, whether or not the original recorded
+// The inputs a rebuild cannot make as they were (`rebuildInputs` of createAttemptPlans):
+// it leaves out an input the batch has no state for, whether or not the original recorded
 // reading it, so a brewer that declares a release input is rebuilt for an attempt of a batch that had
 // no release, and the digests of what it made tell a proof's list what is missing.
 

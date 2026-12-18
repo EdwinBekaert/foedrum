@@ -1,6 +1,6 @@
-// What bounds the close of the target issue of a split claimed order (ADR 1717): a release recorded
+// What bounds the close of the target issue of a split claimed order: a release recorded
 // before the close existed owes none, the release comment names a pull request in a repository its
-// readers cannot read by its place only (ADR 0300), and an order with a dropped sub-order says how a
+// readers cannot read by its place only, and an order with a dropped sub-order says how a
 // person frees the issue.
 
 import assert from 'node:assert/strict';

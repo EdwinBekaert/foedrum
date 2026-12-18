@@ -1,6 +1,6 @@
 // The gate's decisions on the hook input, with the check and the process runner injected. The
 // hook command is pinned as a string in `local gate wiring` below, and what loads before the gate
-// in precheck-load-graph.test.ts; no test starts bash or npm (ADR 0021).
+// in precheck-load-graph.test.ts; no test starts bash or npm.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -2657,7 +2657,7 @@ describe('precheck on forbidden commands', () => {
 });
 
 // gh api can merge a pull request as gh pr merge does: a PUT to its merge endpoint.
-// GraphQL is not read: the ruleset on main owns merging (ADR 0135).
+// GraphQL is not read: the ruleset on main owns merging.
 describe('forbiddenReason on a merge through gh api', () => {
   const blocked = [
     'gh api -X PUT repos/o/r/pulls/30/merge',

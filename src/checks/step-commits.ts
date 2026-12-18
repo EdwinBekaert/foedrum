@@ -79,7 +79,7 @@ const leftBy = async (
 /**
  * The commits of step `stepId`, one range per round that succeeded: from where the round started to
  * the tip it recorded, which outlives the branches, so the code another step committed between two
- * rounds lies in none. The rules are docs/design/checks/red-proof.md's (ADR 1798a).
+ * rounds lies in none. The rules are docs/design/checks/red-proof.md's.
  */
 export async function stepCommits(
   batch: Batch,
@@ -181,9 +181,9 @@ const scheduledUnder = (batch: Batch, step: Step, attempt: number): string =>
 /**
  * The round of step `stepId` its latest success ends, when it was sent back
  * (`sentBackByCellarman`), with the first round's red tests and commits; or the round a rewind with
- * a note scheduled (ADR 1639), with the red tests of the run before and no first round, since it
+ * a note scheduled, with the red tests of the run before and no first round, since it
  * rewrites that run's tests; else undefined. A rewind's round with no note is named only when
- * `withoutNote` is set, and says `noted: false`: it is the caller's to prove (ADR 1798b).
+ * `withoutNote` is set, and says `noted: false`: it is the caller's to prove.
  */
 export function sentBackRound(
   batch: Batch,

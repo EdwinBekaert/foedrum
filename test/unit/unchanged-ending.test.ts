@@ -1,6 +1,6 @@
 // A brewer that is held to a commit may end with an explicit "nothing to change": an out doc that
 // is blocked with the blocker kind `unchanged` and its reason as the summary (#1689). It stops the
-// batch with its own blocker kind, not the divergence stop of a `done` with no commit (ADR 0074),
+// batch with its own blocker kind, not the divergence stop of a `done` with no commit,
 // which stays for a brewer that claims work it did not do. The Gauger, the Cellarman and the
 // Blender are settled with the limits the real plan gives them on the default recipes, by the
 // runner's `settleAttempt`, and the ending is played through `decide`.

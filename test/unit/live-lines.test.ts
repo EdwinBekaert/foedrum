@@ -1,4 +1,4 @@
-// The live lines `foedrum serve` keeps at the bottom of its terminal (#1667, amending ADR 0427):
+// The live lines `foedrum serve` keeps at the bottom of its terminal (#1667):
 // one line for each batch it drives, redrawn in place as the status board is, a lasting line over
 // them, and how many batches more than the terminal's height. `createLiveLines` over a fake screen:
 // no terminal is touched and no timer runs.

@@ -1,4 +1,4 @@
-// The local gate's pre-filter on plain strings (ADR 0252): which hook inputs and
+// The local gate's pre-filter on plain strings: which hook inputs and
 // commands may need the gate, and how it reads a word the shells' quotes and escapes split. That
 // a call it lets go loads nothing past it, at either test, is precheck-load-graph.test.ts's reading
 // of the hook's import statements.

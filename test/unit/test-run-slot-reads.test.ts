@@ -1,4 +1,4 @@
-// What reads the brewers' test runs that hold a check slot (ADR 1788): the slots `foedrum status`
+// What reads the brewers' test runs that hold a check slot: the slots `foedrum status`
 // and the watch board build, and the lock files of the runs. Real files in a temp directory; no
 // process starts.
 

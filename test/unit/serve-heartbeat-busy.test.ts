@@ -1,5 +1,5 @@
 // The heartbeat timer's write over a busy database (#1753), through runServe: it is lost for the next
-// pause to write again, and says no busy line, which the loop's own writes say once (ADR 1623).
+// pause to write again, and says no busy line, which the loop's own writes say once.
 // serve's shell of serve.test.ts over a virtual clock, where the cleanup of the ended batch takes
 // as long as the test says.
 

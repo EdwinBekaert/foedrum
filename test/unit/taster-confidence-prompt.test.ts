@@ -1,5 +1,5 @@
 // What a Taster's prompt tells it about a finding's confidence (#817): the default Taster's, and the
-// pinned copy of the Taster that reads, from which the measured setups start (ADR 0352). A finding
+// pinned copy of the Taster that reads, from which the measured setups start. A finding
 // without a confidence is refused, so a prompt that does not ask for one makes a Taster fail.
 
 import assert from 'node:assert/strict';

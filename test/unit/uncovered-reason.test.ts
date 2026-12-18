@@ -1,4 +1,4 @@
-// The uncovered-line check's reason (ADR 0428): each file named once with the ranges of its lines,
+// The uncovered-line check's reason: each file named once with the ranges of its lines,
 // read from the lines as the judging hands them over, in any order and interleaved across files.
 
 import assert from 'node:assert/strict';

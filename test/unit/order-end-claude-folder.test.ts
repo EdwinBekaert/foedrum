@@ -1,5 +1,5 @@
-// The end of an order whose plan has a person's entry, a sub-order that touches only `.claude/`
-// (ADR 1266): the entry never gets a batch or a pull request, so the order ends when its brewed
+// The end of an order whose plan has a person's entry, a sub-order that touches only `.claude/`:
+// the entry never gets a batch or a pull request, so the order ends when its brewed
 // sub-orders merged. Recorded events folded into a state, and the functions of each reader called
 // with it: no loop, no network.
 

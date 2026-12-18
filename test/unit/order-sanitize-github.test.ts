@@ -1,4 +1,4 @@
-// The sanitizer's whole path over a fake GitHub (ADR 1729): the driver, the gate with the parts read
+// The sanitizer's whole path over a fake GitHub: the driver, the gate with the parts read
 // through GitHub's conditional reads, Foedrum's edit through its PATCH, and a fake sanitizer brewer that
 // removes the line aimed at an AI agent. A planted comment is found, edited and shown at the stop; the
 // side paths are a refused edit, serve stopped between the edit and the stop, and a comment added after

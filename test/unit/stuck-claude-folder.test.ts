@@ -1,4 +1,4 @@
-// `foedrum stuck` on a findings stop whose findings are all under `.claude/` (ADR 1266): it heads
+// `foedrum stuck` on a findings stop whose findings are all under `.claude/`: it heads
 // them as left for a person and gives no advice to step back, since no brewer can change those files.
 
 import assert from 'node:assert/strict';

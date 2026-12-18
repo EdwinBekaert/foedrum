@@ -1,5 +1,5 @@
-// The counts `concurrency` and `checkConcurrency` of foedrum.jsonc (#1758, amends ADR 0068 and ADR
-// 0526): the text `foedrum concurrency` writes with the file's comments and layout kept, the counts a
+// The counts `concurrency` and `checkConcurrency` of foedrum.jsonc (#1758):
+// the text `foedrum concurrency` writes with the file's comments and layout kept, the counts a
 // serve reads from the file, and the counts it follows at every tick, keeping the last that passed
 // while the file does not. Plain text and plain data; no file is read or written.
 

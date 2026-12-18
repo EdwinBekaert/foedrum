@@ -1,4 +1,4 @@
-// Why `foedrum merged` is refused (ADR 1496), read off a folded state with no command log, and the
+// Why `foedrum merged` is refused, read off a folded state with no command log, and the
 // two refusals `foedrum drop` shares with it: a sub-order named twice, and one with a live batch.
 
 import assert from 'node:assert/strict';

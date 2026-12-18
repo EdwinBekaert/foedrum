@@ -1,4 +1,4 @@
-// Brett's mutants run around the brewer runner (ADR 0489): once a Brett attempt succeeded, the
+// Brett's mutants run around the brewer runner: once a Brett attempt succeeded, the
 // engine checks its mutants against the change, runs the test files each mutant names, and the
 // batch's, once unmutated in a scratch tree and once per valid mutant in a fresh one, and records
 // each verdict on the attempt's end. A fake git, fake scratch trees and a fake test run.
@@ -1330,7 +1330,7 @@ describe('mutated, no baseline run of the whole test check or of its coverage (A
     assert.deepStrictEqual(first === undefined ? undefined : filesOf(first), [
       'test/unit/add.test.ts',
     ]);
-    // No run of the whole check at all: a survivor stands on its own files (ADR 1808).
+    // No run of the whole check at all: a survivor stands on its own files.
     assert.deepStrictEqual(
       calls.filter((call) => filesOf(call) === undefined),
       [],

@@ -1,4 +1,4 @@
-// A brewer's input from several lenses, joined by commas (ADR 1877): one input that names each, as a
+// A brewer's input from several lenses, joined by commas: one input that names each, as a
 // Taster step's lenses together are. The schema checks every name, and the loader gives the brewer
 // each lens and refuses each one it lacks.
 

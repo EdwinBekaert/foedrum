@@ -1,5 +1,5 @@
 // Part of `npm run check`: fails when a line in docs/design/ holds more than one sentence, so that
-// git merges the pages sentence by sentence (ADR 1403).
+// git merges the pages sentence by sentence.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

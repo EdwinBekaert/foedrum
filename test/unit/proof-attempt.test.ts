@@ -1,4 +1,4 @@
-// A prove attempt through the driver (ADR 1192g): its worktree is made at the commit its source
+// A prove attempt through the driver: its worktree is made at the commit its source
 // started at, in the repository of that worktree, by `fromCommit`; a commit the clone cannot give
 // ends it unrun, with no brewer started and no worktree of the base made instead. An in-memory store,
 // fake worktree managers and a runner the test ends by hand; no git, no GitHub.

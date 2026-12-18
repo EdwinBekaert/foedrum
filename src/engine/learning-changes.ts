@@ -1,4 +1,4 @@
-// The files and pull request texts the accepted proposals of a learning list become (ADR 1190d): one
+// The files and pull request texts the accepted proposals of a learning list become: one
 // change for each repository a rule is written to and one for the Brewery. Pure: it reads the base
 // files it is given and starts no process.
 

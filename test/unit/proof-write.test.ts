@@ -1,4 +1,4 @@
-// Committing the Lab tech's proof to the proof branch (ADR 1879): its files land in the batch's
+// Committing the Lab tech's proof to the proof branch: its files land in the batch's
 // folder, only that branch is pushed, and a file outside its folder, too big, or a text that looks
 // like a secret stops the write. Played on a fake git that records every call and a folder in the
 // checkout: no git starts.

@@ -1,4 +1,4 @@
-// What a plan records of the brewer's reading (ADR 1192a): the digest of the brewer file, of each
+// What a plan records of the brewer's reading: the digest of the brewer file, of each
 // input's text by name, of each rule it gave the brewer by id, so that a later reader can tell
 // whether two attempts read the same. The digests of the order's comments are
 // `attempt-plans-order-comments.test.ts`'s. No process runs.

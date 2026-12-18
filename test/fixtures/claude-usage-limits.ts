@@ -1,4 +1,4 @@
-// A run-out usage window as claude reports it (#238, ADR 0091), built from Claude Code's docs and
+// A run-out usage window as claude reports it (#238), built from Claude Code's docs and
 // never captured: claude cannot be made to hit a limit. The texts are those of the error reference
 // (code.claude.com/docs/en/errors, "Usage limits"); the result's shape is the Agent SDK's
 // `SDKResultMessage`, which the docs leave open for a usage limit, so both arms carry the text.
@@ -35,7 +35,7 @@ export const otherLimitTexts = [
 ] as const;
 
 /**
- * The spend-limit and credit messages of the same reference (#257, ADR 0129; "You've hit your
+ * The spend-limit and credit messages of the same reference (#257; "You've hit your
  * monthly spend limit" and "Credit balance is too low", read 2026-10-22): each refuses every
  * request until a human raises the limit or adds credits. The text after the `·` varies with the
  * plan; the individual usage limit is documented without one.

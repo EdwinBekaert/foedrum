@@ -1,4 +1,4 @@
-// What a learning list keeps in the store and what it is held to (ADR 0908e, ADR 1190a): the question
+// What a learning list keeps in the store and what it is held to: the question
 // keeps each proposal whole, by its kind, and says how many the check left out, the fold's facts hold the batches,
 // their signs and the proposals a person left out, and an attempt plan holds a list's proposals to
 // `lessonRepeats`. Folded events and parsed out docs; no process starts.

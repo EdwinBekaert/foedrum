@@ -1,4 +1,4 @@
-// How an option shows the scope of a rule that holds everywhere (ADR 1190a). Pure: no process starts.
+// How an option shows the scope of a rule that holds everywhere. Pure: no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

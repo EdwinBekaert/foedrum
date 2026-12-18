@@ -1,4 +1,4 @@
-// The events of `claude --output-format stream-json` that the brewer runner reads (ADR 0042).
+// The events of `claude --output-format stream-json` that the brewer runner reads.
 // Loose objects: claude adds fields freely, and the runner reads only these.
 
 import { z } from './zod.ts';

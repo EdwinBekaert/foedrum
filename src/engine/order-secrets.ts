@@ -1,6 +1,6 @@
 // The scan of a claimed issue before its brewers read it: the text they read, its title with its
-// body by its opener and each comment by its author, is scanned with no model (ADR 1727) and then
-// cleaned by the sanitizer brewer (ADR 1729). A part is checked once per change, recorded per
+// body by its opener and each comment by its author, is scanned with no model and then
+// cleaned by the sanitizer brewer. A part is checked once per change, recorded per
 // target issue; what looks like a secret stops the batch on `sanitize`, showing who wrote it, the
 // line and the kind, never the text. A part the sanitizer changed is edited on GitHub by Foedrum,
 // and the stop shows the lines before and after.
@@ -64,7 +64,7 @@ export interface OrderPartText {
   text: string;
 }
 
-/** The one question a batch whose issue held text aimed at an AI agent asks (ADR 1729). */
+/** The one question a batch whose issue held text aimed at an AI agent asks. */
 export const ORDER_CLEANED_QUESTION =
   'The issue held text aimed at an AI agent. Continue once it is cleaned, or stop?';
 
@@ -251,7 +251,7 @@ export interface OrderSecretGateOptions {
     words: readonly string[],
     signal?: AbortSignal,
   ) => Promise<ReadonlySet<string>>;
-  /** Runs the sanitizer brewer over the parts the secret scan passed (ADR 1729). */
+  /** Runs the sanitizer brewer over the parts the secret scan passed. */
   sanitize: OrderSanitizer;
   /** Edits a part the sanitizer changed on GitHub. */
   edit: OrderEdit;
@@ -271,7 +271,7 @@ export type OrderCleaning = (
 /**
  * The gate the driver runs before each attempt of a claimed order that reads its issue: reads the
  * parts, scans each one not yet in `checked` for secrets, and has the sanitizer clean what passed;
- * a part it changed is edited on GitHub, after `planned` is told (ADR 1729).
+ * a part it changed is edited on GitHub, after `planned` is told.
  */
 export type OrderSecretGate = (
   batch: Batch,

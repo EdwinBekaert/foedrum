@@ -1,4 +1,4 @@
-// The end of a split order (ADR 0293): the order's status comment rolls up its sub-orders, says
+// The end of a split order: the order's status comment rolls up its sub-orders, says
 // when every one merged or which keep it open, and the order's Brewery issue closes with a comment
 // once all merged, through the ledger. Recorded events, a fake comments host and a fake GitHub, no
 // network.

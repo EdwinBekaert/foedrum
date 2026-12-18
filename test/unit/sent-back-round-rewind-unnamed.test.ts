@@ -1,4 +1,4 @@
-// The round a rewind with a note scheduled (ADR 1639), when the run before it named no test.
+// The round a rewind with a note scheduled, when the run before it named no test.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

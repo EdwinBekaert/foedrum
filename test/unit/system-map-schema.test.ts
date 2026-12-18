@@ -1,4 +1,4 @@
-// MapDependencyVia and SystemMapEntry (ADR 0317): a regression test of what each accepts and
+// MapDependencyVia and SystemMapEntry: a regression test of what each accepts and
 // refuses, parsed from synthetic entries. Every value is repository text, so the near misses are its
 // length, its line and its extra keys.
 

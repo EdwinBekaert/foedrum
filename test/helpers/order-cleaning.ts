@@ -1,4 +1,4 @@
-// What the tests of a stop on text Foedrum cleaned share (ADR 1729): the parts it shows, and the
+// What the tests of a stop on text Foedrum cleaned share: the parts it shows, and the
 // Stuck reason that holds them.
 
 import type { CleanedShown, Cleaning, OrderPart, StuckReason } from '../../src/schemas/events.ts';

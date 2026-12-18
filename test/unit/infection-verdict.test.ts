@@ -1,4 +1,4 @@
-// The infection verdict (ADR 1730): the out doc of a step that checks a bug report, which says it
+// The infection verdict: the out doc of a step that checks a bug report, which says it
 // looks like a real bug (`done`) or stops with a verdict and its evidence for a person to close
 // the report or brew it anyway, and the question the engine keeps from it. Pure: no process starts.
 

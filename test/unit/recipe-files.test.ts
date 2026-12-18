@@ -1,4 +1,4 @@
-// The Brewery's recipe files as the engine's Recipes (ADR 0053): a recipe of brewer steps in a
+// The Brewery's recipe files as the engine's Recipes: a recipe of brewer steps in a
 // line loads, with its brewers' deadlines, stall limits and attempts; anything else fails the
 // whole load with one line per problem, the line doctor and a refused command give.
 

@@ -2,7 +2,7 @@
 // body or a comment, after the latest adding of its intake label, or after the engineer's latest
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
 // starts, and asks the engineer when anything did; it never goes on by itself. A prove attempt
-// reads the issue of its source the same way (ADR 1192f).
+// reads the issue of its source the same way.
 
 import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
 import { isMarkedComment } from './claim-effects.ts';
@@ -104,7 +104,7 @@ export interface ProofReads {
 
 /**
  * What changed on `batch`'s claimed issue since it was approved; undefined when nothing did. For a
- * prove attempt, `batch` is its source and `proof` says what the attempt reads of it (ADR 1192f).
+ * prove attempt, `batch` is its source and `proof` says what the attempt reads of it.
  */
 export type OrderCheck = (
   batch: Batch,

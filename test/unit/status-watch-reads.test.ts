@@ -1,4 +1,4 @@
-// What the watch board keeps from one board to the next (ADR 1523): the state it folded, read in
+// What the watch board keeps from one board to the next: the state it folded, read in
 // the events after the last, and the Brewery's files, read once. A store that counts what it is
 // asked, over the real store; real files for the loaders, which a unit test may hold.
 
@@ -18,7 +18,7 @@ import { breweryConfig } from '../helpers/brewery-config.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-/** The fields of the order of `issue`'s first batch (ADR 1249m). */
+/** The fields of the order of `issue`'s first batch. */
 const orderOf = (issue: number) => ({
   batchId: `${issue}-1`,
   order: { issue },

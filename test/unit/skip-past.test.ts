@@ -1,4 +1,4 @@
-// What a pull request and a status comment say of a step a person's skip went past (ADR 0345), through
+// What a pull request and a status comment say of a step a person's skip went past, through
 // the real driver, the default pint and the real pull request and status comment effects on a fake host.
 
 import assert from 'node:assert/strict';

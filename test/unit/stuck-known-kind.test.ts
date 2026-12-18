@@ -1,7 +1,7 @@
-// What a stop recommends from the stops Foedrum has seen before (ADR 1308c): when a batch stops with a
+// What a stop recommends from the stops Foedrum has seen before: when a batch stops with a
 // fingerprint that earlier stops had, and a command the stop offers resolved those stops and worked,
 // the line after the options names the command that worked most often, and how often. It comes
-// after the rule that retry is not recommended twice (ADR 0494), and a stop that no such history
+// after the rule that retry is not recommended twice, and a stop that no such history
 // covers keeps the line that says Foedrum cannot tell which option is right. Both surfaces write
 // it: `foedrum stuck` and the status comment the driver publishes.
 

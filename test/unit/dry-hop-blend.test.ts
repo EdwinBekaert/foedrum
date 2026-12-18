@@ -1,5 +1,5 @@
-// Dry-hop sends a conflict with the base to the Blender, as nip and deep-brew do (ADR 1565): the
-// default recipe as the engine loads it, driven through decide with plain events (ADR 0021).
+// Dry-hop sends a conflict with the base to the Blender, as nip and deep-brew do: the
+// default recipe as the engine loads it, driven through decide with plain events.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

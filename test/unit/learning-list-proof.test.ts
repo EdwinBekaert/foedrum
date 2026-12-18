@@ -1,4 +1,4 @@
-// What an option of a learning list says of the proof of its rule (ADR 1192h): the prove attempt
+// What an option of a learning list says of the proof of its rule: the prove attempt
 // ran the rule's source again with the rule added, and the list compares the two folded attempts.
 // The option of a rule ends, after its evidence, with `proof: mistake again` when what the source
 // left came back (a handover line by its text, a tool error or a denied call by its family and

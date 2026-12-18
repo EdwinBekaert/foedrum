@@ -1,7 +1,7 @@
-// The rack issue (ADR 1191): serve reads the Brewery's issues labelled recipe:rack and recipe:repitch,
+// The rack issue: serve reads the Brewery's issues labelled recipe:rack and recipe:repitch,
 // open or closed, at its start and then at most once an hour. Once the newest learning issue's batch
 // has asked its list or ended, or its issue is closed or 28 days old, and no rack issue is open, it
-// opens the rack issue. The learning issue is a schedule of foedrum.jsonc's (ADR 1893). Serve keeps no
+// opens the rack issue. The learning issue is a schedule of foedrum.jsonc's. Serve keeps no
 // date: the issues it opened are its own record, found by the next read, so a crash after an open
 // opens no second.
 

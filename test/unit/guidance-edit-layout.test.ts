@@ -1,4 +1,4 @@
-// Where editGuidance writes a new member and how it lays it out (ADR 1190c): the shapes of text
+// Where editGuidance writes a new member and how it lays it out: the shapes of text
 // that guidance-edit.test.ts does not reach, with the exact text each gives.
 
 import assert from 'node:assert/strict';

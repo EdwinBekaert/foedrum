@@ -88,7 +88,7 @@ export const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
  * The note of the fix answer that scheduled the round attempt `ref` is in, else the note of the
  * latest rewind when `ref` is its attempt or a later one of its step, as one input of its own,
  * after the route's; none for another step, or when that rewind gave no note. A rewind's note
- * reaches every later attempt of its step until a later rewind (ADR 1638).
+ * reaches every later attempt of its step until a later rewind.
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
@@ -106,7 +106,7 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
 
 /**
  * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
- * the newest marked, as one input of its own after theirs (ADR 1832). It holds a note the attempt
+ * the newest marked, as one input of its own after theirs. It holds a note the attempt
  * also reads in another input, so that a newer note never sits apart from the older one it
  * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
  */
@@ -148,7 +148,7 @@ export function decisionsOf(batch: Batch): PromptInput | undefined {
 const DECISIONS_COUNT_BYTES = 120;
 
 /**
- * The note a person gave the answer that chose proposals (ADR 0908a), as one input of its own for
+ * The note a person gave the answer that chose proposals, as one input of its own for
  * the attempt of the step after the choice, and its retries and answered attempts; none for another
  * attempt, or when the answer had no note.
  */

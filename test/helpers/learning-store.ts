@@ -1,5 +1,5 @@
 // A store of finished attempts and the proposals that cite them, for the tests of what a learning
-// list shows of its evidence (ADR 0908f): each run is one attempt that left handover lines.
+// list shows of its evidence: each run is one attempt that left handover lines.
 
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
@@ -62,7 +62,7 @@ export const numberedRuns = (count: number, line?: string): Run[] =>
 export const cite = (batch: string, step = 'gauge', attempt = 1) => ({ batch, step, attempt });
 
 /**
- * The id and the attempts each stored lesson cites: a curation (ADR 1189) keeps no sources, so it
+ * The id and the attempts each stored lesson cites: a curation keeps no sources, so it
  * cites none.
  */
 export const citedBy = (lessons: readonly Lesson[] | undefined) =>
@@ -76,7 +76,7 @@ export const numberedSources = (count: number): LearningProposal['sources'] =>
   Array.from({ length: count }, (_, n) => cite(`${n + 1}-1`));
 
 /**
- * What a rule names beyond its text (ADR 1190a): the repository it is written to, the scope it holds
+ * What a rule names beyond its text: the repository it is written to, the scope it holds
  * in and its kind, and how an option of a list shows the first two.
  */
 export const RULE_PLACE = {

@@ -1,5 +1,5 @@
 // The edges of what moves the tree between the step whose findings sent a Stuck Gauger round and the
-// round itself (ADR 1682), played through `decide` on the default deep-brew recipe: only an attempt
+// round itself, played through `decide` on the default deep-brew recipe: only an attempt
 // that succeeded with a commit of its own moves it, and a step that never ran has no sender.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // The recorded npm answers in test/fixtures/npm-audit/ are the only check of the shapes npm answers
-// in (ADR 0119, ADR 0021): no test starts npm. An answer the README does not name cannot be
+// in: no test starts npm. An answer the README does not name cannot be
 // recorded again from its notes, so a new answer without a line there fails this test.
 
 import assert from 'node:assert/strict';

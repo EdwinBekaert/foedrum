@@ -1,4 +1,4 @@
-// The `.claude/` folder (ADR 1266): in any repository it holds the people's own agent setup, which no
+// The `.claude/` folder: in any repository it holds the people's own agent setup, which no
 // brewer may change. A change under it is a person's, never brewed.
 
 /**

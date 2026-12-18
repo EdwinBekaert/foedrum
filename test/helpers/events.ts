@@ -41,7 +41,7 @@ type AttemptRead = [AttemptReadOf] extends [never] ? Event : AttemptReadOf;
 
 /**
  * An attempt.read event: the digests a brewer attempt recorded of its brewer file, its inputs, the
- * order's comments and the house-yeast rules it read (ADR 1192a). Typed as it is, and spread into
+ * order's comments and the house-yeast rules it read. Typed as it is, and spread into
  * `eventBuilders` below, so the typecheck passes before and after the union holds the event.
  */
 export const attemptReadEvent = (overrides: Record<string, unknown> = {}): AttemptRead =>
@@ -66,7 +66,7 @@ type ProofChosen = [ProofChosenOf] extends [never] ? Event : ProofChosenOf;
 
 /**
  * A proof.chosen event: the proposal a prove attempt proves and the attempt of an earlier batch it
- * runs again (ADR 1192e). Typed as it is, and spread into `eventBuilders` below, so the typecheck
+ * runs again. Typed as it is, and spread into `eventBuilders` below, so the typecheck
  * passes before and after the union holds the event.
  */
 export const proofChosenEvent = (overrides: Record<string, unknown> = {}): ProofChosen =>
@@ -88,7 +88,7 @@ type ProofApproved = [ProofApprovedOf] extends [never] ? Event : ProofApprovedOf
 
 /**
  * A proof.approved event: a person's continue approved the source issue of the prove attempt `attempt`
- * as it was up to `upTo` (ADR 1192f). Typed as it is, and spread into `eventBuilders` below, so the
+ * as it was up to `upTo`. Typed as it is, and spread into `eventBuilders` below, so the
  * typecheck passes before and after the union holds the event.
  */
 export const proofApprovedEvent = (overrides: Record<string, unknown> = {}): ProofApproved =>

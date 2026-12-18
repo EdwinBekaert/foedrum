@@ -1,4 +1,4 @@
-// `foedrum answer` at a stop on text Foedrum cleaned (ADR 1729): the one question is the cleaned
+// `foedrum answer` at a stop on text Foedrum cleaned: the one question is the cleaned
 // text's, the words are continue and stop, and keep is refused with the two lines to type. Through
 // runCli with an in-memory event store; no process starts.
 

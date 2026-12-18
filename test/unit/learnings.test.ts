@@ -68,7 +68,7 @@ const attempt = (
 
 /**
  * Attempt `n` of `stepId` in `batchId` as a prove attempt: its choice of a proof is recorded between
- * its scheduling and its start (ADR 1192e), and it ends with `more`.
+ * its scheduling and its start, and it ends with `more`.
  */
 const proving = (
   batchId: string,

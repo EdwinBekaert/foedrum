@@ -1,4 +1,4 @@
-// The red step's test files, for the checks before a brewer's end (ADR 0381): the files the proven
+// The red step's test files, for the checks before a brewer's end: the files the proven
 // step's commits added or changed in a test area of the test map, read through a fake git and
 // injected test maps: no process, no repository.
 
