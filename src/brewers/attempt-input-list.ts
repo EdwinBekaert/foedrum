@@ -413,10 +413,10 @@ export function createInputsFor(
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
     if (rebuilding !== undefined) return { inputs };
+    const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
     const rewrite =
       own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
         ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
-            const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
             if (!isTaster(id)) return [];
             const group = groupOfStep(stepBrewer(id))?.group;
             return group === undefined
@@ -469,10 +469,7 @@ export function createInputsFor(
       found.brewer.output.schema === PULL_REQUEST &&
       inRewindRound(batch, ref.stepId, ref.attempt)
     ) {
-      const tasters = [...batch.steps.keys()].filter(
-        (id) => stepBrewer(id)?.brewer.output.schema === TASTING,
-      );
-      const tasted = roundsBeforeRewind(batch, tasters);
+      const tasted = roundsBeforeRewind(batch, [...batch.steps.keys()].filter(isTaster));
       if (tasted !== undefined) {
         inputs.push(rewoundFindingsInput(ref.stepId, tasted.from, tasted.rounds));
       }
