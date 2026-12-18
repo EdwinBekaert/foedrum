@@ -47,6 +47,7 @@ import {
 import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
+  declaresMoreTests,
   judgeMapped,
   type MappedReport,
   type RoundKills,
@@ -494,9 +495,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.push(text.text);
       }
     }
-    const changesKind =
-      sentBack !== undefined &&
-      kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
+    // unless the Cellarman's code ran and the round only edited a held file where it declares no
+    // more tests than before.
+    const kindPaths = new Set(
+      sentBack === undefined
+        ? []
+        : kindFiles(modules, keptPaths(sentBack.diff), foldCase).flatMap(({ files }) => files),
+    );
+    const changesKind = (sentBack?.diff ?? []).some(
+      (file) =>
+        file.newPath !== undefined &&
+        kindPaths.has(file.newPath) &&
+        (sentBack?.corrects !== true ||
+          !sentBack.held.includes(file.newPath) ||
+          declaresMoreTests(file)),
+    );
     const added =
       sentBack === undefined
         ? []

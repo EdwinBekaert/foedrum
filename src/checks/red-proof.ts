@@ -6,6 +6,7 @@ import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
 import type { ReportedTest, TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
+import { inSupportFolder } from './gravity.ts';
 import { areaOf, type EffectiveModule, kindFiles } from './test-map.ts';
 
 /**
@@ -70,6 +71,12 @@ export interface SentBackRound {
   onCode: boolean;
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
+  /**
+   * Whether the Cellarman's code ran the round's start and its findings sent it back: it updates
+   * older tests to that code's behaviour, so a helper or fixture it holds outside every area is
+   * test support, not code.
+   */
+  corrects?: boolean;
   /** Set for a round a mutant step's findings route sent back that added tests: how they fared. */
   kills?: RoundKills;
 }
@@ -213,6 +220,11 @@ export function judgeMapped(
   // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
+  // A helper in a code area is code, so only one in no area counts as test support.
+  const supports = (path: string): boolean =>
+    run.round?.corrects === true &&
+    inSupportFolder(path) &&
+    areaOf(modules, path, foldCase) === undefined;
   const updatesOlderTests =
     run.round !== undefined &&
     (!run.round.addsTest || addsOnCode) &&
@@ -220,7 +232,9 @@ export function judgeMapped(
     run.round.diff.every(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return (
-        path !== undefined && (addsOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)
+        path !== undefined &&
+        (addsOnCode || heldKeys.has(keyOf(path, foldCase))) &&
+        (inTests(path) || supports(path))
       );
     });
   const kills = run.round?.kills;
@@ -387,6 +401,17 @@ const nameLiterals = (text: string): string[] =>
     }
     return literals;
   });
+
+/** A line that opens a test call, with a modifier such as `.only` or `.skip` or none. */
+const TEST_OPENING = /^\s*(?:test|it)(?:\.\w+)?\(/;
+
+/**
+ * Whether `file`'s change adds more lines that open a test call than it removes: a kind's run names
+ * no test, so this tells a test added to an older file from one edited or renamed there.
+ */
+export const declaresMoreTests = ({ added, removed }: DiffFile): boolean =>
+  added.filter((line) => TEST_OPENING.test(line)).length >
+  removed.filter((line) => TEST_OPENING.test(line)).length;
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
 export const declarations = (text: string, name: string): number =>
