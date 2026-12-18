@@ -6,7 +6,7 @@ What git 2.56.0.windows.2 answered the push of the openPullRequest action (`src/
 Each file is one repository and the calls `openBranchPush` sent in its clone:
 
 - `commits`: the commits the recording made, by role, each the id `git rev-parse HEAD` printed;
-- `calls`: every git command the push sent in the clone, each once, with its input on stdin when it had one, git's exit code, its whole stdout and its stderr.
+- `calls`: every git command the push sent in the clone, each once, with its input on stdin when it had one, git's exit code, its whole stdout and its stderr. The scan's patch calls (`--patch`) were recorded with `--no-renames`; the helper matches such a call whichever rename option it carries, since these repositories hold no rename and git prints the same patch either way.
 
 Two things are written in place of what git printed: the folder of the recording as `/work`, and the GitHub token the scans find as `<token>`, which the helper puts back at run time, so no scanner takes a fixture for one that holds a token.
 The token is `ghp_` followed by `A1b2` nine times.

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { BranchPush } from '../../src/engine/pull-request-actions.ts';
 import { openBranchPush } from '../../src/workspace/branch-push-git.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { withoutRenameOption } from './renamed-file-patch.ts';
 
 const recording = z.object({
   commits: z.record(z.string(), z.string()),
@@ -44,8 +45,13 @@ export const pushOnRecording = (
   const folders: string[] = [];
   const git: Git = async (cwd, args, options) => {
     folders.push(cwd);
+    // The scan's patches in the recordings hold no rename, so git prints them the same with rename
+    // detection on or off: such a call matches whichever rename option it, or the recording, was
+    // made with (Brewery #401). Every other call matches by all its arguments.
+    const key = (each: readonly string[]): string =>
+      (each.includes('--patch') ? withoutRenameOption(each) : each).join('\0');
     const call = calls.find(
-      (each) => each.args.join('\0') === args.join('\0') && each.stdin === options?.stdin,
+      (each) => key(each.args) === key(args) && each.stdin === options?.stdin,
     );
     if (call === undefined) {
       return {

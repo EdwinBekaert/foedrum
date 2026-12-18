@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'no
 import { dirname, join, sep } from 'node:path';
 import { z } from 'zod';
 import type { Git } from '../../src/workspace/git.ts';
+import { withoutRenameOption } from './renamed-file-patch.ts';
 
 const recording = z.object({
   commits: z.record(z.string(), z.string()),
@@ -73,13 +74,18 @@ export const gitOnRecording = (name: string, folder: string) => {
   const used = new Set<number>();
   const sent: string[][] = [];
   const unanswered: string[][] = [];
+  // The scan's patches in the recordings hold no rename, so git prints them the same with rename
+  // detection on or off: such a call matches whichever rename option it, or the recording, was made
+  // with. Every other call matches by all its arguments.
+  const key = (each: readonly string[]): string =>
+    (each.includes('--patch') ? withoutRenameOption(each) : each).join('\0');
   const git: Git = async (cwd, args, options) => {
     const call = [asRecorded(cwd), ...args.map(asRecorded)];
     sent.push(call);
     const at = calls.findIndex(
       (each, i) =>
         !used.has(i) &&
-        [each.cwd, ...each.args].join('\0') === call.join('\0') &&
+        key([each.cwd, ...each.args]) === key(call) &&
         each.stdin === options?.stdin,
     );
     const found = calls[at];

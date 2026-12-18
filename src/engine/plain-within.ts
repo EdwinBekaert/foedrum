@@ -49,3 +49,6 @@ export const plainWithin = (text: string, most: number): string => {
   }
   return `${line}…`;
 };
+
+/** `text` as `plainWithin` shows it, with no cut: for a reader who needs every word of it. */
+export const plainWhole = (text: string): string => plainWithin(text, Number.POSITIVE_INFINITY);
