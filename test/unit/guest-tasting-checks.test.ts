@@ -206,7 +206,7 @@ describe('the check step of guest-tasting: a failed check goes on', () => {
     assert.equal(end.ending.kind, 'succeeded');
     assert.deepEqual(
       end.readings?.flatMap((reading) =>
-        'exitCode' in reading ? [[reading.check, reading.exitCode]] : [],
+        'check' in reading && 'exitCode' in reading ? [[reading.check, reading.exitCode]] : [],
       ),
       names.map((name, index) => [name, index + 1]),
     );
