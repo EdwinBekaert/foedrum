@@ -122,7 +122,13 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
   });
   const bumpFiles = [{ filename: 'package.json' }, { filename: 'package-lock.json' }];
 
-  it('skips the Taster of a Dependabot bump GitHub proves, and still runs the checks', async () => {
+  // The check runner reads the real platform, and on native Windows nothing sandboxes the head.
+  const sandboxed =
+    process.platform === 'win32' && 'the head runs only where an OS sandbox holds it';
+
+  it('skips the Taster of a Dependabot bump GitHub proves, and still runs the checks', {
+    skip: sandboxed,
+  }, async () => {
     const { batch, ran } = await serve(DEPENDABOT, true, [commit(WEB_FLOW)], bumpFiles);
     assert.ok(ran.length > 0, f.lines.join('\n'));
     assert.equal(batch?.skipped?.has('taste'), true, f.lines.join('\n'));
@@ -130,7 +136,9 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
   });
 
   // The fixture's git cannot plan a Taster's attempt, so it ends failed: it was started, not skipped.
-  it('starts the Taster of a pull request whose commit another account committed', async () => {
+  it('starts the Taster of a pull request whose commit another account committed', {
+    skip: sandboxed,
+  }, async () => {
     const { batch } = await serve(DEPENDABOT, true, [commit('mallory')], bumpFiles);
     assert.equal(batch?.skipped, undefined, f.lines.join('\n'));
     assert.match(f.lines.join('\n'), /taste #1 failed/);

@@ -490,8 +490,15 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
     // A claimed pull request's head is a stranger's code: its setup and checks run only where an OS
     // sandbox holds them, and a failed check is read, never a stop. The test map and the reports
-    // of a stranger's tree judge nothing, so none is read.
+    // of a stranger's tree judge nothing, so none is read, and a red proof, which needs them, is
+    // refused rather than read as a pass.
     if (batch.claimedPullRequest !== undefined) {
+      if (checks.proves(recipe, stepId) !== undefined) {
+        return blocked(
+          'environment',
+          `step ${stepId} of recipe ${recipe} is a red proof, which a claimed pull request's batch cannot run: brew it with the guest-tasting recipe`,
+        );
+      }
       const windows = checksRunUnsandboxed(platform);
       if (windows || options.sandbox !== true) {
         const where = windows ? 'on native Windows' : 'at the permissions-only level';
