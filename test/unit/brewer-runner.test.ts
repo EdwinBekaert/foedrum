@@ -173,6 +173,35 @@ describe('settleAttempt', () => {
     assert.doesNotMatch(ending.summary, /did not set up the session/);
   });
 
+  // However the attempt went on after the refusal, the prompt is what to shorten: a retry sends it again.
+  it('puts a prompt that was too long before every rule below it: limits, an unresumed session, denials and every exit', () => {
+    const promptTooLong = { step: 'crop', chars: 6_800_000, inputs: [] };
+    const lower: Partial<AttemptFacts>[] = [
+      { usageLimit: { limit: 'Opus', resets: '3:45pm' } },
+      { spendLimit: { kind: 'credit' } },
+      { unresumed: 'No conversation found with session ID: 0f8fad5b-d9cb-469f-a165-708677289500' },
+      { denials: 9, deniedTools: ['WebFetch'] },
+      { exit: { kind: 'unstartable', reason: 'claude was not found' } },
+      { exit: { kind: 'stopped' } },
+      { exit: { kind: 'killed', signal: 'SIGTERM' } },
+      { exit: { kind: 'overflowed', what: 'a stream line passed 8388608 bytes' } },
+      { exit: { kind: 'exited', code: 1 }, streamError: 'api_error: Prompt is too long' },
+    ];
+    for (const also of lower) {
+      const ending = settleAttempt(facts({ outDoc: undefined, ...also, promptTooLong }), limits);
+      const why = JSON.stringify(also);
+      assert.equal(ending.kind, 'blocked', why);
+      if (ending.kind !== 'blocked') continue;
+      assert.equal(ending.blockerKind, 'environment', why);
+      assert.ok(
+        ending.summary.startsWith('the API refused the prompt of step crop'),
+        ending.summary,
+      );
+      assert.ok(ending.summary.includes('6800000'), ending.summary);
+      assert.equal('usageLimit' in ending, false, why);
+    }
+  });
+
   // claude refuses every request until the window resets, so another attempt now would be refused
   // too. The engineer decides: switch the agent, or wait for the reset, then retry.
   it('blocks on the environment when a usage window ran out, naming the limit, its reset and what the engineer does', () => {
