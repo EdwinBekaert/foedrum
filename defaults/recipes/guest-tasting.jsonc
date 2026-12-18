@@ -1,0 +1,41 @@
+// Guest tasting: the recipe a claimed pull request, one someone else wrote, is brewed with at the
+// head a person approved. It only reviews: the repository's checks run on that head, then one Taster
+// reads the change through every diff lens. Nothing builds from what the stranger wrote, and no
+// finding goes anywhere that writes. docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "guest-tasting",
+  "type": "brew",
+  "guest": true,
+  "description": "Review someone else's pull request at the head a person approved",
+  "guidance": {
+    "chooseWhen": "Never chosen: `foedrum pr` brews a claimed pull request with it.",
+    "notWhen": "An order from an issue: another recipe builds it.",
+    "bestUsed": "Only through `foedrum pr`."
+  },
+  "steps": [
+    {
+      // A failed check goes on: the Taster reads every check as it ended.
+      "id": "checks",
+      "check": ["build", "typecheck", "lint", "format", "test"],
+      // The same deadline as the checks of the recipes that build.
+      "deadline": "60m"
+    },
+    {
+      // Skipped only for a Dependabot bump GitHub proves; see src/engine/guest-tasting.ts.
+      "id": "taste",
+      "brewer": "taster",
+      "effort": "moderate",
+      "model": "strong",
+      "lenses": [
+        "diff/correctness",
+        "diff/acceptance",
+        "diff/security",
+        "diff/design-conformance",
+        "diff/test-design",
+        "diff/necessity",
+        "diff/cross-platform"
+      ]
+    }
+  ]
+}
