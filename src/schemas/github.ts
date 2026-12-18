@@ -124,6 +124,20 @@ export const GitHubPullRequest = z.object({
   node_id: z.string().min(1).optional(),
 });
 
+/**
+ * `GET /repos/{owner}/{repo}/pulls/{n}` as far as `foedrum pr` reads it: how it stands, its head
+ * commit, its base branch and the account that opened it. Its title and body are left out.
+ */
+export const GitHubClaimedPullRequest = GitHubPullRequest.pick({
+  state: true,
+  merged: true,
+  merged_at: true,
+}).extend({
+  user: Account,
+  head: z.object({ sha: CommitSha }),
+  base: z.object({ ref: z.string().min(1) }),
+});
+
 /** `GET /repos/{owner}/{repo}/releases/latest`: its tag and when it was published. */
 export const GitHubLatestRelease = z.object({
   tag_name: z.string(),
