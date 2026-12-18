@@ -1735,7 +1735,16 @@ describe('createMappedProof: a Gauger round on code that updated older tests, a 
     '  ...',
     '1..2',
   ].join('\n');
-  const heldBy = nul('README.md', 'test/unit/old.test.mjs', kindTest, helper);
+  const codeHelper = 'src/helpers/format.mjs';
+  const testAreaHelper = 'test/unit/helpers/stuck.mjs';
+  const heldBy = nul(
+    'README.md',
+    'test/unit/old.test.mjs',
+    kindTest,
+    helper,
+    codeHelper,
+    testAreaHelper,
+  );
   const around = (roundChange: string, from = 'implement', kindRuns = { exitCode: 0 }) => ({
     ...wrote({ 'web.tap': passing, 'it/lcov.info': '' }),
     maps: { [start]: mapOf(unit), [redStart]: mapOf(unit) },
@@ -1805,6 +1814,98 @@ describe('createMappedProof: a Gauger round on code that updated older tests, a 
   it('refuses a round the findings route of the mutants sent back that edited a held helper: regression test', async () => {
     const { end } = await prove(around(unitEdit + helperEdit, 'mutants'));
     assert.deepEqual(end.ending, green);
+  });
+
+  it('proves a round the failed route of the implement step sent back, the tests guard hand-over, that edited a held test of a kind and a held helper', async () => {
+    const { end } = await prove({
+      ...around(unitEdit + kindEdit + helperEdit),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...attemptStartedAt('gauge', 2, roundStart, {
+          route: { from: 'implement', why: 'failed' },
+        }),
+        ...redStarted,
+      ],
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  describe('a held test of the kind edited where it declares tests', () => {
+    /** A held test of the kind where one line of its test calls changed to another. */
+    const renamed = edit(
+      kindTest,
+      "test('climbs a rung', () => {",
+      "test('climbs the first rung', () => {",
+    );
+    /** The same rename that also declares one more test: the file holds a test it did not. */
+    const renamedAndAdded = [
+      `diff --git a/${kindTest} b/${kindTest}`,
+      `--- a/${kindTest}`,
+      `+++ b/${kindTest}`,
+      '@@ -2 +2,2 @@',
+      "-test('climbs a rung', () => {",
+      "+test('climbs the first rung', () => {",
+      "+test('climbs a second rung', () => {",
+      '',
+    ].join('\n');
+    /** A new test declared in a held file of the kind, by the line that opens its call. */
+    const declaring = (opening: string): string =>
+      [
+        `diff --git a/${kindTest} b/${kindTest}`,
+        `--- a/${kindTest}`,
+        `+++ b/${kindTest}`,
+        '@@ -3,0 +4,3 @@',
+        `+${opening}`,
+        '+  assert.equal(ladder(2), 2);',
+        '+});',
+        '',
+      ].join('\n');
+
+    it('proves a round that renamed a test of a held test of the kind, since it declares as many tests as before', async () => {
+      const { end } = await prove(around(unitEdit + renamed));
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('proves a round that added a line to a held test of the kind that only quotes a test call in a string', async () => {
+      const quoting = edit(
+        kindTest,
+        "  const sample = 'old';",
+        '  const sample = "test(\'x\', () => {})";',
+      );
+      const { end } = await prove(around(unitEdit + quoting));
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('refuses a round that renamed a test of a held test of the kind and declared one more: regression test', async () => {
+      const { end } = await prove(around(unitEdit + renamedAndAdded));
+      assert.deepEqual(end.ending, green);
+    });
+
+    for (const opening of [
+      "  it('climbs a second rung', () => {",
+      "test.only('climbs a second rung', () => {",
+      "  it.skip('climbs a second rung', () => {",
+    ]) {
+      it(`refuses a round that declared a new test in a held test of the kind with the line ${opening}: regression test`, async () => {
+        const { end } = await prove(around(unitEdit + declaring(opening)));
+        assert.deepEqual(end.ending, green);
+      });
+    }
+  });
+
+  describe('a held helper', () => {
+    it('refuses a round that edited a held helper of a code area: regression test', async () => {
+      const codeEdit = edit(codeHelper, 'export const pad = 1;', 'export const pad = 2;');
+      const { end } = await prove(around(unitEdit + codeEdit));
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('proves a round that edited a held helper of a test area: regression test', async () => {
+      const areaEdit = edit(testAreaHelper, 'export const gap = 1;', 'export const gap = 2;');
+      const { end } = await prove(around(areaEdit));
+      assert.deepEqual(end.ending, shownBy);
+    });
   });
 
   describe('where no code lay between it and the round before it', () => {
