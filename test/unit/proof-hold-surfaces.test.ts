@@ -1,4 +1,4 @@
-// A proof held because its source issue changed since its approval (ADR 1192f) asks the engineer
+// A proof held because its source issue changed since its approval asks the engineer
 // through the surfaces a question already uses: `foedrum stuck`, `foedrum status`, the status comment,
 // the label and the answer forms. Each says which issue changed and what changed, links the issue, and
 // offers continue or skip, never stop. Pure: states and batches built by hand, no store, no process.

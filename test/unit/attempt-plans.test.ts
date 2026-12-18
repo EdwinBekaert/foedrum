@@ -4449,7 +4449,7 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
 // A driver brews an order's one-step recipe from the Brewery's files, each attempt planned by the
 // attempt plans as the claude runner asks for its plan, then played by the fake brewer runner in
 // fake worktrees. That claude runs a plan, its prompt on stdin, is claude-runner.test.ts's, on
-// recorded streams (ADR 1583).
+// recorded streams.
 describe("createAttemptPlans through openDriver: one step from the Brewery's files", () => {
   const batchId = 'api-12';
   // The ids the driver draws, a new one per call: a resumed attempt keeps its first's, not the next.
@@ -4460,7 +4460,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
   const commit = 'e'.repeat(40);
   const worktreeOf = (attempt: number) =>
     join('work', 'acme.api', 'attempts', batchId, 'brew', String(attempt));
-  // A brewer that commits says testFirst: false (ADR 0064); this driver has no code host, so the
+  // A brewer that commits says testFirst: false; this driver has no code host, so the
   // batch goes Stuck at the pull request.
   const files = loadRecipes({
     recipes: [
@@ -4599,7 +4599,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
         'step.scheduled',
         'step.started',
         'step.finished',
-        // The openPullRequest action, blocked: the driver has no code host (ADR 0084).
+        // The openPullRequest action, blocked: the driver has no code host.
         'step.scheduled',
         'step.started',
         'step.finished',

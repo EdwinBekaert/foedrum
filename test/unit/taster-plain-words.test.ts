@@ -1,5 +1,5 @@
 // A Taster's finding starts with one plain sentence a person reads, and only then its file, line
-// and rule (ADR 0386). Read from the shipped Taster's file.
+// and rule. Read from the shipped Taster's file.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

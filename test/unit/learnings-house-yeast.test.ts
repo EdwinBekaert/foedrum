@@ -1,4 +1,4 @@
-// The house-yeast selection in the `learnings` input (ADR 1189): each finished attempt that recorded
+// The house-yeast selection in the `learnings` input: each finished attempt that recorded
 // the rules it was given and those a budget cut writes them on a line of its own, over every batch the
 // store holds, so a cropper can tell a rule no attempt was given from one every reviewer cut. Recorded
 // events folded, no process, no model.

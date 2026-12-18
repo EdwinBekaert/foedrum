@@ -1,4 +1,4 @@
-// What the accepted proposals of a learning list become (ADR 1190d): a rule is written to the layer
+// What the accepted proposals of a learning list become: a rule is written to the layer
 // its repository names, a curation to the Brewery, a guidance line into the recipe that holds it,
 // and the pull request text of each repository quotes each proposal's evidence. A proposal whose
 // target the base does not allow is left out and named, never written. Pure: plain data in, files

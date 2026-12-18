@@ -1,4 +1,4 @@
-// The checks of an open pull request's merged tree (ADR 0203): a fake run answers each due run
+// The checks of an open pull request's merged tree: a fake run answers each due run
 // when the test says so, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';

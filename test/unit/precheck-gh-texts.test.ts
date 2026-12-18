@@ -1,4 +1,4 @@
-// The gate reads what gh would post (ADR 0132): titles, bodies and comments of gh pr and gh issue,
+// The gate reads what gh would post: titles, bodies and comments of gh pr and gh issue,
 // and the title and body fields and input of gh api, against the personal denylist. The list and
 // the files are injected, with fixture words only: no test reads the real list or the home folder.
 

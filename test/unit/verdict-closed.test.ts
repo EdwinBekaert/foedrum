@@ -1,4 +1,4 @@
-// A batch closed by the verdict of a check of a bug report (ADR 1730): `foedrum status` shows it as
+// A batch closed by the verdict of a check of a bug report: `foedrum status` shows it as
 // closed by its verdict with who answered, and its release comments the verdict and its evidence on
 // the report and closes it, each effect once in the ledger, even when serve stopped between them.
 // Pure: no process starts.

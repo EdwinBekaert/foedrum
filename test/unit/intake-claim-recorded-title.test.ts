@@ -1,6 +1,6 @@
 // The title of a claimed target issue is recorded when the intake claims it, so a later pass that
 // no longer lists the target issue (transferred or deleted) still tells a Brewery issue of the
-// claimant's that can be the claim's own from one that cannot (ADR 1757). Real passes over a
+// claimant's that can be the claim's own from one that cannot. Real passes over a
 // recorded log and a fake tracker, no network.
 
 import assert from 'node:assert/strict';

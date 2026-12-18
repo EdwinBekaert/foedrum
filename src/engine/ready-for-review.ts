@@ -4,7 +4,7 @@
 // while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
-// request into one is a person's: recorded as held, and no later brief marks it ready (ADR 1818).
+// request into one is a person's: recorded as held, and no later brief marks it ready.
 
 import { MergeBriefDraft, type MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';

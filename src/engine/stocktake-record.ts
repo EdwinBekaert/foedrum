@@ -1,4 +1,4 @@
-// What a stocktake batch records in the ledger at its first attempt (ADR 1888), apart from the
+// What a stocktake batch records in the ledger at its first attempt, apart from the
 // stocktake's other rules so that the code that finds a batch's repository can read it without
 // loading them.
 

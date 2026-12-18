@@ -1,5 +1,5 @@
 // A learning batch that ended without asking its list (no proposal kept, or a person cancelled it)
-// has nothing more to ask: it counts as asked, so the rack issue is not held off for good (ADR 1191).
+// has nothing more to ask: it counts as asked, so the rack issue is not held off for good.
 // A batch still waiting on its gate or brewing, or Stuck for another reason, has not. Over a folded
 // state built from batches: no store, no process.
 

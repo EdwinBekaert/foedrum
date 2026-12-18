@@ -1,5 +1,5 @@
-// The part of a failed GitHub Actions job's log that goes with its batch back to a fix step
-// (ADR 0228): the failing step up to its first error, read for secrets and cut to a tail. A job's
+// The part of a failed GitHub Actions job's log that goes with its batch back to a fix step:
+// the failing step up to its first error, read for secrets and cut to a tail. A job's
 // log is printed by code the pull request changed, so it is untrusted, as a check's output is.
 
 import { tailOf, withoutSecrets } from './gravity.ts';

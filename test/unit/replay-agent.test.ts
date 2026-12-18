@@ -1,6 +1,6 @@
 // `foedrum replay` names the agent a brewer attempt ran as at the end of its finished line, read from
 // the session of the attempt's step.started; a check step has no session, so its line has no agent
-// part (ADR 1671d, amending ADR 1671a).
+// part.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

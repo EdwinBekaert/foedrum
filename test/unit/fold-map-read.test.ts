@@ -1,4 +1,4 @@
-// What the fold keeps for a rebuild (ADR 1797a): the map commits an attempt's prompt held, with its
+// What the fold keeps for a rebuild: the map commits an attempt's prompt held, with its
 // digests, and every system map entry by its base commit, which `systemMap` forgets once the base moves.
 
 import assert from 'node:assert/strict';

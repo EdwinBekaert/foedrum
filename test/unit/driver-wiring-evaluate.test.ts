@@ -1,4 +1,4 @@
-// The driver wiring gives the openPullRequest action its evaluation (ADR 1896): a batch whose
+// The driver wiring gives the openPullRequest action its evaluation: a batch whose
 // change holds text a model reads and code stops before its pull request with the two questions,
 // and once a person says `evaluate` and that the order waits, the wiring reads the old and the new
 // text through the shell's push, opens the issue and the block on GitHub, puts the files back with

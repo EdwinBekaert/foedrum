@@ -1,4 +1,4 @@
-// The check of the Brewery's open pull requests of one repository against each other (ADR 0230): a
+// The check of the Brewery's open pull requests of one repository against each other: a
 // fake repository answers the merge-tree of two heads and the bottle branches' tips, the command
 // log is the real one on a store in memory, and the status comment and the merge brief go to fake
 // code hosts.

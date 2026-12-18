@@ -1,4 +1,4 @@
-// What a driver on the real machine needs of the Lab tech's proof branch (ADR 1879): its address for
+// What a driver on the real machine needs of the Lab tech's proof branch: its address for
 // the comments, the shelf rack deletes from, and the runner that stops a Lab tech's step without
 // agent-browser, writes the files of one that ran and clears its folder however it ended. The
 // branch's worktree is `<workRoot>/proof`.

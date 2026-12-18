@@ -1,4 +1,4 @@
-// What another driver does with the attempt of a driver that stalled (ADR 0529): its lease ran out,
+// What another driver does with the attempt of a driver that stalled: its lease ran out,
 // so the attempt is lost and scheduled again without spending an attempt, but the stalled driver's
 // run may go on in its worktree, so the retry starts fresh instead of resuming there. Two drivers
 // on one in-memory store, with the fake brewer runner.

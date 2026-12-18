@@ -57,7 +57,7 @@ const BASE = '{base}';
 
 /**
  * What `testChanged` holds for the base the checked tip holds: the latest one the batch merged on
- * its line, else its start (ADR 1834).
+ * its line, else its start.
  */
 const MERGED = '{merged}';
 

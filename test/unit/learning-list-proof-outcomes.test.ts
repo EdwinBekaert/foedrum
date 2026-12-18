@@ -1,4 +1,4 @@
-// What the mark of a rule's proof says of a proof that did not end with a result (ADR 1192h): one
+// What the mark of a rule's proof says of a proof that did not end with a result: one
 // that stopped to ask a question, or ended blocked, ran no further, so it never says the mistake is
 // gone. Folded events; no process starts.
 

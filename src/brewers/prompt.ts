@@ -1,4 +1,4 @@
-// Brewer prompt assembly (ADR 0041): the one place where input text enters a brewer's prompt.
+// Brewer prompt assembly: the one place where input text enters a brewer's prompt.
 // Every input goes between tags with a fresh random nonce, after the brewer's instructions and the
 // rule that says the tagged text is data. A mitigation, not the security boundary.
 

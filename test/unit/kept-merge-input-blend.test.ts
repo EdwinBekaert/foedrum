@@ -1,5 +1,5 @@
 // What a step is told of a merge it must conclude: the Blender, which has no Gauger to hand a test
-// to, is told of none (ADR 1402).
+// to, is told of none.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

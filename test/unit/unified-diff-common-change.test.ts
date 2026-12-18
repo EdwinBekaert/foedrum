@@ -1,4 +1,4 @@
-// The lines two changes to the same tip both added (ADR 1477).
+// The lines two changes to the same tip both added.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

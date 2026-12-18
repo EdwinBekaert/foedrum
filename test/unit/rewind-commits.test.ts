@@ -1,4 +1,4 @@
-// `foedrum rewind`'s commits (ADR 0459): `owner/name=<commit>` takes at least 7 hex characters or a
+// `foedrum rewind`'s commits: `owner/name=<commit>` takes at least 7 hex characters or a
 // full sha, and each is resolved in its repository's clone before the rewind is recorded, so the
 // event keeps the full sha. Git is a fake: never a real one.
 

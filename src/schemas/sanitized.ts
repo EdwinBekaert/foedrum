@@ -1,4 +1,4 @@
-// The sanitizer's out doc (ADR 1729): for each part of a claimed issue it was given, its id and
+// The sanitizer's out doc: for each part of a claimed issue it was given, its id and
 // either that it left the part unchanged, or the whole part cleaned of text aimed at an AI agent,
 // with one short reason.
 

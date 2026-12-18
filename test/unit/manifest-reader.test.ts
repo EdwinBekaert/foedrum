@@ -1,4 +1,4 @@
-// The path and text helpers the manifest readers share (ADR 0317): a file's name, a manifest's text
+// The path and text helpers the manifest readers share: a file's name, a manifest's text
 // without its byte order mark, a path named from a manifest, and whether a path lies in a folder of
 // installed or built files. Pure; no process starts.
 

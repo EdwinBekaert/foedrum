@@ -1,5 +1,5 @@
 // A prove attempt runs a Bash-capable brewer on the issue of its source batch, so the driver checks
-// that issue before the attempt starts (ADR 1192f): its title, its body and the comments the source
+// that issue before the attempt starts: its title, its body and the comments the source
 // heard, since the later of the source's own approval and the proof's own approval. A change asks the
 // engineer, who continues that proof alone or skips it. An in-memory store, a runner the test ends by
 // hand, and a fake issue history; no GitHub.
@@ -433,7 +433,7 @@ describe('a proof whose source issue changed after its approval (ADR 1192f)', ()
   });
 
   // The proof of taste#2, which resumed the session of taste#1 (heard the comments up to #5): its
-  // brewer reads what the session read, so the hold checks every comment the session heard (ADR 1797c).
+  // brewer reads what the session read, so the hold checks every comment the session heard.
   describe('a source that resumed the session of an attempt before it', () => {
     const session = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
     const taste = (attempt: number) => ({ batchId: '908-1', stepId: 'taste', attempt });

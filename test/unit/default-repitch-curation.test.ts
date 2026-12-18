@@ -1,4 +1,4 @@
-// The cropper's prompt asks for curation of the house yeast (ADR 1189): it reads the house-yeast
+// The cropper's prompt asks for curation of the house yeast: it reads the house-yeast
 // selection lines of its learnings, and proposes merging duplicate rules, combining similar ones and
 // retiring one no attempt was given or every reviewer cut, each naming its rules. These pin the words
 // of the prompt only; no test can show a model proposes good curation.

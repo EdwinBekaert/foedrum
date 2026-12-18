@@ -1,4 +1,4 @@
-// The lens a Stocktaker's step names (ADR 0143): one lens of lenses/diff/, which its step gives
+// The lens a Stocktaker's step names: one lens of lenses/diff/, which its step gives
 // the brewer as the input `lens`, wherever the step stands.
 
 import assert from 'node:assert/strict';

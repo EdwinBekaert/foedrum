@@ -1,6 +1,6 @@
 // A dry-hop pull request shows the polish's How it works, See it and Before/After, as a Cellarman's
-// does, and the checks the polish took away with the tests that hold them now (ADR 1564). Plain
-// events folded, no process (ADR 0021).
+// does, and the checks the polish took away with the tests that hold them now. Plain
+// events folded, no process.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

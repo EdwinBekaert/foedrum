@@ -1,4 +1,4 @@
-// The checks before a brewer's end, the core (ADR 0381): which of the repository's checks run, on
+// The checks before a brewer's end, the core: which of the repository's checks run, on
 // which paths, and the message that sends a failure back to the brewer's session.
 
 import assert from 'node:assert/strict';

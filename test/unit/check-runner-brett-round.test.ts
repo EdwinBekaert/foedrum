@@ -1,4 +1,4 @@
-// The red proof of a Gauger round a mutant step's findings route sent back (ADR 1897): a round that
+// The red proof of a Gauger round a mutant step's findings route sent back: a round that
 // adds a test is proven by a new test failing on a mutant the step left alive, since each new test
 // passes on the round's code; through the check runner, on an injected process runner, git and
 // scratch tree.

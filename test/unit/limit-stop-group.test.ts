@@ -1,5 +1,5 @@
-// What a retry does with the children of a parallel group when a limit stopped one of them (#1754,
-// ADR 0457): the Stuck stops its sibling's run too, so the retry resumes the session of each, not
+// What a retry does with the children of a parallel group when a limit stopped one of them (#1754):
+// the Stuck stops its sibling's run too, so the retry resumes the session of each, not
 // only that of the child the limit named. A driver on one in-memory store, with a runner whose
 // attempts hang.
 

@@ -2,7 +2,7 @@
 // styles on every platform, and its entry on a machine the test gives it; this machine's resolver
 // is checked on one real link here, the rest of real links and junctions in
 // test/unit/real-path.test.ts. What only the operating system shows, a real short name and bash or
-// claude running the hook, no test runs (ADR 1595).
+// claude running the hook, no test runs.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
@@ -439,7 +439,7 @@ describe('the read-only agents', () => {
   });
 });
 
-// The hook's entry (ADR 1595): the checkout from CLAUDE_PROJECT_DIR, the machine's resolver, and the
+// The hook's entry: the checkout from CLAUDE_PROJECT_DIR, the machine's resolver, and the
 // exit code and stderr it hands back, on a machine the test gives it.
 describe('runReadGuardWhenMain', () => {
   const machine = (

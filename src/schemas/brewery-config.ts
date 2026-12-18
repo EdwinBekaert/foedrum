@@ -123,7 +123,7 @@ export const RepositorySource = z.enum(['local', 'managed']);
 export type RepositorySource = z.infer<typeof RepositorySource>;
 
 /**
- * The host gh reaches `api` by, since GitHub is reached only through gh's own login (ADR 0073):
+ * The host gh reaches `api` by, since GitHub is reached only through gh's own login:
  * `github.com` for https://api.github.com, a GitHub
  * Enterprise host for https://<host>/api/v3, `github.localhost` for http://api.github.localhost;
  * `undefined` for any other URL.

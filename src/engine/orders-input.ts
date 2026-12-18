@@ -1,6 +1,6 @@
 // The `orders` input of a brewer that judges an order against the others: the Brewery's other
 // claimed orders of the same target repository, built from the fold and the live text of each
-// target issue that passed the sanitize check (ADR 1729), with no model.
+// target issue that passed the sanitize check, with no model.
 
 import { bounded, indented } from '../brewers/input-text.ts';
 import { breweryIssueOf } from './claim-order-of.ts';

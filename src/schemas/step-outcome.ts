@@ -21,7 +21,7 @@ export const BrewerQuestion = z
   .strictObject(asked)
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 
-/** Why a check of a bug report says it does not stand (ADR 1730). */
+/** Why a check of a bug report says it does not stand. */
 export const InfectionVerdict = z.enum([
   'not_a_bug',
   'duplicate',
@@ -41,7 +41,7 @@ export const Question = z
     verdict: InfectionVerdict.exactOptional(),
     evidence: z.array(NonEmpty).exactOptional(),
     // Only a learning list's question holds it: each rule among its proposals, with the recipe it is
-    // for, which the prove step of its step reads (ADR 1192e).
+    // for, which the prove step of its step reads.
     rules: z.array(z.strictObject({ id: PathSafeId, recipe: NonEmpty })).exactOptional(),
   })
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);

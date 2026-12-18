@@ -100,7 +100,7 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
  * check's log at all: only the first `MOST_FAILED_CHECKS` failed jobs have theirs read,
  * so a later one has no log because it was not read, not because it never started. Every other
  * failed conclusion ran the tests or says nothing of it. A job whose first failed step came before
- * the repository's named test step (`beforeTests`) never ran them either (ADR 1758).
+ * the repository's named test step (`beforeTests`) never ran them either.
  */
 export const neverRan = (
   { conclusion, log, beforeTests }: Pick<HeadCheck, 'conclusion' | 'log' | 'beforeTests'>,

@@ -1,4 +1,4 @@
-// The survivors of the mutant step whose findings route sent a Gauger round back (ADR 1897).
+// The survivors of the mutant step whose findings route sent a Gauger round back.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

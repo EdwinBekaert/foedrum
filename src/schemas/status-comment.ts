@@ -1,4 +1,4 @@
-// What a revision of a status comment records in the ledger (ADR 0072): the comment it made or
+// What a revision of a status comment records in the ledger: the comment it made or
 // edited, and the digest of the text it showed. Never the text: the ledger is kept for good. And
 // what a merge brief records: its comment and the record of the checks it was posted for.
 

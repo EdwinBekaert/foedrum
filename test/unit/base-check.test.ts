@@ -600,7 +600,7 @@ describe('checkBases', () => {
         });
       /**
        * The pull request's first merge brief, then the marks of it in the order given: `ready` marked
-       * it ready, `draft` turned it back, `held` found it a draft already (ADR 0350).
+       * it ready, `draft` turned it back, `held` found it a draft already.
        */
       const briefed = (...marks: ('ready' | 'draft' | 'held')[]): void => {
         ledger(

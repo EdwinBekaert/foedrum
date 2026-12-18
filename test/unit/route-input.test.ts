@@ -1,4 +1,4 @@
-// What an attempt a route schedules gets (ADR 0128): the failed reading of the check that
+// What an attempt a route schedules gets: the failed reading of the check that
 // sent it back, or the findings of the out doc that blocked, as one tagged input. Pure: the events
 // are folded, the out doc's read is given.
 
@@ -663,7 +663,7 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
   const told =
     "You cannot open these links. The recipe's own checks run on your change after this step.";
   // The text the order keeps, then a closing part for a round whose failed checks include a commit
-  // status, which has no Actions run to run again (ADR 0508): it offers fixed or a question, not
+  // status, which has no Actions run to run again: it offers fixed or a question, not
   // not-this-changes, and says no rerun comes.
   const assertEndsNoRerun = (text: string | undefined, kept: string): void => {
     assert.ok(text !== undefined, 'the pull request round has no route input');

@@ -1,4 +1,4 @@
-// A Brett attempt whose out doc holds no mutants runs nothing, with no round before it (ADR 0441).
+// A Brett attempt whose out doc holds no mutants runs nothing, with no round before it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

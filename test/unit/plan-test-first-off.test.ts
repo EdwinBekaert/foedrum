@@ -1,4 +1,4 @@
-// A sub-order the approved plan marks `"testFirst": false` (ADR 0371): its batch skips its recipe's
+// A sub-order the approved plan marks `"testFirst": false`: its batch skips its recipe's
 // test-first steps, with the plan's reason; one without the field, and an order that is no
 // sub-order, run their recipe's own. Pint's steps come from Foedrum's defaults. Nothing reaches a
 // model or GitHub.

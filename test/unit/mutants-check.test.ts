@@ -1,4 +1,4 @@
-// Brett's mutants of a target repository's change (ADR 0311): each is checked on its
+// Brett's mutants of a target repository's change: each is checked on its
 // own against the lines the batch's change added, in a code area of the effective test map, and
 // comes back as an exact line edit or with the reason it is invalid.
 

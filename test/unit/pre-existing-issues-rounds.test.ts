@@ -1,5 +1,5 @@
 // Which round of a Taster's step files a finding its approval marked as there before the change, and
-// what the issue's body says of where the mark came from (ADR 1434): only the round the pull
+// what the issue's body says of where the mark came from: only the round the pull
 // request's leftovers list, so no issue opens for a finding the pull request never named. Pure: the
 // effects' `due` and `target` are called on the folded state.
 

@@ -1,5 +1,4 @@
-// .foedrum/local.jsonc: what one machine says about a Brewery, git-ignored next to its event store
-// (ADR 0063).
+// .foedrum/local.jsonc: what one machine says about a Brewery, git-ignored next to its event store.
 
 import { isAbsolute } from 'node:path';
 import { Repo } from './events.ts';

@@ -169,7 +169,7 @@ export interface LiveBatch {
   id?: string;
   /** The batch's Brewery number as the line says it, `#34`. */
   number: string;
-  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 1210). */
+  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts. */
   brewedMs: (at: number) => number;
   /** The attempts of the batch that run now. */
   running: Running[];

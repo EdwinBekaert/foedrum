@@ -1,4 +1,4 @@
-// What the red proof of a Gauger round a mutant step sent back (ADR 1897) does around the scratch
+// What the red proof of a Gauger round a mutant step sent back does around the scratch
 // trees it runs the survivors in: it needs the runner's `tree`, and runs the tests the step changed
 // when the repository names a `testFiles` line. Through the check runner, on an injected process
 // runner, git and scratch tree.

@@ -1,4 +1,4 @@
-// The history of stops over every batch the store holds, by fingerprint (ADR 1308b): how many
+// The history of stops over every batch the store holds, by fingerprint: how many
 // stops, in which batches, how many a person resolved, and how many of those worked or failed.
 
 import assert from 'node:assert/strict';

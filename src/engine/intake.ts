@@ -114,7 +114,7 @@ export type IntakeNotice =
 
 export interface IntakeOptions {
   log: CommandLog;
-  /** The batch ids the state branch's archive holds, which no new batch takes (ADR 0383). */
+  /** The batch ids the state branch's archive holds, which no new batch takes. */
   archived?: () => ReadonlySet<string>;
   /**
    * The Brewery's owner/name: when given, a pass orders its labelled issues and routes the
@@ -147,7 +147,7 @@ export interface IntakeOptions {
    * How long one pass may take: whole milliseconds, at most half the default batch lease (2.5
    * min), and that by default. A pass makes many requests, each with its own timeout, so it needs a
    * bound of its own. `serve` runs it beside the driver's ticks, never inside one, and the deadline
-   * bounds how long a stop waits for it (ADR 0068).
+   * bounds how long a stop waits for it.
    */
   deadlineMs?: number;
   /**
@@ -188,7 +188,7 @@ export interface IntakeOptions {
   queued?: (issues: readonly { repo: string; issue: number }[]) => void;
 }
 
-/** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
+/** The route of an issue with no recipe label to the Brewery's default recipe. */
 export const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
 
 /** No recipe's concurrency and no open-order limit: only the Brewery's free capacity holds. */
@@ -317,7 +317,7 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
 };
 
 /**
- * The issues of `repo` the intake leaves alone for the batches of this Brewery (ADR 0466): those
+ * The issues of `repo` the intake leaves alone for the batches of this Brewery: those
  * whose latest batch, in any lane, is not a cancelled one whose claim is released. A cancel takes
  * the intake label off, so the issue starts over when a person puts it back; until the release is
  * done the claim ref is still ours and a new batch would lose it to that release. Every effect
@@ -410,7 +410,7 @@ export const intakeQueue = (
 ): QueuedIssue[] => {
   const { authors, claimant } = who;
   // While a claim's Brewery issue is not recorded, an issue of the claimant's it can be is not
-  // told from it (ADR 1381).
+  // told from it.
   const opening = openingClaims(state);
   // The title recorded at the claim; a claim ordered by hand has none, so the listing's.
   const titleOf = ({ repo, issue, title }: OpeningClaim): string | undefined =>
@@ -659,7 +659,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         continue;
       }
       // A wind-down that came while the walk waited claims nothing more: its order would be refused
-      // after the claim wrote on the code host (ADR 0472).
+      // after the claim wrote on the code host.
       if (log.state().windDown !== undefined) break;
       const { repo, alias } = repository;
       let outcome: ClaimOutcome;

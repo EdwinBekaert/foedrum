@@ -1,7 +1,7 @@
 // Split-batch: an order whose whole change is text a model reads. The Scrivener writes the change, a
 // check step measures the old and the new text on the escaped cases the change steers, the Tallyman's
 // prompt audit and a Taster read the diff, and the pull request opens with the improved files and the
-// measurement report. docs/design/recipes/defaults.md owns its steps (ADR 1770).
+// measurement report. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "split-batch",

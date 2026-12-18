@@ -101,7 +101,7 @@ export const AllowedTool = ToolRule.refine(
 /**
  * A rule a brewer's attempt may allow: never one that reaches git with no fixed subcommand. claude
  * matches a deny rule against the command as written, so `git -C . push` gets past
- * `Bash(git push *)`; a push is denied only when no allow rule matches it (ADR 0062).
+ * `Bash(git push *)`; a push is denied only when no allow rule matches it.
  */
 export const BrewerAllowedTool = AllowedTool.refine(
   (rule) => !reachesAnyGitCommand(rule),
@@ -116,7 +116,7 @@ export const BrewerAllowedTool = AllowedTool.refine(
 /**
  * A rule of the permission ceiling or of a repository's tools: never one that names gh. These are
  * not allowlists, so a broad rule such as `Bash(*)` stays; what reaches an attempt is checked by
- * `BrewerAllowedTool` (ADR 0082).
+ * `BrewerAllowedTool`.
  */
 export const CeilingTool = AllowedTool.refine(
   (rule) => !namesGh(rule),

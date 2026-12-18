@@ -142,7 +142,7 @@ const under = (path: string, folder: string): boolean => {
   return lower === folderLower || lower.startsWith(`${folderLower}/`);
 };
 
-// Each sub-order writes its decision records under its own id (ADR 1455), so two never write one.
+// Each sub-order writes its decision records under its own id, so two never write one.
 const RECORDS = 'docs/adr';
 
 /**

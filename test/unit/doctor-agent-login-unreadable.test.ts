@@ -1,5 +1,5 @@
 // Doctor's Agent line is the same whether models.jsonc reads or cannot be read: it shows no login
-// and no verdict either way, and ends with the last run's agent (ADR 1671d, amending ADR 1671a).
+// and no verdict either way, and ends with the last run's agent.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// The status comment of a batch of a Brewery issue (ADR 0072): its text rendered from plain folded
+// The status comment of a batch of a Brewery issue: its text rendered from plain folded
 // batches, and its revisions applied through the ledger by a driver, with a fake of the comments
 // host. Nothing reaches GitHub.
 

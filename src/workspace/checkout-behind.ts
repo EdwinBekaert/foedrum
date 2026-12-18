@@ -1,4 +1,4 @@
-// How far the checkout Foedrum's code runs from is behind origin's main (ADR 1376): serve fetches
+// How far the checkout Foedrum's code runs from is behind origin's main: serve fetches
 // origin's main into the checkout's remote ref at its start and says it; `foedrum status` reads the
 // same ref afterwards, with no fetch of its own. git comes in, so its use is tested with a fake.
 

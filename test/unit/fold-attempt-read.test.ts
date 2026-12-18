@@ -1,4 +1,4 @@
-// The fold keeps an attempt's digests only for an attempt that started and has not finished (ADR 1192a).
+// The fold keeps an attempt's digests only for an attempt that started and has not finished.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

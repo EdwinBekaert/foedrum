@@ -292,7 +292,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
         return result.stdout;
       };
       // The merges come first: the range leaves out what each brought in from the base, so a
-      // partial clone's missing blobs of those commits are never read (ADR 0496).
+      // partial clone's missing blobs of those commits are never read.
       const listed = await read([...MERGES, ...range]);
       const brought = listed === undefined ? [] : mergesOf(listed);
       const own = [...range, ...brought.map(({ last }) => `^${last}`)];

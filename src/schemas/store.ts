@@ -73,7 +73,7 @@ export const AttemptKeyText = canonicalText(
 );
 
 // A full commit id: 40 lowercase hex characters, a SHA-1 id. Foedrum supports SHA-1 repositories
-// only (ADR 0254); a 64-character SHA-256 id is refused where it enters.
+// only; a 64-character SHA-256 id is refused where it enters.
 /** A full commit id as a pattern, which the scans for ids in other text build on too. */
 export const COMMIT_HEX = '[0-9a-f]{40}';
 const COMMIT_ID = new RegExp(`^${COMMIT_HEX}$`);
@@ -199,7 +199,7 @@ export const ChangeSize = z.strictObject({
 export type ChangeSize = z.infer<typeof ChangeSize>;
 
 /**
- * The result the ledger keeps for the push of the openPullRequest action (ADR 0071): the branch,
+ * The result the ledger keeps for the push of the openPullRequest action: the branch,
  * the commit and the revision it was resolved from. A push that went may keep `sensitive`, `look`,
  * `size`, and `replaced`, the tip of an ended batch's bottle branch a round 1 push went over. The
  * rest say why nothing was pushed: the base holds every commit (`empty`), the secret scan's

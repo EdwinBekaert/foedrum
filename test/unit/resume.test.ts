@@ -1,4 +1,4 @@
-// `foedrum resume` (ADR 0126) with an in-memory event store, fake worktrees and a fake claude that
+// `foedrum resume` with an in-memory event store, fake worktrees and a fake claude that
 // records its arguments, the folder it ran in and its environment: which attempt it opens, the
 // worktree recreated at its recorded commit, the settings written again, and the lease that claims
 // the worktree.

@@ -1,4 +1,4 @@
-// Reading JSONC files and Markdown files with frontmatter against a schema (ADR 0020).
+// Reading JSONC files and Markdown files with frontmatter against a schema.
 
 import { parseFrontmatter } from '../formats/frontmatter.ts';
 import { parseJsonc } from '../formats/jsonc.ts';

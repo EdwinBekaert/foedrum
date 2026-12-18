@@ -1,4 +1,4 @@
-// `foedrum drop` in the engine (ADR 1570): a person records that sub-orders are not built. decide
+// `foedrum drop` in the engine: a person records that sub-orders are not built. decide
 // records one event per sub-order, or none when one is refused, and from then on the sub-order no
 // longer keeps its order open or gets ordered, while what depends on it stays held. Recorded events
 // through the command log on an in-memory store.

@@ -1,4 +1,4 @@
-// A person's record that a sub-order is not built (`foedrum drop`, ADR 1570), as the command log
+// A person's record that a sub-order is not built (`foedrum drop`), as the command log
 // records it.
 
 import type { Event } from '../../src/schemas/events.ts';

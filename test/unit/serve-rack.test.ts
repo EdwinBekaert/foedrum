@@ -1,5 +1,5 @@
 // The Brewery issues serve opens: the issue of each schedule of foedrum.jsonc when it is due (#1893),
-// among them the default entry of the repitch recipe every 28 days, the learning issue (ADR 0387);
+// among them the default entry of the repitch recipe every 28 days, the learning issue;
 // and, once that learning batch is Stuck with its list, the rack issue, labelled recipe:rack. Serve
 // reads the issues of each, open or closed, at its start and then at most once an hour. An
 // in-memory store, fake worktrees and a fake GitHub.

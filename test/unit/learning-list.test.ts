@@ -1,4 +1,4 @@
-// The question of a step that chooses proposals, and a person's answer to it (ADR 0908a): the engine
+// The question of a step that chooses proposals, and a person's answer to it: the engine
 // numbers the proposals once, and reads the answer as the numbers accepted. Pure: no process starts.
 
 import assert from 'node:assert/strict';

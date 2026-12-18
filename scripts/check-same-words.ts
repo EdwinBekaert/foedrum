@@ -1,5 +1,5 @@
 // Proves that a reformat of docs/design/ changed no word: each page, with its line breaks joined
-// back, is the text it was at a base commit (ADR 1403).
+// back, is the text it was at a base commit.
 // `node scripts/check-same-words.ts <full commit id>`
 
 import { readFileSync } from 'node:fs';

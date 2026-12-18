@@ -186,14 +186,14 @@ export type HumanCommand =
    */
   | ({ kind: 'order_again'; order: OrderRef } & Issuer)
   /**
-   * Hands the batch from the driver `from`, whose live lease runs `until`, to the driver `to`
-   * (ADR 0124): the caller reads that lease in the transaction that appends.
+   * Hands the batch from the driver `from`, whose live lease runs `until`, to the driver `to`:
+   * the caller reads that lease in the transaction that appends.
    */
   | ({ kind: 'take_over'; from: string; to: string; until: string; resumes?: string } & Issuer);
 
 /**
  * How an attempt ended: a step outcome, or a brewer's `blocked` out doc with its blocker kind, and
- * for a routed Taster's its findings, whatever its verdict (ADR 0354).
+ * for a routed Taster's its findings, whatever its verdict.
  */
 export type Ending =
   | StepOutcome
@@ -207,7 +207,7 @@ export type Ending =
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
        */
       ofGauger?: readonly number[];
-      /** The usage window claude said ran out, on an end blocked on the environment (ADR 1597). */
+      /** The usage window claude said ran out, on an end blocked on the environment. */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
@@ -356,7 +356,7 @@ export type EngineCommand =
       attempt: number;
       found: OrderSecret[];
       more: number;
-      /** Instead of a finding: the sanitizer changed text aimed at an AI agent (ADR 1729). */
+      /** Instead of a finding: the sanitizer changed text aimed at an AI agent. */
       cleaning?: Cleaning;
     }
   /**
@@ -416,11 +416,11 @@ export type PauseOrContinue =
     }
   | { kind: 'continue'; order?: OrderRef; by: string; via: Surface };
 
-/** A person's stop of an order (ADR 0205): each of its brewing batches goes Stuck at once. */
+/** A person's stop of an order: each of its brewing batches goes Stuck at once. */
 export type Stop = { kind: 'stop'; order: OrderRef; by: string; via: Surface; why?: string };
 
 /**
- * A person's rank of an order of the intake's queue (ADR 0208).
+ * A person's rank of an order of the intake's queue.
  * `place`: marked "finish first", or a position kept as the arrival of the order that was there.
  */
 export interface RankOrder {
@@ -433,14 +433,14 @@ export interface RankOrder {
 }
 
 /**
- * A person's wind-down of the Brewery (ADR 0472): the intake starts nothing new, what brews goes on.
+ * A person's wind-down of the Brewery: the intake starts nothing new, what brews goes on.
  * Serve ends it, as it stops on it, or at its start when an earlier serve ended another way.
  */
 export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
 
 /**
  * A person's record that the work of `subOrders` merged in `pullRequest`, which no batch of theirs
- * opened (`foedrum merged`, ADR 1496): one event each, or none when one is refused.
+ * opened (`foedrum merged`): one event each, or none when one is refused.
  */
 export interface RecordMerged {
   kind: 'merged';
@@ -451,7 +451,7 @@ export interface RecordMerged {
 }
 
 /**
- * A person's record that `subOrders` are not built, and `reason` why (`foedrum drop`, ADR 1570):
+ * A person's record that `subOrders` are not built, and `reason` why (`foedrum drop`):
  * one event each, or none when one is refused.
  */
 export interface RecordDropped {
@@ -480,7 +480,7 @@ export interface Context {
   /** How long an Ordered batch may wait to be routed, in milliseconds. */
   routingMs: number;
   /**
-   * The Brewery's `lessonRepeats`, which a learning list is marked by its proofs with (ADR 1192h);
+   * The Brewery's `lessonRepeats`, which a learning list is marked by its proofs with;
    * without it the list is asked as its crop made it.
    */
   lessonRepeats?: number | undefined;
@@ -1129,7 +1129,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     }
     case 'failed': {
       // A prove attempt that fails for good ran no proof: its rule goes to its next source, or the
-      // list is asked without it, and the batch never sticks on it (ADR 1192g).
+      // list is asked without it, and the batch never sticks on it.
       const proved = listProvedBy(recipe, stepId);
       if (proved !== undefined && !ending.retryable) {
         if (!proveNext(draft, batchId, proved, stepId, attempt)) {
@@ -1170,7 +1170,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     }
     case 'needs_input': {
       // The Innkeeper ends every attempt with a question, so the proof of a guidance change that
-      // asked it again is ended, not stopped (ADR 1193).
+      // asked it again is ended, not stopped.
       const proved = listProvedBy(recipe, stepId);
       const proposal = batch.steps.get(stepId)?.attempts.get(attempt)?.proof?.proposal;
       if (proved !== undefined && provesGuidance(batch, proved, proposal)) {
@@ -1225,7 +1225,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             settle(draft, batchId, group);
           } else if (allInClaudeFolder(found)) {
             // Every finding is under `.claude/`, which no brewer may change: a person decides, with
-            // the route's rounds whatever they are (ADR 1266).
+            // the route's rounds whatever they are.
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
             stick(draft, batchId, {
               ...blocked,
@@ -1241,7 +1241,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             );
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
-            // the route counts, before the rest go to the step's own route (ADR 0528).
+            // the route counts, before the rest go to the step's own route.
             const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
             goBack(draft, batchId, gauger ?? back, { from: stepId, why: 'findings' });
           }
@@ -1383,7 +1383,7 @@ const listProvedBy = (recipe: Recipe, proveId: string): string | undefined =>
 
 /**
  * Whether `each`, a prove attempt of step `proveId`, was scheduled once the latest attempt of the
- * list it proves had started: an earlier round's proofs are no part of this one (ADR 1192e).
+ * list it proves had started: an earlier round's proofs are no part of this one.
  */
 function inListRound(batch: Batch, recipe: Recipe, proveId: string, each: Attempt): boolean {
   const listed = listProvedBy(recipe, proveId);
@@ -1487,7 +1487,7 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
  * The step a skip of `stepId` goes on after instead of `stepId`: the step whose findings sent the
  * round `stepId` is Stuck in, when no attempt has committed since that step's latest attempt. Only a
  * success moves the task tree and a blocked attempt never succeeds, so the tree is the one the sender
- * checked, and recipe order after `stepId` would check it again (ADR 1682). A sibling of the sender's
+ * checked, and recipe order after `stepId` would check it again. A sibling of the sender's
  * group that succeeded in between committed nothing. A sender the recipe no longer has leaves nothing
  * to go on after: its file changed under the batch.
  */
@@ -1521,7 +1521,7 @@ function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefin
 }
 
 /**
- * Goes on after the success of attempt `attempt` of `stepId` (ADR 0514). An
+ * Goes on after the success of attempt `attempt` of `stepId`. An
  * attempt that committed nothing, its tip being the commit its worktree started at, leaves the tree
  * the steps before it checked: a round that answered findings goes straight back to the step whose
  * findings sent it, and the check step after it is skipped when it passed on that commit.
@@ -1877,7 +1877,7 @@ const attemptName = (batch: Batch, stepId: string, attempt: number): string =>
 
 /**
  * The attempt, when it is the latest of its step, or a prove attempt, and neither finished nor
- * abandoned: the prove attempts of a step run side by side (ADR 1192e).
+ * abandoned: the prove attempts of a step run side by side.
  */
 function running(
   batch: Batch,
@@ -1955,7 +1955,7 @@ function orderChanged(draft: Draft, command: Extract<Command, { kind: 'order_cha
 /**
  * Parks the scheduled attempt of a claimed order whose issue holds what looks like a secret, or text
  * the sanitizer changed, before it starts, with the question to the engineer. A stop on cleaned
- * text is written before Foedrum's edits and again once they are done (ADR 1729): the second
+ * text is written before Foedrum's edits and again once they are done: the second
  * replaces the first, on the same attempt.
  */
 function sanitize(draft: Draft, command: Extract<Command, { kind: 'sanitize' }>): void {
@@ -1978,8 +1978,8 @@ function sanitize(draft: Draft, command: Extract<Command, { kind: 'sanitize' }>)
 }
 
 /**
- * Parks the scheduled prove attempt whose source issue changed since its approval, before it starts
- * (ADR 1192f). The prove attempts of a step run side by side, so it need not be the latest.
+ * Parks the scheduled prove attempt whose source issue changed since its approval, before it starts.
+ * The prove attempts of a step run side by side, so it need not be the latest.
  */
 function proofChanged(draft: Draft, command: Extract<Command, { kind: 'proof_changed' }>): void {
   const { batchId, stepId, attempt, repo, issue, changes, more, upTo } = command;
@@ -2044,7 +2044,7 @@ function resumeAsScheduled(
 }
 
 /**
- * The engineer's answer to a batch whose issue changed (ADR 0368): `continue` approves the issue up
+ * The engineer's answer to a batch whose issue changed: `continue` approves the issue up
  * to the changes it was shown and schedules the step's attempt as it was scheduled, never as an
  * answer a brewer reads; `stop` ends the batch as a cancel does.
  */
@@ -2081,7 +2081,7 @@ function continueOrStop(
  * The engineer's answers to a batch whose issue holds what looks like a secret are continue, keep
  * or stop. `continue` schedules the step's attempt as it was scheduled, and the scan runs again
  * before it; `keep` records the parts it showed as checked as they stood, then does the same;
- * `stop` ends the batch as a cancel does. At a stop on text Foedrum cleaned (ADR 1729) there is no
+ * `stop` ends the batch as a cancel does. At a stop on text Foedrum cleaned there is no
  * `keep`, and `continue` records the parts that passed, as Foedrum's edit left them.
  */
 function continueKeepOrStop(
@@ -2124,7 +2124,7 @@ function continueKeepOrStop(
 }
 
 /**
- * The engineer's answer to a held proof (ADR 1192f): `continue` approves its source issue up to the
+ * The engineer's answer to a held proof: `continue` approves its source issue up to the
  * changes it was shown, for that proof alone and never as the source's own approval, and schedules
  * the proof again; `skip` leaves that proof out and asks the list once the others ended.
  */
@@ -2155,7 +2155,7 @@ function continueOrSkip(
 /**
  * The answer to a batch whose push was refused: `stop` ends it as a cancel does; `allow`, with a
  * reason, lets the push of the refused commit go and schedules the step again as it was
- * scheduled, as an issue's continue does (ADR 0420).
+ * scheduled, as an issue's continue does.
  */
 function allowOrStop(
   draft: Draft,
@@ -2229,7 +2229,7 @@ function remind(draft: Draft, batchId: string): void {
 }
 
 /**
- * A person's answer to the open findings of a findings stop (ADR 0469), each in exactly one of the
+ * A person's answer to the open findings of a findings stop, each in exactly one of the
  * lists `fix` and `ignore` by its number in the stop's list: the batch goes back along the step's
  * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
  * step after, as a skip goes. A fix on a finding the command marked as about a test file the batch's
@@ -2449,7 +2449,7 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
 }
 
 /**
- * The answer to the question of a step that chooses proposals (ADR 0908a): the numbers it accepts
+ * The answer to the question of a step that chooses proposals: the numbers it accepts
  * and the person's note, recorded on the answer, and the batch goes on to the step after, as a skip
  * does, whose attempt is given the note. The question has an option for each proposal, then `none`.
  */
@@ -2484,7 +2484,7 @@ function acceptProposals(
 }
 
 /**
- * The answer to the one question of a step that chooses a verdict (ADR 1730): `brew` goes on to the
+ * The answer to the one question of a step that chooses a verdict: `brew` goes on to the
  * step after, as an accepted proposal does, whose attempt is given the note; `close` records the
  * verdict and its evidence on the answer and puts the batch on tap with no pull request, whatever
  * the recipe's `openPullRequest` says. A close takes no note, and only a claimed order with no
@@ -2506,7 +2506,7 @@ function answerVerdict(
   }
   let closed: { verdict: InfectionVerdict; evidence: string[] } | undefined;
   if (word === 'brew' && note !== undefined) {
-    // Only a brewer reads a note, as at a rewind (ADR 0470).
+    // Only a brewer reads a note, as at a rewind.
     const recipe = recipeOf(draft, batch);
     const next = recipe.after(batch, stepId);
     if (
@@ -2579,7 +2579,7 @@ function chooseRecipe(
     );
   }
   const { type: recipeType, firstStep } = find(draft, recipe);
-  // As the router holds a route at the recipe's limit: an answer is no way past it (ADR 1758).
+  // As the router holds a route at the recipe's limit: an answer is no way past it.
   const held = routeHold(
     draft.state,
     recipe,
@@ -2691,8 +2691,8 @@ function schedule(
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
-  // A fix round whose pull request ended runs no further than the action, which pushes nothing
-  // (ADR 0219). Each child of a parallel group comes here: the action is scheduled once.
+  // A fix round whose pull request ended runs no further than the action, which pushes nothing.
+  // Each child of a parallel group comes here: the action is scheduled once.
   const action = fixRoundEnded(batch) ? pullRequestRoute(recipeOf(draft, batch)) : undefined;
   if (action !== undefined && stepId !== action) {
     const scheduledHere = draft.events.some(
@@ -2752,7 +2752,7 @@ function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string
 
 /**
  * A person's sign-off of the plan its batch waits Stuck with a review of, by its digest, and the
- * batch on tap in the same decision (ADR 0281). Read by the lane's reason, not its options, so a
+ * batch on tap in the same decision. Read by the lane's reason, not its options, so a
  * batch Stuck for a review whose options lack approve is approved too.
  */
 function approve(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kind: 'approve' }>) {
@@ -2927,8 +2927,8 @@ function blockedChild(
 }
 
 /**
- * The `children` of a parallel group the batch does not run again as it enters the group
- * (ADR 0547): after a round back for findings, which a child blocked by them since the batch's
+ * The `children` of a parallel group the batch does not run again as it enters the group:
+ * after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
  * succeeded with no finding; one that approved with minor findings runs again, as the round
  * answered them; none on any other entry.
@@ -2976,7 +2976,7 @@ function ended(batch: Batch, recipe: Recipe, stepId: string): boolean {
 }
 
 /**
- * Ends the parallel group `group` once every child of it has ended (ADR 0354): back once along
+ * Ends the parallel group `group` once every child of it has ended: back once along
  * the route its children share when any of them was blocked by findings, from the first in the
  * recipe; Stuck with every such child's findings open when its rounds are used up; else on to the
  * step after the group.
@@ -3045,7 +3045,7 @@ function settle(draft: Draft, batchId: string, group: string): void {
 /**
  * Schedules again every other child of the group `stepId` is a child of that has not ended, so a
  * retry or an answer resumes the group where it stood. A child a limit's Stuck stopped is
- * scheduled as a retry, so it resumes its session (ADR 0457).
+ * scheduled as a retry, so it resumes its session.
  */
 function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
   const batch = draft.batch(batchId);
@@ -3067,7 +3067,7 @@ function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
 
 /**
  * The mark of an attempt scheduled in place of the latest of `stepId`, when that is in the round a
- * rewind or a person's fix answer scheduled: it stays in it, and gets its note (ADR 0491).
+ * rewind or a person's fix answer scheduled: it stays in it, and gets its note.
  */
 function inRewound(batch: Batch, stepId: string): { rewound?: true } {
   const step = batch.steps.get(stepId);
@@ -3246,7 +3246,7 @@ function lift(draft: Draft, command: Extract<Command, { kind: 'continue' }>): vo
 /**
  * Gives each scheduled attempt of `batchId` that has not started a new deadline from its step, as
  * if just scheduled, when the batch is brewing and no pause holds it: when a person continues it,
- * or a driver first takes it (ADR 0435).
+ * or a driver first takes it.
  */
 function rescheduleWaiting(draft: Draft, batchId: string): void {
   const batch = draft.batch(batchId);
@@ -3255,7 +3255,7 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
   for (const [stepId, step] of batch.steps) {
     // A step its recipe file dropped keeps its deadline: the recipe cannot give it another.
     if (!recipe?.has(stepId)) continue;
-    // The step's latest attempt, and each prove attempt, which run side by side (ADR 1192e).
+    // The step's latest attempt, and each prove attempt, which run side by side.
     const latest = runningAttempt(step);
     for (const each of step.attempts.values()) {
       if (each.phase !== 'scheduled' || each.abandoned === true) continue;
@@ -3310,8 +3310,7 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 /**
  * `batch` with the attempts of `stepId` that prove another proposal or another source than
  * `attempt`, or the same ones for an earlier round of its list, left out: the prove attempts of
- * one step run side by side, and each rule on each source has retries of its own in each round
- * (ADR 1192e).
+ * one step run side by side, and each rule on each source has retries of its own in each round.
  */
 function ofSameProof(batch: Batch, recipe: Recipe, stepId: string, attempt: number): Batch {
   const step = batch.steps.get(stepId);
@@ -3333,7 +3332,7 @@ const MAX_UNCOUNTED_LOSSES = 2;
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped, those a
  * Stuck abandoned before they started, and those a person's stop abandoned, whether their end was
  * recorded or not, and those lost because their driver stopped until the step has lost two in a
- * row, and the resume of one of those that claude could not set up (ADR 0529, ADR 1754).
+ * row, and the resume of one of those that claude could not set up.
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);

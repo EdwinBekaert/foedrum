@@ -1130,7 +1130,7 @@ describe('AttemptSettings: the agent keys', () => {
 });
 
 // The agent's login is its own settings, which the runner adds to the attempt's: Foedrum keeps no
-// key and reads none (ADR 1597).
+// key and reads none.
 describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', () => {
   const helper = '/home/ann/bin/anthropic-key-helper';
   const base = { allow: ['Read'], deny: [], sandbox: false };

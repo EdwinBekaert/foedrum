@@ -1,4 +1,4 @@
-// Tasting through lenses (ADR 0354): a recipe's lens step runs the default Taster with the lens's
+// Tasting through lenses: a recipe's lens step runs the default Taster with the lens's
 // text as an input, and its findings reach the pull request and the status comment. Every finding
 // sends the batch back along the step's onFindings route, then makes it Stuck. Played on the fake
 // brewer runner: no model.

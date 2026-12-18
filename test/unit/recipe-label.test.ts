@@ -1,4 +1,4 @@
-// The recipe label (ADR 0240): `recipe:<name>` on the Brewery issue of a batch whose recipe a
+// The recipe label: `recipe:<name>` on the Brewery issue of a batch whose recipe a
 // person chose, by an answer or by foedrum recipe, set once per recipe through the ledger, with a
 // fake of the labels host. Pure: nothing reaches GitHub.
 

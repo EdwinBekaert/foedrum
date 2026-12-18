@@ -1,4 +1,4 @@
-// The step runner (ADR 0069): a check step's attempts run on the check runner, every other
+// The step runner: a check step's attempts run on the check runner, every other
 // attempt on the brewer runner.
 
 import assert from 'node:assert/strict';

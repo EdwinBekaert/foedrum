@@ -1,4 +1,4 @@
-// The gate before each attempt of a claimed order that reads its issue (ADR 0368): the driver asks the
+// The gate before each attempt of a claimed order that reads its issue: the driver asks the
 // secret scan about the parts of the issue, after the check of what changed, records what passes and
 // parks the batch Stuck on `sanitize` for what looks like a secret, with the answers continue, keep and
 // stop. An in-memory store, a runner the test ends by hand and a fake gate; no GitHub, no git.

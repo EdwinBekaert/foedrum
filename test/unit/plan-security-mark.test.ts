@@ -1,4 +1,4 @@
-// A sub-order's security mark (ADR 0322): the Brewmaster's `securityMark` on a plan's entry, read from
+// A sub-order's security mark: the Brewmaster's `securityMark` on a plan's entry, read from
 // the recorded plan, shown in the plan entry and held to test-first. Nothing reaches a model or
 // GitHub.
 

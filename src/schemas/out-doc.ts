@@ -31,11 +31,11 @@ const place = {
 const said = NonEmpty.max(MAX_DISPOSITION_WHY);
 
 /**
- * What the brewer a findings route brought back did with one finding of its route input (ADR 0191),
+ * What the brewer a findings route brought back did with one finding of its route input,
  * at the finding's place as the Taster wrote it, or the change as a whole without a file: fixed, or
  * with a `why` that names the evidence a later round checks, dismissed as not a defect or left as
  * there before the change. A failing check on the pull request may also be `not-this-changes`. A
- * `fixed` answer to a survivor may name the `test` file that catches the mutant (ADR 1810).
+ * `fixed` answer to a survivor may name the `test` file that catches the mutant.
  */
 export const Disposition = z.discriminatedUnion('disposition', [
   z.strictObject({
@@ -133,7 +133,7 @@ export const Verdict = z.enum(['approve', 'changes']);
 /**
  * One finding of a Taster: where, how bad, and why; `introduced` is false for a defect that was
  * there before the change; `confidence` is how sure the Taster is that it is a real problem, from 0
- * to 1, and moves no verdict (ADR 0817). A finding about the change as a whole has no file.
+ * to 1, and moves no verdict. A finding about the change as a whole has no file.
  */
 export const TastingFinding = z.strictObject({
   file: OneLine.optional(),
@@ -152,12 +152,12 @@ export type TastingFinding = z.infer<typeof TastingFinding>;
 
 /**
  * A finding as the engine keeps and shows it: a Taster's without its confidence, which only the
- * measurement reads (ADR 0817).
+ * measurement reads.
  */
 export const KeptFinding = TastingFinding.omit({ confidence: true });
 export type KeptFinding = z.infer<typeof KeptFinding>;
 
-/** A finding in an out doc as the engine reads it back: one stored before ADR 0817 has no confidence. */
+/** A finding in an out doc as the engine reads it back: one stored without a confidence has none. */
 const StoredFinding = TastingFinding.extend({
   confidence: TastingFinding.shape.confidence.optional(),
 });
@@ -371,7 +371,7 @@ export const OutDocSummary = z.object({ summary: z.string() });
 
 /**
  * The name of the out doc schema of a brewer that writes the pull request's sections
- * (`output.schema`, ADR 0167): the default Cellarman's.
+ * (`output.schema`): the default Cellarman's.
  */
 export const PULL_REQUEST = 'pullRequest';
 
@@ -467,7 +467,7 @@ export const unfixedOf = (output: unknown): readonly UnfixedFinding[] => {
 
 /**
  * The name of the out doc schema of a brewer that does an order which keeps what the code does
- * (`output.schema`, ADR 1510): the Finer's polish, in the dry-hop recipe.
+ * (`output.schema`): the Finer's polish, in the dry-hop recipe.
  */
 export const POLISHING = 'polishing';
 
@@ -528,8 +528,8 @@ export const removedChecksOf = (output: unknown): readonly RemovedCheck[] => {
 };
 
 /**
- * The name of the out doc schema of a brewer that simplifies a batch's change (`output.schema`,
- * ADR 0166): the default Finer's fine.
+ * The name of the out doc schema of a brewer that simplifies a batch's change (`output.schema`):
+ * the default Finer's fine.
  */
 export const FINING = 'fining';
 
@@ -577,7 +577,7 @@ export const finingOf = (output: unknown): FiningReport | undefined => {
   return unchanged === undefined ? { changes } : { changes, unchanged };
 };
 
-/** The name of the Gauger's out doc schema (`output.schema`, ADR 0170): the default Gauger's. */
+/** The name of the Gauger's out doc schema (`output.schema`): the default Gauger's. */
 export const GAUGE = 'gauge';
 
 /** The most names a Gauger gives in each list, and the longest name: the red proof's. */
@@ -616,7 +616,7 @@ export const gaugeOf = (output: unknown): GaugeReport | undefined => {
     : { tests, regressionTests };
 };
 
-/** The name of the Maltster's out doc schema (`output.schema`, ADR 0298): the default Maltster's. */
+/** The name of the Maltster's out doc schema (`output.schema`): the default Maltster's. */
 export const SURVEY = 'survey';
 
 /** The most stale paths a survey names, as a stale map's record keeps. */
@@ -653,7 +653,7 @@ export const surveyOf = (output: unknown): SurveyReport | undefined => {
   return { map: read.data.map, stale: read.data.stale ?? [] };
 };
 
-/** The name of Brett's out doc schema (`output.schema`, ADR 0311): the default Brett's. */
+/** The name of Brett's out doc schema (`output.schema`): the default Brett's. */
 export const MUTANTS = 'mutants';
 
 /** The most mutants one out doc proposes, and the longest file, line and description of one. */
@@ -688,7 +688,7 @@ export const MutantsOutDoc = outDocFrontmatter({
 
 /**
  * What a measuring check step succeeds with: the contract's, with the report of the measuring the
- * pull request shows (ADR 1770).
+ * pull request shows.
  */
 export const MeasurementOutDoc = outDocFrontmatter({ measurement: NonEmpty });
 
@@ -704,7 +704,7 @@ export const mutantsOf = (output: unknown): readonly MutantEdit[] | undefined =>
   return read.success && read.data.status === 'done' ? read.data.mutants : undefined;
 };
 
-/** The name of the Lab tech's out doc schema (`output.schema`, ADR 1879): the default Lab tech's. */
+/** The name of the Lab tech's out doc schema (`output.schema`): the default Lab tech's. */
 export const LAB_TECH = 'labTech';
 
 /** The most claims a walk-through lists, and the longest claim, note and file path of one. */

@@ -1,4 +1,4 @@
-// What `foedrum status --watch` keeps from one board to the next (ADR 1523): the
+// What `foedrum status --watch` keeps from one board to the next: the
 // state it folded, so a board folds only the events after the last it read, and the Brewery's files,
 // read once for the watch, so a board reads no file.
 
@@ -53,7 +53,7 @@ export interface BoardSlotReads {
   workRoot: () => string | undefined;
   /** The cap the running serve recorded, read at each board so a serve started during the watch counts. */
   servedCheckConcurrency: (workRoot: string | undefined) => number | 'none' | undefined;
-  /** How many brewer test runs hold a check slot in the work root, read at each board (ADR 1788). */
+  /** How many brewer test runs hold a check slot in the work root, read at each board. */
   testRunsHeld?: (workRoot: string | undefined) => number;
   now: () => Date;
 }

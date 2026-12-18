@@ -24,7 +24,7 @@ export const HouseYeastRule = z.strictObject({
 export type HouseYeastRule = z.infer<typeof HouseYeastRule>;
 
 // A lesson seen once in a review of Foedrum's own pull requests, one line of the main checkout's
-// .foedrum/house-yeast-candidates.jsonl (ADR 0122).
+// .foedrum/house-yeast-candidates.jsonl.
 export const HouseYeastCandidate = z.strictObject({
   lesson: PathSafeId.describe('The id of the rule the lesson would become'),
   review: NonEmpty.describe(

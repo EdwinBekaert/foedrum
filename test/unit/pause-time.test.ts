@@ -1,4 +1,4 @@
-// `foedrum pause --by <time>` (ADR 0202): a local time today, or tomorrow once it has passed, in
+// `foedrum pause --by <time>`: a local time today, or tomorrow once it has passed, in
 // the machine's zone, or a duration from now; recorded as a UTC instant.
 
 import assert from 'node:assert/strict';

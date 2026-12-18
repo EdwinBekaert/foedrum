@@ -1,4 +1,4 @@
-// The sanitizer brewer run over the parts of a claimed issue (ADR 1729): each part is an input named by
+// The sanitizer brewer run over the parts of a claimed issue: each part is an input named by
 // its id, the out doc answers for each, and the run is made outside any batch in a scratch folder. A
 // fake runner stands for claude, so no process starts; the brewer is Foedrum's own default file.
 

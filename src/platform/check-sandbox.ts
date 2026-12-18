@@ -350,7 +350,7 @@ const isLoopbackV4 = (address: string): boolean => isIPv4(address) && address.st
  * The upstream server pasta must forward the setup's resolver to, through `--dns-host`, or
  * undefined when it needs none: when every nameserver of /etc/resolv.conf is a loopback address
  * (systemd-resolved's stub), which pasta cannot forward to, the first IPv4 server off the loopback
- * that systemd-resolved's own file lists (ADR 1889).
+ * that systemd-resolved's own file lists.
  */
 export const pastaUpstream = (
   resolvConf: string | undefined,

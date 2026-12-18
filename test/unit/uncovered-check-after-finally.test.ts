@@ -1,4 +1,4 @@
-// Where the uncovered-line check applies the after-finally rule (ADR 1696), through
+// Where the uncovered-line check applies the after-finally rule, through
 // createUncoveredCheck on fakes: which reports it judges, which files it reads, and the reader it
 // uses by default. The rule's own cases are after-finally.test.ts's.
 

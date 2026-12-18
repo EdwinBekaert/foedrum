@@ -1,5 +1,5 @@
 // A repository's afterRules reaches serve's setup from foedrum.jsonc, where the learning action reads
-// it (ADR 1190b, ADR 1190f).
+// it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

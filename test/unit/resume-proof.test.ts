@@ -1,4 +1,4 @@
-// `foedrum resume` of a prove attempt's session (ADR 1192g): the attempt's step has no brewer, so
+// `foedrum resume` of a prove attempt's session: the attempt's step has no brewer, so
 // the brewer is the one of the attempt it proves, as the plan and the driver find it.
 
 import assert from 'node:assert/strict';

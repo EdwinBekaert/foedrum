@@ -1,4 +1,4 @@
-// What the status comment says under a failed check and a Stuck batch (ADR 0428): the cases where
+// What the status comment says under a failed check and a Stuck batch: the cases where
 // it says nothing, which the route the engine took decides.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,4 @@
-// The files in a work root that say which Brewery it belongs to and who holds a driver's lock
-// (ADR 0037).
+// The files in a work root that say which Brewery it belongs to and who holds a driver's lock.
 
 import { Repo } from './events.ts';
 import { z } from './zod.ts';
@@ -11,7 +10,7 @@ export type BreweryMarker = z.infer<typeof BreweryMarker>;
 /**
  * `<workRoot>/drivers/<owner>.holder.json`: who took a driver's lock, for a refusal's message, and
  * the counts the driver runs with now, which `foedrum status` names: `concurrency` only for serve,
- * `checkConcurrency` none when it has no cap (ADR 1399, ADR 1758).
+ * `checkConcurrency` none when it has no cap.
  */
 export const DriverHolder = z.strictObject({
   pid: z.int().positive(),

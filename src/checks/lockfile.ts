@@ -1,4 +1,4 @@
-// The lockfiles a release bump leaves behind (ADR 0415): after an attempt in a batch that waited
+// The lockfiles a release bump leaves behind: after an attempt in a batch that waited
 // for a release, Foedrum refreshes them with the package manager in the setup's sandbox.
 
 import { lstat, readdir, readFile } from 'node:fs/promises';

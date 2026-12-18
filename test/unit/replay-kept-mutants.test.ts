@@ -1,5 +1,5 @@
 // `foedrum replay` lists each Brett attempt's mutants with their verdicts; a verdict a later round
-// kept shows as kept, with the round that decided it (ADR 0441).
+// kept shows as kept, with the round that decided it.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

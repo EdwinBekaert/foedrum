@@ -1,5 +1,5 @@
-// `concurrency` and `checkConcurrency` read again at every tick of `foedrum serve` (#1758, amends ADR
-// 0068 and ADR 0526): a raised count opens places the intake fills at the next tick, a lowered one
+// `concurrency` and `checkConcurrency` read again at every tick of `foedrum serve` (#1758):
+// a raised count opens places the intake fills at the next tick, a lowered one
 // stops nothing and holds what is new until fewer brew than the count, a file that does not pass
 // keeps the last counts with one line, and the lock records the counts for `foedrum status`. An
 // in-memory store, fake worktrees and a fake GitHub; the file is text the test changes between waits.

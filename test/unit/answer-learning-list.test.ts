@@ -1,4 +1,4 @@
-// A step that chooses proposals (ADR 0908a): its cropper's out doc holds the proposals and no
+// A step that chooses proposals: its cropper's out doc holds the proposals and no
 // question, the engine builds the numbered question, and a person's answer, `1,3` or `none`, is
 // recorded as the numbers accepted, with the batch going on to the step after. Through the schema,
 // the settled attempt, the event, decide and `foedrum answer`; no process starts.

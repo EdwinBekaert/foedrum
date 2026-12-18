@@ -1,4 +1,4 @@
-// The sanitizer brewer (ADR 1729): a default brewer that reads the parts of a claimed issue and gives
+// The sanitizer brewer: a default brewer that reads the parts of a claimed issue and gives
 // each back whole with the text aimed at an AI agent removed. It has no tool but the one that writes
 // its out doc, and a scratch tree with no repository. Pure: it reads the brewer file, no process starts.
 

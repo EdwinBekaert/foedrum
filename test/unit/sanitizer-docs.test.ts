@@ -1,5 +1,5 @@
-// The docs of the sanitizer (ADR 1729): the prompt-injection row of the security page and the brewers
-// page say it, and a new ADR records it as an amendment of the secret scan's ADR 1727. Pure: it reads
+// The docs of the sanitizer: the prompt-injection row of the security page and the brewers
+// page say it, as an amendment of the secret scan. Pure: it reads
 // the repository's Markdown, no process starts.
 
 import assert from 'node:assert/strict';

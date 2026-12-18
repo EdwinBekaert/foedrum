@@ -1,4 +1,4 @@
-// What a prove attempt reads again of its source's session (ADR 1797c): the comment marks of the
+// What a prove attempt reads again of its source's session: the comment marks of the
 // attempts of the session up to the source, the highest id per issue, and the attempt that started the
 // session, by its worktree or, for a Brewery order, its checkouts. Folded events only; no process starts.
 

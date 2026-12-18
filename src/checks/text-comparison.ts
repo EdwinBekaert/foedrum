@@ -1,4 +1,4 @@
-// The tasting comparison of a measuring step on the real machine (ADR 1770): the escaped cases are
+// The tasting comparison of a measuring step on the real machine: the escaped cases are
 // brewed by `scripts/tasting-compare.ts --escaped` of the checkout Foedrum's own code runs from,
 // once with the lens files of the batch's start (old) and once with those of its worktree (new), and
 // its records are read back. A thin shell over that process: the decisions are in text-measure.ts.

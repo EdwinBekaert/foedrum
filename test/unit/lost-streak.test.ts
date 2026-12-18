@@ -1,4 +1,4 @@
-// What decide does with an attempt lost because its driver stopped (#1754, amending ADR 0529): a
+// What decide does with an attempt lost because its driver stopped (#1754): a
 // loss counts against no retry, until a step has lost two in a row, so a run that keeps bringing
 // its driver down ends Stuck. The step has one attempt only, so what a loss does not count leaves
 // it another, and one it counts leaves it none.

@@ -1,4 +1,4 @@
-// The openPullRequest action's pure core (ADR 0071): the bottle branch, the pull request the ledger
+// The openPullRequest action's pure core: the bottle branch, the pull request the ledger
 // recorded, what each step reported, and the pull request's text from the order and those reports.
 
 import assert from 'node:assert/strict';
@@ -767,7 +767,7 @@ describe('quotedDiagrams (ADR 0180)', () => {
   // The block is model output: a long run must not hold the engine.
   it('reads a long run of dots after a dotted link in linear time (review of #494)', () => {
     const text = block('graph TD', `  A -. ${'.'.repeat(40_000)}`);
-    // In CPU time, which a loaded machine leaves alone (ADR 0070).
+    // In CPU time, which a loaded machine leaves alone.
     const t0 = cpuTimeMs();
     // A loaded machine takes the CPU away for a while.
     descheduled(250);

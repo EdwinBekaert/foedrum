@@ -1,4 +1,4 @@
-// What makes a round the Gauger's round of a guard hand-over, for the retry's inputs (ADR 0552):
+// What makes a round the Gauger's round of a guard hand-over, for the retry's inputs:
 // each condition rejects on its own, a summary that looks like a secret is left out, and a long one
 // is cut.
 

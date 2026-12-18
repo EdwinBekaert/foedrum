@@ -1,4 +1,4 @@
-// `foedrum serve`'s wiring of the terminal (ADR 0427): a live line where standard output is a
+// `foedrum serve`'s wiring of the terminal: a live line where standard output is a
 // terminal that takes it, every lasting line over it, and plain lines elsewhere. A fake host and a
 // fake `run` stand for the process and the Cellar: nothing starts.
 
@@ -11,7 +11,7 @@ import { waitUntil } from '../helpers/load.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
-// The checkout serve writes its log in (ADR 1666): a folder of the test's own, not the repository's.
+// The checkout serve writes its log in: a folder of the test's own, not the repository's.
 const checkout = makeTempDir('serve-main-terminal');
 after(checkout.remove);
 

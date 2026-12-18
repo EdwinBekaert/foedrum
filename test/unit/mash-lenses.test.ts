@@ -1,4 +1,4 @@
-// The default plan lenses in `mash` and `deep-mash` (ADR 0321), from Foedrum's own defaults/: which
+// The default plan lenses in `mash` and `deep-mash`, from Foedrum's own defaults/: which
 // lenses taste a plan side by side, on which model, and what their findings do, with serve's shell
 // over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters.
 

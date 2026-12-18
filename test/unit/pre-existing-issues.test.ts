@@ -1,4 +1,4 @@
-// A pre-existing finding becomes a Brewery issue once its batch's pull request merged (ADR 0356):
+// A pre-existing finding becomes a Brewery issue once its batch's pull request merged:
 // one issue per finding the step its findings route went back to left as there before the change,
 // through the ledger, with the label that marks it and no recipe, and the status comment links it.
 

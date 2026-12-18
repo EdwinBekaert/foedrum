@@ -1,4 +1,4 @@
-// The merge brief of a batch that was mashed (ADR 0232): Mash-in's Innkeeper asked which recipe
+// The merge brief of a batch that was mashed: Mash-in's Innkeeper asked which recipe
 // brews the order, the answer moved the batch to a building recipe, and the batch's steps keep the
 // Innkeeper's attempt beside that recipe's. The recipes are the loaded ones, since a loaded recipe
 // throws for a step it lacks.
