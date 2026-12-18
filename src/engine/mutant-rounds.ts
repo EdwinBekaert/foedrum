@@ -2,7 +2,7 @@
 // attempt before it tested, and the verdicts that attempt recorded, which a line the round left
 // keeps; none when the base was merged in since.
 
-import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
+import type { MutantRecord, MutantVerdict, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, latestAttempt, roundRouteOf, type State } from './fold.ts';
@@ -163,13 +163,18 @@ export function dismissalsOf(output: unknown, from: string) {
 /**
  * The survivors of the attempts of `ref`'s step before it that a round after each dismissed, by a
  * `dismissed` disposition at the survivor's place in the out doc of a round the step's findings
- * route sent, with the round's reason. The same edit proposed again is equivalent again, so a later
- * attempt does not raise it; a line that changed is another edit, which it does.
+ * route sent, with the round's reason, or of a round after it that a failed route sent back (the
+ * round red refused). The same edit proposed again is equivalent again, so a later attempt does not
+ * raise it; a line that changed is another edit, which it does.
  */
 export function dismissedSurvivorsBefore(state: State, ref: AttemptRef): DismissedSurvivor[] {
   return roundsAfterEarlierAttempts(state, ref).flatMap(({ survivors, rounds }) => {
-    const dismissals = rounds.flatMap(({ attempt, route }) =>
-      route?.why === 'findings' && route.from === ref.stepId && attempt.outcome.kind === 'succeeded'
+    const sentByStep = (route: ScheduleRoute | undefined) =>
+      route?.why === 'findings' && route.from === ref.stepId;
+    const answering = new Set(rounds.filter(({ route }) => sentByStep(route)).map((r) => r.stepId));
+    const dismissals = rounds.flatMap(({ stepId, attempt, route }) =>
+      (sentByStep(route) || (route?.why === 'failed' && answering.has(stepId))) &&
+      attempt.outcome.kind === 'succeeded'
         ? dismissalsOf(attempt.outcome.output, ref.stepId)
         : [],
     );
@@ -202,7 +207,7 @@ function roundsAfterEarlierAttempts(state: State, ref: AttemptRef) {
       const step = batch?.steps.get(each.stepId);
       const attempt = step?.attempts.get(each.attempt);
       return attempt?.phase === 'finished' && step !== undefined
-        ? [{ attempt, route: roundRouteOf(step, each.attempt) }]
+        ? [{ stepId: each.stepId, attempt, route: roundRouteOf(step, each.attempt) }]
         : [];
     });
     return [{ survivors: survivorsOf(found.mutants), rounds }];

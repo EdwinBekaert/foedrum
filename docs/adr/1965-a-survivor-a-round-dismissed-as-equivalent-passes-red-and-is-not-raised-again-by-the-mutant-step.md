@@ -7,7 +7,7 @@ A mutant that changes no behaviour cannot be killed by any test. The round the m
 
 ## Decision
 - **A round the mutant step's findings route sent back that dismisses every survivor passes red.** Its out doc has a `dismissed` disposition at each survivor's file and line, with no step named or the mutant step's. It owes no kill and no failing test, whether or not it added a test; a round that dismisses only some survivors, or at another place, or with another disposition, is proven as before.
-- **The next Brett attempt does not raise a dismissed survivor again.** A mutant it proposes at the place of a survivor an earlier round dismissed (the same file, line, original and replacement) is recorded `invalid`, naming the dismissal's reason, and runs no test, so it never blocks. A line that changed is another edit, and is tested.
+- **The next Brett attempt does not raise a dismissed survivor again.** A mutant it proposes at the place of a survivor an earlier round dismissed (the same file, line, original and replacement) is recorded `invalid`, naming the dismissal's reason, and runs no test, so it never blocks. A dismissal made in a round the red step's failure sent back after such a round counts the same, as red reads it. A line that changed is another edit, and is tested.
 - **No new event.** The dismissal is read from the round's out doc, which the event log already keeps.
 
 ## Consequences
