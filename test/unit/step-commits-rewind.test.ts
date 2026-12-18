@@ -17,6 +17,7 @@ const CODE = 'c'.repeat(40);
 /** Where the Gauger's second round left its commits, with no tip recorded. */
 const LEFT = 'd'.repeat(40);
 const LATER = 'e'.repeat(40);
+const FINAL = 'f'.repeat(40);
 const SIDE = '9'.repeat(40);
 const at = '2026-10-15T12:00:00.000Z';
 
@@ -105,7 +106,7 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
     ]);
   });
 
-  it('reads from the start of the latest of two rounds with no tip, never across the code before it', async () => {
+  it('keeps each of two rounds with no tip that follow one another, the first up to where the second started', async () => {
     const commits = await commitsAfter(
       [
         ...roundOne,
@@ -117,7 +118,43 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
     );
     assert.deepEqual(commits, [
       { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
       { from: LEFT, to: LATER },
+    ]);
+  });
+
+  it('keeps an earlier round with no tip up to where the next step started, leaving out that step code', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('gauge', 2, CODE, cancelled),
+        ...attempt('implement', 1, LEFT, succeeded),
+        ...attempt('gauge', 3, LATER, cancelled),
+        rewoundTo('implement', undefined, FINAL),
+      ],
+      lineOf(START, FIRST_TIP, CODE, LEFT, LATER, FINAL),
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
+      { from: LATER, to: FINAL },
+    ]);
+  });
+
+  it('ends a round with no tip where the rewind put the batch when that lies before the next attempt started', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('implement', 1, FIRST_TIP, succeeded),
+        ...attempt('gauge', 2, CODE, cancelled),
+        ...attempt('gauge', 3, LATER, cancelled),
+        rewoundTo('implement', undefined, LEFT),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
     ]);
   });
 

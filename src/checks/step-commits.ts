@@ -79,8 +79,9 @@ const leftBy = async (
 /**
  * The commits of step `stepId`, one range per round that succeeded: from where the round started to
  * the tip it recorded, which outlives the branches, so the code another step committed between two
- * rounds lies in none; after a rewind, one more range from the latest round that recorded no tip to
- * where the rewind put the batch. The rules are docs/design/checks/red-proof.md's.
+ * rounds lies in none; after a rewind, one more range for each round that recorded no tip, to
+ * where the next attempt started or the rewind put the batch. The rules are
+ * docs/design/checks/red-proof.md's.
  */
 export async function stepCommits(
   batch: Batch,
@@ -112,8 +113,17 @@ export async function stepCommits(
   const unended = [...step.attempts.values()].flatMap((attempt) => {
     if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined))
       return [];
-    return placeOf(attempt.attempt) ?? [];
+    const place = placeOf(attempt.attempt);
+    const index = path.findIndex(
+      (each) => each.stepId === stepId && each.attempt === attempt.attempt,
+    );
+    return place === undefined ? [] : [{ ...place, index }];
   });
+  /** The commit the attempt `ref` of the path started at. */
+  const startedAt = ({ stepId: id, attempt }: { stepId: string; attempt: number }) => {
+    const each = batch.steps.get(id)?.attempts.get(attempt);
+    return each === undefined || each.phase === 'scheduled' ? undefined : each.worktree?.commit;
+  };
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
   // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
   const shaOf = ({ shas }: Batch['rewinds'][number]) =>
@@ -141,15 +151,20 @@ export async function stepCommits(
         : await leftBy(range, put, earlier, isAncestor);
     left.push(...kept);
   }
-  // Commits of the step that no tip ends and the rewind kept: from the latest such round's start to
-  // where the rewind put the batch, past the last round's tip, are the step's too.
+  // Commits of the step that no tip ends and the rewind kept, past the last round's tip, are the
+  // step's too: each such round runs from its start to where the next attempt of the path started,
+  // so the code of another step after it lies in no range, or to where the rewind put the batch.
   const end = left.at(-1)?.to;
   if (put !== undefined && end !== undefined) {
-    for (const { from } of unended.filter((each) => each.at < runBefore).reverse()) {
-      if ((await isAncestor(end, from)) && (await isAncestor(from, put))) {
-        left.push({ from, to: put });
-        break;
-      }
+    for (const { from, index } of unended.filter((each) => each.at < runBefore)) {
+      if (!(await isAncestor(end, from)) || !(await isAncestor(from, put))) continue;
+      const next = path
+        .slice(index + 1, runBefore)
+        .map(startedAt)
+        .find((commit) => commit !== undefined && commit !== from);
+      const bounded =
+        next !== undefined && (await isAncestor(from, next)) && (await isAncestor(next, put));
+      left.push({ from, to: bounded ? next : put });
     }
   }
   const [first, ...rest] = left;
