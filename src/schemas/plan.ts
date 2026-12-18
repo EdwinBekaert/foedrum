@@ -231,14 +231,13 @@ export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> 
 export const STOCKTAKE_PLAN = 'stocktake-plan';
 
 /** What the engineer decides of one open finding, by its place in the list worst first, from 1. */
-export const StocktakeDecision = z.strictObject({
+const StocktakeDecision = z.strictObject({
   finding: z.int().positive(),
   action: z.enum(['fix', 'fold', 'leave', 'question']),
   // The sub-order a fix or a fold goes into; a leave and a question name none.
   order: PlanId.exactOptional(),
   why: line,
 });
-export type StocktakeDecision = z.infer<typeof StocktakeDecision>;
 
 /**
  * A stocktake plan's out doc whatever its findings: the plan's, with the decisions on every status.
