@@ -749,11 +749,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const history = store.eventsAfter(0);
-    const announced = announcedIn(history.map(({ event }) => event));
+    const past = history.map(({ event }) => event);
+    const announced = announcedIn(past);
     // What each pass says a batch got Stuck for comes from the events stored since the pass before,
     // not from the lane at its end, which a command that resumed the batch meanwhile has changed.
     // Its own fold and cursor, from the same events: the state of `driver` may hold more.
-    let stopped = fold(history.map(({ event }) => event));
+    let stopped = fold(past);
     let stoppedThrough = history.at(-1)?.id ?? 0;
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
