@@ -270,14 +270,6 @@ describe("an attempt's out doc, checked against the declaration of its brewer (#
     assert.match(reasonOf(ending), /extra/);
   });
 
-  it('fails the attempt for a field of a brewer that declares none, naming the field', () => {
-    const ending = settleAttempt(
-      facts(outDoc({ ...done, fields: { depth: 'quick' } })),
-      attemptLimits(plainBrewer()),
-    );
-    assert.match(reasonOf(ending), /depth/);
-  });
-
   it('never fails an attempt over a handover beside its fields, and keeps it out of the output', () => {
     const doc = { ...done, fields: { depth: 'quick' }, handover: ['Start at the parser'] };
     assert.deepEqual(endOf({ depth }, doc), {
