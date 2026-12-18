@@ -34,7 +34,7 @@ const batch = (
 });
 
 interface Drawn {
-  columns?: number;
+  columns?: number | 'unknown';
   rows?: number;
   marks?: readonly string[];
   lead?: string;
@@ -196,6 +196,28 @@ describe('createLiveLines: the columns of the lines (#1908)', () => {
     assert.deepStrictEqual(await at(40), ['| #12  app#7  PR #3  2 attempts']);
     assert.deepStrictEqual(await at(20), ['| #12  app#7  PR #3']);
     assert.deepStrictEqual(await at(15), ['| #12  app#7']);
+  });
+
+  it('leaves blank the columns of a batch led by fewer cells than another, so its step lines up', async () => {
+    const { screen } = await lines([
+      batch(12, ['brew #1'], undefined, ['app#7', 'PR #3']),
+      batch(13),
+    ]);
+    assert.deepStrictEqual(screen.frames()[0], [
+      '| #12  app#7  PR #3  brew #1  0s',
+      `| #13${' '.repeat(16)}brew #1  0s`,
+    ]);
+  });
+
+  it('drops parts to fit a line in 79 columns on a terminal that does not say its width', async () => {
+    const long: AttemptProgress = {
+      lastProgressAt: t0,
+      turnsWithoutProgress: 0,
+      turn: 14,
+      lastTool: { name: 'Edit', word: 'a'.repeat(60) },
+    };
+    const { screen } = await lines([batch(12, ['brew #1'], long)], { columns: 'unknown' });
+    assert.deepStrictEqual(screen.frames()[0], ['| #12  brew #1  0s turn 14']);
   });
 });
 

@@ -100,5 +100,16 @@ describe('createLiveLine', () => {
       const lines = await drawnAt([batch('34-1', false, () => 600_000)]);
       assert.equal(lines.at(-1), '#34 brewed 10m 0s / between steps');
     });
+
+    it('writes a lead cell of an amount and its unit as the two apart by a space', async () => {
+      const lines = await drawnAt([
+        {
+          lead: () => ['#34', { amount: '2', unit: 'attempts' }],
+          running: [],
+          progressOf: () => undefined,
+        },
+      ]);
+      assert.equal(lines.at(-1), '#34 2 attempts / between steps');
+    });
   });
 });
