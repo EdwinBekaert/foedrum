@@ -376,7 +376,8 @@ export const cleanedLine = (
 
 /**
  * An intake read that failed, in one line that says what failed and that the next pass tries
- * again; the raw error follows it only where no live line is drawn.
+ * again; the raw error follows it only where no live line is drawn, and the serve log always
+ * keeps that form.
  */
 export const readFailureLine = (
   notice: Extract<IntakeNotice, { kind: 'failed' }>,
