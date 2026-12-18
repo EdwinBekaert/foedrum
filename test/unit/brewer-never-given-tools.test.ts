@@ -146,6 +146,22 @@ describe('a brewer file that allows a tool the runner never gives', () => {
     }
   });
 
+  // The issue's path says which rule is wrong: the reason prints it as `tools.allow[<index>]`.
+  it('points at the rule that is refused, not at the first rule of the list', () => {
+    const reason = refusal('tallyman', ['Read', 'Grep', 'Skill', 'Glob']);
+    assert.ok(reason !== undefined, 'a brewer that allows Skill was accepted');
+    assert.match(reason, /tools\.allow\[2\]/);
+    assert.doesNotMatch(reason, /tools\.allow\[[013]\]/);
+  });
+
+  it('points at each refused rule by its own place when two are refused', () => {
+    const reason = refusal('tallyman', ['Read', 'Skill', 'Grep', 'mcp__github__create_issue']);
+    assert.ok(reason !== undefined, 'a brewer with two such tools was accepted');
+    assert.match(reason, /tools\.allow\[1\]/);
+    assert.match(reason, /tools\.allow\[3\]/);
+    assert.doesNotMatch(reason, /tools\.allow\[[02]\]/);
+  });
+
   it('names every tool it asks for that the runner never gives, and none it can give', () => {
     const reason = refusal('tallyman', ['Read', 'Skill', 'mcp__github__create_issue', 'Grep']);
     assert.ok(reason !== undefined, 'a brewer with two such tools was accepted');
