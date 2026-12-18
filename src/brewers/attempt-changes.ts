@@ -6,6 +6,7 @@ import type { Batch, Step } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
+import { isCommitSha } from '../schemas/store.ts';
 import {
   changeInput,
   commitsOfLog,
@@ -84,7 +85,7 @@ export function createChangeReads({
   const branchPoint = async (repo: string, head: string, base: string): Promise<string> => {
     const read = gitIn(repo, `the commit the pull request branched at ${base} was not read`);
     const found = (await read(['merge-base', head, `refs/remotes/origin/${base}`])).trim();
-    if (!/^[0-9a-f]{40}$/.test(found)) {
+    if (!isCommitSha(found)) {
       throw new Error(
         `the commit the pull request branched at ${base} was not read: git said ${found}`,
       );
