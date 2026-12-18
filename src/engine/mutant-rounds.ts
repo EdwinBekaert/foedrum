@@ -178,12 +178,38 @@ export function dismissedSurvivorsBefore(state: State, ref: AttemptRef): Dismiss
         ? dismissalsOf(attempt.outcome.output, ref.stepId)
         : [],
     );
-    return survivors.flatMap(({ file, line, original, replacement }) => {
-      const dismissed = dismissals.find((each) => each.file === file && each.line === line);
-      return dismissed === undefined || original === undefined || replacement === undefined
-        ? []
-        : [{ file, line, original, replacement, why: dismissed.why }];
-    });
+    return dismissedAmong(survivors, dismissals).flatMap(
+      ({ file, line, original, replacement, why }) =>
+        original === undefined || replacement === undefined
+          ? []
+          : [{ file, line, original, replacement, why }],
+    );
+  });
+}
+
+/** Where a finding is, as a disposition may leave it out. */
+interface Place {
+  file?: string;
+  line?: number;
+}
+
+/**
+ * The `survivors` that `dismissals` answer, each with the reason of its own dismissal: the dismissals
+ * at a place go to the survivors there in turn. A place with fewer dismissals than survivors does not
+ * say which survivor is equivalent, so it answers none.
+ */
+export function dismissedAmong<S extends { file: string; line: number }>(
+  survivors: readonly S[],
+  dismissals: readonly (Place & { why: string })[],
+): (S & { why: string })[] {
+  return survivors.flatMap((survivor, index) => {
+    const here = (each: Place) => each.file === survivor.file && each.line === survivor.line;
+    const given = dismissals.filter(here);
+    const own =
+      given.length < survivors.filter(here).length
+        ? undefined
+        : given[survivors.slice(0, index).filter(here).length];
+    return own === undefined ? [] : [{ ...survivor, why: own.why }];
   });
 }
 

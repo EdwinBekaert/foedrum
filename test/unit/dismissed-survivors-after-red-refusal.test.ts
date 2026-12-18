@@ -9,6 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { dismissedSurvivorsBefore } from '../../src/engine/mutant-rounds.ts';
 import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
 import { brettEvents, T0 } from '../helpers/brett-mutated.ts';
+import { answering, dismissalAt } from '../helpers/dismissal-rounds.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { deadlineAt, survivedAdd } from '../helpers/survivor-claims.ts';
 
@@ -20,16 +21,7 @@ const second: MutantRecord = {
   replacement: 'export const add = (a, b) => a * b;',
 };
 
-const dismissing = (...lines: number[]) => ({
-  status: 'done',
-  summary: 'Answered',
-  dispositions: lines.map((line) => ({
-    disposition: 'dismissed',
-    file: 'src/add.mjs',
-    line,
-    why: `line ${line} gives the same sum`,
-  })),
-});
+const dismissing = (...lines: number[]) => answering(...lines.map(dismissalAt));
 
 type Outcome = Extract<Event, { type: 'step.finished' }>['outcome'];
 

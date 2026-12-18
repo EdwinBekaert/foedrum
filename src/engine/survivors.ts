@@ -37,6 +37,28 @@ export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told)
   return more > 0 ? [...shown, `and ${more} more not judged`] : shown;
 };
 
+/** How the reason of a mutant a Gauger's round dismissed as equivalent starts, as the mutant step records it. */
+export const DISMISSED_AS_EQUIVALENT = 'dismissed as equivalent: ';
+
+/**
+ * The mutants a round dismissed as equivalent, each as `dismissed as equivalent: file:line original
+ * → replacement: why`, at most `MOST_UNJUDGED` and then a count of the rest: red takes the reason on
+ * trust, so a reader sees each.
+ */
+export const dismissedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] => {
+  const all = mutants.flatMap((mutant) =>
+    mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
+      ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
+      : [],
+  );
+  const shown = all.slice(0, MOST_UNJUDGED).map(({ mutant, why }) => {
+    const edit = `${told(mutant.original ?? '')} → ${told(mutant.replacement ?? '')}`;
+    return `${DISMISSED_AS_EQUIVALENT}${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
+  });
+  const more = all.length - shown.length;
+  return more > 0 ? [...shown, `and ${more} more dismissed as equivalent`] : shown;
+};
+
 /** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
 export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
 

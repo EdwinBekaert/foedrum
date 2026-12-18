@@ -16,7 +16,13 @@ import {
 } from '../engine/mutant-rounds.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
-import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
+import {
+  DISMISSED_AS_EQUIVALENT,
+  LEFT_OUT_SAYS,
+  survivorFinding,
+  survivorsOf,
+  survivorText,
+} from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
@@ -626,7 +632,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       // no test, so it never blocks.
       const dismissal = dismissed.find(sameEdit);
       if (dismissal !== undefined) {
-        const reason = keptName(`dismissed as equivalent: ${dismissal.why}`, MAX_MUTANT_TEXT);
+        const reason = keptName(`${DISMISSED_AS_EQUIVALENT}${dismissal.why}`, MAX_MUTANT_TEXT);
         records.push(recordOf(mutant, verdict.line, { kind: 'invalid', reason }));
         continue;
       }
