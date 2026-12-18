@@ -79,7 +79,8 @@ const leftBy = async (
 /**
  * The commits of step `stepId`, one range per round that succeeded: from where the round started to
  * the tip it recorded, which outlives the branches, so the code another step committed between two
- * rounds lies in none. The rules are docs/design/checks/red-proof.md's.
+ * rounds lies in none; after a rewind, one more range from the latest round that recorded no tip to
+ * where the rewind put the batch. The rules are docs/design/checks/red-proof.md's.
  */
 export async function stepCommits(
   batch: Batch,
