@@ -350,7 +350,8 @@ export function attemptSystemPrompt(
 
 /**
  * What an attempt of `brewer` may do: the permissions its settings file is written from, with the
- * extra settings of the agent it runs on.
+ * extra settings of the agent it runs on. `testChanged`, the line its input holds, is allowed whole
+ * and never with a star, so the shell runs that one command and no other `node`.
  */
 export function attemptPermissions(
   brewer: BrewerFrontmatter,
@@ -358,8 +359,16 @@ export function attemptPermissions(
   sandbox: boolean,
   base: Env,
   agent: Pick<Agent, 'settings'>,
+  testChanged?: string,
 ): AttemptPermissions {
-  const allow = [...new Set([...brewer.tools.allow, ...gitRulesOf(brewer), ...repoTools])];
+  const allow = [
+    ...new Set([
+      ...brewer.tools.allow,
+      ...gitRulesOf(brewer),
+      ...repoTools,
+      ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
+    ]),
+  ];
   return {
     allow,
     deny: brewer.tools.deny,

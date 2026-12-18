@@ -157,6 +157,52 @@ describe('serveReady with its log', () => {
     assert.match(lines[1] ?? '', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ foedrum serve: stopped$/);
   });
 
+  describe('the lines of a batch served for real (#1970)', () => {
+    const f = serveFixture();
+    const brewed: BrewerRunner = {
+      start: () => ({
+        ended: Promise.resolve({
+          ending: {
+            kind: 'succeeded',
+            output: { status: 'done', summary: 'Brewed', assumptions: [] },
+          },
+        }),
+        stop: () => {},
+      }),
+      progress: () => undefined,
+    };
+
+    it("holds the recipe column of a batch's step line, as serve prints it", async () => {
+      const checkout = checkoutOf('recipe-column');
+      const { host, written } = hostOf(false);
+      const timeline = virtualTimeline(t0, 60_000);
+      await serveReady(
+        f.setup,
+        checkout,
+        undefined,
+        host,
+        (serving, shell) =>
+          runServe(
+            serving,
+            f.shell({
+              out: shell.out,
+              clock: timeline.clock,
+              wait: timeline.wait,
+              signal: timeline.controller.signal,
+              runner: () => brewed,
+            }),
+          ),
+        { clock, version: '1.2.3' },
+      );
+      const step = 'foedrum serve: #12  stout  brew #1 succeeded';
+      assert.ok(
+        logLines(checkout).includes(`2026-12-08T10:15:30Z ${step}`),
+        logLines(checkout).join('\n'),
+      );
+      assert.ok(written.includes(`${step}\n`), written.join(''));
+    });
+  });
+
   it('still writes the lines serve printed when the run fails', async () => {
     const checkout = checkoutOf('fails');
     const { host } = hostOf(false);

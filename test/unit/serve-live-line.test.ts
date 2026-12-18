@@ -35,11 +35,12 @@ const progressOf = (batchId: string): AttemptProgress =>
       };
 
 /**
- * The part of the live line that one batch of the Cellar draws: its Brewery number leads it, and a
- * batch with no attempt ended has no issue, pull request or total to show (#1908).
+ * The part of the live line that one batch of the Cellar draws: its Brewery number leads it, then
+ * its recipe (#1970), and a batch with no attempt ended has no issue, pull request or total to show
+ * (#1908).
  */
 const partOf = (number: number, turn: number, tool: string): RegExp =>
-  new RegExp(`^#${number}  brew #1  ${TIME} turn ${turn} ${tool}$`);
+  new RegExp(`^#${number}  stout  brew #1  ${TIME} turn ${turn} ${tool}$`);
 const EDIT_PART = partOf(12, 14, String.raw`Edit src/schemas/primitives\.ts`);
 const GREP_PART = partOf(13, 9, String.raw`Grep src/engine/driver\.ts`);
 
@@ -112,7 +113,7 @@ describe('runServe', () => {
       assert.equal(code, 0, f.lines.join('\n'));
       const drawn = screen.rewrites().filter((line) => EDIT_PART.test(line.slice(2)));
       assert.ok(drawn.length > 0, screen.rewrites().join('\n'));
-      for (const line of drawn) assert.match(line, /^[|/\\-] #12 {2}brew #1 {2}/);
+      for (const line of drawn) assert.match(line, /^[|/\\-] #12 {2}stout {2}brew #1 {2}/);
       for (const line of screen.rewrites()) assert.ok(!line.includes('brewed'), line);
     });
 
@@ -151,17 +152,17 @@ describe('runServe', () => {
     });
 
     it("fits every line to the terminal's width less one on its own: a line that fits keeps its last words while another drops its own", async () => {
-      // The Edit line is 58 characters from 10 s on, the Grep line 52: the first drops its tool, the
-      // second stays whole.
-      const { screen } = await served({ batches: 2, columns: 56, seconds: 30 });
+      // The Edit line is 65 characters from 10 s on, the Grep line 59, each with its recipe cell
+      // (#1970): the first drops its tool, the second stays whole.
+      const { screen } = await served({ batches: 2, columns: 63, seconds: 30 });
       const lines = screen.rewrites();
       assert.ok(lines.length > 0, 'a live line is drawn');
-      for (const line of lines) assert.ok(line.length <= 55, `${line.length}: ${line}`);
+      for (const line of lines) assert.ok(line.length <= 62, `${line.length}: ${line}`);
       const droppedBesideWhole = screen.frames().filter((frame) => {
         const shown = batchLines(frame).map((line) => line.slice(2));
         return (
           shown.length === 2 &&
-          shown.some((line) => /^#12 {2}brew #1 {2}\S+ turn 14$/.test(line)) &&
+          shown.some((line) => /^#12 {2}stout {2}brew #1 {2}\S+ turn 14$/.test(line)) &&
           shown.some((line) => GREP_PART.test(line))
         );
       });
@@ -191,7 +192,7 @@ describe('runServe', () => {
       assert.ok(lines.length > 0, screen.rewrites().join('\n'));
       for (const line of lines) {
         assert.ok(line.length <= 39, line);
-        assert.match(line, /^[|/\\-] #1[23] {2}brew #1 {2}\S+ turn \d+$/);
+        assert.match(line, /^[|/\\-] #1[23] {2}stout {2}brew #1 {2}\S+ turn \d+$/);
       }
     });
 

@@ -120,8 +120,9 @@ export function createRebuilds(
     brewerOf,
     inputsFor,
     houseYeastFor,
-  }: { brewerOf: (ref: AttemptRef) => StepBrewer | undefined } & ReturnType<
-    typeof createInputsFor
+  }: { brewerOf: (ref: AttemptRef) => StepBrewer | undefined } & Pick<
+    ReturnType<typeof createInputsFor>,
+    'inputsFor'
   > &
     ReturnType<typeof createHouseYeastReads>,
 ) {

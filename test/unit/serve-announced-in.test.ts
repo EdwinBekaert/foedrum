@@ -36,8 +36,8 @@ describe('announcedIn', () => {
   it('says a pull request no stored event put on tap, and one that another batch had', () => {
     const events = [tapped('12-1', web(7)), tapped('13-1', web(8))];
     assert.deepStrictEqual(saidOn(events, tapped('12-1', web(7), web(8)), tapped('13-1', web(9))), [
-      `#12 opened pull request ${web(8)}`,
-      `#13 opened pull request ${web(9)}`,
+      `#12  stout  opened pull request ${web(8)}`,
+      `#13  stout  opened pull request ${web(9)}`,
     ]);
   });
 
@@ -47,7 +47,7 @@ describe('announcedIn', () => {
       result: web(7),
     });
     assert.deepStrictEqual(saidOn([recorded], tapped('12-1', web(7))), [
-      `#12 opened pull request ${web(7)}`,
+      `#12  stout  opened pull request ${web(7)}`,
     ]);
   });
 });

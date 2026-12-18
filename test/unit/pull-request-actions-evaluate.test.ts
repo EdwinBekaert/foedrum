@@ -4,8 +4,9 @@
 // closed when the order waits. A fake push, host and evaluation host; the driver's loop is played
 // by `settle`, which finds or applies each key the action calls for until none is left. Text that
 // needs the code of the same change (a brewer file that declares an input only the change's
-// schema accepts) must not be recommended for evaluation: its evaluation issue could not merge
-// before the order.
+// schema accepts, a recipe file with a field only the change's schema lists, a brewer or recipe
+// file the change adds) must not be recommended for evaluation: its evaluation issue could not
+// merge before the order.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EvaluationHost, EvaluationRequest } from '../../src/engine/evaluate-text.ts';
 import { type BranchPush, pullRequestActions } from '../../src/engine/pull-request-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { recipeText } from '../helpers/brewery-files.ts';
 import { brewingToOpen, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -333,6 +335,82 @@ describe('the openPullRequest action: text that needs nothing of the same change
 
   it('keeps recommending evaluate and wait for a lens beside code, with the base schema at hand', async () => {
     const questions = await stopFor([CORRECTNESS, CODE], filesOf(brewerFile(NEW_INPUTS)));
+    assert.deepEqual(recommended(questions), ['evaluate', 'yes']);
+  });
+});
+
+// #375: a recipe file, the `guest` field of the recipe schema it uses and the code that runs it,
+// in one change; the evaluation issue of the recipe alone could never brew from main.
+const RECIPE = 'defaults/recipes/guest-tasting.jsonc';
+const RECIPE_SCHEMA = 'schemas/recipe.json';
+const tipRecipeSchema = readFileSync(new URL(`../../${RECIPE_SCHEMA}`, import.meta.url), 'utf8');
+/** The recipe schema as the base has it: it does not list `guest`. */
+const baseRecipeSchema = ((): string => {
+  const schema = JSON.parse(tipRecipeSchema) as { properties: Record<string, unknown> };
+  assert.ok('guest' in schema.properties, `${RECIPE_SCHEMA} no longer lists \`guest\``);
+  delete schema.properties.guest;
+  return JSON.stringify(schema);
+})();
+
+const STEPS = [{ brewer: 'taster' }];
+/** The files of a change whose recipe file has `tip` as its text, and `before` at the base, if any. */
+const recipeFilesOf = (tip: string, before?: string): Pick<BranchPush, 'fileAt'> => ({
+  fileAt: async (at, path) => {
+    const tipText = path === RECIPE ? tip : path === RECIPE_SCHEMA ? tipRecipeSchema : undefined;
+    const baseText =
+      path === RECIPE ? before : path === RECIPE_SCHEMA ? baseRecipeSchema : undefined;
+    const text = at === FAKE_COMMIT ? tipText : baseText;
+    return text === undefined ? undefined : { text };
+  },
+});
+
+describe('the openPullRequest action: a recipe that needs the code of the same change', () => {
+  const recommended = (questions: Awaited<ReturnType<typeof stopFor>>) =>
+    questions.map(({ recommended: choice }) => choice);
+
+  it('a change that adds a recipe the base refuses recommends no for both questions', async () => {
+    const guest = recipeText('guest-tasting', STEPS, { guest: true });
+    const questions = await stopFor([RECIPE, CODE], recipeFilesOf(guest));
+    assert.deepEqual(recommended(questions), ['no', 'no']);
+    assert.ok(
+      questions[0]?.q.includes(`It needs the code of this change in ${RECIPE}`),
+      questions[0]?.q,
+    );
+  });
+
+  it('a change that adds a recipe with fields the base accepts recommends no for both questions', async () => {
+    const questions = await stopFor([RECIPE, CODE], recipeFilesOf(recipeText('guest', STEPS)));
+    assert.deepEqual(recommended(questions), ['no', 'no']);
+    assert.ok(
+      questions[0]?.q.includes(`It needs the code of this change in ${RECIPE}`),
+      questions[0]?.q,
+    );
+  });
+
+  it('a change that gives a recipe of the base a field its schema lacks recommends no for both questions', async () => {
+    const before = recipeText('guest-tasting', STEPS);
+    const after = recipeText('guest-tasting', STEPS, { guest: true });
+    const questions = await stopFor([RECIPE, CODE], recipeFilesOf(after, before));
+    assert.deepEqual(recommended(questions), ['no', 'no']);
+    assert.ok(questions[0]?.q.includes(RECIPE), questions[0]?.q);
+  });
+
+  it('a person who answers evaluate anyway is obeyed, and the recipe is handed over: regression test', async () => {
+    const guest = recipeText('guest-tasting', STEPS, { guest: true });
+    const run = setup([RECIPE, CODE], true, recipeFilesOf(guest));
+    const stopped = await run.settle([]);
+    const { ending } = await run.settle([
+      ...stopped.events,
+      answered(stopped.ending, 'evaluate', 'no'),
+    ]);
+    assert.deepEqual(run.evaluations, [{ batchId: '12-1', textFiles: [RECIPE], wait: false }]);
+    assert.deepEqual(ending, { kind: 'succeeded', output: { pullRequest: url } });
+  });
+
+  it('a recipe the base had, whose fields the base accepts, recommends evaluate and wait: regression test', async () => {
+    const same = recipeText('guest-tasting', STEPS, { description: 'Reworded.' });
+    const before = recipeText('guest-tasting', STEPS);
+    const questions = await stopFor([RECIPE, CODE], recipeFilesOf(same, before));
     assert.deepEqual(recommended(questions), ['evaluate', 'yes']);
   });
 });

@@ -95,14 +95,16 @@ const CUT = '*The text is cut: it is too long for an issue. The batch’s commit
 
 const clean = (text: string): string => withoutSecrets(text, '', () => false);
 
-const named = (files: readonly string[]): string => {
+const listed = (files: readonly string[]): string => {
   const shown = files
     .slice(0, MOST_NAMED)
     .map((file) => oneLine(file).slice(0, MAX_NAME))
     .join(', ');
   const more = files.length - MOST_NAMED;
-  return clean(`${files.length} files: ${shown}${more > 0 ? ` and ${more} more` : ''}`);
+  return clean(`${shown}${more > 0 ? ` and ${more} more` : ''}`);
 };
+
+const named = (files: readonly string[]): string => `${files.length} files: ${listed(files)}`;
 
 // With `needing` files, no evaluation is recommended and the order never waits for one: an issue
 // for text that needs this change's code could merge only after this order.
@@ -113,7 +115,7 @@ const questionsOf = (
   const needs = needing.length > 0;
   return [
     {
-      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.${needs ? ` It needs the code of this change in ${named(needing)}, so that issue could not merge before this order.` : ''}`,
+      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.${needs ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
       options: ['evaluate', 'no'],
       recommended: needs ? 'no' : 'evaluate',
       whyBlocking:

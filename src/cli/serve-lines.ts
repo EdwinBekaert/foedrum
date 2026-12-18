@@ -16,6 +16,22 @@ import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
 import { cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
 
+/**
+ * What leads a line about a batch: its name, then its recipe (`-` before one is chosen), each
+ * padded to the widest of `state`'s batches and followed by two spaces, so the text after them
+ * starts in one place on the lines of one tick.
+ */
+export const leadingCells = (state: State): ((batch: Batch) => string) => {
+  const batches = [...state.batches.values()];
+  const named = (batch: Batch): string => orderName(state, batch);
+  const recipeOf = (batch: Batch): string => batch.recipe?.name ?? '-';
+  const wide = (said: (batch: Batch) => string): number =>
+    Math.max(...batches.map((batch) => said(batch).length));
+  const nameWidth = wide(named);
+  const recipeWidth = wide(recipeOf);
+  return (batch) => `${named(batch).padEnd(nameWidth)}  ${recipeOf(batch).padEnd(recipeWidth)}  `;
+};
+
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
   new Set(
@@ -37,7 +53,7 @@ const OUTCOME_WORDS: Record<StepOutcome['kind'], string> = {
 };
 
 /** The lines for the attempts of `batch` that ended since `before`, in the order of its steps. */
-const endedLines = (name: string, batch: Batch, before: Batch | undefined): string[] =>
+const endedLines = (lead: string, batch: Batch, before: Batch | undefined): string[] =>
   [...batch.steps.values()].flatMap(({ id, attempts }) =>
     [...attempts.values()].flatMap((attempt) => {
       if (attempt.phase !== 'finished') return [];
@@ -57,7 +73,7 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
           ? []
           : [`${number(usage.inputTokens)} input, ${number(usage.outputTokens)} output tokens`]),
       ];
-      const said = `${name} ${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
+      const said = `${lead}${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
       return [took.length === 0 ? said : `${said} (${took.join(', ')})`];
     }),
   );
@@ -89,10 +105,11 @@ export const lastingLines = (
   before: State,
   after: State,
   announced: Set<string> = new Set(),
-): string[] =>
-  [...after.batches.values()].flatMap((batch) => {
+): string[] => {
+  const leading = leadingCells(after);
+  return [...after.batches.values()].flatMap((batch) => {
     const earlier = before.batches.get(batch.id);
-    const name = orderName(after, batch);
+    const lead = leading(batch);
     const called = calledAs(after, batch);
     const { lane } = batch;
     // A batch that was Stuck, moved on and got Stuck again for the same reason started an attempt
@@ -103,7 +120,7 @@ export const lastingLines = (
       lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
         ? []
         : [
-            `${name} is stuck: ${[markNewKind(after, batch, stuckOneLine(stuckOn(lane.reason, called, batch))), ...numberedFindings(after, batch)].join('; ')}`,
+            `${lead}is stuck: ${[markNewKind(after, batch, stuckOneLine(stuckOn(lane.reason, called, batch))), ...numberedFindings(after, batch)].join('; ')}`,
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
@@ -112,16 +129,17 @@ export const lastingLines = (
       .filter((url) => !announced.has(announcedKey(batch.id, url)))
       .map((url) => {
         announced.add(announcedKey(batch.id, url));
-        return `${name} opened pull request ${url}`;
+        return `${lead}opened pull request ${url}`;
       });
     const ended = Object.entries(batch.pullRequestEnds ?? {})
       .filter(([url]) => earlier?.pullRequestEnds?.[url] === undefined)
       .map(
         ([url, end]) =>
-          `${name} pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
+          `${lead}pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
       );
-    return [...endedLines(name, batch, earlier), ...stuck, ...opened, ...ended];
+    return [...endedLines(lead, batch, earlier), ...stuck, ...opened, ...ended];
   });
+};
 
 /**
  * The lines for the commands a person typed, from the `events` they wrote, in the order they were
@@ -367,7 +385,7 @@ export const cleanedLine = (
   const pullRequests = onTap(batch);
   const opened =
     copies > 0 && pullRequests.length > 0
-      ? ` opened pull request ${pullRequests.map(shortLink).join(', ')};`
+      ? `opened pull request ${pullRequests.map(shortLink).join(', ')}; `
       : '';
   const cleaned =
     copies === 0
@@ -378,7 +396,7 @@ export const cleanedLine = (
       ? ''
       : ', keeping its last branch in case a check on the pull request fails';
   const more = rest.length === 0 ? '' : `; ${rest.join('; ')}`;
-  return `${orderName(state, batch)}${opened} ${cleaned}${keeping}${more}`;
+  return `${leadingCells(state)(batch)}${opened}${cleaned}${keeping}${more}`;
 };
 
 /**

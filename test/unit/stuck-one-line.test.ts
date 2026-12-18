@@ -182,9 +182,11 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
       it(`for ${each.name}: the order, that it is stuck, the sentence of what happened and (foedrum stuck), and no command`, () => {
         const state = stateOf(each.batch);
         const line = first(lastingLines(none, state));
-        const name = orderName(state, each.batch);
-        assert.ok(line.startsWith(`${name} is stuck: `), line);
-        const rest = line.slice(`${name} is stuck: `.length);
+        // The helper's batches have no recipe yet, so the recipe cell is `-`; one batch, so no padding.
+        assert.equal(each.batch.recipe, undefined);
+        const lead = `${orderName(state, each.batch)}  -  is stuck: `;
+        assert.ok(line.startsWith(lead), line);
+        const rest = line.slice(lead.length);
         assert.equal(isOneLineOf(rest, sentenceOf(state, each.batch)), undefined, line);
         carriesFacts(rest, each);
         assert.ok(!line.includes('to move it on'), line);
@@ -236,7 +238,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
       ['the status --watch board', (b: Batch) => boardRow(stateOf(b), b, at).message],
       [
         'the lasting line of serve',
-        (b: Batch) => first(lastingLines(none, stateOf(b))).replace(/^#41 is stuck: /, ''),
+        (b: Batch) => first(lastingLines(none, stateOf(b))).replace(/^#41 {2}- {2}is stuck: /, ''),
       ],
     ] as const) {
       it(`cuts a long sentence at about 120 characters with an ellipsis before (foedrum stuck) on ${name}`, () => {

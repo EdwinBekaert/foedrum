@@ -14,9 +14,16 @@ const fixture = join(import.meta.dirname, '..', 'fixtures', 'config', 'foedrum.j
 
 const checks = repositoryChecks({ lint: 'npm run lint', test: 'npm test' });
 
+// A testChanged line is a command the brewers' shell may run, so the ceiling covers the runners the
+// tests below name in one (#1957).
 const config = (repository: Record<string, unknown>, fields: Record<string, unknown> = {}) =>
   breweryConfig({
-    permissionCeiling: ['Bash(npm *)'],
+    permissionCeiling: [
+      'Bash(npm *)',
+      'Bash(npx vitest *)',
+      'Bash(vitest *)',
+      'Bash(vitest.cmd *)',
+    ],
     repositories: { 'acme/web': repositoryConfig({ checks, ...repository }) },
     ...fields,
   });
@@ -130,6 +137,94 @@ describe('BreweryConfig', () => {
         message: 'A testChanged needs a test check, which the pull request runs in full',
       },
     ]);
+  });
+
+  // The testChanged line is a rule the brewers' shell is allowed, so it stays within the ceiling
+  // (#1957); {base} and {merged} are replaced by a commit id before the ceiling reads it, since a
+  // star never stands for `{` or `}`.
+  const changedLine = 'node scripts/test-changed.ts --base {base} --merged {merged}';
+  const checkRule = ['repositories', 'acme/web', 'checks', 'testChanged'];
+  const ceilingOf = (...permissionCeiling: string[]) => ({ permissionCeiling });
+  const refusedAt = (checksOf: Record<string, unknown>, ceiling: string[]) =>
+    BreweryConfig.safeParse(config({ checks: checksOf }, ceilingOf(...ceiling))).error?.issues.map(
+      ({ path, message }) => ({ path, message }),
+    );
+
+  it('refuses a testChanged line outside the permission ceiling, pointing at it (#1957)', () => {
+    const issues = refusedAt({ ...checks, testChanged: changedLine }, ['Bash(npm *)']);
+    assert.deepEqual(
+      issues?.map(({ path }) => path),
+      [checkRule],
+    );
+    assert.match(issues?.[0]?.message ?? '', /outside the permission ceiling/);
+  });
+
+  it('refuses a testChanged line when the ceiling is empty (#1957)', () => {
+    assert.deepEqual(
+      refusedAt({ ...checks, testChanged: changedLine }, [])?.map(({ path }) => path),
+      [checkRule],
+    );
+  });
+
+  it('accepts the same testChanged line inside Bash(node scripts/test-changed.ts *): regression test', () => {
+    assert.equal(
+      accepted(
+        config(
+          { checks: { ...checks, testChanged: changedLine } },
+          ceilingOf('Bash(node scripts/test-changed.ts *)'),
+        ),
+      ),
+      true,
+    );
+  });
+
+  it('accepts the testChanged line under a ceiling of every shell command: regression test', () => {
+    const value = config({ checks: { ...checks, testChanged: changedLine } }, ceilingOf('Bash(*)'));
+    assert.equal(accepted(value), true);
+  });
+
+  it('accepts a repository with no testChanged under an empty ceiling: regression test', () => {
+    assert.equal(accepted(config({ checks }, ceilingOf())), true);
+  });
+
+  it('refuses a testChanged line that a ceiling star would stretch over a shell operator (#1957)', () => {
+    const chained = `${changedLine} && echo done`;
+    assert.deepEqual(
+      refusedAt({ ...checks, testChanged: chained }, ['Bash(node scripts/test-changed.ts *)'])?.map(
+        ({ path }) => path,
+      ),
+      [checkRule],
+    );
+  });
+
+  it('refuses a testChanged whose line for one platform is outside the ceiling, pointing at testChanged (#1957)', () => {
+    const testChanged = {
+      run: changedLine,
+      windows: 'node.exe scripts/test-changed.ts --base {base} --merged {merged}',
+    };
+    const issues = refusedAt({ ...checks, testChanged }, ['Bash(node scripts/test-changed.ts *)']);
+    assert.equal(issues?.length, 1);
+    assert.deepEqual(issues?.[0]?.path.slice(0, checkRule.length), checkRule);
+  });
+
+  it('accepts a testChanged given per platform when each line is inside the ceiling: regression test', () => {
+    const testChanged = {
+      run: changedLine,
+      windows: 'node.exe scripts/test-changed.ts --base {base} --merged {merged}',
+    };
+    const value = config(
+      { checks: { ...checks, testChanged } },
+      ceilingOf('Bash(node scripts/test-changed.ts *)', 'Bash(node.exe scripts/test-changed.ts *)'),
+    );
+    assert.equal(accepted(value), true);
+  });
+
+  it('accepts a testChanged line with {base} and no {merged} inside the ceiling: regression test', () => {
+    const value = config(
+      { checks: { ...checks, testChanged: 'node scripts/test-changed.ts --base {base}' } },
+      ceilingOf('Bash(node scripts/test-changed.ts *)'),
+    );
+    assert.equal(accepted(value), true);
   });
 
   it('accepts a testFiles command with {files} beside test, and beside testChanged (ADR 0431)', () => {

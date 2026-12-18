@@ -125,14 +125,17 @@ describe('npm run demo', () => {
     const statusComment = part('pull-request');
     // The restarted Cellar's life ends in the step before: on tap, its cleanup and its stop; the
     // pull request's step starts with the pull request (#277).
+    // The cleanup line names the batch, then its recipe, then what it did (#1970).
     const lifeEnd = [
       ON_TAP_LINE,
       'foedrum serve: stopped',
-      '#1 opened pull request #1; cleaned its ',
+      /#1 +\S+ +opened pull request #1; cleaned its /,
     ];
+    const has = (text: string, line: string | RegExp): boolean =>
+      typeof line === 'string' ? text.includes(line) : line.test(text);
     for (const line of lifeEnd) {
-      assert.ok(checks.includes(line), `${line} in the checks step:\n${checks}`);
-      assert.ok(!statusComment.includes(line), `${line} in the pull request's:\n${statusComment}`);
+      assert.ok(has(checks, line), `${line} in the checks step:\n${checks}`);
+      assert.ok(!has(statusComment, line), `${line} in the pull request's:\n${statusComment}`);
     }
     // part() starts at the heading, which stepLines opens with a blank line.
     const opening = stepLines(STEPS.findIndex(({ id }) => id === 'pull-request')).length - 1;
@@ -152,7 +155,7 @@ describe('npm run demo', () => {
     );
     assert.ok(!result.stdout.includes('<!--'), result.stdout);
     // A cleanup counts the working copies it removed, and names the batch's pull request (#662).
-    assert.match(result.stdout, /#1 opened pull request #1; cleaned its \d+ working copies/);
+    assert.match(result.stdout, /#1 +\S+ +opened pull request #1; cleaned its \d+ working copies/);
     assert.doesNotMatch(result.stdout, /cleaned batch 1-1/);
     assert.doesNotMatch(result.stdout, /removed worktree /);
     // On tap: foedrum status shows the batch waiting for its merge, with its pull request.
