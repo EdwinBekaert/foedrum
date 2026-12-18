@@ -60,6 +60,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   In a path rule (`Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`) a `*` stays within one folder and `**` crosses folders, so `Edit(docs/*)` does not cover `Edit(docs/**)`.
   A rule with a `..` segment, or a path rule anchored at `/` or `~`, is only covered by the same specifier or a bare tool.
   Without a ceiling, a repository adds no tools.
+- A `testChanged` line must stay within `permissionCeiling` too, each platform's line with `{base}` and `{merged}` replaced by a commit id: the brewers that take the `test-changed` input have their shell allowed exactly that line, and no other ([ADR 1957](../../adr/1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)).
   `AskUserQuestion` is never allowed.
   A `tools` rule that reaches git with no fixed subcommand (`Bash(git *)`, `Bash(npm exec *)`) is refused like a brewer's, but only when an attempt is planned, not when the file is loaded: each attempt for that repository then fails with `the brewer could not start` ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)); the ceiling may still hold `Bash(npm *)`.
   Neither the ceiling nor `tools` may name `gh` (`Bash(gh *)`, `Bash(gh*)`, `Bash(env gh *)`, `Bash(npm exec gh *)`, `Bash(pnpm gh *)`), which is refused when the file is loaded; a broad ceiling such as `Bash(*)` or `Bash(env *)` stays, and a `tools` rule that reaches `gh` in another spelling is refused when an attempt is planned ([ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
@@ -69,7 +70,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files closest to the change, since its CI runs every test:
 
   ```jsonc
-  "permissionCeiling": ["Bash(npm run *)", "Bash(node --test *)"],
+  "permissionCeiling": ["Bash(npm run *)", "Bash(node --test *)", "Bash(node scripts/test-changed.ts *)"],
   "repositories": {
     "edwinbekaert/foedrum": {
       "checks": {

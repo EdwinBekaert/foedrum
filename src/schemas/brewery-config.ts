@@ -27,6 +27,23 @@ const holds =
           (line) => line === undefined || line.includes(placeholder),
         );
 
+/** The lines of `command`, one per platform it names; none for no command. */
+const linesOf = (command: Command | undefined): string[] =>
+  command === undefined
+    ? []
+    : typeof command === 'string'
+      ? [command]
+      : [command.run, command.windows, command.macos, command.linux].filter(
+          (line) => line !== undefined,
+        );
+
+/**
+ * `line` with a sample commit id for `{base}` and `{merged}`: a ceiling star never stands for `{`
+ * or `}`, so the placeholders would always fail it.
+ */
+const withCommit = (line: string): string =>
+  line.replaceAll('{base}', 'a'.repeat(40)).replaceAll('{merged}', 'a'.repeat(40));
+
 /**
  * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`,
  * `testMerged` and `kinds` are not: each is a narrower or extra run beside `test`, which a
@@ -412,6 +429,16 @@ export const BreweryConfig = z
             code: 'custom',
             message: `${tool} is outside the permission ceiling`,
             path: ['repositories', repo, 'tools', index],
+          });
+        }
+      }
+      // The brewers' shell is allowed this line, so it stays within the ceiling like a tool does.
+      for (const line of linesOf(repository.checks.testChanged)) {
+        if (!withinCeiling(`Bash(${withCommit(line)})`, config.permissionCeiling)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `${line} is outside the permission ceiling`,
+            path: ['repositories', repo, 'checks', 'testChanged'],
           });
         }
       }

@@ -104,7 +104,7 @@ const onlyMainChanged = async (
  * changed since `base` left out.
  */
 export const affectedByChange = async (
-  { cwd, git, read, base: given, merged }: ChangeOptions,
+  { cwd, git, read, base: given, merged, isCharacterDevice }: ChangeOptions,
   reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
@@ -123,7 +123,14 @@ export const affectedByChange = async (
       typescriptTexts({ cwd, git, read }),
     ]);
     const own = paths(changed).filter((path) => !mainOnly.has(path));
-    return affectedTests([...own, ...paths(untracked)], texts, reach);
+    const placeholders = new Set<string>();
+    await Promise.all(
+      paths(untracked).map(async (path) => {
+        if (await isCharacterDevice?.(join(cwd, path))) placeholders.add(path);
+      }),
+    );
+    const added = paths(untracked).filter((path) => !placeholders.has(path));
+    return affectedTests([...own, ...added], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
@@ -136,15 +143,21 @@ export const untestedByTree = async (options: ChangeOptions): Promise<string[]> 
 
 // The real git and file reads, for the checkout at cwd.
 export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
-  const { readFile } = await import('node:fs/promises');
+  const { lstat, readFile } = await import('node:fs/promises');
   const { gitThrough } = await import('../src/workspace/worktree-removal-git.ts');
   const { runGit } = await import('../src/workspace/git.ts');
   return {
     cwd,
     git: gitThrough(runGit),
     read: (path) => readFile(path, 'utf8'),
-    isCharacterDevice: async () => {
-      throw new Error('not implemented');
+    isCharacterDevice: async (path) => {
+      try {
+        return (await lstat(path)).isCharacterDevice();
+      } catch (error) {
+        // An untracked file gone since git listed it is no placeholder.
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        throw error;
+      }
     },
   };
 };
