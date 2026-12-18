@@ -158,7 +158,7 @@ export const isTestSupportFile = (path: string, own?: readonly string[]): boolea
     !CODE_NAME.test(name) ||
     (own !== undefined && !own.some((extension) => lower.endsWith(`.${extension}`))) ||
     SUPPORT_NAME.test(name) ||
-    SUPPORT_FOLDER.test(path)
+    inSupportFolder(path)
   );
 };
 
