@@ -103,6 +103,17 @@ export async function stepCommits(
       at: path.findIndex((each) => each.stepId === stepId && each.attempt === start),
     });
   }
+  // The rounds that ended with no success, or with no tip recorded, and where each one started: a
+  // rewind may put the batch past commits of one that no tip ends.
+  const unended = [...step.attempts.values()].flatMap((attempt) => {
+    if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined))
+      return [];
+    const from = startOf(step, attempt.attempt);
+    const start = roundStartOf(step, attempt.attempt);
+    return from === undefined
+      ? []
+      : [{ from, at: path.findIndex((each) => each.stepId === stepId && each.attempt === start) }];
+  });
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
   // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
   const shaOf = ({ shas }: Batch['rewinds'][number]) =>
@@ -129,6 +140,17 @@ export async function stepCommits(
         ? [range]
         : await leftBy(range, put, earlier, isAncestor);
     left.push(...kept);
+  }
+  // Commits of the step that no tip ends and the rewind kept: from the latest such round's start to
+  // where the rewind put the batch, past the last round's tip, are the step's too.
+  const end = left.at(-1)?.to;
+  if (put !== undefined && end !== undefined) {
+    for (const { from } of unended.filter((each) => each.at < runBefore).reverse()) {
+      if ((await isAncestor(end, from)) && (await isAncestor(from, put))) {
+        left.push({ from, to: put });
+        break;
+      }
+    }
   }
   const [first, ...rest] = left;
   return first === undefined ? undefined : [first, ...rest];
