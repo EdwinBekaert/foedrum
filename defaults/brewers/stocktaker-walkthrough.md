@@ -1,6 +1,6 @@
 ---
 {
-  "name": "stocktake-walkthrough",
+  "name": "stocktaker-walkthrough",
   "description": "Walks the findings a stocktake left open through with the engineer, worst first: explains each in plain words from the code, proposes fix, fold, leave or a question, and ends with a plan of orders and a decision for every finding; read-only.",
   "version": 1,
   "inputs": [

@@ -70,7 +70,7 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 | Taster | Review through its step's lens, or several lenses together |
 | Stocktaker | Takes stock of the code as it stands through its step's one `diff/` lens and gives findings with no verdict, in a parallel group that needs no `onFindings` ([ADR 0625b](adr/0625b-a-stocktaker-group-with-no-route-reads-the-diff-lenses.md)) |
 | Stocktaker's sceptic (`stocktaker-refute`) | Tries to refute each Stocktaker's finding against the code and gives each again, with whether it is refuted and why |
-| Stocktake walk-through (`stocktake-walkthrough`) | Walks the findings a stocktake left open through with the engineer in an interactive session, worst first, and ends with a plan of orders and a decision for each finding (`stocktake-plan`, [ADR 1881b](adr/1881b-a-stocktake-ends-in-a-walk-through-whose-plan-files-held-orders.md)) |
+| Stocktake walk-through (`stocktaker-walkthrough`) | Walks the findings a stocktake left open through with the engineer in an interactive session, worst first, and ends with a plan of orders and a decision for each finding (`stocktake-plan`, [ADR 1881b](adr/1881b-a-stocktake-ends-in-a-walk-through-whose-plan-files-held-orders.md)) |
 | Brett | Mutation check |
 | Cooper | Fixing review findings |
 | Blender | Concludes the merge of a base that moved, with the fewest changed lines, in a step that runs only when a conflict route sends the batch to it ([ADR 1402](adr/1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md)) |

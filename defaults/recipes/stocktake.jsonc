@@ -67,7 +67,7 @@
     // waits for its review; no pull request, since the plan's orders are filed as issues a person refines.
     {
       "id": "walk-through",
-      "brewer": "stocktake-walkthrough",
+      "brewer": "stocktaker-walkthrough",
       "model": "strong",
       "effort": "moderate",
       "interactive": true,
