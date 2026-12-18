@@ -5,6 +5,7 @@
 // asks git and reads the files.
 
 import { join } from 'node:path';
+import { errorCode } from '../src/platform/errors.ts';
 import type { OkGit } from '../src/workspace/worktree-removal-git.ts';
 import {
   type Affected,
@@ -26,6 +27,9 @@ export interface ChangeOptions {
   // The base of main the tip holds: a file main changed between the base it held at `base` and this
   // one is left out when the tip holds it as main has it.
   merged?: string;
+  // Whether the file at an absolute path is a character device, which the sandbox puts in place of
+  // a protected name the checkout lacks (`.mcp.json`, `.bashrc`): an untracked one is no change.
+  isCharacterDevice?: (path: string) => Promise<boolean>;
 }
 
 const paths = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
@@ -101,7 +105,7 @@ const onlyMainChanged = async (
  * changed since `base` left out.
  */
 export const affectedByChange = async (
-  { cwd, git, read, base: given, merged }: ChangeOptions,
+  { cwd, git, read, base: given, merged, isCharacterDevice }: ChangeOptions,
   reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
@@ -120,7 +124,11 @@ export const affectedByChange = async (
       typescriptTexts({ cwd, git, read }),
     ]);
     const own = paths(changed).filter((path) => !mainOnly.has(path));
-    return affectedTests([...own, ...paths(untracked)], texts, reach);
+    const added = paths(untracked);
+    const placeholder = await Promise.all(
+      added.map(async (path) => Boolean(await isCharacterDevice?.(join(cwd, path)))),
+    );
+    return affectedTests([...own, ...added.filter((_, i) => !placeholder[i])], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
@@ -133,13 +141,22 @@ export const untestedByTree = async (options: ChangeOptions): Promise<string[]> 
 
 // The real git and file reads, for the checkout at cwd.
 export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
-  const { readFile } = await import('node:fs/promises');
+  const { lstat, readFile } = await import('node:fs/promises');
   const { gitThrough } = await import('../src/workspace/worktree-removal-git.ts');
   const { runGit } = await import('../src/workspace/git.ts');
   return {
     cwd,
     git: gitThrough(runGit),
     read: (path) => readFile(path, 'utf8'),
+    isCharacterDevice: async (path) => {
+      try {
+        return (await lstat(path)).isCharacterDevice();
+      } catch (error) {
+        // An untracked file gone since git listed it is no placeholder.
+        if (errorCode(error) === 'ENOENT') return false;
+        throw error;
+      }
+    },
   };
 };
 

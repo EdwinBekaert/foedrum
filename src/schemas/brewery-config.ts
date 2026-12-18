@@ -17,15 +17,27 @@ import { z } from './zod.ts';
 // null: the repository has no such check; a gravity reading skips it and records the skip.
 const check = Command.nullable();
 
+/** The lines of `command`, one per platform it names; none for no command. */
+const linesOf = (command: Command | undefined): string[] =>
+  command === undefined
+    ? []
+    : typeof command === 'string'
+      ? [command]
+      : [command.run, command.windows, command.macos, command.linux].filter(
+          (line) => line !== undefined,
+        );
+
 /** Whether every line of `command` holds `placeholder`. */
 const holds =
   (placeholder: string) =>
   (command: Command): boolean =>
-    typeof command === 'string'
-      ? command.includes(placeholder)
-      : [command.run, command.windows, command.macos, command.linux].every(
-          (line) => line === undefined || line.includes(placeholder),
-        );
+    linesOf(command).every((line) => line.includes(placeholder));
+
+/**
+ * `line` with a sample commit id for `{base}` and `{merged}`: a ceiling star never stands for `{`
+ * or `}`, so the placeholders would always fail it.
+ */
+const withCommit = (line: string): string => line.replace(/\{(?:base|merged)\}/g, 'a'.repeat(40));
 
 /**
  * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`,
@@ -412,6 +424,16 @@ export const BreweryConfig = z
             code: 'custom',
             message: `${tool} is outside the permission ceiling`,
             path: ['repositories', repo, 'tools', index],
+          });
+        }
+      }
+      // The brewers' shell is allowed this line, so it stays within the ceiling like a tool does.
+      for (const line of linesOf(repository.checks.testChanged)) {
+        if (!withinCeiling(`Bash(${withCommit(line)})`, config.permissionCeiling)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `${line} is outside the permission ceiling`,
+            path: ['repositories', repo, 'checks', 'testChanged'],
           });
         }
       }

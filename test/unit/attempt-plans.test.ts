@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { AttemptPlansOptions } from '../../src/brewers/attempt-plans-options.ts';
+import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -3889,6 +3890,116 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
     const { prompt } = await plans.plan(start);
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
     assert.doesNotMatch(prompt, /testChanged line|--changed/);
+  });
+
+  // The brewers that take the input are told to run its line, so their shell runs it (#1957).
+  const changedLine = 'node scripts/test-changed.ts --base {base} --merged {merged}';
+  const withLine = { ...checks, testChanged: changedLine };
+  const { testChanged: _, ...withoutLine } = checks;
+  const ruleAt = (commit: string) =>
+    `Bash(node scripts/test-changed.ts --base ${commit} --merged ${commit})`;
+  type RepoChecks = NonNullable<ReturnType<NonNullable<AttemptPlansOptions['repoChecks']>>>;
+  const planOf = (brewer: string, repoChecks: RepoChecks, options = {}, from = events) =>
+    setup(from, {}, undefined, brewedBy(brewer), {
+      repoChecks: () => repoChecks,
+      ...options,
+    }).plans.plan(start);
+
+  for (const brewer of ['gauger', 'cellarman', 'nipper', 'microbiologist-reproduce']) {
+    it(`allows the shell of the ${brewer} exactly the testChanged line, and no other new rule (#1957)`, async () => {
+      const without = (await planOf(brewer, withoutLine)).permissions.allow;
+      const { permissions } = await planOf(brewer, withLine);
+      const rule = ruleAt(batchStart);
+      assert.equal(permissions.allow.filter((entry) => entry === rule).length, 1);
+      assert.deepEqual(
+        permissions.allow.filter((entry) => entry !== rule),
+        without,
+      );
+    });
+  }
+
+  it('allows the exact line: no star, no node rule beside it (#1957)', async () => {
+    const { permissions } = await planOf('gauger', withLine);
+    const node = permissions.allow.filter((entry) => /^Bash\(node\b/.test(entry));
+    assert.deepEqual(node, [ruleAt(batchStart)]);
+  });
+
+  it('writes the rule into the settings file of the attempt (#1957)', async () => {
+    const { permissions } = await planOf('gauger', withLine);
+    assert.ok(attemptSettings(permissions).permissions.allow.includes(ruleAt(batchStart)));
+  });
+
+  it('lists the line among the commands the shell runs in the session rules (#1957)', async () => {
+    const { systemPrompt } = await planOf('gauger', withLine);
+    const shell =
+      /- Your shell runs only these commands: (.*)\. Every other command is refused/.exec(
+        systemPrompt?.text ?? '',
+      );
+    assert.ok(
+      shell?.[1]?.includes(
+        `node scripts/test-changed.ts --base ${batchStart} --merged ${batchStart}`,
+      ),
+    );
+  });
+
+  it('allows the very line the testChanged input holds, so the two cannot drift (#1957)', async () => {
+    const { permissions, prompt } = await planOf('gauger', withLine);
+    const input = /name="testChanged">\n([^\n]*)\n<\//.exec(prompt)?.[1];
+    assert.equal(input, `node scripts/test-changed.ts --base ${batchStart} --merged ${batchStart}`);
+    assert.ok(permissions.allow.includes(`Bash(${input})`), JSON.stringify(permissions.allow));
+  });
+
+  it('allows the line from the base the batch merged, as the input holds it (#1957)', async () => {
+    const merge: Event = eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'map', attempt: 1 })),
+      result: { base: 'b'.repeat(40), merged: 'd'.repeat(40) },
+    });
+    const { permissions } = await planOf(
+      'gauger',
+      withLine,
+      { git: async () => ({ code: 0, stdout: '', stderr: '' }) },
+      [...ordered, ...mapStarted, merge, started],
+    );
+    assert.ok(
+      permissions.allow.includes(ruleAt('b'.repeat(40))),
+      JSON.stringify(permissions.allow),
+    );
+    assert.ok(!permissions.allow.includes(ruleAt(batchStart)));
+  });
+
+  it("allows only this platform's line of a testChanged given per platform (#1957)", async () => {
+    const perPlatform = {
+      run: 'node scripts/test-changed.ts --base {base}',
+      windows: 'node.exe scripts/test-changed.ts --base {base}',
+    };
+    for (const [platform, line] of [
+      ['linux', 'node scripts/test-changed.ts'],
+      ['win32', 'node.exe scripts/test-changed.ts'],
+    ] as const) {
+      const { permissions } = await planOf(
+        'gauger',
+        { ...checks, testChanged: perPlatform },
+        { platform },
+      );
+      const rules = permissions.allow.filter((entry) => entry.includes('test-changed'));
+      assert.deepEqual(rules, [`Bash(${line} --base ${batchStart})`], platform);
+    }
+  });
+
+  it('gives a brewer that does not take the testChanged input no such rule: regression test', async () => {
+    const { permissions } = await planOf('maltster-survey', withLine);
+    assert.deepEqual(
+      permissions.allow.filter((entry) => entry.includes('test-changed')),
+      [],
+    );
+  });
+
+  it('gives a repository without testChanged no such rule: regression test', async () => {
+    const { permissions } = await planOf('gauger', withoutLine);
+    assert.deepEqual(
+      permissions.allow.filter((entry) => entry.includes('test-changed')),
+      [],
+    );
   });
 });
 

@@ -1792,6 +1792,8 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
 describe('diagnose: which test the check step runs and what the full gate is (ADR 0242)', () => {
   const config = JSON.stringify(
     breweryConfig({
+      // The testChanged line is a command the brewers' shell may run: the ceiling covers it (#1957).
+      permissionCeiling: ['Bash(vitest run *)'],
       repositories: {
         'acme/web': repositoryConfig({
           checks: repositoryChecks({
