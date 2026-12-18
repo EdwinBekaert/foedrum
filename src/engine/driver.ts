@@ -1013,12 +1013,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // At the commits of the steps before it, or for the step a red proof proves, at the latest
       // code, a blocked round's tip included. The recipe the attempt was scheduled
       // under decides.
-      // A prove attempt starts where its source did, a stocktake's where its batch recorded, and a
-      // claimed pull request's at the head a person approved (the base moves while it waits): each
-      // ends unrun when no clone or remote has that commit, since the base is no stand-in.
+      // A prove attempt starts where its source did, and a stocktake's where its batch
+      // recorded: each ends unrun when no clone or remote has that commit, since the
+      // base is no stand-in.
       const sha =
         proof === undefined
-          ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
+          ? recordedStocktake(state, ref.batchId)?.commit
           : sourceStart(state, proof);
       if (sha === undefined) {
         const name = attemptRecipeOf(state, ref);
