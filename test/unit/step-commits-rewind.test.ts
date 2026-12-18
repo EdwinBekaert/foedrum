@@ -28,10 +28,11 @@ const attempt = (
   commit: string,
   outcome?: StepOutcome,
   tip?: string,
+  how: { retry?: true; answered?: true } = {},
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt, ...how }),
     eventBuilders['step.started']({
       at,
       ...ref,
@@ -97,12 +98,69 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
 
   it('starts the range at the last round of the step when the round with no tip started at its tip', async () => {
     const commits = await commitsAfter(
-      [...roundOne, ...attempt('gauge', 2, FIRST_TIP, cancelled), ...rewoundAt(LEFT)],
+      [
+        ...roundOne,
+        ...attempt('implement', 1, FIRST_TIP, succeeded),
+        ...attempt('gauge', 2, FIRST_TIP, cancelled),
+        rewoundTo('implement', undefined, LEFT),
+      ],
       line,
     );
     assert.deepEqual(commits, [
       { from: START, to: FIRST_TIP },
       { from: FIRST_TIP, to: LEFT },
+    ]);
+  });
+
+  it('keeps one range for a round with no tip whose retry and answer ended with none too', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('gauge', 2, CODE, cancelled),
+        ...attempt('gauge', 3, LEFT, cancelled, undefined, { answered: true }),
+        ...attempt('gauge', 4, LEFT, cancelled, undefined, { retry: true }),
+        ...rewoundAt(LATER),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LATER },
+    ]);
+  });
+
+  it('ends a round with no tip at the attempt after its last retry, not at the retry it began', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('gauge', 2, CODE, cancelled),
+        ...attempt('gauge', 3, CODE, cancelled, undefined, { retry: true }),
+        ...attempt('implement', 1, LEFT, succeeded),
+        rewoundTo('implement', undefined, LATER),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
+    ]);
+  });
+
+  it('keeps no commit of a round with no tip when the next attempt started where the round did', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('implement', 1, FIRST_TIP, succeeded),
+        ...attempt('gauge', 2, FIRST_TIP, cancelled),
+        ...attempt('implement', 2, FIRST_TIP, succeeded),
+        ...attempt('gauge', 3, LEFT, cancelled),
+        rewoundTo('implement', undefined, LATER),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: LEFT, to: LATER },
     ]);
   });
 

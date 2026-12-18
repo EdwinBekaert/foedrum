@@ -11,7 +11,8 @@ On batch #370 (#1907) the Gauger's round 1 added `x:1` with tip A, its round 2 c
 
 ## Decision
 - After a rewind, a round of the proven step that began before the rewind, ended with no success or with no tip recorded, and started at or after the last kept round's tip on the line to the rewind commit, adds a range from its start to where the next attempt on the batch's path started, when that commit lies between its start and the rewind commit, and to the rewind commit otherwise.
-- Each such round adds its own range, so the code another step committed after it lies in none, and a second rewind keeps the commits of the rounds before the first.
+- Each such round adds its own range, once however many attempts a retry or an answer made of it, so the code another step committed after it lies in none, and a second rewind keeps the commits of the rounds before the first.
+- The next attempt is the first one after the round's last attempt that started, even at the round's own start: the range is then empty and adds none.
 - A round that began after the rewind scheduled its next attempt is of the run after it and adds none.
 - It makes no difference how the round ended: blocked on its environment, cancelled by a stop, blocked on its findings, or failed.
 - A rewind at or before the last kept round's tip adds none: the rewind kept no commit of such a round.

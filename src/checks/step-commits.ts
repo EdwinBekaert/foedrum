@@ -109,12 +109,14 @@ export async function stepCommits(
   }
   // The rounds that ended with no success, or with no tip recorded, and where each one started: a
   // rewind may put the batch past commits of one that no tip ends.
-  const unended = [...step.attempts.values()].flatMap((attempt) => {
-    if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined))
-      return [];
+  // One entry per round, at its last attempt: a retry or an answer is no round of its own.
+  const unended = new Map<number, { from: string; at: number; index: number }>();
+  for (const attempt of step.attempts.values()) {
+    if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined)) continue;
     const place = placeOf(attempt.attempt);
-    return place === undefined ? [] : [{ ...place, index: indexOf(attempt.attempt) }];
-  });
+    if (place === undefined) continue;
+    unended.set(roundStartOf(step, attempt.attempt), { ...place, index: indexOf(attempt.attempt) });
+  }
   /** The commit the attempt `ref` of the path started at. */
   const startedAt = ({ stepId: id, attempt }: { stepId: string; attempt: number }) => {
     const each = batch.steps.get(id)?.attempts.get(attempt);
@@ -152,15 +154,17 @@ export async function stepCommits(
   // so the code of another step after it lies in no range, or to where the rewind put the batch.
   const end = left.at(-1)?.to;
   if (put !== undefined && end !== undefined) {
-    for (const { from, index } of unended.filter((each) => each.at < runBefore)) {
+    for (const { from, index } of [...unended.values()].filter((each) => each.at < runBefore)) {
       if (!(await isAncestor(end, from)) || !(await isAncestor(from, put))) continue;
       const next = path
         .slice(index + 1, runBefore)
         .map(startedAt)
-        .find((commit) => commit !== undefined && commit !== from);
+        .find((commit) => commit !== undefined);
       const bounded =
         next !== undefined && (await isAncestor(from, next)) && (await isAncestor(next, put));
-      left.push({ from, to: bounded ? next : put });
+      const to = bounded ? next : put;
+      // A next attempt that started where the round did leaves the round no commit.
+      if (to !== from) left.push({ from, to });
     }
   }
   const [first, ...rest] = left;
