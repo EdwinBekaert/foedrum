@@ -4,6 +4,8 @@
 
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
+import { effectKey } from './effect-key.ts';
+import type { State } from './fold.ts';
 
 /** The effect that reads which files the change of the task tree at `revision` touches. */
 export const changesKey = (batchId: string, revision: string): BatchEffectKey => ({
@@ -36,3 +38,16 @@ export type Changes = z.infer<typeof Changes>;
 /** What the ledger keeps of a handover: the evaluation issue's number. */
 export const Evaluated = z.strictObject({ issue: z.int().positive() });
 export type Evaluated = z.infer<typeof Evaluated>;
+
+/**
+ * The batch whose handover opened the evaluation issue `issue`, or undefined when the ledger
+ * records none. The key's text is tested before its result is read, so the scan stays cheap.
+ */
+export const handedOverBy = (state: State, issue: number): string | undefined => {
+  for (const [key, result] of state.effects) {
+    if (!key.includes('"evaluate.')) continue;
+    const handed = Evaluated.safeParse(result);
+    if (handed.success && handed.data.issue === issue) return effectKey.decode(key).batchId;
+  }
+  return undefined;
+};
