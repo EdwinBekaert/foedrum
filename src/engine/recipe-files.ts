@@ -28,6 +28,7 @@ import {
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
+import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import { MASH_IN } from './recipe-label.ts';
 import {
   ONLY_WHEN_SENT,
@@ -1208,12 +1209,13 @@ function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefi
 const lensesOf = (step: BrewerStep): readonly string[] =>
   step.lenses ?? (step.lens === undefined ? [] : [step.lens]);
 
-/** A brewer step's line and brewer, a Taster's with its lenses, in `group` if any. */
+/** A brewer step's line and brewer, a Taster's with its lenses, in `group` if any, of `recipe`. */
 function brewerLine(
   step: BrewerStep,
   group: string | undefined,
   groupRoute: Route | undefined,
   shelf: Shelf,
+  recipe: string,
 ): StepLoad {
   const id = stepId(step);
   const shelved = shelf.brewers.get(step.brewer);
@@ -1275,9 +1277,10 @@ function brewerLine(
       `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${schema}" (${adr})`,
     ];
   }
+  // A claimed pull request's recipe sends no finding back: nothing in it could write a fix.
   const refusedLens = [
     ...untasted(step, brewer),
-    ...(isTaster(brewer) ? unrouted(step, group) : []),
+    ...(isTaster(brewer) && recipe !== PULL_REQUEST_RECIPE ? unrouted(step, group) : []),
   ];
   const named = lensesOf(step);
   if (refusedLens.length === 0) {
@@ -1356,7 +1359,12 @@ interface ListedStep {
 }
 
 /** The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last. */
-function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf: Shelf): StepLoad {
+function loadStep(
+  { step, group, groupRoute }: ListedStep,
+  last: boolean,
+  shelf: Shelf,
+  recipe: string,
+): StepLoad {
   if (group !== undefined && step.when !== undefined) {
     return [
       `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet (ADR 0168)`,
@@ -1378,7 +1386,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   if ('check' in runnable) {
     return runnable.check === MEASURE_TEXT ? measureLine(runnable) : checkLine(runnable);
   }
-  return brewerLine(runnable, group, groupRoute, shelf);
+  return brewerLine(runnable, group, groupRoute, shelf, recipe);
 }
 
 /** Where a step's route back goes, when it has one. */
@@ -1704,7 +1712,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const routes = groupRoutes(value);
     const { listed, groups, problems: unlisted } = listSteps(value, shelf);
     const loads = listed.map((entry) =>
-      loadStep(entry, entry.index === value.steps.length - 1, shelf),
+      loadStep(entry, entry.index === value.steps.length - 1, shelf, value.name),
     );
     const refusals = loads.flatMap((load) => (Array.isArray(load) ? load : []));
     problems.push(...[...routes, ...unlisted, ...refusals].map((line) => `${path}: ${line}`));
@@ -1749,8 +1757,10 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
         brewerOf(name)?.guards.includes('testMapOnly') === true
       );
     };
+    // A claimed pull request's head is its own change: its Tasters review a diff though no step of
+    // the recipe commits.
     const refused = [
-      ...misfolded(order, commits, stocktakes),
+      ...(value.name === PULL_REQUEST_RECIPE ? [] : misfolded(order, commits, stocktakes)),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
@@ -1801,6 +1811,8 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
+    // Only `foedrum pr` brews a claimed pull request's recipe, so no model chooses it.
+    if (choice.name === PULL_REQUEST_RECIPE) continue;
     // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
     // start, never a model's choice.
     const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];

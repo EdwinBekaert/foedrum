@@ -32,6 +32,16 @@ export function createChangeReads({
   offLine,
 }: ReturnType<typeof createCloneReads>) {
   /**
+   * Where the change of a claimed pull request starts: the commit its `head` branched from the
+   * clone's `origin/<base>`. Every attempt of the batch starts at `head`, so the commit the batch
+   * started at is the end of the change, never its start.
+   */
+  const claimedStart = async (repo: string, base: string, head: string): Promise<string> => {
+    const read = gitIn(repo, `the base of the pull request, ${base}, was not read`);
+    return (await read(['merge-base', `origin/${base}`, head])).trim();
+  };
+
+  /**
    * The change a Taster that reviews a diff is given: the commits from `since`, the commit its
    * worktree started at, to `head`, and their diff, read through `gitIn`. A diff past git's output
    * limit keeps its start, which the input cuts anyway.
@@ -223,5 +233,5 @@ export function createChangeReads({
     ];
   };
 
-  return { changeFor, roundFor, earlierFindingsFor, writesAgainInputs };
+  return { claimedStart, changeFor, roundFor, earlierFindingsFor, writesAgainInputs };
 }

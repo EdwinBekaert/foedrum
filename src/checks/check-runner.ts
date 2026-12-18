@@ -324,12 +324,15 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       base,
       merged,
       mergedTree = false,
+      goOn = false,
       testLine: ownLine,
       kinds = [],
     }: {
       readonly base?: string | undefined;
       readonly merged?: string | undefined;
       readonly mergedTree?: boolean;
+      /** Run the checks after one that did not pass too, as the batch of a claimed pull request does. */
+      readonly goOn?: boolean;
       readonly testLine?: string | undefined;
       readonly kinds?: readonly KindRun[];
     } = {},
@@ -371,7 +374,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       const ran = await runCheck(check, worktree, deadlineAt, signal);
       const reading = readingIn(check, ran);
       readings.push(reading);
-      if (!passed(reading)) break;
+      if (!goOn && !passed(reading)) break;
     }
     return { ending: settleReadings(readings), readings };
   };
@@ -466,7 +469,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     ...(options.tree === undefined ? {} : { scratch: { tree: options.tree, testRun } }),
   });
 
-  const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
+  const runStep = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
     const { batchId, stepId, attempt } = ref;
     const batch = state().batches.get(batchId);
     const current = batch?.steps.get(stepId)?.attempts.get(attempt);
@@ -481,6 +484,18 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const refs = checks.find(recipe, stepId);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
+    // A claimed pull request's head is a stranger's code: neither its setup nor a check runs
+    // where no sandbox holds it (docs/design/security.md).
+    const stranger = batch.claimedPullRequest !== undefined;
+    if (stranger && (options.sandbox !== true || checksRunUnsandboxed(platform))) {
+      const level = checksRunUnsandboxed(platform)
+        ? 'native Windows'
+        : 'the permissions-only level';
+      return blocked(
+        'environment',
+        `the head of a claimed pull request runs only in a sandbox, and this machine runs on ${level}`,
+      );
+    }
     if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
@@ -550,6 +565,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
             base,
             merged: held,
             kinds: kinds.runs,
+            goOn: stranger,
           });
     const judged = await afterRun(
       worktree,
@@ -569,6 +585,18 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return since !== undefined && ranChanged(end)
       ? namedTestsSince(batch, judged, worktree, maps, signal)
       : namedTestsRead(batch, judged, worktree, maps);
+  };
+
+  /**
+   * One attempt of a check step. A claimed pull request's batch goes on past a failed check: nothing
+   * in its recipe could fix the head, and its Tasters read each reading as it ended.
+   */
+  const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {
+    const end = await runStep(ref, signal);
+    const claimed = state().batches.get(ref.batchId)?.claimedPullRequest !== undefined;
+    return claimed && end.ending.kind === 'failed'
+      ? { ...end, ending: { kind: 'succeeded', output: null } }
+      : end;
   };
 
   const { manifests, staleByRun } = createStaleMap({

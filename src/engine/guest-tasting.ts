@@ -24,10 +24,31 @@ export interface BumpFacts {
   files: readonly string[];
 }
 
+const DEPENDABOT = 'dependabot[bot]';
+
+/** The files a dependency bump changes: a manifest and its lock file, in any folder. */
+const DEPENDENCY_FILES: ReadonlySet<string> = new Set([
+  'package.json',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+]);
+
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
 /**
  * Whether the Tasters of a claimed pull request are skipped: only when every condition holds, so a
- * fact GitHub does not give, or gives in part, never skips them.
+ * fact GitHub does not give, or gives in part, never skips them. A list that is empty proves
+ * nothing, so it never skips.
  */
-export function skipsTasters(_facts: BumpFacts): boolean {
-  throw new Error('not implemented');
+export function skipsTasters({ author, headRepo, baseRepo, commits, files }: BumpFacts): boolean {
+  return (
+    author === DEPENDABOT &&
+    headRepo.toLowerCase() === baseRepo.toLowerCase() &&
+    commits.length > 0 &&
+    commits.every(({ committer, verified }) => committer === DEPENDABOT && verified) &&
+    files.length > 0 &&
+    files.every((path) => DEPENDENCY_FILES.has(nameOf(path)))
+  );
 }

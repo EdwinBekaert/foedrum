@@ -697,6 +697,8 @@ export const wireDriver = async (
     clone,
     env: setup.brewerEnv,
     clock,
+    // The head of a claimed pull request runs only where a sandbox holds it.
+    sandbox: setup.sandbox,
     ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
   });
   // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one

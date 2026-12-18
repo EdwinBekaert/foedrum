@@ -1,0 +1,35 @@
+// Guest tasting: someone else's pull request, reviewed and never built. Its checks run on the head a
+// person approved, a failed one included, and one Taster reads the change through every diff lens;
+// nothing here writes code or sends a finding back. Only `foedrum pr` brews it, so no Innkeeper or
+// Brewmaster offers it. docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "guest-tasting",
+  "type": "brew",
+  "description": "Reviews a pull request someone else opened, at the head a person approved, through every diff lens",
+  "steps": [
+    {
+      // A failed check goes on to the Taster, which reads each check as it ended. A machine that
+      // cannot sandbox the head ends this step blocked, before the repository's setup runs.
+      "id": "green",
+      "check": ["build", "typecheck", "lint", "format", "test"],
+      "deadline": "60m"
+    },
+    {
+      // Moderate effort is the setup several lenses together were measured in.
+      "id": "taste",
+      "brewer": "taster",
+      "model": "strong",
+      "effort": "moderate",
+      "lenses": [
+        "diff/correctness",
+        "diff/acceptance",
+        "diff/security",
+        "diff/design-conformance",
+        "diff/test-design",
+        "diff/necessity",
+        "diff/cross-platform"
+      ]
+    }
+  ]
+}
