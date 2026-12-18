@@ -6,6 +6,7 @@ import type { Batch, Step } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
+import { isCommitSha } from '../schemas/store.ts';
 import {
   changeInput,
   commitsOfLog,
@@ -74,6 +75,22 @@ export function createChangeReads({
       ],
     );
     return changeInput(since, log, diff, regression);
+  };
+
+  /**
+   * Where a claimed pull request's change starts: the commit its `head` branched from `base`, as
+   * the pull request's own diff reads it. A Taster's worktree starts at the head, so the commit it
+   * started at is no start for the change.
+   */
+  const branchPoint = async (repo: string, head: string, base: string): Promise<string> => {
+    const read = gitIn(repo, `the commit the pull request branched at ${base} was not read`);
+    const found = (await read(['merge-base', head, `refs/remotes/origin/${base}`])).trim();
+    if (!isCommitSha(found)) {
+      throw new Error(
+        `the commit the pull request branched at ${base} was not read: git said ${found}`,
+      );
+    }
+    return found;
   };
 
   /**
@@ -262,5 +279,12 @@ export function createChangeReads({
     ];
   };
 
-  return { changeFor, changedFilesFor, roundFor, earlierFindingsFor, writesAgainInputs };
+  return {
+    changeFor,
+    branchPoint,
+    changedFilesFor,
+    roundFor,
+    earlierFindingsFor,
+    writesAgainInputs,
+  };
 }

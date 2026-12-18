@@ -50,6 +50,7 @@ import { type Brewed, brewedOf } from './receipt.ts';
 import { repositoryOf } from './repository-of.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
+import { textNeedingCode } from './text-needs-code.ts';
 
 /** What Foedrum asks the code host to open. */
 export interface PullRequestRequest {
@@ -467,7 +468,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const scanned = state.effects.get(effectKey.encode(changesKey(batch.id, revision)));
     if (scanned === undefined) return { kind: 'scan', start };
     const answers = (batch.steps.get(stepId)?.inputs ?? []).flatMap((input) => input.answers);
-    const step = evaluateStep(Changes.parse(scanned).files, answers);
+    const { files, needing } = Changes.parse(scanned);
+    const step = evaluateStep(files, answers, needing);
     if (step.kind === 'proceed') return { kind: 'go' };
     if (step.kind === 'ask') return { kind: 'ask', questions: step.questions };
     const handed = state.effects.get(effectKey.encode(evaluateKey(batch.id, revision)));
@@ -669,7 +671,11 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           apply: async (_key, signal): Promise<Changes> => {
             const commit = await push.commit(revision, signal);
             const since = (await merged(commit, signal)) ?? start;
-            return { since, commit, files: await push.touchedFiles(since, commit, signal) };
+            const files = await push.touchedFiles(since, commit, signal);
+            const needing = await textNeedingCode(files, since, commit, (at, path) =>
+              push.fileAt(at, path, signal),
+            );
+            return { since, commit, files, ...(needing.length > 0 ? { needing } : {}) };
           },
         };
       }

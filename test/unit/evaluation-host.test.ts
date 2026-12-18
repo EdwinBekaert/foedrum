@@ -41,9 +41,17 @@ interface Options {
   blockers?: Blocker[];
   /** The batch's folded state; the one that read the change's files by default. */
   state?: ReturnType<typeof brewingToOpen>;
+  /** The Brewery's repositories, `owner/name`, in order; `acme/api` alone by default. */
+  repos?: string[];
 }
 
-const harness = ({ issues, files = {}, blockers = [], state }: Options = {}) => {
+const harness = ({
+  issues,
+  files = {},
+  blockers = [],
+  state,
+  repos = ['acme/api'],
+}: Options = {}) => {
   const fake = fakeIssues(issues);
   const store = openSqliteEventStore(':memory:');
   stores.push(store);
@@ -56,13 +64,11 @@ const harness = ({ issues, files = {}, blockers = [], state }: Options = {}) => 
   const folded = state ?? brewingToOpen(scanned);
   const host = evaluationHost({
     state: () => folded,
-    repositories: [
-      {
-        repo: 'acme/api',
-        base: 'main',
-        push: fakeBranchPush({ fileAt: async (at, path) => files[`${at}:${path}`] }),
-      },
-    ],
+    repositories: repos.map((repo) => ({
+      repo,
+      base: 'main',
+      push: fakeBranchPush({ fileAt: async (at, path) => files[`${at}:${path}`] }),
+    })),
     brewery: 'acme/brewery',
     issues: fake.issues,
     log,
@@ -167,6 +173,42 @@ describe('handing the text of a mixed change to the Brewery', () => {
     const { host, opened } = harness({ files: lens, state: claimed });
     await assert.rejects(host.run(request(true)), /no Brewery issue/);
     assert.equal(opened.length, 0);
+  });
+});
+
+describe('handing the text over in a Brewery of two repositories', () => {
+  const lens = {
+    [`${SINCE}:${CORRECTNESS}`]: { text: 'Old lens text.' },
+    [`${FAKE_COMMIT}:${CORRECTNESS}`]: { text: 'New lens text.' },
+  };
+  /** Batch 12-1 is the sub-order 12 of the Brewery, built in acme/api, the second repository. */
+  const inSecond = () => {
+    const state = brewingToOpen(scanned);
+    const subOrder = {
+      issue: 12,
+      repo: 'acme/api',
+      order: 10,
+      batchIds: ['12-1'],
+      cancelled: false,
+    };
+    return { ...state, subOrders: new Map([[12, subOrder]]) };
+  };
+  const repos = ['acme/web', 'acme/api'];
+
+  it('names the repository the text came from in the issue, as owner/name', async () => {
+    const { host, opened } = harness({ files: lens, repos, state: inSecond() });
+    await host.run(request(false));
+    const body = opened[0]?.body ?? '';
+    assert.ok(body.includes('acme/api'), body);
+    assert.ok(body.includes('New lens text.'), body);
+    assert.ok(!body.includes('acme/web'), body);
+  });
+
+  it('puts the files back in the repository of the batch, not the first one listed (regression test)', async () => {
+    const { host, restored } = harness({ files: lens, repos, state: inSecond() });
+    await host.run(request(false));
+    const [repo, revision] = restored[0] ?? [];
+    assert.deepEqual([repo, revision], ['acme/api', REVISION]);
   });
 });
 

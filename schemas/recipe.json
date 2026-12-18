@@ -83,6 +83,10 @@
       "description": "Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off",
       "type": "boolean"
     },
+    "guest": {
+      "description": "The recipe only reviews a pull request someone else wrote: its Tasters read the diff from its first step and need no findings route, since nothing in it writes, and no model is offered it as a choice",
+      "type": "boolean"
+    },
     "concurrency": {
       "description": "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default",
       "type": "integer",

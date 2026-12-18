@@ -488,6 +488,12 @@ const RecipeFields = z.strictObject({
     .describe(
       'Gauger and red proof before Cellarman; default true for recipes that write code, and the router may switch it off',
     ),
+  guest: z
+    .boolean()
+    .optional()
+    .describe(
+      'The recipe only reviews a pull request someone else wrote: its Tasters read the diff from its first step and need no findings route, since nothing in it writes, and no model is offered it as a choice',
+    ),
   concurrency: z
     .int()
     .min(1)

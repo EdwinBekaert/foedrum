@@ -11,6 +11,12 @@ import { openBranchPush } from '../../src/workspace/branch-push-git.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { type HistoryCommit, mergedHistoryGit } from '../helpers/merged-history-git.ts';
+import {
+  NEW_PATH,
+  renamePatch,
+  renamesOn,
+  withoutRenameOption,
+} from '../helpers/renamed-file-patch.ts';
 
 const TIP = 'c'.repeat(40);
 const branch = 'foedrum/acme.brewery/12-1/acme.api';
@@ -642,14 +648,14 @@ describe('openBranchPush: signals and time', () => {
 
 describe('openBranchPush: secretScan (ADR 0079)', () => {
   const BASE = 'b'.repeat(40);
-  // How every patch prints, whatever the clone's configuration says.
+  // How every patch prints, whatever the clone's configuration says, but for the rename option,
+  // which `renamesOn` reads: the scan reads a rename against its old path (Brewery #401).
   const DIFF = [
     '--unified=0',
     '--inter-hunk-context=0',
     '--no-ext-diff',
     '--no-textconv',
     '--no-color',
-    '--no-renames',
     '--no-relative',
     '--ignore-submodules=none',
     '--submodule=short',
@@ -707,7 +713,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
       { commit: TIP, place: 'keys.txt', line: 1, kind: 'GitHub token' },
     ]);
     assert.deepEqual(
-      calls.map(({ cwd, args }) => [cwd, ...args]),
+      calls.map(({ cwd, args }) => [cwd, ...withoutRenameOption(args)]),
       [
         // The merges come first, each with its parents: the range leaves out what each
         // brought in from the base, so no log asks for it before they are known. None here.
@@ -751,6 +757,8 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
       ],
     );
     assert.equal(calls[4]?.options?.stdin, `${known}\n`);
+    // A rename is read against its old path, so a renamed file's unchanged lines are not added ones.
+    assert.equal(renamesOn(calls[3]?.args ?? []), true);
   });
 
   const MERGE = 'c'.repeat(40);
@@ -767,10 +775,11 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
   it('reads each merge against its last parent, the base it brought in, never by what the base added (ADR 0164)', async () => {
     const { git, calls } = merging('merged');
     assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), []);
-    assert.deepEqual(
-      calls.filter(({ args }) => args[0] === 'diff').map(({ args }) => args),
-      [['diff', '--patch', ...DIFF, '--end-of-options', BASE, MERGE]],
-    );
+    const diffs = calls.filter(({ args }) => args[0] === 'diff').map(({ args }) => args);
+    assert.deepEqual(diffs.map(withoutRenameOption), [
+      ['diff', '--patch', ...DIFF, '--end-of-options', BASE, MERGE],
+    ]);
+    assert.equal(renamesOn(diffs[0] ?? []), true);
   });
 
   it('finds what a merge itself adds to its last parent', async () => {
@@ -1024,6 +1033,72 @@ describe('openBranchPush: secretScan of a conflict round, a merge of the base (A
     const { git } = mergedHistoryGit(round({ own: { file: 'own.txt', added: leaked } }));
     assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), [
       { commit: OWN, place: 'own.txt', line: 1, kind: 'GitHub token' },
+    ]);
+  });
+});
+
+describe('openBranchPush: secretScan of a renamed file (Brewery #401)', () => {
+  const BASE = 'b'.repeat(40);
+  const MERGE = 'c'.repeat(40);
+  // Built at run time, so no scanner takes this file for one that holds a key.
+  const hex = '0123456789abcdef'.repeat(2);
+  const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+  const plainHeaders = [
+    `commit ${TIP}`,
+    'author Brewer <brewer@example.com> 1792484716 +0200',
+    'committer Brewer <brewer@example.com> 1792484716 +0200',
+    '',
+    '    Rename',
+    '',
+  ].join('\n');
+
+  /** A git whose one commit renames a file as `renamePatch` shows it for the options it is given. */
+  const renaming = (first: string, kept: string) =>
+    recordingGit((args) => {
+      if (args[0] === 'rev-list') return ok('');
+      if (args[0] === 'cat-file') return ok();
+      if (args.includes('--format=raw')) return ok(plainHeaders);
+      if (args.includes('--patch')) return ok(`\0${TIP}\n\n${renamePatch(args, first, kept)}`);
+      return args[0] === 'log' ? ok(`\0${TIP}\nRename\n`) : failed('unexpected');
+    });
+
+  it("a renamed file's unchanged line that looks like a secret is not a finding", async () => {
+    const { git } = renaming('const first = 2;', `const key = '${hex}';`);
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), []);
+  });
+
+  it('a renamed file whose rename adds a secret-looking line is still refused, on its new path (regression test)', async () => {
+    const { git } = renaming(`const first = '${token}';`, 'const kept = 1;');
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), [
+      { commit: TIP, place: NEW_PATH, line: 1, kind: 'GitHub token' },
+    ]);
+  });
+
+  /** A range whose one merge renames the file on top of its last parent, the base. */
+  const merging = (first: string, kept: string) =>
+    recordingGit((args) => {
+      if (args[0] === 'rev-list') return ok(`${MERGE} ${'d'.repeat(40)} ${BASE}\n`);
+      if (args[0] === 'cat-file') return ok();
+      if (args.includes('--format=raw')) return ok(plainHeaders);
+      if (args[0] === 'diff') return ok(renamePatch(args, first, kept));
+      if (args.includes('--patch')) return ok('');
+      return args[0] === 'log' ? ok(`\0${TIP}\nRename\n`) : failed('unexpected');
+    });
+
+  it("a merge that renames a file is read against the file's old path: its unchanged line is not a finding", async () => {
+    const { git, calls } = merging('const first = 2;', `const key = '${hex}';`);
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), []);
+    const diffs = calls.filter(({ args }) => args[0] === 'diff');
+    assert.deepEqual(
+      diffs.map(({ args }) => renamesOn(args)),
+      [true],
+    );
+  });
+
+  it("a merge's rename that adds a secret-looking line is still refused, on the new path", async () => {
+    const { git } = merging(`const first = '${token}';`, 'const kept = 1;');
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), [
+      { commit: MERGE, place: NEW_PATH, line: 1, kind: 'GitHub token' },
     ]);
   });
 });

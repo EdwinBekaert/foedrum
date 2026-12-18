@@ -14,6 +14,7 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
   issueKey,
@@ -77,7 +78,7 @@ export const bodyOf = (
   subOrder: PlannedSubOrder,
   place: number,
 ): string => {
-  const told = (text: string): string => plain(withoutSecrets(text, stepId, () => false));
+  const told = (text: string): string => plainWhole(withoutSecrets(text, stepId, () => false));
   const { id, repo, size, doneWhen, recipe, why } = subOrder;
   const adrId = adrIdOf(batch, place);
   // No brewer builds a person's entry: it names no recipe and no ADR id.

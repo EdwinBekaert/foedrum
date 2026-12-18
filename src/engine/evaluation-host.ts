@@ -98,6 +98,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
           marker: effectMarker(effectKey.encode(evaluateKey(batchId, revision))),
           changes,
           wait,
+          repo: repository.repo,
         },
         signal,
       );

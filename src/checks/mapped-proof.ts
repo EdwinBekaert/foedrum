@@ -65,6 +65,7 @@ import {
   sentBackRound,
   sentFromCellarman,
   spanOf,
+  startedOnCode,
   stepCommits,
   stepTests,
   survivorsSentBack,
@@ -591,9 +592,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines, or a rewind scheduled it with a
-   * note, or with none when it starts on code; else undefined.
+   * The round of step `of` its latest success ends, when a findings route, the Cellarman's
+   * hand-over or the red step `red`'s own failure sent it back and it kept the first round's lines,
+   * or a rewind scheduled it with a note, or with none when it starts on code; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -602,6 +603,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     rounds: Rounds,
     base: string | undefined,
     repo: string,
+    red: string,
     signal: AbortSignal,
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
@@ -611,11 +613,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       of,
       (id, scheduledUnder) => cellarman(scheduledUnder, id),
       true,
+      red,
     );
     if (round === undefined) return undefined;
-    // The round starts on code when the round before it ended elsewhere: commits no Gauger round
-    // wrote lie between. A rewind with no note asked for nothing, so only such a round is proven here.
-    const onCode = rounds.slice(-2, -1).some(({ to }) => to !== round.from);
+    // A rewind with no note asked for nothing, so only a round that starts on code is proven here.
+    const onCode = startedOnCode(batch, of, rounds, round.from, red);
     if (round.noted === false && !onCode) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
@@ -626,7 +628,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
-    const survivors = survivorsSentBack(batch, of);
+    const survivors = survivorsSentBack(batch, of, red);
     let rewrites = false;
     let corrects = false;
     if (firstRound !== undefined) {
@@ -643,7 +645,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       corrects =
         onCode &&
         round.first !== undefined &&
-        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id), red);
       // A round sent for survivors is judged by its kills, which a rewrite does not waive.
       if (rewrites && !corrects && survivors.length === 0) return undefined;
     }
@@ -724,6 +726,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rounds,
       maps.base?.commit,
       worktree.repo,
+      ref.stepId,
       signal,
     );
     if (sentBack !== undefined && 'ending' in sentBack) return sentBack;

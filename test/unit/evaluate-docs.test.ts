@@ -18,6 +18,23 @@ describe('the stop of a mixed change in the docs (#1896)', () => {
     assert.match(text, /text[^\n]*\band code\b|\bcode[^\n]*\band text\b/i);
   });
 
+  it('says in the default recipes page which repository the batch of the evaluation issue writes in', () => {
+    const text = read('design', 'recipes', 'defaults.md');
+    const lines = text.split('\n');
+    const start = lines.findIndex((line) => line.startsWith('**A change of text and code'));
+    assert.ok(start >= 0, 'the page has no section of the stop');
+    const end = lines.findIndex((line, at) => at > start && line.trim() === '');
+    const section = lines.slice(start, end < 0 ? undefined : end).join('\n');
+    // One line says the evaluation issue's batch writes in a repository, which it names as the text's.
+    const says = section
+      .split('\n')
+      .find(
+        (line) =>
+          /evaluation issue/i.test(line) && /\bwrites? in\b[^\n]*\brepository\b/i.test(line),
+      );
+    assert.ok(says !== undefined, section);
+  });
+
   it('is in the intake limits page: the original waits for the evaluation issue, which is claimed first', () => {
     const text = read('design', 'intake', 'limits.md');
     assert.match(text, /evaluation issue/i);
