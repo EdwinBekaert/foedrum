@@ -76,6 +76,8 @@ export interface EvaluateInput {
   changes: readonly TextChange[];
   /** Whether the original is marked as blocked by the evaluation issue. */
   wait: boolean;
+  /** The repository the text came from, `owner/name`, which the issue's body names. */
+  repo?: string;
 }
 
 /** The label that sends an issue to the recipe split-batch. */
@@ -190,14 +192,19 @@ const textOf = ({ old, new: now }: TextChange, room: number): { text: string; cu
 };
 
 /** The issue that asks to change each file into its new text, evaluate it and make it better. */
-export const evaluationOf = (changes: readonly TextChange[], original: number): Evaluation => {
+export const evaluationOf = (
+  changes: readonly TextChange[],
+  original: number,
+  repo?: string,
+): Evaluation => {
   const [only] = changes;
   const title = clean(
     changes.length === 1 && only !== undefined
       ? `Evaluate the text of ${oneLine(only.path).slice(0, MAX_NAME)}`
       : `Evaluate ${changes.length} changes to text a model reads`,
   ).slice(0, TITLE_MAX);
-  const intro = `The batch of order #${original} changed text a model reads and also code (ADR 1896). Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.`;
+  const from = repo === undefined ? '' : ` The files are in the repository ${spanOf(repo)}.`;
+  const intro = `The batch of order #${original} changed text a model reads and also code (ADR 1896). Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.${from}`;
   // Every file is named while its heading fits; what is left is shared out by the files after it.
   let used = intro.length + 200;
   const shown: { change: TextChange; heading: string }[] = [];
@@ -236,9 +243,9 @@ export const evaluateText = async (
   signal?: AbortSignal,
 ): Promise<{ issue: BreweryIssue }> => {
   const { issues, restore, log, now } = deps;
-  const { original, marker, changes, wait } = input;
+  const { original, marker, changes, wait, repo } = input;
   const found = await issues.findIssue(marker, signal);
-  const { title, body, labels } = evaluationOf(changes, original);
+  const { title, body, labels } = evaluationOf(changes, original, repo);
   const issue = found ?? (await issues.openIssue(title, `${body}\n\n${marker}`, labels, signal));
   // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.
   log.issue(
