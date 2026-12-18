@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
+import { evaluateKey } from '../../src/engine/evaluate-effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { claimEffectsDue } from '../../src/engine/issue-claims.ts';
@@ -422,6 +423,50 @@ describe('rack (ADR 0383)', () => {
     assert.deepStrictEqual(ran.reads, [`${brewery}#10`, 'acme/api#10']);
     assert.deepStrictEqual(ran.batches, ['acme-10', '20-1']);
     assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['10-1']);
+  });
+
+  describe('the origin batch of an evaluation issue', () => {
+    const revision = 'refs/heads/foedrum/acme-12/implement/1';
+    /**
+     * The claimed batch of acme/api#12, finished and released, which handed its text to the Brewery
+     * issue 31: `ownRepoOf` finds the repository of 31's batch through the handover it recorded.
+     */
+    const origin: Event[] = [
+      ...cancelled('acme-12', 12, 'acme/api'),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['acme-12', 'status.1']),
+        result: shownResult,
+      }),
+      ...released('acme-12', 12),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(evaluateKey('acme-12', revision)),
+        result: { issue: 31 },
+      }),
+    ];
+
+    it('stays while the batch of the evaluation issue it handed over still brews', async () => {
+      const ran = await run('archive', [...origin, ...brewing('31-1', 31)], [12]);
+      assert.deepStrictEqual(ran.batches, ['acme-12', '31-1', '20-1']);
+      assert.deepStrictEqual(ran.shelved[0]?.batchIds, []);
+    });
+
+    it('stays while the evaluation issue it handed over is open, though its batch is finished', async () => {
+      const ran = await run('archive', [...origin, ...onTap('31-1', 31)], [12]);
+      assert.deepStrictEqual(ran.batches, ['acme-12', '31-1', '20-1']);
+      assert.deepStrictEqual(ran.shelved[0]?.batchIds, []);
+    });
+
+    it('goes with the batch of its evaluation issue once both are finished and closed: regression test', async () => {
+      const ran = await run('archive', [...origin, ...onTap('31-1', 31)], [12, 31]);
+      assert.deepStrictEqual(ran.batches, ['20-1']);
+      assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['acme-12', '31-1']);
+    });
+
+    it('goes though a batch of another Brewery issue brews: regression test', async () => {
+      const ran = await run('archive', [...origin, ...brewing('32-1', 32)], [12]);
+      assert.deepStrictEqual(ran.batches, ['32-1', '20-1']);
+      assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['acme-12']);
+    });
   });
 
   it('sends each action attempt to its own actions, and each effect to its own target: regression test', async () => {
