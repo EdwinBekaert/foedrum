@@ -3,9 +3,10 @@
 // when it is killed; otherwise it stays open and the attempt fails. The rules are
 // docs/design/recipes/tasting.md's.
 
-import { attemptKey } from '../engine/attempt-key.ts';
+import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import { type SurvivorRound, survivorRoundOf } from '../engine/mutant-rounds.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { SurvivorAnswer } from '../engine/survivors.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -16,6 +17,7 @@ import { keptName } from './gravity.ts';
 import {
   baselineOf,
   DEADLINE_MARGIN_MS,
+  gitRead,
   lineEdit,
   type MutantRunOptions,
   nameOf,
@@ -38,6 +40,13 @@ interface Claim {
 }
 
 type Verdict = SurvivorAnswer['verdict'];
+
+/** What judging a claim at one commit needs: its file checks, its trees and its unmutated runs. */
+interface Judging {
+  where: Parameters<typeof unusableTest>[1];
+  treeRun: Parameters<typeof runInTree>[0];
+  unmutatedOf: ReturnType<typeof unmutatedRuns>;
+}
 
 /** The finding stays open, for `why`. */
 const open = (why: string): Verdict => ({ kind: 'open', why: keptName(why, MAX_MUTANT_TEXT) });
@@ -70,10 +79,33 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
   // leases hold and no test run reads as a stalled brewer.
   const judging = new Set<string>();
 
+  /**
+   * The commit the Gauger's branch of `ref` ends at, where the tests of its round are, or none
+   * when that attempt has no worktree or git cannot read its branch: its claims are then judged
+   * at Brett's commit alone.
+   */
+  const tipOf = async (
+    ref: AttemptRef,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> => {
+    const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
+    const attempt = step?.attempts.get(ref.attempt);
+    const branch = (step && attempt && ranIn(step, attempt))?.worktree.branch;
+    if (branch === undefined) return undefined;
+    const read = await git(
+      clone(repo),
+      ['rev-parse', '--verify', `refs/heads/${branch}^{commit}`],
+      gitRead(signal),
+    );
+    return read.code === 0 ? read.stdout.trim() : undefined;
+  };
+
   /** The answer to each claim, in order, each mutant run in a scratch tree of its own. */
   const judgeClaims = async (
     claims: readonly Claim[],
     round: SurvivorRound,
+    ref: AttemptRef,
     signal: AbortSignal,
   ): Promise<SurvivorAnswer[]> => {
     const { repo, commit } = round;
@@ -87,13 +119,43 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       mapped.kind === 'unreadable'
         ? `the test map of ${repo} cannot be read: ${mapped.reason}`
         : `${repo} has no test map`;
-    const where = { git, cwd: clone(repo), commit, modules, foldCase, signal };
-    const treeRun = { scratch: tree(repo), testRun, repo, commit, modules, signal };
-    const unmutatedOf = unmutatedRuns(
-      (files) => runInTree(treeRun, lastEnd, undefined, files),
-      clock,
-      lastEnd,
-    );
+    const cwd = clone(repo);
+    const tip = await tipOf(ref, repo, signal);
+
+    /** The id of `file` at `at`, or none when git does not hold it there. */
+    const blobIdAt = async (at: string, file: string): Promise<string | undefined> => {
+      const read = await git(cwd, ['rev-parse', '--verify', `${at}:${file}`], gitRead(signal));
+      return read.code === 0 ? read.stdout.trim() : undefined;
+    };
+
+    // The tree a claim runs in is the round's tip when the round changed or added its test file,
+    // which the tests of the round are in; any other file runs at the commit Brett tested.
+    const commitOf = async (file: string): Promise<string> => {
+      if (tip === undefined) return commit;
+      const then = await blobIdAt(commit, file);
+      const now = await blobIdAt(tip, file);
+      return now !== undefined && now !== then ? tip : commit;
+    };
+
+    // Where each commit is judged: its checks, its scratch trees and its unmutated runs, which
+    // only a run at the same commit may share.
+    const judgedAt = new Map<string, Judging>();
+    const judgingAt = (at: string): Judging => {
+      const known = judgedAt.get(at);
+      if (known !== undefined) return known;
+      const treeRun = { scratch: tree(repo), testRun, repo, commit: at, modules, signal };
+      const found = {
+        where: { git, cwd, commit: at, modules, foldCase, signal },
+        treeRun,
+        unmutatedOf: unmutatedRuns(
+          (files) => runInTree(treeRun, lastEnd, undefined, files),
+          clock,
+          lastEnd,
+        ),
+      };
+      judgedAt.set(at, found);
+      return found;
+    };
 
     const verdictOfSurvivor = async (
       { file, line, test }: Claim,
@@ -105,14 +167,14 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       }
       if (mapped.kind !== 'map') return open(noMap);
       const cannot = (why: string) => open(`${nameOf(test)} cannot be run: ${why}`);
+      const at = await commitOf(test);
+      const { where, treeRun, unmutatedOf } = judgingAt(at);
       const unusable = await unusableTest(test, where);
-      if (unusable !== undefined) {
-        return cannot(`${unusable.why} (the commit is the one Brett tested, not this round's)`);
-      }
+      if (unusable !== undefined) return cannot(unusable.why);
       // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past
       // the cut no longer matches: that is no verdict of the test, and no run is spent on it.
       const edit = lineEdit({ file, line, original, replacement });
-      const text = await readBlob(git, where.cwd, commit, file, signal);
+      const text = await readBlob(git, where.cwd, at, file, signal);
       if ('content' in text) {
         try {
           edit.rewrite(text.content);
@@ -180,7 +242,7 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
     if (claims.length === 0) return end;
     judging.add(attemptKey.encode(ref));
     // A throw (git that cannot start, a tree that cannot be made) leaves every finding open.
-    const answers = await judgeClaims(claims, round, signal).catch((error: unknown) =>
+    const answers = await judgeClaims(claims, round, ref, signal).catch((error: unknown) =>
       claims.map((claim) =>
         answerTo(claim, open(`the claim could not be judged: ${messageOf(error)}`)),
       ),

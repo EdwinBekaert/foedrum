@@ -72,6 +72,13 @@ const LEAST_RUN_MS = 60_000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const READ_MS = 10_000;
 
+/** How a git read of a commit or of a file's kind is bounded: its answer is a line or none. */
+export const gitRead = (signal: AbortSignal) => ({
+  maxOutputBytes: 1024,
+  timeoutMs: READ_MS,
+  signal,
+});
+
 /** What `git cat-file -t` answers for a path that is no file: a folder, or a submodule's commit. */
 const NOT_A_FILE: ReadonlySet<string> = new Set(['tree', 'commit']);
 
@@ -186,7 +193,7 @@ export async function unusableTest(
     return { why: 'not a plain path a command line can carry', unchecked: false };
   const inTests = areaOf(where.modules, file, where.foldCase)?.area === 'tests';
   if (!inTests) return { why: 'outside the test areas of the map', unchecked: false };
-  const options = { maxOutputBytes: 1024, timeoutMs: READ_MS, signal: where.signal };
+  const options = gitRead(where.signal);
   const found = await where.git(where.cwd, ['cat-file', '-t', `${where.commit}:${file}`], options);
   // A git that did not finish has not said the file is missing: that is its own reason.
   if (found.code === null || found.killed !== undefined) {
