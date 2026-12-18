@@ -1378,7 +1378,7 @@ describe('renderStatus', () => {
       ],
       [
         { kind: 'waiting_for_session', stepId: 'brew' },
-        /`brew` waits for its session: run `foedrum brew 7 --take` in a terminal \(ADR 0222\)$/,
+        /`brew` waits for its session: run `foedrum brew 7 --take` in a terminal$/,
       ],
       [
         { kind: 'stalled', stepId: 'brew', lastProgressAt: at, turnsWithoutProgress: 30 },

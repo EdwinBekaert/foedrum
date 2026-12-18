@@ -96,7 +96,7 @@ export const formatReplay = (
     `  lane    ${lane}${detail === '' ? '' : `: ${detail}`}`,
   ];
   if (pause !== undefined) {
-    lines.push(`  paused  ${pauseLine(pause, true)}`);
+    lines.push(`  paused  ${pauseLine(pause)}`);
   }
   if (batch.parentBatchId !== undefined) lines.push(`  parent  ${batch.parentBatchId}`);
   if (recipe !== undefined) {

@@ -184,9 +184,10 @@ export const stuckCases: StuckCase[] = [
       { kind: 'stopped', stepId: 'implement', by: 'ann', via: 'terminal', why: 'lunch' },
       withoutAnswer,
     ),
-    // Who stopped it is named by each surface in its own way: `foedrum stuck` by the recorded
-    // `ann`, the status comment by the gh login, so it is not a shared fact.
-    facts: ['implement', 'terminal', 'lunch'],
+    // Who stopped it is named by each surface in its own way: `foedrum stuck` by the agent a
+    // command was typed `--as` (none here), the status comment by the gh login and the surface, so
+    // it is not a shared fact.
+    facts: ['implement', 'lunch'],
     reads: 'foedrum replay 41',
   },
   {

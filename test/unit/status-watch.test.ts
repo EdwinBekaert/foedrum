@@ -744,7 +744,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         '',
       )[0],
     );
-    assert.match(line ?? '', /^ {2}[^;]*at implement[^;]*via terminal: lunch \(foedrum stuck\)$/);
+    assert.match(line ?? '', /^ {2}[^;]*at implement: lunch \(foedrum stuck\)$/);
   });
 
   it('adds how long ago a batch stalled to the time it did, as the terminal does', async () => {

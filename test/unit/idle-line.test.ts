@@ -85,7 +85,7 @@ describe('the line that nothing runs the batch', () => {
   it('is left out of a command that says nothing of drivers, though none runs', async () => {
     assert.deepStrictEqual(await run(['cancel', '23'], { driverRuns: () => false }), {
       exitCode: 0,
-      stdout: '#23 cancelled: by ada via terminal\n',
+      stdout: '#23 cancelled\n',
       stderr: '',
     });
   });

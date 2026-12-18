@@ -127,7 +127,10 @@ describe('handing the text of a mixed change to the Brewery', () => {
       [repo, revision, base, paths],
       ['acme/api', REVISION, SINCE, [CORRECTNESS, ACCEPTANCE]],
     );
-    assert.match(String(message), /ADR 1896/);
+    assert.equal(
+      String(message),
+      'Put the text a model reads back as the base has it, for its evaluation',
+    );
   });
 
   it('blocks the order, which is the batch’s own issue, when the order waits', async () => {

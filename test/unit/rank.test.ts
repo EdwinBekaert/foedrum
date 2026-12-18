@@ -579,17 +579,30 @@ describe('foedrum rank (ADR 0208)', () => {
     const before = lastId();
     assert.deepStrictEqual(
       await run(['rank', 'web#7']),
-      ok('web#7: place 2 of 5 in the queue, ranked 1 by ada via terminal: the release\n'),
+      ok('web#7: place 2 of 5 in the queue, ranked 1: the release\n'),
     );
     assert.deepStrictEqual(
       await run(['rank', '#12']),
-      ok('#12: place 1 of 5 in the queue, marked to finish first by ada via terminal\n'),
+      ok('#12: place 1 of 5 in the queue, marked to finish first\n'),
     );
     assert.deepStrictEqual(
       await run(['rank', 'api#2']),
       ok('api#2: place 4 of 5 in the queue, by its arrival\n'),
     );
     assert.equal(lastId(), before);
+  });
+
+  it('prints the name of the agent that ranked an order, and no person and no surface, when it was ranked with --as', async () => {
+    await run(['rank', 'web#7', '1', '--why', 'the release', '--as', 'foedrum-consultant']);
+    await run(['rank', '12', 'first', '--as', 'foedrum-consultant']);
+    assert.deepStrictEqual(
+      await run(['rank', 'web#7']),
+      ok('web#7: place 2 of 5 in the queue, ranked 1 by foedrum-consultant: the release\n'),
+    );
+    assert.deepStrictEqual(
+      await run(['rank', '#12']),
+      ok('#12: place 1 of 5 in the queue, marked to finish first by foedrum-consultant\n'),
+    );
   });
 
   it('refuses with one line an alias foedrum.jsonc lacks, and an issue not in the queue', async () => {
