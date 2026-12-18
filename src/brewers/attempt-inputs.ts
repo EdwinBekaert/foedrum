@@ -15,6 +15,7 @@ import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
+import { OutDocFields } from '../schemas/out-doc.ts';
 import type { Command } from '../schemas/primitives.ts';
 import type { InputSource } from './prompt.ts';
 
@@ -38,11 +39,16 @@ export interface PlannedInput {
 const worktreeOf = (ran: Attempt | undefined): string | undefined =>
   ran?.phase === 'finished' ? (ran.worktree?.path ?? ran.session?.worktree) : undefined;
 
+type SucceededAttempt = Extract<Attempt, { phase: 'finished' }> & {
+  outcome: { kind: 'succeeded' };
+};
+
 /** The latest attempt of `stepId` in `batch` that succeeded. */
-const succeededIn = (batch: Batch, stepId: string): Attempt | undefined => {
+const succeededIn = (batch: Batch, stepId: string): SucceededAttempt | undefined => {
   const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].reverse();
   return attempts.find(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    (attempt): attempt is SucceededAttempt =>
+      attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
   );
 };
 
@@ -57,6 +63,16 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
     stepId: step,
     attempt: succeededIn(batch, step)?.attempt ?? 0,
   });
+
+/**
+ * The `fields` the engine stored for the latest attempt of `step` that succeeded: the brewer's
+ * values with each default filled in, which its out doc file may leave out. None when the output
+ * has no fields.
+ */
+export const storedFieldsOf = (batch: Batch, step: string): Record<string, unknown> | undefined => {
+  const read = OutDocFields.safeParse(succeededIn(batch, step)?.outcome.output);
+  return read.success ? read.data.fields : undefined;
+};
 
 /**
  * The Brewery's repositories and their bases, and the one an attempt's worktree holds: none for a
@@ -136,6 +152,18 @@ const planInput = (
   }
   throw new Error(`the input "${name}" needs the batch's plan, which it has none of yet`);
 };
+
+/**
+ * What a rechecking stocktake's brewer reads of the last stocktake: its commit, its open
+ * findings as text, and, for a Stocktaker, the names of the files changed between that commit and
+ * `head`, the commit this stocktake reads.
+ */
+export interface RecheckInputs {
+  commit: string;
+  findings: string;
+  head: string;
+  changedFiles?: string;
+}
 
 /** The test line `foedrum.jsonc` gives an attempt's repository. */
 export interface TestLineInput {
@@ -235,6 +263,7 @@ export function inputsOf(
   subOrderLines?: number,
   orders?: OrdersInput,
   openPullRequests?: OpenPullRequestsInput,
+  recheck?: RecheckInputs,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -254,6 +283,8 @@ export function inputsOf(
     (from === 'sub-order-lines' && subOrderLines === undefined) ||
     (from === 'orders' && orders === undefined) ||
     (from === 'open-pull-requests' && openPullRequests === undefined) ||
+    (from === 'earlier-findings' && recheck === undefined) ||
+    (from === 'changed-files' && recheck?.changedFiles === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -324,6 +355,18 @@ export function inputsOf(
       if (from === 'open-pull-requests' && openPullRequests !== undefined) {
         const source = { kind: 'open-pull-requests' } as const;
         return { name, source, read: { kind: 'text', text: openPullRequests.text } };
+      }
+      if (from === 'earlier-findings' && recheck !== undefined) {
+        const source = { kind: 'earlier-findings', commit: recheck.commit } as const;
+        return { name, source, read: { kind: 'text', text: recheck.findings } };
+      }
+      if (from === 'changed-files' && recheck?.changedFiles !== undefined) {
+        const source = {
+          kind: 'changed-files',
+          since: recheck.commit,
+          commit: recheck.head,
+        } as const;
+        return { name, source, read: { kind: 'text', text: recheck.changedFiles } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

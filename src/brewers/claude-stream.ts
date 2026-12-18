@@ -11,6 +11,7 @@ import {
   type UsageLimit,
 } from '../engine/brewer-runner.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
+import { addUsage, minusUsage, NO_USAGE } from '../engine/usage.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import {
   ClaudeAssistant,
@@ -31,6 +32,11 @@ export interface StreamAsk extends AskedSession {
   maxDenials?: number | undefined;
   /** Whether claude resumes the session rather than start it. */
   resumes?: boolean | undefined;
+  /**
+   * For a run that resumes: the tokens the earlier runs of its session recorded, which the
+   * result's `modelUsage` covers too.
+   */
+  earlier?: Usage | undefined;
   /** The attempt's worktree, which a file path shown for display is made relative to. */
   worktree?: string | undefined;
 }
@@ -262,7 +268,21 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
 
   const readResult = (result: ClaudeResult): void => {
     took = ClaudeResultReceipt.parse(result);
-    if (result.usage !== undefined) {
+    // `usage` is the main session alone; `modelUsage` holds every model the run used, subagents
+    // included, and the whole session when the run resumes one.
+    if (took.modelUsage !== undefined) {
+      const session = Object.values(took.modelUsage).reduce(
+        (sum, used) =>
+          addUsage(sum, {
+            inputTokens: used.inputTokens,
+            outputTokens: used.outputTokens,
+            cacheReadTokens: used.cacheReadInputTokens,
+            cacheWriteTokens: used.cacheCreationInputTokens,
+          }),
+        NO_USAGE,
+      );
+      usage = minusUsage(session, asked.earlier ?? NO_USAGE);
+    } else if (result.usage !== undefined) {
       usage = {
         inputTokens: result.usage.input_tokens,
         outputTokens: result.usage.output_tokens,

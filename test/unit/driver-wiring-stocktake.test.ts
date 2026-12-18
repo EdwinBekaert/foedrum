@@ -24,11 +24,16 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeWorktrees, type WorktreeCall } from '../helpers/fake-worktrees.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
-// The tip is built at run time; the findings file's folder names its first 12 characters, since the
+// The tip is built at run time; the findings file names its first 12 characters, since the
 // Brewery's push reads a full sha as a key.
 const SHORT_TIP = 'abcdef012345';
 const TIP = [SHORT_TIP, '6789'.repeat(7)].join('');
 const AUDIT_COMMIT = '6'.repeat(40);
+// The commit the last stocktake of the repository read, as its findings file names it and as the
+// repository's clone resolves it.
+const SHORT_EARLIER = '0123456789ab';
+const EARLIER = [SHORT_EARLIER, 'cdef'.repeat(7)].join('');
+const FILE = 'acme.web/findings.json';
 
 const finding = {
   file: 'src/wait.ts',
@@ -39,11 +44,40 @@ const finding = {
   confidence: 0.8,
 };
 
+/** An open finding of the last stocktake, as its findings file holds it. */
+const earlierFinding = {
+  ...finding,
+  lens: 'diff/security',
+  file: 'src/old.ts',
+  line: 40,
+  what: 'WHAT-earlier a lock held across a call',
+  refuted: false,
+  fixed: false,
+  reason: 'nothing rules it out',
+};
+
+/** What a recheck is given and what the Stocktaker and the sceptic say of the earlier findings. */
+interface Recheck {
+  /** The text of the findings file the audits branch holds for the repository. */
+  earlier?: string;
+  claims?: Record<string, string | number>[];
+  answers?: Record<string, string | number | boolean>[];
+}
+
+const lastFile = (findings: readonly object[] = [earlierFinding], more: object = {}): string =>
+  JSON.stringify({
+    repo: 'acme/web',
+    commit: SHORT_EARLIER,
+    lenses: ['diff/security'],
+    findings,
+    ...more,
+  });
+
 describe('wireDriver: the stocktake recipe (#1888)', () => {
   const f = serveFixture();
 
   /** The stocktake of issue 12 driven for twelve ticks, with the Brewery's clone or without it. */
-  const stocktaken = async (clone: boolean) => {
+  const stocktaken = async (clone: boolean, recheck: Recheck = {}) => {
     const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const setup = { ...f.setup, recipes: loaded.recipes, brewers: loaded.brewers };
@@ -68,14 +102,25 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
         ],
       },
     });
-    const manager = fakeWorktrees({ root: join(f.dir.path, 'attempts'), baseTip: () => TIP });
+    const manager = fakeWorktrees({
+      root: join(f.dir.path, 'attempts'),
+      baseTip: () => TIP,
+      resolveCommit: (name) => (name === SHORT_EARLIER ? EARLIER : undefined),
+    });
     const runner: BrewerRunner = {
       start: ({ ref }) => {
-        const findings =
-          ref.stepId === 'refute'
-            ? [{ ...finding, refuted: false, reason: 'nothing rules it out' }]
-            : [finding];
-        const output = { status: 'done', summary: 'Done', assumptions: [], findings };
+        const refuting = ref.stepId === 'refute';
+        const findings = refuting
+          ? [{ ...finding, refuted: false, reason: 'nothing rules it out' }]
+          : [finding];
+        const rechecks = refuting ? recheck.answers : recheck.claims;
+        const output = {
+          status: 'done',
+          summary: 'Done',
+          assumptions: [],
+          findings,
+          ...(rechecks === undefined ? {} : { earlier: rechecks }),
+        };
         return {
           ended: Promise.resolve({ ending: { kind: 'succeeded', output } }),
           stop: () => {},
@@ -86,10 +131,19 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     const written: ChangedFile[] = [];
     const messages: string[] = [];
     const pushed: string[] = [];
+    const opened: string[] = [];
+    const reads: { path: string; file: string }[] = [];
     const worktree: LearningWorktree = {
-      open: async (branch) => `/audits/${branch}`,
+      open: async (branch) => {
+        opened.push(branch);
+        return `/audits/${branch}`;
+      },
       write: async (_path, files) => {
         written.push(...files);
+      },
+      read: async (path, file) => {
+        reads.push({ path, file });
+        return file === FILE ? recheck.earlier : undefined;
       },
       commit: async (_path, message) => {
         messages.push(message);
@@ -139,7 +193,20 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     const read = manager.calls.flatMap((call: WorktreeCall) =>
       call.kind === 'fromCommit' ? [`${call.ref.stepId} ${call.sha}`] : [],
     );
-    return { driver, api, read, pushed, written };
+    return { driver, api, read, pushed, written, opened, reads, manager };
+  };
+
+  /** The findings of the one findings file the stocktake wrote, as the JSON it is. */
+  const filedIn = (written: readonly ChangedFile[]) => {
+    assert.equal(written.length, 1, JSON.stringify(written.map(({ path }) => path)));
+    const parsed: unknown = JSON.parse(written[0]?.text ?? 'null');
+    return parsed as { commit: string; findings: Record<string, unknown>[] };
+  };
+
+  /** The report comment of the stocktake on the Brewery issue. */
+  const commentOf = (api: Awaited<ReturnType<typeof stocktaken>>['api']): string => {
+    const comments = api.comments.get('acme/brewery#12') ?? [];
+    return comments.find(({ body }) => body.includes('Stocktake of `acme/web`'))?.body ?? '';
   };
 
   it('reads the order from the Brewery issue, reads the recorded commit, and reports on the issue and in foedrum/audits', async () => {
@@ -151,7 +218,14 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.deepEqual(pushed, [`${AUDIT_COMMIT} ${AUDITS_BRANCH}`]);
     assert.deepEqual(
       written.map(({ path }) => path),
-      [`acme.web-${SHORT_TIP}/findings.json`],
+      [FILE],
+    );
+    // A first stocktake of the repository has nothing to recheck: its finding is new, not fixed.
+    const filed = filedIn(written);
+    assert.equal(filed.commit, SHORT_TIP);
+    assert.deepEqual(
+      filed.findings.map(({ what, fixed, refuted }) => [what, fixed, refuted]),
+      [[finding.what, false, false]],
     );
     const comments = api.comments.get('acme/brewery#12') ?? [];
     const report = comments.filter(({ body }) => body.includes('Stocktake of `acme/web`'));
@@ -172,5 +246,127 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.match(report[0]?.body ?? '', /WHAT-wired/);
     assert.match(report[0]?.body ?? '', /findings file is not written/);
     assert.doesNotMatch(report[0]?.body ?? '', /findings\.json/);
+  });
+
+  describe('rechecks the last stocktake of the repository (ADR 1881a)', () => {
+    const claim = (more: Record<string, string | number> = {}) => ({
+      id: 1,
+      state: 'fixed',
+      file: 'src/old.ts',
+      line: 40,
+      reason: 'CLAIM the lock is gone',
+      ...more,
+    });
+    const answer = (fixed: boolean) => ({ id: 1, fixed, reason: `ANSWER-${fixed}` });
+    const recheck = (
+      claims: Record<string, string | number>[],
+      answers: Record<string, string | number | boolean>[],
+    ): Recheck => ({
+      earlier: lastFile(),
+      claims,
+      answers,
+    });
+    /** The finding the file holds for the earlier one, and the one made now. */
+    const settled = async (given: Recheck) => {
+      const { written, api } = await stocktaken(true, given);
+      const { findings } = filedIn(written);
+      const old = findings.find(({ what }) => String(what).includes('WHAT-earlier'));
+      const made = findings.find(({ what }) => String(what).includes('WHAT-wired'));
+      assert.equal(findings.length, 2, JSON.stringify(findings));
+      return { old, made, findings, comment: commentOf(api) };
+    };
+
+    it('reads the findings file of the repository from the audits branch, and the earlier commit in the repository’s clone, once', async () => {
+      const { reads, opened, manager } = await stocktaken(true, recheck([], []));
+      assert.deepEqual(
+        reads.map(({ file }) => file),
+        [FILE],
+      );
+      assert.ok(opened.includes(AUDITS_BRANCH), opened.join(', '));
+      assert.ok(reads.every(({ path }) => path === `/audits/${AUDITS_BRANCH}`));
+      assert.deepEqual(manager.resolved, [SHORT_EARLIER]);
+    });
+
+    it('marks the earlier finding fixed when a Stocktaker found it fixed and the sceptic confirmed it, and keeps it, with the sceptic’s reason, before the new finding', async () => {
+      const { old, made, findings, comment } = await settled(recheck([claim()], [answer(true)]));
+      assert.equal(findings[0], old, 'the earlier finding comes first');
+      assert.equal(old?.fixed, true);
+      assert.equal(old?.refuted, false);
+      assert.equal(old?.reason, 'ANSWER-true');
+      assert.equal(made?.fixed, false);
+      // A fixed finding no longer stands: the comment shows the new one only.
+      assert.match(comment, /WHAT-wired/);
+      assert.doesNotMatch(comment, /WHAT-earlier/);
+    });
+
+    it('keeps the new file and line of an earlier finding a Stocktaker found standing elsewhere', async () => {
+      const standing = claim({ state: 'standing', file: 'src/moved/old.ts', line: 77 });
+      const { old, comment } = await settled(recheck([standing], [answer(false)]));
+      assert.equal(old?.file, 'src/moved/old.ts');
+      assert.equal(old?.line, 77);
+      assert.equal(old?.fixed, false);
+      assert.equal(old?.what, earlierFinding.what);
+      assert.equal(old?.lens, 'diff/security');
+      assert.match(comment, /src\/moved\/old\.ts:77/);
+    });
+
+    it('leaves an earlier finding open, where it was, when the sceptic does not confirm a Stocktaker’s claim that it is fixed', async () => {
+      const { old, comment } = await settled(recheck([claim()], [answer(false)]));
+      assert.equal(old?.fixed, false);
+      assert.deepEqual([old?.file, old?.line], ['src/old.ts', 40]);
+      assert.match(comment, /WHAT-earlier/);
+    });
+
+    it('leaves an earlier finding open when the sceptic gave no answer to it', async () => {
+      const { old, comment } = await settled(recheck([claim()], []));
+      assert.equal(old?.fixed, false);
+      assert.match(comment, /WHAT-earlier/);
+    });
+
+    it('leaves an earlier finding open when only the sceptic says it is fixed', async () => {
+      const { old } = await settled(recheck([], [answer(true)]));
+      assert.equal(old?.fixed, false);
+    });
+
+    it('leaves an earlier finding open when no Stocktaker or sceptic rechecked it at all', async () => {
+      const { old, comment } = await settled({ earlier: lastFile() });
+      assert.equal(old?.fixed, false);
+      assert.deepEqual([old?.file, old?.line], ['src/old.ts', 40]);
+      assert.match(comment, /WHAT-earlier/);
+    });
+
+    it('does not carry a finding the last stocktake refuted or found fixed into this one, and carries the one still open', async () => {
+      const kept = [
+        { ...earlierFinding, what: 'WHAT-earlier-refuted', refuted: true },
+        earlierFinding,
+        { ...earlierFinding, what: 'WHAT-earlier-fixed', fixed: true },
+      ];
+      const { written, manager } = await stocktaken(true, { earlier: lastFile(kept) });
+      assert.deepEqual(manager.resolved, [SHORT_EARLIER]);
+      assert.deepEqual(
+        filedIn(written).findings.map(({ what }) => what),
+        [earlierFinding.what, finding.what],
+      );
+    });
+
+    it('writes no key of the earlier file into the findings file, and still pushes it', async () => {
+      const key = ['ghp', 'D'.repeat(36)].join('_');
+      const leaky = { ...earlierFinding, example: `the header carries ${key}` };
+      const { written, pushed } = await stocktaken(true, { earlier: lastFile([leaky]) });
+      const text = written[0]?.text ?? '';
+      assert.ok(!text.includes(key), 'the key reached the findings file');
+      assert.match(text, /WHAT-earlier/);
+      assert.deepEqual(pushed, [`${AUDIT_COMMIT} ${AUDITS_BRANCH}`]);
+    });
+
+    it('comments the stocktake and writes no file, rechecking nothing, where the shell gives no clone of the Brewery', async () => {
+      const { written, manager, driver } = await stocktaken(
+        false,
+        recheck([claim()], [answer(true)]),
+      );
+      assert.deepEqual(written, []);
+      assert.deepEqual(manager.resolved, []);
+      assert.equal(driver.state().batches.get('12-1')?.lane.kind, 'on_tap');
+    });
   });
 });

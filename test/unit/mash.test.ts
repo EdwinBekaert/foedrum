@@ -5,12 +5,12 @@
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { join, relative, resolve, sep } from 'node:path';
+import { afterEach, before, beforeEach, describe, it } from 'node:test';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
-import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
+import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { planDigest } from '../../src/engine/admit.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
@@ -19,6 +19,7 @@ import { code } from '../../src/engine/comment-text.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { plain } from '../../src/engine/status-comment.ts';
+import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -84,6 +85,88 @@ const alternatives = {
   whyThis: 'each part merges alone',
 };
 
+/**
+ * The work root each describe's setup is parsed at, once per describe: no folder is made there,
+ * and `inWorkRoot` moves the setup into each test's own folder.
+ */
+const parsedRoot = resolve('mash-work');
+// Foedrum's defaults/, read once per file: the Brewery has no brewer of its own named brewmaster.
+const { defaults } = readBreweryFiles(parsedRoot);
+const withDefaults = defaults === undefined ? {} : { defaults };
+
+/** The setup `inputs` give, or the test fails with why serve refused it. */
+const ready = (inputs: ServeInputs): ServeSetup => {
+  const result = serveSetup(inputs);
+  return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
+};
+
+/**
+ * `parsed`, set up at `parsedRoot`, with its work root, state worktree and the clones in that
+ * root at `workRoot` instead, as if it had been set up there.
+ */
+const inWorkRoot = (parsed: ServeSetup, workRoot: string): ServeSetup => ({
+  ...parsed,
+  workRoot,
+  stateWorktree: stateWorktreePath(workRoot),
+  repositories: parsed.repositories.map((repository) =>
+    repository.clone?.startsWith(parsedRoot + sep) === true
+      ? { ...repository, clone: join(workRoot, relative(parsedRoot, repository.clone)) }
+      : repository,
+  ),
+});
+
+/**
+ * The Brewery's own kettle recipe, set up at `parsedRoot`: the Brewmaster's plan, then the
+ * default Taster through a plan lens, whose findings send the plan back up to `maxRounds` times.
+ */
+const kettleSetup = (maxRounds: number): ServeSetup => {
+  const files = serveInputs().files;
+  const kettle = recipeText(
+    'kettle',
+    [
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('naive', 'taster', {
+        model: 'standard',
+        effort: 'moderate',
+        lens: 'plan/naive-reader',
+        onFindings: { goto: 'plan', maxRounds },
+      }),
+    ],
+    { testFirst: false },
+  );
+  return ready(
+    serveInputs({
+      files: {
+        ...files,
+        local: local({ workRoot: parsedRoot }),
+        brewery: {
+          ...files.brewery,
+          recipes: [...files.brewery.recipes, { path: 'recipes/kettle.jsonc', text: kettle }],
+          lenses: [{ path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' }],
+          ...withDefaults,
+        },
+      },
+    }),
+  );
+};
+
+/** A fake GitHub whose Brewery issue #12 asks for the kettle recipe. */
+const kettleIssue = (): FakeGitHubApi =>
+  fakeGitHubApi({
+    login: 'ann',
+    issues: {
+      'acme/brewery': [
+        {
+          number: 12,
+          labels: ['recipe:kettle'],
+          author: 'ann',
+          title: 'Export the batches',
+          body: 'Add an export of the batches, with a guide.',
+        },
+      ],
+    },
+  });
+
 describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', () => {
   let dir: TempDir;
   let setup: ServeSetup;
@@ -98,12 +181,11 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
   let cwds: string[];
   /** The shell's clock: a later brew can be a minute on, past the status comment's limit. */
   let now: Date;
+  /** The setup with the mash recipe, parsed once at `parsedRoot`. */
+  let parsed: ServeSetup;
 
-  beforeEach(() => {
-    dir = makeTempDir('mash');
+  before(() => {
     const files = serveInputs().files;
-    // No Brewery brewer of its own named brewmaster: it comes from defaults/.
-    const { defaults } = readBreweryFiles(dir.path);
     const mash = recipeText(
       'mash',
       [
@@ -118,20 +200,24 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       ],
       { testFirst: false },
     );
-    const result = serveSetup(
+    parsed = ready(
       serveInputs({
         files: {
           ...files,
-          local: local({ workRoot: dir.path }),
+          local: local({ workRoot: parsedRoot }),
           brewery: {
             ...files.brewery,
             recipes: [...files.brewery.recipes, { path: 'recipes/mash.jsonc', text: mash }],
-            ...(defaults === undefined ? {} : { defaults }),
+            ...withDefaults,
           },
         },
       }),
     );
-    setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
+  });
+
+  beforeEach(() => {
+    dir = makeTempDir('mash');
+    setup = inWorkRoot(parsed, dir.path);
     store = { ...openSqliteEventStore(':memory:'), close: () => {} };
     lines = [];
     started = [];
@@ -382,29 +468,32 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
   });
 
   describe('in a Brewery of two repositories (ADR 0301)', () => {
-    beforeEach(() => {
+    let two: ServeSetup;
+    before(() => {
       const files = serveInputs().files;
-      const { defaults } = readBreweryFiles(dir.path);
       // acme/app has an alias, which names its checkout; acme/web has none.
       const checks = repositoryChecks({ test: 'npm test' });
-      const two = {
+      const repositories = {
         repositories: {
           'acme/web': repositoryConfig({ checks }),
           'acme/app': repositoryConfig({ checks, alias: 'app' }),
         },
       };
-      const clones = { 'acme/web': join(dir.path, 'web'), 'acme/app': join(dir.path, 'app') };
-      const result = serveSetup(
+      // In the work root, so each test's clones are in its own folder.
+      const clones = { 'acme/web': join(parsedRoot, 'web'), 'acme/app': join(parsedRoot, 'app') };
+      two = ready(
         serveInputs({
           files: {
             ...files,
-            config: config(two),
-            local: local({ workRoot: dir.path, clones }),
-            brewery: { ...files.brewery, ...(defaults === undefined ? {} : { defaults }) },
+            config: config(repositories),
+            local: local({ workRoot: parsedRoot, clones }),
+            brewery: { ...files.brewery, ...withDefaults },
           },
         }),
       );
-      setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
+    });
+    beforeEach(() => {
+      setup = inWorkRoot(two, dir.path);
     });
     /** serve's shell whose worktree managers make each checkout as a folder. */
     const inCheckouts = (script: readonly Behaviour[]): ServeShell => ({
@@ -474,54 +563,13 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
   });
 
   describe('a plan lens step after plan (ADR 0312)', () => {
+    let kettle: ServeSetup;
+    before(() => {
+      kettle = kettleSetup(1);
+    });
     beforeEach(() => {
-      const files = serveInputs().files;
-      const { defaults } = readBreweryFiles(dir.path);
-      // The Brewery's own recipe: the Brewmaster's plan, then the default Taster through a plan lens.
-      const kettle = recipeText(
-        'kettle',
-        [
-          brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-          brewerStep('naive', 'taster', {
-            model: 'standard',
-            effort: 'moderate',
-            lens: 'plan/naive-reader',
-            onFindings: { goto: 'plan', maxRounds: 1 },
-          }),
-        ],
-        { testFirst: false },
-      );
-      const result = serveSetup(
-        serveInputs({
-          files: {
-            ...files,
-            local: local({ workRoot: dir.path }),
-            brewery: {
-              ...files.brewery,
-              recipes: [...files.brewery.recipes, { path: 'recipes/kettle.jsonc', text: kettle }],
-              lenses: [
-                { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
-              ],
-              ...(defaults === undefined ? {} : { defaults }),
-            },
-          },
-        }),
-      );
-      setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
-      api = fakeGitHubApi({
-        login: 'ann',
-        issues: {
-          'acme/brewery': [
-            {
-              number: 12,
-              labels: ['recipe:kettle'],
-              author: 'ann',
-              title: 'Export the batches',
-              body: 'Add an export of the batches, with a guide.',
-            },
-          ],
-        },
-      });
+      setup = inWorkRoot(kettle, dir.path);
+      api = kettleIssue();
     });
 
     it('a recipe of plan then a plan/naive-reader taste sends its findings back once, then lists them open (ADR 0354)', async () => {
@@ -569,54 +617,14 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
   });
 
   describe('a blocking plan lens sends the plan back to the Brewmaster (ADR 0318, #801)', () => {
+    let kettle: ServeSetup;
+    before(() => {
+      // The plan lens blocks and sends its findings back to the Brewmaster, twice at most.
+      kettle = kettleSetup(2);
+    });
     beforeEach(() => {
-      const files = serveInputs().files;
-      const { defaults } = readBreweryFiles(dir.path);
-      // The Brewmaster's plan, then a plan lens that blocks and sends its findings back to it.
-      const kettle = recipeText(
-        'kettle',
-        [
-          brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-          brewerStep('naive', 'taster', {
-            model: 'standard',
-            effort: 'moderate',
-            lens: 'plan/naive-reader',
-            onFindings: { goto: 'plan', maxRounds: 2 },
-          }),
-        ],
-        { testFirst: false },
-      );
-      const result = serveSetup(
-        serveInputs({
-          files: {
-            ...files,
-            local: local({ workRoot: dir.path }),
-            brewery: {
-              ...files.brewery,
-              recipes: [...files.brewery.recipes, { path: 'recipes/kettle.jsonc', text: kettle }],
-              lenses: [
-                { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
-              ],
-              ...(defaults === undefined ? {} : { defaults }),
-            },
-          },
-        }),
-      );
-      setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
-      api = fakeGitHubApi({
-        login: 'ann',
-        issues: {
-          'acme/brewery': [
-            {
-              number: 12,
-              labels: ['recipe:kettle'],
-              author: 'ann',
-              title: 'Export the batches',
-              body: 'Add an export of the batches, with a guide.',
-            },
-          ],
-        },
-      });
+      setup = inWorkRoot(kettle, dir.path);
+      api = kettleIssue();
     });
 
     /** Two findings on two sub-orders: one the plan fixes, one it dismisses. */

@@ -2,6 +2,7 @@
 // fields each built-in brewer's out doc schema adds to it.
 
 import { findSecrets } from '../formats/secrets.ts';
+import type { FieldDeclaration, FieldDeclarations } from './brewer.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { type DocResult, readDoc } from './read.ts';
 import { BrewerQuestion, NonEmpty, type Question } from './step-outcome.ts';
@@ -56,6 +57,9 @@ const OneLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 /** One line of at most `max` characters. */
 export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Must be one line');
 
+/** What a declared field holds: text, a number or yes/no, never free-form data. */
+const FieldValue = z.union([z.string(), z.number(), z.boolean()]);
+
 const shared = {
   summary: OneLine,
   assumptions: z.array(NonEmpty).default([]),
@@ -64,6 +68,9 @@ const shared = {
   // What a brewer may write, and what the JSON Schema shows. `readOutDoc` takes it out before any
   // schema reads it, so it fails no attempt, and no `output` holds it.
   handover: z.array(lineOf(MAX_HANDOVER_LINE)).max(MOST_HANDOVER_LINES).exactOptional(),
+  // The brewer's own values. This reads their shape only: `declaredOutDoc` checks them against what
+  // the brewer file declares, and the runner refuses them for a brewer that declares none.
+  fields: z.record(z.string(), FieldValue).exactOptional(),
 };
 
 // `questions` only with needs_input and `blockerKind` only with blocked: strict objects reject them elsewhere.
@@ -80,22 +87,73 @@ const variants = [
 
 const contractFields = new Set(variants.flatMap((variant) => Object.keys(variant.shape)));
 
-/** The out-doc frontmatter with a brewer's own fields (for example a review verdict) added to every status. */
-export const outDocFrontmatter = <Fields extends z.ZodRawShape>(fields: Fields) => {
-  const replaced = Object.keys(fields).filter((key) => contractFields.has(key));
+/** The out-doc frontmatter with a brewer's own keys (for example a review verdict) added to every status. */
+export const outDocFrontmatter = <Keys extends z.ZodRawShape>(keys: Keys) => {
+  const replaced = Object.keys(keys).filter((key) => contractFields.has(key));
   if (replaced.length > 0) {
     throw new Error(`Brewer-specific fields cannot replace the out-doc contract: ${replaced}`);
   }
   return z.discriminatedUnion('status', [
-    variants[0].extend(fields),
-    variants[1].extend(fields),
-    variants[2].extend(fields),
-    variants[3].extend(fields),
+    variants[0].extend(keys),
+    variants[1].extend(keys),
+    variants[2].extend(keys),
+    variants[3].extend(keys),
   ]);
 };
 
 export const OutDocFrontmatter = z.discriminatedUnion('status', [...variants]);
 export type OutDocFrontmatter = z.infer<typeof OutDocFrontmatter>;
+
+/**
+ * The envelope every out doc has, whatever else its brewer's schema adds: what a reader of the common
+ * part (a step's summary and assumptions, the pull request's sections) reads once, instead of one
+ * schema per brewer.
+ */
+export const OutDocEnvelope = z.looseObject({
+  status: z.enum(['done', 'needs_input', 'blocked', 'failed']),
+  summary: shared.summary,
+  assumptions: shared.assumptions,
+  fields: shared.fields,
+});
+
+/** The `fields` of a stored output, whatever else it holds. */
+export const OutDocFields = OutDocEnvelope.pick({ fields: true });
+
+const baseOf = (field: FieldDeclaration): z.ZodType<string | number | boolean> => {
+  switch (field.type) {
+    case 'enum':
+      return z.enum(field.values);
+    case 'number':
+      return z.number();
+    case 'boolean':
+      return z.boolean();
+  }
+};
+
+/** A declared field as a `done` out doc holds it: with its default when it has one, else required. */
+const requiredOf = (field: FieldDeclaration) =>
+  field.default === undefined ? baseOf(field) : baseOf(field).default(field.default);
+
+const fieldsOf = (
+  declared: FieldDeclarations,
+  of: (field: FieldDeclaration) => z.ZodType<string | number | boolean>,
+) => z.strictObject(Object.fromEntries(Object.entries(declared).map(([name, f]) => [name, of(f)])));
+
+/**
+ * The out doc of a brewer whose file declares `output.fields`: its `fields` hold exactly the
+ * declared ones. A value outside its declaration, or a missing required one in a `done` doc, makes
+ * the doc invalid, naming the field, and a missing one with a default gets it. Another status
+ * (blocked, asking, failed) ends the step without the brewer's values, so it needs none of them.
+ */
+export const declaredOutDoc = (declared: FieldDeclarations) => {
+  const optional = fieldsOf(declared, (field) => baseOf(field).exactOptional()).exactOptional();
+  return z.discriminatedUnion('status', [
+    variants[0].extend({ fields: fieldsOf(declared, requiredOf).prefault({}) }),
+    variants[1].extend({ fields: optional }),
+    variants[2].extend({ fields: optional }),
+    variants[3].extend({ fields: optional }),
+  ]);
+};
 
 /**
  * An out doc as a step reads it: the contract's, whose question may also hold the lessons the engine
@@ -273,19 +331,37 @@ const StocktakingFinding = z.strictObject({
   confidence: z.number().min(0).max(1),
 });
 
+/**
+ * What a Stocktaker found of one earlier finding it rechecked: its number among the
+ * earlier findings, whether it is fixed or still stands, and where it stands now.
+ */
+const EarlierClaim = z.strictObject({
+  id: z.int().positive(),
+  state: z.enum(['fixed', 'standing']),
+  file: OneLine,
+  line: z.int().positive(),
+  reason: NonEmpty,
+});
+
 /** A Stocktaker's out doc: the contract's, with its findings and no verdict. */
 export const StocktakingOutDoc = outDocFrontmatter({
   findings: z.array(StocktakingFinding).default([]),
+  // Only a Stocktaker given earlier findings writes it.
+  earlier: z.array(EarlierClaim).exactOptional(),
 });
 
 /**
  * The out doc of the sceptic that tries to refute a Stocktaker's findings: each finding as the
- * Stocktaker wrote it, with whether it is refuted and why.
+ * Stocktaker wrote it, with whether it is refuted and why, and for each earlier finding the
+ * Stocktakers claimed fixed whether it confirms that.
  */
 export const RefutationOutDoc = outDocFrontmatter({
   findings: z
     .array(StocktakingFinding.extend({ refuted: z.boolean(), reason: NonEmpty }))
     .default([]),
+  earlier: z
+    .array(z.strictObject({ id: z.int().positive(), fixed: z.boolean(), reason: NonEmpty }))
+    .exactOptional(),
 });
 
 /** The lens a finding was found through: its own, or else its step's. */
@@ -397,7 +473,7 @@ export const PullRequestOutDoc = outDocFrontmatter(pullRequestSections);
  * wrote any and was done; undefined for any other out doc.
  */
 export const pullRequestSectionsOf = (output: unknown): PullRequestSections | undefined => {
-  const read = PullRequestOutDoc.or(PolishingOutDoc).or(NipOutDoc).safeParse(output);
+  const read = OutDocEnvelope.extend(pullRequestSections).safeParse(output);
   if (!read.success || read.data.status !== 'done') return undefined;
   const { howItWorks, seeIt, beforeAfter } = read.data;
   if (howItWorks === undefined && seeIt === undefined && beforeAfter.length === 0) return undefined;

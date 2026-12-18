@@ -2,13 +2,14 @@
 // claude started it and an attempt of it has a worktree to run in again
 // (docs/design/recipes/how-a-brewer-runs.md). Pure: the driver recreates the worktree.
 
-import type { CheckoutRef, HeardComments, WorktreeRef } from '../schemas/events.ts';
+import type { CheckoutRef, HeardComments, Usage, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
 import { refusedByGuard } from './guard-refusal.ts';
 import { lostToStoppedDriver } from './lost-reason.ts';
 import { ranIn, worktreeOf } from './ran-in.ts';
+import { addUsage } from './usage.ts';
 
 /** How attempt `ref` starts when its brewer resumes: in a session it continues, or fresh, and why. */
 export type Resumption =
@@ -68,6 +69,19 @@ export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, num
         : [],
     ),
   );
+}
+
+/**
+ * The tokens the finished attempts of session `id` recorded, each once: a resumed run's own
+ * record holds only what it added; none when no attempt of the session recorded any.
+ */
+export function usageRecordedOn(step: Step, id: string): Usage | undefined {
+  const recorded = [...step.attempts.values()].flatMap((attempt) =>
+    attempt.phase === 'finished' && attempt.session?.id === id && attempt.usage !== undefined
+      ? [attempt.usage]
+      : [],
+  );
+  return recorded.length === 0 ? undefined : recorded.reduce(addUsage);
 }
 
 /**

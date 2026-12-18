@@ -27,7 +27,7 @@ const batchId = '100-1';
 const ref = { batchId, stepId: 'report', attempt: 1 };
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
-const findingsPath = `acme.api-${SHORT}/findings.json`;
+const findingsPath = 'acme.api/findings.json';
 const AUDIT_COMMIT = 'd'.repeat(40);
 // Four tips that differ, so the test can tell which one the scan started from.
 const PARENT = 'a'.repeat(40);
@@ -43,6 +43,7 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   example: 'a peer that never answers holds the batch for ever',
   confidence: 0.8,
   refuted: false,
+  fixed: false,
   reason: 'no check before it',
   ...more,
 });
@@ -81,6 +82,7 @@ const clone = (remoteTip: string | undefined) => {
       return '/work/audits';
     },
     write: async () => {},
+    read: async () => undefined,
     commit: async () => AUDIT_COMMIT,
   };
   const push = fakeBranchPush({

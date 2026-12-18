@@ -77,7 +77,9 @@ describe('a stocktake batch on a machine that cannot do what its order needs (#1
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
       reads: () => true,
-      ...(source ? { stocktake: { orderText: async () => 'acme/web\n' } } : {}),
+      ...(source
+        ? { stocktake: { orderText: async () => 'acme/web\n', earlierText: async () => undefined } }
+        : {}),
       report: (notice) => notices.push(notice),
       ...options,
     });

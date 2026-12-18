@@ -1,15 +1,22 @@
 // The stocktake recipe's own rules (docs/design/recipes/defaults.md): what a Brewery issue's body
 // orders, and the report of what the Stocktakers found and the sceptic left standing. Pure.
 
+import { parseJson } from '../formats/json.ts';
 import type { IsCommit } from '../formats/secrets.ts';
 import { Repo } from '../schemas/ids.ts';
 import { RefutationOutDoc, StocktakingOutDoc } from '../schemas/out-doc.ts';
-import type { z } from '../schemas/zod.ts';
+import { isCommitSha, isShortCommit } from '../schemas/store.ts';
+import { z } from '../schemas/zod.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, latestAttempt, type State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
-import { recordedStocktake, stepOfLens } from './stocktake-record.ts';
+import {
+  type EarlierRecorded,
+  FiledFinding,
+  recordedStocktake,
+  stepOfLens,
+} from './stocktake-record.ts';
 import { sameRepo } from './task-tree.ts';
 
 /**
@@ -19,10 +26,15 @@ import { sameRepo } from './task-tree.ts';
 export const AUDITS_BRANCH = 'foedrum/audits/stocktake';
 
 /**
- * How much of the commit the findings file and its folder name: the push's secret scan reads a full
- * 40-character sha as a key, and the Brewery's clone holds no commit of the repository read.
+ * How much of the commit the findings file names: the push's secret scan reads a full 40-character
+ * sha as a key, and the Brewery's clone holds no commit of the repository read.
  */
 export const shortCommit = (commit: string): string => commit.slice(0, 12);
+
+const folderOf = (repo: string): string => repo.replace('/', '.');
+
+/** Where the findings file of `repo` is on the audits branch: one path per repository, whatever the commit. */
+export const findingsPathOf = (repo: string): string => `${folderOf(repo)}/findings.json`;
 
 /** The lenses of the stocktake recipe, by the name a `lenses:` line gives them, in the recipe's order. */
 const LENSES = [
@@ -95,6 +107,11 @@ export const readStocktakeOrder = (
 /** Where a driver reads a stocktake batch's order text from. */
 export interface StocktakeSource {
   orderText(batchId: string): Promise<string>;
+  /**
+   * The text of the findings file the last stocktake of `repo` left on the audits branch, or
+   * `undefined` when there is none or the shell has no clone of the Brewery to read it in.
+   */
+  earlierText(repo: string): Promise<string | undefined>;
 }
 
 /** A finding of a Stocktaker's out doc, as the sceptic gave it back: with whether it is refuted and why. */
@@ -108,14 +125,141 @@ export interface ReportFinding {
   example: string;
   confidence: number;
   refuted: boolean;
+  /**
+   * Whether a later stocktake found the finding fixed, and the sceptic confirmed it: a
+   * fixed finding leaves the comment and the findings the next stocktake rechecks.
+   */
+  fixed: boolean;
   reason: string;
 }
 
 /** A finding as a Stocktaker wrote it: where, how bad, what is wrong, an example and how sure. */
-export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'reason'>;
+export type StockFinding = Omit<ReportFinding, 'lens' | 'refuted' | 'fixed' | 'reason'>;
 
 /** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
 export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
+
+/** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
+const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
+
+/**
+ * The last stocktake of a repository as its findings file left it: the commit it read,
+ * as the file names it, and the findings that were still open.
+ */
+export interface EarlierStocktake {
+  /** The commit, as the file names it: 12 hexadecimal characters, never a longer sha. */
+  commit: string;
+  /** The findings neither refuted nor fixed, in the file's order. */
+  findings: ReportFinding[];
+}
+
+/**
+ * The earlier stocktake of `repo` that the text of a findings file holds, or `undefined` when the
+ * text is no findings file of this repository's, or names a commit that is not 12 hexadecimal
+ * characters: the file is read from a branch anyone with write access may have changed, and its
+ * commit goes to git.
+ */
+export const readEarlierFindings = (text: string, repo: string): EarlierStocktake | undefined => {
+  const read = FindingsFile.safeParse(parseJson(text));
+  if (!read.success || !sameRepo(read.data.repo, repo)) return undefined;
+  const { commit, findings } = read.data;
+  return { commit, findings: findings.filter(stands) };
+};
+
+/**
+ * The last stocktake of `repo` as a batch records it: what its findings file holds, with its commit
+ * in full as `resolveCommit` gives it for the file's 12 characters, which reach it only after
+ * `readEarlierFindings` checked them. `null` when there is nothing to recheck: no file, a file that
+ * is not this repository's findings, a commit the clone does not hold, or any failure of the
+ * reads. A stocktake that cannot recheck takes stock in full.
+ */
+export const earlierStocktake = async (
+  source: StocktakeSource,
+  repo: string,
+  resolveCommit: (prefix: string) => Promise<string | undefined>,
+): Promise<EarlierRecorded | null> => {
+  try {
+    const text = await source.earlierText(repo);
+    const read = text === undefined ? undefined : readEarlierFindings(text, repo);
+    if (read === undefined) return null;
+    const commit = await resolveCommit(read.commit);
+    return commit !== undefined && isCommitSha(commit) ? { commit, findings: read.findings } : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The findings file as the last stocktake wrote it, read back; the commit is the 12 characters it names. */
+const FindingsFile = z.object({
+  repo: z.string(),
+  commit: z.string().refine(isShortCommit, 'Must be 12 lowercase hex characters'),
+  findings: z.array(FiledFinding),
+});
+
+const NOT_RECHECKED = 'no Stocktaker rechecked this finding';
+const NOT_ANSWERED = 'the sceptic gave no answer to this finding';
+
+/** `items` by their `id`, each id's items in the order given. */
+const byId = <T extends { id: number }>(items: readonly T[]): Map<number, T[]> => {
+  const grouped = new Map<number, T[]>();
+  for (const item of items) {
+    const same = grouped.get(item.id);
+    if (same === undefined) grouped.set(item.id, [item]);
+    else same.push(item);
+  }
+  return grouped;
+};
+
+/** What a Stocktaker found of one earlier finding when it rechecked it. */
+export interface EarlierClaim {
+  /** The finding's number among the earlier findings, from 1 in the order the input gives them. */
+  id: number;
+  /** `fixed`, or `standing`: it stands, at the file and line given. */
+  state: 'fixed' | 'standing';
+  file: string;
+  line: number;
+  reason: string;
+}
+
+/** What the sceptic answered to one earlier finding: whether it confirms the finding is fixed. */
+export interface EarlierAnswer {
+  id: number;
+  fixed: boolean;
+  reason: string;
+}
+
+/**
+ * The earlier findings as this stocktake leaves them, each once in the order it was given: a finding
+ * is fixed only when a Stocktaker claims it and the sceptic confirms it; one a Stocktaker found
+ * standing at another file and line keeps that place; any other stays open where it was. A claim or
+ * an answer that names no earlier finding, or that nobody confirms, changes nothing.
+ */
+export const recheckedFindings = (
+  earlier: readonly ReportFinding[],
+  claims: readonly EarlierClaim[],
+  answers: readonly EarlierAnswer[],
+): ReportFinding[] => {
+  const claimed = byId(claims);
+  const answered = byId(answers);
+  return earlier.map((finding, at) => {
+    const mine = claimed.get(at + 1) ?? [];
+    const said = answered.get(at + 1) ?? [];
+    const [answer] = said;
+    const closed =
+      mine.length > 0 &&
+      mine.every(({ state }) => state === 'fixed') &&
+      answer !== undefined &&
+      said.every(({ fixed }) => fixed);
+    if (closed) return { ...finding, fixed: true, reason: answer.reason };
+    const standing = mine.find(({ state }) => state === 'standing');
+    return {
+      ...finding,
+      file: standing?.file ?? finding.file,
+      line: standing?.line ?? finding.line,
+      reason: mine.length === 0 ? NOT_RECHECKED : (answer?.reason ?? NOT_ANSWERED),
+    };
+  });
+};
 
 /** What a finding repeats of itself: the text its answer is matched by. */
 const repeated = ({ file, line, severity, what, example, confidence }: StockFinding): string =>
@@ -148,7 +292,8 @@ export const answeredFindings = (
         ...finding,
         lens,
         refuted: answer?.refuted ?? false,
-        reason: answer?.reason ?? 'the sceptic gave no answer to this finding',
+        fixed: false,
+        reason: answer?.reason ?? NOT_ANSWERED,
       };
     }),
   );
@@ -166,11 +311,11 @@ export interface StocktakeReportInput {
 /** What a stocktake leaves: the comment on the Brewery issue, and the findings file with its place. */
 export interface StocktakeReport {
   comment: string;
-  /** The folder of the Brewery's `foedrum/audits` branch the findings file is in. */
+  /** The folder of the Brewery's `foedrum/audits` branch the findings file is in: one per repository. */
   folder: string;
-  /** The path of the findings file in that branch. */
+  /** The path of the findings file in that branch, the one the next stocktake of the repository reads. */
   findingsPath: string;
-  /** The findings file: every finding, kept and refuted, each with its reason. */
+  /** The findings file: every finding, kept, refuted and fixed, each with its reason. */
   findingsText: string;
 }
 
@@ -225,31 +370,32 @@ const filed = (finding: ReportFinding): ReportFinding => {
 /**
  * The report of a stocktake: the kept findings ranked worst first, a blocker before a major before a
  * minor and the surest first among those of a severity, for the comment on the Brewery issue; and
- * every finding, kept and refuted, in the findings file, in the folder of the repository and the
- * commit. The findings are a model's text: the comment shows each as one line of plain text, with a
- * fixed line for a field that looks like a secret, and never more than GitHub takes, the rest being
- * in the file. Where the findings file is not written (`written` false: the shell gives no clone of
- * the Brewery), the comment says so and names neither the file nor its branch.
+ * every finding, kept, refuted and fixed, in the findings file, in the folder of the repository,
+ * which the next stocktake of it reads back. The findings are a model's text: the comment shows each
+ * as one line of plain text, with a fixed line for a field that looks like a secret, and never more
+ * than GitHub takes, the rest being in the file. Where the findings file is not written (`written`
+ * false: the shell gives no clone of the Brewery), the comment says so and names neither the file
+ * nor its branch.
  */
 export const stocktakeReport = (input: StocktakeReportInput, written = true): StocktakeReport => {
   const { repo, commit, lenses, findings, isCommit } = input;
   const short = shortCommit(commit);
-  const folder = `${repo.replace('/', '.')}-${short}`;
-  const findingsPath = `${folder}/findings.json`;
+  const findingsPath = findingsPathOf(repo);
   const kept = findings
-    .filter(({ refuted }) => !refuted)
+    .filter(stands)
     .sort(
       (a, b) =>
         SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
         b.confidence - a.confidence,
     );
-  const refuted = findings.length - kept.length;
+  const fixed = findings.filter((finding) => finding.fixed).length;
+  const tally = `${findings.length - kept.length - fixed} refuted by the sceptic, ${fixed} found fixed`;
   const says =
     findings.length === 0
       ? 'No findings were made: no Stocktaker gave one.'
       : kept.length === 0
-        ? `No findings stand: the sceptic refuted all ${refuted}.`
-        : `Findings that stand, worst first: ${kept.length}, and ${refuted} the sceptic refuted.`;
+        ? `No findings stand: ${tally}.`
+        : `Findings that stand, worst first: ${kept.length}, and ${tally}.`;
   const where = written
     ? `Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`
     : 'The findings file is not written: the shell gives no clone of the Brewery.';
@@ -274,7 +420,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   }
   const body = { repo, commit: short, lenses, findings: findings.map(filed) };
   const findingsText = `${JSON.stringify(body, null, 2)}\n`;
-  return { comment, folder, findingsPath, findingsText };
+  return { comment, folder: folderOf(repo), findingsPath, findingsText };
 };
 
 /** What the report action writes, as the batch recorded it. */
@@ -314,9 +460,18 @@ export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
   }
   const stocktakers = recorded.lenses.map((lens) => ({
     lens,
-    findings: outDocOf(batch, stepOfLens(lens), StocktakingOutDoc, `the Stocktaker of ${lens}`)
-      .findings,
+    ...outDocOf(batch, stepOfLens(lens), StocktakingOutDoc, `the Stocktaker of ${lens}`),
   }));
-  const { findings } = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
-  return { issue: batch.issue, ...recorded, findings: answeredFindings(stocktakers, findings) };
+  const sceptic = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
+  const { repo, commit, lenses, earlier } = recorded;
+  // The earlier findings come first, each once, settled by what the Stocktakers and the sceptic said.
+  const findings = [
+    ...recheckedFindings(
+      earlier?.findings ?? [],
+      stocktakers.flatMap((each) => each.earlier ?? []),
+      sceptic.earlier ?? [],
+    ),
+    ...answeredFindings(stocktakers, sceptic.findings),
+  ];
+  return { issue: batch.issue, repo, commit, lenses, findings };
 };

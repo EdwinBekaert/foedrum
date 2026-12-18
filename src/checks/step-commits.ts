@@ -79,7 +79,9 @@ const leftBy = async (
 /**
  * The commits of step `stepId`, one range per round that succeeded: from where the round started to
  * the tip it recorded, which outlives the branches, so the code another step committed between two
- * rounds lies in none. The rules are docs/design/checks/red-proof.md's.
+ * rounds lies in none; after a rewind, one more range for each round that recorded no tip, to
+ * where the next attempt started or the rewind put the batch. The rules are
+ * docs/design/checks/red-proof.md's.
  */
 export async function stepCommits(
   batch: Batch,
@@ -89,19 +91,31 @@ export async function stepCommits(
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const path = batch.path ?? [];
+  const indexOf = (attempt: number) =>
+    path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
+  // Where the round of attempt `attempt` started, and where its first attempt lies in the batch's path.
+  const placeOf = (attempt: number) => {
+    const from = startOf(step, attempt);
+    return from === undefined ? undefined : { from, at: indexOf(roundStartOf(step, attempt)) };
+  };
   const rounds: (CommitRange & { at: number })[] = [];
   for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
-    const from = startOf(step, attempt);
-    if (from === undefined || tip === undefined) continue;
+    const place = placeOf(attempt);
+    if (place === undefined || tip === undefined) continue;
     // A round run again from the same commit replaces it and the rounds after it: a rewind dropped them.
-    const again = rounds.findIndex((round) => round.from === from);
+    const again = rounds.findIndex((round) => round.from === place.from);
     if (again !== -1) rounds.splice(again);
-    const start = roundStartOf(step, attempt);
-    rounds.push({
-      from,
-      to: tip,
-      at: path.findIndex((each) => each.stepId === stepId && each.attempt === start),
-    });
+    rounds.push({ ...place, to: tip });
+  }
+  // The rounds that ended with no success, or with no tip recorded, and where each one started: a
+  // rewind may put the batch past commits of one that no tip ends.
+  // One entry per round, at its last attempt: a retry or an answer is no round of its own.
+  const unended = new Map<number, { from: string; at: number; index: number }>();
+  for (const attempt of step.attempts.values()) {
+    if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined)) continue;
+    const place = placeOf(attempt.attempt);
+    if (place === undefined) continue;
+    unended.set(roundStartOf(step, attempt.attempt), { ...place, index: indexOf(attempt.attempt) });
   }
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
   // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
@@ -123,14 +137,32 @@ export async function stepCommits(
   );
   const runBefore = scheduled === -1 ? (batch.runFrom ?? 0) : scheduled;
   const left: CommitRange[] = [];
+  const after: CommitRange[] = [];
   for (const { at, ...range } of rounds) {
-    const kept =
-      put === undefined || at >= runBefore
-        ? [range]
-        : await leftBy(range, put, earlier, isAncestor);
-    left.push(...kept);
+    if (at >= runBefore) after.push(range);
+    else if (put === undefined) left.push(range);
+    else left.push(...(await leftBy(range, put, earlier, isAncestor)));
   }
-  const [first, ...rest] = left;
+  // Commits of the step that no tip ends and the rewind kept, past the last tip of the run before the
+  // rewind, are the step's too: each such round runs from its start to where the next attempt of the
+  // path started, so the code of another step after it lies in no range, or to where the rewind put
+  // the batch. They come before the rounds of the run after it, which the span ends at.
+  const end = left.at(-1)?.to;
+  if (put !== undefined && end !== undefined) {
+    for (const { from, index } of [...unended.values()].filter((each) => each.at < runBefore)) {
+      if (!(await isAncestor(end, from)) || !(await isAncestor(from, put))) continue;
+      const next = path
+        .slice(index + 1, runBefore)
+        .map(({ stepId: id, attempt }) => startedAt(batch.steps.get(id)?.attempts.get(attempt)))
+        .find((commit) => commit !== undefined);
+      const bounded =
+        next !== undefined && (await isAncestor(from, next)) && (await isAncestor(next, put));
+      const to = bounded ? next : put;
+      // A next attempt that started where the round did leaves the round no commit.
+      if (to !== from) left.push({ from, to });
+    }
+  }
+  const [first, ...rest] = [...left, ...after];
   return first === undefined ? undefined : [first, ...rest];
 }
 
@@ -237,11 +269,13 @@ const rewoundRound = (
   };
 };
 
+/** The commit `attempt` started at; undefined when it has not started or has no worktree. */
+const startedAt = (attempt: Attempt | undefined): string | undefined =>
+  attempt === undefined || attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit;
+
 /** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
-const startOf = (step: Step, attempt: number): string | undefined => {
-  const started = step.attempts.get(roundStartOf(step, attempt));
-  return started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
-};
+const startOf = (step: Step, attempt: number): string | undefined =>
+  startedAt(step.attempts.get(roundStartOf(step, attempt)));
 
 /**
  * The tests step `stepId` named in the out doc of its latest attempt that succeeded, the one whose

@@ -25,8 +25,12 @@ import type { createCloneReads } from './clone-reads.ts';
 import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
+/** The most output of names git is read for: the list a brewer is given is cut well below it. */
+const MAX_NAMES_BYTES = 1024 * 1024;
+
 export function createChangeReads({
   gitIn,
+  gitCutIn,
   remembered,
   isAncestor,
   offLine,
@@ -86,6 +90,41 @@ export function createChangeReads({
       );
     }
     return found;
+  };
+
+  /**
+   * The names of the files that differ between the full shas `since` and `head`, read in the clone
+   * of `repo`, each as it is: a rename is a deleted name and an added one. A range with more names
+   * than `MAX_NAMES_BYTES` of output gives the whole names git printed, and `cut`.
+   */
+  const changedFilesFor = async (
+    repo: string,
+    since: string,
+    head: string,
+  ): Promise<{ names: string[]; cut: boolean }> => {
+    const read = gitCutIn(repo, `the files changed since commit ${since} were not read`);
+    const { stdout, cut } = await remembered(repo, [since, head], 'names', () =>
+      read(
+        [
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '--name-only',
+          '-z',
+          '--no-renames',
+          '--no-color',
+          '--no-ext-diff',
+          '--no-textconv',
+          since,
+          head,
+        ],
+        { maxOutputBytes: MAX_NAMES_BYTES, keepCut: true },
+      ),
+    );
+    const names = stdout.split('\0');
+    // What follows the last NUL is empty or, in a cut answer, the start of a name.
+    names.pop();
+    return { names: names.filter((name) => name !== ''), cut };
   };
 
   /**
@@ -239,5 +278,12 @@ export function createChangeReads({
     ];
   };
 
-  return { changeFor, branchPoint, roundFor, earlierFindingsFor, writesAgainInputs };
+  return {
+    changeFor,
+    branchPoint,
+    changedFilesFor,
+    roundFor,
+    earlierFindingsFor,
+    writesAgainInputs,
+  };
 }

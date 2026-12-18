@@ -41,6 +41,7 @@ const ordered = (): Event[] => [
 const worktree: LearningWorktree = {
   open: async () => '/work/audits',
   write: async () => {},
+  read: async () => undefined,
   commit: async () => pushed,
 };
 

@@ -52,10 +52,18 @@ export interface FakeWorktreesOptions {
    * `baseTip`, which reads it with no fetch; without it, it has none, as a manager that cannot.
    */
   baseTip?: (base: string) => string;
+  /**
+   * The full sha the clone holds for a 12-character commit name, or undefined when it holds none:
+   * given, the manager has `resolveCommit` and `resolved` lists each name it was asked; without it,
+   * it has none, as a manager that cannot.
+   */
+  resolveCommit?: (prefix: string) => string | undefined;
 }
 
 export interface FakeWorktrees extends AttemptWorktrees {
   readonly calls: WorktreeCall[];
+  /** The names `resolveCommit` was asked, in the order it was asked. */
+  readonly resolved: string[];
   /** The `clean` calls only. */
   cleans(): { claims: Claims; scope: { batchId?: string } }[];
 }
@@ -84,13 +92,15 @@ export const fakeWorktreeMerge = (merged = 'c'.repeat(40)): WorktreeMerge => {
 
 export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees => {
   const { root = join('work', 'acme.app', 'attempts'), commit = FAKE_COMMIT } = options;
-  const { baseTip: tipAt } = options;
+  const { baseTip: tipAt, resolveCommit: resolveAt } = options;
   const calls: WorktreeCall[] = [];
+  const resolved: string[] = [];
   /** The branches of the worktrees this fake made or gave back: the only ones `tip` can read. */
   const made = new Set<string>();
   return {
     root,
     calls,
+    resolved,
     cleans: () =>
       calls.flatMap((call) =>
         call.kind === 'clean' ? [{ claims: call.claims, scope: call.scope }] : [],
@@ -143,6 +153,20 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       : {
           async baseTip(base: string): Promise<string> {
             return tipAt(base);
+          },
+        }),
+    ...(resolveAt === undefined
+      ? {}
+      : {
+          async resolveCommit(prefix: string): Promise<string | undefined> {
+            resolved.push(prefix);
+            // As the real one: nothing but 12 hexadecimal characters is a name it takes.
+            if (!/^[0-9a-f]{12}$/.test(prefix)) {
+              throw new Error(
+                `The commit name ${JSON.stringify(prefix)} is not 12 hexadecimal characters`,
+              );
+            }
+            return resolveAt(prefix);
           },
         }),
     async clean(claims, scope = {}): Promise<CleanReport> {

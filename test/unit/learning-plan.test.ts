@@ -28,6 +28,7 @@ const stateOf = (events: Event[]) => fold([...repitchOrdered('9-1', 9), ...event
 const worktree: LearningWorktree = {
   open: async () => '/work',
   write: async () => {},
+  read: async () => undefined,
   commit: async () => 'c'.repeat(40),
 };
 const destinationOf = (repo: string): LearningDestination => ({

@@ -60,6 +60,10 @@ export type InputSource =
   | { kind: 'orders' }
   /** The open pull requests of the order's repository by a login in `users`, `from: "open-pull-requests"`. */
   | { kind: 'open-pull-requests' }
+  /** The open findings of the last stocktake of the repository, numbered, as the batch recorded them. */
+  | { kind: 'earlier-findings'; commit: string }
+  /** The files that changed between the last stocktake's commit and the one this stocktake reads. */
+  | { kind: 'changed-files'; since: string; commit: string }
   /** A human's answers to the questions a step asked: the in-doc of a fresh attempt. */
   | { kind: 'answers'; step: string }
   /** What sent a step back along a route: the failed checks or the findings of `from`. */
@@ -168,6 +172,10 @@ function describeSource(source: InputSource): string {
       return "the Brewery's other orders of this repository, older ones first: each issue as it passed the sanitize check, its lane and its pull request";
     case 'open-pull-requests':
       return "the open pull requests of this repository opened by a login in the Brewery's users, newest first, each with the paths and patches it changes";
+    case 'earlier-findings':
+      return `the findings the last stocktake of this repository, at commit ${source.commit}, left open, each with its number`;
+    case 'changed-files':
+      return `the files that changed between commit ${source.since}, the last stocktake's, and commit ${source.commit}, the one this stocktake reads`;
     case 'earlier-sections':
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
     case 'order-part': {

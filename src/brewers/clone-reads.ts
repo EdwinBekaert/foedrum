@@ -9,10 +9,14 @@ import type { RuleSource } from './house-yeast.ts';
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
-/** The answers git gave about one range: the change's log and diff, its files, the rules at its start. */
+/**
+ * The answers git gave about one range: the change's log and diff, its files, the names of the files
+ * a stocktake's recheck lists, the rules at its start.
+ */
 interface RangeReads {
   change?: Promise<[string, string]>;
   files?: Promise<string>;
+  names?: Promise<{ stdout: string; cut: boolean }>;
   rules?: Promise<RuleSource[]>;
 }
 
@@ -24,16 +28,29 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
    * was stopped for past its limit.
    */
   const gitIn = (repo: string, why: string) => {
+    const read = gitCutIn(repo, why);
+    return async (
+      args: readonly string[],
+      more?: GitOptions & { keepCut?: boolean },
+    ): Promise<string> => (await read(args, more)).stdout;
+  };
+
+  /**
+   * As `gitIn`, with whether git was stopped for printing past its limit: only git's own answer
+   * says so, since a stopped output can end where a whole one would.
+   */
+  const gitCutIn = (repo: string, why: string) => {
     if (options.git === undefined) throw new Error(`${why}: no git was given`);
     const git = inClone(options.git);
     const clone = options.clone(repo);
     return async (
       args: readonly string[],
       { keepCut = false, ...more }: GitOptions & { keepCut?: boolean } = {},
-    ): Promise<string> => {
+    ): Promise<{ stdout: string; cut: boolean }> => {
       const result = await git(clone, args, more);
-      if (result.code === 0 || (keepCut && result.killed === 'too-much-output')) {
-        return result.stdout;
+      if (result.code === 0) return { stdout: result.stdout, cut: false };
+      if (keepCut && result.killed === 'too-much-output') {
+        return { stdout: result.stdout, cut: true };
       }
       const [said = ''] = result.stderr.trim().split('\n');
       throw new Error(`${why}: git ${args.join(' ')} exited with code ${result.code}: ${said}`);
@@ -99,5 +116,5 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
       : `git merge-base was killed (${killed})`;
   };
 
-  return { gitIn, remembered, isAncestor, offLine };
+  return { gitIn, gitCutIn, remembered, isAncestor, offLine };
 }
