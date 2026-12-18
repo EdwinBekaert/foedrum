@@ -72,6 +72,11 @@ export interface SentBackRound {
   redTests: readonly string[];
   /** Set for a round a mutant step's findings route sent back that added tests: how they fared. */
   kills?: RoundKills;
+  /**
+   * Set for a round a mutant step's findings route sent back that dismissed every survivor, which
+   * commits no test and needs no failing one.
+   */
+  dismissed?: boolean;
 }
 
 /**
@@ -237,7 +242,12 @@ export function judgeMapped(
   if (kills?.killing.length === 0) {
     return refused(`no new test fails on a surviving mutant: ${kills.survivors.join('; ')}`);
   }
-  if (failing.length === 0 && !updatesOlderTests && kills === undefined) {
+  if (
+    failing.length === 0 &&
+    !updatesOlderTests &&
+    kills === undefined &&
+    run.round?.dismissed !== true
+  ) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));
   }
   // By file: the report places a test at its declaration, which a row added to a table leaves as

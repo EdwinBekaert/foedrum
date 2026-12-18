@@ -598,9 +598,9 @@ export const MutantRecord = z.strictObject({
   file: MutantText,
   line: z.int().positive(),
   description: MutantText,
-  // The edit of a survivor or of a mutant left unjudged, the line it replaced and the line that
-  // replaced it (empty to delete it), so the reports can show it; optional, so a record without
-  // them still reads.
+  // The edit of a survivor, of a mutant left unjudged or of one a round dismissed as equivalent,
+  // the line it replaced and the line that replaced it (empty to delete it), so the reports can
+  // show it; optional, so a record without them still reads.
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,
