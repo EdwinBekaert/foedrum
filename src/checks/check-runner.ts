@@ -492,10 +492,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     // sandbox holds them, and a failed check is read, never a stop. The test map and the reports
     // of a stranger's tree judge nothing, so none is read.
     if (batch.claimedPullRequest !== undefined) {
-      if (checksRunUnsandboxed(platform) || options.sandbox !== true) {
-        const where = checksRunUnsandboxed(platform)
-          ? 'on native Windows'
-          : 'at the permissions-only level';
+      const windows = checksRunUnsandboxed(platform);
+      if (windows || options.sandbox !== true) {
+        const where = windows ? 'on native Windows' : 'at the permissions-only level';
         return blocked(
           'environment',
           `the head of a claimed pull request is a stranger's code and nothing sandboxes it ${where}: serve it on Linux or macOS at the sandboxed level`,
