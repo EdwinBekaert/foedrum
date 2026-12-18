@@ -30,12 +30,20 @@ export const cancelledAfter = (state: State, batchId: string, effect: string): b
   state.batches.get(batchId)?.lane.kind === 'cancelled' &&
   state.effects.has(effectKey.encode({ batchId, effect }));
 
+// The batch closed its Brewery issue for good: a cancel did, and so did the release of a claimed
+// pull request on tap, which `foedrum pr` orders again onto an issue of its own.
+const closedForGood = (state: State, batchId: string): boolean => {
+  const batch = state.batches.get(batchId);
+  const over =
+    batch?.lane.kind === 'cancelled' ||
+    (batch?.lane.kind === 'on_tap' && batch.claimedPullRequest !== undefined);
+  return over && state.effects.has(effectKey.encode({ batchId, effect: orderEffects.close }));
+};
+
 /** The Brewery issue the batch leaves for the next batch of its issue. */
 export const leftBy = (state: State, batchId: string, earlier: number | undefined) =>
-  // A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
-  // later batch reopens it.
-  foundGone(state, batchId, orderEffects.close) ||
-  cancelledAfter(state, batchId, orderEffects.close)
+  // The Brewery issue is then no order any more: unlike a merge's close, no later batch reopens it.
+  foundGone(state, batchId, orderEffects.close) || closedForGood(state, batchId)
     ? undefined
     : ownOrder(state, batchId, earlier);
 
