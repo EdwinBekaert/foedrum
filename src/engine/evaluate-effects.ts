@@ -30,6 +30,8 @@ export const Changes = z.strictObject({
   /** The tip of the task tree. */
   commit: z.string().min(1),
   files: z.array(z.string().min(1)),
+  /** The text files among them that need the code of this change; left out when there are none. */
+  needing: z.array(z.string().min(1)).exactOptional(),
 });
 export type Changes = z.infer<typeof Changes>;
 

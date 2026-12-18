@@ -102,34 +102,44 @@ const named = (files: readonly string[]): string => {
   return clean(`${files.length} files: ${shown}${more > 0 ? ` and ${more} more` : ''}`);
 };
 
-const questionsOf = (textFiles: readonly string[]): [Question, Question] => [
-  {
-    q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.`,
-    options: ['evaluate', 'no'],
-    recommended: 'evaluate',
-    whyBlocking:
-      'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
-  },
-  {
-    q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
-    options: ['yes', 'no'],
-    recommended: 'yes',
-    whyBlocking:
-      'Foedrum marks this order as blocked by the new issue when it waits, and goes on at once when it does not.',
-  },
-];
+// With `needing` files, no evaluation is recommended and the order never waits for one: an issue
+// for text that needs this change's code could merge only after this order.
+const questionsOf = (
+  textFiles: readonly string[],
+  needing: readonly string[],
+): [Question, Question] => {
+  const needs = needing.length > 0;
+  return [
+    {
+      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.${needs ? ` It needs the code of this change in ${named(needing)}, so that issue could not merge before this order.` : ''}`,
+      options: ['evaluate', 'no'],
+      recommended: needs ? 'no' : 'evaluate',
+      whyBlocking:
+        'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
+    },
+    {
+      q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
+      options: ['yes', 'no'],
+      recommended: needs ? 'no' : 'yes',
+      whyBlocking:
+        'Foedrum marks this order as blocked by the new issue when it waits, and goes on at once when it does not.',
+    },
+  ];
+};
 
 /**
- * What the action does for a change of `changed` files and the `answers` the person gave to the
- * questions of the same files, or none.
+ * What the action does for a change of `changed` files, of which `needing` are text that needs the
+ * code of the same change, and the `answers` the person gave to the questions of the same files, or
+ * none.
  */
 export const evaluateStep = (
   changed: readonly string[],
   answers: readonly StopAnswer[] | undefined,
+  needing: readonly string[] = [],
 ): EvaluateStep => {
   const textFiles = changed.filter(isText);
   if (textFiles.length === 0 || textFiles.length === changed.length) return { kind: 'proceed' };
-  const questions = questionsOf(textFiles);
+  const questions = questionsOf(textFiles, needing);
   const [evaluate, wait] = questions;
   const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
   const choice = answered(evaluate);
