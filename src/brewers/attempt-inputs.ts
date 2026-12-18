@@ -70,9 +70,7 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
  * has no fields.
  */
 export const storedFieldsOf = (batch: Batch, step: string): Record<string, unknown> | undefined => {
-  const done = succeededIn(batch, step);
-  if (done === undefined) return undefined;
-  const read = OutDocFields.safeParse(done.outcome.output);
+  const read = OutDocFields.safeParse(succeededIn(batch, step)?.outcome.output);
   return read.success ? read.data.fields : undefined;
 };
 
