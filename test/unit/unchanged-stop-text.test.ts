@@ -82,7 +82,8 @@ describe('the sentence of a stop with nothing to change (#1689)', () => {
     assert.equal(more.length, 0, more.join('\n'));
     assert.equal(
       line,
-      `${orderName(state, batch)} is stuck: stopped at gauge: nothing to change: ${REASON} (foedrum stuck)`,
+      // The batch's recipe has a column of its own after its name; this batch has none yet (#1970).
+      `${orderName(state, batch)}  -  is stuck: stopped at gauge: nothing to change: ${REASON} (foedrum stuck)`,
     );
   });
 
@@ -90,7 +91,7 @@ describe('the sentence of a stop with nothing to change (#1689)', () => {
     const batch = batchOf(unchangedAt('gauge', `${REASON} `.repeat(8).trim()));
     const state = stateOf(batch);
     const [line = ''] = lastingLines(none, state);
-    const shown = line.slice(`${orderName(state, batch)} is stuck: `.length);
+    const shown = line.slice(`${orderName(state, batch)}  -  is stuck: `.length);
     assert.ok(
       shown.startsWith('stopped at gauge: nothing to change: the tests already pass'),
       shown,

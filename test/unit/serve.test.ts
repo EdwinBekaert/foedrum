@@ -1668,7 +1668,6 @@ describe('formatIntakeNotice', () => {
     assert.deepStrictEqual(
       [
         formatIntakeNotice({ kind: 'ordered', repo: 'acme/web', issue: 7, batchId: 'web-7' }),
-        formatIntakeNotice({ kind: 'routed', batchId: 'web-7', recipe: 'stout' }),
         formatIntakeNotice({ kind: 'unrouted', batchId: '12-1', reason: 'no recipe pint' }),
         formatIntakeNotice({
           kind: 'held',
@@ -1684,7 +1683,6 @@ describe('formatIntakeNotice', () => {
       ],
       [
         'ordered acme/web#7 as batch web-7',
-        'routed batch web-7 to the recipe stout',
         'batch 12-1 is not routed: no recipe pint',
         'acme/web#5 waits: recipe pint is full',
         'recorded the release v2.4.0 of acme/lib-core',

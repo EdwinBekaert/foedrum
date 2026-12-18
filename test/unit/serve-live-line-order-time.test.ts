@@ -56,7 +56,8 @@ describe('runServe', () => {
     it('leads a batch with its Brewery number and no brewed time: with no attempt ended, it has no total and no wall time to show (#1908)', async () => {
       const lines = await served(true);
       assert.ok(lines.length > 0, 'a live line is drawn');
-      for (const line of lines) assert.match(line, /^[|/\\-] #12 {2}brew #1 {2}\d+s( turn 3)?$/);
+      for (const line of lines)
+        assert.match(line, /^[|/\\-] #12 {2}stout {2}brew #1 {2}\d+s( turn 3)?$/);
       assert.ok(
         lines.some((line) => !/ 0s( turn 3)?$/.test(line)),
         'the time of the attempt ticks while it runs',
@@ -66,7 +67,8 @@ describe('runServe', () => {
     it('leads a batch that records no order the same way (#1908)', async () => {
       const lines = await served(false);
       assert.ok(lines.length > 0, 'a live line is drawn');
-      for (const line of lines) assert.match(line, /^[|/\\-] #12 {2}brew #1 {2}\d+s( turn 3)?$/);
+      for (const line of lines)
+        assert.match(line, /^[|/\\-] #12 {2}stout {2}brew #1 {2}\d+s( turn 3)?$/);
     });
   });
 });

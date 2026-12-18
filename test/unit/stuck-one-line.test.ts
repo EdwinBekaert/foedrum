@@ -236,7 +236,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
       ['the status --watch board', (b: Batch) => boardRow(stateOf(b), b, at).message],
       [
         'the lasting line of serve',
-        (b: Batch) => first(lastingLines(none, stateOf(b))).replace(/^#41 is stuck: /, ''),
+        (b: Batch) => first(lastingLines(none, stateOf(b))).replace(/^#41 {2}- {2}is stuck: /, ''),
       ],
     ] as const) {
       it(`cuts a long sentence at about 120 characters with an ellipsis before (foedrum stuck) on ${name}`, () => {

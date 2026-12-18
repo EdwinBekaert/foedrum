@@ -89,7 +89,7 @@ describe('lastingLines', () => {
       ]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
-      assert.match(line, /^#12 /);
+      assert.match(line, /^#12 {2}stout {2}/);
       assert.match(line, /\bbrew #1\b/);
       assert.match(line, /\bsucceeded\b/);
       assert.match(line, /\b2m 5s\b/);
@@ -106,7 +106,7 @@ describe('lastingLines', () => {
         outcome: { kind: 'failed', retryable: false, reason: 'claude was not found on PATH' },
       });
       const [line = ''] = between(brewing, [failed]).filter((each) => each.includes('brew #1'));
-      assert.match(line, /^#12 brew #1 /);
+      assert.match(line, /^#12 {2}stout {2}brew #1 /);
       assert.match(line, /\bfailed\b/);
     });
 
@@ -115,7 +115,7 @@ describe('lastingLines', () => {
       const lines = between(checking, [eventBuilders['step.finished'](succeeded('12-1', 'green'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
-      assert.match(line, /^#12 green #1 /);
+      assert.match(line, /^#12 {2}stout {2}green #1 /);
       assert.doesNotMatch(line, /undefined|NaN|\binput\b|\boutput\b/);
     });
 
@@ -162,7 +162,7 @@ describe('lastingLines', () => {
     it("names the brewer's time, and the engine's with its count of test runs, baseline included", () => {
       const lines = ended(mutantsOf(294_000, 91_000, 46_000), [baselineRecord(10_000)]);
       assert.deepStrictEqual(lines, [
-        '#12 brett #1 succeeded (12s brewer, 7m 21s in 4 test runs, 6 input, 1,658 output tokens)',
+        '#12  stout  brett #1 succeeded (12s brewer, 7m 21s in 4 test runs, 6 input, 1,658 output tokens)',
       ]);
     });
 
@@ -172,26 +172,28 @@ describe('lastingLines', () => {
         baselineRecord(5_000),
       ]);
       assert.deepStrictEqual(lines, [
-        '#12 brett #1 succeeded (12s brewer, 1m 55s in 4 test runs, 6 input, 1,658 output tokens)',
+        '#12  stout  brett #1 succeeded (12s brewer, 1m 55s in 4 test runs, 6 input, 1,658 output tokens)',
       ]);
     });
 
     it('says one test run in the singular, when the baseline run is the only one that ran', () => {
       const lines = ended(mutantsOf(0), [baselineRecord(10_000)]);
       assert.deepStrictEqual(lines, [
-        '#12 brett #1 succeeded (12s brewer, 10s in 1 test run, 6 input, 1,658 output tokens)',
+        '#12  stout  brett #1 succeeded (12s brewer, 10s in 1 test run, 6 input, 1,658 output tokens)',
       ]);
     });
 
     it('says the engine time with no tokens when the attempt reported none', () => {
       const lines = ended(mutantsOf(20_000), [baselineRecord(10_000)], {});
-      assert.deepStrictEqual(lines, ['#12 brett #1 succeeded (12s brewer, 30s in 2 test runs)']);
+      assert.deepStrictEqual(lines, [
+        '#12  stout  brett #1 succeeded (12s brewer, 30s in 2 test runs)',
+      ]);
     });
 
     it("counts the runs of an old log, whose attempt recorded the mutants' runs and no baseline", () => {
       const lines = ended(mutantsOf(100_000, 40_000));
       assert.deepStrictEqual(lines, [
-        '#12 brett #1 succeeded (12s brewer, 2m 20s in 2 test runs, 6 input, 1,658 output tokens)',
+        '#12  stout  brett #1 succeeded (12s brewer, 2m 20s in 2 test runs, 6 input, 1,658 output tokens)',
       ]);
     });
 
@@ -200,7 +202,7 @@ describe('lastingLines', () => {
       const kept = mutantRecord({ line: 9, durationMs: 0, keptFrom: 1 });
       const lines = ended([kept, ...mutantsOf(20_000)], [baselineRecord(10_000)]);
       assert.deepStrictEqual(lines, [
-        '#12 brett #1 succeeded (12s brewer, 30s in 2 test runs, 6 input, 1,658 output tokens)',
+        '#12  stout  brett #1 succeeded (12s brewer, 30s in 2 test runs, 6 input, 1,658 output tokens)',
       ]);
     });
 
@@ -209,7 +211,9 @@ describe('lastingLines', () => {
         mutantRecord({ line: 1, durationMs: 0, verdict: { kind: 'notCovered' } }),
         mutantRecord({ line: 2, durationMs: 0, verdict: { kind: 'invalid', reason: 'no change' } }),
       ]);
-      assert.deepStrictEqual(lines, ['#12 brett #1 succeeded (12s, 6 input, 1,658 output tokens)']);
+      assert.deepStrictEqual(lines, [
+        '#12  stout  brett #1 succeeded (12s, 6 input, 1,658 output tokens)',
+      ]);
     });
   });
 
@@ -218,7 +222,7 @@ describe('lastingLines', () => {
       const lines = between(brewing, [eventBuilders['batch.stuck'](stuck('12-1'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
-      assert.match(line, /^#12 is stuck\b/);
+      assert.match(line, /^#12 {2}stout {2}is stuck\b/);
       assert.match(line, /blocked at brew/);
       assert.match(line, /claude is not installed/);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
@@ -312,7 +316,7 @@ describe('lastingLines', () => {
       const lines = between(brewing, [eventBuilders['batch.stuck'](stuck('12-1'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
-      assert.match(line, /^#12 is stuck: new kind: blocked at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: new kind: blocked at brew/);
       assert.match(line, /claude is not installed/);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
     });
@@ -321,7 +325,7 @@ describe('lastingLines', () => {
       const [line = ''] = between(first, [...again, missedDeadline]).filter((each) =>
         each.includes('is stuck'),
       );
-      assert.match(line, /^#12 is stuck: new kind: deadline passed at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: new kind: deadline passed at brew/);
     });
 
     it('marks a cut sentence too, and still ends the line with (foedrum stuck)', () => {
@@ -335,7 +339,7 @@ describe('lastingLines', () => {
         },
       });
       const [line = ''] = between(brewing, [long]);
-      assert.match(line, /^#12 is stuck: new kind: blocked at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: new kind: blocked at brew/);
       assert.ok(line.includes('…'), line);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
     });
@@ -344,14 +348,14 @@ describe('lastingLines', () => {
       const lines = between([...brewing, ...other], [eventBuilders['batch.stuck'](stuck('12-1'))]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
-      assert.match(line, /^#12 is stuck: blocked at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: blocked at brew/);
       assert.ok(!line.includes('new kind'), line);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
     });
 
     it('adds no mark when an earlier stop of the same batch had its fingerprint: regression test', () => {
       const [line = ''] = between(first, [...again, eventBuilders['batch.stuck'](stuck('12-1'))]);
-      assert.match(line, /^#12 is stuck: blocked at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: blocked at brew/);
       assert.ok(!line.includes('new kind'), line);
       assert.ok(line.endsWith(' (foedrum stuck)'), line);
     });
@@ -361,7 +365,7 @@ describe('lastingLines', () => {
         [...brewing, ...ordered('13-1', 13), eventBuilders['batch.stuck'](stuck('13-1'))],
         [missedDeadline],
       );
-      assert.match(line, /^#12 is stuck: new kind: deadline passed at brew/);
+      assert.match(line, /^#12 {2}stout {2}is stuck: new kind: deadline passed at brew/);
     });
   });
 
@@ -373,7 +377,7 @@ describe('lastingLines', () => {
         eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
       ]);
       assert.equal(lines.length, 1, lines.join('\n'));
-      assert.equal(lines[0], `#12 opened pull request ${web(7)}`);
+      assert.equal(lines[0], `#12  stout  opened pull request ${web(7)}`);
     });
 
     it('says each of the pull requests a batch opened', () => {
@@ -403,7 +407,7 @@ describe('lastingLines', () => {
       const lines = between(claimed, [
         eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [web(31)] }),
       ]);
-      assert.deepStrictEqual(lines, [`#27 (web#7) opened pull request ${web(31)}`]);
+      assert.deepStrictEqual(lines, [`#27 (web#7)  stout  opened pull request ${web(31)}`]);
     });
 
     it('says a batch that is on tap with no pull request opened none', () => {
@@ -425,7 +429,7 @@ describe('lastingLines', () => {
         ],
       );
       assert.equal(lines.length, 1, lines.join('\n'));
-      assert.match(lines[0] ?? '', /^#12 /);
+      assert.match(lines[0] ?? '', /^#12 {2}stout {2}/);
       assert.ok((lines[0] ?? '').includes(web(7)), lines[0]);
       assert.match(lines[0] ?? '', /\bmerged\b/);
     });
@@ -491,11 +495,11 @@ describe('lastingLines', () => {
       ]);
       assert.equal(lines.length, 2, lines.join('\n'));
       assert.ok(
-        lines.some((line) => /^#12 is stuck/.test(line)),
+        lines.some((line) => /^#12 {2}stout {2}is stuck/.test(line)),
         lines.join('\n'),
       );
       assert.ok(
-        lines.some((line) => line.startsWith('#13 opened pull request')),
+        lines.some((line) => /^#13 +stout +opened pull request/.test(line)),
         lines.join('\n'),
       );
     });
@@ -546,7 +550,7 @@ describe('cleanedLine', () => {
     );
     assert.equal(
       line,
-      '#27 (foedrum#1156) opened pull request #1167; cleaned its 20 working copies, keeping its last branch in case a check on the pull request fails',
+      '#27 (foedrum#1156)  stout  opened pull request #1167; cleaned its 20 working copies, keeping its last branch in case a check on the pull request fails',
     );
   });
 
@@ -563,7 +567,7 @@ describe('cleanedLine', () => {
         report('12-1', [...worktrees('12-1', 1), ...branches('12-1', 1)]),
         tapped,
       );
-      assert.equal(line, '#12 opened pull request #7; cleaned its 1 working copy');
+      assert.equal(line, '#12  stout  opened pull request #7; cleaned its 1 working copy');
     });
 
     it('says a cleanup of a batch with no pull request without one', () => {
@@ -574,7 +578,7 @@ describe('cleanedLine', () => {
         eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }),
       ]);
       const line = cleanedLine(report('12-1', worktrees('12-1', 2)), none);
-      assert.equal(line, '#12 cleaned its 2 working copies');
+      assert.equal(line, '#12  stout  cleaned its 2 working copies');
     });
 
     it('goes on to say what it could not clean', () => {
@@ -582,7 +586,7 @@ describe('cleanedLine', () => {
         report('12-1', worktrees('12-1', 2), [], ['could not clean 12-1/x: busy']),
         tapped,
       );
-      assert.match(line, /^#12 opened pull request #7; cleaned its 2 working copies/);
+      assert.match(line, /^#12 {2}stout {2}opened pull request #7; cleaned its 2 working copies/);
       assert.ok(line.includes('could not clean 12-1/x: busy'), line);
     });
 
@@ -599,6 +603,241 @@ describe('cleanedLine', () => {
       assert.match(line, /cleaned its 3 working copies/);
       assert.ok(!line.includes('12-1'), line);
       assert.ok(!line.includes('cleaned batch'), line);
+    });
+  });
+});
+
+// Every line about a batch's step names the batch's recipe in a column of its own after the batch,
+// both padded to the widest of the batches the lines name, with two spaces after each (#1970).
+describe('the recipe column of the lines about a batch (#1970)', () => {
+  /** Batch `issue`'s brew step, ordered, routed to `recipe` by its label and running. */
+  const brewingUnder = (issue: number, recipe: string): Event[] => {
+    const batchId = `${issue}-1`;
+    return [
+      eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
+      recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+      ...running(batchId, 'brew'),
+    ];
+  };
+  const finishedBrew = (batchId: string) =>
+    eventBuilders['step.finished'](succeeded(batchId, 'brew'));
+  /** The notice of a cleanup that removed the one working copy of `batchId`. */
+  const worktree = (batchId: string): Parameters<typeof cleanedLine>[0] => ({
+    kind: 'cleaned',
+    batchId,
+    report: { done: [`removed worktree ${batchId}/brew/1`], kept: [], failed: [] },
+  });
+  const tapped = [...brewing, finishedBrew('12-1')];
+
+  describe('an attempt that ended', () => {
+    it('shows the recipe after the batch for a step that succeeded', () => {
+      assert.deepStrictEqual(between(brewing, [finishedBrew('12-1')]), [
+        '#12  stout  brew #1 succeeded',
+      ]);
+    });
+
+    it('shows the recipe after the batch for a step that failed', () => {
+      const failed = eventBuilders['step.finished']({
+        at: startedAt,
+        batchId: '12-1',
+        stepId: 'brew',
+        attempt: 1,
+        outcome: { kind: 'failed', retryable: false, reason: 'claude was not found on PATH' },
+      });
+      assert.deepStrictEqual(between(brewing, [failed]), ['#12  stout  brew #1 failed']);
+    });
+
+    it('shows the recipe after the batch for a step that needs input', () => {
+      const asking = eventBuilders['step.finished']({
+        at: startedAt,
+        batchId: '12-1',
+        stepId: 'brew',
+        attempt: 1,
+        outcome: {
+          kind: 'needs_input',
+          questions: [
+            { q: 'Which one?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'Both fit' },
+          ],
+        },
+      });
+      assert.deepStrictEqual(between(brewing, [asking]), ['#12  stout  brew #1 needs input']);
+    });
+
+    it('shows the recipe after the batch for a step that was cancelled', () => {
+      const cancelled = eventBuilders['step.finished']({
+        at: startedAt,
+        batchId: '12-1',
+        stepId: 'brew',
+        attempt: 1,
+        outcome: { kind: 'cancelled' },
+      });
+      assert.deepStrictEqual(between(brewing, [cancelled]), ['#12  stout  brew #1 cancelled']);
+    });
+
+    it('shows the recipe with the time and tokens after it, as before', () => {
+      const [line = ''] = between(brewing, [
+        eventBuilders['step.finished']({ ...succeeded('12-1', 'brew'), usage, receipt }),
+      ]);
+      assert.match(
+        line,
+        /^#12 {2}stout {2}brew #1 succeeded \(2m 5s, 1,200 input, 340 output tokens\)$/,
+      );
+    });
+  });
+
+  it('shows the recipe on the stuck line', () => {
+    const [line = ''] = between(brewing, [eventBuilders['batch.stuck'](stuck('12-1'))]);
+    assert.match(line, /^#12 {2}stout {2}is stuck: /);
+  });
+
+  describe('a pull request', () => {
+    it('shows the recipe on the line of its opening', () => {
+      const lines = between(tapped, [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
+      ]);
+      assert.deepStrictEqual(lines, [`#12  stout  opened pull request ${web(7)}`]);
+    });
+
+    it('shows the recipe on the line of its merge', () => {
+      const open = [
+        ...tapped,
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
+      ];
+      const lines = between(open, [
+        eventBuilders['pull_request.ended']({
+          batchId: '12-1',
+          pullRequest: web(7),
+          state: 'merged',
+        }),
+      ]);
+      assert.deepStrictEqual(lines, [`#12  stout  pull request ${web(7)} was merged`]);
+    });
+
+    it('shows the recipe on the line of its closing without a merge', () => {
+      const open = [
+        ...tapped,
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7)] }),
+      ];
+      const lines = between(open, [
+        eventBuilders['pull_request.ended']({
+          batchId: '12-1',
+          pullRequest: web(7),
+          state: 'closed',
+        }),
+      ]);
+      assert.deepStrictEqual(lines, [
+        `#12  stout  pull request ${web(7)} was closed without merging`,
+      ]);
+    });
+  });
+
+  it('shows the recipe on the cleanup line, whichever the recipe is', () => {
+    const state = fold([...brewingUnder(12, 'pint'), finishedBrew('12-1')]);
+    assert.equal(cleanedLine(worktree('12-1'), state), '#12  pint  cleaned its 1 working copy');
+  });
+
+  it('shows a dash for a batch that has no recipe yet', () => {
+    const unrouted = [
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+    ];
+    const stop = eventBuilders['batch.stuck']({
+      at: startedAt,
+      batchId: '12-1',
+      reason: { kind: 'routing', deadlineAt: at },
+      options: ['recipe', 'cancel'],
+      remindAt: at,
+    });
+    const [line = ''] = between(unrouted, [stop]);
+    assert.match(line, /^#12 {2}- {2}is stuck: /);
+  });
+
+  describe('a recipe that changed', () => {
+    const brewed = fold([...brewing, finishedBrew('12-1')]);
+
+    it("shows the new recipe on the next line after a person's foedrum recipe, and keeps the line before as it was", () => {
+      const before = fold(brewing);
+      assert.deepStrictEqual(lastingLines(before, brewed), ['#12  stout  brew #1 succeeded']);
+      const changed = fold(
+        [
+          recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
+          ...running('12-1', 'brew', 2),
+          eventBuilders['step.finished'](succeeded('12-1', 'brew', 2)),
+        ],
+        brewed,
+      );
+      assert.deepStrictEqual(lastingLines(brewed, changed), ['#12  porter  brew #2 succeeded']);
+    });
+
+    it('shows the new recipe on the next line after a rewind that changed the recipe', () => {
+      const stopped = fold([eventBuilders['batch.stuck'](stuck('12-1'))], brewed);
+      const rewound = fold(
+        [
+          eventBuilders['batch.rewound']({
+            batchId: '12-1',
+            toStepId: 'brew',
+            by: 'ann',
+            via: 'terminal',
+            shas: {},
+          }),
+          recipeChosenBy.router({
+            batchId: '12-1',
+            recipe: 'porter',
+            reason: 'the router chose it',
+          }),
+          ...running('12-1', 'brew', 2),
+          eventBuilders['step.finished'](succeeded('12-1', 'brew', 2)),
+        ],
+        stopped,
+      );
+      assert.deepStrictEqual(lastingLines(stopped, rewound), ['#12  porter  brew #2 succeeded']);
+    });
+
+    it("shows the batch's recipe now, not the one an attempt was scheduled under", () => {
+      const changed = fold(
+        [
+          recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
+          finishedBrew('12-1'),
+        ],
+        fold(brewing),
+      );
+      assert.deepStrictEqual(lastingLines(fold(brewing), changed), [
+        '#12  porter  brew #1 succeeded',
+      ]);
+    });
+  });
+
+  describe('lines of batches whose names and recipes differ in length', () => {
+    const both = [...brewingUnder(12, 'stout'), ...brewingUnder(1234, 'deep-brew')];
+
+    it('pads the batch and the recipe to the widest, so the step text starts at the same place', () => {
+      const lines = between(both, [finishedBrew('12-1'), finishedBrew('1234-1')]);
+      assert.deepStrictEqual(lines, [
+        '#12    stout      brew #1 succeeded',
+        '#1234  deep-brew  brew #1 succeeded',
+      ]);
+    });
+
+    it('starts the text of a stuck line and of a pull request line at the same place', () => {
+      const lines = between(
+        [...both, finishedBrew('1234-1')],
+        [
+          eventBuilders['batch.stuck'](stuck('12-1')),
+          eventBuilders['batch.on_tap']({ batchId: '1234-1', pullRequests: [web(9)] }),
+        ],
+      );
+      const stopped = lines.find((line) => line.includes('is stuck')) ?? '';
+      const opened = lines.find((line) => line.includes('opened pull request')) ?? '';
+      assert.match(stopped, /^#12 +stout +is stuck/);
+      assert.match(opened, /^#1234 {2}deep-brew {2}opened pull request /);
+      assert.equal(stopped.indexOf('is stuck'), opened.indexOf('opened pull request'));
+    });
+
+    it('starts the cleanup line where the lines of the same batches start their text', () => {
+      const state = fold([...both, finishedBrew('12-1'), finishedBrew('1234-1')]);
+      const cleaned = cleanedLine(worktree('12-1'), state);
+      assert.equal(cleaned, '#12    stout      cleaned its 1 working copy');
+      const [, other = ''] = lastingLines(fold(both), state);
+      assert.equal(cleaned.indexOf('cleaned'), other.indexOf('brew #1'));
     });
   });
 });

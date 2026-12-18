@@ -6,10 +6,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { runServe } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type ServeHost, serveReady } from '../../src/cli/serve-main.ts';
+import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
+import { virtualTimeline } from '../helpers/virtual-timeline.ts';
 
 const setup: ServeSetup = (() => {
   const result = serveSetup(serveInputs());
@@ -150,6 +154,52 @@ describe('serveReady with its log', () => {
     );
     assert.ok((lines[0] ?? '').endsWith(` ${version}`), lines[0]);
     assert.match(lines[1] ?? '', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ foedrum serve: stopped$/);
+  });
+
+  describe('the lines of a batch served for real (#1970)', () => {
+    const f = serveFixture();
+    const brewed: BrewerRunner = {
+      start: () => ({
+        ended: Promise.resolve({
+          ending: {
+            kind: 'succeeded',
+            output: { status: 'done', summary: 'Brewed', assumptions: [] },
+          },
+        }),
+        stop: () => {},
+      }),
+      progress: () => undefined,
+    };
+
+    it("holds the recipe column of a batch's step line, as serve prints it", async () => {
+      const checkout = checkoutOf('recipe-column');
+      const { host, written } = hostOf(false);
+      const timeline = virtualTimeline(t0, 60_000);
+      await serveReady(
+        f.setup,
+        checkout,
+        undefined,
+        host,
+        (serving, shell) =>
+          runServe(
+            serving,
+            f.shell({
+              out: shell.out,
+              clock: timeline.clock,
+              wait: timeline.wait,
+              signal: timeline.controller.signal,
+              runner: () => brewed,
+            }),
+          ),
+        { clock, version: '1.2.3' },
+      );
+      const step = 'foedrum serve: #12  stout  brew #1 succeeded';
+      assert.ok(
+        logLines(checkout).includes(`2026-12-08T10:15:30Z ${step}`),
+        logLines(checkout).join('\n'),
+      );
+      assert.ok(written.includes(`${step}\n`), written.join(''));
+    });
   });
 
   it('still writes the lines serve printed when the run fails', async () => {

@@ -205,8 +205,9 @@ describe('runServe', () => {
       assert.equal(ran, 0);
       assert.ok(started(), f.lines.join('\n'));
       // Ordered and routed in one intake pass: the ordered label went on between them.
+      // The routing line names the batch, then its recipe, then what happened to it (#1970).
       assert.ok(
-        f.lines.includes('foedrum serve: routed batch 12-1 to the recipe stout'),
+        f.lines.some((line) => /^foedrum serve: #12 {2}stout {2}routed\b/.test(line)),
         f.lines.join('\n'),
       );
       assert.deepStrictEqual(seen[0], { result: { label: 'foedrum:ordered' } });
@@ -486,10 +487,18 @@ describe('runServe', () => {
       for (const line of [
         `ordered ${brewerySpelled}#12 as batch 12-1`,
         'ordered acme/web#7 as batch web-7',
-        'routed batch 12-1 to the recipe stout',
-        'routed batch web-7 to the recipe stout',
       ]) {
         assert.ok(f.lines.includes(`foedrum serve: ${line}`), `${line}\n${f.lines.join('\n')}`);
+      }
+      // Each routing line names its batch, padded to the widest, then its recipe (#1970).
+      for (const routing of [
+        /^foedrum serve: #12 +stout {2}routed\b/,
+        /^foedrum serve: (?:#\d+ \(web#7\)|web#7) +stout {2}routed\b/,
+      ]) {
+        assert.ok(
+          f.lines.some((line) => routing.test(line)),
+          `${routing}\n${f.lines.join('\n')}`,
+        );
       }
       assert.deepStrictEqual(
         f.plans.map(({ prompt }) => /Add a (--json flag|dark theme)/.exec(prompt)?.[0]).sort(),
