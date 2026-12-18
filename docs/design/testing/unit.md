@@ -38,7 +38,7 @@ A process started through an imported module fails the test instead ([ADR 0038](
 ## Which files the check runs
 
 `npm run check` runs only the test files the change reaches, without coverage ([ADR 0241](../../adr/0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md)).
-Those are the files whose relative imports lead to a file changed since the merge base with `origin/main`, untracked files included.
+Those are the files whose relative imports lead to a file changed since the merge base with `origin/main`, untracked files included, except an untracked character device, which is the sandbox's placeholder for a protected name the checkout lacks, never a change ([ADR 1957](../../adr/1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)).
 - A change to the package files, `tsconfig.json` or `scripts/` runs every test file.
 - A change to a file under `test/fixtures/` or to any other file that is not TypeScript outside `schemas/` runs the test files whose text names its path or its folder, and those that import such a file ([ADR 1819](../../adr/1819-a-changed-file-that-tests-read-by-path-reaches-only-the-test-files-that-name-it.md)).
 - A file that no test names runs none, and a path call that builds the path under a folder above the changed file at run time makes the change run every test file, saying why.

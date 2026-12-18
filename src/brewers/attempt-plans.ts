@@ -196,7 +196,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const houseYeastReads = createHouseYeastReads(cloneReads);
   const inputTexts = createInputTexts(options, { files, stateRoot });
   const { orderCommentsFor } = inputTexts;
-  const { inputsFor } = createInputsFor(options, {
+  const { inputsFor, testChangedFor } = createInputsFor(options, {
     platform,
     files,
     refreshMap,
@@ -308,6 +308,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               ].filter((input) => input !== undefined),
             };
       const commentsHeard = heardIn(inputs);
+      // The line the brewer is told to run is allowed to its shell: a resumed session holds it from
+      // its first attempt, which no input of this one carries.
+      const testChanged =
+        resumes === undefined
+          ? inputs.find(({ source }) => source.kind === 'test-changed')?.text
+          : ranIn === undefined
+            ? undefined
+            : await testChangedFor(batch, ranIn.madeBy, found, ranIn.worktree);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));
       const planned = planAttempt({
@@ -320,6 +328,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         sandbox: options.sandbox,
         settingsFile,
         sessionId: session.id,
+        ...(testChanged === undefined ? {} : { testChanged }),
         ...(resumes === undefined ? {} : { resumes }),
         ...(outDocFrom === undefined ? {} : { outDocFrom }),
         ...(laterRound === undefined ? {} : { laterRound }),

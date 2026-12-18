@@ -107,12 +107,15 @@ describe('runServe brews one step end to end', () => {
       github.requests.join('\n'),
     );
     assert.ok(reads.includes('GET /repos/Acme/Brewery/issues/12'), reads.join('\n'));
-    for (const line of [
-      'ordered Acme/Brewery#12 as batch 12-1',
-      'routed batch 12-1 to the recipe stout',
-    ]) {
-      assert.ok(f.lines.includes(`foedrum serve: ${line}`), `${line}\n${f.lines.join('\n')}`);
-    }
+    assert.ok(
+      f.lines.includes('foedrum serve: ordered Acme/Brewery#12 as batch 12-1'),
+      f.lines.join('\n'),
+    );
+    // The routing line names the batch, then its recipe, then what happened to it (#1970).
+    assert.ok(
+      f.lines.some((line) => /^foedrum serve: #12 {2}stout {2}routed\b/.test(line)),
+      f.lines.join('\n'),
+    );
     // The order's text reached the brewer in nonce tags, named as the issue's body.
     assert.equal(brewers.started.length, 1);
     assert.match(

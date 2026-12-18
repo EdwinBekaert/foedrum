@@ -11,9 +11,10 @@ import { type BoardNames, pullRequestsSaid } from './status-watch.ts';
 const TOTAL_UNITS = ['attempt', 'wall', 'turn', 'token', 'denied'];
 
 /**
- * The cells that lead `batch`'s line at `at`: its Brewery issue, the issue it brews, its pull
- * requests, then its batch total as `foedrum status` gives it short, each part an amount and its
- * unit in a column of its own; a cell it has nothing for is blank.
+ * The cells that lead `batch`'s line at `at`: its Brewery issue, the issue it brews, its recipe
+ * (`-` before one is chosen), its pull requests, then its batch total as `foedrum status` gives it
+ * short, each part an amount and its unit in a column of its own; any other cell it has nothing
+ * for is blank.
  */
 export const liveLead = (
   state: State,
@@ -30,6 +31,7 @@ export const liveLead = (
   return [
     number,
     issue === number ? '' : issue,
+    batch.recipe?.name ?? '-',
     pullRequestsSaid(state, batch, names).join('  '),
     ...TOTAL_UNITS.map((unit) => total.find((part) => part.unit.replace(/s$/, '') === unit) ?? ''),
   ];

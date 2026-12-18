@@ -56,14 +56,14 @@ describe('lastingLines of one batch', () => {
       denied: [],
     };
     assert.deepStrictEqual(between([eventBuilders['step.finished']({ ...brewed, receipt })]), [
-      '#12 brew #1 succeeded (1m 1s)',
+      '#12  stout  brew #1 succeeded (1m 1s)',
     ]);
   });
 
   it('says the tokens of a step that reports no time', () => {
     const usage = { inputTokens: 5, outputTokens: 6, cacheReadTokens: 0, cacheWriteTokens: 0 };
     assert.deepStrictEqual(between([eventBuilders['step.finished']({ ...brewed, usage })]), [
-      '#12 brew #1 succeeded (5 input, 6 output tokens)',
+      '#12  stout  brew #1 succeeded (5 input, 6 output tokens)',
     ]);
   });
 
@@ -77,7 +77,7 @@ describe('lastingLines of one batch', () => {
         ],
       },
     });
-    assert.deepStrictEqual(between([asking]), ['#12 brew #1 needs input']);
+    assert.deepStrictEqual(between([asking]), ['#12  stout  brew #1 needs input']);
   });
 
   it('keeps what a model wrote on the one line of its Stuck', () => {
@@ -106,7 +106,9 @@ describe('lastingLines of one batch', () => {
       [eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [web(7), web(8)] })],
       before,
     );
-    assert.deepStrictEqual(lastingLines(before, after), [`#12 opened pull request ${web(8)}`]);
+    assert.deepStrictEqual(lastingLines(before, after), [
+      `#12  stout  opened pull request ${web(8)}`,
+    ]);
   });
 
   describe('a batch sent back to brew a fix and put on tap again with its pull request', () => {
@@ -126,7 +128,7 @@ describe('lastingLines of one batch', () => {
       const brewing = fold([rewound], onTap);
       const again = fold([tappedAgain], brewing);
       assert.deepStrictEqual(lastingLines(first, onTap, announced).slice(-1), [
-        `#12 opened pull request ${web(7)}`,
+        `#12  stout  opened pull request ${web(7)}`,
       ]);
       assert.deepStrictEqual(lastingLines(onTap, brewing, announced), []);
       assert.deepStrictEqual(lastingLines(brewing, again, announced), []);
@@ -153,24 +155,26 @@ describe('lastingLines of one batch', () => {
       ],
       before,
     );
-    assert.deepStrictEqual(lastingLines(before, after), [`#12 pull request ${web(7)} was merged`]);
+    assert.deepStrictEqual(lastingLines(before, after), [
+      `#12  stout  pull request ${web(7)} was merged`,
+    ]);
   });
 });
 
 describe('cleanedLine of one batch', () => {
   it('names the pull requests of a batch that opened two', () => {
     const line = cleanedLine(cleaning(['removed worktree 12-1/brew/1']), tapped(web(7), web(8)));
-    assert.equal(line, '#12 opened pull request #7, #8; cleaned its 1 working copy');
+    assert.equal(line, '#12  stout  opened pull request #7, #8; cleaned its 1 working copy');
   });
 
   it('says a cleanup that removed no working copy without the opening of the pull request', () => {
     const line = cleanedLine(cleaning(['removed batch folder 12-1']), tapped(web(7)));
-    assert.equal(line, '#12 cleaned nothing');
+    assert.equal(line, '#12  stout  cleaned nothing');
   });
 
   it('says a branch it kept for another reason as the engine does, not as its last branch', () => {
     const other = 'kept branch foedrum/12-1/brew/1: checked out in /somewhere';
     const line = cleanedLine(cleaning(['removed worktree 12-1/brew/2'], [other]), tapped(web(7)));
-    assert.equal(line, `#12 opened pull request #7; cleaned its 1 working copy; ${other}`);
+    assert.equal(line, `#12  stout  opened pull request #7; cleaned its 1 working copy; ${other}`);
   });
 });
