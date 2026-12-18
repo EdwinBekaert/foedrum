@@ -133,7 +133,7 @@ describe('the default stocktake recipe (#1888)', () => {
     assert.equal(recipe.interactive('walk-through'), true);
     assert.equal(recipe.group('walk-through'), undefined);
     assert.equal(step.lens, undefined);
-    assert.equal(step.brewer.name, 'stocktake-walkthrough');
+    assert.equal(step.brewer.name, 'stocktaker-walkthrough');
     assert.match(step.interactive?.prompt ?? '', /\S/);
     assert.equal(step.brewer.output.schema, 'stocktake-plan');
     // It reads the code to explain a finding and changes none: the plan is its out doc.

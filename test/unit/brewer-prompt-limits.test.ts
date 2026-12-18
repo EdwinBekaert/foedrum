@@ -402,7 +402,7 @@ const brewers: Record<string, Expected> = {
   // The walk-through writes the Brewmaster's plan with a decision for each open finding. The schema
   // read here sets no cap on the decisions: the number of open findings it was given bounds them
   // (see docs/design/recipes/defaults.md), and a decision's reason is a plan line like the rest.
-  'stocktake-walkthrough': {
+  'stocktaker-walkthrough': {
     name: STOCKTAKE_PLAN,
     schema: StocktakePlanOutDoc,
     stated: [
