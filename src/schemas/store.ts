@@ -91,6 +91,14 @@ export const noCommitSha = (text: string, otherwise = `${text} is no full commit
     ? `${text} is a SHA-256 commit id: Foedrum supports SHA-1 repositories only`
     : otherwise;
 
+const SHORT_COMMIT = /^[0-9a-f]{12}$/;
+
+/**
+ * Whether `text` is the name of a commit in 12 lowercase hex characters, the form a stocktake's
+ * findings file gives, and nothing else: it may reach git only after this check.
+ */
+export const isShortCommit = (text: string): boolean => SHORT_COMMIT.test(text);
+
 export const CommitSha = z
   .string()
   .regex(

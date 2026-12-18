@@ -12,6 +12,7 @@ describe('the stocktake report action: a key `due` never gave (#1888)', () => {
       worktree: {
         open: async () => '/audits',
         write: async () => {},
+        read: async () => undefined,
         commit: async () => '8'.repeat(40),
       },
       push: fakeBranchPush(),

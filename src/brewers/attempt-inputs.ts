@@ -153,6 +153,18 @@ const planInput = (
   throw new Error(`the input "${name}" needs the batch's plan, which it has none of yet`);
 };
 
+/**
+ * What a rechecking stocktake's brewer reads of the last stocktake: its commit, its open
+ * findings as text, and, for a Stocktaker, the names of the files changed between that commit and
+ * `head`, the commit this stocktake reads.
+ */
+export interface RecheckInputs {
+  commit: string;
+  findings: string;
+  head: string;
+  changedFiles?: string;
+}
+
 /** The test line `foedrum.jsonc` gives an attempt's repository. */
 export interface TestLineInput {
   repo: string;
@@ -251,6 +263,7 @@ export function inputsOf(
   subOrderLines?: number,
   orders?: OrdersInput,
   openPullRequests?: OpenPullRequestsInput,
+  recheck?: RecheckInputs,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -270,6 +283,8 @@ export function inputsOf(
     (from === 'sub-order-lines' && subOrderLines === undefined) ||
     (from === 'orders' && orders === undefined) ||
     (from === 'open-pull-requests' && openPullRequests === undefined) ||
+    (from === 'earlier-findings' && recheck === undefined) ||
+    (from === 'changed-files' && recheck?.changedFiles === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -340,6 +355,18 @@ export function inputsOf(
       if (from === 'open-pull-requests' && openPullRequests !== undefined) {
         const source = { kind: 'open-pull-requests' } as const;
         return { name, source, read: { kind: 'text', text: openPullRequests.text } };
+      }
+      if (from === 'earlier-findings' && recheck !== undefined) {
+        const source = { kind: 'earlier-findings', commit: recheck.commit } as const;
+        return { name, source, read: { kind: 'text', text: recheck.findings } };
+      }
+      if (from === 'changed-files' && recheck?.changedFiles !== undefined) {
+        const source = {
+          kind: 'changed-files',
+          since: recheck.commit,
+          commit: recheck.head,
+        } as const;
+        return { name, source, read: { kind: 'text', text: recheck.changedFiles } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

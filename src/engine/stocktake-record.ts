@@ -6,18 +6,35 @@ import { type BatchEffectKey, CommitSha } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
+import type { ReportFinding } from './stocktake.ts';
 
 /** The recipe whose batches record it. */
 export const STOCKTAKE_RECIPE = 'stocktake';
 
+/** A finding as the findings file holds it and as the batch records it. */
+export const FiledFinding: z.ZodType<ReportFinding> = z.object({
+  lens: z.string().min(1),
+  file: z.string().min(1),
+  line: z.int().positive(),
+  severity: z.enum(['blocker', 'major', 'minor']),
+  what: z.string(),
+  example: z.string(),
+  confidence: z.number().min(0).max(1),
+  refuted: z.boolean(),
+  fixed: z.boolean(),
+  reason: z.string(),
+});
+
 /**
- * The repository the batch's order names, the commit every step reads, and the lenses it runs. A
- * lens step's id is its lens's name.
+ * The repository the batch's order names, the commit every step reads, and the lenses it runs, and
+ * the last stocktake of the repository it rechecks: its commit in full and the findings
+ * still open, or null when there was none. A lens step's id is its lens's name.
  */
 export const StocktakeRecorded = z.strictObject({
   repo: z.string().min(1),
   commit: CommitSha,
   lenses: z.array(z.string().min(1)).min(1),
+  earlier: z.strictObject({ commit: CommitSha, findings: z.array(FiledFinding) }).nullable(),
 });
 export type StocktakeRecorded = z.infer<typeof StocktakeRecorded>;
 
@@ -38,6 +55,20 @@ export const recordedStocktake = (state: State, batchId: string): StocktakeRecor
   );
   return read.success ? read.data : undefined;
 };
+
+/**
+ * The earlier stocktake the batch recorded at its first attempt: the commit of the last
+ * stocktake of the repository, in full as the repository's clone resolved it, and the findings that
+ * were still open. `undefined` when there was none to recheck, or the batch is of another recipe.
+ */
+export interface EarlierRecorded {
+  commit: string;
+  findings: ReportFinding[];
+}
+
+/** What the batch recorded of the earlier stocktake, read as `recordedStocktake` reads the rest. */
+export const earlierRecorded = (state: State, batchId: string): EarlierRecorded | undefined =>
+  recordedStocktake(state, batchId)?.earlier ?? undefined;
 
 /** The id of the step that runs `lens`. */
 export const stepOfLens = (lens: string): string => lens.replace(/^diff\//, '');

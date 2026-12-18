@@ -43,7 +43,7 @@ const succeeded = (stepId: string, findings: Finding[]) =>
 const recorded = (lenses: string[]): Event =>
   eventBuilders['effect.applied']({
     key: effectKey.encode(recordedKey(batchId)),
-    result: { repo: 'acme/web', commit, lenses },
+    result: { repo: 'acme/web', commit, lenses, earlier: null },
   });
 
 const stateOf = (events: Event[]) =>

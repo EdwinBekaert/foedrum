@@ -151,7 +151,7 @@ describe('a stocktake batch on the driver (#1888)', () => {
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
       reads: () => true,
-      stocktake: { orderText: async () => body },
+      stocktake: { orderText: async () => body, earlierText: async () => undefined },
       worktrees: [
         { repo: 'acme/app', base: 'origin/main', manager: app },
         { repo: 'acme/web', base: 'origin/main', manager: web },

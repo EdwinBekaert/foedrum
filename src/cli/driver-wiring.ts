@@ -18,6 +18,7 @@ import { claimed as survivorClaims } from '../checks/survivor-claims.ts';
 import { addedUnmeasured, sensitivePathsOf, startRefusal, testMaps } from '../checks/test-map.ts';
 import { guardTests } from '../checks/tests-guard.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
+import { oneCallerAt } from '../engine/audits-worktree.ts';
 import { baseConflictEffects } from '../engine/base-check.ts';
 import type { BrewerRunner, RunningAttempt } from '../engine/brewer-runner.ts';
 import { breweryCloseEffects } from '../engine/brewery-closes.ts';
@@ -66,7 +67,7 @@ import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
-import { stocktakePlan } from '../engine/stocktake.ts';
+import { AUDITS_BRANCH, findingsPathOf, stocktakePlan } from '../engine/stocktake.ts';
 import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import {
@@ -560,8 +561,17 @@ export const wireDriver = async (
         });
   // The writeReport action: the comment always, and the findings file where the shell has the
   // Brewery's clone to commit it in.
+  // The stocktake's read of the last findings file and its report's commit share the audits
+  // branch's worktree, which every open builds again.
+  const audits =
+    learning === undefined
+      ? undefined
+      : {
+          ...learning.brewery,
+          worktree: oneCallerAt(learning.brewery.worktree, AUDITS_BRANCH),
+        };
   const stocktakeAction = stocktakeActions({
-    audits: learning?.brewery,
+    audits,
     marks,
     brewery: setup.brewery,
     isCommit: () => false,
@@ -876,6 +886,14 @@ export const wireDriver = async (
     // What reads the order of a stocktake batch: the body of its Brewery issue.
     stocktake: {
       orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
+      // The last stocktake's findings file, on the audits branch as the remote holds it now.
+      earlierText: async (repo) => {
+        if (audits === undefined) return undefined;
+        // Named before the open: a throw between open and read would keep the branch held.
+        const file = findingsPathOf(repo);
+        const path = await audits.worktree.open(AUDITS_BRANCH);
+        return audits.worktree.read(path, file);
+      },
     },
     actions: withStocktake(
       setup.recipes,

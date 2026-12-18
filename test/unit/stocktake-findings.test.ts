@@ -39,10 +39,11 @@ describe('answeredFindings (#1888)', () => {
       ],
       [answer(a, false, 'REASON-a'), answer(b, true, 'REASON-b'), answer(c, false, 'REASON-c')],
     );
+    // A finding the Stocktakers just made is not fixed: only a recheck of an earlier one is.
     assert.deepEqual(found, [
-      { ...a, lens: 'diff/correctness', refuted: false, reason: 'REASON-a' },
-      { ...b, lens: 'diff/correctness', refuted: true, reason: 'REASON-b' },
-      { ...c, lens: 'diff/security', refuted: false, reason: 'REASON-c' },
+      { ...a, lens: 'diff/correctness', refuted: false, fixed: false, reason: 'REASON-a' },
+      { ...b, lens: 'diff/correctness', refuted: true, fixed: false, reason: 'REASON-b' },
+      { ...c, lens: 'diff/security', refuted: false, fixed: false, reason: 'REASON-c' },
     ]);
   });
 

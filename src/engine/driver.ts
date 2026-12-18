@@ -95,7 +95,7 @@ import {
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
-import { readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
+import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
 import {
   recordedKey,
   recordedStocktake,
@@ -150,7 +150,12 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
-    Partial<Pick<AttemptWorktrees, 'fetch' | 'recreate' | 'checkout' | 'fromCommit' | 'baseTip'>>;
+    Partial<
+      Pick<
+        AttemptWorktrees,
+        'fetch' | 'recreate' | 'checkout' | 'fromCommit' | 'baseTip' | 'resolveCommit'
+      >
+    >;
   /**
    * How an attempt of a step that merges the base merges it before it runs; without it, nothing
    * is merged.
@@ -1404,8 +1409,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * What a stocktake batch's first attempt records: the repository its order names, the
-   * tip of that repository's base and the lenses it runs, so every attempt reads one commit; or
-   * the one line that stops the batch. Never reads the order again once recorded.
+   * tip of that repository's base, the lenses it runs and the last stocktake of the repository to
+   * recheck, so every attempt reads one commit and rechecks the same findings; or the
+   * one line that stops the batch. Never reads the order or the last stocktake again once recorded.
    */
   const stockOf = async (
     ref: AttemptRef,
@@ -1418,18 +1424,22 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       worktrees.map(({ repo }) => repo),
     );
     if (order.kind === 'refused') return { reason: order.reason };
+    const own = worktrees.filter(({ repo }) => repo === order.repo);
     const tips = await Promise.all(
-      worktrees
-        .filter(({ repo }) => repo === order.repo)
-        .map(async ({ manager, base }) => {
-          await manager.fetch?.();
-          return manager.baseTip?.(base);
-        }),
+      own.map(async ({ manager, base }) => {
+        await manager.fetch?.();
+        return manager.baseTip?.(base);
+      }),
+    );
+    // After the fetch, so the clone holds the commit the last stocktake read.
+    const earlier = await earlierStocktake(source, order.repo, async (prefix) =>
+      own[0]?.manager.resolveCommit?.(prefix),
     );
     const stock = StocktakeRecorded.parse({
       repo: order.repo,
       commit: tips[0],
       lenses: order.lenses,
+      earlier,
     });
     ledger.record(recordedKey(ref.batchId), stock);
     return stock;

@@ -11,7 +11,7 @@ import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
 import type { RepositorySource } from '../schemas/brewery-config.ts';
-import { isCommitSha, noCommitSha } from '../schemas/store.ts';
+import { isCommitSha, isShortCommit, noCommitSha } from '../schemas/store.ts';
 import {
   type Action,
   type AttemptRef,
@@ -117,6 +117,12 @@ export interface AttemptWorktrees {
    * second time. Throws when `base` is no commit of the clone.
    */
   baseTip?(base: string): Promise<string>;
+  /**
+   * The full sha of the commit that the 12 hexadecimal characters `prefix` name in the clone, read
+   * after the fetch of `create`; `undefined` when the clone holds no such commit or more than one.
+   * Throws for a `prefix` that is not 12 hexadecimal characters, so nothing else reaches git.
+   */
+  resolveCommit?(prefix: string): Promise<string | undefined>;
   /**
    * Fetches the clone's remote, one fetch at a time with `create`'s: a plan's check reads a base
    * the clone has no ref of yet. Throws when the fetch fails.
@@ -512,6 +518,18 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },
     baseTip: baseCommit,
+    async resolveCommit(prefix) {
+      // The name comes from a branch others may write to: nothing but 12 hex characters is a revision.
+      if (!isShortCommit(prefix)) {
+        throw new Error(
+          `The commit name ${JSON.stringify(prefix)} is not 12 hexadecimal characters`,
+        );
+      }
+      // git reads a name that is also a tag or a branch of the clone as that ref, so the answer must
+      // be a commit that starts with the name.
+      const full = await commitOf(prefix);
+      return full?.startsWith(prefix) === true ? full : undefined;
+    },
     async tip(ref) {
       const branch = attemptBranch(ref);
       const tip = await commitOf(`refs/heads/${branch}`);

@@ -105,6 +105,7 @@ const world = (found: Record<string, ScanFinding[]> = {}, exits: Record<string, 
             }
             log.push(`write ${repo}`);
           },
+          read: async (path, file) => trees.get(path)?.get(file),
           commit: async (path, message) => {
             const tree = trees.get(path) ?? assert.fail(`no worktree at ${path}`);
             const branch = branchAt.get(path) ?? assert.fail(`no branch at ${path}`);
