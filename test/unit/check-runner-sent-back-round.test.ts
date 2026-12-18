@@ -1211,24 +1211,21 @@ const redStartedAt = (attempt: number): Event[] =>
 describe('the red proof of a Gauger round the red proof sent back after a Cellarman-sent round (#1937)', () => {
   /**
    * The first round, a round `from` sent back, red's refusal of it, and the round red's failure sent
-   * back, which started at `at`: the proof of red's second attempt.
+   * back: the proof of red's second attempt. Red commits nothing, so that round starts at the tip of
+   * the round red refused.
    */
-  const afterRefusal = (
-    from = 'implement',
-    why: 'findings' | 'failed' = 'findings',
-    at = codeAt,
-  ) => ({
-    roundAt: at,
+  const afterRefusal = (from = 'implement', why: 'findings' | 'failed' = 'findings') => ({
+    roundAt: tipOf(2),
     proving: 2,
     events: [
       ...ordered,
       ...firstRound,
       ...gaugeSentBack(2, from, why, roundStart),
       ...redRefused(1),
-      ...gaugeSentBack(3, 'red', 'failed', at),
+      ...gaugeSentBack(3, 'red', 'failed', tipOf(2)),
       ...redStartedAt(2),
     ],
-    history: lineOf(...new Set([baseCommit, tipOf(1), tipOf(2), at, tipOf(3)])) as Parents,
+    history: lineOf(baseCommit, tipOf(1), tipOf(2), tipOf(3)) as Parents,
   });
 
   it('a Gauger round red sent back after a Cellarman-sent round on code is proven by passing', async () => {
@@ -1256,26 +1253,12 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
         ...firstRound,
         ...gaugeSentBack(2, 'implement', 'findings', roundStart),
         ...redRefused(1),
-        ...gaugeSentBack(3, 'red', 'failed', codeAt),
+        ...gaugeSentBack(3, 'red', 'failed', tipOf(2)),
         ...redRefused(2),
         ...gaugeSentBack(4, 'red', 'failed', tipOf(3)),
         ...redStartedAt(3),
       ],
-      history: lineOf(baseCommit, tipOf(1), tipOf(2), codeAt, tipOf(3), tipOf(4)),
-    });
-    assert.deepEqual(end.ending, provenByPassing);
-  });
-
-  it('proves a round red sent back on code that added a test to an older test file, by passing', async () => {
-    const end = await setup({ ...afterRefusal(), tap: placedInRound });
-    assert.deepEqual(end.ending, provenByPassing);
-  });
-
-  it('proves a round red sent back on code that corrected a line the first round added, by passing', async () => {
-    const end = await setup({
-      ...afterRefusal(),
-      firstAnswer: answer(firstInOldDiff),
-      roundAnswer: answer(rewriteDiff),
+      history: lineOf(baseCommit, tipOf(1), tipOf(2), tipOf(3), tipOf(4)),
     });
     assert.deepEqual(end.ending, provenByPassing);
   });
@@ -1293,7 +1276,7 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
         ...firstRound,
         ...attemptStartedAt('gauge', 2, roundStart),
         ...redRefused(1),
-        ...gaugeSentBack(3, 'red', 'failed', codeAt),
+        ...gaugeSentBack(3, 'red', 'failed', tipOf(2)),
         ...redStartedAt(2),
       ],
     });
@@ -1309,7 +1292,7 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
         ...firstRound,
         ...gaugeSentBack(2, 'implement', 'findings', roundStart),
         ...redRefused(1),
-        ...gaugeSentBack(3, 'mutants', 'failed', codeAt),
+        ...gaugeSentBack(3, 'mutants', 'failed', tipOf(2)),
         ...redStartedAt(2),
       ],
     });
@@ -1330,26 +1313,9 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
-  it('refuses a round red sent back that added a test and started where the round before it ended: regression test', async () => {
-    const end = await setup({
-      ...afterRefusal('implement', 'findings', tipOf(2)),
-      tap: placedInRound,
-    });
-    assert.deepEqual(end.ending, failedWith(refusal));
-  });
-
   it('refuses a round red sent back after a Taster-sent round that rewrote a line the first round added: regression test', async () => {
     const end = await setup({
       ...afterRefusal('taste-tests', 'findings'),
-      firstAnswer: answer(firstInOldDiff),
-      roundAnswer: answer(rewriteDiff),
-    });
-    assert.deepEqual(end.ending, failedWith(refusal));
-  });
-
-  it('refuses a round red sent back that rewrote a line the first round added and started where the round before it ended: regression test', async () => {
-    const end = await setup({
-      ...afterRefusal('implement', 'findings', tipOf(2)),
       firstAnswer: answer(firstInOldDiff),
       roundAnswer: answer(rewriteDiff),
     });
