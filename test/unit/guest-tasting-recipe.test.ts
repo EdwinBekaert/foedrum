@@ -45,7 +45,7 @@ describe('the default recipe guest-tasting (ADR 1208b)', () => {
     );
   });
 
-  it('is a recipe of type brew with test-first off: no Gauger, no red proof, no survey of the stranger\'s tests', () => {
+  it("is a recipe of type brew with test-first off: no Gauger, no red proof, no survey of the stranger's tests", () => {
     const result = loaded();
     assert.equal(guest().type, 'brew');
     assert.ok(!result.testFirst.includes(NAME), result.testFirst.join(', '));

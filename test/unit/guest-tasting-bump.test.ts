@@ -119,7 +119,10 @@ describe('skipsTasters, the Dependabot skip of the guest-tasting recipe', () => 
     });
 
     it('keeps the Tasters when it changes a script a setup or a check runs', () => {
-      assert.equal(skipsTasters(bump({ files: ['package.json', 'scripts/postinstall.js'] })), false);
+      assert.equal(
+        skipsTasters(bump({ files: ['package.json', 'scripts/postinstall.js'] })),
+        false,
+      );
     });
 
     it('keeps the Tasters when GitHub lists no file, since nothing then proves what changed', () => {
