@@ -10,7 +10,7 @@ import { basename, dirname, join, posix, resolve } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { messageOf } from './errors.ts';
 import { resolveExecutable } from './executables.ts';
-import { pathInside, samePath } from './paths.ts';
+import { samePath } from './paths.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from './processes.ts';
 import { realPath as realPathOf } from './real-path.ts';
 import { removeTree } from './remove.ts';
