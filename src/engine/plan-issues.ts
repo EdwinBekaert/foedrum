@@ -71,7 +71,7 @@ const adrIdOf = (batch: Batch, place: number): string | undefined =>
     : undefined;
 
 /** A person's entry waits for the Brewery issue `number`, in the way its `kind` says. */
-export interface Wait {
+interface Wait {
   number: number;
   kind: PlannedSubOrder['dependencies'][number]['kind'];
 }
