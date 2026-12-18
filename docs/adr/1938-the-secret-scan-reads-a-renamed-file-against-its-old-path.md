@@ -18,4 +18,5 @@ The Gauger wrote the value another way to get past the scan, the final taste ask
 ## Consequences
 - A rename that keeps a value the base had no longer fails the attempt, and the Gauger need not rewrite the value.
 - The rule leans on the rename's old path being in the base or in an earlier commit of the range, which the scan has read.
+- An existing Brewery has nothing to do: the scan's flags are the engine's own, not a setting of a Brewery or a repository.
 - Code: `DIFF` in `src/workspace/branch-push-git.ts`, `scanPatches` in `src/formats/commit-scan.ts`.

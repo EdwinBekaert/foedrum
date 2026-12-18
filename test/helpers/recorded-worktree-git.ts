@@ -76,7 +76,7 @@ export const gitOnRecording = (name: string, folder: string) => {
   const unanswered: string[][] = [];
   // The scan's patches in the recordings hold no rename, so git prints them the same with rename
   // detection on or off: such a call matches whichever rename option it, or the recording, was made
-  // with (Brewery #401). Every other call matches by all its arguments.
+  // with. Every other call matches by all its arguments.
   const key = (each: readonly string[]): string =>
     (each.includes('--patch') ? withoutRenameOption(each) : each).join('\0');
   const git: Git = async (cwd, args, options) => {
