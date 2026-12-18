@@ -642,7 +642,7 @@ const marksOf = (text: string): { what: string; text: string }[] => {
 const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
   const replaces = `${own.path} replaces ${replaced.path}`;
   // A copy doctor could not read is compared with nothing: its problem line says why.
-  if (!('text' in own)) return `${replaces}`;
+  if (!('text' in own)) return replaces;
   const marks = 'text' in replaced ? marksOf(replaced.text) : [];
   // A heading is kept only by a heading, and a marked line only by a marked line.
   const key = (mark: { what: string; text: string }) => `${mark.what}: ${normal(mark.text)}`;
@@ -654,7 +654,7 @@ const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
         .map(({ what, text }) => `${what} "${text.trim()}"`),
     ),
   ];
-  if (marks.length === 0) return `${replaces}`;
+  if (marks.length === 0) return replaces;
   return dropped.length === 0
     ? `${replaces} and keeps every heading and marked line of it`
     : `${replaces} and drops: ${dropped.join(', ')}`;
