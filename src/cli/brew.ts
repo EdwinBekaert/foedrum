@@ -32,6 +32,7 @@ import {
 import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
+import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -423,6 +424,17 @@ export const runBrew = async (
       if (decision.kind === 'refused') return refuse(decision.reason);
       say(
         `${saidAs(log.state(), foldedBatch(log.state(), request.lauter))} goes to a session on its plan`,
+      );
+    }
+    // A label on a claimed pull request's Brewery issue is copied from a pull request someone else
+    // opened, so brew routes none of them: serve does, to the recipe that reviews it.
+    if (
+      request.mash !== true &&
+      latest?.claimedPullRequest !== undefined &&
+      latest.lane.kind === 'ordered'
+    ) {
+      return refuse(
+        `${named} is a claimed pull request, which only ${PULL_REQUEST_RECIPE} may brew; serve routes it there, or choose it with foedrum recipe ${called(log.state())} ${PULL_REQUEST_RECIPE} "<reason>"`,
       );
     }
     // An issue with no batch, or an Ordered one, is routed by its one recipe label, or with none to

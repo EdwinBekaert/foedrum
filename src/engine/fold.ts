@@ -21,6 +21,7 @@ import type {
   OpenFinding,
   OrderRef,
   PlanOrigin,
+  PullRequestOrigin,
   RankPlace,
   Receipt,
   RecordedFindings,
@@ -719,6 +720,8 @@ export interface Batch {
   orderedAt?: string;
   /** The title its claimed target issue had when the intake claimed it; absent otherwise. */
   claimedTitle?: string;
+  /** The pull request it claimed with `foedrum pr`, as it stood then; absent otherwise. */
+  claimedPullRequest?: PullRequestOrigin;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
@@ -1279,7 +1282,8 @@ const withoutIdleNote = (state: State, event: Event): State => {
 function apply(state: State, event: Event): State {
   switch (event.type) {
     case 'batch.ordered': {
-      const { batchId, order, parentBatchId, plan, routeBy, at, by, title } = event;
+      const { batchId, order, parentBatchId, plan, routeBy, at, by, title, claimedPullRequest } =
+        event;
       if (state.batches.has(batchId)) throw reject(`batch ${batchId} was already ordered`);
       if (parentBatchId !== undefined) batchOf(state, parentBatchId);
       const { repo } = order;
@@ -1297,6 +1301,7 @@ function apply(state: State, event: Event): State {
         ...offOf(state, plan),
         ...(at === undefined ? {} : { orderedAt: at }),
         ...(title === undefined ? {} : { claimedTitle: title }),
+        ...(claimedPullRequest === undefined ? {} : { claimedPullRequest }),
         ...(by === undefined ? {} : { orderedBy: by }),
         lane: { kind: 'ordered', routeBy },
         steps: new Map(),
