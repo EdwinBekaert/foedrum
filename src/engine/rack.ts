@@ -116,9 +116,9 @@ const lastDeadline = (batch: Batch): number =>
 
 /**
  * The batches that go together, in the state's order: every batch of an issue, a split order
- * with its sub-orders', and a batch with the batches of the evaluation issue it handed over. Only a group whose batches are all finished is listed, and only once its
- * newest attempt's deadline is `TASTING_DAYS` days old, so the tasting suggestions read that many
- * days of attempts.
+ * with its sub-orders', and a batch with the batches of the evaluation issue it handed over. Only a
+ * group whose batches are all finished is listed, and only once its newest attempt's deadline is
+ * `TASTING_DAYS` days old, so the tasting suggestions read that many days of attempts.
  */
 export const finishedGroups = (state: State, now: Date): Batch[][] => {
   const root = new Map<string, string>();
