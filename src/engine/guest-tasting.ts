@@ -2,6 +2,7 @@
 // same-repository Dependabot bump, the only pull request whose Tasters are skipped. The facts are
 // GitHub's, never the pull request's title or body: whoever opens a pull request writes those.
 
+import { fileName } from '../formats/manifest-reader.ts';
 import type { Batch } from './fold.ts';
 
 /** One commit of the pull request, as GitHub names its author and committer and says it signed it. */
@@ -57,7 +58,7 @@ export function skipsTasters(facts: BumpFacts): boolean {
         author === DEPENDABOT && committer === WEB_FLOW && verified,
     ) &&
     facts.files.length > 0 &&
-    facts.files.every((file) => MANIFESTS.has(file.slice(file.lastIndexOf('/') + 1)))
+    facts.files.every((file) => MANIFESTS.has(fileName(file)))
   );
 }
 
