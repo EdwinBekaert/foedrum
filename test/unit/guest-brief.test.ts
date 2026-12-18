@@ -542,6 +542,18 @@ describe('the brief of a guest tasting: what it holds', () => {
     assert.ok(!body.includes('the check "build" failed'), body);
   });
 
+  it('lists a failed check before a passed one and a passed one before a skipped one, whatever order they ran in', async () => {
+    // The readings ran as passed, failed, skipped: only a sort puts the failed one first.
+    const body = await briefOf();
+    const line = body.split('\n').find((each) => each.startsWith('- `checks`:')) ?? '';
+    const failed = line.indexOf('the check "test" failed with exit code 1');
+    const passed = line.indexOf('the check "build" (npm run build) passed');
+    const skipped = line.indexOf('the check "format" was skipped');
+    assert.ok(failed >= 0 && passed >= 0 && skipped >= 0, line);
+    assert.ok(failed < passed, line);
+    assert.ok(passed < skipped, line);
+  });
+
   it('links the Lab tech’s proof once the proof branch is known, each claim seen or not seen', async () => {
     const body = await briefOf(undefined, { proofUrl });
     assert.ok(body.includes(`${proofUrl}/${batchId}/verify/shots/1-after.png`), body);
