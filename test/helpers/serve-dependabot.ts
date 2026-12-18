@@ -1,4 +1,4 @@
-// What the tests of serve's own order of a Dependabot bump share (ADR 1880): serve's whole loop over
+// What the tests of serve's own order of a Dependabot bump share: serve's whole loop over
 // an in-memory store, fake worktrees and a fake GitHub that lists, reads and labels pull requests,
 // and the reads of what a pass did. `dependabotServe` is called in the describe of a test file,
 // after `serveFixture`, whose hooks it uses. No process starts and no network is reached.

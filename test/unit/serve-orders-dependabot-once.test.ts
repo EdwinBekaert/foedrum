@@ -1,4 +1,4 @@
-// Serve orders a head of a pull request once (ADR 1880): a head any batch of that pull request
+// Serve orders a head of a pull request once: a head any batch of that pull request
 // recorded is never ordered again by serve, in whatever lane the batch is, and a claim another
 // Brewery holds is left alone. A read of the bump facts that fails orders nothing, is reported once
 // and is tried again by the next pass. Serve's whole loop over an in-memory store, fake worktrees

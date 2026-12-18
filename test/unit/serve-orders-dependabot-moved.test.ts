@@ -1,4 +1,4 @@
-// A head that moved (ADR 1880, amending 1208a): when the batch serve ordered stops at head_moved
+// A head that moved: when the batch serve ordered stops at head_moved
 // and the new head is still a proven bump, serve cancels it, signed foedrum, and orders the new
 // head as `<alias>-<n>-<k>`; when it is no proven bump the batch stays stuck for a person, as a
 // batch a person ordered with `foedrum pr` does. A batch stopped at its brief is a person's to
@@ -28,7 +28,8 @@ describe('serve and a Dependabot bump whose head moved', () => {
       each: () => {
         if (d.batchOf('web-7') !== undefined) pull.sha = MOVED;
       },
-      until: () => d.batchOf('web-7-2')?.claimedPullRequest !== undefined,
+      // The route of web-7-2 comes a tick after its order: web-7's Brewery issue was closed by the cancel.
+      until: () => d.batchOf('web-7-2')?.recipe !== undefined,
     });
     assert.deepStrictEqual(d.idsOf(7), ['web-7', 'web-7-2']);
     assert.equal(d.batchOf('web-7')?.lane.kind, 'cancelled');

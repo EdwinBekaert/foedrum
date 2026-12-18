@@ -1,4 +1,4 @@
-// `foedrum serve` orders by itself a Dependabot bump GitHub proves (ADR 1880): each intake pass
+// `foedrum serve` orders by itself a Dependabot bump GitHub proves: each intake pass
 // lists the open pull requests of a repository with an intake, reads the bump facts of the ones
 // Dependabot opened at a head no batch recorded, and orders the proven ones as `foedrum pr` does,
 // at the head it read, to the brief that waits for a person. A repository may turn it off with

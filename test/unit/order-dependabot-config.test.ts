@@ -1,4 +1,4 @@
-// `orderDependabot` (ADR 1880): an optional boolean in a repository's entry of foedrum.jsonc, beside
+// `orderDependabot`: an optional boolean in a repository's entry of foedrum.jsonc, beside
 // `sensitivePaths`, whose description says it is true unless the entry says otherwise. Pure: it
 // parses plain data and the JSON Schema the config writes, no process starts.
 

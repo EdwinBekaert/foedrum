@@ -1,4 +1,4 @@
-// Serve orders only a pull request `skipsTasters` proves (ADR 1880): opened by Dependabot, its head
+// Serve orders only a pull request `skipsTasters` proves: opened by Dependabot, its head
 // branch in the repository itself, every commit authored by Dependabot, committed by web-flow and
 // verified, every file a manifest or lock file. Anything else, a person's pull request too, is
 // never ordered by serve, and a pull request a person did not open reads no more than it must.
