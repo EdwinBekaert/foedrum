@@ -785,6 +785,8 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
   const blockedAt = '7'.repeat(40);
   /** Where the Gauger's round 2 left its commits, and a rewind to the Cellarman put the batch. */
   const putAt = '6'.repeat(40);
+  /** The tip of the Gauger's round 3, which a rewind to the gauge step at `putAt` scheduled. */
+  const roundThreeTip = '5'.repeat(40);
   const after: AttemptRef = { ...ref, attempt: 2 };
   const afterBranch = 'refs/heads/foedrum/12-1/implement/2';
   const attemptOf = (stepId: string, attempt: number, commit: string) => ({
@@ -817,7 +819,7 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
    * B, the Gauger's round 2 from B that ended as `roundTwo` says, a rewind to the Cellarman that
    * put the batch at `put`, and the Cellarman's attempt 2 from there.
    */
-  const rewoundPast = (roundTwo: { outcome: StepOutcome; tip?: string }, put = putAt): Event[] => [
+  const beforeRewind = (roundTwo: { outcome: StepOutcome; tip?: string }): Event[] => [
     ...ordered,
     ...gauged,
     eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
@@ -853,6 +855,9 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
       attempt: 2,
       ...roundTwo,
     }),
+  ];
+  const rewoundPast = (roundTwo: { outcome: StepOutcome; tip?: string }, put = putAt): Event[] => [
+    ...beforeRewind(roundTwo),
     eventBuilders['batch.rewound']({
       batchId: '12-1',
       toStepId: 'implement',
@@ -863,6 +868,42 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
     eventBuilders['step.scheduled']({ ...after, deadlineAt }),
     eventBuilders['step.started']({ at, ...after, worktree: attemptOf('implement', 2, put) }),
   ];
+  /**
+   * The same rounds, then a rewind to the gauge step at C (`putAt`): round 3 of the Gauger from
+   * there, which succeeded with the tip `roundThreeTip`, and the Cellarman's attempt 2 from it.
+   */
+  const rewoundToGauge = (roundTwo: { outcome: StepOutcome; tip?: string }): Event[] => [
+    ...beforeRewind(roundTwo),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'gauge',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': putAt },
+    }),
+    eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 3, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 3,
+      worktree: attemptOf('gauge', 3, putAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 3,
+      outcome: { kind: 'succeeded', output: null },
+      tip: roundThreeTip,
+    }),
+    eventBuilders['step.scheduled']({ ...after, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      ...after,
+      worktree: attemptOf('implement', 2, roundThreeTip),
+    }),
+  ];
 
   /**
    * A git whose one test file holds, at each commit of the line, the lines the Gauger left there:
@@ -871,12 +912,13 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
    * the Gauger's commits in any ranges. The Cellarman's attempt 2 left `atTip` in the file.
    */
   const gitOfLine = (atTip: readonly string[]) => {
-    const line = [gaugeStart, gaugeTip, blockedAt, putAt, afterBranch];
+    const line = [gaugeStart, gaugeTip, blockedAt, putAt, roundThreeTip, afterBranch];
     const held: Record<string, readonly string[]> = {
       [gaugeStart]: [],
       [gaugeTip]: ['x:1'],
       [blockedAt]: ['x:1'],
       [putAt]: ['x:2'],
+      [roundThreeTip]: ['x:2'],
       [afterBranch]: atTip,
     };
     const blobOf = (commit: string) => line.indexOf(commit).toString(16).padStart(40, '0');
@@ -953,6 +995,25 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
     const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
     assert.equal(end.ending.kind, 'succeeded');
     assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("keeps the Gauger's lines as they stand where a rewind to the gauge step put the batch, past a blocked gauge round that recorded no tip, once the next round of the Gauger succeeded", async () => {
+    const { git, calls } = gitOfLine(['x:2']);
+    const { runner } = setup({ events: rewoundToGauge(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("refuses a line of the Gauger's that a rewind to the gauge step past a round with no tip put in the file, when the attempt then removes it", async () => {
+    const { git } = gitOfLine(['x:1']);
+    const { runner } = setup({ events: rewoundToGauge(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${testFile}: x:2`,
+    });
   });
 
   it("refuses a line of the Gauger's that a rewind past a round with no tip put in the file, when the attempt then removes it", async () => {
