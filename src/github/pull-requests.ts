@@ -175,6 +175,7 @@ export const githubBumpReads =
       commits: commits.map((item) => {
         const commit = checked(GitHubPullCommit, item, `a commit of ${what}`);
         return {
+          author: commit.author?.login ?? '',
           committer: commit.committer?.login ?? '',
           verified: commit.commit.verification.verified,
         };

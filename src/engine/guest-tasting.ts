@@ -4,8 +4,10 @@
 
 import type { Batch } from './fold.ts';
 
-/** One commit of the pull request, as GitHub names its committer and says it signed it. */
+/** One commit of the pull request, as GitHub names its author and committer and says it signed it. */
 export interface BumpCommit {
+  /** The login GitHub gives the commit's author. */
+  author: string;
   /** The login GitHub gives the commit's committer. */
   committer: string;
   /** Whether GitHub verified the commit's signature. */
@@ -28,6 +30,9 @@ export interface BumpFacts {
 
 const DEPENDABOT = 'dependabot[bot]';
 
+// GitHub gives its own web-flow account as committer of the commits it makes for Dependabot.
+const WEB_FLOW = 'web-flow';
+
 /** The files of a dependency bump: a manifest and its lock file, in the root or in a folder. */
 const MANIFESTS: ReadonlySet<string> = new Set([
   'package.json',
@@ -47,7 +52,10 @@ export function skipsTasters(facts: BumpFacts): boolean {
     // GitHub names a repository in any case.
     facts.headRepo.toLowerCase() === facts.baseRepo.toLowerCase() &&
     facts.commits.length > 0 &&
-    facts.commits.every(({ committer, verified }) => committer === DEPENDABOT && verified) &&
+    facts.commits.every(
+      ({ author, committer, verified }) =>
+        author === DEPENDABOT && committer === WEB_FLOW && verified,
+    ) &&
     facts.files.length > 0 &&
     facts.files.every((file) => MANIFESTS.has(file.slice(file.lastIndexOf('/') + 1)))
   );

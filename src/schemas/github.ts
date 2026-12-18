@@ -152,10 +152,11 @@ export const GitHubBumpPullRequest = z.object({
 });
 
 /**
- * One item of `GET /repos/{owner}/{repo}/pulls/{n}/commits`: its committer, null when GitHub links
- * the commit to no account, and whether GitHub verified its signature.
+ * One item of `GET /repos/{owner}/{repo}/pulls/{n}/commits`: its author and its committer, each
+ * null when GitHub links the commit to no account, and whether GitHub verified its signature.
  */
 export const GitHubPullCommit = z.object({
+  author: Account.nullable(),
   committer: Account.nullable(),
   commit: z.object({ verification: z.object({ verified: z.boolean() }) }),
 });
