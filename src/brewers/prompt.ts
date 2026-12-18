@@ -64,6 +64,8 @@ export type InputSource =
   | { kind: 'earlier-findings'; commit: string }
   /** The files that changed between the last stocktake's commit and the one this stocktake reads. */
   | { kind: 'changed-files'; since: string; commit: string }
+  /** The findings this stocktake left open, worst first and numbered, for its walk-through. */
+  | { kind: 'stocktake-findings'; commit: string }
   /** A human's answers to the questions a step asked: the in-doc of a fresh attempt. */
   | { kind: 'answers'; step: string }
   /** What sent a step back along a route: the failed checks or the findings of `from`. */
@@ -176,6 +178,8 @@ function describeSource(source: InputSource): string {
       return `the findings the last stocktake of this repository, at commit ${source.commit}, left open, each with its number`;
     case 'changed-files':
       return `the files that changed between commit ${source.since}, the last stocktake's, and commit ${source.commit}, the one this stocktake reads`;
+    case 'stocktake-findings':
+      return `the findings this stocktake of the repository, at commit ${source.commit}, left open, worst first, each with its number`;
     case 'earlier-sections':
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
     case 'order-part': {

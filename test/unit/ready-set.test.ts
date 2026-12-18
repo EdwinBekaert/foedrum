@@ -1160,6 +1160,13 @@ describe('the intake starts ready sub-orders (ADR 0211)', () => {
     assert.deepStrictEqual(newBatches(['1-1', '3-1']), ['2-1 under 1-1']);
   });
 
+  it('never orders a sub-order labelled needs-refinement and with no recipe label, as a stocktake files its orders, while the other sub-orders are ordered (ADR 1881b): regression test', async () => {
+    recorded(...started(1, [2, 3]));
+    const filed = issue(2, at(1), { labels: ['foedrum:sub-order', 'needs-refinement'] });
+    await poll(tracker([issue(1, at(0)), filed, issue(3, at(2))]));
+    assert.deepStrictEqual(newBatches(['1-1']), ['3-1 under 1-1']);
+  });
+
   it("records on a sub-order's batch the plan entry it was opened from (ADR 0285)", async () => {
     recorded(
       ordered1,

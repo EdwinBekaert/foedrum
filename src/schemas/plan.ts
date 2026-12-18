@@ -111,19 +111,29 @@ export const PlanAlternatives = z.strictObject({
 });
 export type PlanAlternatives = z.infer<typeof PlanAlternatives>;
 
-/**
- * A plan's out doc: the contract's, with its sub-orders and alternatives on every status, so a
- * `needs_input` plan reads without them; a `done` needs its sub-orders.
- */
-export const PlanOutDoc = outDocFrontmatter({
+const planKeys = {
   subOrders: z.array(PlannedSubOrder).max(MOST_SUB_ORDERS).exactOptional(),
   alternatives: PlanAlternatives.exactOptional(),
-}).superRefine((doc, ctx) => {
+};
+
+/** What the rules of a plan read of an out doc: its status and its sub-orders. */
+interface PlanDoc {
+  status: string;
+  subOrders?: readonly PlannedSubOrder[] | undefined;
+}
+
+const checkPlan = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
   const { subOrders = [] } = doc;
   if (doc.status === 'done' && subOrders.length === 0) {
     ctx.addIssue({ code: 'custom', message: 'A done plan has sub-orders', path: ['subOrders'] });
     return;
   }
+  checkOrders(doc, ctx);
+};
+
+/** The rules of a plan's sub-orders among themselves: unique ids, and dependencies that can be met. */
+const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+  const { subOrders = [] } = doc;
   const ids = new Set<string>();
   subOrders.forEach(({ id }, at) => {
     if (ids.has(id)) {
@@ -172,18 +182,26 @@ export const PlanOutDoc = outDocFrontmatter({
       path: ['subOrders'],
     });
   }
-});
-export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
+};
 
 /**
- * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
- * type `brew`: a sub-order builds, and one that needs planning again is marked not ready instead.
+ * A plan's out doc: the contract's, with its sub-orders and alternatives on every status, so a
+ * `needs_input` plan reads without them; a `done` needs its sub-orders.
  */
-export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
-  PlanOutDoc.superRefine((doc, ctx) => {
+export const PlanOutDoc = outDocFrontmatter(planKeys).superRefine(checkPlan);
+export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
+
+/** The rule of a plan whose sub-orders may run with `recipes`, the Brewery's recipes of type `brew`. */
+const checkRecipes =
+  (recipes: readonly string[], mayBrewNone = false) =>
+  (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     const { subOrders = [] } = doc;
     // A person's entry is no row of its order, so a plan of those alone would never end.
-    if (doc.status === 'done' && subOrders.every(isPersons)) {
+    if (
+      doc.status === 'done' &&
+      !(mayBrewNone && subOrders.length === 0) &&
+      subOrders.every(isPersons)
+    ) {
       ctx.addIssue({
         code: 'custom',
         message:
@@ -202,6 +220,87 @@ export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> 
         path: ['subOrders', at, 'recipe'],
       });
     });
+  };
+
+/**
+ * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
+ * type `brew`: a sub-order builds, and one that needs planning again is marked not ready instead.
+ */
+export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
+  PlanOutDoc.superRefine(checkRecipes(recipes));
+
+/** The name of the out doc schema of a walk-through of a stocktake: a plan with a decision for each open finding. */
+export const STOCKTAKE_PLAN = 'stocktake-plan';
+
+/** What the engineer decides of one open finding, by its place in the list worst first, from 1. */
+const StocktakeDecision = z.strictObject({
+  finding: z.int().positive(),
+  action: z.enum(['fix', 'fold', 'leave', 'question']),
+  // The sub-order a fix or a fold goes into; a leave and a question name none.
+  order: PlanId.exactOptional(),
+  why: line,
+});
+
+/**
+ * A stocktake plan's out doc whatever its findings: the plan's, with the decisions on every status.
+ * It sets no cap on them, since the open findings it was given bound them (`stocktakePlanOutDocOf`).
+ * A done one may have no sub-order: every finding left or put as a question files nothing, and
+ * `planOf` then reads no plan, so nothing waits for an approval.
+ */
+export const StocktakePlanOutDoc = outDocFrontmatter({
+  ...planKeys,
+  decisions: z.array(StocktakeDecision).exactOptional(),
+}).superRefine(checkOrders);
+export type StocktakePlanOutDoc = z.infer<typeof StocktakePlanOutDoc>;
+
+/**
+ * The out doc of a walk-through attempt whose sub-orders may run with `recipes`, given `open`
+ * findings to decide: a `done` decides each of them once, and a fix or a fold names an order of its
+ * own plan.
+ */
+export const stocktakePlanOutDocOf = (
+  recipes: readonly string[],
+  open: number,
+): z.ZodType<StocktakePlanOutDoc> =>
+  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true)).superRefine((doc, ctx) => {
+    if (doc.status !== 'done') return;
+    const { decisions = [], subOrders = [] } = doc;
+    const orders = new Set(subOrders.map(({ id }) => id));
+    const decided = new Set<number>();
+    decisions.forEach(({ finding, action, order }, at) => {
+      const message =
+        finding > open
+          ? `Must be one of the ${open} open findings`
+          : decided.has(finding)
+            ? 'Must be decided once'
+            : undefined;
+      decided.add(finding);
+      if (message !== undefined) {
+        ctx.addIssue({ code: 'custom', message, path: ['decisions', at, 'finding'] });
+      }
+      const files = action === 'fix' || action === 'fold';
+      const wrong = files
+        ? order === undefined || !orders.has(order)
+          ? `A ${action} names an order of this plan`
+          : undefined
+        : order === undefined
+          ? undefined
+          : `A ${action} names no order: nothing is filed for it`;
+      if (wrong !== undefined) {
+        ctx.addIssue({ code: 'custom', message: wrong, path: ['decisions', at, 'order'] });
+      }
+    });
+    const undecided = Array.from({ length: open }, (_, at) => at + 1).filter(
+      (finding) => !decided.has(finding),
+    );
+    const [first] = undecided;
+    if (first !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Must decide every open finding: ${undecided.length} are undecided, the first is ${first}`,
+        path: ['decisions'],
+      });
+    }
   });
 
 /** What a plan's out doc holds once it is done. */
@@ -210,13 +309,17 @@ export interface PlanReport {
   alternatives?: PlanAlternatives;
 }
 
-/** The plan of an attempt's `output` when a `plan` brewer wrote it and was done; else undefined. */
+/**
+ * The plan of an attempt's `output` when a `plan` or a `stocktake-plan` brewer wrote it and was
+ * done with a sub-order; else undefined. The decisions of a stocktake plan are the walk-through's
+ * alone: the plan the engine reads is its sub-orders, and a walk-through that files none has no
+ * plan to approve.
+ */
 export const planOf = (output: unknown): PlanReport | undefined => {
-  const read = PlanOutDoc.safeParse(output);
-  if (!read.success || read.data.status !== 'done' || read.data.subOrders === undefined) {
-    return undefined;
-  }
+  const read = StocktakePlanOutDoc.safeParse(output);
+  if (!read.success || read.data.status !== 'done') return undefined;
   const { subOrders, alternatives } = read.data;
+  if (subOrders === undefined || subOrders.length === 0) return undefined;
   return alternatives === undefined ? { subOrders } : { subOrders, alternatives };
 };
 

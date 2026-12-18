@@ -259,6 +259,75 @@ describe('runBrew', () => {
       assert.ok(reopened[0]?.worktree !== undefined, 'a fresh session gets a worktree of its own');
     });
 
+    // The session closed with an out doc its schema refuses (or none): the person's retry opens that
+    // session again, in its worktree, with what was settled in it (#1977).
+    describe('a session whose out doc was refused (#1977)', () => {
+      const asPerson = { lock: () => fakeLock('ann') };
+      const sessionsOf = () =>
+        f.store
+          .eventsAfter(0)
+          .flatMap(({ event }) =>
+            event.type === 'step.started' && event.stepId === 'refine' ? [event] : [],
+          );
+
+      for (const [what, refusal] of [
+        ['invalid', behave.invalidOutDoc()],
+        ['missing', behave.missingOutDoc()],
+      ] as const) {
+        it(`reopens the same session in its worktree when its out doc was ${what}: exit 0`, async () => {
+          assert.equal(await runBrew(f.setup, shell(refusal), request), 3, String(f.lines));
+          assert.equal(log().state().batches.get('12-1')?.lane.kind, 'stuck');
+          const again = shell(behave.succeed('Refined'), asPerson);
+          assert.equal(await runBrew(f.setup, again, request), 0, String(f.lines));
+          const [first, reopened, ...more] = sessionsOf();
+          assert.equal(more.length, 0);
+          assert.equal(reopened?.attempt, 2);
+          assert.ok(first?.session?.id !== undefined, 'the first attempt recorded its session');
+          assert.deepStrictEqual(reopened.session, {
+            ...first.session,
+            resumes: first.session.id,
+          });
+          // The attempt that started the session made the worktree; the resumed one has none of its own.
+          assert.equal(reopened.worktree, undefined);
+          assert.equal(reopened.interactiveSince, t0.toISOString());
+        });
+      }
+
+      it('reopens the same session each time its out doc is refused again, then ends the batch step with the one that is accepted', async () => {
+        assert.equal(await runBrew(f.setup, shell(behave.invalidOutDoc()), request), 3);
+        assert.equal(await runBrew(f.setup, shell(behave.missingOutDoc(), asPerson), request), 3);
+        const last = shell(behave.succeed('Refined'), asPerson);
+        assert.equal(await runBrew(f.setup, last, request), 0, String(f.lines));
+        const sessions = sessionsOf();
+        assert.deepStrictEqual(
+          sessions.map(({ attempt }) => attempt),
+          [1, 2, 3],
+        );
+        const id = sessions[0]?.session?.id;
+        assert.ok(id !== undefined);
+        assert.deepStrictEqual(
+          sessions.map(({ session }) => session?.id),
+          [id, id, id],
+        );
+        assert.deepStrictEqual(
+          sessions.map(({ session }) => session?.resumes),
+          [undefined, id, id],
+        );
+        assert.equal(sessions[2]?.session?.worktree, sessions[0]?.session?.worktree);
+      });
+
+      it('opens a new session, saying nothing of a fallback, when the session closed with a failure of its own: regression test', async () => {
+        assert.equal(await runBrew(f.setup, shell(behave.fail(true)), request), 3);
+        const again = shell(behave.succeed('Refined'), asPerson);
+        assert.equal(await runBrew(f.setup, again, request), 0, String(f.lines));
+        const [first, reopened] = sessionsOf();
+        assert.ok(first?.session?.id !== undefined);
+        assert.notEqual(reopened?.session?.id, first.session.id);
+        assert.equal(reopened?.session?.resumes, undefined);
+        assert.ok(reopened?.worktree !== undefined, 'a fresh session gets a worktree of its own');
+      });
+    });
+
     it('leaves a batch waiting for a session to the person when it opens none: exit 3', async () => {
       const piped = { ...request, noSessions: 'no-terminal' } as const;
       assert.equal(await runBrew(f.setup, shell(behave.succeed()), piped), 3);

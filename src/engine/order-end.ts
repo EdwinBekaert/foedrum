@@ -7,7 +7,7 @@ import { planOf } from '../schemas/plan.ts';
 import { type BatchState, batchState } from './batch-state.ts';
 import type { Batch, Release, State, SubOrder } from './fold.ts';
 import { droppedOf } from './order-end-rows.ts';
-import { approvedPlan } from './plan-applied.ts';
+import { approvedPlan, isHeld } from './plan-applied.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { mergedOf, releaseAfterMerge } from './ready-set.ts';
 import { type SubOrderPullRequest, subOrderPullRequests } from './sibling-pull-requests.ts';
@@ -40,7 +40,8 @@ const notReady = (state: State, { plan }: SubOrder): boolean => {
   const ended = state.batches.get(plan.batchId)?.steps.get(plan.stepId)?.attempts.get(plan.attempt);
   if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return false;
   const entry = planOf(ended.outcome.output)?.subOrders.find(({ id }) => id === plan.entry);
-  return entry?.ready === false;
+  // A stocktake's orders are all held, whatever the plan marked.
+  return entry !== undefined && (!entry.ready || isHeld(state, plan));
 };
 
 /** Whether a breakdown holds `issue` behind a sub-order a person dropped, which never merges. */
