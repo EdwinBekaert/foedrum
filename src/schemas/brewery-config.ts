@@ -17,16 +17,6 @@ import { z } from './zod.ts';
 // null: the repository has no such check; a gravity reading skips it and records the skip.
 const check = Command.nullable();
 
-/** Whether every line of `command` holds `placeholder`. */
-const holds =
-  (placeholder: string) =>
-  (command: Command): boolean =>
-    typeof command === 'string'
-      ? command.includes(placeholder)
-      : [command.run, command.windows, command.macos, command.linux].every(
-          (line) => line === undefined || line.includes(placeholder),
-        );
-
 /** The lines of `command`, one per platform it names; none for no command. */
 const linesOf = (command: Command | undefined): string[] =>
   command === undefined
@@ -37,12 +27,17 @@ const linesOf = (command: Command | undefined): string[] =>
           (line) => line !== undefined,
         );
 
+/** Whether every line of `command` holds `placeholder`. */
+const holds =
+  (placeholder: string) =>
+  (command: Command): boolean =>
+    linesOf(command).every((line) => line.includes(placeholder));
+
 /**
  * `line` with a sample commit id for `{base}` and `{merged}`: a ceiling star never stands for `{`
  * or `}`, so the placeholders would always fail it.
  */
-const withCommit = (line: string): string =>
-  line.replaceAll('{base}', 'a'.repeat(40)).replaceAll('{merged}', 'a'.repeat(40));
+const withCommit = (line: string): string => line.replace(/\{(?:base|merged)\}/g, 'a'.repeat(40));
 
 /**
  * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`,
