@@ -2890,8 +2890,7 @@ function lauter(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kind
 
 /**
  * The step a retry of a plan's review plans again in: the plan's own step, or, when a person's
- * choice scheduled that step, the step of the batch's latest plan that no choice schedules (ADR
- * 0286).
+ * choice scheduled that step, the step of the batch's latest plan that no choice schedules.
  */
 function planStep(draft: Draft, batchId: string, stepId: string): string {
   const batch = draft.batch(batchId);

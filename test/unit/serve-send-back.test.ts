@@ -1,5 +1,5 @@
-// `foedrum serve` plans the checks before a brewer's end for a brewer that asks for them (ADR
-// 0381): through the driver's wiring, from foedrum.jsonc's checks of the attempt's repository.
+// `foedrum serve` plans the checks before a brewer's end for a brewer that asks for them: through the
+// driver's wiring, from foedrum.jsonc's checks of the attempt's repository.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -65,24 +65,57 @@ const commentsIn = (path: string, text: string): [number, number][] => {
   return extname(path) === '.ts' ? scan(text).comments : [];
 };
 
-/** The 1-based numbers of the lines of a source file's text where a comment names an ADR. */
-export const adrCommentLines = (path: string, text: string): number[] => {
-  const found = new Set<number>();
+// One line of a comment, without its `//`, `#` or ` *` sign. `joinsPrevious` says it goes on the
+// line above: the next line of a block comment, or a comment that starts its own line right under
+// another.
+interface Piece {
+  line: number;
+  text: string;
+  joinsPrevious: boolean;
+}
+
+const SIGN = /^\s*(?:\/\/+|#+|\/\*+|\*+)?/;
+
+const piecesOf = (path: string, text: string): Piece[] => {
+  const pieces: Piece[] = [];
   // `at` is where the previous comment starts and `line` the line it starts on.
   let line = 1;
   let at = 0;
   for (const [from, to] of commentsIn(path, text)) {
     line += text.slice(at, from).split('\n').length - 1;
     at = from;
+    const ownLine = text.slice(text.lastIndexOf('\n', from - 1) + 1, from).trim() === '';
     text
       .slice(from, to)
+      .replace(/\n$/, '')
       .split('\n')
       .forEach((part, index) => {
-        if (ADR.test(part)) found.add(line + index);
+        const joinsPrevious = index > 0 || (ownLine && pieces.at(-1)?.line === line - 1);
+        pieces.push({ line: line + index, text: part.replace(SIGN, '').trim(), joinsPrevious });
       });
   }
-  return [...found];
+  return pieces;
 };
+
+// The numbers of the lines where an ADR's name starts, with its number on that line or on the line
+// joined below it.
+const namedLines = (pieces: Piece[]): number[] => {
+  const named = pieces.flatMap((piece, index) => {
+    const next = pieces[index + 1];
+    const joined = next?.joinsPrevious ? `${piece.text} ${next.text}` : piece.text;
+    const match = ADR.exec(joined);
+    return match && match.index < piece.text.length ? [piece.line] : [];
+  });
+  return [...new Set(named)];
+};
+
+/**
+ * The 1-based numbers of the lines of a source file's text where a comment names an ADR. A
+ * comment that wraps joins its lines first, so "ADR" ending one line and its number starting the
+ * next is found, and the line of "ADR" is named.
+ */
+export const adrCommentLines = (path: string, text: string): number[] =>
+  namedLines(piecesOf(path, text));
 
 // What Foedrum prints and ships is read whole: a string, a template, a regular expression or a
 // Markdown line of src/ or defaults/ names no ADR either.
@@ -90,8 +123,15 @@ const readsWhole = (path: string): boolean =>
   (path.startsWith('src/') && extname(path) === '.ts') ||
   (path.startsWith('defaults/') && (isCode(path) || extname(path) === '.md'));
 
+// Every line joins the one above, so a name that wraps in a comment there is found as in a comment.
 const wholeLines = (text: string): number[] =>
-  text.split('\n').flatMap((part, index) => (ADR.test(part) ? [index + 1] : []));
+  namedLines(
+    text.split('\n').map((part, index) => ({
+      line: index + 1,
+      text: part.replace(SIGN, '').trim(),
+      joinsPrevious: true,
+    })),
+  );
 
 // The command without the process: 1 when a comment, or text Foedrum outputs, names an ADR, else 0.
 export const run = ({ list, read, out }: RunDeps): number => {
