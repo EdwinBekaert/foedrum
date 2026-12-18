@@ -1892,6 +1892,33 @@ describe('createMappedProof: a Gauger round on code that updated older tests, a 
         assert.deepEqual(end.ending, green);
       });
     }
+
+    // The kind's run passes when the test is skipped, or when `.only` leaves the others out, and it
+    // names no test: the diff is the only place the skip shows, so an edit that adds one is no
+    // update of an older test to new texts.
+    for (const [before, after] of [
+      ["test('climbs a rung', () => {", "test.skip('climbs a rung', () => {"],
+      ["  it('climbs a rung', () => {", "  it.skip('climbs a rung', () => {"],
+      ["test('climbs a rung', () => {", "test.only('climbs a rung', () => {"],
+      ["it('climbs a rung', () => {", "it.todo('climbs a rung', () => {"],
+      ["test('climbs a rung', () => {", "test('climbs a rung', { skip: true }, () => {"],
+      ["test('climbs a rung', () => {", "test('climbs a rung', { todo: 'later' }, () => {"],
+    ] as const) {
+      it(`refuses a round that skipped or narrowed a test of a held test of the kind without declaring one more, from ${before.trim()} to ${after.trim()}`, async () => {
+        const { end } = await prove(around(unitEdit + edit(kindTest, before, after)));
+        assert.deepEqual(end.ending, green);
+      });
+    }
+
+    it('proves a round that renamed a test of a held test of the kind that was skipped before and stays skipped: regression test', async () => {
+      const stillSkipped = edit(
+        kindTest,
+        "test.skip('climbs a rung', () => {",
+        "test.skip('climbs the first rung', () => {",
+      );
+      const { end } = await prove(around(unitEdit + stillSkipped));
+      assert.deepEqual(end.ending, shownBy);
+    });
   });
 
   describe('a held helper', () => {
