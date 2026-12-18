@@ -218,8 +218,9 @@ export function roundsBeforeRewind(
     .sort((a, b) => a.at - b.at);
   const last = found.at(-1);
   if (last === undefined) return undefined;
-  let first = last.at;
-  while (stepIds.includes(before[first - 1]?.stepId ?? '')) first -= 1;
+  // The run of lens steps that ends at the latest round starts after the last step before it that is none.
+  const first =
+    before.slice(0, last.at).findLastIndex(({ stepId }) => !stepIds.includes(stepId)) + 1;
   const ignored = batch.ignored ?? [];
   return {
     from: last.stepId,
