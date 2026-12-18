@@ -881,6 +881,92 @@ describe('planEntryText (ADR 0290)', () => {
     );
   });
 
+  it("the plan entry input holds its whole Done-when line, as batch foedrum-1881's plan wrote it", () => {
+    const doneWhen =
+      'Fake-runner tests: confirmed fixed is marked fixed; moved keeps new file:line; unanswered or unconfirmed fixed stays open; changed-files input lists a changed path, not an unchanged one; non-hex earlier commit runs no git; file at <owner>.<name>/findings.json';
+    assert.equal(doneWhen.length, 259);
+    const text = planEntryText(fold(events({ subOrders: [subOrder('ui', { doneWhen })] })), origin);
+    assert.ok(text.includes('non-hex earlier commit runs no git; file at'));
+    assert.ok(!text.includes('…'));
+  });
+
+  // Each line of an entry at the schema's cap (MAX_TITLE, MAX_PLAN_LINE); the plan comment cuts at
+  // 200. No letter a to f: a long run of them is a hexadecimal string the secret filter leaves out.
+  const wholeLines: [string, string, Partial<PlannedSubOrder>, string][] = [
+    [
+      'mechanism',
+      'm'.repeat(300),
+      { size: { lines: 300, mechanism: 'm'.repeat(300) } },
+      'Builds in acme/api: ',
+    ],
+    ['Done-when', 'n'.repeat(300), { doneWhen: 'n'.repeat(300) }, '- Done when: '],
+    ['recipe why', 'w'.repeat(300), { why: 'w'.repeat(300) }, '- Recipe `tdd`: '],
+    [
+      'test-first-off reason',
+      'o'.repeat(300),
+      { testFirst: false, testFirstOff: 'o'.repeat(300) },
+      "; test-first off, so its batch skips its recipe's test-first steps: ",
+    ],
+    ['security line', 's'.repeat(300), { securityMark: 's'.repeat(300) }, '- Security: '],
+    [
+      'not-ready note',
+      'r'.repeat(300),
+      { ready: false, refinement: 'r'.repeat(300) },
+      '- Not ready: ',
+    ],
+  ];
+  for (const [name, line, change, before] of wholeLines) {
+    it(`the plan entry input holds its ${name} whole, at the schema's cap`, () => {
+      const text = planEntryText(fold(events({ subOrders: [subOrder('ui', change)] })), origin);
+      assert.ok(text.includes(`${before}${line}`), text);
+      assert.ok(!text.includes('…'));
+    });
+  }
+
+  it('the plan entry input holds each alternative, and why this one, whole, at the schema’s cap', () => {
+    const long = {
+      considered: [{ cut: 'h'.repeat(300), whyNot: 'i'.repeat(300) }],
+      whyThis: 'j'.repeat(300),
+    };
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui')], alternatives: long })),
+      origin,
+    );
+    assert.ok(text.includes(`- ${'h'.repeat(300)}: ${'i'.repeat(300)}`));
+    assert.ok(text.includes(`Chosen because: ${'j'.repeat(300)}`));
+    assert.ok(!text.includes('…'));
+  });
+
+  it('the plan entry input holds a touched path at the schema’s cap whole', () => {
+    const path = `src/${'k'.repeat(296)}`;
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui', { touches: [{ path }] })] })),
+      origin,
+    );
+    assert.ok(text.includes(`- ${path}`));
+    assert.ok(!text.includes('…'));
+  });
+
+  it('the plan entry input holds a title at the schema’s cap of 120 characters whole: regression test', () => {
+    const title = 't'.repeat(120);
+    const text = planEntryText(fold(events({ subOrders: [subOrder('ui', { title })] })), origin);
+    assert.ok(text.includes(`#### \`ui\`: ${title}\n`));
+  });
+
+  it('the plan comment still cuts a Done-when line of 300 characters at 200: regression test', () => {
+    const plan = { subOrders: [subOrder('ui', { doneWhen: 'x'.repeat(300) })] };
+    const text = renderPlan('7-1', 'plan', plan);
+    assert.ok(text.includes(`- Done when: ${'x'.repeat(199)}…`));
+    assert.ok(!text.includes('x'.repeat(200)));
+  });
+
+  it('a secret past the old 200-character cut is still left out of the plan entry input: regression test', () => {
+    const leaky = { subOrders: [subOrder('ui', { doneWhen: `${'x'.repeat(250)} ${token}` })] };
+    const text = planEntryText(fold(events(leaky)), origin);
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /- Done when: .*\[left out: a text of step plan that looks like a secret/);
+  });
+
   it("throws, naming the entry, when the parent's plan holds no such entry", () => {
     assert.throws(
       () => planEntryText(fold(events(three)), { ...origin, entry: 'docs' }),
