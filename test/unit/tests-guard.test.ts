@@ -12,9 +12,10 @@ import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { blockedBy, fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -774,6 +775,267 @@ describe('guardTests: a Gauger of several rounds with the Cellarman between them
       kind: 'blocked',
       blockerKind: 'environment',
       summary: `the guard testsUnchanged cannot read the commits of step implement: fatal: bad revision '${codeAt}'`,
+    });
+  });
+
+  // A rewind past commits of the Gauger that no recorded tip ends (#1930): where the Gauger's
+  // round ended blocked on its environment, or a stop cancelled it, it recorded none.
+  const testFile = 'test/add.test.mjs';
+  /** Where the Cellarman's first attempt blocked on its findings, and the Gauger's round 2 started. */
+  const blockedAt = '7'.repeat(40);
+  /** Where the Gauger's round 2 left its commits, and a rewind to the Cellarman put the batch. */
+  const putAt = '6'.repeat(40);
+  /** The tip of the Gauger's round 3, which a rewind to the gauge step at `putAt` scheduled. */
+  const roundThreeTip = '5'.repeat(40);
+  const after: AttemptRef = { ...ref, attempt: 2 };
+  const afterBranch = 'refs/heads/foedrum/12-1/implement/2';
+  const attemptOf = (stepId: string, attempt: number, commit: string) => ({
+    ...worktree(stepId, commit),
+    path: join(root, stepId, String(attempt)),
+    branch: `foedrum/12-1/${stepId}/${attempt}`,
+  });
+  /** How round 2 of the Gauger ended: which of its ends record no tip, and the one that does. */
+  const ends = {
+    environment: {
+      outcome: {
+        kind: 'failed',
+        retryable: false,
+        reason: `${blockedBy('environment')}no network`,
+      },
+    },
+    cancelled: { outcome: { kind: 'cancelled' } },
+    findings: {
+      outcome: {
+        kind: 'failed',
+        retryable: false,
+        reason: `${blockedBy('findings')}test is wrong`,
+      },
+      tip: putAt,
+    },
+  } satisfies Record<string, { outcome: StepOutcome; tip?: string }>;
+
+  /**
+   * The Gauger's round 1 (tip A), the Cellarman's attempt 1 that ended blocked on its findings at
+   * B, the Gauger's round 2 from B that ended as `roundTwo` says, a rewind to the Cellarman that
+   * put the batch at `put`, and the Cellarman's attempt 2 from there.
+   */
+  const beforeRewind = (roundTwo: { outcome: StepOutcome; tip?: string }): Event[] => [
+    ...ordered,
+    ...gauged,
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at, ...ref, worktree: worktree('implement', gaugeTip) }),
+    eventBuilders['step.finished']({
+      at,
+      ...ref,
+      outcome: {
+        kind: 'failed',
+        retryable: false,
+        reason: `${blockedBy('findings')}test is wrong`,
+      },
+      tip: blockedAt,
+    }),
+    eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      deadlineAt,
+      route: { from: 'implement', why: 'findings' },
+    }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      worktree: attemptOf('gauge', 2, blockedAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 2,
+      ...roundTwo,
+    }),
+  ];
+  const rewoundPast = (roundTwo: { outcome: StepOutcome; tip?: string }, put = putAt): Event[] => [
+    ...beforeRewind(roundTwo),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'implement',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': put },
+    }),
+    eventBuilders['step.scheduled']({ ...after, deadlineAt }),
+    eventBuilders['step.started']({ at, ...after, worktree: attemptOf('implement', 2, put) }),
+  ];
+  /**
+   * The same rounds, then a rewind to the gauge step at C (`putAt`): round 3 of the Gauger from
+   * there, which succeeded with the tip `roundThreeTip`, and the Cellarman's attempt 2 from it.
+   */
+  const rewoundToGauge = (roundTwo: { outcome: StepOutcome; tip?: string }): Event[] => [
+    ...beforeRewind(roundTwo),
+    eventBuilders['batch.rewound']({
+      batchId: '12-1',
+      toStepId: 'gauge',
+      by: 'maintainer',
+      via: 'terminal',
+      shas: { 'acme/api': putAt },
+    }),
+    eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 3, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 3,
+      worktree: attemptOf('gauge', 3, putAt),
+    }),
+    eventBuilders['step.finished']({
+      at,
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 3,
+      outcome: { kind: 'succeeded', output: null },
+      tip: roundThreeTip,
+    }),
+    eventBuilders['step.scheduled']({ ...after, deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      ...after,
+      worktree: attemptOf('implement', 2, roundThreeTip),
+    }),
+  ];
+
+  /**
+   * A git whose one test file holds, at each commit of the line, the lines the Gauger left there:
+   * `x:1` at the end of round 1 and at the Cellarman's blocked attempt, `x:2` where round 2 changed
+   * it. Every diff it answers is that of the two commits it is asked for, so the guard may read
+   * the Gauger's commits in any ranges. The Cellarman's attempt 2 left `atTip` in the file.
+   */
+  const gitOfLine = (atTip: readonly string[]) => {
+    const line = [gaugeStart, gaugeTip, blockedAt, putAt, roundThreeTip, afterBranch];
+    const held: Record<string, readonly string[]> = {
+      [gaugeStart]: [],
+      [gaugeTip]: ['x:1'],
+      [blockedAt]: ['x:1'],
+      [putAt]: ['x:2'],
+      [roundThreeTip]: ['x:2'],
+      [afterBranch]: atTip,
+    };
+    const blobOf = (commit: string) => line.indexOf(commit).toString(16).padStart(40, '0');
+    const calls: (readonly string[])[] = [];
+    const git: Git = (_cwd, args) => {
+      calls.push(args);
+      const end = args.indexOf('--');
+      if (args.includes('ls-tree')) {
+        const commit = args[end - 1] ?? '';
+        const listed = (held[commit] ?? []).length > 0 && args.slice(end + 1).includes(testFile);
+        return Promise.resolve(ok(listed ? `100644 blob ${blobOf(commit)}\t${testFile}\0` : ''));
+      }
+      if (args.includes('cat-file')) {
+        const commit = line.find((each) => blobOf(each) === args.at(-1));
+        const lines = commit === undefined ? undefined : held[commit];
+        return Promise.resolve(
+          lines === undefined
+            ? { code: 128, stdout: '', stderr: 'fatal: Not a valid object name\n' }
+            : ok(`${lines.join('\n')}\n`),
+        );
+      }
+      if (args[0] === 'merge-base') {
+        const older = line.indexOf(args[2] ?? '');
+        const newer = line.indexOf(args[3] ?? '');
+        return Promise.resolve({ code: older <= newer ? 0 : 1, stdout: '', stderr: '' });
+      }
+      if (args.includes('diff')) {
+        const was = held[args[end - 2] ?? ''] ?? [];
+        const now = held[args[end - 1] ?? ''] ?? [];
+        const removed = was.filter((each) => !now.includes(each));
+        const added = now.filter((each) => !was.includes(each));
+        if (removed.length === 0 && added.length === 0) return Promise.resolve(ok(''));
+        return Promise.resolve(
+          ok(
+            [
+              `diff --git a/${testFile} b/${testFile}`,
+              was.length === 0 ? '--- /dev/null' : `--- a/${testFile}`,
+              `+++ b/${testFile}`,
+              `@@ -1,${removed.length} +1,${added.length} @@`,
+              ...removed.map((each) => `-${each}`),
+              ...added.map((each) => `+${each}`),
+              '',
+            ].join('\n'),
+          ),
+        );
+      }
+      return Promise.resolve(ok(''));
+    };
+    return { git, calls };
+  };
+  /** Whether the guard read the test file at the Cellarman's branch, so it ran on the tree it judges. */
+  const readTheTip = (calls: readonly (readonly string[])[]) =>
+    calls.some((args) => args.includes('ls-tree') && args.includes(afterBranch));
+
+  it("keeps the Gauger's lines as they stand where a rewind put the batch, past a blocked gauge round that recorded no tip", async () => {
+    const { git, calls } = gitOfLine(['x:2']);
+    const { runner } = setup({ events: rewoundPast(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("keeps the Gauger's lines as they stand where a rewind put the batch, past a gauge round a stop cancelled before it recorded a tip", async () => {
+    const { git, calls } = gitOfLine(['x:2']);
+    const { runner } = setup({ events: rewoundPast(ends.cancelled), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("keeps the Gauger's lines as they stand where a rewind put the batch, past a gauge round blocked on findings that recorded its tip", async () => {
+    const { git, calls } = gitOfLine(['x:2']);
+    const { runner } = setup({ events: rewoundPast(ends.findings), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("keeps the Gauger's lines as they stand where a rewind to the gauge step put the batch, past a blocked gauge round that recorded no tip, once the next round of the Gauger succeeded", async () => {
+    const { git, calls } = gitOfLine(['x:2']);
+    const { runner } = setup({ events: rewoundToGauge(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.ok(readTheTip(calls), 'the guard did not read the Cellarman branch');
+  });
+
+  it("refuses a line of the Gauger's that a rewind to the gauge step past a round with no tip put in the file, when the attempt then removes it", async () => {
+    const { git } = gitOfLine(['x:1']);
+    const { runner } = setup({ events: rewoundToGauge(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${testFile}: x:2`,
+    });
+  });
+
+  it("refuses a line of the Gauger's that a rewind past a round with no tip put in the file, when the attempt then removes it", async () => {
+    // The file the Cellarman leaves holds round 1's `x:1` again and lacks round 2's `x:2`.
+    const { git } = gitOfLine(['x:1']);
+    const { runner } = setup({ events: rewoundPast(ends.environment), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${testFile}: x:2`,
+    });
+  });
+
+  it("refuses a line of the Gauger's last recorded round when a rewind put the batch at its tip and the attempt removed it: regression test", async () => {
+    const { git } = gitOfLine(['x:3']);
+    const { runner } = setup({ events: rewoundPast(ends.environment, gaugeTip), git });
+    const end = await runner.start({ ref: after, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${testFile}: x:1`,
     });
   });
 });
