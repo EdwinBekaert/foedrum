@@ -89,30 +89,29 @@ export async function stepCommits(
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const path = batch.path ?? [];
+  // Where the round of attempt `attempt` started, and where its first attempt lies in the batch's path.
+  const placeOf = (attempt: number) => {
+    const from = startOf(step, attempt);
+    const start = roundStartOf(step, attempt);
+    return from === undefined
+      ? undefined
+      : { from, at: path.findIndex((each) => each.stepId === stepId && each.attempt === start) };
+  };
   const rounds: (CommitRange & { at: number })[] = [];
   for (const { attempt, tip } of [...step.attempts.values()].filter(succeeded)) {
-    const from = startOf(step, attempt);
-    if (from === undefined || tip === undefined) continue;
+    const place = placeOf(attempt);
+    if (place === undefined || tip === undefined) continue;
     // A round run again from the same commit replaces it and the rounds after it: a rewind dropped them.
-    const again = rounds.findIndex((round) => round.from === from);
+    const again = rounds.findIndex((round) => round.from === place.from);
     if (again !== -1) rounds.splice(again);
-    const start = roundStartOf(step, attempt);
-    rounds.push({
-      from,
-      to: tip,
-      at: path.findIndex((each) => each.stepId === stepId && each.attempt === start),
-    });
+    rounds.push({ ...place, to: tip });
   }
   // The rounds that ended with no success, or with no tip recorded, and where each one started: a
   // rewind may put the batch past commits of one that no tip ends.
   const unended = [...step.attempts.values()].flatMap((attempt) => {
     if (attempt.phase !== 'finished' || (succeeded(attempt) && attempt.tip !== undefined))
       return [];
-    const from = startOf(step, attempt.attempt);
-    const start = roundStartOf(step, attempt.attempt);
-    return from === undefined
-      ? []
-      : [{ from, at: path.findIndex((each) => each.stepId === stepId && each.attempt === start) }];
+    return placeOf(attempt.attempt) ?? [];
   });
   const repo = firstWorktree(batch, stepId)?.repo.toLowerCase();
   // Each rewind's commit for the step's repository, newest first; the latest rewind's decides.
