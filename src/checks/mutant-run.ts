@@ -70,7 +70,7 @@ const LEAST_RUN_MS = 60_000;
 
 /** As much of a changed file as a diff may hold, and how long git may take to read it. */
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
-const READ_MS = 10_000;
+export const READ_MS = 10_000;
 
 /** What `git cat-file -t` answers for a path that is no file: a folder, or a submodule's commit. */
 const NOT_A_FILE: ReadonlySet<string> = new Set(['tree', 'commit']);
