@@ -38,6 +38,7 @@ export function stopFingerprint(reason: StuckReason): string {
     case 'proof_changed':
     case 'push_refused':
     case 'stopped':
+    case 'guest_brief':
       return `${reason.kind}:${reason.stepId}`;
     default: {
       const unhandled: never = reason;

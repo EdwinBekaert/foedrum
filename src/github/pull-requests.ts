@@ -3,6 +3,7 @@
 // the Brewery's own login opened, and opened through the REST API; a later round reads and updates
 // the body only.
 
+import type { GuestBriefHost } from '../engine/guest-brief.ts';
 import type { BumpReads } from '../engine/guest-tasting.ts';
 import { same } from '../engine/issue-claims.ts';
 import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
@@ -16,6 +17,7 @@ import {
   GitHubOpenedPullRequest,
   GitHubPullCommit,
   GitHubPullFile,
+  GitHubPullFileChange,
   GitHubPullRequest,
   GitHubValidationErrors,
   MarkedReady,
@@ -183,6 +185,23 @@ export const githubBumpReads =
       }),
       files: files.map((item) => checked(GitHubPullFile, item, `a file of ${what}`).filename),
     };
+  };
+
+/**
+ * The files `GET /repos/{owner}/{repo}/pulls/{n}/files` lists of a pull request, each with the lines
+ * it adds and deletes: GitHub lists at most 3,000, which `reads.pages` reads page after page.
+ */
+export const githubPullRequestFiles =
+  (reads: GitHubReads): GuestBriefHost['changedFiles'] =>
+  async (repo, number, signal) => {
+    const what = `the files of the pull request ${repo}#${number}`;
+    const query = new URLSearchParams({ per_page: String(pageSize) });
+    const path = `/repos/${repoPath(repo)}/pulls/${number}/files?${query}`;
+    const files = await reads.pages(path, what, signal);
+    return files.map((item) => {
+      const { filename, additions, deletions } = checked(GitHubPullFileChange, item, what);
+      return { path: filename, lines: additions + deletions };
+    });
   };
 
 export interface GitHubPullRequestDraftsOptions {

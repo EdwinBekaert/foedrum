@@ -92,6 +92,9 @@ const SAYS: Readonly<Record<string, string>> = {
   'push_refused:answer allow': 'let the push of this commit go',
   'push_refused:answer stop': 'end the batch',
   'push_refused:cancel': 'end the batch',
+  'guest_brief:answer post': 'comment the brief on the pull request',
+  'guest_brief:answer stop': 'end the batch',
+  'guest_brief:cancel': 'end the batch',
   'needs_input:answer "<answer': 'answer the question',
 };
 
@@ -136,6 +139,8 @@ const commandsOf = (each: StuckCase, called: string): string[] => {
       ];
     case 'push_refused':
       return [`foedrum answer ${n} allow "..."`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
+    case 'guest_brief':
+      return [`foedrum answer ${n} post`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
     default:
       return [
         `foedrum retry ${n}`,
