@@ -27,6 +27,7 @@ import type { Ending } from '../engine/decide.ts';
 import { placesChecked, type ReadFiles, type ReviewedTree } from '../engine/finding-places.ts';
 import { type PlanRepository, type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
+import { addUsage, NO_USAGE } from '../engine/usage.ts';
 import { type BoundedRead, readOutDocFile } from '../platform/bounded-read.ts';
 import { errorCode, lastLine, messageOf } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
@@ -555,9 +556,18 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         resumes = session.kind === 'resume',
         // When the stall clock starts: claude's first start, or a send-back's resume.
         from = claudeFrom,
+        // What the session already recorded, which a resumed run's modelUsage covers too.
+        earlier = plan.earlier,
       ): Promise<{ stream: StreamReader; result: StreamResult }> => {
         const stream = readClaudeStream(
-          { sessionId: session.id, tools, maxDenials: limits.maxDenials, resumes, worktree: cwd },
+          {
+            sessionId: session.id,
+            tools,
+            maxDenials: limits.maxDenials,
+            resumes,
+            earlier,
+            worktree: cwd,
+          },
           from,
         );
         reader = stream;
@@ -793,7 +803,11 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           settingsFile: plan.settingsFile,
           appendSystemPromptFile: plan.systemPrompt?.file,
         });
-        const again = await once(resume, sendBackMessage(failure), true, deps.now()).catch(
+        // The session now holds what the attempts before it and its first run recorded.
+        const sofar = [plan.earlier, first.facts.usage]
+          .filter((recorded) => recorded !== undefined)
+          .reduce(addUsage, NO_USAGE);
+        const again = await once(resume, sendBackMessage(failure), true, deps.now(), sofar).catch(
           () => undefined,
         );
         const second = again === undefined ? undefined : again.stream.facts();
