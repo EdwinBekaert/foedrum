@@ -73,6 +73,22 @@ export function createChangeReads({
   };
 
   /**
+   * Where a claimed pull request's change starts: the commit its `head` branched from `base`, as
+   * the pull request's own diff reads it. A Taster's worktree starts at the head, so the commit it
+   * started at is no start for the change.
+   */
+  const branchPoint = async (repo: string, head: string, base: string): Promise<string> => {
+    const read = gitIn(repo, `the commit the pull request branched at ${base} was not read`);
+    const found = (await read(['merge-base', head, `refs/remotes/origin/${base}`])).trim();
+    if (!/^[0-9a-f]{40}$/.test(found)) {
+      throw new Error(
+        `the commit the pull request branched at ${base} was not read: git said ${found}`,
+      );
+    }
+    return found;
+  };
+
+  /**
    * For a later round of a lens step that reviews a diff: the change from the commit the round
    * before reviewed to `worktree`'s, read as the change is, and what the round is told. Never a
    * range that is not the round's own: none when that commit is not on the line to HEAD, as after a
@@ -223,5 +239,5 @@ export function createChangeReads({
     ];
   };
 
-  return { changeFor, roundFor, earlierFindingsFor, writesAgainInputs };
+  return { changeFor, branchPoint, roundFor, earlierFindingsFor, writesAgainInputs };
 }

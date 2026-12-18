@@ -1214,6 +1214,7 @@ function brewerLine(
   group: string | undefined,
   groupRoute: Route | undefined,
   shelf: Shelf,
+  guest: boolean,
 ): StepLoad {
   const id = stepId(step);
   const shelved = shelf.brewers.get(step.brewer);
@@ -1277,7 +1278,8 @@ function brewerLine(
   }
   const refusedLens = [
     ...untasted(step, brewer),
-    ...(isTaster(brewer) ? unrouted(step, group) : []),
+    // A guest recipe's findings go nowhere: nothing in it writes.
+    ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
   const named = lensesOf(step);
   if (refusedLens.length === 0) {
@@ -1355,8 +1357,16 @@ interface ListedStep {
   groupRoute?: Route;
 }
 
-/** The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last. */
-function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf: Shelf): StepLoad {
+/**
+ * The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last,
+ * `guest` when the recipe is a guest's.
+ */
+function loadStep(
+  { step, group, groupRoute }: ListedStep,
+  last: boolean,
+  shelf: Shelf,
+  guest: boolean,
+): StepLoad {
   if (group !== undefined && step.when !== undefined) {
     return [
       `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet (ADR 0168)`,
@@ -1378,7 +1388,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   if ('check' in runnable) {
     return runnable.check === MEASURE_TEXT ? measureLine(runnable) : checkLine(runnable);
   }
-  return brewerLine(runnable, group, groupRoute, shelf);
+  return brewerLine(runnable, group, groupRoute, shelf, guest);
 }
 
 /** Where a step's route back goes, when it has one. */
@@ -1454,23 +1464,26 @@ function listSteps(
 /**
  * Why a lens of a step in `order` is in the wrong folder: a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
- * same. A Stocktaker's step reviews no change or plan, only reads the code through its diff/ lens,
- * wherever it stands.
+ * same; a guest recipe's always reviews a diff, the pull request's. A Stocktaker's step reviews no
+ * change or plan, only reads the code through its diff/ lens, wherever it stands.
  */
 function misfolded(
   order: readonly Step[],
   commits: (step: Step) => boolean,
   stocktakes: (step: Step) => boolean,
+  guest: boolean,
 ): string[] {
   return order.flatMap((step, at) => {
     if (!('brewer' in step) || stocktakes(step)) return [];
     const named = lensesOf(step);
     const committed = order.slice(0, at).find(commits);
-    const reviews = committed === undefined ? 'plan' : 'diff';
+    const reviews = guest || committed !== undefined ? 'diff' : 'plan';
     const since =
-      committed === undefined
-        ? 'no step before it commits'
-        : `step "${stepId(committed)}" before it commits`;
+      committed !== undefined
+        ? `step "${stepId(committed)}" before it commits`
+        : guest
+          ? 'the recipe is a guest recipe'
+          : 'no step before it commits';
     const other = reviews === 'plan' ? 'diff' : 'plan';
     return named
       .filter((lens) => !lens.startsWith(`${reviews}/`))
@@ -1695,6 +1708,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     Omit<RecipeChoice, 'guidance'> & { guidance: RecipeGuidance | undefined; path: string }
   >();
   const choosingSteps = new Map<string, readonly string[]>();
+  const guests = new Set<string>();
   for (const { path, value } of readAll(
     files.recipes,
     'recipe',
@@ -1704,7 +1718,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const routes = groupRoutes(value);
     const { listed, groups, problems: unlisted } = listSteps(value, shelf);
     const loads = listed.map((entry) =>
-      loadStep(entry, entry.index === value.steps.length - 1, shelf),
+      loadStep(entry, entry.index === value.steps.length - 1, shelf, value.guest === true),
     );
     const refusals = loads.flatMap((load) => (Array.isArray(load) ? load : []));
     problems.push(...[...routes, ...unlisted, ...refusals].map((line) => `${path}: ${line}`));
@@ -1750,7 +1764,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       );
     };
     const refused = [
-      ...misfolded(order, commits, stocktakes),
+      ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
@@ -1778,6 +1792,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     );
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
+    if (value.guest === true) guests.add(name);
     // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
     const choosing = steps.flatMap(({ line }) =>
       line.chooses === undefined || line.chooses === 'verdict' ? [] : [line.id],
@@ -1801,8 +1816,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
-    // start, never a model's choice.
+    // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
+    // `foedrum pr` chooses, is a person's to start, never a model's choice.
+    if (guests.has(choice.name)) continue;
     const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];
     if (
       brewing.length === 0 ||
