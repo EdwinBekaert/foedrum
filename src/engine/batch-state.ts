@@ -148,6 +148,8 @@ const stuckFor = (
     case 'pull_request_failed':
     case 'head_moved':
       return { kind: 'failure' };
+    case 'guest_brief':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);

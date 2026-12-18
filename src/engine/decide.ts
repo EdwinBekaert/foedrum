@@ -541,6 +541,8 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     case 'sanitize':
     case 'push_refused':
       return ['answer', 'cancel'];
+    case 'guest_brief':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);

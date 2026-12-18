@@ -414,6 +414,8 @@ const stuckText = (
     // Its findings follow, a line each.
     case 'push_refused':
       return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079)`;
+    case 'guest_brief':
+      throw new Error('not implemented');
     default:
       return reason satisfies never;
   }

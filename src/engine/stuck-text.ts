@@ -198,6 +198,9 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   proof_changed:
     'whether the issue as it is now is still the one to prove, or the proof is left out',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
+  get guest_brief(): string {
+    throw new Error('not implemented');
+  },
 };
 
 /** What the person decides at a stop on text Foedrum cleaned, or could not edit. */
@@ -308,6 +311,8 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
     case 'stopped':
     case 'head_moved':
       return [];
+    case 'guest_brief':
+      throw new Error('not implemented');
   }
 };
 
@@ -448,6 +453,8 @@ export const cannotTellText = (
         return replay;
       case 'head_moved':
         return 'the pull request above, and the commits it moved between';
+      case 'guest_brief':
+        throw new Error('not implemented');
     }
   };
   return `Foedrum cannot tell which option is right: read ${read()}.`;

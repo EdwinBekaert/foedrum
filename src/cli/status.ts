@@ -150,6 +150,8 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     // What the scan found, never the text.
     case 'push_refused':
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;
+    case 'guest_brief':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
