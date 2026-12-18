@@ -74,6 +74,8 @@ import {
   MOST_ALTERNATIVES,
   PLAN,
   PlanOutDoc,
+  STOCKTAKE_PLAN,
+  StocktakePlanOutDoc,
 } from '../../src/schemas/plan.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../../src/schemas/recipe-choice.ts';
@@ -396,6 +398,26 @@ const brewers: Record<string, Expected> = {
     schema: RefutationOutDoc,
     stated: handover,
     unstated: noDispositions,
+  },
+  // The walk-through writes the Brewmaster's plan with a decision for each open finding. The schema
+  // read here sets no cap on the decisions: the number of open findings it was given bounds them
+  // (ADR 1881b), and a decision's reason is a plan line like the rest.
+  'stocktake-walkthrough': {
+    name: STOCKTAKE_PLAN,
+    schema: StocktakePlanOutDoc,
+    stated: [
+      ...handover,
+      ['title', MAX_TITLE, 'characters'],
+      ...planLines.map((field): Limit => [field, MAX_PLAN_LINE, 'characters']),
+      ['touches', MOST_TOUCHES, 'paths'],
+      ['path', MAX_TOUCH_PATH, 'characters'],
+      ['considered', MOST_ALTERNATIVES, 'cuts'],
+    ],
+    unstated: {
+      ...noDispositions,
+      subOrders:
+        'the cap of 100 sits far above any plan a person reviews; the prompt keeps each sub-order to one mechanism',
+    },
   },
   taster: {
     name: TASTING,

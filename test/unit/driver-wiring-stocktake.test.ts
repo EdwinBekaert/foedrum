@@ -76,7 +76,7 @@ const lastFile = (findings: readonly object[] = [earlierFinding], more: object =
 describe('wireDriver: the stocktake recipe (#1888)', () => {
   const f = serveFixture();
 
-  /** The stocktake of issue 12 driven for twelve ticks, with the Brewery's clone or without it. */
+  /** The stocktake of issue 12 driven for sixteen ticks, with the Brewery's clone or without it. */
   const stocktaken = async (clone: boolean, recheck: Recheck = {}) => {
     const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -186,7 +186,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       { lock: f.lock },
       { takes: () => true, say: () => {}, report: () => {} },
     );
-    for (let tick = 0; tick < 12; tick++) {
+    for (let tick = 0; tick < 16; tick++) {
       await driver.tick();
       await driver.applyEffects();
     }
@@ -203,6 +203,12 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     return parsed as { commit: string; findings: Record<string, unknown>[] };
   };
 
+  /** What batch 12-1 is Stuck on, or the lane it is in when it is not Stuck. */
+  const waiting = (driver: Awaited<ReturnType<typeof stocktaken>>['driver']): unknown => {
+    const lane = driver.state().batches.get('12-1')?.lane;
+    return lane?.kind === 'stuck' ? lane.reason : lane;
+  };
+
   /** The report comment of the stocktake on the Brewery issue. */
   const commentOf = (api: Awaited<ReturnType<typeof stocktaken>>['api']): string => {
     const comments = api.comments.get('acme/brewery#12') ?? [];
@@ -211,8 +217,9 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
 
   it('reads the order from the Brewery issue, reads the recorded commit, and reports on the issue and in foedrum/audits', async () => {
     const { driver, api, read, pushed, written } = await stocktaken(true);
-    const lane = driver.state().batches.get('12-1')?.lane;
-    assert.equal(lane?.kind, 'on_tap', JSON.stringify(lane));
+    // The report is out before the walk-through: the batch then waits for the engineer's session,
+    // which no serve opens, instead of ending or holding the report back.
+    assert.deepEqual(waiting(driver), { kind: 'waiting_for_session', stepId: 'walk-through' });
     // The one lens of the order, then the sceptic, each at the commit the batch recorded.
     assert.deepEqual(read, [`security ${TIP}`, `refute ${TIP}`]);
     assert.deepEqual(pushed, [`${AUDIT_COMMIT} ${AUDITS_BRANCH}`]);
@@ -237,8 +244,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
 
   it('comments the report alone, saying the findings file is not written, where the shell gives no clone of the Brewery', async () => {
     const { driver, api, pushed, written } = await stocktaken(false);
-    const lane = driver.state().batches.get('12-1')?.lane;
-    assert.equal(lane?.kind, 'on_tap', JSON.stringify(lane));
+    assert.deepEqual(waiting(driver), { kind: 'waiting_for_session', stepId: 'walk-through' });
     assert.deepEqual([pushed, written], [[], []]);
     const comments = api.comments.get('acme/brewery#12') ?? [];
     const report = comments.filter(({ body }) => body.includes('Stocktake of `acme/web`'));
@@ -366,7 +372,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       );
       assert.deepEqual(written, []);
       assert.deepEqual(manager.resolved, []);
-      assert.equal(driver.state().batches.get('12-1')?.lane.kind, 'on_tap');
+      assert.deepEqual(waiting(driver), { kind: 'waiting_for_session', stepId: 'walk-through' });
     });
   });
 });

@@ -202,6 +202,22 @@ export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> 
     });
   });
 
+/** The name of the out doc schema of a walk-through of a stocktake: a plan with a decision for each open finding. */
+export const STOCKTAKE_PLAN = 'stocktake-plan';
+
+/** The stocktake plan's out doc whatever its findings, as a brewer file's limits are read from it. Not built yet. */
+export const StocktakePlanOutDoc: z.ZodType = z.custom(() => {
+  throw new Error('not implemented');
+});
+
+/**
+ * The out doc of a walk-through attempt whose sub-orders may run with `recipes`, given `open`
+ * findings to decide. Not built yet.
+ */
+export const stocktakePlanOutDocOf = (_recipes: readonly string[], _open: number): z.ZodType => {
+  throw new Error('not implemented');
+};
+
 /** What a plan's out doc holds once it is done. */
 export interface PlanReport {
   subOrders: readonly PlannedSubOrder[];

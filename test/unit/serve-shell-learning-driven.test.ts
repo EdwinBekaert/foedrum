@@ -156,7 +156,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
   });
 
   describe('a stocktake', () => {
-    /** The stocktake of issue 12 driven for twelve ticks, its findings file written in the Brewery's clone. */
+    /** The stocktake of issue 12 driven for sixteen ticks, its findings file written in the Brewery's clone. */
     const stocktaken = async (git: LearningGitOptions) => {
       const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
       assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -215,7 +215,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
         { lock: f.lock },
         { takes: () => true, say: () => {}, report: () => {} },
       );
-      for (let tick = 0; tick < 12; tick++) {
+      for (let tick = 0; tick < 16; tick++) {
         await driver.tick();
         await driver.applyEffects();
       }
@@ -230,7 +230,12 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
 
     it("writes the findings file in a worktree of the Brewery's managed clone and pushes foedrum/audits/stocktake from it, scanned from the Brewery's main", async () => {
       const { driver, calls, added } = await stocktaken({});
-      assert.equal(driver.state().batches.get('12-1')?.lane.kind, 'on_tap');
+      // The report is pushed before the walk-through, which serve opens no session for (ADR 1881b).
+      const lane = driver.state().batches.get('12-1')?.lane;
+      assert.deepStrictEqual(lane?.kind === 'stuck' ? lane.reason : lane, {
+        kind: 'waiting_for_session',
+        stepId: 'walk-through',
+      });
       assert.deepStrictEqual(
         callsOf(calls, 'push').map((call) => [call[0], call.at(-2), call.at(-1)]),
         [[breweryClone(), 'origin', `${COMMITTED}:refs/heads/${AUDITS_BRANCH}`]],
