@@ -137,16 +137,18 @@ export async function stepCommits(
   );
   const runBefore = scheduled === -1 ? (batch.runFrom ?? 0) : scheduled;
   const left: CommitRange[] = [];
+  const after: CommitRange[] = [];
   for (const { at, ...range } of rounds) {
-    const kept =
-      put === undefined || at >= runBefore
-        ? [range]
-        : await leftBy(range, put, earlier, isAncestor);
-    left.push(...kept);
+    if (put === undefined || at >= runBefore) {
+      (at >= runBefore ? after : left).push(range);
+    } else {
+      left.push(...(await leftBy(range, put, earlier, isAncestor)));
+    }
   }
-  // Commits of the step that no tip ends and the rewind kept, past the last round's tip, are the
-  // step's too: each such round runs from its start to where the next attempt of the path started,
-  // so the code of another step after it lies in no range, or to where the rewind put the batch.
+  // Commits of the step that no tip ends and the rewind kept, past the last tip of the run before the
+  // rewind, are the step's too: each such round runs from its start to where the next attempt of the
+  // path started, so the code of another step after it lies in no range, or to where the rewind put
+  // the batch. They come before the rounds of the run after it, which the span ends at.
   const end = left.at(-1)?.to;
   if (put !== undefined && end !== undefined) {
     for (const { from, index } of [...unended.values()].filter((each) => each.at < runBefore)) {
@@ -162,7 +164,7 @@ export async function stepCommits(
       if (to !== from) left.push({ from, to });
     }
   }
-  const [first, ...rest] = left;
+  const [first, ...rest] = [...left, ...after];
   return first === undefined ? undefined : [first, ...rest];
 }
 
