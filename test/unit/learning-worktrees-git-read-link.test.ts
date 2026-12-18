@@ -1,5 +1,5 @@
-// A file that is itself a link is refused when read from the worktree of a learning branch (ADR
-// 1881a): the branch is one anyone with write access may change, and git commits links, so a read of
+// A file that is itself a link is refused when read from the worktree of a learning branch:
+// the branch is one anyone with write access may change, and git commits links, so a read of
 // one would leave the worktree. A fake git holds the remote's branches; no process starts.
 
 import assert from 'node:assert/strict';

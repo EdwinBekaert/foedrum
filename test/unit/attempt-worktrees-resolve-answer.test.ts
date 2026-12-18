@@ -1,5 +1,5 @@
 // What git answers for a 12-character commit name is taken only when it is a commit that starts with
-// the name (ADR 1881a): git reads a name that is also a tag or a branch of the clone as that ref, and
+// the name: git reads a name that is also a tag or a branch of the clone as that ref, and
 // the commit of a ref is not the commit the findings file named. On a fake git: no process starts.
 
 import assert from 'node:assert/strict';

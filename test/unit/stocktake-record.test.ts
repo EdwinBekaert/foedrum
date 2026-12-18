@@ -1,7 +1,7 @@
 // What a stocktake batch recorded is read only while the batch is of the stocktake recipe (#1888): a
 // person who moves the batch to another recipe leaves the recorded commit and repository behind, so
 // the attempts of the new recipe start where they would for any batch. The record also holds the
-// earlier stocktake the batch rechecks (ADR 1881a): its commit in full and its open findings, or none.
+// earlier stocktake the batch rechecks: its commit in full and its open findings, or none.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,5 +1,5 @@
-// The commit a stocktake's earlier findings file names, resolved in the repository's own clone
-// (ADR 1881a): the file is read from a branch more than one person may write to, and the name goes
+// The commit a stocktake's earlier findings file names, resolved in the repository's own clone.
+// The file is read from a branch more than one person may write to, and the name goes
 // to git, so only 12 hexadecimal characters reach it, and the answer is the full sha the clone
 // holds. On a fake git: no process starts.
 

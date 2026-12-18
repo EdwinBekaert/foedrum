@@ -1,4 +1,4 @@
-// The text of the two inputs of a rechecking stocktake (ADR 1881a): the open findings of the last
+// The text of the two inputs of a rechecking stocktake: the open findings of the last
 // stocktake, numbered, and the names of the files changed since. Both lists grow with the repository,
 // so each stops at a size, at a whole line, and says how many lines it left out.
 

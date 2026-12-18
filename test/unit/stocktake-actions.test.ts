@@ -37,7 +37,7 @@ const BREWERY = 'acme/brewery';
 const AUDITS = AUDITS_BRANCH;
 // The commit the stocktake read is 40 characters; the Brewery's push reads that as a key, so the
 // file and the commit message name its first 12 (built at run time, a long hex string). The folder
-// is the repository's alone: a later stocktake of it writes the same file (ADR 1881a).
+// is the repository's alone: a later stocktake of it writes the same file.
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
 const folder = 'acme.api';

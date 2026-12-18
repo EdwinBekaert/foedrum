@@ -1,4 +1,4 @@
-// Reading a file back from the worktree of a learning branch (ADR 1881a): the stocktake reads the
+// Reading a file back from the worktree of a learning branch: the stocktake reads the
 // findings file the last stocktake of a repository left on `foedrum/audits/stocktake`, in the worktree
 // that branch has, before it writes the next. What is read is the branch's own file, so a path that
 // leaves the worktree or runs through a link is refused, as a write of it is. A fake git holds the

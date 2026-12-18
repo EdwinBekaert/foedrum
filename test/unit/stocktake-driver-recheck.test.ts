@@ -1,4 +1,4 @@
-// A stocktake batch's first attempt reads the last stocktake of the repository (ADR 1881a): the
+// A stocktake batch's first attempt reads the last stocktake of the repository: the
 // findings file the audits branch holds, whose commit is resolved in the repository's own clone before
 // it is used and whose open findings are recorded with it, once, so every attempt and every retry
 // rechecks the same ones. What cannot be rechecked (no file, a file that is not the repository's, a

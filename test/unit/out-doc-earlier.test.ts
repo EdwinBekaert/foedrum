@@ -1,4 +1,4 @@
-// The `earlier` list of a Stocktaker's and of the sceptic's out doc (ADR 1881a): what each says of
+// The `earlier` list of a Stocktaker's and of the sceptic's out doc: what each says of
 // the findings the last stocktake left open, by their number. Written only when earlier findings were
 // given, so an out doc without it is still read as before.
 

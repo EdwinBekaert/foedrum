@@ -1,4 +1,4 @@
-// What a batch records of the last stocktake of its repository (ADR 1881a), apart from the driver: the
+// What a batch records of the last stocktake of its repository, apart from the driver: the
 // commit comes back from the clone in full, and only as a full sha, since the record parses it as one.
 // What cannot be rechecked gives none. The report's tally counts what the sceptic refuted and what a
 // recheck found fixed apart. Pure, with a fake source and a fake resolution: no process starts.

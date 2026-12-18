@@ -1,7 +1,7 @@
 // The report of a stocktake (#1888): the kept findings ranked worst first, for the comment on the
 // Brewery issue (the Brewery is private); every finding, kept, refuted and fixed, each with its reason,
 // in a findings file in a folder named for the repository alone, which the next stocktake of it
-// reads (ADR 1881a). A finding the sceptic refuted, or a later stocktake found fixed, leaves the
+// reads. A finding the sceptic refuted, or a later stocktake found fixed, leaves the
 // comment and stays in the file. Pure: the findings are a model's text, so what reaches GitHub is
 // checked as every outgoing text is.
 

@@ -1,5 +1,5 @@
-// The names of the files changed since the last stocktake are read with a cap on git's output (ADR
-// 1881a): a range of very many paths gives the start of the list and says it was cut, never an
+// The names of the files changed since the last stocktake are read with a cap on git's output:
+// a range of very many paths gives the start of the list and says it was cut, never an
 // error that fails every Stocktaker. A fake git answers; no process starts.
 
 import assert from 'node:assert/strict';

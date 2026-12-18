@@ -1,4 +1,4 @@
-// What a rechecking stocktake's Stocktakers and sceptic are given (ADR 1881a): the earlier findings
+// What a rechecking stocktake's Stocktakers and sceptic are given: the earlier findings
 // the batch recorded, numbered, and the names of the files that changed between the earlier commit
 // and the one this stocktake reads, read by git in the repository's own clone. Both are untrusted
 // inputs of their own: an earlier finding's text and a file's name are written by someone else, and

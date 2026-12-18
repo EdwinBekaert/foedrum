@@ -1,4 +1,4 @@
-// A stocktake rechecks the last stocktake of its repository (ADR 1881a). Pure: the findings file the
+// A stocktake rechecks the last stocktake of its repository. Pure: the findings file the
 // last one left is read back for its commit and the findings still open, and what the Stocktakers
 // and the sceptic say of each of them settles whether it is fixed, has moved or stays open. A model
 // wrote each claim and each answer, and so did the file's text: a finding is fixed only when a
