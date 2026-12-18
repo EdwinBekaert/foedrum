@@ -87,21 +87,18 @@ const variants = [
 
 const contractFields = new Set(variants.flatMap((variant) => Object.keys(variant.shape)));
 
-const extended = <Keys extends z.ZodRawShape>(keys: Keys) =>
-  z.discriminatedUnion('status', [
-    variants[0].extend(keys),
-    variants[1].extend(keys),
-    variants[2].extend(keys),
-    variants[3].extend(keys),
-  ]);
-
 /** The out-doc frontmatter with a brewer's own keys (for example a review verdict) added to every status. */
 export const outDocFrontmatter = <Keys extends z.ZodRawShape>(keys: Keys) => {
   const replaced = Object.keys(keys).filter((key) => contractFields.has(key));
   if (replaced.length > 0) {
     throw new Error(`Brewer-specific fields cannot replace the out-doc contract: ${replaced}`);
   }
-  return extended(keys);
+  return z.discriminatedUnion('status', [
+    variants[0].extend(keys),
+    variants[1].extend(keys),
+    variants[2].extend(keys),
+    variants[3].extend(keys),
+  ]);
 };
 
 export const OutDocFrontmatter = z.discriminatedUnion('status', [...variants]);
