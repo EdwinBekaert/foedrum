@@ -123,14 +123,11 @@ export const affectedByChange = async (
       typescriptTexts({ cwd, git, read }),
     ]);
     const own = paths(changed).filter((path) => !mainOnly.has(path));
-    const placeholders = new Set<string>();
-    await Promise.all(
-      paths(untracked).map(async (path) => {
-        if (await isCharacterDevice?.(join(cwd, path))) placeholders.add(path);
-      }),
+    const added = paths(untracked);
+    const placeholder = await Promise.all(
+      added.map(async (path) => Boolean(await isCharacterDevice?.(join(cwd, path)))),
     );
-    const added = paths(untracked).filter((path) => !placeholders.has(path));
-    return affectedTests([...own, ...added], texts, reach);
+    return affectedTests([...own, ...added.filter((_, i) => !placeholder[i])], texts, reach);
   } catch (error) {
     if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
