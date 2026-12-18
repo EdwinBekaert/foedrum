@@ -17,6 +17,7 @@ import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { claimStanding, releaseRef, same } from './issue-claims.ts';
 import { splitDropped, splitMerged } from './order-end.ts';
+import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
 /** A claimed target issue, and when its batch was ordered. */
@@ -232,6 +233,7 @@ export const dueStandingOf = (
       splitDropped: splitDropped(state, batch),
       refReleased: refReleased(state, batchId),
       closed: batch.closed,
+      claimedPullRequest: claimedPullRequestOf(batch),
     },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),

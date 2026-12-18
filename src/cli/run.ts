@@ -8,6 +8,7 @@ import type { EventStore } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
 import type { ClaimHost } from '../engine/issue-claims.ts';
+import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { answerForms } from '../engine/stuck-text.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -128,7 +129,7 @@ export interface CliContext {
   archived?: () => ReadonlySet<string>;
   /**
    * The claim refs on the GitHub host `config` names, through gh's own login. Only `order` of a
-   * target issue calls it.
+   * target issue or `pr` of a pull request calls it.
    */
   claims: (config: BreweryConfig) => ClaimHost;
   /**
@@ -136,6 +137,11 @@ export interface CliContext {
    * open issues and the login. Only `rank` calls it.
    */
   queue: (config: BreweryConfig) => QueueReads;
+  /**
+   * The reads of a pull request on the GitHub host `config` names, through gh's own login. Only
+   * `pr` calls it; a context without it cannot claim a pull request.
+   */
+  pullRequests?: (config: BreweryConfig) => PullRequestReads;
   /** Runs the Cellar until Ctrl+C; its notices go straight to the terminal. */
   serve: () => Promise<CliResult>;
   /**

@@ -52,8 +52,9 @@ describe('runServe', () => {
     assert.equal(code, 0, f.lines.join('\n'));
     assert.equal(issued, Object.values(typed).flat().length, `serve waited ${waits} times`);
   };
-  /** The lasting lines about a person's command, which name who typed it and from where. */
-  const told = () => f.lines.filter((line) => / by [a-z]+ via [a-z]+\b/.test(line));
+  /** The lasting lines about a person's command: a pause, a continue or a wind-down. */
+  const told = () =>
+    f.lines.filter((line) => /^foedrum serve: (?:paused|continued|wind-down) /.test(line));
 
   describe('a command typed while it runs (#1680)', () => {
     it('prints the line of a pause within the tick that folds it', async () => {
@@ -61,29 +62,27 @@ describe('runServe', () => {
       await served({ 3: [pause('night: winding down')] }, 4);
       assert.deepStrictEqual(
         told(),
-        ['foedrum serve: paused all by ada via terminal: night: winding down'],
+        ['foedrum serve: paused all: night: winding down'],
         f.lines.join('\n'),
       );
     });
 
     it('prints the line of a command once, however many ticks follow', async () => {
       await served({ 3: [pause('night')] }, 9);
-      assert.deepStrictEqual(told(), ['foedrum serve: paused all by ada via terminal: night']);
+      assert.deepStrictEqual(told(), ['foedrum serve: paused all: night']);
     });
 
     it('prints the line of each command typed in one tick, in the order they were typed', async () => {
       await served({ 3: [pause('night'), proceed] }, 4);
       assert.deepStrictEqual(told(), [
-        'foedrum serve: paused all by ada via terminal: night',
-        'foedrum serve: continued all by ada via terminal',
+        'foedrum serve: paused all: night',
+        'foedrum serve: continued all',
       ]);
     });
 
     it('puts the reason on one line and shows a control character as an escape, as the other lines do', async () => {
       await served({ 3: [pause('night\nshift\u001b[2J')] }, 4);
-      assert.deepStrictEqual(told(), [
-        'foedrum serve: paused all by ada via terminal: night shift\\u001b[2J',
-      ]);
+      assert.deepStrictEqual(told(), ['foedrum serve: paused all: night shift\\u001b[2J']);
     });
   });
 
@@ -97,7 +96,7 @@ describe('runServe', () => {
         assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
       }
       await served({ 3: [proceed] }, 4);
-      assert.deepStrictEqual(told(), ['foedrum serve: continued all by ada via terminal']);
+      assert.deepStrictEqual(told(), ['foedrum serve: continued all']);
     });
   });
 });

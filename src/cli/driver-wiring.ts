@@ -55,6 +55,7 @@ import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
 import { type PullRequestRepository, pullRequestActions } from '../engine/pull-request-actions.ts';
+import { createPullRequestHeadCheck } from '../engine/pull-request-claims.ts';
 import { rackActions, withLearning, withRack, withStocktake } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
@@ -85,7 +86,11 @@ import { githubOrderActivity, githubOrderApproval } from '../github/order-activi
 import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
 import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
-import { githubPullRequestDrafts, githubPullRequests } from '../github/pull-requests.ts';
+import {
+  githubPullRequestDrafts,
+  githubPullRequestReads,
+  githubPullRequests,
+} from '../github/pull-requests.ts';
 import { createGitHubReads, type GitHubReads } from '../github/reads.ts';
 import { repositoryVisibilities } from '../github/repository-visibility.ts';
 import { githubReviewThreads } from '../github/review-threads.ts';
@@ -904,6 +909,9 @@ export const wireDriver = async (
       login,
       ...approvers,
     }),
+    // Before any attempt of a pull request a person claimed, whether it is still at the head they
+    // approved.
+    headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
     // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
     orderSecrets: createOrderSecretGate({
       parts: githubOrderParts(reads, client, { login, ...approvers }),

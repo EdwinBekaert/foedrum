@@ -61,7 +61,7 @@ const rows: Row[] = [
         via: 'terminal',
       }),
     ],
-    line: /^#13 .*\bordered\b.* by ada via terminal\b/,
+    line: /^#13 .*\bordered\b/,
   },
   {
     covers: 'batch.recipe_chosen',
@@ -69,7 +69,7 @@ const rows: Row[] = [
     events: [
       recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
     ],
-    line: /^#12 .*\brecipe\b.*\bporter\b.* by ada via terminal\b/,
+    line: /^#12 .*\brecipe\b.*\bporter\b/,
   },
   {
     covers: 'batch.recipe_chosen',
@@ -78,7 +78,7 @@ const rows: Row[] = [
       recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
       resumed({ action: 'recipe' }),
     ],
-    line: /^#12 .*\brecipe\b.*\bporter\b.* by ada via terminal\b/,
+    line: /^#12 .*\brecipe\b.*\bporter\b/,
   },
   {
     covers: 'input.received',
@@ -93,31 +93,31 @@ const rows: Row[] = [
       }),
       resumed({ action: 'answer' }),
     ],
-    line: '#12 answered by ada via terminal (2 answers)',
+    line: '#12 answered (2 answers)',
   },
   {
     covers: 'batch.resumed',
     name: 'a retry',
     events: [resumed({ action: 'retry' })],
-    line: /^#12 .*\bretried\b.* by ada via terminal\b/,
+    line: /^#12 .*\bretried\b/,
   },
   {
     covers: 'batch.resumed',
     name: 'a skip',
     events: [resumed({ action: 'skip' })],
-    line: /^#12 .*\bskipped\b.* by ada via terminal\b/,
+    line: /^#12 .*\bskipped\b/,
   },
   {
     covers: 'batch.resumed',
     name: "a lauter's correction of the plan",
     events: [resumed({ action: 'lauter' })],
-    line: /^#12 .*\blauter\b.* by ada via terminal\b/,
+    line: /^#12 .*\blauter\b/,
   },
   {
     covers: 'batch.resumed',
     name: 'an answer to the open findings of a findings stop',
     events: [resumed({ action: 'answer', findings: { fix: [1, 3], ignore: [2] } })],
-    line: '#12 findings answered by ada via terminal: fix 1,3 ignore 2',
+    line: '#12 findings answered: fix 1,3 ignore 2',
   },
   {
     covers: 'batch.resumed',
@@ -126,19 +126,19 @@ const rows: Row[] = [
       eventBuilders['input.received']({ batchId: '12-1' }),
       resumed({ action: 'answer', accepted: [2, 4] }),
     ],
-    line: /^#12 .*\banswered by ada via terminal\b.*\b2,4\b/,
+    line: /^#12 .*\banswered\b.*\b2,4\b/,
   },
   {
     covers: 'batch.approved',
     name: 'the approval of a plan',
     events: [eventBuilders['batch.approved']({ batchId: '12-1' })],
-    line: '#12 plan approved by ada via terminal',
+    line: '#12 plan approved',
   },
   {
     covers: 'order.ranked',
     name: 'a rank to the first place',
     events: [eventBuilders['order.ranked']({ order: { issue: 12 }, place: { kind: 'first' } })],
-    line: /^#12 .*\branked\b.*\bfirst\b.* by ada via terminal\b/,
+    line: /^#12 .*\branked\b.*\bfirst\b/,
   },
   {
     covers: 'order.ranked',
@@ -149,7 +149,7 @@ const rows: Row[] = [
         place: { kind: 'position', position: 3, arrival: at, tie: 0.5 },
       }),
     ],
-    line: /^#12 .*\branked\b.*\b3\b.* by ada via terminal\b/,
+    line: /^#12 .*\branked\b.*\b3\b/,
   },
   {
     covers: 'batch.rewound',
@@ -161,32 +161,32 @@ const rows: Row[] = [
         note: 'test the empty case too',
       }),
     ],
-    line: '#12 rewound to gauge by ada via terminal: "test the empty case too"',
+    line: '#12 rewound to gauge: "test the empty case too"',
   },
   {
     covers: 'batch.rewound',
     name: 'a rewind with no note',
     events: [eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge' })],
-    line: '#12 rewound to gauge by ada via terminal',
+    line: '#12 rewound to gauge',
   },
   {
     covers: 'batch.cancelled',
     name: 'a cancel',
     events: [eventBuilders['batch.cancelled']({ batchId: '12-1' })],
-    line: /^#12 .*\bcancelled\b.* by ada via terminal\b/,
+    line: /^#12 .*\bcancelled\b/,
   },
   {
     covers: 'order.approved',
     name: 'a continue that approves a claimed issue',
     events: [eventBuilders['order.approved']({ batchId: '12-1' })],
-    line: /^#12 .*\b(approved|continued)\b.* by ada via terminal\b/,
+    line: /^#12 .*\b(approved|continued)\b/,
   },
   {
     // Typed through a string so that the row type-checks before and after the union holds the event.
     covers: 'proof.approved' as string as Event['type'],
     name: 'a continue that approves the source issue of one proof',
     events: [proofApprovedEvent({ batchId: '12-1' })],
-    line: /^#12 .*\bproof\b.*\bapproved\b.* by ada via terminal\b/,
+    line: /^#12 .*\bproof\b.*\bapproved\b/,
   },
   {
     covers: 'push.allowed',
@@ -194,7 +194,7 @@ const rows: Row[] = [
     events: [
       eventBuilders['push.allowed']({ batchId: '12-1', why: 'a build output the scan flagged' }),
     ],
-    line: /^#12 .*\bpush\b.* by ada via terminal\b/,
+    line: /^#12 .*\bpush\b/,
     includes: ['a build output the scan flagged'],
   },
   {
@@ -203,14 +203,14 @@ const rows: Row[] = [
     events: [
       eventBuilders['batch.taken_over']({ batchId: '12-1', from: 'cellar-1', to: 'cellar-2' }),
     ],
-    line: /^#12 .*\btaken over\b.* by ada via terminal\b/,
+    line: /^#12 .*\btaken over\b/,
     includes: ['cellar-1', 'cellar-2'],
   },
   {
     covers: 'sub_order.merged',
     name: 'a record that a sub-order merged',
     events: [eventBuilders['sub_order.merged']({ batchId: '12-1', issue: 7 })],
-    line: /^#12 .*\bmerged\b.* by ada via terminal\b/,
+    line: /^#12 .*\bmerged\b/,
     includes: ['7'],
   },
   {
@@ -223,38 +223,38 @@ const rows: Row[] = [
         reason: 'measured again first',
       }),
     ],
-    line: /^#12 .*\bdropped\b.* by ada via terminal\b/,
+    line: /^#12 .*\bdropped\b/,
     includes: ['7', 'measured again first'],
   },
   {
     covers: 'order.paused',
     name: 'a pause of the whole Brewery, with why',
     events: [eventBuilders['order.paused']({ why: 'night: winding down' })],
-    line: 'paused all by ada via terminal: night: winding down',
+    line: 'paused all: night: winding down',
   },
   {
     covers: 'order.paused',
     name: 'a pause of one order',
     events: [eventBuilders['order.paused']({ order: { issue: 12 } })],
-    line: '#12 paused by ada via terminal',
+    line: '#12 paused',
   },
   {
     covers: 'order.continued',
     name: 'a continue of the whole Brewery',
     events: [eventBuilders['order.continued']()],
-    line: 'continued all by ada via terminal',
+    line: 'continued all',
   },
   {
     covers: 'order.continued',
     name: 'a continue of one order',
     events: [eventBuilders['order.continued']({ order: { issue: 12 } })],
-    line: '#12 continued by ada via terminal',
+    line: '#12 continued',
   },
   {
     covers: 'wind_down.started',
     name: 'a wind-down',
     events: [eventBuilders['wind_down.started']()],
-    line: /^(?=.*\bwind)(?=.*\bdown\b).* by ada via terminal\b/i,
+    line: /^(?=.*\bwind)(?=.*\bdown\b)/i,
   },
 ];
 
@@ -270,7 +270,7 @@ const commandTypes = (Object.keys(eventBuilders) as (keyof typeof eventBuilders)
 describe('commandLines', () => {
   describe('a line for each command a person can cause (#1680)', () => {
     for (const row of rows) {
-      it(`says ${row.name} as one line with who did it and from where`, () => {
+      it(`says ${row.name} as one line`, () => {
         const line = oneLine(row.events, row.setup);
         if (typeof row.line === 'string') assert.equal(line, row.line);
         else assert.match(line, row.line);
@@ -290,13 +290,13 @@ describe('commandLines', () => {
     });
   });
 
-  describe('who and from where', () => {
+  describe('who (#1908)', () => {
     for (const via of Surface.options) {
-      it(`names the person and the surface the event holds: ${via}`, () => {
+      it(`names neither the user nor the surface the event holds: ${via}`, () => {
         const line = oneLine([
           eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea', via }),
         ]);
-        assert.match(line, new RegExp(` by bea via ${via}\\b`));
+        assert.equal(line, '#12 cancelled');
       });
     }
   });
@@ -325,7 +325,7 @@ describe('commandLines', () => {
         ],
         claimed,
       );
-      assert.equal(line, '#254 (foedrum#1667) rewound to gauge by ada via terminal: "again"');
+      assert.equal(line, '#254 (foedrum#1667) rewound to gauge: "again"');
     });
 
     it('names an order a rank or a pause names, by its Brewery issue', () => {
@@ -344,7 +344,7 @@ describe('commandLines', () => {
         eventBuilders['input.received']({ batchId: '12-1' }),
         resumed({ action: 'answer' }),
       ]);
-      assert.deepStrictEqual(lines, ['#12 answered by ada via terminal (1 answer)']);
+      assert.deepStrictEqual(lines, ['#12 answered (1 answer)']);
     });
 
     it('says the answer that chose a recipe once, though the command writes three events', () => {
@@ -359,7 +359,7 @@ describe('commandLines', () => {
         resumed({ action: 'answer' }),
       ]);
       assert.equal(lines.length, 1, lines.join('\n'));
-      assert.match(lines[0] ?? '', /^#12 .* by ada via terminal\b/);
+      assert.match(lines[0] ?? '', /^#12 /);
       assert.match(lines[0] ?? '', /\bporter\b/);
     });
 
@@ -369,12 +369,7 @@ describe('commandLines', () => {
         eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea' }),
         eventBuilders['order.continued'](),
       ]);
-      assert.deepStrictEqual(lines, [
-        '#12 rewound to gauge by ada via terminal',
-        lines[1] ?? '',
-        'continued all by ada via terminal',
-      ]);
-      assert.match(lines[1] ?? '', /^#12 .*\bcancelled\b.* by bea via terminal\b/);
+      assert.deepStrictEqual(lines, ['#12 rewound to gauge', '#12 cancelled', 'continued all']);
     });
   });
 
@@ -402,31 +397,22 @@ describe('commandLines', () => {
       oneLine([eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge', note })]);
 
     it('keeps a note that is short as it is, in quotes', () => {
-      assert.equal(
-        rewind('cover the empty case'),
-        '#12 rewound to gauge by ada via terminal: "cover the empty case"',
-      );
+      assert.equal(rewind('cover the empty case'), '#12 rewound to gauge: "cover the empty case"');
     });
 
     it('puts a note of several lines on one line', () => {
       const line = rewind('first line\nsecond line\r\n\n  third\tline');
       assert.ok(!/[\r\n]/.test(line), JSON.stringify(line));
-      assert.equal(
-        line,
-        '#12 rewound to gauge by ada via terminal: "first line second line third line"',
-      );
+      assert.equal(line, '#12 rewound to gauge: "first line second line third line"');
     });
 
     it('cuts a long note to 120 characters, ellipsis included, as a Stuck sentence is cut', () => {
-      assert.equal(
-        rewind('x'.repeat(300)),
-        `#12 rewound to gauge by ada via terminal: "${'x'.repeat(119)}…"`,
-      );
+      assert.equal(rewind('x'.repeat(300)), `#12 rewound to gauge: "${'x'.repeat(119)}…"`);
     });
 
     it('keeps a note of exactly 120 characters whole', () => {
       const note = 'y'.repeat(120);
-      assert.equal(rewind(note), `#12 rewound to gauge by ada via terminal: "${note}"`);
+      assert.equal(rewind(note), `#12 rewound to gauge: "${note}"`);
     });
 
     it('never cuts inside a character outside the BMP', () => {
@@ -441,7 +427,7 @@ describe('commandLines', () => {
       const why = `night\nshift ${'z'.repeat(300)}`;
       const line = oneLine([eventBuilders['order.paused']({ why })]);
       assert.ok(!line.includes('\n'), JSON.stringify(line));
-      assert.ok(line.startsWith('paused all by ada via terminal: night shift zzz'), line);
+      assert.ok(line.startsWith('paused all: night shift zzz'), line);
       assert.ok(line.endsWith('…'), line);
       assert.equal(Array.from(line.slice(line.indexOf(': ') + 2)).length, 120, line);
     });
@@ -455,7 +441,7 @@ describe('commandLines', () => {
         }),
       ]);
       assert.ok(!line.includes('\n'), JSON.stringify(line));
-      assert.match(line, /^#12 findings answered by ada via terminal: /);
+      assert.match(line, /^#12 findings answered: /);
       assert.ok(line.includes('keep it tidy'), line);
     });
 
