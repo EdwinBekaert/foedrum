@@ -399,9 +399,9 @@ export function dismissedSurvivorsSentBack(
 ): boolean {
   const step = batch.steps.get(stepId);
   const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
-  const sent =
-    step === undefined || done === undefined ? undefined : senderOf(step, done.attempt, redStepId);
-  if (done === undefined || sent === undefined) return false;
+  if (step === undefined || done === undefined) return false;
+  const sent = senderOf(step, done.attempt, redStepId);
+  if (sent === undefined) return false;
   const round = survivorRoundOf(batch, { batchId: batch.id, stepId, attempt: sent.attempt });
   if (round === undefined) return false;
   const given = [done, ...sent.refused].flatMap((won) =>
