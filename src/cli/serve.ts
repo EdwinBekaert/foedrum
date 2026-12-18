@@ -62,6 +62,7 @@ import {
   cutOffLine,
   heldIssues,
   lastingLines,
+  leadingCells,
   readFailureLine,
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
@@ -300,13 +301,11 @@ export const formatNotice = (notice: DriverNotice): string => {
   }
 };
 
-/** An intake's notice as one line. */
-export const formatIntakeNotice = (notice: IntakeNotice): string => {
+/** An intake's notice as one line; a routed batch's line leads with its cells, so it is made apart. */
+export const formatIntakeNotice = (notice: Exclude<IntakeNotice, { kind: 'routed' }>): string => {
   switch (notice.kind) {
     case 'ordered':
       return `ordered ${notice.repo}#${notice.issue} as batch ${notice.batchId}`;
-    case 'routed':
-      return `routed batch ${notice.batchId} to the recipe ${notice.recipe}`;
     case 'unrouted':
       return `batch ${notice.batchId} is not routed: ${notice.reason}`;
     case 'held':
@@ -647,6 +646,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         // The issues a pass holds are said together at its end, one line for each reason.
         if (notice.kind === 'held') return holding.hold(notice);
         if (notice.kind === 'ordered') holding.release(notice);
+        if (notice.kind === 'routed') {
+          const state = log.state();
+          return say(`${leadingCells(state)(foldedBatch(state, notice.batchId))}routed`);
+        }
         say(
           notice.kind === 'failed'
             ? readFailureLine(notice, liveLines !== undefined)
