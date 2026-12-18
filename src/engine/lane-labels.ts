@@ -59,6 +59,8 @@ export const laneLabel = (
         case 'sanitize':
         // A refused push waits for stop.
         case 'push_refused':
+        // A guest tasting's brief waits for post or stop.
+        case 'guest_brief':
           return 'foedrum:awaiting-answer';
         default:
           return 'foedrum:stuck';

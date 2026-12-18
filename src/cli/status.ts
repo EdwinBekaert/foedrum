@@ -151,7 +151,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'push_refused':
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;
     case 'guest_brief':
-      throw new Error('not implemented');
+      return `the guest tasting ended at ${reason.stepId}: its brief waits for your say whether it is posted on ${repo ?? ''}#${issue}`;
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);

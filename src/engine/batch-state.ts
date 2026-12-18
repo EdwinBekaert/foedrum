@@ -134,6 +134,7 @@ const stuckFor = (
     case 'sanitize':
     case 'proof_changed':
     case 'push_refused':
+    case 'guest_brief':
       return { kind: 'answer' };
     case 'waiting_for_session':
       return { kind: 'session' };
@@ -148,8 +149,6 @@ const stuckFor = (
     case 'pull_request_failed':
     case 'head_moved':
       return { kind: 'failure' };
-    case 'guest_brief':
-      throw new Error('not implemented');
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);

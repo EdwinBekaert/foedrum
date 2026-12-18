@@ -83,6 +83,7 @@ import {
   unendedPullRequests,
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
+import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
 import { same } from './issue-claims.ts';
 import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
@@ -540,9 +541,8 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     case 'proof_changed':
     case 'sanitize':
     case 'push_refused':
-      return ['answer', 'cancel'];
     case 'guest_brief':
-      throw new Error('not implemented');
+      return ['answer', 'cancel'];
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
@@ -2247,6 +2247,31 @@ function allowOrStop(
   }
 }
 
+/**
+ * The answer to a guest tasting's brief: `post` puts the batch on tap, which the effect of the brief
+ * reads as the word to comment it; `stop` ends the batch as a cancel does, and nothing is posted.
+ */
+function postOrStop(
+  draft: Draft,
+  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+): void {
+  const [only, ...rest] = answers;
+  if (only?.q !== GUEST_BRIEF_QUESTION || rest.length > 0) {
+    throw new Refusal(`batch ${batchId} asks one question: ${GUEST_BRIEF_QUESTION}`);
+  }
+  switch (only.answer) {
+    case 'post':
+      draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
+      draft.push({ type: 'batch.on_tap', batchId, pullRequests: [] });
+      return;
+    case 'stop':
+      draft.push({ type: 'batch.cancelled', batchId, by, via, at: draft.after(0) });
+      return;
+    default:
+      throw new Refusal(`answer post or stop, not "${only.answer}"`);
+  }
+}
+
 /** The next reminder of a Conditioning or Stuck batch, once the current one is due. */
 function remind(draft: Draft, batchId: string): void {
   const batch = draft.batch(batchId);
@@ -2433,14 +2458,15 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     reason.kind === 'order_changed' ||
     reason.kind === 'proof_changed' ||
     reason.kind === 'sanitize' ||
-    reason.kind === 'push_refused'
+    reason.kind === 'push_refused' ||
+    reason.kind === 'guest_brief'
       ? answerFormsOf(reason)
       : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
         ? [answerForms.recipe]
         : undefined;
   if (command.note !== undefined && noNote !== undefined) {
     throw new Refusal(
-      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order or proof, a secret in the issue, a refused push or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
+      `batch ${batchId} takes no --note at this stop: no brewer reads the answer to a changed order or proof, a secret in the issue, a refused push, a guest brief or a recipe choice; type ${typedAnswers(calledAs(draft.state, stopped), noNote)}`,
     );
   }
   if (reason.kind === 'sanitize') {
@@ -2457,6 +2483,10 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
   }
   if (reason.kind === 'push_refused') {
     allowOrStop(draft, command, reason);
+    return;
+  }
+  if (reason.kind === 'guest_brief') {
+    postOrStop(draft, command);
     return;
   }
   if (reason.kind !== 'needs_input') {
@@ -2915,6 +2945,11 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
           );
         }
         pullRequests.push(opened);
+      }
+      // A claimed pull request's guest tasting ends at its brief, which a person says to post.
+      if (pullRequests.length === 0 && batch.claimedPullRequest !== undefined) {
+        stick(draft, batchId, { kind: 'guest_brief', stepId });
+        return;
       }
       // A plan and nothing built from it waits for a person's review, not on tap: a
       // plan of this recipe's, not of one a person moved the batch away from.

@@ -887,14 +887,10 @@ export const StuckReason = z.discriminatedUnion('kind', [
   }),
   // A claimed pull request's guest tasting ended at `stepId`: its brief waits for a person to say
   // whether it is posted on the pull request.
-  z
-    .strictObject({
-      kind: z.literal('guest_brief'),
-      stepId: StepId,
-    })
-    .superRefine(() => {
-      throw new Error('not implemented');
-    }),
+  z.strictObject({
+    kind: z.literal('guest_brief'),
+    stepId: StepId,
+  }),
   // A person stopped the batch's order: `stepId` is the step a retry schedules again.
   z.strictObject({
     kind: z.literal('stopped'),

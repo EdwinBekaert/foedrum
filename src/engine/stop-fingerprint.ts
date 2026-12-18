@@ -38,9 +38,8 @@ export function stopFingerprint(reason: StuckReason): string {
     case 'proof_changed':
     case 'push_refused':
     case 'stopped':
-      return `${reason.kind}:${reason.stepId}`;
     case 'guest_brief':
-      throw new Error('not implemented');
+      return `${reason.kind}:${reason.stepId}`;
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled Stuck reason ${JSON.stringify(unhandled)}`);

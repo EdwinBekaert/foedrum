@@ -89,6 +89,8 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
       return ['continue', 'skip'];
     case 'push_refused':
       return ['allow "..."', 'stop'];
+    case 'guest_brief':
+      return ['post', 'stop'];
     case 'sanitize':
       return reason.cleaning === undefined ? answerForms.sanitize : answerForms.cleaned;
     case 'needs_input':
@@ -198,9 +200,8 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   proof_changed:
     'whether the issue as it is now is still the one to prove, or the proof is left out',
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
-  get guest_brief(): string {
-    throw new Error('not implemented');
-  },
+  guest_brief:
+    'whether the brief of the guest tasting is posted on the pull request, or the batch ends',
 };
 
 /** What the person decides at a stop on text Foedrum cleaned, or could not edit. */
@@ -287,6 +288,11 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
         answer('allow "..."', 'let the push of this commit go, with your reason'),
         answer('stop', 'end the batch'),
       ];
+    case 'guest_brief':
+      return [
+        answer('post', 'comment the brief on the pull request, once'),
+        answer('stop', 'end the batch, and post nothing'),
+      ];
     // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
       if (leftForPerson(reason.roundsOut)) {
@@ -311,8 +317,6 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
     case 'stopped':
     case 'head_moved':
       return [];
-    case 'guest_brief':
-      throw new Error('not implemented');
   }
 };
 
@@ -442,6 +446,8 @@ export const cannotTellText = (
         return `the issue at ${command(issueUrl(reason.repo, reason.issue))}`;
       case 'push_refused':
         return 'the findings above';
+      case 'guest_brief':
+        return 'the pull request, and the brief Foedrum would post on it';
       case 'attempts_exhausted':
       case 'deadline_passed':
       case 'waiting_for_session':
@@ -453,8 +459,6 @@ export const cannotTellText = (
         return replay;
       case 'head_moved':
         return 'the pull request above, and the commits it moved between';
-      case 'guest_brief':
-        throw new Error('not implemented');
     }
   };
   return `Foedrum cannot tell which option is right: read ${read()}.`;
