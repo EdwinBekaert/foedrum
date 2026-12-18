@@ -4,6 +4,8 @@
 // method and path the way the GitHub layer asks (src/github/), each list a page at a time as
 // GitHub's are. No network.
 
+import { createHash } from 'node:crypto';
+
 export interface FakeApiIssue {
   number: number;
   labels: string[];
@@ -70,7 +72,20 @@ export interface FakeApiPull {
   merged?: FakeApiMerge;
   /** Its reviews, as a person submitted them on GitHub, oldest first. */
   reviews?: FakeApiReview[];
+  /** Its head commit; by default `headOf` its number. A test moves the head by setting it. */
+  sha?: string;
+  /** The repository its head branch lives in; by default the repository it merges into. */
+  headRepo?: string;
+  /** Its labels, which an issue read of it lists and a label request changes. */
+  labels?: string[];
+  /** The commits GitHub lists of it, as its API gives them; by default none. */
+  commits?: unknown[];
+  /** The files GitHub lists of it, as its API gives them; by default none. */
+  files?: unknown[];
 }
+
+/** The head commit of `pull`: the one a test set, else `headOf` its number. */
+const shaOf = (pull: { number: number; sha?: string }): string => pull.sha ?? headOf(pull.number);
 
 /** A review of a pull request: who submitted it, its state as GitHub names it, and its comments. */
 export interface FakeApiReview {
@@ -135,6 +150,8 @@ export interface FakeGitHubApi {
   fetch: typeof globalThis.fetch;
   /** Every request, as `<METHOD> <path and query>`. */
   readonly requests: string[];
+  /** Each request for a repository's pull request listing that it answered 304, as `requests` names it. */
+  readonly notModified: string[];
   /** The claim refs there now, as `<repo> <ref>`, with the commit each points at. */
   readonly refs: Map<string, string>;
   /** Every claim ref ever created, as `<repo> <ref>`. */
@@ -183,6 +200,7 @@ const paged = (url: URL, items: readonly unknown[]): Response => {
 export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   const { login } = options;
   const requests: string[] = [];
+  const notModified: string[] = [];
   const refs = new Map<string, string>();
   const created: string[] = [];
   // The message of each commit made.
@@ -422,7 +440,8 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (found === undefined && asIssueOfPull !== undefined && method === 'GET' && what === '') {
       return json(200, asPullIssue(asIssueOfPull));
     }
-    if (found === undefined && !(pull && what === 'comments')) return notFound();
+    const ofPull = pull && (what === 'comments' || what === 'labels' || what === 'events');
+    if (found === undefined && !ofPull) return notFound();
     const key = `${repo.toLowerCase()}#${Number(number)}`;
     const fieldsOf = (body ?? {}) as { body?: string };
     if (method === 'GET' && what === 'comments') {
@@ -433,7 +452,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       comments.set(key, [...(comments.get(key) ?? []), made]);
       return json(201, asComment(made));
     }
-    if (found === undefined) return notFound();
+    // The labels of a pull request are its own, changed through the issue requests that label.
+    const labelled =
+      found ??
+      (asIssueOfPull !== undefined && (what === 'labels' || what === 'events')
+        ? backingOf(asIssueOfPull)
+        : undefined);
+    if (labelled === undefined) return notFound();
     const fields = (body ?? {}) as {
       assignees?: string[];
       labels?: string[];
@@ -441,34 +466,35 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       body?: string;
       state?: 'open' | 'closed';
     };
-    if (method === 'GET' && what === '') return json(200, asIssue(repo, found));
-    if (method === 'GET' && what === 'events') return paged(url, historyOf(repo, found));
+    const target = labelled;
+    if (method === 'GET' && what === '') return json(200, asIssue(repo, target));
+    if (method === 'GET' && what === 'events') return paged(url, historyOf(repo, target));
     if (method === 'PATCH' && what === '') {
-      if (fields.state !== undefined) found.state = fields.state;
+      if (fields.state !== undefined) target.state = fields.state;
       if (fields.title === undefined && fields.body === undefined) {
-        return json(200, asIssue(repo, found));
+        return json(200, asIssue(repo, target));
       }
       // A new title or body is an edit by the token's login, now, as GitHub lists it.
-      if (fields.title !== undefined) found.title = fields.title;
-      if (fields.body !== undefined) found.body = fields.body;
+      if (fields.title !== undefined) target.title = fields.title;
+      if (fields.body !== undefined) target.body = fields.body;
       const at = clock().toISOString();
-      found.edited = [...(found.edited ?? []), { by: login, at }];
-      return json(200, { ...asIssue(repo, found), updated_at: at });
+      target.edited = [...(target.edited ?? []), { by: login, at }];
+      return json(200, { ...asIssue(repo, target), updated_at: at });
     }
     if (method === 'POST' && what === 'assignees') {
-      found.assignees = [...(found.assignees ?? []), ...(fields.assignees ?? [])];
-      return json(201, asIssue(repo, found));
+      target.assignees = [...(target.assignees ?? []), ...(fields.assignees ?? [])];
+      return json(201, asIssue(repo, target));
     }
     if (method === 'POST' && what === 'labels') {
-      addLabels(repo, found, fields.labels ?? [], login);
-      return json(200, labelsOf(found));
+      addLabels(repo, target, fields.labels ?? [], login);
+      return json(200, labelsOf(target));
     }
     if (method === 'DELETE' && what === 'labels' && label !== undefined) {
       const name = decodeURIComponent(label);
-      if (!found.labels.includes(name)) return json(404, { message: 'Label does not exist' });
-      historyOf(repo, found).push(eventOf('unlabeled', name, login, clock().toISOString()));
-      found.labels = found.labels.filter((each) => each !== name);
-      return json(200, labelsOf(found));
+      if (!target.labels.includes(name)) return json(404, { message: 'Label does not exist' });
+      historyOf(repo, target).push(eventOf('unlabeled', name, login, clock().toISOString()));
+      target.labels = target.labels.filter((each) => each !== name);
+      return json(200, labelsOf(target));
     }
     return notFound();
   };
@@ -496,19 +522,43 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     number: pull.number,
     state: pull.merged === undefined ? 'open' : 'closed',
     user: { login: pull.author },
-    labels: [],
+    labels: (pull.labels ?? []).map((name) => ({ name })),
     title: pull.title,
     created_at: createdOf(pull.number),
     repository_url: `https://api.github.com/repos/${pull.repo}`,
     // GitHub gives a pull request in the issue list no dependencies summary.
     pull_request: {},
   });
+  // A pull request as an issue the label requests change, with its labels kept on the pull request.
+  const backings = new Map<FakeApiPull, FakeApiIssue>();
+  const backingOf = (pull: FakeApiPull): FakeApiIssue => {
+    const kept = backings.get(pull);
+    if (kept !== undefined) return kept;
+    const made: FakeApiIssue = {
+      number: pull.number,
+      author: pull.author,
+      title: pull.title,
+      body: pull.body,
+      state: 'open',
+      pullRequest: true,
+      get labels() {
+        return pull.labels ?? [];
+      },
+      set labels(names: string[]) {
+        pull.labels = names;
+      },
+    };
+    backings.set(pull, made);
+    return made;
+  };
   const asPull = (pull: FakeApiPull) => ({
     number: pull.number,
     html_url: `https://github.com/${pull.repo}/pull/${pull.number}`,
     state: pull.merged === undefined ? 'open' : 'closed',
     user: { login: pull.author },
-    head: { ref: pull.head, sha: headOf(pull.number), repo: { full_name: pull.repo } },
+    head: { ref: pull.head, sha: shaOf(pull), repo: { full_name: pull.headRepo ?? pull.repo } },
+    // As a listing gives it: the branch it merges into.
+    base: { ref: pull.base, repo: { full_name: pull.repo } },
   });
   // The pull requests of a repository: listed by head (`owner:branch`), opened, and read by number,
   // each open on its head with no check run or commit status on it, as a fresh one is on GitHub.
@@ -532,12 +582,17 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
         body: found.body,
         draft: found.draft === true,
         node_id: pullNode(found),
-        head: { ref: found.head, sha: headOf(found.number), repo: { full_name: found.repo } },
+        head: {
+          ref: found.head,
+          sha: shaOf(found),
+          repo: { full_name: found.headRepo ?? found.repo },
+        },
         // As a read by number gives it: the branch it merges into.
         base: { ref: found.base, repo: { full_name: found.repo } },
-        // Its commits and files are listed apart; the fake's pull requests change nothing.
-        commits: 0,
-        changed_files: 0,
+        // Its commits and files are listed apart; the fake's pull requests change nothing unless a
+        // test gave it some.
+        commits: found.commits?.length ?? 0,
+        changed_files: found.files?.length ?? 0,
       });
     }
     // Only the open ones, as GitHub lists them unless asked for every state; a merged one is closed.
@@ -576,7 +631,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
           user: { login: by },
           state,
           body,
-          commit_id: headOf(pull.number),
+          commit_id: shaOf(pull),
         })),
       );
     }
@@ -596,9 +651,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   // The check runs and commit statuses on the head of a pull request the fake opened: none.
   const onCommit = (method: string, repo: string, rest: string): Response => {
     const [, sha, what] = /^commits\/([0-9a-f]{40})\/(check-runs|status)$/.exec(rest) ?? [];
-    const headed = pulls.some(
-      (pull) => pull.repo === repo.toLowerCase() && headOf(pull.number) === sha,
-    );
+    const headed = pulls.some((pull) => pull.repo === repo.toLowerCase() && shaOf(pull) === sha);
     if (method !== 'GET' || !headed) return notFound();
     return what === 'check-runs'
       ? json(200, { total_count: 0, check_runs: [] })
@@ -698,7 +751,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (rest.startsWith('git/')) return onGit(method, repo, rest, body);
     if (/^pulls(?:\/\d+)?$/.test(rest)) return onPulls(method, repo, url, body);
     if (/^pulls\/\d+\/reviews/.test(rest)) return onReviews(method, url, repo, rest);
-    if (method === 'GET' && /^pulls\/\d+\/(?:commits|files)$/.test(rest)) return paged(url, []);
+    const [, listed, what] = /^pulls\/(\d+)\/(commits|files)$/.exec(rest) ?? [];
+    if (method === 'GET' && what !== undefined) {
+      const pull = pulls.find(
+        (each) => each.repo === repo.toLowerCase() && each.number === Number(listed),
+      );
+      return paged(url, (what === 'commits' ? pull?.commits : pull?.files) ?? []);
+    }
     if (rest.startsWith('commits/')) return onCommit(method, repo, rest);
     if (rest === 'releases/latest' || rest.startsWith('compare/')) {
       return onRelease(method, repo, rest);
@@ -729,11 +788,26 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     }
     if (instead !== undefined) return json(instead.status, instead.body, instead.headers);
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-    return answer(method, url, body);
+    const answered = answer(method, url, body);
+    // The listing of a repository's pull requests carries an ETag, as GitHub's does, and answers
+    // 304 to a request that names it: the reads of a pass cost no more than that.
+    if (method === 'GET' && /^\/repos\/[^/]+\/[^/]+\/pulls$/.test(url.pathname)) {
+      const text = await answered.text();
+      const etag = `"${createHash('sha1').update(text).digest('hex')}"`;
+      if (new Headers(init.headers).get('if-none-match') === etag) {
+        notModified.push(`${method} ${url.pathname}${url.search}`);
+        return new Response(null, { status: 304, headers: { etag } });
+      }
+      const headers = new Headers(answered.headers);
+      headers.set('etag', etag);
+      return new Response(text, { status: answered.status, headers });
+    }
+    return answered;
   };
   return {
     fetch: fetch as typeof globalThis.fetch,
     requests,
+    notModified,
     refs,
     created,
     pulls,
