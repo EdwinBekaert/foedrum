@@ -111,7 +111,8 @@ const notJudged = (why: string): RunMutantVerdict => ({
 
 /**
  * A mutant as the event keeps it, its texts kept as a test's name is; the edit only of a survivor
- * or an unjudged mutant, the ones the pull request, the status comment and the merge brief show.
+ * or an unjudged mutant, or of one a round dismissed as equivalent: the ones the pull request, the
+ * status comment and the merge brief show.
  */
 const recordOf = (
   mutant: MutantEdit,
@@ -122,7 +123,9 @@ const recordOf = (
   file: keptName(mutant.file, MAX_MUTANT_TEXT),
   line,
   description: keptName(mutant.description, MAX_MUTANT_TEXT),
-  ...(verdict.kind === 'survived' || verdict.kind === 'notJudged'
+  ...(verdict.kind === 'survived' ||
+  verdict.kind === 'notJudged' ||
+  (verdict.kind === 'invalid' && verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT))
     ? {
         original: keptName(mutant.original, MAX_MUTANT_TEXT),
         replacement: keptName(mutant.replacement, MAX_MUTANT_TEXT),
