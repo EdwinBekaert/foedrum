@@ -85,23 +85,32 @@ const ascii = (line: string): string =>
 export const fit = (line: string, columns: number | undefined): string =>
   ascii(line).slice(0, Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1));
 
-/** What the live line says of one batch: its number and brewed time, and its attempts, each in its parts. */
+/**
+ * A cell that leads a batch's line: words, or an amount and its unit, which serve's lines
+ * right-align so that the units of a column line up.
+ */
+export type LeadCell = string | { amount: string; unit: string };
+
+const cellText = (cell: LeadCell): string =>
+  typeof cell === 'string' ? cell : `${cell.amount} ${cell.unit}`;
+
+/** What the live line says of one batch: the cells that lead it, and its attempts, each in its parts. */
 interface BatchParts {
-  time: string;
+  lead: readonly LeadCell[];
   attempts: readonly (readonly string[])[];
 }
 
 /**
- * The live line: a column for the mark, then each batch's number and brewed time and its attempts,
- * fitted to the terminal. Side by side, the attempts of every batch of the line give up their last
- * parts together before any of them is cut off.
+ * The live line: a column for the mark, then each batch's lead and its attempts, fitted to the
+ * terminal. Side by side, the attempts of every batch of the line give up their last parts together
+ * before any of them is cut off.
  */
 const liveLine = (batches: readonly BatchParts[], columns: number | undefined) => {
   const joined = (keep: number): string =>
     `${MARK_ROOM} ${batches
       .map(
-        ({ time, attempts }) =>
-          `${time} / ${attempts.map((parts) => parts.slice(0, keep).join(' / ')).join(' ; ')}`,
+        ({ lead, attempts }) =>
+          `${lead.map(cellText).join(' ')} / ${attempts.map((parts) => parts.slice(0, keep).join(' / ')).join(' ; ')}`,
       )
       .join(' ; ')}`;
   const attempts = batches.flatMap((batch) => batch.attempts);
@@ -126,6 +135,10 @@ type Layout = (
 /** All the batches on one line; brew has no wind-down to lead them, so `leading` is only for no batch. */
 const oneLine: Layout = (batches, _leading, columns) => [liveLine(batches, columns)];
 
+const columned = (_batches: readonly BatchParts[], _columns: number | undefined): string[] => {
+  throw new Error('not implemented');
+};
+
 /**
  * One line for each batch, after a line of its own for `leading`, each fitted on its own. The
  * terminal's last row stays free: when the lines are more than its height less one, the last is
@@ -135,10 +148,7 @@ const lineEach =
   (rows: () => number | undefined): Layout =>
   (batches, leading, columns) => {
     const lead = leading === undefined ? [] : [`${MARK_ROOM} ${leading}`];
-    const lines = batches.map(
-      ({ time, attempts }) =>
-        `${MARK_ROOM} ${time} / ${attempts.map((parts) => parts.join(' / ')).join(' ; ')}`,
-    );
+    const lines = columned(batches, columns);
     const height = rows();
     const free = height === undefined ? lines.length : Math.max(1, height - 1) - lead.length;
     const shown = Math.max(0, free - 1);
@@ -167,15 +177,21 @@ export interface LiveBatch {
    * only what the command does for every batch.
    */
   id?: string;
-  /** The batch's Brewery number as the line says it, `#34`. */
-  number: string;
-  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 1210). */
-  brewedMs: (at: number) => number;
+  /** The cells that lead the batch's line at `at`, its Brewery number as the line says it first: `#34`. */
+  lead: (at: number) => readonly LeadCell[];
   /** The attempts of the batch that run now. */
   running: Running[];
   /** What the driver reports of one of them. */
   progressOf: (ref: AttemptRef) => AttemptProgress | undefined;
 }
+
+/**
+ * How brew's line leads its batch: `number` and the time its attempts brewed at `at`, from
+ * `brewedMs`, which stands still between attempts (ADR 1210): `#34 brewed 24m 54s`.
+ */
+export const brewedLead =
+  (number: string, brewedMs: (at: number) => number) =>
+  (at: number): LeadCell[] => [`${number} brewed ${elapsed(brewedMs(at))}`];
 
 /** What the live line needs: the shell's, and the batches it shows each time it is drawn. */
 interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> {
@@ -240,7 +256,13 @@ type Surface = Pick<LiveLinesTerminal, 'marks' | 'columns' | 'onResize' | 'clear
 const createLive = (
   terminal: Surface | undefined,
   layout: Layout,
-  { signal, clock, wait, batches, lead = () => undefined }: Omit<LiveLineOptions, 'terminal'>,
+  {
+    signal,
+    clock,
+    wait,
+    batches,
+    lead: leadLine = () => undefined,
+  }: Omit<LiveLineOptions, 'terminal'>,
 ) => {
   // When this driver first saw each running attempt run, and what the command does while a call
   // takes time, which its words say in place of the attempts' on the line of the batch it is done
@@ -292,7 +314,7 @@ const createLive = (
       held.flatMap((batch) => batch.running.map(({ ref }) => attemptKey.encode(ref))),
     );
     for (const key of seenAt.keys()) if (!running.has(key)) seenAt.delete(key);
-    const shown = held.map(({ id, number, brewedMs, running, progressOf }) => {
+    const shown = held.map(({ id, lead, running, progressOf }) => {
       noticed(running, at);
       // What it does for the batch now, else the attempts that run now, else that nothing runs
       // between two steps.
@@ -308,10 +330,10 @@ const createLive = (
             : running.map((attempt) =>
                 attemptParts(attempt.label, at - firstSeen(attempt, at), progressOf(attempt.ref)),
               );
-      return { time: `${number} brewed ${elapsed(brewedMs(at))}`, attempts };
+      return { lead: lead(at), attempts };
     });
     // With no batch to drive, it says what it does, else that it waits for one.
-    const leading = lead();
+    const leading = leadLine();
     const columns = room(terminal);
     fitted =
       shown.length === 0

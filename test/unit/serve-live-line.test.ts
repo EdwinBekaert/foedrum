@@ -35,17 +35,17 @@ const progressOf = (batchId: string): AttemptProgress =>
       };
 
 /**
- * The part of the live line that one batch of the Cellar draws, as brew draws a batch: its Brewery
- * number and brewed time lead it.
+ * The part of the live line that one batch of the Cellar draws: its Brewery number leads it, and a
+ * batch with no attempt ended has no issue, pull request or total to show (#1908).
  */
 const partOf = (number: number, turn: number, tool: string): RegExp =>
-  new RegExp(String.raw`^#${number} brewed ${TIME} / brew #1 / ${TIME} / turn ${turn} / ${tool}$`);
+  new RegExp(`^#${number}  brew #1  ${TIME} turn ${turn} ${tool}$`);
 const EDIT_PART = partOf(12, 14, String.raw`Edit src/schemas/primitives\.ts`);
 const GREP_PART = partOf(13, 9, String.raw`Grep src/engine/driver\.ts`);
 
-/** The lines of a frame that tell a batch: its mark and a space, then `#<n> brewed …`. */
+/** The lines of a frame that tell a batch: its mark and a space, then `#<n>  …`. */
 const batchLines = (frame: readonly string[]): string[] =>
-  frame.filter((line) => /^\S #\d+ brewed /.test(line));
+  frame.filter((line) => /^\S #\d+ {2}/.test(line));
 
 describe('runServe', () => {
   const f = serveFixture();
@@ -107,12 +107,13 @@ describe('runServe', () => {
       return { code, screen, started: runner.started };
     };
 
-    it("draws the batch it drives as brew draws a batch: the mark, the batch's number and brewed time, then its attempt with the turn and the last tool", async () => {
+    it("draws the batch it drives: the mark, the batch's number, then its attempt with the turn and the last tool, and no brewed time (#1908)", async () => {
       const { code, screen } = await served({ batches: 1 });
       assert.equal(code, 0, f.lines.join('\n'));
       const drawn = screen.rewrites().filter((line) => EDIT_PART.test(line.slice(2)));
       assert.ok(drawn.length > 0, screen.rewrites().join('\n'));
-      for (const line of drawn) assert.match(line, /^[|/\\-] #12 brewed /);
+      for (const line of drawn) assert.match(line, /^[|/\\-] #12 {2}brew #1 {2}/);
+      for (const line of screen.rewrites()) assert.ok(!line.includes('brewed'), line);
     });
 
     it('draws one line for each batch it drives, one under the other (#1667)', async () => {
@@ -149,21 +150,22 @@ describe('runServe', () => {
       }
     });
 
-    it("fits every line to the terminal's width less one on its own: a line that fits keeps its last words while another is cut", async () => {
-      // The Edit line is 75 characters from 10 s on, the Grep line 69: the first is cut, the second whole.
-      const { screen } = await served({ batches: 2, columns: 74, seconds: 30 });
+    it("fits every line to the terminal's width less one on its own: a line that fits keeps its last words while another drops its own", async () => {
+      // The Edit line is 58 characters from 10 s on, the Grep line 52: the first drops its tool, the
+      // second stays whole.
+      const { screen } = await served({ batches: 2, columns: 56, seconds: 30 });
       const lines = screen.rewrites();
       assert.ok(lines.length > 0, 'a live line is drawn');
-      for (const line of lines) assert.ok(line.length <= 73, `${line.length}: ${line}`);
-      const cutBesideWhole = screen.frames().filter((frame) => {
+      for (const line of lines) assert.ok(line.length <= 55, `${line.length}: ${line}`);
+      const droppedBesideWhole = screen.frames().filter((frame) => {
         const shown = batchLines(frame).map((line) => line.slice(2));
         return (
           shown.length === 2 &&
-          shown.some((line) => line.startsWith('#12 ') && !line.endsWith('primitives.ts')) &&
+          shown.some((line) => /^#12 {2}brew #1 {2}\S+ turn 14$/.test(line)) &&
           shown.some((line) => GREP_PART.test(line))
         );
       });
-      assert.ok(cutBesideWhole.length > 0, screen.rewrites().join('\n'));
+      assert.ok(droppedBesideWhole.length > 0, screen.rewrites().join('\n'));
     });
 
     it("fits every line to the terminal's width less one, and keeps both lines whole while they fit", async () => {
@@ -183,17 +185,14 @@ describe('runServe', () => {
       );
     });
 
-    it('cuts each line from its end when it does not fit', async () => {
+    it('drops the last parts of each line that does not fit, its tool first (#1908)', async () => {
       const { screen } = await served({ batches: 2, columns: 40 });
       const lines = screen.rewrites().filter((line) => line.includes('brew #1'));
       assert.ok(lines.length > 0, screen.rewrites().join('\n'));
-      for (const line of lines) assert.equal(line.length, 39, line);
-      assert.ok(
-        screen
-          .frames()
-          .some((frame) => frame.length === 2 && frame.every((line) => line.length === 39)),
-        screen.rewrites().join('\n'),
-      );
+      for (const line of lines) {
+        assert.ok(line.length <= 39, line);
+        assert.match(line, /^[|/\\-] #1[23] {2}brew #1 {2}\S+ turn \d+$/);
+      }
     });
 
     it('ends the lines with how many more batches there are when they are more than the terminal has rows for (#1667)', async () => {
@@ -206,7 +205,7 @@ describe('runServe', () => {
       assert.ok(counted.length > 0, screen.rewrites().join('\n'));
       for (const frame of counted) {
         assert.equal(frame.length, 2, frame.join('\n'));
-        assert.match(frame[0] ?? '', /^[|/\\-] #1[234] brewed /);
+        assert.match(frame[0] ?? '', /^[|/\\-] #1[234] {2}brew #1 /);
         assert.match(frame[1] ?? '', /^[|/\\-] and 2 more batches$/);
       }
       assert.ok(

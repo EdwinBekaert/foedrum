@@ -223,8 +223,8 @@ describe('runServe while the Brewery winds down (#1239)', () => {
       for (const frame of winding) {
         assert.equal(frame.length, 3, frame.join('\n'));
         assert.equal(frame[0]?.slice(2), LINE);
-        assert.match(frame[1] ?? '', /^[|/\\-] #1[23] brewed /);
-        assert.match(frame[2] ?? '', /^[|/\\-] #1[23] brewed /);
+        assert.match(frame[1] ?? '', /^[|/\\-] #1[23] {2}/);
+        assert.match(frame[2] ?? '', /^[|/\\-] #1[23] {2}/);
       }
     });
 

@@ -200,11 +200,11 @@ describe('runServe', () => {
         screen.events.slice(at).join('\n'),
       );
       assert.ok(
-        after.some((event) => event.includes('#12 brewed ')),
+        after.some((event) => event.includes(' #12  ')),
         after.join('\n'),
       );
       assert.ok(
-        after.some((event) => event.includes('#13 brewed ')),
+        after.some((event) => event.includes(' #13  ')),
         after.join('\n'),
       );
       assert.deepStrictEqual(screen.printedOver, []);
