@@ -1,7 +1,7 @@
 // A stocktake's walk-through plan: it may file no order, its decisions of a leave or a question name
 // no order, its input is cut in bytes as well as in findings, and its orders read as not ready
-// wherever the plan is read, as their issues are held (ADR 1881b). Pure functions on plain data and
-// recorded events: no process starts.
+// wherever the plan is read, as their issues are held. Pure functions on plain data and recorded
+// events: no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
