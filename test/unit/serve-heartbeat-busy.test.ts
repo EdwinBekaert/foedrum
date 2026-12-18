@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
+import { HEARTBEAT_MS } from '../../src/cli/serve-seen.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
@@ -46,6 +47,8 @@ describe('runServe: the heartbeat timer over a busy database (#1753)', () => {
       wait: timeline.wait,
       // The pause that ends in the timer's write: the next write is its own.
       timer: async (ms, signal) => {
+        // The timer of the command lines (#1939) asks for pauses of its own beside the heartbeat's.
+        if (ms < HEARTBEAT_MS) return timeline.wait(ms, signal);
         pauses += 1;
         await timeline.wait(ms, signal);
         armed = slow;

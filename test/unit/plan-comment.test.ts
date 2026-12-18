@@ -881,6 +881,166 @@ describe('planEntryText (ADR 0290)', () => {
     );
   });
 
+  it("the plan entry input holds its whole Done-when line, as batch foedrum-1881's plan wrote it", () => {
+    const doneWhen =
+      'Fake-runner tests: confirmed fixed is marked fixed; moved keeps new file:line; unanswered or unconfirmed fixed stays open; changed-files input lists a changed path, not an unchanged one; non-hex earlier commit runs no git; file at <owner>.<name>/findings.json';
+    assert.equal(doneWhen.length, 259);
+    const text = planEntryText(fold(events({ subOrders: [subOrder('ui', { doneWhen })] })), origin);
+    assert.ok(text.includes('non-hex earlier commit runs no git; file at'));
+    assert.ok(!text.includes('…'));
+  });
+
+  // Each line of an entry at the schema's cap (MAX_TITLE, MAX_PLAN_LINE); the plan comment cuts at
+  // 200. No letter a to f: a long run of them is a hexadecimal string the secret filter leaves out.
+  const wholeLines: [string, string, Partial<PlannedSubOrder>, string][] = [
+    [
+      'mechanism',
+      'm'.repeat(300),
+      { size: { lines: 300, mechanism: 'm'.repeat(300) } },
+      'Builds in acme/api: ',
+    ],
+    ['Done-when', 'n'.repeat(300), { doneWhen: 'n'.repeat(300) }, '- Done when: '],
+    ['recipe why', 'w'.repeat(300), { why: 'w'.repeat(300) }, '- Recipe `tdd`: '],
+    [
+      'test-first-off reason',
+      'o'.repeat(300),
+      { testFirst: false, testFirstOff: 'o'.repeat(300) },
+      "; test-first off, so its batch skips its recipe's test-first steps: ",
+    ],
+    ['security line', 's'.repeat(300), { securityMark: 's'.repeat(300) }, '- Security: '],
+    [
+      'not-ready note',
+      'r'.repeat(300),
+      { ready: false, refinement: 'r'.repeat(300) },
+      '- Not ready: ',
+    ],
+  ];
+  for (const [name, line, change, before] of wholeLines) {
+    it(`the plan entry input holds its ${name} whole, at the schema's cap`, () => {
+      const text = planEntryText(fold(events({ subOrders: [subOrder('ui', change)] })), origin);
+      assert.ok(text.includes(`${before}${line}`), text);
+      assert.ok(!text.includes('…'));
+    });
+  }
+
+  it('the plan entry input holds each alternative, and why this one, whole, at the schema’s cap', () => {
+    const long = {
+      considered: [{ cut: 'h'.repeat(300), whyNot: 'i'.repeat(300) }],
+      whyThis: 'j'.repeat(300),
+    };
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui')], alternatives: long })),
+      origin,
+    );
+    assert.ok(text.includes(`- ${'h'.repeat(300)}: ${'i'.repeat(300)}`));
+    assert.ok(text.includes(`Chosen because: ${'j'.repeat(300)}`));
+    assert.ok(!text.includes('…'));
+  });
+
+  it('the plan entry input holds a touched path at the schema’s cap whole', () => {
+    const path = `src/${'k'.repeat(296)}`;
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui', { touches: [{ path }] })] })),
+      origin,
+    );
+    assert.ok(text.includes(`- ${path}`));
+    assert.ok(!text.includes('…'));
+  });
+
+  it('the plan entry input holds a title at the schema’s cap of 120 characters whole: regression test', () => {
+    const title = 't'.repeat(120);
+    const text = planEntryText(fold(events({ subOrders: [subOrder('ui', { title })] })), origin);
+    assert.ok(text.includes(`#### \`ui\`: ${title}\n`));
+  });
+
+  it('the plan comment still cuts a Done-when line of 300 characters at 200: regression test', () => {
+    const plan = { subOrders: [subOrder('ui', { doneWhen: 'x'.repeat(300) })] };
+    const text = renderPlan('7-1', 'plan', plan);
+    assert.ok(text.includes(`- Done when: ${'x'.repeat(199)}…`));
+    assert.ok(!text.includes('x'.repeat(200)));
+  });
+
+  it('shows the security line escaped for GitHub, in the plan comment and in the plan entry input: regression test', () => {
+    const securityMark = 'the @team <b>title</b> reaches [a path](x)';
+    const escaped = '- Security: the &#64;team &lt;b&gt;title&lt;/b&gt; reaches \\[a path\\](x)\n';
+    const plan = { subOrders: [subOrder('ui', { securityMark })] };
+    for (const text of [
+      renderPlan('7-1', 'plan', plan),
+      planEntryText(fold(events(plan)), origin),
+    ]) {
+      assert.ok(text.includes(escaped), text);
+      assert.ok(!text.includes('@team'));
+      assert.ok(!text.includes('<b>'));
+    }
+  });
+
+  it('a secret past the old 200-character cut is still left out of the plan entry input: regression test', () => {
+    const leaky = { subOrders: [subOrder('ui', { doneWhen: `${'x'.repeat(250)} ${token}` })] };
+    const text = planEntryText(fold(events(leaky)), origin);
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /- Done when: .*\[left out: a text of step plan that looks like a secret/);
+  });
+
+  // Each text a brewer wrote reaches the entry through the secret filter, not only the Done-when.
+  const leakyLines: [string, Partial<PlannedSubOrder>, RegExp][] = [
+    [
+      'mechanism',
+      { size: { lines: 300, mechanism: `use ${token}` } },
+      /- Builds in acme\/api: .*left out: a text of step plan/,
+    ],
+    ['recipe why', { why: `use ${token}` }, /- Recipe `tdd`: .*left out: a text of step plan/],
+    [
+      'test-first-off reason',
+      { testFirst: false, testFirstOff: `use ${token}` },
+      /test-first steps: .*left out: a text of step plan/,
+    ],
+    [
+      'security line',
+      { securityMark: `use ${token}` },
+      /- Security: .*left out: a text of step plan/,
+    ],
+    [
+      'not-ready note',
+      { ready: false, refinement: `use ${token}` },
+      /- Not ready: .*left out: a text of step plan/,
+    ],
+    [
+      'touched path',
+      { touches: [{ path: `src/${token}` }] },
+      /<\/summary>\n\n- .*left out: a text of step plan/,
+    ],
+  ];
+  for (const [name, change, expected] of leakyLines) {
+    it(`leaves a secret out of the entry's ${name}`, () => {
+      const text = planEntryText(fold(events({ subOrders: [subOrder('ui', change)] })), origin);
+      assert.doesNotMatch(text, new RegExp(token));
+      assert.match(text, expected);
+    });
+  }
+
+  it('leaves a secret out of each alternative, and of why this one, in the plan entry input', () => {
+    const leaky = {
+      considered: [{ cut: `cut ${token}`, whyNot: `why ${token}` }],
+      whyThis: `because ${token}`,
+    };
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui')], alternatives: leaky })),
+      origin,
+    );
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /\n- .*left out: a text of step plan.*: .*left out: a text of step plan/);
+    assert.match(text, /Chosen because: .*left out: a text of step plan/);
+  });
+
+  it("leaves a secret out of the plan comment's mechanism, too", () => {
+    const leaky = {
+      subOrders: [subOrder('ui', { size: { lines: 300, mechanism: `use ${token}` } })],
+    };
+    const text = renderPlan('7-1', 'plan', leaky);
+    assert.doesNotMatch(text, new RegExp(token));
+    assert.match(text, /- Builds in acme\/api: .*left out: a text of step plan/);
+  });
+
   it("throws, naming the entry, when the parent's plan holds no such entry", () => {
     assert.throws(
       () => planEntryText(fold(events(three)), { ...origin, entry: 'docs' }),

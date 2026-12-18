@@ -123,8 +123,9 @@ export const messageCommits = (log: string): string[] =>
 export const rawCommits = (log: string): string[] =>
   log.split('\n').flatMap((line) => commitOf(line.replace(/\r$/, '')) ?? []);
 
-// The path of `diff --git a/<path> b/<path>`, quoted as git quotes it: renames are off, so both
-// halves name the same file and the line splits in the middle, spaces in the path or not.
+// The path of `diff --git a/<path> b/<path>`, quoted as git quotes it: both halves name the same
+// file, so the line splits in the middle, spaces in the path or not. A renamed file's halves differ:
+// its `rename to` line names the path instead.
 const pathOf = (header: string): string => {
   const both = header.slice('diff --git '.length);
   const old = both.slice(0, (both.length - 1) / 2);
@@ -190,6 +191,9 @@ export const scanPatches = (log: string, isCommit: IsCommit): ScanFinding[] => {
       flush();
       path = pathOf(line);
       deleted = false;
+    } else if (line.startsWith('rename to ')) {
+      // The path the commit publishes, quoted as git quotes it, which no space needs.
+      path = line.slice('rename to '.length);
     } else if (line.startsWith('deleted file mode ')) {
       deleted = true;
     } else if (line.startsWith('Binary files ')) {

@@ -217,6 +217,9 @@ export const INTERVAL_MS = 5000;
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
 
+/** How often serve reads the commands a person typed, beside its loop: a few seconds at most. */
+const COMMAND_LINES_MS = 2000;
+
 /** How long a busy database goes on before serve says again that it waits. */
 const BUSY_REMINDER_MS = 5 * 60_000;
 
@@ -471,6 +474,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
   let beating: Promise<void> | undefined;
+  let typing: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
   const spent = new Map<string, LoopPart>();
   // The cleanups that ended since they were last said: one ends in a loop or in the pause between
@@ -528,6 +532,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // The commands a person types are the events after this one: no line for the history. Taken
     // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
     let typedThrough = store.lastEventId();
+    // Read by the timer beside the loop and at the end of each pass, one cursor for both: each
+    // command is said once, in the order it was typed.
+    const sayTyped = (): void => {
+      // Read before the state: the state holds every batch these events name.
+      const typed = store.eventsAfter(typedThrough);
+      const lines = commandLines(
+        driver.state(),
+        typed.map(({ event }) => event),
+      );
+      // Moved once the state is read: a read that throws leaves these events to the next one.
+      typedThrough = typed.at(-1)?.id ?? typedThrough;
+      for (const line of lines) say(line);
+    };
     stateOf = () => driver.state();
     // The batches it drives are those it holds that brew; each is led by its Brewery number, its
     // issue, its pull request and its batch total.
@@ -566,18 +583,23 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // for the next pause to write again: it never retries, so it neither outlasts `runs` nor says the
     // busy line the loop's own writes say.
     const timer = shell.timer;
-    beating =
+    const beside = (ms: number, work: () => void): Promise<void> | undefined =>
       timer === undefined
         ? undefined
         : (async () => {
             while (!runs.aborted) {
-              await timer(HEARTBEAT_MS, runs);
+              await timer(ms, runs);
               if (runs.aborted) continue;
               try {
-                store.withTransaction((tx) => tx.putServeSeen(clock()));
+                work();
               } catch {}
             }
           })();
+    beating = beside(HEARTBEAT_MS, () => store.withTransaction((tx) => tx.putServeSeen(clock())));
+    // Also beside the loop: a command typed while a poll or a tick runs is said within a few
+    // seconds, not at the end of the pass. A read that fails leaves the cursor where it was: the
+    // next read, this one's or the pass's, says what it missed.
+    typing = beside(COMMAND_LINES_MS, sayTyped);
     merged =
       shell.mergedTree === undefined
         ? undefined
@@ -795,18 +817,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         settle(waited);
         parts.push({ part: 'tick', ms: clock().getTime() - tickFrom });
       }
-      // Read before the state: the state holds every batch these events name.
-      const typed = store.eventsAfter(typedThrough);
-      typedThrough = typed.at(-1)?.id ?? typedThrough;
+      sayTyped();
       const now = driver.state();
-      const lines = [
-        ...commandLines(
-          now,
-          typed.map(({ event }) => event),
-        ),
-        ...lastingLines(seen, now, announced),
-        ...cleanups.splice(0),
-      ];
+      const lines = [...lastingLines(seen, now, announced), ...cleanups.splice(0)];
       for (const line of lines) say(line);
       await sayLongCleanups();
       seen = now;
@@ -865,6 +878,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await scheduling?.settled();
     await merged?.settled();
     await beating;
+    await typing;
     // Also where serve ends on an error: no cleanup runs past the lock.
     await opened.driver?.cleaning(true);
     // Closing the driver stops its runs and lets the lock go; without one, the lock goes here.

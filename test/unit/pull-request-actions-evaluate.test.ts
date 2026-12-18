@@ -2,25 +2,34 @@
 // stops before its pull request with two questions; `no` goes on as it always did; `evaluate` hands
 // the text to the Brewery, and the pull request opens at once, or once the evaluation issue is
 // closed when the order waits. A fake push, host and evaluation host; the driver's loop is played
-// by `settle`, which finds or applies each key the action calls for until none is left.
+// by `settle`, which finds or applies each key the action calls for until none is left. Text that
+// needs the code of the same change (a brewer file that declares an input only the change's
+// schema accepts) must not be recommended for evaluation: its evaluation issue could not merge
+// before the order.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EvaluationHost, EvaluationRequest } from '../../src/engine/evaluate-text.ts';
-import { pullRequestActions } from '../../src/engine/pull-request-actions.ts';
+import { type BranchPush, pullRequestActions } from '../../src/engine/pull-request-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewingToOpen, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 import { ACCEPTANCE, CORRECTNESS } from '../helpers/text-comparison.ts';
 
 const CODE = 'src/engine/route.ts';
 const url = 'https://github.com/acme/api/pull/9';
 
 /** The action over a batch that changed `touched`, with a code host and evaluation host that record. */
-const setup = (touched: readonly string[], evaluated = true) => {
+const setup = (
+  touched: readonly string[],
+  evaluated = true,
+  files: Pick<BranchPush, 'fileAt'> | undefined = undefined,
+) => {
   const opened: string[] = [];
   const evaluations: EvaluationRequest[] = [];
   const state = { evaluationOpen: true };
@@ -39,7 +48,7 @@ const setup = (touched: readonly string[], evaluated = true) => {
       {
         repo: 'acme/api',
         base: 'main',
-        push: fakeBranchPush({ touchedFiles: async () => [...touched] }),
+        push: fakeBranchPush({ touchedFiles: async () => [...touched], ...files }),
       },
     ],
     host: {
@@ -188,5 +197,142 @@ describe('the openPullRequest action: a change of text and code', () => {
     const { ending } = await settle([]);
     assert.deepEqual(ending, { kind: 'succeeded', output: { pullRequest: url } });
     assert.equal(opened.length, 1);
+  });
+});
+
+const BREWER = 'defaults/brewers/stocktaker.md';
+
+/** The brewer schema of the change, as the repository keeps it: its JSON schema and its source. */
+const SCHEMA_FILES = ['schemas/brewer.json', 'src/schemas/brewer.ts'];
+const tipSchemas = new Map(
+  SCHEMA_FILES.map((path) => [
+    path,
+    readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'),
+  ]),
+);
+/** The same schema as the base has it: it refuses the two inputs the change adds. */
+const baseSchemas = new Map(
+  [...tipSchemas].map(([path, text]) => {
+    const older = text.replaceAll('|earlier-findings|changed-files', '');
+    assert.notEqual(older, text, `${path} no longer lists the inputs the base refuses`);
+    return [path, older];
+  }),
+);
+
+/** A brewer file in the repository's format: JSON frontmatter, then the prompt. */
+const brewerFile = (inputs: readonly { name: string; from: string }[]): string =>
+  `---\n${JSON.stringify(
+    {
+      name: 'stocktaker',
+      description: 'Takes stock of the code as it stands through one lens; read-only.',
+      version: 2,
+      inputs,
+      output: { doc: 'stocktaking.md', schema: 'stocktaking' },
+      produces: 'report',
+      tools: { allow: ['Read', 'Grep', 'Glob'], deny: ['WebFetch'] },
+      access: 'read',
+      tree: 'task',
+      deadline: '60m',
+      maxTurns: 300,
+      stall: { minutes: 30 },
+      maxAttempts: 2,
+    },
+    null,
+    2,
+  )}\n---\n# Stocktaker\n\nTake stock of the code made for the order in {order}.\n`;
+
+/**
+ * The files of a change whose brewer file has `tip` as its text: the tip of the batch reads the
+ * schema of the change and the new brewer file; every other commit, the base, reads the schema
+ * that refuses the new inputs and no brewer file of the same name unless `before` gives one.
+ */
+const filesOf = (tip: string, before?: string): Pick<BranchPush, 'fileAt'> => ({
+  fileAt: async (at, path) => {
+    const text =
+      at === FAKE_COMMIT
+        ? path === BREWER
+          ? tip
+          : tipSchemas.get(path)
+        : path === BREWER
+          ? before
+          : baseSchemas.get(path);
+    return text === undefined ? undefined : { text };
+  },
+});
+
+const NEW_INPUTS = [
+  { name: 'order', from: 'order' },
+  { name: 'earlierFindings', from: 'earlier-findings' },
+  { name: 'changedFiles', from: 'changed-files' },
+];
+
+/** The questions the stop asks for a change of `touched` files, read from the action's ending. */
+const stopFor = async (touched: readonly string[], files: Pick<BranchPush, 'fileAt'>) => {
+  const run = setup(touched, true, files);
+  const { ending } = await run.settle([]);
+  assert.ok(ending.kind === 'needs_input', JSON.stringify(ending));
+  assert.deepEqual(run.opened, []);
+  assert.deepEqual(run.evaluations, []);
+  return ending.questions;
+};
+
+describe('the openPullRequest action: text that needs the code of the same change', () => {
+  const needing = () => filesOf(brewerFile(NEW_INPUTS), brewerFile(NEW_INPUTS.slice(0, 1)));
+
+  it('does not recommend evaluating a brewer file that declares an input the same change adds', async () => {
+    const questions = await stopFor([BREWER, CODE], needing());
+    assert.ok(questions.length >= 1, 'the stop asks nothing');
+    for (const question of questions) {
+      assert.notEqual(question.recommended, 'evaluate', question.q);
+    }
+  });
+
+  it('does not recommend that the order waits for an evaluation that could not merge before it', async () => {
+    const questions = await stopFor([BREWER, CODE], needing());
+    assert.ok(questions.length >= 1, 'the stop asks nothing');
+    for (const question of questions) {
+      assert.notEqual(question.recommended, 'yes', question.q);
+    }
+  });
+
+  it('does not recommend evaluating a new brewer file that declares such an input either', async () => {
+    const questions = await stopFor([BREWER, CODE], filesOf(brewerFile(NEW_INPUTS)));
+    assert.ok(questions.length >= 1, 'the stop asks nothing');
+    for (const question of questions) {
+      assert.notEqual(question.recommended, 'evaluate', question.q);
+      assert.notEqual(question.recommended, 'yes', question.q);
+    }
+  });
+
+  it('says in the question why: the file is named and the text needs the code of this change', async () => {
+    const questions = await stopFor([BREWER, CODE], needing());
+    const said = questions.map(({ q, whyBlocking }) => `${q} ${whyBlocking}`).join('\n');
+    assert.ok(said.includes(BREWER), said);
+    assert.match(said, /need|depend|rel(?:y|ies)|require/i);
+  });
+});
+
+describe('the openPullRequest action: text that needs nothing of the same change', () => {
+  const recommended = (questions: Awaited<ReturnType<typeof stopFor>>) =>
+    questions.map(({ recommended: choice }) => choice);
+
+  it('keeps recommending evaluate and wait for a brewer file whose inputs the base accepts too', async () => {
+    const accepted = [
+      { name: 'order', from: 'order' },
+      { name: 'plan', from: 'plan' },
+      { name: 'previous', from: 'step:plan' },
+      { name: 'guide', from: 'file:docs/guide.md' },
+      { name: 'lenses', from: 'lens:diff/correctness' },
+    ];
+    const questions = await stopFor(
+      [BREWER, CODE],
+      filesOf(brewerFile(accepted), brewerFile(accepted.slice(0, 2))),
+    );
+    assert.deepEqual(recommended(questions), ['evaluate', 'yes']);
+  });
+
+  it('keeps recommending evaluate and wait for a lens beside code, with the base schema at hand', async () => {
+    const questions = await stopFor([CORRECTNESS, CODE], filesOf(brewerFile(NEW_INPUTS)));
+    assert.deepEqual(recommended(questions), ['evaluate', 'yes']);
   });
 });
