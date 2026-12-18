@@ -388,7 +388,7 @@ export const describeState = (
       return only(words, `the sub-orders brew${named}`);
     }
     case 'waiting': {
-      const what = waitingWords(now.for, (login) => login);
+      const what = waitingWords(now.for, (login) => typedAs(login) ?? login);
       if (lane.kind === 'stuck') {
         // What happened in one line that points to the rest, with no reminder.
         const message = stuckOneLine(stuckOn(lane.reason, calledAs(state, batch), batch, at));

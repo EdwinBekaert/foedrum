@@ -7,7 +7,7 @@ Serve's screen printed only the agent or driver name, but a command's reply (`#3
 Since the code comments were freed of ADR numbers, the strings Foedrum prints, ships to brewers and writes to GitHub still named them, and a reader of that text cannot open a record.
 
 ## Decision
-- One helper, `byName`, writes the by-line: ` by <name>` for a command typed with `--as <name>`, and nothing otherwise. Serve's lines, a command's reply, and the lines of `foedrum status` (a stop, an approved plan, a cancelled batch, a closed report, the rank text) use it. The events keep recording `by` and `via`, and `foedrum replay` still shows them.
+- One helper, `byName`, writes the by-line: ` by <name>` for a command typed with `--as <name>`, and nothing otherwise. Serve's lines, a command's reply, and the lines of `foedrum status` (a stop, an approved plan, a cancelled batch, a closed report, the rank text) use it. The events keep recording `by` and `via`, and the event lines of `foedrum replay` still show them; its state lines use the helper like status. A pause keeps naming who paused, and a stopped batch's waiting words name the agent when there is one and the user otherwise.
 - No text under `src/` (a string, a template or a regular expression) and no text of a `defaults/` file, the Markdown ones included, names an ADR; the guard of `npm run check` refuses it and says to give the why in plain words. Comments were already refused. `scripts/`, `test/` and `docs/` keep their ADR numbers.
 
 ## Consequences
