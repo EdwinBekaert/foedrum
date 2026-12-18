@@ -16,10 +16,11 @@ import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, gaugeSentBack, redFailedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
 
-const redTree = '/work/acme.api/attempts/12-1/red/1';
+/** The folder of attempt `attempt` of the red step, where its run writes the test report. */
+const redTreeOf = (attempt: number): string => `/work/acme.api/attempts/12-1/red/${attempt}`;
 const baseCommit = 'a'.repeat(40);
 /** Where the Brett step tested, and where the round started: the first round's tip. */
 const roundStart = tipOf(1);
@@ -145,13 +146,22 @@ const eventsOf = (
   mutants: readonly MutantRecord[],
   route: ScheduleRoute,
   rewound = false,
+  refused = false,
 ): Event[] => [
   ...ordered,
   ...firstRound,
   ...(rewound ? rewoundToGreen : []),
   ...brettFound(mutants),
   ...attemptStartedAt('gauge', 2, roundStart, { route }),
-  ...redStarted,
+  // Red refused the second round, which commits nothing more: its failure sent a third round back,
+  // from the second round's tip, and the red step's second attempt proves that one.
+  ...(refused
+    ? [
+        ...redFailedAt(1, refusal),
+        ...gaugeSentBack(3, 'red', 'failed', roundTip),
+        ...attemptStartedAt('red', 2, tipOf(3)).slice(0, 2),
+      ]
+    : redStarted),
 ];
 
 const fromBrett: ScheduleRoute = { from: 'mutants', why: 'findings' };
@@ -282,7 +292,13 @@ const setup = ({
   stopOnEdit = false,
   /** Whether a rewind to green lies between the first round and the mutant step's attempt. */
   rewound = false,
+  /** Whether red refused the second round and its failure sent a third back, which red proves. */
+  refused = false,
 } = {}): Promise<AttemptEnd> => {
+  // The round the red step proves starts where the round before it ended, and red's tree is its own.
+  const start = refused ? roundTip : roundStart;
+  const proving = refused ? 2 : 1;
+  const redTree = redTreeOf(proving);
   const reading: Git = (_cwd, args) => {
     if (declaresFirstTest && args.includes(`${roundStart}:test/add.test.mjs`)) {
       return Promise.resolve(answer("test('adds two numbers', () => {});\n"));
@@ -290,9 +306,9 @@ const setup = ({
     if (args[0] === 'cat-file' && args.some((arg) => arg.endsWith(':src/add.mjs'))) {
       return Promise.resolve(answer(code));
     }
-    const startRead = args.find((arg) => arg.startsWith(`${roundStart}:`));
+    const startRead = args.find((arg) => arg.startsWith(`${start}:`));
     if (startRead !== undefined) {
-      const path = startRead.slice(roundStart.length + 1);
+      const path = startRead.slice(start.length + 1);
       return Promise.resolve(
         path === 'test/old.test.mjs'
           ? answer(olderAtStart)
@@ -303,11 +319,11 @@ const setup = ({
     }
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
     if (args[0] === 'ls-tree') return Promise.resolve(answer('README.md\0test/old.test.mjs\0'));
-    if (args.at(-3) === roundStart) return Promise.resolve(answer(roundDiff));
+    if (args.at(-3) === start) return Promise.resolve(answer(roundDiff));
     if (args.at(-2) === tipOf(1)) return Promise.resolve(answer(wholeDiff));
     return Promise.resolve(answer(wholeDiff + roundDiff));
   };
-  const { git } = gitOnHistory(lineOf(baseCommit, tipOf(1), roundTip), reading);
+  const { git } = gitOnHistory(lineOf(baseCommit, tipOf(1), roundTip, tipOf(3)), reading);
   const checks: StepChecks = {
     find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
     any: () => true,
@@ -340,7 +356,7 @@ const setup = ({
     return tapOf(added, failsOn(content));
   };
   const runner = createCheckRunner({
-    state: () => fold(eventsOf(mutants, route, rewound)),
+    state: () => fold(eventsOf(mutants, route, rewound, refused)),
     checks,
     repositoryChecks: () => ({
       build: null,
@@ -381,7 +397,7 @@ const setup = ({
     tree: tree ?? (() => scratch),
   });
   const started = runner.start({
-    ref,
+    ref: { ...ref, attempt: proving },
     limits: { outDoc: { file: 'out.md', schema: undefined as never } },
   });
   stop = started.stop;
@@ -679,6 +695,58 @@ describe('the red proof of a Gauger round the mutant step sent back after a rewi
   it("refuses a round that added a test when the mutant step's failed route sent it after a rewind to green, and opens no scratch tree: regression test", async () => {
     const opened: Opened[] = [];
     const end = await setup({ rewound: true, route: { from: 'mutants', why: 'failed' }, opened });
+    assert.deepEqual(end.ending, failedWith(refusal));
+    assert.equal(opened.length, 0);
+  });
+});
+
+// The red step's own failure sends the round it refused back to the Gauger: that round is the round
+// red refused, with the same sender, so the survivors the mutant step left are still the ones its
+// new test must kill.
+describe('the red proof of a Gauger round red sent back after a round the mutant step sent back (#1937)', () => {
+  it('proves a round red sent back by the kill of a survivor, as the round red refused would have been', async () => {
+    const end = await setup({ refused: true });
+    assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
+  });
+
+  it('applies the survivor’s one-line edit in a scratch tree of the tip of the round red sent back', async () => {
+    const opened: Opened[] = [];
+    await setup({ refused: true, opened });
+    const edited = editedIn(opened);
+    assert.equal(edited.length, 1, JSON.stringify(opened));
+    assert.equal(edited[0]?.commit, tipOf(3));
+    assert.equal(edited[0]?.file, 'src/add.mjs');
+  });
+
+  it('names the survivors when no new test fails on any, after red refused the round before', async () => {
+    const end = await setup({ refused: true, failsOn: () => [] });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /no new test fails on a surviving mutant/);
+    assert.match(end.ending.reason, /src\/add\.mjs:1/);
+  });
+
+  it('refuses a round red sent back whose new test fails on the round’s own code', async () => {
+    const end = await setup({ refused: true, failsOnCode: ['adds negatives'] });
+    assert.equal(end.ending.kind, 'failed');
+    if (end.ending.kind !== 'failed') return;
+    assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
+  });
+
+  it('refuses a round red sent back that added a test after a Taster-sent round, and opens no scratch tree: regression test', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({
+      refused: true,
+      route: { from: 'taste-tests', why: 'findings' },
+      opened,
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+    assert.equal(opened.length, 0);
+  });
+
+  it('refuses a round red sent back that added a test after a round the mutant step’s failed route sent, and opens no scratch tree: regression test', async () => {
+    const opened: Opened[] = [];
+    const end = await setup({ refused: true, route: { from: 'mutants', why: 'failed' }, opened });
     assert.deepEqual(end.ending, failedWith(refusal));
     assert.equal(opened.length, 0);
   });

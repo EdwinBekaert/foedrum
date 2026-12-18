@@ -1321,6 +1321,78 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
     });
     assert.deepEqual(end.ending, failedWith(refusal));
   });
+
+  // Red commits nothing, so the round it sent back starts where the round it refused ended: the
+  // code the refused round started on lies behind that start, in the chain's own earlier round.
+  /**
+   * The first round, a round `from` sent back that started on the Cellarman's code, red's refusal of
+   * it, and the round red's failure sent back, which starts at the refused round's tip.
+   */
+  const onCodeChain = (from = 'implement', why: 'findings' | 'failed' = 'findings') => ({
+    roundAt: tipOf(2),
+    proving: 2,
+    events: [
+      ...ordered,
+      ...firstRound,
+      ...gaugeSentBack(2, from, why, codeAt),
+      ...redRefused(1),
+      ...gaugeSentBack(3, 'red', 'failed', tipOf(2)),
+      ...redStartedAt(2),
+    ],
+    history: lineOf(baseCommit, tipOf(1), codeAt, tipOf(2), tipOf(3)) as Parents,
+  });
+
+  it('proves a round red sent back that changed nothing, after a Cellarman-sent round that started on code', async () => {
+    const end = await setup({ ...onCodeChain(), roundAnswer: answer('') });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves such an empty round whichever route of the Cellarman’s step sent the round red refused', async () => {
+    const end = await setup({ ...onCodeChain('implement', 'failed'), roundAnswer: answer('') });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves a round red sent back that added a test to an older test file, after a round that started on code', async () => {
+    const end = await setup({ ...onCodeChain(), tap: placedInRound });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('proves a round red sent back that corrected a line the first round added, after a Cellarman-sent round that started on code', async () => {
+    const end = await setup({
+      ...onCodeChain(),
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(rewriteDiff),
+    });
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('refuses a round red sent back that changed nothing, after a Cellarman-sent round that did not start on code: regression test', async () => {
+    const end = await setup({ ...afterRefusal(), roundAnswer: answer('') });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round red sent back that added a test, after a Cellarman-sent round that did not start on code: regression test', async () => {
+    const end = await setup({ ...afterRefusal(), tap: placedInRound });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round red sent back that corrected a line the first round added, after a Taster-sent round that started on code: regression test', async () => {
+    const end = await setup({
+      ...onCodeChain('taste-tests'),
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(rewriteDiff),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round red sent back that changed code, after a Cellarman-sent round that started on code: regression test', async () => {
+    const end = await setup({
+      ...onCodeChain(),
+      roundAnswer: answer(roundDiff + codeDiff),
+      atBase: answer('README.md\0test/old.test.mjs\0src/add.mjs\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
 });
 
 // After a rewind to a step past the Gauger, the first round of the new run is the Gauger's only
