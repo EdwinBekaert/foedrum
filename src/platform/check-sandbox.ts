@@ -423,9 +423,9 @@ const resolverIn = (realPath: (path: string) => string): string => {
   }
 };
 
-/** What a check that could not start reads: no exit code, and why, with the record behind it. */
-const unstarted = (why: string, adr = '0076'): ExecResult => {
-  const output = `${why} (ADR ${adr})\n`;
+/** What a check that could not start reads: no exit code, and why. */
+const unstarted = (why: string): ExecResult => {
+  const output = `${why}\n`;
   return { exitCode: null, stdout: '', stderr: output, output };
 };
 
@@ -447,8 +447,8 @@ const lostLoopbackRace = (result: ExecResult): boolean =>
   result.signal === undefined &&
   result.stderr.startsWith(LOOPBACK_FAILED);
 
-/** What bwrap said, without the ADR `unstarted` added. */
-const bwrapSaid = (result: ExecResult): string => result.stderr.replace(/ \(ADR \d{4}\)\n$/, '');
+/** What bwrap said, without the line end `unstarted` added. */
+const bwrapSaid = (result: ExecResult): string => result.stderr.replace(/\n$/, '');
 
 /** A network stack to start: its name, its path and, for pasta, the upstream server it forwards to. */
 interface SetupStack {
@@ -623,7 +623,7 @@ const inOwnNamespace = async (
   // pid before the runner saw it end.
   return failure === NO_PID && result.stderr.startsWith('bwrap: ')
     ? unstarted(result.stderr.trim())
-    : unstarted(failure, '0218');
+    : unstarted(failure);
 };
 
 /**
@@ -712,7 +712,6 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       if (tool === undefined || path === undefined) {
         return unstarted(
           "neither slirp4netns nor pasta (passt) is on PATH: a repository's setup runs only in a network namespace of its own here; install slirp4netns",
-          '0218',
         );
       }
       const resolver = resolverIn(realPath);
@@ -729,7 +728,7 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
         call.timeoutMs === undefined ? undefined : Math.max(0, call.timeoutMs - spent),
       );
       return lostLoopbackRace(second)
-        ? unstarted(`${bwrapSaid(second)}, twice: ${LOOPBACK_RACE}`, '0408')
+        ? unstarted(`${bwrapSaid(second)}, twice: ${LOOPBACK_RACE}`)
         : second;
     }
     if (!hasSandboxExec()) {

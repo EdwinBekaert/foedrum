@@ -54,8 +54,9 @@ const commentsOf = (text: string, { quotes, comments }: Syntax): [number, number
   return found;
 };
 
-// A record's name and its number in three or four digits, with a space, a hyphen or nothing between.
-const ADR = /\bADRs?[ -]?\d{3,4}/;
+// A record's name and its number in three or four digits, or the start of a template's
+// placeholder where the number is filled in, with a space, a hyphen or nothing between.
+const ADR = /\bADRs?[ -]?(?:\d{3,4}|\$\{)/;
 
 // The comments of a file by its kind; none for a file the guard does not read.
 const commentsIn = (path: string, text: string): [number, number][] => {
