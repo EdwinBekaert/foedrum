@@ -72,13 +72,14 @@ import {
   type State,
   stuckOnFailing,
 } from './fold.ts';
+import type { BumpCheck } from './guest-tasting.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
-import type { PullRequestHeadCheck } from './pull-request-claims.ts';
+import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
 import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
@@ -312,6 +313,12 @@ export interface DriverOptions {
    */
   headCheck?: PullRequestHeadCheck;
   /**
+   * Whether the pull request a batch claimed is a proven Dependabot bump, read before each of its
+   * brewer attempts starts: such an attempt, a Taster's, is skipped. A read that fails starts
+   * nothing and spends no attempt, as `headCheck`'s. Without it, nothing is read or skipped.
+   */
+  bumpCheck?: BumpCheck;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
@@ -541,6 +548,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     stocktake,
     orderCheck,
     headCheck,
+    bumpCheck,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1018,12 +1026,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // At the commits of the steps before it, or for the step a red proof proves, at the latest
       // code, a blocked round's tip included. The recipe the attempt was scheduled
       // under decides.
-      // A prove attempt starts where its source did, and a stocktake's where its batch
-      // recorded: each ends unrun when no clone or remote has that commit, since the
-      // base is no stand-in.
+      // A prove attempt starts where its source did, a stocktake's where its batch recorded, and
+      // a claimed pull request's at the head a person approved, which the base never stands in
+      // for: each ends unrun when no clone or remote has that commit.
       const sha =
         proof === undefined
-          ? recordedStocktake(state, ref.batchId)?.commit
+          ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
           : sourceStart(state, proof);
       if (sha === undefined) {
         const name = attemptRecipeOf(state, ref);
@@ -1479,6 +1487,39 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether the brewer attempt `ref` of a claimed pull request ended before it started: the pull
+   * request is a proven Dependabot bump, which no Taster reads, so the step is skipped and ends
+   * with nothing to say. Only the guest recipe's Taster is skipped: a person may brew a claimed
+   * batch with another recipe, whose brewers still run. A read that fails throws, as the head
+   * check's does.
+   */
+  const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
+    if (bumpCheck === undefined || !brews(ref)) return false;
+    if (attemptRecipeOf(log.state(), ref) !== PULL_REQUEST_RECIPE) return false;
+    let skips: boolean;
+    try {
+      skips = await bumpCheck(batch);
+    } catch (error) {
+      throw new Error(
+        `the pull request could not be checked for a Dependabot bump: ${messageOf(error)}`,
+      );
+    }
+    if (!skips) return false;
+    const { batchId, stepId } = ref;
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when: 'dependabot' } });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const output = {
+      status: 'done',
+      summary: 'a Dependabot bump, which no Taster reads',
+      assumptions: [],
+      verdict: 'approve',
+      findings: [],
+    };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1761,6 +1802,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       // A stocktake's order is read at its first attempt, and a lens it leaves out never runs.
       if (await stocktakeEnds(ref, key)) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        continue;
+      }
+      // A proven Dependabot bump's Tasters never run.
+      if (await bumpSkips(batch, ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

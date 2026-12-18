@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, retryStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { firstHead, fixPullRequest } from '../helpers/open-pull-request.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
@@ -16,12 +16,6 @@ const cellarman = (stepId: string) => stepId === 'implement';
 const findings = { from: 'implement', why: 'findings' } as const;
 const named = { tests: ['adds two numbers'], regressionTests: [] };
 const failed = { kind: 'failed', retryable: false, reason: 'no commit' } as const;
-
-/** Attempt `attempt` of the Gauger, scheduled as a retry of the attempt before it. */
-const retryStartedAt = (attempt: number, commit: string): Event[] =>
-  attemptStartedAt('gauge', attempt, commit).map((event) =>
-    event.type === 'step.scheduled' ? { ...event, retry: true } : event,
-  );
 
 describe('sentBackRound (ADR 0474)', () => {
   it("names where a round the Cellarman's findings route sent back started, and the first round's red tests", () => {
@@ -237,6 +231,106 @@ describe('sentBackRound for the round a rewind with a note scheduled (ADR 1639)'
       ...attemptOf('implement', 1),
       rewoundTo('implement', note),
       ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+});
+
+// A rewind to a step past the Gauger leaves the round a route sent back as the only success of the
+// new run. It is still a round sent back, and the run before's latest success is its first round.
+describe('sentBackRound for a round a route sent back after a rewind to green (#1937)', () => {
+  /** The first round, green, a rewind to green and the attempt it scheduled. */
+  const rewoundToGreen = (): Event[] => [
+    ...attemptStartedAt('gauge', 1, base, { output: named }),
+    ...attemptOf('green', 1),
+    rewoundTo('green'),
+    ...attemptOf('green', 2),
+  ];
+
+  for (const [from, why] of [
+    ['mutants', 'findings'],
+    ['implement', 'findings'],
+    ['taste-tests', 'findings'],
+    ['implement', 'failed'],
+  ] as const) {
+    it(`names the round the ${why} route of step ${from} sent back, with the latest success of the run before as its first round`, () => {
+      const batch = batchOf([
+        ...rewoundToGreen(),
+        ...attemptStartedAt('gauge', 2, roundStart, { route: { from, why } }),
+      ]);
+      assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+        from: roundStart,
+        redTests: ['adds two numbers'],
+        first: { from: base, to: tipOf(1) },
+      });
+    });
+  }
+
+  it('takes the latest success of the run before as the first round, not its first', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptStartedAt('gauge', 2, roundStart, {
+        route: findings,
+        output: { tests: ['adds again'], regressionTests: [] },
+      }),
+      ...attemptOf('green', 1),
+      rewoundTo('green'),
+      ...attemptOf('green', 2),
+      ...attemptStartedAt('gauge', 3, retryStart, { route: { from: 'mutants', why: 'findings' } }),
+    ]);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: retryStart,
+      redTests: ['adds again'],
+      first: { from: roundStart, to: tipOf(2) },
+    });
+  });
+
+  it('starts a retry of the round a route sent back after a rewind to green at the worktree of the round it retries', () => {
+    const batch = batchOf([
+      ...rewoundToGreen(),
+      ...attemptStartedAt('gauge', 2, roundStart, {
+        route: { from: 'mutants', why: 'findings' },
+      }).map((event) => (event.type === 'step.finished' ? { ...event, outcome: failed } : event)),
+      ...retryStartedAt(3, retryStart),
+    ]);
+    const round = sentBackRound(batch, 'gauge', cellarman);
+    assert.equal(round?.from, roundStart);
+    assert.deepEqual(round?.first, { from: base, to: tipOf(1) });
+  });
+
+  it('is undefined for a round no route scheduled after a rewind to green: regression test', () => {
+    const batch = batchOf([...rewoundToGreen(), ...attemptStartedAt('gauge', 2, roundStart)]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it("is undefined for a round the failed route of a step that is not the Cellarman's scheduled after a rewind to green: regression test", () => {
+    const batch = batchOf([
+      ...rewoundToGreen(),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: { from: 'mutants', why: 'failed' } }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined when no round succeeded before the rewind to green: regression test', () => {
+    const batch = batchOf([
+      ...attemptOf('gauge', 1, {}, failed),
+      ...attemptOf('green', 1),
+      rewoundTo('green'),
+      ...attemptOf('green', 2),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined when the latest success before the rewind to green recorded no tip: regression test', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }).map((event) =>
+        event.type === 'step.finished' ? { ...event, tip: undefined } : event,
+      ),
+      ...attemptOf('green', 1),
+      rewoundTo('green'),
+      ...attemptOf('green', 2),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
     ]);
     assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
   });

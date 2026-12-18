@@ -9,8 +9,8 @@ import type { Git, GitOptions } from './git.ts';
  * How the secret scan runs git: on the objects as committed, so that no replace ref,
  * graft or shallow file in the clone, which every attempt worktree shares, hides a commit or
  * changes its parents, and with no attribute file of the user's. Its flags turn off what the
- * clone's configuration could otherwise change: diff drivers, textconv, prefixes, renames, notes,
- * signatures and colour.
+ * clone's configuration could otherwise change: diff drivers, textconv, prefixes, rename detection,
+ * notes, signatures and colour.
  */
 export const AS_COMMITTED: GitOptions = {
   timeoutMs: 120_000,

@@ -534,7 +534,10 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
         node_id: pullNode(found),
         head: { ref: found.head, sha: headOf(found.number), repo: { full_name: found.repo } },
         // As a read by number gives it: the branch it merges into.
-        base: { ref: found.base },
+        base: { ref: found.base, repo: { full_name: found.repo } },
+        // Its commits and files are listed apart; the fake's pull requests change nothing.
+        commits: 0,
+        changed_files: 0,
       });
     }
     // Only the open ones, as GitHub lists them unless asked for every state; a merged one is closed.
@@ -695,6 +698,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (rest.startsWith('git/')) return onGit(method, repo, rest, body);
     if (/^pulls(?:\/\d+)?$/.test(rest)) return onPulls(method, repo, url, body);
     if (/^pulls\/\d+\/reviews/.test(rest)) return onReviews(method, url, repo, rest);
+    if (method === 'GET' && /^pulls\/\d+\/(?:commits|files)$/.test(rest)) return paged(url, []);
     if (rest.startsWith('commits/')) return onCommit(method, repo, rest);
     if (rest === 'releases/latest' || rest.startsWith('compare/')) {
       return onRelease(method, repo, rest);

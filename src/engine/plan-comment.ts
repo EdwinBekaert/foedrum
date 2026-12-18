@@ -26,6 +26,7 @@ import type { DriverEffects } from './driver.ts';
 import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { plainWhole } from './plain-within.ts';
 import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
@@ -37,9 +38,12 @@ export const PLAN_HEADING = '### Foedrum · plan of batch';
 /** A text the brewer of `stepId` wrote, on one line, or a fixed line when it looks like a secret. */
 type Told = (text: string) => string;
 
+/** A text as one line for GitHub: the comment's `plain` cuts it, `plainWhole` does not. */
+type Shown = (text: string) => string;
+
 /** A sub-order's name: its id and its title. */
-const named = ({ id, title }: PlannedSubOrder, told: Told): string =>
-  `${code(told(id))}: ${plain(told(title))}`;
+const named = ({ id, title }: PlannedSubOrder, told: Told, shown: Shown = plain): string =>
+  `${code(told(id))}: ${shown(told(title))}`;
 
 /** What a sub-order depends on, each with its kind, or `none`. */
 const waitsOf = ({ dependencies }: PlannedSubOrder, told: Told): string =>
@@ -66,25 +70,30 @@ const row = (subOrder: PlannedSubOrder, told: Told): string => {
  * is not ready, the `more` lines its caller adds, and its touched paths folded away, since a list
  * of twenty paths is read only on demand.
  */
-const section = (subOrder: PlannedSubOrder, told: Told, more: readonly string[] = []): string[] => {
+const section = (
+  subOrder: PlannedSubOrder,
+  told: Told,
+  more: readonly string[] = [],
+  shown: Shown = plain,
+): string[] => {
   const { repo, size, doneWhen, touches, recipe, why } = subOrder;
   const off =
     subOrder.testFirst === false
-      ? `; test-first off, ${SKIPS_TEST_FIRST}: ${plain(told(subOrder.testFirstOff ?? ''))}`
+      ? `; test-first off, ${SKIPS_TEST_FIRST}: ${shown(told(subOrder.testFirstOff ?? ''))}`
       : '';
   const paths = touches.map(
-    ({ path, new: fresh }) => `- ${plain(told(path))}${fresh === true ? ' (new)' : ''}`,
+    ({ path, new: fresh }) => `- ${shown(told(path))}${fresh === true ? ' (new)' : ''}`,
   );
   return [
-    `#### ${named(subOrder, told)}`,
+    `#### ${named(subOrder, told, shown)}`,
     '',
-    `- Builds in ${plain(repo)}: ${plain(told(size.mechanism))}, about ${size.lines} lines`,
-    `- Done when: ${plain(told(doneWhen))}`,
-    `- Recipe ${code(told(recipe))}: ${plain(told(why))}${off}`,
+    `- Builds in ${shown(repo)}: ${shown(told(size.mechanism))}, about ${size.lines} lines`,
+    `- Done when: ${shown(told(doneWhen))}`,
+    `- Recipe ${code(told(recipe))}: ${shown(told(why))}${off}`,
     ...(subOrder.securityMark === undefined
       ? []
-      : [`- Security: ${plain(told(subOrder.securityMark))}`]),
-    ...(subOrder.ready ? [] : [`- Not ready: ${plain(told(subOrder.refinement ?? ''))}`]),
+      : [`- Security: ${shown(told(subOrder.securityMark))}`]),
+    ...(subOrder.ready ? [] : [`- Not ready: ${shown(told(subOrder.refinement ?? ''))}`]),
     ...more,
     '',
     `<details><summary>Touches ${touches.length} ${touches.length === 1 ? 'path' : 'paths'}</summary>`,
@@ -118,14 +127,18 @@ const graph = (subOrders: readonly PlannedSubOrder[], told: Told): string[] => {
 };
 
 /** The other cuts a plan considered, and why this one. */
-const alternativesOf = (alternatives: PlanAlternatives, told: Told): string[] => [
+const alternativesOf = (
+  alternatives: PlanAlternatives,
+  told: Told,
+  shown: Shown = plain,
+): string[] => [
   '**Alternatives**',
   '',
   ...alternatives.considered.map(
-    ({ cut, whyNot }) => `- ${plain(told(cut))}: ${plain(told(whyNot))}`,
+    ({ cut, whyNot }) => `- ${shown(told(cut))}: ${shown(told(whyNot))}`,
   ),
   '',
-  `Chosen because: ${plain(told(alternatives.whyThis))}`,
+  `Chosen because: ${shown(told(alternatives.whyThis))}`,
 ];
 
 /**
@@ -157,7 +170,8 @@ export const planEntryPaths = (state: State, origin: PlanOrigin): string[] =>
 
 /**
  * The text of the plan entry `origin` names, for a sub-order's brewers: its section as the plan
- * comment shows it, with what it depends on, then the plan's alternatives.
+ * comment lays it out, with what it depends on, then the plan's alternatives. Every line is whole:
+ * the schema already bounds each, and a brewer judges its work against all of it.
  */
 export const planEntryText = (state: State, origin: PlanOrigin): string => {
   const { batchId, stepId } = origin;
@@ -166,8 +180,8 @@ export const planEntryText = (state: State, origin: PlanOrigin): string => {
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
   const { alternatives } = plan;
   return [
-    ...section(subOrder, told, [`- Depends on: ${waitsOf(subOrder, told)}`]),
-    ...(alternatives === undefined ? [] : ['', ...alternativesOf(alternatives, told)]),
+    ...section(subOrder, told, [`- Depends on: ${waitsOf(subOrder, told)}`], plainWhole),
+    ...(alternatives === undefined ? [] : ['', ...alternativesOf(alternatives, told, plainWhole)]),
   ].join('\n');
 };
 

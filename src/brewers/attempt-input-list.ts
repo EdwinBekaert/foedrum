@@ -100,6 +100,7 @@ export function createInputsFor(
     laterRead,
     orderCommentsFor,
     changeFor,
+    branchPoint,
     changedFilesFor,
     roundFor,
     earlierFindingsFor,
@@ -243,7 +244,14 @@ export function createInputsFor(
                     : own.commit,
               isAncestor: isAncestor(own.repo),
             });
-    const start = own === undefined ? undefined : (merged ?? changeStart(batch, own.repo));
+    const claimed = batch.claimedPullRequest;
+    const start =
+      own === undefined
+        ? undefined
+        : (merged ??
+          (claimed === undefined
+            ? changeStart(batch, own.repo)
+            : await branchPoint(own.repo, own.commit, claimed.base)));
     // The testChanged line from where the change starts, as a check step's first green runs it; a
     // later green reads from the tree an earlier green passed.
     const asksChanged = found.brewer.inputs.some(({ from }) => from === 'test-changed');

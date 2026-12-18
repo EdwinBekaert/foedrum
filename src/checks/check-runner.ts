@@ -1,5 +1,6 @@
-// The check runner: runs a check step's checks in its worktree until one does not pass, and a red
-// proof through mapped-proof.ts. No model. The rules are docs/design/checks/check-steps.md's.
+// The check runner: runs a check step's checks in its worktree until one does not pass (every one,
+// for a claimed pull request's), and a red proof through mapped-proof.ts. No model. The rules are
+// docs/design/checks/check-steps.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBase, mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -110,6 +111,12 @@ export interface CheckRunnerOptions {
   clock: () => Date;
   /** Default this process's. */
   platform?: NodeJS.Platform;
+  /**
+   * Whether this machine runs at the sandboxed isolation level (serve's `sandbox`). The batch of a
+   * claimed pull request runs a stranger's head: at the permissions-only level, or on native
+   * Windows, its check step ends blocked on the environment before the repository's setup runs.
+   */
+  sandbox?: boolean;
   /**
    * One attempt of a measuring step in a worktree (`runTextMeasure` with the real files and
    * comparison); `before` is the measuring the attempt before it sent back to the brewer. Without
@@ -320,10 +327,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       mergedTree = false,
       testLine: ownLine,
       kinds = [],
+      goOn = false,
     }: {
       readonly base?: string | undefined;
       readonly merged?: string | undefined;
       readonly mergedTree?: boolean;
+      readonly goOn?: boolean;
       readonly testLine?: string | undefined;
       readonly kinds?: readonly KindRun[];
     } = {},
@@ -357,6 +366,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const before = preparing === undefined ? [] : await preparing;
     if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
     const readings: GravityReading[] = [...before];
+    // A step that goes on past a failed check is read by Tasters, who take every failure as a
+    // fact: only the engine's stop ends it.
+    const halts = (reading: GravityReading): boolean =>
+      !passed(reading) && (!goOn || (reading.result === 'killed' && reading.killed === 'stopped'));
     for (const check of planned) {
       if (check.kind === 'skip') {
         readings.push({ result: 'skipped', check: check.check });
@@ -365,9 +378,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       const ran = await runCheck(check, worktree, deadlineAt, signal);
       const reading = readingIn(check, ran);
       readings.push(reading);
-      if (!passed(reading)) break;
+      if (halts(reading)) break;
     }
-    return { ending: settleReadings(readings), readings };
+    return { ending: settleReadings(readings.filter(halts)), readings };
   };
 
   /**
@@ -475,6 +488,27 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const refs = checks.find(recipe, stepId);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
+    // A claimed pull request's head is a stranger's code: its setup and checks run only where an OS
+    // sandbox holds them, and a failed check is read, never a stop. The test map and the reports
+    // of a stranger's tree judge nothing, so none is read, and a red proof, which needs them, is
+    // refused rather than read as a pass.
+    if (batch.claimedPullRequest !== undefined) {
+      if (checks.proves(recipe, stepId) !== undefined) {
+        return blocked(
+          'environment',
+          `step ${stepId} of recipe ${recipe} is a red proof, which a claimed pull request's batch cannot run: brew it with the guest-tasting recipe`,
+        );
+      }
+      const windows = checksRunUnsandboxed(platform);
+      if (windows || options.sandbox !== true) {
+        const where = windows ? 'on native Windows' : 'at the permissions-only level';
+        return blocked(
+          'environment',
+          `the head of a claimed pull request is a stranger's code and nothing sandboxes it ${where}: serve it on Linux or macOS at the sandboxed level`,
+        );
+      }
+      return checksOf(refs, worktree, current.deadlineAt, signal, { goOn: true });
+    }
     if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
