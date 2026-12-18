@@ -1636,8 +1636,149 @@ describe('decide rewind: only from Stuck (ADR 0025)', () => {
     refuses(rerouted, rewind(), /recipe nip has no step plan/);
   });
 
-  it('refuses a step the batch never ran', () => {
-    refuses(lanes.stuck, rewind(undefined, 'green'), /step green of batch b1 was never scheduled/);
+  /** The reason a command is refused for, which is one line. */
+  const refusalOf = (events: Event[], command: Command): string => {
+    const decision = decide(fold(events), command, context);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    const reason = decision.kind === 'refused' ? decision.reason : '';
+    assert.doesNotMatch(reason, /\n/, 'the refusal is one line');
+    return reason;
+  };
+
+  it('refuses a step the batch never ran while a step before it is unfinished, naming the first one (#1935)', () => {
+    // Plan is running and implement never started: plan comes first.
+    const reason = refusalOf(lanes.stuck, rewind(undefined, 'green'));
+    assert.match(reason, /\bplan\b/);
+    assert.doesNotMatch(reason, /\bimplement\b/);
+  });
+
+  describe('to a step the batch never reached (#1935)', () => {
+    const succeeded: StepOutcome = { kind: 'succeeded', output: null };
+    const done = (stepId: string, attempt = 1): Event[] => [
+      scheduled(stepId, attempt),
+      started(stepId, attempt),
+      finishedAtNoon(stepId, attempt, succeeded),
+    ];
+    const rewoundTo = (toStepId: string) =>
+      eventBuilders['batch.rewound']({
+        batchId: 'b1',
+        toStepId,
+        ...by,
+        shas: { 'acme/api': sha },
+      });
+    // The no-commit stop of a round a route brought back: the out doc said done, so its work is there.
+    const noCommit =
+      'the out doc says done, but the brewer made no commit since 5da06d7: the code is already on the branch';
+    const stoppedOnNoCommit: Event[] = [
+      ordered,
+      chosen(),
+      ...done('plan'),
+      ...done('implement'),
+      scheduled('implement', 2),
+      started('implement', 2),
+      finishedAtNoon('implement', 2, {
+        kind: 'failed',
+        retryable: false,
+        reason: `blocked (divergence): ${noCommit}`,
+      }),
+      stuckEvent(
+        { kind: 'blocked', stepId: 'implement', blockerKind: 'divergence', summary: noCommit },
+        withoutAnswer,
+      ),
+    ];
+
+    it('rewind to green the batch never reached goes on when implement holds finished work', () => {
+      accepts(stoppedOnNoCommit, rewind(undefined, 'green'), [
+        rewoundTo('green'),
+        next('green', 1),
+      ]);
+    });
+
+    it('goes on to the next step once the step before it finished', () => {
+      const events = [
+        ordered,
+        chosen(),
+        ...done('plan'),
+        stuckEvent(
+          { kind: 'deadline_passed', stepId: 'plan', deadlineAt: inAnHour },
+          withoutAnswer,
+        ),
+      ];
+      accepts(events, rewind(undefined, 'implement'), [
+        rewoundTo('implement'),
+        next('implement', 1),
+      ]);
+    });
+
+    it('goes past a step the batch skipped, as a finished one', () => {
+      const skipsGauge: Context = {
+        ...context,
+        recipes: fakeRecipes({
+          pint: fakeRecipe({
+            steps: ['gauge', 'plan', 'green'],
+            checks: ['green'],
+            skips: { gauge: 'recipe.testFirst' },
+          }),
+        }),
+      };
+      const events = [
+        ordered,
+        chosen(),
+        eventBuilders['step.skipped']({ batchId: 'b1', stepId: 'gauge', when: 'recipe.testFirst' }),
+        ...done('plan'),
+        stuckEvent(
+          { kind: 'deadline_passed', stepId: 'plan', deadlineAt: inAnHour },
+          withoutAnswer,
+        ),
+      ];
+      assert.deepStrictEqual(decide(fold(events), rewind(undefined, 'green'), skipsGauge), {
+        kind: 'accepted',
+        events: [rewoundTo('green'), next('green', 1)],
+      });
+    });
+
+    it('rewind to a step past an unfinished step is refused and names that step', () => {
+      // Plan finished, implement started and never ended: green waits for implement, not for plan.
+      const events = [
+        ordered,
+        chosen(),
+        ...done('plan'),
+        scheduled('implement'),
+        started('implement'),
+        stuckEvent({ ...needsInput, stepId: 'implement' }),
+      ];
+      const reason = refusalOf(events, rewind(undefined, 'green'));
+      assert.match(reason, /\bimplement\b/);
+      assert.doesNotMatch(reason, /\bplan\b/);
+    });
+
+    it('refuses a step past one whose attempts all failed, naming that step', () => {
+      const events = [
+        ordered,
+        chosen(),
+        ...done('plan'),
+        scheduled('implement'),
+        started('implement'),
+        failed('implement', 1),
+        stuckEvent(
+          {
+            kind: 'attempts_exhausted',
+            stepId: 'implement',
+            attempts: 1,
+            lastReason: 'tests fail',
+          },
+          withoutAnswer,
+        ),
+      ];
+      assert.match(refusalOf(events, rewind(undefined, 'green')), /\bimplement\b/);
+    });
+
+    it('still rewinds to a step the batch scheduled before, to its next attempt: regression test', () => {
+      accepts(stoppedOnNoCommit, rewind(undefined, 'implement'), [
+        rewoundTo('implement'),
+        next('implement', 3),
+      ]);
+    });
   });
 
   describe('with a note (ADR 0470)', () => {
