@@ -672,6 +672,8 @@ export interface PullRequestTextInput {
   testFirstOff?: { reason: string; stepId: string; skipped: readonly string[] };
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
+  /** The changed files of text a model reads that split-batch cannot measure, as git writes them. */
+  unmeasuredText?: readonly string[];
 }
 
 export interface PullRequestText {
@@ -1140,6 +1142,31 @@ const measurementSection = (stepId: string, report: string, isCommit: IsCommit):
   return ['## Measurement', lines.join('\n'), ...(cut ? [CUT] : [])].join('\n\n');
 };
 
+/** The most files a body names as not measured, and the longest path of one. */
+const MOST_SHOWN_UNMEASURED = 20;
+const MAX_UNMEASURED_PATH = 200;
+
+/**
+ * The changed text nothing measured, each path in a code span, where GitHub acts on nothing: a
+ * path is the change's own text.
+ */
+const unmeasuredSection = (files: readonly string[], isCommit: IsCommit): string => {
+  const lines = files.slice(0, MOST_SHOWN_UNMEASURED).map((file) => {
+    const path = withoutSecrets(file, '', isCommit)
+      .replace(/\s+/g, ' ')
+      .slice(0, MAX_UNMEASURED_PATH);
+    const mark = fenceAround(path);
+    return `- ${mark} ${path} ${mark}`;
+  });
+  const more = files.length - lines.length;
+  return [
+    '## Text not measured',
+    'The text a model reads in these files of the change was not measured:',
+    lines.join('\n'),
+    ...(more === 0 ? [] : [`and ${more} more files`]),
+  ].join('\n\n');
+};
+
 /** The line of a body without how it works, naming the brewer that writes it when it is known. */
 const noHow = (writer: string | undefined): string =>
   writer === undefined ? 'No How it works.' : `No How it works: the ${writer} wrote none.`;
@@ -1190,6 +1217,7 @@ export const pullRequestText = ({
   siblings,
   testFirstOff,
   login,
+  unmeasuredText = [],
 }: PullRequestTextInput): PullRequestText => {
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
@@ -1212,6 +1240,7 @@ export const pullRequestText = ({
     ...(measured?.measurement === undefined
       ? []
       : [measurementSection(measured.stepId, measured.measurement, isCommit)]),
+    ...(unmeasuredText.length === 0 ? [] : [unmeasuredSection(unmeasuredText, isCommit)]),
     '## How this was brewed',
     // One line: the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,

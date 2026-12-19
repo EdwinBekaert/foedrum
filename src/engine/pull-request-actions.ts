@@ -4,6 +4,7 @@
 // docs/design/recipes/open-pull-request.md.
 
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
+import { isMeasured, isText } from '../checks/text-measure.ts';
 import type { IsCommit } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -188,7 +189,7 @@ export interface PullRequestActionsOptions {
    */
   writerOf?: (recipe: string) => string | undefined;
   /**
-   * What a change of text a model reads and code is evaluated with: without it the
+   * What a change of a lens file and code is evaluated with: without it the
    * Brewery cannot take the text off a branch, so such a change is not stopped.
    */
   evaluation?: EvaluationHost;
@@ -210,7 +211,24 @@ interface BodyFrom {
   siblings?: string;
   /** Why the approved plan turned test-first off, and what the batch skipped for it. */
   testFirstOff?: PullRequestTextInput['testFirstOff'];
+  /** Reads the text a model reads in the change that split-batch cannot measure. */
+  unmeasuredText: (signal?: AbortSignal) => Promise<string[]>;
 }
+
+/** The base the latest merge on the line to `commit` brought in. */
+type Merged = (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
+
+/** The files changed up to `commit`, since the base merged on its line or else since `start`. */
+const changedUpTo = async (
+  push: BranchPush,
+  commit: string,
+  start: string,
+  merged: Merged,
+  signal?: AbortSignal,
+) => {
+  const since = (await merged(commit, signal)) ?? start;
+  return { since, files: await push.touchedFiles(since, commit, signal) };
+};
 
 /** What one of the action's effects does, as `due` worked it out. */
 type ActionEffect =
@@ -230,8 +248,7 @@ type ActionEffect =
       change?: {
         /** Where the batch started: the change starts here when no merge of the base is on the line. */
         start: string;
-        /** The base the latest merge on the line to `commit` brought in. */
-        merged: (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
+        merged: Merged;
         paths: readonly string[];
         unmeasured?: PullRequestRepository['unmeasured'];
       };
@@ -250,14 +267,14 @@ type ActionEffect =
     }
   /** A later round's body, rendered again on the pull request at `url`. */
   | { kind: 'body'; url: string; from: BodyFrom }
-  /** The files of the change, which tell whether it holds text and code. */
+  /** The files of the change, which tell whether it holds a lens file and code. */
   | {
       kind: 'changes';
       repository: PullRequestRepository;
       revision: string;
       /** Where the batch started. */
       start: string;
-      merged: (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
+      merged: Merged;
     }
   /** The text of the change, handed to an evaluation issue. */
   | { kind: 'evaluate'; host: EvaluationHost; request: EvaluationRequest }
@@ -449,7 +466,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
 
   /**
    * What the batch waits for before its first push: the files of its change, a person's
-   * answer when the change holds text a model reads and code, the handover of that text, and with
+   * answer when the change holds a lens file and code, the handover of the lens text, and with
    * the order waiting, the close of the evaluation issue.
    */
   const stageOf = (
@@ -503,6 +520,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     const writer = recipe === undefined ? undefined : writerOf?.(recipe);
     return pullRequestText({
+      unmeasuredText: await from.unmeasuredText(signal),
       title: await orderTitle(order, signal),
       // Only a claimed target issue: a Brewery issue is private.
       ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
@@ -529,8 +547,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const touched = async (commit: string, signal?: AbortSignal) => {
           if (change === undefined) return {};
           const { paths, unmeasured } = change;
-          const since = (await change.merged(commit, signal)) ?? change.start;
-          const changed = await push.touchedFiles(since, commit, signal);
+          const { since, files: changed } = await changedUpTo(
+            push,
+            commit,
+            change.start,
+            change.merged,
+            signal,
+          );
           const size = sizeOf(await push.changedLines(since, commit, signal));
           const look = await lookOf(changed, since, commit, (at, path) =>
             push.fileAt(at, path, signal),
@@ -677,8 +700,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           find: async () => undefined,
           apply: async (_key, signal): Promise<Changes> => {
             const commit = await push.commit(revision, signal);
-            const since = (await merged(commit, signal)) ?? start;
-            const files = await push.touchedFiles(since, commit, signal);
+            const { since, files } = await changedUpTo(push, commit, start, merged, signal);
             const needing = await textNeedingCode(files, since, commit, (at, path) =>
               push.fileAt(at, path, signal),
             );
@@ -794,7 +816,15 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const siblings = siblingSection(state, batchId, visibility, brewery);
       const brewed = brewedOf(batch);
       const partOf = partOfNamed(state, batch, repo, visibility);
+      // Read as the body is written, from the tip it describes: a later round may add a file.
+      const unmeasuredText = async (signal?: AbortSignal) => {
+        if (start === undefined) return [];
+        const commit = await repository.push.commit(revision, signal);
+        const { files } = await changedUpTo(repository.push, commit, start, merged, signal);
+        return files.filter((file) => isText(file) && !isMeasured(file));
+      };
       const from = (key: BatchEffectKey): BodyFrom => ({
+        unmeasuredText,
         order,
         ...(partOf === undefined ? {} : { partOf }),
         reports: stepReports(batch),

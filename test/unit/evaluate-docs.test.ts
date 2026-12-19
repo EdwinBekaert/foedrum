@@ -54,3 +54,46 @@ describe('the stop of a mixed change in the docs (#1896)', () => {
     assert.match(text, /Brewery/);
   });
 });
+
+describe('the stop asks about lens files only, in the docs (#2004)', () => {
+  const lineStarting = (text: string, start: string): string =>
+    text.split('\n').find((line) => line.startsWith(start)) ?? '';
+
+  it('is in the openPullRequest page: the stop is for lens files, and other text is not measured', () => {
+    const text = read('design', 'recipes', 'open-pull-request.md');
+    const stop = text.split('\n').find((line) => line.includes('evaluate.changes.<revision>'));
+    assert.match(stop ?? '', /\blens/i);
+    assert.match(text, /not measured/i);
+  });
+
+  it('is in the default recipes page: lens files are asked about, other text is named as not measured', () => {
+    const text = read('design', 'recipes', 'defaults.md');
+    const lines = text.split('\n');
+    const start = lines.findIndex((line) => line.startsWith('**A change of text and code'));
+    const end = lines.findIndex((line, at) => at > start && line.trim() === '');
+    const section = lines.slice(start, end < 0 ? undefined : end).join('\n');
+    assert.match(section, /\blens/i);
+    assert.match(section, /\bnam(?:e|es|ed)\b[^\n]*\bnot measured\b|\bnot measured\b[^\n]*\bnam/i);
+  });
+
+  it('is in the intake limits page: the order waits only for the evaluation of lens text', () => {
+    const text = read('design', 'intake', 'limits.md');
+    assert.match(
+      lineStarting(text, '- **An order that waits for its evaluation issue**'),
+      /\blens/i,
+    );
+  });
+
+  it('has a new ADR 2004 that amends the record of the stop', () => {
+    const name = readdirSync(join(docs, 'adr')).find((file) => file.startsWith('2004-'));
+    assert.ok(name !== undefined, 'no docs/adr/2004-*.md');
+    const text = read('adr', name);
+    assert.match(text, /^# 2004\. /m);
+    const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
+    assert.match(status, /Amends[^·]*\[1896\]\(1896-[^)]+\.md\)/);
+    const linked = [...status.matchAll(/\]\((\d{4}-[^)]+\.md)\)/g)].map((match) => match[1] ?? '');
+    for (const file of linked) assert.ok(readdirSync(join(docs, 'adr')).includes(file), file);
+    assert.match(text, /\blens/i);
+    assert.match(text, /not measured/i);
+  });
+});

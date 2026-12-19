@@ -539,7 +539,7 @@ export const wireDriver = async (
     visibility: visibilities.of,
     login,
     writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
-    // The text of a mixed change, which a person may have evaluated in an issue of its own.
+    // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
     evaluation: evaluationHost({
       state: () => state(),
       repositories: pushes,
