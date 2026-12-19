@@ -20,6 +20,15 @@
       "deadline": "60m"
     },
     {
+      // The repository's systemRun, once at the head: only for a Dependabot bump GitHub proves, the
+      // reverse of the Taster's skip below. A failed run is read in the brief, never a stop.
+      // Blocked on the environment before the setup, where nothing sandboxes the head.
+      "id": "run",
+      "check": "systemRun",
+      // The setup and the longest settle time of a start, with room to spare.
+      "deadline": "30m"
+    },
+    {
       // Skipped only for a Dependabot bump GitHub proves; see src/engine/guest-tasting.ts.
       "id": "taste",
       "brewer": "taster",

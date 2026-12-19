@@ -161,12 +161,18 @@ const CheckStep = z.strictObject({
 export const MEASURE_TEXT = 'measureText';
 
 /**
- * Measures the batch's change to text a model reads with the tasting comparison, or ends the batch
- * when it changed more than text.
+ * The check that runs the system of a proven Dependabot bump, as the repository's `systemRun` says:
+ * a claimed pull request only, in place of a repository's checks.
  */
-const MeasureStep = z.strictObject({
+export const SYSTEM_RUN = 'systemRun';
+
+/**
+ * A check whose commands Foedrum owns: it measures the batch's change to text a model reads with
+ * the tasting comparison, or ends the batch when it changed more than text; or it runs the system.
+ */
+const OwnCheckStep = z.strictObject({
   id: StepId,
-  check: z.literal(MEASURE_TEXT),
+  check: z.enum([MEASURE_TEXT, SYSTEM_RUN]),
   when,
   onFail: Route.optional(),
   deadline: Duration.optional(),
@@ -275,7 +281,7 @@ export const Step = z
     [
       BrewerStep,
       CheckStep,
-      MeasureStep,
+      OwnCheckStep,
       RedProofStep,
       ParallelStep,
       LoopStep,

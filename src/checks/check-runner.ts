@@ -14,8 +14,14 @@ import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { ExecProcess } from '../platform/processes.ts';
-import type { RepositorySetup, SystemRun, TestReportConfig } from '../schemas/brewery-config.ts';
+import {
+  DEFAULT_SYSTEM_RUN,
+  type RepositorySetup,
+  type SystemRun,
+  type TestReportConfig,
+} from '../schemas/brewery-config.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
+import { durationMs } from '../schemas/primitives.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
@@ -257,6 +263,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       deadlineAt,
       now: clock,
       signal,
+      settleMs: check.settleMs,
     });
 
   /**
@@ -333,11 +340,14 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       testLine: ownLine,
       kinds = [],
       goOn = false,
+      settleMs,
     }: {
       readonly base?: string | undefined;
       readonly merged?: string | undefined;
       readonly mergedTree?: boolean;
       readonly goOn?: boolean;
+      /** The settle time of a started app: each command of the step is a start, read by its rule. */
+      readonly settleMs?: number | undefined;
       readonly testLine?: string | undefined;
       readonly kinds?: readonly KindRun[];
     } = {},
@@ -358,13 +368,17 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       mergedTree && repository.testMerged !== undefined
         ? commandLine(repository.testMerged, platform)
         : ownLine;
-    const planned = planChecks(refs, repository, platform, base, merged).flatMap((check) => {
-      if (check.kind !== 'run' || check.check !== 'test') return [check];
-      return [
-        testLine === undefined ? check : { ...check, command: testLine },
-        ...kinds.map((kind) => kind.check),
-      ];
-    });
+    const planned = planChecks(refs, repository, platform, base, merged)
+      .flatMap((check) => {
+        if (check.kind !== 'run' || check.check !== 'test') return [check];
+        return [
+          testLine === undefined ? check : { ...check, command: testLine },
+          ...kinds.map((kind) => kind.check),
+        ];
+      })
+      .map((check) =>
+        check.kind === 'run' && settleMs !== undefined ? { ...check, settleMs } : check,
+      );
     const preparing = planned.some((check) => check.kind === 'run')
       ? prepare(worktree, deadlineAt, signal)
       : undefined;
@@ -511,6 +525,13 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
           'environment',
           `the head of a claimed pull request is a stranger's code and nothing sandboxes it ${where}: serve it on Linux or macOS at the sandboxed level`,
         );
+      }
+      if (checks.runsSystem?.(recipe, stepId) === true) {
+        const system = options.systemRun?.(worktree.repo) ?? DEFAULT_SYSTEM_RUN;
+        const line = 'start' in system ? system.start : system.command;
+        const settle = 'start' in system ? { settleMs: durationMs(system.settle) } : {};
+        const command = typeof line === 'string' ? { run: line } : line;
+        return checksOf([command], worktree, current.deadlineAt, signal, { goOn: true, ...settle });
       }
       return checksOf(refs, worktree, current.deadlineAt, signal, { goOn: true });
     }

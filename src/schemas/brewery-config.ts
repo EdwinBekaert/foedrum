@@ -217,7 +217,9 @@ const BriefLines = z
   .int()
   .min(1)
   .default(30)
-  .describe("How many of the last lines of the run's log and of the build's output a guest brief shows");
+  .describe(
+    "How many of the last lines of the run's log and of the build's output a guest brief shows",
+  );
 
 /**
  * What a repository's system run is: a `command` that runs the system and ends, or a `start` that
@@ -232,6 +234,9 @@ const SystemRun = z.union([
   }),
 ]);
 export type SystemRun = z.infer<typeof SystemRun>;
+
+/** The system run of a repository that names none: `npm start` fits every npm repository. */
+export const DEFAULT_SYSTEM_RUN: SystemRun = { start: 'npm start', settle: '10s', briefLines: 30 };
 
 /** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
 export const DEFAULT_SUB_ORDER_LINES = 1500;
@@ -255,7 +260,7 @@ const RepositoryConfig = z
       'Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed',
     ),
     systemRun: SystemRun.optional().describe(
-      "What the system run of a proven Dependabot bump is, once on its head after its checks: a command that runs the system and ends, or a start that starts the app; default start npm start with a settle of 10s",
+      'What the system run of a proven Dependabot bump is, once on its head after its checks: a command that runs the system and ends, or a start that starts the app; default start npm start with a settle of 10s',
     ),
     tools: z
       .array(CeilingTool)

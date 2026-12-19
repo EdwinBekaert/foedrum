@@ -30,6 +30,7 @@ import {
   githubHostOf,
   type RepositorySource,
   type Schedule,
+  type SystemRun,
   type TestReportConfig,
 } from '../schemas/brewery-config.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
@@ -96,6 +97,8 @@ export interface ServeRepository {
   setup?: RepositorySetup;
   /** What runs in a worktree of it after the accepted learnings are written to it. */
   afterRules?: RepositorySetup;
+  /** What the system run of a proven Dependabot bump of it is; none runs the default. */
+  systemRun?: SystemRun;
   /** Where its own house-yeast rules are kept; default in the repository. */
   houseYeast?: 'repo' | 'brewery';
   /**
@@ -512,6 +515,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         ...(repository.testReport === undefined ? {} : { testReport: repository.testReport }),
         ...(repository.setup === undefined ? {} : { setup: repository.setup }),
         ...(repository.afterRules === undefined ? {} : { afterRules: repository.afterRules }),
+        ...(repository.systemRun === undefined ? {} : { systemRun: repository.systemRun }),
         ...(repository.houseYeast === 'brewery' ? { houseYeast: 'brewery' as const } : {}),
         ...(repository.testMap === 'brewery'
           ? { testMap: breweryTestMap(files.testMaps ?? [], repo, problems) }

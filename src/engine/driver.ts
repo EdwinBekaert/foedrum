@@ -560,6 +560,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     orderCheck,
     headCheck,
     bumpCheck,
+    runsSystem,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1501,34 +1502,38 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * Whether the brewer attempt `ref` of a claimed pull request ended before it started: the pull
-   * request is a proven Dependabot bump, which no Taster reads, so the step is skipped and ends
-   * with nothing to say. Only the guest recipe's Taster is skipped: a person may brew a claimed
-   * batch with another recipe, whose brewers still run. A read that fails throws, as the head
-   * check's does.
+   * Whether attempt `ref` of a claimed pull request ended before it started, as the pull request's
+   * proof says: a proven Dependabot bump skips the guest recipe's Taster, which no Taster reads,
+   * and any other pull request skips its system run. A skipped step ends with nothing to say. A
+   * person may brew a claimed batch with another recipe, whose steps still run. A read that fails
+   * throws, as the head check's does.
    */
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
-    if (bumpCheck === undefined || !brews(ref)) return false;
+    const system = runsSystem?.(ref) === true;
+    if (bumpCheck === undefined || !(system || brews(ref))) return false;
     if (attemptRecipeOf(log.state(), ref) !== PULL_REQUEST_RECIPE) return false;
-    let skips: boolean;
+    let bump: boolean;
     try {
-      skips = await bumpCheck(batch);
+      bump = await bumpCheck(batch);
     } catch (error) {
       throw new Error(
         `the pull request could not be checked for a Dependabot bump: ${messageOf(error)}`,
       );
     }
-    if (!skips) return false;
+    if (bump === system) return false;
     const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when: 'dependabot' } });
+    const when = system ? 'not a Dependabot bump' : 'dependabot';
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
     const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const output = {
-      status: 'done',
-      summary: 'a Dependabot bump, which no Taster reads',
-      assumptions: [],
-      verdict: 'approve',
-      findings: [],
-    };
+    const output = system
+      ? null
+      : {
+          status: 'done',
+          summary: 'a Dependabot bump, which no Taster reads',
+          assumptions: [],
+          verdict: 'approve',
+          findings: [],
+        };
     endUnrun(ref, key, bare, { kind: 'succeeded', output });
     return true;
   };

@@ -719,6 +719,7 @@ export const wireDriver = async (
     exec: shell.exec,
     // A repository's setup installs before the checks, with the network.
     setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
+    systemRun: (repo) => repositoryNamed(repo)?.systemRun,
     git: shell.git,
     clone,
     env: setup.brewerEnv,
@@ -930,8 +931,12 @@ export const wireDriver = async (
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
-    // And whether it is a Dependabot bump whose Tasters need not run.
+    // And whether it is a Dependabot bump whose Tasters need not run, and whose system run does.
     bumpCheck: createBumpCheck(githubBumpReads(reads)),
+    runsSystem: (ref) => {
+      const recipe = attemptRecipeOf(state(), ref);
+      return recipe !== undefined && setup.checks.runsSystem?.(recipe, ref.stepId) === true;
+    },
     // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
     orderSecrets: createOrderSecretGate({
       parts: githubOrderParts(reads, client, { login, ...approvers }),
