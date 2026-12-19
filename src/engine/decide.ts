@@ -119,7 +119,7 @@ import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './pu
 import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
-import { scopeAt } from './scope-review.ts';
+import { atScope, scopeAt } from './scope-review.ts';
 import { unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import {
@@ -3259,7 +3259,7 @@ function stick(draft: Draft, batchId: string, reason: StuckReason): void {
     if (goesTo !== undefined) stuck = { ...reason, skipsTo: goesTo };
   }
   // No session corrects a scope: it is approved, or scoped again.
-  const scoped = stuck.kind === 'plan_review' && scopeAt(draft.batch(batchId), stuck) !== undefined;
+  const scoped = atScope(stuck, draft.batch(batchId));
   draft.push({
     type: 'batch.stuck',
     batchId,

@@ -3,6 +3,7 @@
 // (docs/design/recipes/out-doc.md). Pure.
 
 import type { IsCommit } from '../formats/secrets.ts';
+import type { StuckReason } from '../schemas/events.ts';
 import { scopeOf } from '../schemas/pilot-scope.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Batch } from './fold.ts';
@@ -16,6 +17,13 @@ export const scopeAt = (batch: Batch, { stepId, attempt }: Omit<AttemptRef, 'bat
     ? scopeOf(ran.outcome.output)
     : undefined;
 };
+
+/**
+ * Whether `reason` is the review of a pilot's scope. A stop of another kind may name the scope's
+ * attempt too, so its kind is read as well. Without a `batch` there is no scope to find.
+ */
+export const atScope = (reason: StuckReason, batch: Batch | undefined): boolean =>
+  batch !== undefined && reason.kind === 'plan_review' && scopeAt(batch, reason) !== undefined;
 
 /** What a `plan_review` stop on attempt `ref` asks a person to review, as its lines name it. */
 export const reviewedAt = (batch: Batch, ref: Omit<AttemptRef, 'batchId'>): 'plan' | 'scope' =>

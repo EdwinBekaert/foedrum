@@ -11,7 +11,7 @@ import type { InfectionVerdict, Question } from '../schemas/step-outcome.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
-import { scopeAt } from './scope-review.ts';
+import { atScope } from './scope-review.ts';
 import type { Remedy } from './stop-history.ts';
 import { plainReason } from './supervisor.ts';
 
@@ -214,8 +214,6 @@ const DECIDES_VERDICT =
   'whether to close the report with its verdict, or brew it anyway, or the batch goes another way';
 
 /** A pilot's scope stops as `plan_review` does, with words of its own. */
-const atScope = (reason: StuckReason, batch: Batch | undefined): boolean =>
-  batch !== undefined && reason.kind === 'plan_review' && scopeAt(batch, reason) !== undefined;
 const DECIDES_SCOPE =
   'whether the batch may go on with the scope as it is, or must be scoped again';
 const SCOPE_DOES: Partial<Record<Moving, string>> = {
