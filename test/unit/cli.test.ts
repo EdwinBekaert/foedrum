@@ -598,10 +598,112 @@ describe('foedrum status', () => {
   });
 
   it('lists every batch with its issue, lane and what it waits for', async (t) => {
-    const result = await run(['status'], { openStore: () => storeWith(brewery), config: roomy });
+    const result = await run(['status', '--all'], {
+      openStore: () => storeWith(brewery),
+      config: roomy,
+    });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, '');
     snapshot(t, result.stdout);
+  });
+
+  // The Brewery above with a second batch finished: 11-1 is cancelled too.
+  const withTwoFinished: Event[] = [
+    ...brewery,
+    eventBuilders['batch.cancelled']({ batchId: '11-1', by: 'ann', via: 'terminal' }),
+  ];
+
+  it('lists the open batches by default, and says under them how many finished', async () => {
+    const result = await run(['status'], {
+      openStore: () => storeWith(withTwoFinished),
+      config: roomy,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    const lines = result.stdout.split('\n');
+    assert.equal(lines[0], '13 batches');
+    const ids = lines.flatMap((line) => /^ {2}(\d+-\d+) /.exec(line)?.[1] ?? []);
+    assert.deepEqual(
+      ids,
+      ['12', '13', '14', '15', '16', '18', '19', '20', '21', '22', '23', '24', '25'].map(
+        (issue) => `${issue}-1`,
+      ),
+    );
+    assert.equal(lines.at(-2), '2 finished batches (foedrum status --all)');
+  });
+
+  it('lists the batches that wait for you by default, Stuck ones included, beside the finished line', async () => {
+    const result = await run(['status'], {
+      openStore: () => storeWith(withTwoFinished),
+      config: roomy,
+    });
+    assert.match(result.stdout, /^ {2}15-1 +#15 +waiting for you +answer a question/m);
+    assert.match(result.stdout, /^ {2}21-1 +#21 +waiting for you +look at a failure/m);
+    assert.match(result.stdout, /^2 finished batches \(foedrum status --all\)$/m);
+  });
+
+  it('foedrum status --all lists the finished batches too, and says nothing of how many finished', async () => {
+    const result = await run(['status', '--all'], {
+      openStore: () => storeWith(withTwoFinished),
+      config: roomy,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^15 batches\n/);
+    assert.match(result.stdout, /^ {2}11-1 +#11 +done +cancelled/m);
+    assert.match(result.stdout, /^ {2}17-1 +#17 +done +cancelled/m);
+    assert.doesNotMatch(result.stdout, /finished/);
+  });
+
+  it('foedrum status --all says there are no batches in an empty store', async () => {
+    assert.deepEqual(await run(['status', '--all'], { openStore: () => storeWith([]) }), {
+      exitCode: 0,
+      stdout: 'No batches.\n',
+      stderr: '',
+    });
+  });
+
+  it('says there are no batches yet in a Brewery without an event store with --all', async () => {
+    assert.deepEqual(await run(['status', '--all']), {
+      exitCode: 0,
+      stdout: 'No batches yet.\n',
+      stderr: '',
+    });
+  });
+
+  it('says that no batch is open when every batch is finished, and how many finished', async () => {
+    const result = await run(['status'], {
+      openStore: () =>
+        storeWith([
+          eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+          eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+          eventBuilders['batch.cancelled']({ batchId: '11-1', by: 'ann', via: 'terminal' }),
+          eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'ann', via: 'terminal' }),
+        ]),
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^No open batches\.$/m);
+    assert.match(result.stdout, /^2 finished batches \(foedrum status --all\)\n$/m);
+    assert.doesNotMatch(result.stdout, /^ {2}1[12]-1 /m);
+  });
+
+  it('status --all with an order is refused, since the board shows every batch', async () => {
+    const result = await run(['status', '11', '--all']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^foedrum status: [^\n]*--all[^\n]*\n$/);
+  });
+
+  it('status of an order still lists its finished batches, with no finished line: regression test', async () => {
+    const result = await run(['status', '17'], {
+      openStore: () => storeWith(withTwoFinished),
+      config: roomy,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^ {2}17-1 +#17 +done +cancelled/m);
+    assert.doesNotMatch(result.stdout, /finished/);
   });
 
   it('escapes control characters in what brewers wrote, so they cannot drive the terminal', async () => {
@@ -755,7 +857,7 @@ describe('foedrum status', () => {
 
     it("lists them after the batches, from the claims and git's readings", async () => {
       const asked: [string[], [string, string][]][] = [];
-      const result = await run(['status'], {
+      const result = await run(['status', '--all'], {
         openStore: () => storeWith(cancelledWithCommits),
         config: roomy,
         readKeptBranches: async (state, unpushed) => {
@@ -785,7 +887,7 @@ describe('foedrum status', () => {
 
     it('adds nothing when the branch is gone, and reads no git when no ended batch has one', async () => {
       let reads = 0;
-      const gone = await run(['status'], {
+      const gone = await run(['status', '--all'], {
         openStore: () => storeWith(cancelledWithCommits),
         readKeptBranches: async () => {
           reads++;
@@ -805,7 +907,7 @@ describe('foedrum status', () => {
   });
 
   it('names the agent only on the status line of a batch cancelled with --as: no person and no surface', async () => {
-    const result = await run(['status'], {
+    const result = await run(['status', '--all'], {
       openStore: () =>
         storeWith([
           eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
@@ -1466,6 +1568,31 @@ describe('foedrum status <order> (ADR 0295)', () => {
     assert.equal(result.exitCode, 0);
     assert.match(result.stdout, /^4 batches\n/);
     assert.doesNotMatch(result.stdout, /planning|brewing:/);
+  });
+
+  it('lists a split order while its sub-orders brew, though its own lane has no pull request: regression test', async () => {
+    // Order #11 is on tap with no pull request of its own, split into #21 and #22.
+    const split: Event[] = [
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),
+      eventBuilders['order.decomposed']({
+        batchId: '11-1',
+        subOrders: [
+          { issue: 21, repo: 'acme/app' },
+          { issue: 22, repo: 'acme/app' },
+        ],
+        dependencies: [],
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '11-1', pullRequests: [] }),
+      eventBuilders['batch.ordered']({
+        batchId: '21-1',
+        order: { issue: 21 },
+        parentBatchId: '11-1',
+      }),
+    ];
+    const result = await run(['status'], { openStore: () => storeWith(split), config: roomy });
+    assert.equal(result.exitCode, 0);
+    assert.match(result.stdout, /^ {2}11-1 +#11 +running +the sub-orders brew/m);
+    assert.doesNotMatch(result.stdout, /finished/);
   });
 });
 

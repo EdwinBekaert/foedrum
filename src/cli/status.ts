@@ -549,7 +549,10 @@ export const formatStatus = (
   openOrders?: number,
   /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
+  /** `--all`: every batch, the finished ones too, and no line that counts them. */
+  all?: boolean,
 ): string => {
+  if (all === true) throw new Error('not implemented');
   const batches = [...state.batches.values()];
   // Above the board: a wind-down, then each limit that holds what the intake starts.
   const winding = windDownLine(state, openOrders);
