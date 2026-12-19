@@ -41,6 +41,7 @@ import {
   tasterModelOf,
   tokensOf,
 } from './core.ts';
+import type { RunGit } from './harness.ts';
 
 /** The three self-brew orders of #374, each as brewed, not as merged. */
 export const REAL_ORDERS = [
@@ -511,6 +512,24 @@ export const changedFiles = (nameStatus: string): string[] => {
   }
   if (files.length === 0) throw new Error('the head changes no file');
   return files;
+};
+
+/** A head as brewed, read from the checkout at `root`: its commit, the files it changed from `base`, its subject, and a reader of their texts. */
+export const headBetween = async (
+  root: string,
+  { base, head }: { base: string; head: string },
+  git: RunGit,
+) => {
+  const changed = changedFiles(
+    await git(root, ['diff', '--name-status', '-z', '--no-renames', base, head]),
+  );
+  const subject = (await git(root, ['log', '-1', '--format=%s', head])).trim();
+  const textsOf = async (paths: readonly string[]): Promise<Record<string, string>> => {
+    const texts: Record<string, string> = {};
+    for (const path of paths) texts[path] = await git(root, ['show', `${head}:${path}`]);
+    return texts;
+  };
+  return { head, changed, subject, textsOf };
 };
 
 /** What a transcript says a Taster read. */
