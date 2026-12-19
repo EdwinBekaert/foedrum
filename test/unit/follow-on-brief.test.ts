@@ -169,6 +169,16 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     assert.doesNotMatch(body, /filed in the Brewery/);
   });
 
+  it('lists under Filed an item left as pre-existing that the next review does not repeat', async () => {
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([leftAsPreExisting(absent)]));
+    run('acceptance', approved());
+    const body = await brief();
+    assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
+    assert.doesNotMatch(body, /filed in the Brewery/);
+  });
+
   it('leaves a secret out of Filed and shows a mention as text', async () => {
     const key = ['ghp', 'a1B2'.repeat(9)].join('_');
     run('implement', done(), [

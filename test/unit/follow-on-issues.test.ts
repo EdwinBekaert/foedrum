@@ -401,6 +401,22 @@ describe('followOnIssueEffects (#840)', () => {
     assert.deepStrictEqual(inBrewery, []);
   });
 
+  it('files an item left as pre-existing that the next review does not repeat, on the target', async () => {
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([leftAsPreExisting(absent)]));
+    run('acceptance', approved());
+    ended('merged');
+    const { onTarget, inBrewery } = await filedByBoth();
+    assert.deepStrictEqual(
+      onTarget.map(({ repo }) => repo),
+      [target],
+    );
+    assert.match(bodies(onTarget), /add a --yaml flag/);
+    assert.deepStrictEqual(inBrewery, []);
+  });
+
   it('opens one follow-on each for two unmet items at the same place', async () => {
     const whole = { severity: 'major', introduced: true, confidence: 0.9, unmet: 'missing' };
     approvedOnce([
