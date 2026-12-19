@@ -789,8 +789,9 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
-  it('refuses a round whose run places no test and renamed a test', async () => {
-    // The round renamed the older test the start file quotes: the report holds the new name only.
+  it('proves a round whose run places no test and renamed a test, which is an edit and adds none', async () => {
+    // The round renamed the older test the start file quotes: the report holds the new name only,
+    // and the file's change opens as many test calls as it drops.
     const renamed = [
       'diff --git a/test/old.test.mjs b/test/old.test.mjs',
       '--- a/test/old.test.mjs',
@@ -805,7 +806,7 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       roundAnswer: answer(renamed),
       atStart: { 'test/old.test.mjs': olderQuotingBoth() },
     });
-    assert.deepEqual(end.ending, failedWith(refusal));
+    assert.deepEqual(end.ending, provenByPassing);
   });
 
   it('refuses a round whose run places no test whose name is built at run time', async () => {
@@ -994,11 +995,22 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
   }
 
   it("refuses a round whose new test's name is only part of a removed line's older test name", async () => {
-    // The new test 'adds' sits in the added line, and the removed line only holds it inside
-    // another name, so the round added a test.
+    // The round edits the declaration of the older test and opens a new test, 'adds', in a line
+    // of its own: the removed line only holds that name inside another name, and the file's change
+    // opens one more test call than it drops, so the round added a test.
+    const editedAndAdded = [
+      'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+      '--- a/test/old.test.mjs',
+      '+++ b/test/old.test.mjs',
+      '@@ -2 +2,2 @@',
+      "-test('adds two numbers', () => assert.equal(add(1, 2), 3));",
+      "+test('adds two numbers', () => assert.equal(add(1, 2), 3, 'adds'));",
+      "+test('adds', () => assert.equal(add(0, 0), 0));",
+      '',
+    ].join('\n');
     const end = await setup({
-      tap: tapAt(2, 'adds'),
-      roundAnswer: answer(declarationDiff),
+      tap: tapAt(3, 'adds'),
+      roundAnswer: answer(editedAndAdded),
     });
     assert.deepEqual(end.ending, failedWith(refusal));
   });
