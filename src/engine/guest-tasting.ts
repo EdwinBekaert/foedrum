@@ -29,7 +29,7 @@ export interface BumpFacts {
   files: readonly string[];
 }
 
-export const DEPENDABOT = 'dependabot[bot]';
+const DEPENDABOT = 'dependabot[bot]';
 
 // GitHub gives its own web-flow account as committer of the commits it makes for Dependabot.
 const WEB_FLOW = 'web-flow';

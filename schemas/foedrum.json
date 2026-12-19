@@ -1171,10 +1171,6 @@
               "type": "string"
             }
           },
-          "orderDependabot": {
-            "description": "Whether serve orders by itself a Dependabot bump of this repository that GitHub proves, as foedrum pr would; false orders nothing by itself, and foedrum pr still works; default true",
-            "type": "boolean"
-          },
           "description": {
             "description": "What the repository is for, in one line, which the system map shows the planners and foedrum doctor",
             "type": "string",

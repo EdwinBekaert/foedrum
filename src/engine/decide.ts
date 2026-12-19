@@ -261,8 +261,6 @@ export type EngineCommand =
       plan?: PlanOrigin;
       /** The claimed target issue's title, as the pass that claimed it listed it. */
       title?: string;
-      /** The proven Dependabot bump serve claimed, as it stood: no person ordered it. */
-      claimedPullRequest?: PullRequestOrigin;
     }
   | { kind: 'route'; batchId: string; recipe: string; reason: string; source: 'label' | 'router' }
   | {
@@ -640,7 +638,7 @@ function run(draft: Draft, command: Command): Event[] {
       endWithPullRequest(draft, command.event);
       break;
     case 'order': {
-      const { batchId, order, parentBatchId, plan, title, claimedPullRequest } = command;
+      const { batchId, order, parentBatchId, plan, title } = command;
       // The intake's claim of a target issue waits on the code host between its read and this
       // order, so `foedrum order` may have ordered the issue in between.
       if (order.repo !== undefined) refuseOrder(draft.state, batchId, order, busy);
@@ -663,9 +661,6 @@ function run(draft: Draft, command: Command): Event[] {
         routeBy: draft.after(draft.context.routingMs),
         at: draft.after(0),
         ...(title === undefined ? {} : { title }),
-        ...(claimedPullRequest === undefined
-          ? {}
-          : { claimedPullRequest: { ...claimedPullRequest } }),
       });
       break;
     }

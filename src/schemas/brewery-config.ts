@@ -255,12 +255,6 @@ const RepositoryConfig = z
       .describe(
         "Path globs whose files a batch's status comment names when its change touches them; never an approval or a block",
       ),
-    orderDependabot: z
-      .boolean()
-      .optional()
-      .describe(
-        'Whether serve orders by itself a Dependabot bump of this repository that GitHub proves, as foedrum pr would; false orders nothing by itself, and foedrum pr still works; default true',
-      ),
     description: RepositoryDescription.optional().describe(
       'What the repository is for, in one line, which the system map shows the planners and foedrum doctor',
     ),

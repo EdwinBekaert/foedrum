@@ -3,7 +3,6 @@
 // the Brewery's own login opened, and opened through the REST API; a later round reads and updates
 // the body only.
 
-import type { BumpOrderReads } from '../engine/bump-orders.ts';
 import type { GuestBriefHost } from '../engine/guest-brief.ts';
 import type { BumpReads } from '../engine/guest-tasting.ts';
 import { same } from '../engine/issue-claims.ts';
@@ -15,7 +14,6 @@ import {
   ConvertedToDraft,
   GitHubBumpPullRequest,
   GitHubClaimedPullRequest,
-  GitHubListedBump,
   GitHubOpenedPullRequest,
   GitHubPullCommit,
   GitHubPullFile,
@@ -188,31 +186,6 @@ export const githubBumpReads =
       files: files.map((item) => checked(GitHubPullFile, item, `a file of ${what}`).filename),
     };
   };
-
-/**
- * What serve reads to order a Dependabot bump (docs/design/intake/open-pull-requests.md): the open
- * pull requests of a repository, every page, and one pull request's head, base and bump facts, read
- * as `foedrum pr` and the driver read them. Titles and bodies are never read.
- */
-export const githubBumpOrderReads = (reads: GitHubReads): BumpOrderReads => {
-  const pull = githubPullRequestReads(reads);
-  const bump = githubBumpReads(reads);
-  return {
-    list: async (repo, signal) => {
-      const what = `the open pull requests of ${repo}`;
-      const query = new URLSearchParams({ state: 'open', per_page: String(pageSize) });
-      const items = await reads.pages(`/repos/${repoPath(repo)}/pulls?${query}`, what, signal);
-      return items.map((item) => {
-        const { number, user, head } = checked(GitHubListedBump, item, what);
-        return { number, author: user?.login, head: head.sha };
-      });
-    },
-    read: async (repo, number, signal) => ({
-      ...(await pull.read(repo, number, signal)),
-      facts: await bump(repo, number, signal),
-    }),
-  };
-};
 
 /**
  * The files `GET /repos/{owner}/{repo}/pulls/{n}/files` lists of a pull request, each with the lines

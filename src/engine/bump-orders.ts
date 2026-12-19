@@ -1,11 +1,8 @@
-// What serve reads and decides to order a Dependabot bump by itself
+// What serve reads to order a Dependabot bump by itself
 // (docs/design/intake/open-pull-requests.md): the open pull requests of a repository and one bump's
-// facts, and the checks that tell a head to order from one to leave alone. The claim and the order
-// are the intake's.
+// facts.
 
-import type { Batch, State } from './fold.ts';
-import { type BumpFacts, DEPENDABOT } from './guest-tasting.ts';
-import { same } from './issue-claims.ts';
+import type { BumpFacts } from './guest-tasting.ts';
 import type { PullRequestFacts } from './pull-request-claims.ts';
 
 /** One open pull request as the repository's listing gives it. */
@@ -29,39 +26,3 @@ export interface BumpOrderReads {
   /** The pull request `number` of `repo` as it stands now, with its facts. */
   read(repo: string, number: number, signal?: AbortSignal): Promise<ReadBump>;
 }
-
-/** Whether serve reads the facts of a pull request: only one Dependabot opened. */
-export const openedByDependabot = ({ author }: ListedBump): boolean => author === DEPENDABOT;
-
-const batchesOf = (state: State, repo: string, number: number): Batch[] =>
-  [...state.batches.values()].filter(
-    (batch) => batch.repo !== undefined && same(batch.repo, repo) && batch.issue === number,
-  );
-
-/** Whether a batch of the pull request recorded `head`, in whatever lane it is. */
-export const orderedAt = (state: State, repo: string, number: number, head: string): boolean =>
-  batchesOf(state, repo, number).some((batch) => batch.claimedPullRequest?.head === head);
-
-/**
- * Whether the archive holds a batch of the pull request `number`, named `<alias>-<number>` or
- * `<alias>-<number>-<k>`: the store forgot the heads it had, so none is ordered again.
- */
-export const archivedFor = (
-  archived: ReadonlySet<string>,
-  alias: string,
-  number: number,
-): boolean =>
-  [...archived].some((id) => id === `${alias}-${number}` || id.startsWith(`${alias}-${number}-`));
-
-/**
- * The batch of the pull request that serve ordered and that stopped because its head moved. A
- * batch a person ordered has a `by`, and stays stopped for that person.
- */
-export const movedBatchOf = (state: State, repo: string, number: number): Batch | undefined =>
-  batchesOf(state, repo, number).find(
-    ({ lane, claimedPullRequest, orderedBy }) =>
-      claimedPullRequest !== undefined &&
-      orderedBy === undefined &&
-      lane.kind === 'stuck' &&
-      lane.reason.kind === 'head_moved',
-  );
