@@ -338,6 +338,14 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.deepEqual(sandbox.filesystem?.allowRead, ['/home/brewer/.nvm/versions/node/v24.15.0']);
   });
 
+  // It opens the session with no first message, so it reads no prompt file and needs no folder.
+  it('writes the settings again with no added folder, read block kept: regression test', async () => {
+    await resume();
+    const written = settings[0]?.settings.permissions as Record<string, unknown>;
+    assert.equal(Object.hasOwn(written, 'additionalDirectories'), false);
+    assert.equal(written.blockReadsOutsideWorkingDirectories, true);
+  });
+
   it('opens the latest finished attempt in its worktree, with its settings written again and the brewer environment', async () => {
     const result = await resume();
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });

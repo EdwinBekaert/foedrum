@@ -344,6 +344,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         env: { ...options.env, platform },
         ...(options.random === undefined ? {} : { random: options.random }),
       });
+      // The runner writes the prompt there, and the session's settings add the folder.
+      if (planned.interactive !== undefined) files.makeFolder(dirname(planned.interactive.file));
       // A resumed run's modelUsage covers its whole session: the runner takes from it what the
       // attempts before already recorded.
       const earlier =

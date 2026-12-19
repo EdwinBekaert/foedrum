@@ -25,6 +25,8 @@ export interface AttemptPermissions {
   agentKeys?: readonly string[];
   /** The extra settings of the agent in use, which the file carries as the Brewery wrote them. */
   agentSettings?: Readonly<Record<string, unknown>>;
+  /** An interactive step's: the one folder that holds its prompt, which its session may read. */
+  additionalDirectories?: readonly string[];
 }
 
 /** The variables of the driver's environment the toolchain's folders are found from. */
@@ -118,6 +120,7 @@ export function attemptSettings({
   toolchain = {},
   agentKeys = [],
   agentSettings = {},
+  additionalDirectories,
 }: AttemptPermissions): AttemptSettings {
   const allowRead = toolchainReads(toolchain);
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
@@ -130,6 +133,9 @@ export function attemptSettings({
       deny: [...new Set([...deny, ...alwaysDenied(allow)])],
       // Sandboxed commands lose the home directory and the other user roots.
       ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
+      ...(additionalDirectories === undefined
+        ? {}
+        : { additionalDirectories: [...additionalDirectories] }),
     },
     // No Co-Authored-By trailer, pull request footer or session URL from the tool.
     attribution: { commit: '', pr: '', sessionUrl: false },

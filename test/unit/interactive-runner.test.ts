@@ -512,6 +512,48 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       assert.equal(ending.kind, 'succeeded');
     });
 
+    // The session reads its prompt from the folder its settings add: it is written there, to the
+    // file the first message names, and the settings written before claude opens hold the folder.
+    describe("an interactive session's prompt folder", () => {
+      const promptFolder = resolve('work', 'settings.prompt');
+      const inFolder = (kind: 'new' | 'resume'): ClaudeAttemptPlan => {
+        const planned = { ...plan(kind), systemPrompt };
+        return {
+          ...planned,
+          permissions: { ...planned.permissions, additionalDirectories: [promptFolder] },
+          interactive: { file: resolve(promptFolder, 'prompt.md'), firstMessage },
+        };
+      };
+      /** The settings the runner wrote, as claude reads them: parsed from its record of the call. */
+      const settingsWritten = () => {
+        const call = calls.find((line) => line.startsWith('settings ')) ?? '';
+        return JSON.parse(call.slice(call.indexOf('{'))) as {
+          permissions: { additionalDirectories?: unknown };
+        };
+      };
+
+      for (const kind of ['new', 'resume'] as const) {
+        it(`writes the settings of a ${kind} session with its prompt's folder, before claude opens`, async () => {
+          await runner(kind, { plan: async () => inFolder(kind) }).start(attempt).ended;
+          assert.deepEqual(settingsWritten().permissions.additionalDirectories, [promptFolder]);
+          assert.ok(
+            calls.findIndex((line) => line.startsWith('settings ')) < calls.indexOf('claude'),
+            calls.join('\n'),
+          );
+        });
+      }
+
+      it('writes the prompt in the folder the settings add: its file is in that folder', async () => {
+        await runner('new', { plan: async () => inFolder('new') }).start(attempt).ended;
+        const written = calls.find((line) => line.startsWith('prompt ')) ?? '';
+        const [folder] = (settingsWritten().permissions.additionalDirectories ?? []) as string[];
+        assert.ok(
+          folder !== undefined && written.startsWith(`prompt ${join(folder, 'prompt.md')} `),
+          written,
+        );
+      });
+    });
+
     // The retry of a session whose out doc was refused continues it (#1977): claude --resume with
     // the id, and a first message of the engine's, in the foreground, as for a new session.
     describe('a session resumed after its out doc was refused (#1977)', () => {
