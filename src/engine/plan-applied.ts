@@ -9,7 +9,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import { attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
-import { STOCKTAKE_RECIPE } from './stocktake-record.ts';
+import { recordedKey } from './stocktake-record.ts';
 
 /**
  * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
@@ -23,9 +23,34 @@ export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
     "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
 });
 
-/** Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person. */
-export const isHeld = (state: State, ref: AttemptRef): boolean =>
-  attemptRecipeOf(state, ref) === STOCKTAKE_RECIPE;
+/** What attempt `attempt` of `stepId` succeeded with, or `undefined` when it did not. */
+const outputOf = (
+  batch: Batch | undefined,
+  { stepId, attempt }: { stepId: string; attempt: number },
+): unknown => {
+  const ran = batch?.steps.get(stepId)?.attempts.get(attempt);
+  return ran?.phase === 'finished' && ran.outcome.kind === 'succeeded'
+    ? ran.outcome.output
+    : undefined;
+};
+
+/**
+ * Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person.
+ * Its batch recorded a stocktake as a batch of the attempt's recipe, or its out doc has the
+ * walk-through's decisions, which no other plan has: the second holds a walk-through whose batch
+ * has no record, so its orders are never filed ready.
+ */
+export const isHeld = (state: State, ref: AttemptRef): boolean => {
+  const recipe = attemptRecipeOf(state, ref);
+  if (recipe !== undefined) {
+    const stocktaken = effectKey.encode(recordedKey(ref.batchId, recipe));
+    if (state.effects.has(stocktaken)) return true;
+  }
+  return Decided.safeParse(outputOf(state.batches.get(ref.batchId), ref)).success;
+};
+
+/** An out doc with a walk-through's decision on each finding. */
+const Decided = z.looseObject({ decisions: z.array(z.unknown()) });
 
 /**
  * `plan` as everything that reads it must show it: a stocktake's orders all not ready, as their
@@ -35,17 +60,8 @@ export const asHeld = (state: State, ref: AttemptRef, plan: PlanReport): PlanRep
   isHeld(state, ref) ? { ...plan, subOrders: plan.subOrders.map(heldEntry) } : plan;
 
 /** Whether attempt `attempt` of `stepId` is a human gate's, which waits for a go, not a plan. */
-export const atGate = (
-  batch: Batch,
-  { stepId, attempt }: { stepId: string; attempt: number },
-): boolean => {
-  const ran = batch.steps.get(stepId)?.attempts.get(attempt);
-  return (
-    ran?.phase === 'finished' &&
-    ran.outcome.kind === 'succeeded' &&
-    isDeepStrictEqual(ran.outcome.output, GATE_OUTPUT)
-  );
-};
+export const atGate = (batch: Batch, ref: { stepId: string; attempt: number }): boolean =>
+  isDeepStrictEqual(outputOf(batch, ref), GATE_OUTPUT);
 
 /** `batch`'s approval when it signed off a plan; none for a human gate's go. */
 export const planApproval = (batch: Batch): Batch['approval'] =>
@@ -96,9 +112,7 @@ export const approvedPlan = (
   const { approval } = batch;
   if (approval === undefined) return undefined;
   const { stepId, attempt } = approval;
-  const ended = batch.steps.get(stepId)?.attempts.get(attempt);
-  if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return undefined;
-  const plan = planOf(ended.outcome.output);
+  const plan = planOf(outputOf(batch, approval));
   return plan === undefined ? undefined : { stepId, attempt, plan };
 };
 

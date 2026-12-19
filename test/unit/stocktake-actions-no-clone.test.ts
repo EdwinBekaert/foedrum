@@ -34,7 +34,8 @@ const PARENT = 'a'.repeat(40);
 const BASE_TIP = 'b'.repeat(40);
 const REMOTE_TIP = 'e'.repeat(40);
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -48,7 +49,8 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   ...more,
 });
 
-const planOf = (findings: readonly ReportFinding[]): StocktakePlan => ({
+const planOf = (findings: readonly ReportFinding[]): StocktakePlan & { recipe: string } => ({
+  recipe: 'stocktake',
   issue: 100,
   repo: 'acme/api',
   commit,
