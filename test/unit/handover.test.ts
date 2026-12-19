@@ -237,6 +237,14 @@ describe('missingOf (#840)', () => {
     assert.equal(said?.capability, '[left out: a text of step gauge that looks like a secret]');
     assert.doesNotMatch(JSON.stringify(placed ?? {}), /ghp_/);
   });
+
+  it('leaves out a missing capability and a file that hold a full commit hash: no commit is known there', () => {
+    const hash = 'a1b2c3d4'.repeat(5);
+    const left = '[left out: a text of step gauge that looks like a secret]';
+    assert.deepEqual(read([{ ...entry, capability: `see ${hash}`, file: `src/${hash}.ts` }]), [
+      { ...entry, capability: left, file: left },
+    ]);
+  });
 });
 
 describe('withoutHandover', () => {

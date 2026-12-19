@@ -624,6 +624,23 @@ describe('followOnIssueEffects (#840)', () => {
     assert.match(bodies(issues), /Ping &#64;bob about &lt;b&gt;that/);
   });
 
+  it('says in its title that a capability is missing, and titles an unmet item by its reason', async () => {
+    ordered('lined');
+    run('implement', done(), { missing: [capability] });
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const titles = (await opened()).map(({ title }) => title);
+    assert.equal(titles.length, 2);
+    assert.ok(
+      titles.includes('Follow-on: missing A repository of its own for a Brewery order'),
+      titles.join('\n'),
+    );
+    assert.ok(
+      titles.some((title) => title.startsWith('Follow-on: The item ')),
+      titles.join('\n'),
+    );
+  });
+
   it("keeps a follow-on's title on one line within GitHub's 256 characters", async () => {
     ordered('lined');
     run('implement', done(), {

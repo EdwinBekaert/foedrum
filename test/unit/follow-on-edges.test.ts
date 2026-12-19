@@ -19,6 +19,7 @@ import {
   approved,
   blocked,
   done,
+  fixed,
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
@@ -182,6 +183,42 @@ describe('the edges of follow-on issues (#840)', () => {
     const issues = await opened();
     assert.equal(issues.length, 1);
     assert.match(issues[0]?.body ?? '', /share the ordering code/);
+  });
+
+  it('opens none for an item the last review raised and the fix round marked fixed', async () => {
+    run('implement', done());
+    run('acceptance', blocked([absent, inPart]));
+    run('implement', done([fixed(absent)]));
+    run('acceptance', { kind: 'failed', retryable: false, reason: 'the run broke' });
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    merge();
+    const issues = await opened();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0]?.body ?? '', /share the ordering code/);
+  });
+
+  it('matches a placeless item whose reason has several lines between a blocked round and an approval', async () => {
+    const { file: _, line: _line, ...rest } = absent;
+    const carried = { ...rest, why: 'The item "a design page"\nis not built' };
+    run('implement', done());
+    run('acceptance', blocked([carried]));
+    run('implement', done([leftAsPreExisting(carried)]));
+    run('acceptance', approved([carried]));
+    merge();
+    const issues = await opened();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0]?.body ?? '', /a design page/);
+  });
+
+  it('opens one follow-on for a capability reported under two spellings of its repository', async () => {
+    const same = [capability('A store of orders')];
+    run('implement', done(), { missing: same });
+    run('acceptance', approved(), { repo: 'Acme/Web', missing: same });
+    merge();
+    assert.deepEqual(
+      (await opened()).map(({ repo }) => repo),
+      ['acme/web'],
+    );
   });
 
   it('opens at most ten follow-ons for the capabilities of one batch', async () => {
