@@ -1,9 +1,10 @@
-// Evaluating the text of a mixed change: a batch whose change holds text a model reads
-// and also code stops before its pull request and asks whether to evaluate that text, and whether
-// the order waits for the result. On `evaluate` the text goes off the batch's branch and into an
-// issue of the recipe split-batch, which is claimed before any other waiting issue.
+// Evaluating the text of a mixed change: a batch whose change holds a lens file and also code
+// stops before its pull request and asks whether to evaluate the lens text, and whether the order
+// waits for the result. Other text a model reads is not asked about, since split-batch cannot
+// measure it. On `evaluate` the lens text goes off the batch's branch and into an issue of the
+// recipe split-batch, which is claimed before any other waiting issue.
 
-import { isText } from '../checks/text-measure.ts';
+import { isMeasured, isText } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -33,17 +34,17 @@ export interface StopAnswer {
 
 /** What the openPullRequest action does about a change, given what a person answered so far. */
 export type EvaluateStep =
-  /** No mixed change, or the person said `no`: the pull request goes on as it always did. */
+  /** Nothing to ask, or the person said `no`: the pull request goes on. */
   | { kind: 'proceed' }
-  /** A mixed change nobody answered for: the batch stops with these two questions. */
+  /** A lens beside code nobody answered for: the batch stops with these two questions. */
   | { kind: 'ask'; questions: Question[] }
-  /** The person said `evaluate`: the text files go to an issue of their own. */
+  /** The person said `evaluate`: the lens files go to an issue of their own. */
   | { kind: 'evaluate'; wait: boolean; textFiles: string[] };
 
 /** What the action hands to the Brewery when the answer is `evaluate`. */
 export interface EvaluationRequest {
   batchId: string;
-  /** The changed text files, as git writes them. */
+  /** The changed lens files, as git writes them. */
   textFiles: readonly string[];
   /** Whether the person said the order waits for the result. */
   wait: boolean;
@@ -141,9 +142,10 @@ export const evaluateStep = (
   answers: readonly StopAnswer[] | undefined,
   needing: readonly string[] = [],
 ): EvaluateStep => {
-  const textFiles = changed.filter(isText);
-  if (textFiles.length === 0 || textFiles.length === changed.length) return { kind: 'proceed' };
-  const questions = questionsOf(textFiles, needing);
+  const textFiles = changed.filter(isMeasured);
+  if (textFiles.length === 0 || changed.every(isText)) return { kind: 'proceed' };
+  // Only a file that would be handed over can keep its issue from merging first.
+  const questions = questionsOf(textFiles, needing.filter(isMeasured));
   const [evaluate, wait] = questions;
   const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
   const choice = answered(evaluate);

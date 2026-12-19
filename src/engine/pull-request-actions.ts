@@ -4,6 +4,7 @@
 // docs/design/recipes/open-pull-request.md.
 
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
+import { isMeasured, isText } from '../checks/text-measure.ts';
 import type { IsCommit } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -181,7 +182,7 @@ export interface PullRequestActionsOptions {
    */
   writerOf?: (recipe: string) => string | undefined;
   /**
-   * What a change of text a model reads and code is evaluated with: without it the
+   * What a change of a lens file and code is evaluated with: without it the
    * Brewery cannot take the text off a branch, so such a change is not stopped.
    */
   evaluation?: EvaluationHost;
@@ -203,6 +204,8 @@ interface BodyFrom {
   siblings?: string;
   /** Why the approved plan turned test-first off, and what the batch skipped for it. */
   testFirstOff?: PullRequestTextInput['testFirstOff'];
+  /** Reads the text a model reads in the change that split-batch cannot measure. */
+  unmeasuredText?: (signal?: AbortSignal) => Promise<string[]>;
 }
 
 /** What one of the action's effects does, as `due` worked it out. */
@@ -243,7 +246,7 @@ type ActionEffect =
     }
   /** A later round's body, rendered again on the pull request at `url`. */
   | { kind: 'body'; url: string; from: BodyFrom }
-  /** The files of the change, which tell whether it holds text and code. */
+  /** The files of the change, which tell whether it holds a lens file and code. */
   | {
       kind: 'changes';
       repository: PullRequestRepository;
@@ -442,7 +445,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
 
   /**
    * What the batch waits for before its first push: the files of its change, a person's
-   * answer when the change holds text a model reads and code, the handover of that text, and with
+   * answer when the change holds a lens file and code, the handover of the lens text, and with
    * the order waiting, the close of the evaluation issue.
    */
   const stageOf = (
@@ -495,8 +498,10 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
     const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     const writer = recipe === undefined ? undefined : writerOf?.(recipe);
+    const unmeasuredText = await from.unmeasuredText?.(signal);
     return pullRequestText({
       title: await orderTitle(order, signal),
+      ...(unmeasuredText === undefined ? {} : { unmeasuredText }),
       // Only a claimed target issue: a Brewery issue is private.
       ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
       ...(partOf === undefined ? {} : { partOf }),
@@ -789,7 +794,18 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const siblings = siblingSection(state, batchId, visibility, brewery);
       const brewed = brewedOf(batch);
       const partOf = partOfNamed(state, batch, repo, visibility);
+      // Read as the body is written, from the tip it describes: a later round may add a file.
+      const unmeasuredText =
+        start === undefined
+          ? undefined
+          : async (signal?: AbortSignal) => {
+              const commit = await repository.push.commit(revision, signal);
+              const since = (await merged(commit, signal)) ?? start;
+              const files = await repository.push.touchedFiles(since, commit, signal);
+              return files.filter((file) => isText(file) && !isMeasured(file));
+            };
       const from = (key: BatchEffectKey): BodyFrom => ({
+        ...(unmeasuredText === undefined ? {} : { unmeasuredText }),
         order,
         ...(partOf === undefined ? {} : { partOf }),
         reports: stepReports(batch),

@@ -97,6 +97,9 @@ export const isText = (file: string): boolean =>
 
 const LENS_FILE = /^defaults\/lenses\/(.+)\.md$/;
 
+/** Whether the file is text split-batch can measure: only a lens has escaped cases. */
+export const isMeasured = (file: string): boolean => isText(file) && LENS_FILE.test(file);
+
 /** An escaped case with its key, in the keys' order. */
 type Steered = readonly (readonly [name: string, key: Key])[];
 
@@ -196,7 +199,7 @@ export const measureText = async (
       reason: 'the batch changed files that are no text a model reads, so it is no batch of text',
     };
   }
-  const lenses = new Set(changed.flatMap((file) => LENS_FILE.exec(file)?.slice(1, 2) ?? []));
+  const lenses = new Set(changed.filter(isMeasured).map((file) => file.replace(LENS_FILE, '$1')));
   const steered = casesOf(keys, lenses);
   if (steered.length === 0) {
     return { kind: 'skipped', reason: 'no cases: the changed text steers no escaped case' };
