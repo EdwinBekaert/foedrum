@@ -18,6 +18,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { plain } from '../../src/engine/status-comment.ts';
+import { MAX_PLAN_LINE } from '../../src/schemas/plan.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
@@ -198,6 +199,59 @@ describe('the default recipes that plan (ADR 0321)', () => {
         /`major` when a sub-order would fail, wait forever or meet a conflict/,
       );
       assert.match(reporting, /`minor` when the plan works and only runs slower than it could/);
+    });
+  });
+
+  describe('the testability plan lens and a done-when that does not fit its line (#2031)', () => {
+    const lensText = (): string =>
+      defaults().catalog.lenses.find(({ name }) => name === 'plan/testability')?.text ??
+      assert.fail('no plan/testability');
+    /** The first of `parts` that matches every pattern, or a failure naming them. */
+    const partWith = (parts: string[], patterns: RegExp[]): string =>
+      parts.find((part) => patterns.every((pattern) => pattern.test(part))) ??
+      assert.fail(`nothing in the lens matches ${patterns.join(' and ')}`);
+    /** A paragraph or bullet of the lens is one line of its file. */
+    const paragraphWith = (...patterns: RegExp[]): string =>
+      partWith(lensText().split('\n'), patterns);
+    const sentenceWith = (...patterns: RegExp[]): string =>
+      partWith(lensText().split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/), patterns);
+
+    it('says a `doneWhen` is one line of at most 300 characters', () => {
+      sentenceWith(
+        /`doneWhen`/,
+        /\bone line\b/i,
+        new RegExp(`\\bat most ${MAX_PLAN_LINE} characters\\b`),
+      );
+    });
+
+    it('asks to split a sub-order whose checks do not fit that line', () => {
+      sentenceWith(
+        /\bsplit\b/i,
+        /\bchecks?\b/i,
+        /\b(?:fits?|past|over|longer than|more than|pass(?:es)?)\b/i,
+      );
+    });
+
+    it('asks for that split instead of more in the same line', () => {
+      paragraphWith(
+        /\bsplit\b/i,
+        /\b(?:instead of|rather than|never|not|no)\b(?:\s+(?:to|ask|asks|asking|write|writes|writing|add|adds|adding|put|propose|proposes|proposing|for|a|an))*\s+(?:longer|more)\b/i,
+      );
+    });
+
+    it('says which checks go to which part of the split', () => {
+      paragraphWith(
+        /\bsplit\b/i,
+        /\bwhich checks?\b|\bchecks?\b[^.]*\b(?:which|each) (?:part|half|sub-order)\b/i,
+      );
+    });
+
+    it("names an earlier round's check that is gone as dropped, and asks for a split", () => {
+      paragraphWith(/\bearlier\b/i, /\bdropped\b/i, /\bsplit\b/i);
+    });
+
+    it('does not ask for a dropped check to be added back', () => {
+      paragraphWith(/\bdropped\b/i, /\b(?:instead of|rather than|never|not)\b[^.]*\bback\b/i);
     });
   });
 

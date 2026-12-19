@@ -277,6 +277,50 @@ describe('PlanOutDoc (ADR 0233)', () => {
   });
 });
 
+describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
+  /** What the reason says of the field at `path`: the message of each of its issues. */
+  const saidOf = (reason: string | undefined, path: string): string => {
+    const lines = (reason ?? '').split('\n');
+    return lines.filter((_, i) => lines[i + 1]?.trim() === `→ at ${path}`).join('\n');
+  };
+  // As the Brewmaster's own out doc is read, so this is what it is sent back with.
+  const sentBack = (more: Record<string, unknown>): string | undefined =>
+    refused(done([subOrder('api', more)]), planOutDocOf(['tdd']));
+
+  it('refuses a doneWhen of 301 characters, giving the limit and saying to split the sub-order', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\b300\b/);
+    assert.match(said, /\bsplit\b/i);
+    assert.match(said, /\bsub-order\b/i);
+  });
+
+  it('takes a doneWhen of 300 characters: regression test', () => {
+    assert.equal(sentBack({ doneWhen: 'd'.repeat(300) }), undefined);
+  });
+
+  const otherLines: [string, Record<string, unknown>, string][] = [
+    ['why', { why: 'w'.repeat(301) }, 'subOrders[0].why'],
+    [
+      'mechanism',
+      { size: { lines: 1, mechanism: 'm'.repeat(301) } },
+      'subOrders[0].size.mechanism',
+    ],
+  ];
+  for (const [field, more, path] of otherLines) {
+    it(`refuses a ${field} of 301 characters with the length alone: regression test`, () => {
+      assert.equal(
+        saidOf(sentBack(more), path),
+        '✖ Too big: expected string to have <=300 characters',
+      );
+    });
+  }
+
+  it('refuses a short doneWhen of two lines for its lines alone: regression test', () => {
+    const said = saidOf(sentBack({ doneWhen: 'a\nb' }), 'subOrders[0].doneWhen');
+    assert.equal(said, '✖ Must be one line');
+  });
+});
+
 describe('a change under .claude/ in a plan (#1266)', () => {
   const claude = { path: '.claude/rules/demo.md' };
 
