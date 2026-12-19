@@ -1751,6 +1751,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   >();
   const choosingSteps = new Map<string, readonly string[]>();
   const guests = new Set<string>();
+  const verdictRecipes = new Set<string>();
   for (const { path, value } of readAll(
     files.recipes,
     'recipe',
@@ -1835,6 +1836,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
     if (value.guest === true) guests.add(name);
+    if (steps.some(({ line }) => line.chooses === 'verdict')) verdictRecipes.add(name);
     // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
     const choosing = steps.flatMap(({ line }) =>
       line.chooses === undefined || line.chooses === 'verdict' ? [] : [line.id],
@@ -1874,10 +1876,11 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   }
   if (problems.length > 0) return { valid: false, problems };
   const building = choices.filter(({ type }) => type === 'brew');
+  const verdicts = choices.map(({ name }) => name).filter((name) => verdictRecipes.has(name));
   for (const [recipe, steps] of stepBrewers) {
     const chooses = choosingSteps.get(recipe) ?? [];
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
-      if (chooses.includes(id)) return [id, { ...found, choices }];
+      if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       const plans =
         found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN;

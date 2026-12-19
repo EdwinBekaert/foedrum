@@ -11,14 +11,14 @@ export const RECIPE_CHOICE = 'recipeChoice';
 /**
  * The out doc of a step that chooses among `choices`: `needs_input` with one question
  * whose options are among them, or `blocked` or `failed` as for any brewer; never `done`, since
- * only a person's answer chooses.
+ * only a person's answer chooses. Each of the `verdicts`, the choices whose recipe has a verdict
+ * step, is added to the question's options when it lacks it, so a person can always choose it.
  */
 export const recipeChoiceOutDocOf = (
   choices: readonly string[],
   verdicts: readonly string[] = [],
-): z.ZodType<OutDocFrontmatter> => {
-  if (verdicts.length > 0) throw new Error('not implemented');
-  return Contract.superRefine((doc, ctx) => {
+): z.ZodType<OutDocFrontmatter> =>
+  Contract.superRefine((doc, ctx) => {
     if (doc.status === 'done') {
       ctx.addIssue({
         code: 'custom',
@@ -45,5 +45,17 @@ export const recipeChoiceOutDocOf = (
         });
       }
     }
-  });
-};
+  }).transform((doc) =>
+    doc.status === 'needs_input'
+      ? {
+          ...doc,
+          questions: doc.questions.map((question) => ({
+            ...question,
+            options: [
+              ...question.options,
+              ...verdicts.filter((v) => !question.options.includes(v)),
+            ],
+          })),
+        }
+      : doc,
+  );
