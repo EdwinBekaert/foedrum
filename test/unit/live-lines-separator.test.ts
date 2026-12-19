@@ -75,6 +75,10 @@ describe('serve: the separator between its history and its live lines (#2007)', 
     assert.equal(separatorOf(['|'], undefined), '-'.repeat(79));
   });
 
+  it('draws an empty separator for a terminal that says it is 0 columns wide', () => {
+    assert.equal(separatorOf(['|'], 0), '');
+  });
+
   it('takes the separator off when the live lines are drawn as none', () => {
     const { screen, terminal, timers } = separatedLines(80);
     terminal.print('foedrum serve: #12 opened pull request #3');
