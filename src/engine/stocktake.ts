@@ -172,12 +172,12 @@ export const readEarlierFindings = (
   repo: string,
   recipe: string,
 ): EarlierStocktake | undefined => {
-  const read = FindingsFile.safeParse(parseJson(text));
-  if (!read.success || !sameRepo(read.data.repo, repo)) return undefined;
-  const header = RecipeHeader.safeParse(read.data.recipes[recipe]);
+  const file = findingsFileOf(text, repo);
+  if (file === undefined) return undefined;
+  const header = RecipeHeader.safeParse(file.recipes[recipe]);
   const own = z
     .array(FiledFinding)
-    .safeParse(read.data.findings.filter((finding) => finding.recipe === recipe));
+    .safeParse(file.findings.filter((finding) => finding.recipe === recipe));
   if (!header.success || !own.success) return undefined;
   return { commit: header.data.commit, findings: own.data.filter(stands) };
 };
@@ -190,15 +190,14 @@ export const readEarlierFindings = (
 export const sharedFindingsText = (own: string, held: string | undefined): string => {
   // The report's own text, so it parses.
   const mine = JSON.parse(own) as z.infer<typeof FindingsFile>;
-  const read = FindingsFile.safeParse(parseJson(held ?? ''));
-  if (!read.success || !sameRepo(read.data.repo, mine.repo)) return own;
-  const others = read.data.findings.filter(({ recipe }) => !Object.hasOwn(mine.recipes, recipe));
-  const body = {
+  const file = findingsFileOf(held ?? '', mine.repo);
+  if (file === undefined) return own;
+  const others = file.findings.filter(({ recipe }) => !Object.hasOwn(mine.recipes, recipe));
+  return fileTextOf({
     repo: mine.repo,
-    recipes: { ...read.data.recipes, ...mine.recipes },
+    recipes: { ...file.recipes, ...mine.recipes },
     findings: [...others, ...mine.findings],
-  };
-  return `${JSON.stringify(body, null, 2)}\n`;
+  });
 };
 
 /**
@@ -234,6 +233,15 @@ const FindingsFile = z.object({
   recipes: z.record(z.string(), z.unknown()),
   findings: z.array(z.looseObject({ recipe: z.string() })),
 });
+
+/** `text` read as a findings file, or `undefined` when it is none of `repo`'s. */
+const findingsFileOf = (text: string, repo: string) => {
+  const read = FindingsFile.safeParse(parseJson(text));
+  return read.success && sameRepo(read.data.repo, repo) ? read.data : undefined;
+};
+
+/** A findings file as its text. */
+const fileTextOf = (body: object): string => `${JSON.stringify(body, null, 2)}\n`;
 
 /** What the file keeps of one recipe's last stocktake; the commit is the 12 characters it names. */
 const RecipeHeader = z.object({
@@ -459,8 +467,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   }
   const recipes = { [recipe]: { commit: short, lenses } };
   const body = { repo, recipes, findings: findings.map(filed) };
-  const findingsText = `${JSON.stringify(body, null, 2)}\n`;
-  return { comment, folder: folderOf(repo), findingsPath, findingsText };
+  return { comment, folder: folderOf(repo), findingsPath, findingsText: fileTextOf(body) };
 };
 
 /** What the report action writes, as the batch recorded it. */
