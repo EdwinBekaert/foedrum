@@ -70,6 +70,8 @@ export const StatusCommand = z.strictObject({
   order: IssueTarget.optional(),
   /** `--watch`: draw a board of the live batches until Ctrl+C. */
   watch: z.literal(true).optional(),
+  /** `--all`: every batch, the finished ones too; the board lists only the open ones without it. */
+  all: z.literal(true).optional(),
 });
 export type StatusCommand = z.infer<typeof StatusCommand>;
 
