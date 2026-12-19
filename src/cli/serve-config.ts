@@ -105,6 +105,8 @@ export interface ServeRepository {
   testMap?: { text?: string };
   /** The path globs a batch's pull request names when its change touches them. */
   sensitivePaths?: readonly string[];
+  /** Whether serve orders a proven Dependabot bump of it by itself; default true. */
+  orderDependabot?: boolean;
   /** What it is for, in a line, which the system map shows the planners. */
   description?: string;
 }
@@ -517,6 +519,9 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
         ...(repository.sensitivePaths === undefined
           ? {}
           : { sensitivePaths: repository.sensitivePaths }),
+        ...(repository.orderDependabot === undefined
+          ? {}
+          : { orderDependabot: repository.orderDependabot }),
         ...(repository.description === undefined ? {} : { description: repository.description }),
       };
     },

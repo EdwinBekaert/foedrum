@@ -9,7 +9,7 @@ import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import { createCommandLog } from '../engine/command-log.ts';
-import type { EngineCommand } from '../engine/decide.ts';
+import type { EngineCommand, HumanCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
@@ -29,7 +29,7 @@ import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
-import { githubPullRequestDrafts } from '../github/pull-requests.ts';
+import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
@@ -226,7 +226,7 @@ const COMMAND_LINES_MS = 2000;
 const BUSY_REMINDER_MS = 5 * 60_000;
 
 /** A command as a notice names it: its kind, and its batch when it has one. */
-const commandName = (command: EngineCommand): string => {
+const commandName = (command: EngineCommand | HumanCommand): string => {
   const batchId =
     'batchId' in command
       ? command.batchId
@@ -660,6 +660,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         }
       },
       queued: holding.keep,
+      bumps: {
+        reads: githubBumpOrderReads(reads),
+        repositories: setup.intake.repositories.filter(
+          ({ repo }) =>
+            setup.repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
+        ),
+      },
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),

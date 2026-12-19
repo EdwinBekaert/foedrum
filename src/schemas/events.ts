@@ -1059,8 +1059,8 @@ export const Event = z.discriminatedUnion('type', [
       // sub-orders.
       by: NonEmpty.optional(),
       via: Surface.optional(),
-      // The pull request a person claimed with `foedrum pr`, as it stood then; absent on every
-      // other order.
+      // The pull request claimed with `foedrum pr` or, for a proven Dependabot bump, by serve, as it
+      // stood then: a person's order names `by`, serve's does not; absent on every other order.
       claimedPullRequest: PullRequestOrigin.optional(),
     })
     .refine(

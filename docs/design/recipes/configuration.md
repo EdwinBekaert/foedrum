@@ -27,6 +27,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "alias": "billing",                                        // batches billing-<issue>
       "intake": { "labels": ["foedrum"] },                      // claim and brew its labelled issues
       "sensitivePaths": [".github/workflows/**", "src/Auth/**"], // named when a batch touches them (ADR 0201)
+      "orderDependabot": true,                                   // serve orders a proven Dependabot bump itself; default true (ADR 1880)
       "description": "the billing service; deploys on every merge" // one line the system map shows (ADR 0317)
     }
   }
@@ -102,6 +103,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   A glob that is blank, starts at `/` or `!`, holds a `\` or has a `.` or `..` segment is refused.
   When a batch's pull request is pushed, the files its change adds, alters or deletes (a rename at both paths), from where its change starts to the commit pushed, are matched once, and the push's ledger result keeps how many matched and the first 50 ([openPullRequest](open-pull-request.md)).
   The status comment then names the first 10 in one line after its steps, `Touches sensitive paths: …`, with a count of the rest, in every lane from then on.
+- `orderDependabot` is a boolean of a repository's own entry, and true unless the entry says false: while it is true and the entry has an `intake`, serve orders by itself each Dependabot bump of the repository that GitHub proves (`skipsTasters`), as `foedrum pr` would, and orders it again at a new head after a rebase; a person's pull request is never ordered by serve.
+  False orders nothing by itself for that repository, and `foedrum pr` still works ([open pull requests](../intake/open-pull-requests.md), [ADR 1880](../../adr/1880-serve-orders-a-dependabot-bump-github-proves-and-orders-it-again-at-a-moved-head.md)).
   It is a fact for the person who merges, never an approval or a block: tasting does not change.
   The repository's test map, `.foedrum/test-map.jsonc`, is matched as though it were listed, unless the Brewery keeps the map; the line after names each module its map adds with `coverage: none` ([the test map](../checks/test-map.md)).
 - `description` is one line of at most 200 characters on what the repository is for; the [system map](../intake/system-map.md) shows it to the planners and `foedrum doctor` ([ADR 0317](../../adr/0317-the-planners-read-a-system-map-computed-from-each-repository-s-manifests-with-no-model.md)).
