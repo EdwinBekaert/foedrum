@@ -15,3 +15,4 @@ So after someone else pushed, the head's checks outdated the brief and `foedrum 
 ## Consequences
 - A pull request whose head someone else pushed stays ready once its checks are read, though it has no current brief.
 - The head comes from the log, with no read of GitHub beside the check reads: a push that lands after a pass read the checks, or while the batch brews and none are read, is not seen by a draft mark due before the next read.
+- **What an existing Brewery must do:** nothing in its files. A pull request already turned into a draft this way is not made ready by this change: while its head is one the batch did not push, it has no current brief, so a person marks it ready by hand (`gh pr ready <number>`), and it then stays ready.
