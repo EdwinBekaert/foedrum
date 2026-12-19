@@ -265,6 +265,13 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
     assert.ok(stuck.includes(`\n  you decide: ${toDecide}\n`), stuck);
   });
 
+  it('lists the points in foedrum status after the line that says what they belong to', () => {
+    assert.match(
+      surfaces(waiting()).status,
+      /the scope of formulate #1 is ready for your review \(foedrum stuck\); 1\. Cache the lookup of a route/,
+    );
+  });
+
   it('ends the points with a blank line in the status comment, before the next step', () => {
     assert.match(
       surfaces(waiting()).comment,

@@ -173,12 +173,12 @@ describe("a pilot scope beside a plan's review", () => {
     assert.match(text, /approve the scope: `formulate` #1\n1\. Cache the lookup/);
   });
 
-  it('shows the points on the watch board', () => {
+  it('shows the points on the watch board after the line that says what they belong to', () => {
     const state = fold(waiting());
     const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
     assert.match(
       boardRow(state, batch, context.now).message,
-      /1\. Cache the lookup of a route \(tokens: about 40k\)/,
+      /the scope of formulate #1 is ready for your review \(foedrum stuck\); 1\. Cache the lookup of a route \(tokens: about 40k\)/,
     );
   });
 });
