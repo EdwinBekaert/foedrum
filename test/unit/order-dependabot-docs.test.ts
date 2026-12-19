@@ -1,7 +1,7 @@
 // The docs of serve's own order of a Dependabot bump: the intake page says what serve
 // orders and when, the configuration page names `orderDependabot`, the Guest tasting row of the
-// recipe defaults says serve orders a proven bump by itself, and a new ADR amends 1208a. Pure: it
-// reads the repository's Markdown, no process starts.
+// recipe defaults says serve orders a proven bump by itself, and an accepted decision record links
+// the record whose rule it changes. Pure: it reads the repository's Markdown, no process starts.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
