@@ -22,6 +22,15 @@ describe('commandLines of an answer', () => {
     assert.deepStrictEqual(said([answered]), ['#12  -  answered']);
   });
 
+  it('says who typed an answer with no event before it in its command (#2005)', () => {
+    const named = eventBuilders['batch.resumed']({
+      batchId: '12-1',
+      action: 'answer',
+      by: 'bo as ada',
+    });
+    assert.deepStrictEqual(said([named]), ['#12  -  answered by ada']);
+  });
+
   it('says an answer after an event that is not its own command, as an answer of its own', () => {
     assert.deepStrictEqual(said([eventBuilders['batch.on_tap']({ batchId: '12-1' }), answered]), [
       '#12  -  answered',

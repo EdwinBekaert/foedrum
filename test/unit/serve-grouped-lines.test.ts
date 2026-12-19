@@ -91,6 +91,20 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     assert.deepStrictEqual(between(f.logged), [led(12, 'paused'), led(12, 'continued')]);
   });
 
+  it('keeps a control character of a grouped line as an escape in the log, after the whole prefix', async () => {
+    const typed = [
+      pauseCommand(12),
+      continueCommand(12),
+      pauseCommand(12, { why: 'night\u001b[2J' }),
+    ];
+    await served({ 2: typed }, 4);
+    assert.deepStrictEqual(between(f.logged), [
+      led(12, 'paused'),
+      led(12, 'continued'),
+      led(12, 'paused: night\\u001b[2J'),
+    ]);
+  });
+
   it('prints its own prefix on a line of another batch, and again on a line back to the first', async () => {
     alsoBatch13();
     await served(
