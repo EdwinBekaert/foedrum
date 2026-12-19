@@ -293,6 +293,10 @@ export function judgeMapped(
     moduleOf,
   );
   if (skipped !== undefined) return refused(skipped);
+  if (failing.length === 0 && run.round !== undefined) {
+    const switchedOff = switchedOffIn(run.round.diff);
+    if (switchedOff !== undefined) return refused(switchedOff);
+  }
   if (kills !== undefined) {
     const killsNoMutant = kills.added.filter((name) => !kills.killing.includes(name));
     return {
@@ -427,14 +431,30 @@ const NARROWED_OPENING =
 const countOf = (lines: readonly string[], opening: RegExp): number =>
   lines.filter((line) => opening.test(line)).length;
 
+/** Whether `file`'s change adds more lines that skip or narrow a test or a suite than it removes. */
+const narrowsMore = ({ added, removed }: DiffFile): boolean =>
+  countOf(added, NARROWED_OPENING) > countOf(removed, NARROWED_OPENING);
+
 /**
  * Whether `file`'s change adds more lines that open a test call than it removes, or more that skip
  * or narrow one: a kind's run names no test and passes on a skipped one, so this tells a test added
  * or switched off in an older file from one edited or renamed there.
  */
-export const declaresMoreTests = ({ added, removed }: DiffFile): boolean =>
-  countOf(added, TEST_OPENING) > countOf(removed, TEST_OPENING) ||
-  countOf(added, NARROWED_OPENING) > countOf(removed, NARROWED_OPENING);
+export const declaresMoreTests = (file: DiffFile): boolean =>
+  countOf(file.added, TEST_OPENING) > countOf(file.removed, TEST_OPENING) || narrowsMore(file);
+
+/**
+ * Why a sent-back round's own change switches a test off, read from its lines: node's report gives
+ * a skipped test no line, so the report cannot show it. Undefined when no file adds more such lines
+ * than it removes.
+ */
+export function switchedOffIn(diff: readonly DiffFile[]): string | undefined {
+  const file = diff.find(narrowsMore);
+  if (file === undefined) return undefined;
+  const { newPath = '', added, addedAt = [] } = file;
+  const line = addedAt[added.findIndex((text) => NARROWED_OPENING.test(text))];
+  return `a test or a suite is switched off, skipped at ${cut(newPath)}:${line}, a line the step added, so it proves nothing`;
+}
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
 export const declarations = (text: string, name: string): number =>
