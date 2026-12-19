@@ -227,9 +227,10 @@ describe('serveReady with its log', () => {
       assert.ok(written.includes(`${step}\n`), written.join(''));
     });
 
-    it('keeps the whole prefix on every line of a group in the log file, while the screen blanks it (#2005)', async () => {
-      const checkout = checkoutOf('grouped');
-      const { host, written } = hostOf(false);
+    /** Serves the batch for real behind serve's wiring, on a terminal or not, and says what came out. */
+    const groupOf = async (name: string, tty: boolean) => {
+      const checkout = checkoutOf(name);
+      const { host, written } = hostOf(tty);
       const timeline = virtualTimeline(t0, 60_000);
       await serveReady(
         f.setup,
@@ -241,6 +242,7 @@ describe('serveReady with its log', () => {
             serving,
             f.shell({
               out: shell.out,
+              ...(shell.liveLines === undefined ? {} : { liveLines: shell.liveLines }),
               clock: timeline.clock,
               wait: timeline.wait,
               signal: timeline.controller.signal,
@@ -251,23 +253,53 @@ describe('serveReady with its log', () => {
       );
       const [pull] = f.api.pulls;
       assert.ok(pull !== undefined, 'a pull request is opened');
-      const lead = 'foedrum serve: #12  stout  ';
       const texts = [
         'brew #1 succeeded',
         'open-pull-request #1 succeeded',
         `opened pull request https://github.com/acme/web/pull/${pull.number}`,
       ];
-      const stamped = texts.map((text) => `2026-12-08T10:15:30Z ${lead}${text}`);
+      const stamped = texts.map(
+        (text) => `2026-12-08T10:15:30Z foedrum serve: #12  stout  ${text}`,
+      );
+      return { checkout, written, texts, stamped };
+    };
+
+    it('keeps the whole prefix on every line of a group in the log file, while a terminal blanks the lead and drops the prefix (#2018)', async () => {
+      const { checkout, written, texts, stamped } = await groupOf('grouped', true);
       assert.deepStrictEqual(
         logLines(checkout).filter((line) => stamped.includes(line)),
         stamped,
         logLines(checkout).join('\n'),
       );
-      const blank = ' '.repeat(lead.length);
+      const blank = ' '.repeat('#12  stout  '.length);
+      const shown = [`#12  stout  ${texts[0]}\n`, `${blank}${texts[1]}\n`, `${blank}${texts[2]}\n`];
+      const at = shown.map((line) => written.indexOf(line));
       assert.ok(
-        written.join('').includes(`${lead}${texts[0]}\n${blank}${texts[1]}\n${blank}${texts[2]}\n`),
+        at.every((place) => place >= 0),
         written.join(''),
       );
+      assert.deepStrictEqual(
+        at,
+        [...at].sort((a, b) => a - b),
+        written.join(''),
+      );
+      assert.ok(!written.some((text) => text.includes('foedrum serve: ')), written.join(''));
+    });
+
+    it('prints to a pipe the line the log file keeps, prefix and lead on every line of a group, with no blank padding (#2018)', async () => {
+      const { checkout, written, texts, stamped } = await groupOf('piped', false);
+      assert.deepStrictEqual(
+        logLines(checkout).filter((line) => stamped.includes(line)),
+        stamped,
+        logLines(checkout).join('\n'),
+      );
+      const printed = texts.map((text) => `foedrum serve: #12  stout  ${text}\n`);
+      assert.deepStrictEqual(
+        written.filter((text) => printed.includes(text)),
+        printed,
+        written.join(''),
+      );
+      assert.ok(!written.some((text) => /^ +\S/.test(text)), written.join(''));
     });
   });
 

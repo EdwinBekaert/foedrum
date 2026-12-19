@@ -210,6 +210,8 @@ const prove = async ({
   signal = new AbortController().signal,
   /** Commits only the batch's clone holds: git asked in any other folder does not know them. */
   cloneOnly = [] as string[],
+  /** The text of a file at a commit, from its `commit:path`: a file it lacks is not in git. */
+  textOf = (_spec: string): string | undefined => undefined,
 } = {}) => {
   const order: string[] = [];
   let over = false;
@@ -223,6 +225,10 @@ const prove = async ({
     order.push(`git ${args.join(' ')}`);
     const unknown = cwd === clone ? undefined : cloneOnly.find((commit) => args.includes(commit));
     if (unknown !== undefined) return gitFailure(`fatal: Not a valid object name ${unknown}\n`);
+    if (args[0] === 'cat-file') {
+      const text = textOf(args.at(-1) ?? '');
+      return text === undefined ? gitFailure('fatal: path does not exist\n') : ok(text);
+    }
     if (args.includes('--diff-filter=D')) return listing(deleted);
     if (args[0] === 'ls-tree') {
       const held = trees[args.find((arg) => arg in trees) ?? ''];
@@ -2545,5 +2551,144 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     assert.equal(ending.blockerKind, 'environment');
     assert.match(ending.summary, /cannot be read: fatal: bad tree$/);
     assert.deepEqual(ran(order), []);
+  });
+
+  // The round turns one of the file's tests into a skipped one. node's TAP gives a skipped test no
+  // line, so the run shows the file's own tests as before and only the round's change shows it.
+  describe('a round that skips a test of that file', () => {
+    const skipping = patch(
+      file,
+      '@@ -5 +5 @@',
+      "-test('reads no measure', () => {",
+      "+test.skip('reads no measure', () => {",
+    );
+    const skippedRun = [
+      'TAP version 13',
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      'ok 2 - reads no measure # SKIP',
+      '1..2',
+    ].join('\n');
+    /** The files as the round started: each declares its test once, so the skipped one is an older one. */
+    const textOf = (spec: string): string | undefined => {
+      if (spec.endsWith(`:${file}`)) return "test('reads no measure', () => {\n});\n";
+      if (spec.endsWith(':test/add.test.mjs')) return "test('adds two numbers', () => {\n});\n";
+      return undefined;
+    };
+    const skippedAtFive =
+      /skipped at test\/unmeasured\.test\.mjs:5, a line the step added, so it proves nothing$/;
+
+    it("refuses the guard's hand-over round that only skipped a test of the file implement added", async () => {
+      const { end } = await prove({
+        ...handedOver(skipping),
+        ...wrote({ 'web.tap': skippedRun }),
+        textOf,
+      });
+      const { ending } = end;
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.match(ending.reason, skippedAtFive);
+    });
+
+    it('refuses a mutants findings round that only skipped a test of the file the Cellarman added', async () => {
+      const { end } = await prove({
+        ...sentToCode(skipping),
+        ...wrote({ 'web.tap': skippedRun }),
+        textOf,
+      });
+      const { ending } = end;
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.match(ending.reason, skippedAtFive);
+    });
+  });
+});
+
+// A skip that only the round's change shows, in a file the base holds: node's TAP gives the skipped
+// test no line, so check 5 cannot place it, and the round would be proven by passing.
+describe('createMappedProof: a sent-back Gauger round that skips a test of an older file', () => {
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  const sentBack = attemptStartedAt('gauge', 2, roundStart, {
+    route: { from: 'implement', why: 'findings' },
+  });
+  const old = 'test/old.test.mjs';
+  const edit = (before: string, after: string): string =>
+    [
+      `diff --git a/${old} b/${old}`,
+      `--- a/${old}`,
+      `+++ b/${old}`,
+      '@@ -2 +2 @@',
+      `-${before}`,
+      `+${after}`,
+      '',
+    ].join('\n');
+  const merges = "it('merges', () => {";
+  /** A run in which `merges` of the older file is reported with `mark`, at no line. */
+  const runWith = (mark: string): string =>
+    [
+      'TAP version 13',
+      'ok 1 - adds two numbers',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      '  ...',
+      `ok 2 - merges${mark}`,
+      '1..2',
+    ].join('\n');
+  const around = (roundChange: string, mark: string) => ({
+    events: [...ordered, ...firstRound, ...sentBack, ...redStarted],
+    cellarman: (_recipe: string, stepId: string): boolean => stepId === 'implement',
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${roundStart}..${tipOf(2)}`]: roundChange,
+      [`${start}..${tipOf(2)}`]: changing('test/add.test.mjs') + roundChange,
+    },
+    atBase: nul('README.md', old),
+    runs: { 'npm test': { exitCode: 0 } },
+    ...wrote({ 'web.tap': runWith(mark) }),
+    textOf: (spec: string): string | undefined => {
+      if (spec.endsWith(`:${old}`)) return `${merges}\n});\n`;
+      if (spec.endsWith(':test/add.test.mjs')) return "test('adds two numbers', () => {\n});\n";
+      return undefined;
+    },
+  });
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+  const skippedAtTwo =
+    /skipped at test\/old\.test\.mjs:2, a line the step added, so it proves nothing$/;
+
+  it('refuses a round that only turned a test into it.skip, naming the file and the line', async () => {
+    const { end } = await prove(around(edit(merges, "it.skip('merges', () => {"), ' # SKIP'));
+    const { ending } = end;
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.match(ending.reason, skippedAtTwo);
+  });
+
+  it('refuses a round that only turned a test into it.only', async () => {
+    const { end } = await prove(around(edit(merges, "it.only('merges', () => {"), ''));
+    const { ending } = end;
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.match(ending.reason, skippedAtTwo);
+  });
+
+  it('refuses a round that only turned a test into it.todo', async () => {
+    const { end } = await prove(around(edit(merges, "it.todo('merges', () => {"), ' # TODO'));
+    const { ending } = end;
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.match(ending.reason, skippedAtTwo);
+  });
+
+  it('refuses a round that only gave a test a skip option', async () => {
+    const { end } = await prove(
+      around(edit(merges, "it('merges', { skip: true }, () => {"), ' # SKIP'),
+    );
+    const { ending } = end;
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.match(ending.reason, skippedAtTwo);
+  });
+
+  it("proves a round that only removed a skip, by passing, naming the first round's red tests: regression test", async () => {
+    const { end } = await prove(around(edit("it.skip('merges', () => {", merges), ''));
+    assert.deepEqual(end.ending, shownBy);
   });
 });

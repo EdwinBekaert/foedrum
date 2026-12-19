@@ -256,7 +256,7 @@ describe('runServe while the Brewery winds down (#1239)', () => {
       assert.equal(code, 0, f.lines.join('\n'));
       assert.equal(timeline.controller.signal.aborted, true, 'serve ran until Ctrl+C');
       assert.deepStrictEqual([lane('12-1'), lane('13-1')], ['brewing', 'brewing']);
-      assert.equal(lastLine(), 'foedrum serve: stopped');
+      assert.equal(lastLine(), 'stopped');
       assert.ok(!f.lines.some((line) => /nothing brews/.test(line)), f.lines.join('\n'));
     });
 
