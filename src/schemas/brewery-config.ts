@@ -204,6 +204,16 @@ const RepositoryAfterRules = RepositorySetup.extend({
   ),
 });
 
+/**
+ * What a repository's system run is, with its defaults filled in: a `command` that runs the system
+ * and ends, or a `start` that starts the app and `settle`s, and how many lines of the run's log and
+ * of the build's output a guest brief shows. The tests give this type its first readers; the schema
+ * that reads it from foedrum.jsonc follows with the behaviour.
+ */
+export type SystemRun =
+  | { command: Command; briefLines: number }
+  | { start: Command; settle: string; briefLines: number };
+
 /** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
 export const DEFAULT_SUB_ORDER_LINES = 1500;
 

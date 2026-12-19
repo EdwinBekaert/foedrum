@@ -4,6 +4,7 @@
 // nothing. Every fact comes from the ledger and every model text goes through the merge brief's
 // frame, since the pull request can be public (docs/design/humans/github.md).
 
+import type { SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
 import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
 import { checkReadings } from './check-readings.ts';
@@ -45,6 +46,11 @@ export interface GuestBriefHost extends Pick<MergeBriefHost, 'find' | 'create' |
 
 export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' | 'proofUrl'> & {
   host: GuestBriefHost;
+  /**
+   * A repository's system run (`foedrum.jsonc`'s `systemRun`), whose `briefLines` is how many lines
+   * of the run's log and of the build's output a bump's brief shows; without it, 30.
+   */
+  systemRun?: (repo: string) => SystemRun | undefined;
 };
 
 const INTRO =

@@ -196,6 +196,8 @@ export interface StepChecks {
   surveyCheck?(recipe: string): { id: string; of: string } | undefined;
   /** Whether step `stepId` of recipe `recipe` measures the batch's change to text. */
   measures?(recipe: string, stepId: string): boolean;
+  /** Whether step `stepId` of recipe `recipe` runs the system of a proven Dependabot bump. */
+  runsSystem?(recipe: string, stepId: string): boolean;
 }
 
 /**

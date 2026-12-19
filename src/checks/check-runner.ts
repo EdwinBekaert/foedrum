@@ -14,7 +14,7 @@ import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { ExecProcess } from '../platform/processes.ts';
-import type { RepositorySetup, TestReportConfig } from '../schemas/brewery-config.ts';
+import type { RepositorySetup, SystemRun, TestReportConfig } from '../schemas/brewery-config.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -84,6 +84,11 @@ export interface CheckRunnerOptions {
   /** The test report `foedrum.jsonc` names: where a run's tests outside the test map are found. */
   testReport: (repo: string) => TestReportConfig | undefined;
   exec: ExecProcess;
+  /**
+   * What a repository's system run is (`foedrum.jsonc`'s `systemRun`), or undefined when it names
+   * none: the default run, `npm start` settled after 10 s.
+   */
+  systemRun?: (repo: string) => SystemRun | undefined;
   /** A repository's setup and its process runner: the checks' sandbox with the network kept. */
   setup?: { of: (repo: string) => RepositorySetup | undefined; exec: ExecProcess };
   /**

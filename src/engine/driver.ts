@@ -322,6 +322,12 @@ export interface DriverOptions {
    */
   bumpCheck?: BumpCheck;
   /**
+   * Whether an attempt is the system run of a claimed pull request's guest tasting: the reverse of
+   * `bumpCheck`, which skips it when the pull request is no proven Dependabot bump. Without it,
+   * no attempt is skipped for that.
+   */
+  runsSystem?: (attempt: AttemptRef) => boolean;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
